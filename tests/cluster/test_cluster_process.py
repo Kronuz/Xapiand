@@ -3170,16 +3170,26 @@ ROUNDS = 12
 def test_root_close_in_flight(binary: str, root: Path) -> None:
     """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
     token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
-    replica installs that checkpoint once the root grows to three. An install of a small checkpoint ends in
-    milliseconds, and node1 reports installs every 250 ms, so node3 is stopped (SIGSTOP) as soon as it is admitted:
-    its install cannot end while it is stopped, and node1 reports it. If node1 still reports it 0.5 s later, node1
-    gets SIGTERM and the joiner resumes 300 ms after (else the round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for
-    the flight's answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at
-    the install's 60 s timeout."""
+    replica installs that checkpoint once the root grows to three. The leader starts an install only once the
+    joiner's replica answers an append, an install of a small checkpoint ends in milliseconds, and node1 reports
+    installs every 250 ms. So node3 is stopped (SIGSTOP) as soon as it is admitted, then runs in slices of a few
+    ms, each followed by 0.3 s stopped, until node1's latest report names it: its install cannot end while it is
+    stopped. If node1 still names it 0.5 s later, node1 gets SIGTERM and node3 resumes 300 ms after (else the
+    round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for the flight's
+    answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at the
+    install's 60 s timeout."""
     held = False
     joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
     admitted = re.compile(r"cluster: admitted node \d+ \(admission")
-    under_way = re.compile(r"cluster: root install under way to node ([\d, ]+)")
+    report = re.compile(r"cluster: (?:no root install under way|root install under way to node ([\d, ]+))")
+
+    def installing(text: str) -> list[str]:
+        """The nodes node1's latest install report names."""
+        last = None
+        for last in report.finditer(text):
+            pass
+        return last.group(1).split(", ") if last and last.group(1) else []
+
     budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
     for attempt in range(ROUNDS):
         if time.monotonic() > budget:
@@ -3195,47 +3205,52 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
             for name in ("node2", "node3"):
                 args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
                 nodes.append(Process(binary, at, name, args, token=token))
-            ids: dict[str, Process] = {}
+            last = nodes[-1]
 
-            stopped: list[Process] = []
+            def stopped_at_admission(last: Process = last) -> bool:
+                if not admitted.search(last.text()):
+                    return False
+                last.process.send_signal(signal.SIGSTOP)
+                return True
 
-            def flight(ids: dict[str, Process] = ids, nodes: list[Process] = nodes, stopped: list[Process] = stopped) -> bool:
-                for n in nodes[1:]:
-                    m = joined.search(n.text())
-                    if m:
-                        ids[m.group(1)] = n
-                last = nodes[-1]
-                if not stopped and admitted.search(last.text()):
-                    last.process.send_signal(signal.SIGSTOP)  # its install stays in flight until it resumes
-                    stopped.append(last)
-                return bool(under_way.search(nodes[0].text()))
+            if not until(stopped_at_admission, 60.0, 0.002):
+                print(f"root_close_in_flight: attempt {attempt}: node3 not admitted in 60 s")
+                continue
+            m = joined.search(last.text())
+            node3 = m.group(1) if m else ""
 
-            if not until(flight, 60.0, 0.002):
+            def named(one: Process = one, node3: str = node3) -> bool:
+                return node3 in installing(one.text())
+
+            slices = 0
+            step = 0.001
+            ends = time.monotonic() + 60.0
+            while not named() and time.monotonic() < ends:
+                last.process.send_signal(signal.SIGCONT)
+                time.sleep(step)
+                last.process.send_signal(signal.SIGSTOP)
+                slices += 1
+                step = min(step * 1.5, 0.004)
+                until(named, 0.3, 0.01)
+            if not named():
                 seen = [line for line in one.text().splitlines() if "cluster:" in line][-12:]
-                print(f"root_close_in_flight: attempt {attempt}: no install under way in 60 s; joined {sorted(ids)}; node1's last cluster lines:")
+                print(f"root_close_in_flight: attempt {attempt}: no install to node {node3 or '?'} in {slices} slices; node1's last cluster lines:")
                 for line in seen:
                     print(f"    {line[:200]}")
                 continue
-            m = under_way.search(one.text())
-            target = ids.get(m.group(1).split(", ")[0]) if m else None
-            if target is None:
-                continue
-            target.process.send_signal(signal.SIGSTOP)
             time.sleep(0.5)
-            lines = one.text().splitlines()
-            last = max(i for i, line in enumerate(lines) if under_way.search(line))
-            if any("no root install under way" in line for line in lines[last:]):
-                continue  # the install ended before its learner stopped: no flight to hold
+            if not named():
+                continue  # the install ended: no flight to hold
             # A root write after the flight's bundle: the close's checkpoint is a fresh one, past that bundle.
             one.create("--ttl", "never")
             held = True
             began = time.monotonic()
             one.process.send_signal(signal.SIGTERM)
             time.sleep(0.3)
-            target.process.send_signal(signal.SIGCONT)
+            last.process.send_signal(signal.SIGCONT)
             code = one.exited(30.0)
             took = time.monotonic() - began
-            print(f"root_close_in_flight: attempt {attempt}, {target.name} held, node1 exited {code} in {took:.1f} s")
+            print(f"root_close_in_flight: attempt {attempt}, node3 held after {slices} slices, node1 exited {code} in {took:.1f} s")
             if code is None:
                 hung(one, "still running 30 s after SIGTERM")
             check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
