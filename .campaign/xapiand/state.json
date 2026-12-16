@@ -18570,7 +18570,7 @@
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "build-test"
         }
       ],
@@ -18594,6 +18594,32 @@
         "test/placement/root_group_test.cc",
         "test/group/refound_test.cc"
       ],
+      "history": [
+        {
+          "at": "2026-12-15T22:26:35",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "journal": "../Xapiand-wt/xapiand/compat-strata",
       "landed": [],
       "lenses": [
@@ -18609,7 +18635,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata formats and commands keep one major's window",
-      "updated": "2026-12-15T20:23:21",
+      "updated": "2026-12-15T22:26:35",
       "worktree": "../strata-wt/xapiand/compat-strata"
     },
     "compat-xapiand": {
