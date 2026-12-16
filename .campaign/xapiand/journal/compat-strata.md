@@ -47,6 +47,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | F2 | pending | plan under Blocked on | plan under Blocked on |
 | N1 | none | not this round's ask; owner's call (fence vs keep refusing) | n/a |
 
+Local at strata:205ea0c7 (quiet light, not evidence): full build, then ctest -R "compat|manifest_log|retention|format14|group_install|group_refound|root|placement|index_open|fallback" 52/52 pass. No jobs queued, not pushed (lead's order: evidence once, after F2).
+
 Class of F1 (unsupported is never damage or skipped). Sites with a catch a newer version reaches in core: the fallback open (fixed). The reviewer read every `catch` in include/strata/core and found no other; the group's swallows (validate, activate, stage_image) are N1 and F2's, in group.hh.
 
 Class of F2 (refuse before any byte changes): validate, activate/adopt, recovery restore, re-found base: all in group.hh, all in the F2 plan.
