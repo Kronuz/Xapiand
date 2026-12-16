@@ -1180,6 +1180,7 @@ DatabasePool::Placed
 DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool adopt)
 {
 	const auto at = std::hash<std::string>{}(comparable_path(path, false).string()) % placing_mtx_.size();
+	assert(!reactor::inside_run());   // the founder lock is held across I/O: never on a reactor thread
 	std::lock_guard<std::mutex> placing(placing_mtx_[at]);
 	auto held = held_marker(path);
 	if (held.torn && held.listed) {
