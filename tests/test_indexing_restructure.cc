@@ -244,7 +244,7 @@ public:
 private:
 	std::shared_ptr<const MsgPack> snapshot_;
 	std::unique_ptr<Schema> schema_;
-	DatabaseHandler placement_;
+	DatabaseHandler placement_{Endpoints{}, cluster::unrequested};
 	std::size_t seq_ = 0;
 };
 
