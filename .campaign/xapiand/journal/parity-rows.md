@@ -60,6 +60,9 @@ as `node1b` (`tests/cluster/test_cluster_process.py`, outside the file set, one 
 msg-1 (lead): answered: CMakeLists.txt pin set to url-parser fcf2dc3bbc8cadd5fc707edba727282c46d156a9 (bc811309b); the `at` test and
 the R18 row are in; the failed gate job is root-caused above (a node's name stays taken until its node is retired).
 
+The first A4 jobs (150344, 150352, gate 150401) were cancelled by the tool: the `at` test listed documents with `GET /a@b/` (it answers the
+index's settings, not a listing); it now uses SEARCH (passes locally against url-parser:fcf2dc3, build with the pin override).
+
 ## Result
 
 R4, R35, R44, R68 were not met (the parity table said present for R4 and R44); all are now, with R31, R52, R56, R64, R65 tested by
