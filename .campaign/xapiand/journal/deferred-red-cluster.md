@@ -1,6 +1,6 @@
 # deferred-red-cluster: journal
 
-State: ready for review
+State: waiting on jobs 261216-143758-98dd6f and CI 49922855959, arm64 49922854314
 Quest: .campaign/xapiand/quests/deferred-red-cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,12 +9,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Round 1: A1 Python helper and joincap done (3def65328); local targeted run of cluster cases
-  (single, tokens, parity views, root_layout) with one-delete's master-ish binary, then gate + push.
+- Round 1 at 7c24507b1: helper and joincap (3def65328). Gate build-test 261216-143758-98dd6f
+  (--for A1, normal user: no regression). Pushed; CI 49922855959; arm64 dispatch 49922854314
+  (its census row stays red until the A2 names and ALLOW land: it proves the arm64 ctest of the
+  cluster scripts through the helper). Helper's root branch exercised with root simulated
+  (geteuid/getpwnam/setgroups patched): exit 0, 1, SystemExit(77), exception -> 0, 1, 77, 1, the
+  parent never runs the case (~/.scratch/xapiand/deferred-red-cluster/fork_check.py).
 
 ## Next
 
-1. Gate job (`campaign verify deferred-red-cluster --for A1`), push, dispatch arm64.
+1. Read gate 261216-143758-98dd6f, CI 49922855959 and arm64 49922854314.
 2. On the lead's widening: the ReservedPort fix (tests/utils_node.h) and the A2 thread names.
 
 ## Root causes, FreeBSD run 49899764934 attempt 2 (48 failures)
@@ -79,7 +83,7 @@ Lead, file set (both outside the set; nothing else of round 1 waits on them):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: gate job at the round's head |
+| A1 | build-test 261216-143758-98dd6f at 7c24507b1 (pending); spawn sites under Result; the root branch runs on FreeBSD after landing (A3) |
 | A2 | arm64 run 49899765073 artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
 | A3 | after landing |
 
