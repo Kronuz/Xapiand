@@ -50189,9 +50189,9 @@
       "branch": "quest/xapiand/strata-main-flakes",
       "checks": [
         {
-          "cmd": "ci:ci",
+          "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "build-test"
         }
       ],
@@ -50200,6 +50200,34 @@
         "test/group/build_wait_test.cc",
         "test/parallel_ingest_test.cc",
         "test/group/group_catalog_test.cc"
+      ],
+      "history": [
+        {
+          "at": "2026-12-15T22:02:40",
+          "checks": [
+            [
+              {
+                "cmd": "ci:ci",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "the placeholder ci:ci was a typo at creation; the suite command is the one every strata quest runs",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "journal": "../Xapiand-wt/xapiand/strata-main-flakes",
       "landed": [],
@@ -50211,7 +50239,7 @@
       "risk": "low",
       "status": "active",
       "title": "strata main green: three flaky test premises fixed",
-      "updated": "2026-12-15T22:02:34",
+      "updated": "2026-12-15T22:02:40",
       "worktree": "../strata-wt/xapiand/strata-main-flakes"
     },
     "strata-nospace-position": {
