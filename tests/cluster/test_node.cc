@@ -28,7 +28,8 @@
 //   refused  a node of another cluster (the same CA, another cluster's URI) and one of another CA
 //            are refused by name both ways and never listed; a re-keyed certificate for a listed
 //            node is refused `repinned` by a node that never met that node (the directory's pin)
-//   retired  a node the root removes is refused and its links closed on every node within 2 s
+//   retired  a node the root removes is refused and its links closed on every node within `reach`
+//            (the leader's tick, a member's keepalive and fetch, one of them retried)
 //   down     a killed node is logged suspect, then down, within 2 s of its last keepalive
 //   restart_window  M7: a restart answered `duplicate` by one root election, whose retry meets a later
 //            election's 2 s window, waits that window out and is admitted, never refused
@@ -53,6 +54,12 @@ namespace rpc = cluster::rpc;
 using Member = rpc::DirectoryAnswer::Member;
 
 const std::string uri = "spiffe://c1/xapiand/node/";
+constexpr auto dial = 1s;  // each node's Options::dial: a seed's connect, and a directory fetch's deadline
+
+// A root change reaches every member within the leader's next tick and the member's next keepalive
+// and fetch; a keepalive (deadline: one interval) or fetch (deadline: `dial`) that fails is retried
+// at the next tick, so one retry adds an interval and `dial`.
+const auto reach = std::chrono::duration_cast<std::chrono::milliseconds>(3 * membership::Timing{}.interval + dial);
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
@@ -142,7 +149,7 @@ struct Node {
 		o.peer = "127.0.0.1:" + std::to_string(host.port());
 		o.seeds = std::move(seeds);
 		o.boot = 1000 + host.node;
-		o.dial = 1s;
+		o.dial = dial;
 		if (tune)
 			tune(o);
 		membership = std::make_unique<membership::Membership>(*host.transport, *client, *service,
@@ -293,7 +300,7 @@ void test_retired() {
 	CHECK(c[2].ask(3).has_value());
 	const auto at = steady::now();
 	c[1].home([&] { c[1].root->remove(3); });
-	CHECK(until([&] { return !c[1].pins.contains(3) && !c[2].pins.contains(3); }, 2s));
+	CHECK(until([&] { return !c[1].pins.contains(3) && !c[2].pins.contains(3); }, reach));
 	std::printf("retired: refused everywhere in %lld ms\n",
 				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(steady::now() - at).count()));
 	CHECK(!c[2].ask(3).has_value());

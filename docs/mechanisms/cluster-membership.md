@@ -527,8 +527,9 @@ member that just restarted and has not yet heard the root leader never turns a j
 `tests/cluster/test_node.cc` over loopback TLS hosts, one ctest entry per case: `form` (nodes 2 and
 3 seeded with node 1 alone pin and route each other from the directory), `refused` (another
 cluster under the same CA, another CA, and a re-keyed certificate), `retired` (a node the root
-removes is refused and its calls end on every node within 2 s), `down` (a killed node is logged
-`suspect`, then `down`, within 2 s).
+removes is refused and its calls end on every node within three keepalive intervals and the
+directory fetch's deadline: the leader's tick, the member's keepalive and fetch, one of them
+retried), `down` (a killed node is logged `suspect`, then `down`, within 2 s).
 
 `tests/cluster/test_cluster_node.cc` runs `cluster::Node`: `multicast` (three nodes with no seed form
 by announcements), `forged` (another cluster's announcement naming a genuine node and this
