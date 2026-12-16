@@ -1,9 +1,40 @@
 # cluster: journal
 
-State: waiting on jobs (round 98h evidence, all 261216-): ready for review (closure, D213; code frozen at Xapiand:7350522db). Build 003045-e6902e; gates cluster 003745-031cf0, no-walk 003746-0d29a2; the rest in Evidence, round 98h.
+State: ready for evidence (round 98i): code Xapiand:0f21909e4 (two fixes over the 98h freeze, D213). Nothing queued: the lead queues the list in Next, round 98i.
 Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Doing
+
+2026-12-16 (98i, contributor: two reds under D213's freeze, root-caused and fixed in code).
+- Red 1, CI 49753257812 ASan unit job, test_index_delete_http "foreign-schema writers racing a DELETE" -> 500
+  "create journal file: File exists" (PUT /fa7/w17, /fa7/w19). Cause: two founders of one replica at once. The DELETE
+  releases its gate; the three waiting writers re-create fs7 together. Writer A's resolve places it (record created,
+  found_all running found_replica, detached). Writer B's place reads the record present, `owed_` empty, so "placed" at
+  once; B opens the shard and the open's found (pool.cc resolve -> found -> place_replica) runs beside A's
+  found_replica's place_replica on the same path: both see no marker, both `create_exclusive(GROUP_MARKER)`; the loser
+  throws EEXIST in the catalog open, which fails every pin waiting on it (500). Not create-vs-drop: the drop had ended.
+  Proof: test_two_founders_of_a_replica_both_answer (test_index_delete_node.cc) holds the placement's found
+  (replica_step), lets the open's found check the path (directory_ops.exists) and waits for the placement's "marker"
+  step: without the fix 3/3 runs both PUTs 500 with the CI's exact text; with it 3/3 204. The http race itself did not
+  reproduce locally (0 of 700 races, macOS RelWithDebInfo, up to 8 nodes in parallel).
+  Attribution: this branch. place_replica, the replica list, records/place_index and found_replica are not on master
+  (master's src has one create_exclusive, the delete intent's).
+  Fix Xapiand:93af71c6c: place_replica checks and writes under a per-path lock (64 stripes, lexical path); the later
+  founder finds the marker (Placed::again). Doc: shard-groups.md "The create's coordinator". Local: the delete node
+  suite 21/21 cases (39 checks), test_index_delete_http passes.
+- Red 2, job 261216-003532-fdcf0a, cluster_server_reachable :1037 x2 (nodes 2 and 3). Not the 98h class (a bound
+  below the design period): 3 s is six keepalive intervals, the design's reach is two (1 s); node 3 had 6 s. A real
+  miss. Traced locally (trace patch ~/.scratch/xapiand/cluster-r98i/trace.patch, not committed): 11 of 60 runs failed
+  (4 in parallel; 1 of 40 untraced). node 1's stop takes ~1.2 s; its keepalive misses during the stop (marked,
+  leader forgotten), its transport refuses the probe's ping (a refusal clears the mark: heard), and every later miss
+  is to node 1 as contact_ with leader_ 0, which marked nothing (`missed` reported only `to == leader_`). Rounds 92/93
+  filed the same 2-of-7 shape as load; it was this.
+  Attribution: this branch (membership_node.cc is not on master).
+  Fix Xapiand:0f21909e4: missed() reports every missed node (on_leader_asked(to, false)); only the leader is forgotten.
+  routed-write.md "Reachability" table row and note. Local: reachable 0 of 60 (4 in parallel); ctest
+  ^cluster_(server|node|membership|route)_ 56/56.
+- Mutants (local, never pushed): mutant/xapiand/cluster-r98i-founder Xapiand:d3f13366e (lock removed, test kept);
+  mutant/xapiand/cluster-r98i-reach Xapiand:b71567191 (only the leader's miss marks).
 
 2026-12-16 (98h, contributor: `cluster_node_retired` intermittent under D213's freeze).
 - Failures: 261215-215001-263a2e (13 passes, then 1 fail) and 261215-184358-67c85e, both "refused everywhere in 2001 ms" with
@@ -906,6 +937,25 @@ Quest: .campaign/xapiand/quests/cluster.md (the lead's; never edit it)
 
 ## Next
 
+- Round 98i evidence (the lead queues it; nothing queued by the contributor). Code Xapiand:0f21909e4 changes
+  pool.cc/h and membership_node.cc/h: every round-98h job reruns at the 98i head, after a fresh build in its slot.
+  Build 003045-e6902e, then: 003535-a351d8, 003425-8dea2d, 003522-2cffc8, 003525-1a180c, 003527-4ab9bb,
+  003530-e29e46, 003429-2aeb13, 003549-3e7f66, 003553-2b7bb0, 003532-fdcf0a, 003352-0b9e21, 003401-23cc53,
+  003413-9c92c6, 003422-5f6aa1, 003621-18e5d0, 003456-447e41, 003459-4badc7, 003427-2e9fd4, 003542-e244d9,
+  003545-c22352, 003432-ced02f, 003434-187728, 003436-829f0b, 003439-8f4e15, 003537-abce39, 003441-95823f,
+  003443-f2921a, 003446-d374df, 003448-9c2549, 003451-aa4b7d, 003453-ca2ef2, 003502-faaf3d, 003557-9ce9a9,
+  003504-f14549, 003507-183c2a, 003509-1626c3, 003512-0df793, 003514-606711, 003517-d5d968, 003520-eb2c80,
+  strict C1 003601-4e0230, 003606-c9cd9b, 003611-ee0120, 003616-83cca3; gates 003745-031cf0 and 003746-0d29a2 last
+  (all 261216-). T6 mutant 261215-214952-98fbd9 and the older fails-without jobs stand (their reverted code is
+  unchanged by 98i).
+- 98i's own rows (--for A2):
+  1. `ctest -R "^test_index_delete_(node|http)$" --repeat until-fail:20` (the founder fix and the race it closes).
+  2. Fails-without, at mutant Xapiand:d3f13366e: `bin/xapiand_test_index_delete_node test_two_founders` (deterministic:
+     both PUTs 500).
+  3. reachable x60 under load: `for r in $(seq 15); do for p in 1 2 3 4; do (mkdir -p w$p && cd w$p &&
+     ../bin/xapiand_cluster_test_server reachable) & done; wait; done` (any FAIL fails the job), at the head; the same
+     at mutant Xapiand:b71567191 as fails-without (11 of 60 failed locally there, traced).
+  4. The ASan + UBSan unit job of the push's CI covers test_index_delete_http under ASan.
 - Round 98h evidence (a contributor; nothing queued yet). Rerun at the 98h head every 98g job of the old State
   list: build 184049-1f2adb, then 184331-e7df2c, 184334-47a768, 184338-c11d18, 184341-f23a33, 184345-6a1199,
   184349-f8c389, 184354-5f27b9, 184358-67c85e, 184402-1f8354, 184406-89e7fe, 184410-77710a, 184415-1ecff2,
@@ -1546,6 +1596,11 @@ Not yet.
 
 ## Rulings I made
 
+- (98i) The founder lock is striped (64) by lexical path, not one mutex: creates stay parallel across paths
+  (many-indexes workload); a collision only serializes two creates' few syncs. found_replica's retry check reads the
+  marker outside the lock (a read; place_replica re-reads under it).
+- (98i) A missed keepalive marks its node whoever it is: the probe heals a live node within two intervals, and a
+  redirect is still followed, so a wrong mark costs one interval of routing preference, never an answer.
 - (98h) retired's bound is the mechanism's one-retry reach (3 intervals + dial = 2.5 s), not a margin: 2 s was
   below it. A failure past 2.5 s needs a second missed exchange or a stall: the instrumented probe in
   ~/.scratch/xapiand/cluster-retired (instrument.py) prints each node's apply time, node 2's keepalives and versions.
