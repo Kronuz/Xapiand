@@ -1544,13 +1544,15 @@ commands) f29636, 93a0a5, a851b8, 3937c5. The gates are 98j's c2dfa5 and ced287 
 
 | Criterion | Evidence |
 |---|---|
-| A1 | gates cluster c2dfa5, no-walk ced287; process rows and parity: 98i's stand (see above) |
+| A1 | gates cluster c2dfa5, no-walk ced287; process rows 051308-f279c4, parity 051311-446b39 |
 | A2 | 050616-2fa1a8 (routing, async_check; 032046-479e51), 050617-5dc895 (server/shard_map/node/rpc; 032052-2e60af), every cluster test 050616-5cccf4 (032058-2be049), stored_closed x20 d86b98, 98i's 050622-98fc1a (reachable x60), 050623-9d089b (reachable 4x15); fails-without: 9d5a5f (a6fb9d0db), the older ones (valid) |
-| A4, A8, A9, A12, A13, A14 | every cluster test 050616-5cccf4; A4 050617-5dc895; gate c2dfa5 |
-| A5 | 050617-5dc895 (032052-2e60af) |
-| A6 | 050619-7ccd5f (032133-4cf94b), 050619-efa619 (032139-114f6d), 050618-dcdb98 (032144-d2bc95), 050617-cf9361 (032149-0f9134), single x10 e44447, single 4 in parallel x5 4ef4e1; cluster check c2dfa5; e2e: CI |
+| A3 | 051323-61ad87 (search), 051326-af7698 (patterns, drop, codec, index_pattern), 051329-7093d3 (node), 051331-b56cd7 (pool), parity 051311-446b39; no-walk ced287 |
+| A4, A8, A9, A12, A13, A14 | every cluster test 050616-5cccf4; A13 m9 survivor 924b27; A4 050617-5dc895; gate c2dfa5 |
+| A5 | 050617-5dc895 (032052-2e60af), 051334-1667fa (rpc, membership); TSan x3: rpc f9ab66, route dc6c6d |
+| A6 | 050619-7ccd5f (032133-4cf94b), 050619-efa619 (032139-114f6d), 050618-dcdb98 (032144-d2bc95), 050617-cf9361 (032149-0f9134), single x10 e44447, single 4 in parallel x5 4ef4e1, retired x100 051336-3a94f0; cluster check c2dfa5; e2e: CI |
 | A7 | first_token 050618-43d187 (032200-934bf3); every cluster test 050616-5cccf4; fails-without: T6 mutant 261216-042919-fbdce1 (proven) |
-| A10 | 050620-530db2 (root_grow x5), 050620-d8d3f3 (root_leave x5), 050621-dfdb32 (departure_voters x3), cluster_server_root x10 050619-16c5f5 |
+| A10 | 050620-530db2 (root_grow x5), 050620-d8d3f3 (root_leave x5), 050621-dfdb32 (departure_voters x3), cluster_server_root x10 050619-16c5f5, 051339-223ea6, 051341-6f9942 (x3), 051344-824f3a (founder_emptied x5), 051347-5315de (cold_lagging, peers x10) |
+| A11 | 051339-223ea6, 051341-6f9942, 051347-5315de |
 | A15 | tests 050621-8c1124 (032305-13c8b4), 050622-e2e10a (032310-bbab0f); cluster check c2dfa5 |
 
 Round 98i, all 261216-, at Xapiand:6817582ca (journal-only over code Xapiand:0f21909e4, frozen, D213), pending. Build 031955-8a9089 (rerun of 003045-e6902e,
