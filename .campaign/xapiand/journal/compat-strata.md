@@ -43,12 +43,16 @@ None. The lead ruled the file set (five out-of-set edits applied and committed a
 
 ## Evidence
 
+Pushed at strata:2199a3b3; CI run 49717105105. Jobs (quest slot compat-build; plain tests rebuild their targets first, so a mutant's leftover binary never runs):
+
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | plain 261215-201750-a83ef4 (compat_t1, compat_t2-*); mutant block-version-unchecked 261215-201753-d40bde (--fails-without); gate build-test 261215-201755-419686 |
+| A2 | plain 261215-201742-f48011 (compat_root_fence_*); mutant unsupported-as-noop 261215-201744-5a3c33 (--fails-without) |
+| A3 | plain 261215-201746-2c7fa5 (compat_writers); mutant newer-log-read 261215-201748-5e01c5 (--fails-without) |
+| A4 | gate build-test 261215-201755-419686 (full suite); build 261215-201735-0d0a72 |
+
+Local before queuing: 44/44 of ctest -R "compat_|placement_root|fuzz_placement_root_replay|group_refound|group_install|manifest_log". Mutants killed locally earlier (round 1).
 
 ## Result
 
