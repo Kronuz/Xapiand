@@ -239,3 +239,36 @@ Under `.scratch/xapiand/review-strata-parallel-ingest-correctness/r12/` (rerun t
 Durability of the void and of the crash cuts (the other lens). The Linux VM rows. Any TSan build of the bench. A run that isolates L1's cause, such as the bench with the wake through `post_call`: L1's fix test settles it. Probe 5a8eb2's result.
 
 Session: launched as a subagent of the lead, not its own titled session.
+
+## Round 14 re-check
+
+Commit: strata:0bb64589
+Verdict: APPROVE
+Date: 2026-12-15
+
+Diffed against strata:d62264631e5c (code: ef5509e5's 9304143b and d068446c, then 0bb64589). One
+reviewer for both lenses; the durability file carries DU11.
+
+| ID | Blocking | Kind | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| L1 | no | closed | The builder thread's two entries now cross through the scheduler's inbox: `build_done` wakes the seal waiter with `strata::wake` (group.hh:920) and `kick()` starts the drain with `strata::spawn_from_any` (group.hh:910); `wake` uses `post_call` where the scheduler has it (executor.hh:26-28). The class sweep: the index's build notifier (group.hh:249) is the only way a builder thread enters the group, and it reaches only these two. The catalog's delivery (catalog_pin.hh:155) and an image fetch's `done` (install.hh:266) take the same path. Every other `home.post` in group.hh runs on the chore or the loop. A5 at this head finishes every row with exit 0 (C-logs 200k, 40 B runs in 97 s, 261215-145750-b8e6f6; the Linux VM rows too), where 4fe5ba stalled. | Confirming: **261215-145640-2d43ba** (wake-posts: TSan data race at scheduler.hh:127 under `inline_scheduler`, "FAIL: mutant wake-posts"), 261215-145045-5e814c (kick-spawns, same race), 261215-145641-296a40 (deliver-posts), 261215-145051-b170b6 (kick-two-hops), 261215-145049-8215cb (spawn-two-hops); clean TSan 261215-145028-73cebd and 261215-145042-4c9a2c (group_build_wait inline, all 7 modes; spawn_from_any ok; 0 reports) | - | wakes cross threads safely | round 12 |
+| L2 | no | closed | `install()` erases every pending seal (index_checkpoint.hh:82), and item 2 reads a missing seal as ended (`seal_void`, index_flush.hh:706-708; group.hh:1328-1331). Freeze numbers only grow (`freezes_`, index_flush.hh:114, index_commit.hh:82; no reset at the install), and a new seal needs `checkpoints_`, which the old checkpoint holds until its item 2 ends. So "no seal at e" cannot be mistaken for a later seal. `commit_sealed`'s only caller is item 2's `sync_and_commit` (group.hh:1432). | Confirming: **261215-145644-6bbfbe** (install-leaves-seal-group: "FAIL [seal-damage, seed 77]: the repair's install ends the refused item 2's seal: 1 pending"), 261215-145642-0c8beb (install-leaves-seal: crash install-orphan, "3 checks failed"); 261215-145536-092489 (item2-commits-void) and 261215-145646-de6ed8 (drop-no-notify, which was L3) kill on the seal test; seal-damage and install-orphan pass in targeted 261215-145025-07b737 and verify 261215-145026-c1be16 | - | every pending seal ends | round 12 |
+| L5 | no | gap | `drop-keeps-claim` no longer applies (261215-145632-05d4d5: "does not hold its text once"), and has not since 0928fa8b put `built_->ended()` between `notify_all()` and `} else {`. Its invariant is still guarded. My probe applies the same mutation with the current text, leaving the dropped build `running`, and parallel_ingest_test kills it: "FAIL: close_with_queued_builds: close() waits forever on a build it dropped". group_install_bundle_test seal also kills it; flush_memory_test does not. | probe **261215-184313-aee2d6** (`.scratch/xapiand/review-strata-parallel-ingest-r14/run_dkc.sh`, `drop_keeps_claim_r14.py`); parallel_ingest_mutants.py:106 | Retext the entry to remove the `store`/`notify_all` pair and keep `built_->ended()`, as the probe does. Its FAIL line is then the mutant's. | a mutant per invariant | 0928fa8b |
+| L6 | no | gap | `wake` falls back to `s.post(h)` for a heavy reference (executor.hh:27), which posts to `post_heavy`. For `asio_scheduler` that is cross-thread safe only on an io_context executor (task_asio.hh:55-57). For `inline_scheduler`, `post_heavy` is `post_demoted`, a bare deque push. Strata never enters a heavy scope, so only a host that calls `checkpoint()` from one can reach it. | executor.hh:27; task 477a7d3 task_asio.hh:55-57, scheduler.hh:133-136 | Note only. If a host ever checkpoints from a heavy scope on a non-io_context executor, wake through `post_call` and re-enter heavy in the callback. | wakes cross threads safely | "" |
+
+### Answers
+
+1. **L1, L2 closed** at the lines above. DU11 is in the durability file, and the same lines close it.
+2. **spawn_from_any is sound.**
+   - Roots: `waking::roots()` returns the chore's list, so `task::spawn` links the drain there before it posts (task coroutine.hh:248-257). A closed list destroys the drain unrun, as the old `task::spawn(chore_, …)` did.
+   - Lifetime: `spawn` uses `w` only inside the call. The detached promise stores no scheduler, and `wake`'s callback is captureless, taking only the frame's address. On a foreign thread, `kick()` touches no group state after the post. The builder runs under `build_signal::mu` (`ended()`), and tear_down's `clear(built_)` takes that lock (group.hh:811), so the group cannot be destroyed under it. Lock order is `sig->mu` -> `mu_`, released before `post_call`'s leaf `inbox_mutex_`.
+   - Shutdown: `running_` is set under `mu_` before the spawn. `tear_down` leaves the queue to a running drain and waits on `chore_idle()`, which needs `!running_` (group.hh:800-809). So the drain is posted before teardown can pass. After close, `kick()` returns at `queue_.empty()`. A `post_call` to a closed asio scheduler is dropped like the old post, and the root list destroys the frame.
+   - No lost or double drain: `running_` is single-flight. Only `kick` sets it and only `drain` clears it, each under `mu_` together with the queue check. The parked cases are pinned by kick-lost 261215-145629-d55657 and park-no-reread 261215-145630-41189f.
+   - One hop: on the driving thread, `inline_scheduler::post_call` appends to `ready_` like `post`. `asio_scheduler` posts both the same way. spawn-two-hops and kick-two-hops pin this.
+3. **drop-keeps-claim**: the invariant is guarded by parallel_ingest_test's `close_with_queued_builds` (probe aee2d6). The repository's mutant entry is stale (L5).
+
+### Not run
+
+The A5 numbers themselves (performance, not this lens). No new TSan build: TSan 73cebd and 4c9a2c, and the three L1 mutants under TSan, settle it.
+
+Session: launched as a subagent of the lead, not its own titled session.
