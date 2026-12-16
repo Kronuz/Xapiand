@@ -111,6 +111,10 @@ leader). Job 261208-131733-04d132 shows it: node5, in no group with the stopped 
 for 23 s while the root elected again, and both its reads of doc2 ended at the forward's 30 s deadline ("Request
 took too long! ~30002ms"). Row: `cluster_server_reachable`.
 
+Every miss marks, not only the leader's: a node stopping slowly refuses a probe's `ping` while it shuts down,
+which clears its mark, and R's next keepalive to it goes out with the leader already forgotten (job
+261216-003532-fdcf0a: nodes 2 and 3 kept node1 reachable past 3 s).
+
 A mark heals by itself: R's probe asks every marked node `ping` each `probe` interval (1 s), its deadline the
 interval, at most one ask per node in flight. An answer or a refusal clears the mark; anything else (not connected,
 timed out, aborted) keeps it until the next tick. So a mark outlives N's return by at most two intervals, whatever
@@ -121,7 +125,7 @@ ended it (a restart, a link dropped while N ran on) and whoever R is, and F4's f
 |---|---|---|
 | the transport reports node N gone | N unreachable (marked) | N joins the next tick's asks |
 | R leads the root and its liveness table moves N to suspect or down | N unreachable (marked) | as above |
-| R's keepalive to the root leader L misses (its deadline, one interval, passed with no answer) | L unreachable (marked) | as above |
+| R's keepalive to any node N misses (its deadline, one interval, passed with no answer): the root leader L, or a member asked once the miss forgot L | N unreachable (marked) | as above |
 | an answer or a refusal from N to a routed write, R's liveness table moves N to up, or N answers R's keepalive as the root leader | N reachable (mark cleared) | N leaves the asks |
 | the probe tick, N marked, no ask to N in flight | unchanged | `ping` to N, deadline one interval |
 | that ping answered, or refused with a status | N reachable (mark cleared) | done |

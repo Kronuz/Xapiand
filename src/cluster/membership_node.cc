@@ -702,12 +702,13 @@ void Membership::set_leader(NodeId leader) {
 }
 
 void Membership::missed(NodeId to) {
-	// Another member names the leader it knows, asked at once; with none left, the seeds again.
+	// Another member names the leader it knows, asked at once; with none left, the seeds again. Every miss reports
+	// its node, the leader or not: a miss after the leader was forgot keeps a stopped one marked.
 	if (to == leader_) {
 		set_leader(0);
-		if (on_leader_asked) {
-			on_leader_asked(to, false);
-		}
+	}
+	if (on_leader_asked) {
+		on_leader_asked(to, false);
 	}
 	contact_ = next_member(to).value_or(0);
 	if (contact_) {
