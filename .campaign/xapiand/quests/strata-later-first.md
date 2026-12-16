@@ -5,32 +5,25 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+group_build_wait's later-first case no longer assumes the later build ends within ~8 writes of its start (CI strata 49741053108, linux-x86_64-gcc; main da4eca70 fails it 3 of 3 with a 3 ms delay on the later build's create). It stops writing at the later buffer's rotation (`builds.posted` past the seal's build) and then waits for the re-wake, so its 8 writes fit one buffer. Tests only. Proof and patch: ~/.scratch/xapiand/later-first/.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 later-first passes with the later build's create delayed 0, 3, 10, 30 and 100 ms (a permanent delayed case, test-local IO), and the delayed case fails with the old loop: the suite job tagged `--for A1` and a `--fails-without` job at a mutant commit restoring the old loop.
+- A2 The full suite passes (build-test) and [ci] strata CI is green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: tests only.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-16: fix forward on main, tests only; the investigation found the same failure on main (not strata-close-join-now's change).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the fix and its delayed case (implementation, economical, medium).
