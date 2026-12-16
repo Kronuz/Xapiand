@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: design ready for review
+State: ready for review
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,10 +14,13 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   and model M1 docs/design/one-delete/model.py, at Xapiand:95c6665f0. Read at 09dbe9027 (cluster
   landed at 04ccb164d). No code built, as assigned.
 
+- T0 design, round 2: folded design review CHANGES at Xapiand:7db6cca1b (F1-F3 blocking, N1-N6)
+  into the design (revision 2) and M1 at Xapiand:003d5e053. No code built.
+
 ## Next
 
-1. Lead: launch the design review (lens `design`) of docs/design/one-delete.md; rule Q1, Q3, Q4;
-   take Q2 to the owner.
+1. Lead: confirm F1-F3 by their jobs (`campaign accept one-delete design --confirm ...`); rule Q1,
+   Q3, Q4; take Q2 and Q5 to the owner.
 2. After APPROVE: T1 builds steps 1-3 in the doc's order (port in place first, D1).
 
 ## Blocked on
