@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: ready for review (strata:2199a3b3; evidence jobs queued, ids in Evidence)
+State: ready for review (strata:bfcfabe7; evidence jobs queued, ids in Evidence)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
