@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: ready for review
+State: waiting on jobs 261216-152715-ff37e3 261216-152719-b970fe 261216-152724-e4bcfe 261216-152731-65c267 261216-152738-22cecc 261216-152744-ffaf7a 261216-152751-72774a 261216-152807-375cec
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,7 +30,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82), results stand: node suite 261216-142856-a967d5, F1 fails-without
    at mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a
    (plain build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312 (done, 0).
-2. Round 2 (step 2b at Xapiand:5809a2908): its jobs, then review.
+2. Round 2 (step 2b, code Xapiand:5809a2908, jobs at Xapiand:61e046c21): the eight jobs in State and Evidence, then
+   review. Branch pushed.
 3. Then: index-delete.md rewrite (Q5 codes, node-local guarantees, Q1), the A3 grep gate test
    (tests/test_index_delete_gate.cc greps src/), M2. Last, after clean-close and parity-rows land: drop_here's
    test_pool.cc caller, RootRead::Outcome::closed and the root's drop_index (membership_root.*).
@@ -48,9 +49,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/one-delete.md revision 2 at Xapiand:003d5e053; M1 jobs at Xapiand:4e6d1c0b9, each exit 0 RESULT: PASS: F1 261216-134103-c14ca2, F2 261216-134104-17b012, F3 261216-134105-a930ef; round 1 M1 261216-130257-ca48f1; design review CHANGES at 7db6cca1b, fixes awaiting confirmation |
-| A2 | round 1 (step 1, D10) at Xapiand:b82a15c82: node suite 261216-142856-a967d5; F1 fails-without at mutant/one-delete/d10 (Xapiand:2641c9bea) 261216-142904-ddc42a; D8 fails-without at mutant/one-delete/d8 (Xapiand:83852a7f2) 261216-142911-34f58a. Local: all 19 node cases pass (10 load rounds, 101 s) |
-| A3 | step 2b in progress (uncommitted, wip/one-delete/step2b) |
-| A4 | round 1: cluster check 261216-142916-ddc312 (step 2b still to come) |
+| A2 | round 1 (step 1, D10) at Xapiand:b82a15c82: node suite 261216-142856-a967d5; F1 fails-without at mutant/one-delete/d10 (Xapiand:2641c9bea) 261216-142904-ddc42a; D8 fails-without at mutant/one-delete/d8 (Xapiand:83852a7f2) 261216-142911-34f58a. Round 2 (step 2b) at Xapiand:61e046c21: node suite 261216-152715-ff37e3, test_index_delete 261216-152719-b970fe, parity_parts 261216-152724-e4bcfe; X3 fails-without at mutant/one-delete/d2 (Xapiand:b7749c605) 261216-152731-65c267; D2 probe fails-without at the same mutant 261216-152738-22cecc; restart row fails-without at mutant/one-delete/reconcile (Xapiand:5dec149d6) 261216-152744-ffaf7a |
+| A3 | round 2: node suite 261216-152715-ff37e3 (predrop on `.predrop`), test_index_delete 261216-152719-b970fe (one intent kind). The grep gate and drop_here's deletion wait (Blocked on) |
+| A4 | round 1: cluster check 261216-142916-ddc312 (exit 0). Round 2: cluster check 261216-152751-72774a, ^cluster_ ctest 261216-152807-375cec |
 | A5 | T1 (not built) |
 
 Model M1 (job 261216-130257-ca48f1, PASS): tombstone never loses (1262 states, 1 failure + 1 crash;
