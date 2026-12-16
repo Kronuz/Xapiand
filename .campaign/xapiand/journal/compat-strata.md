@@ -1,6 +1,6 @@
 # compat-strata: journal
 
-State: ready for re-check (F2)
+State: ready for review (F3, N1, N4 at strata:898efbf2)
 Quest: .campaign/xapiand/quests/compat-strata.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
