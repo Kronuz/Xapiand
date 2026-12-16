@@ -13438,6 +13438,36 @@
         "todo": "a0e704be"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:02:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:02:10",
+      "by": "campaign",
+      "closed": "lead: ruling aa402d0ed stands; master merge and evidence at the head are with the contributor; the design-lens review of the ruling launches once those jobs are terminal",
+      "id": "msg-1108",
+      "settles": {
+        "todo": "fa6873b4"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:23:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:23:41",
+      "by": "campaign",
+      "closed": "lead: clean-close ruling aa402d0ed stands, its merge and evidence are with the contributor, design review follows; memory-floor resumed by a fresh contributor (the old one past 170k stopped)",
+      "id": "msg-1109",
+      "settles": {
+        "todo": "b7b11cb1"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-130305-407011, 261216-130335-87bb4e, 261216-130337-cacc01, 261216-130338-f6cab4, 261216-131532-8f6016 and 261216-131537-519a6f, which ended (done, failed, skipped) 33 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -22976,6 +23006,49 @@
       "title": "datetime: map ranges and zone offsets compute the right instant",
       "updated": "2026-11-20T02:17:14",
       "worktree": ""
+    },
+    "deferred-red-cluster": {
+      "accepted": {},
+      "after": [],
+      "base": "4f4a14ccf038e048b1fc74349a5a750361bca819",
+      "branch": "quest/xapiand/deferred-red-cluster",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/**",
+        "tests/test_node.cc",
+        "tests/test_coverage_database*",
+        "tests/test_endpoint_uuid*",
+        "tests/test_index_delete_node*",
+        "tests/test_loop_yield*",
+        "tests/test_lua*",
+        "tests/test_more_like_this*",
+        "tests/test_stopword_search*",
+        "tests/pool_support.h",
+        "tests/test_harness.h",
+        "tests/spawn*",
+        "harness/stall_load.py",
+        "docs/dev/testing.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "reason": "started by force: master's deferred checks are red (D166: fix forward before the next landing); the shared files are tests' spawn helpers (tests/cluster/*.py, test_loop_yield's spawn), small test-only edits; whichever of one-delete, indexing-restructure lands second merges them",
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
+      "updated": "2026-12-16T14:21:39",
+      "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
       "accepted": {
@@ -38889,7 +38962,7 @@
     "parity-rows": {
       "accepted": {},
       "after": [
-        "cluster"
+        "url-parser-no-host"
       ],
       "base": "4d37ab72b8d95919b376165088c90b1ace9584dc",
       "branch": "quest/xapiand/parity-rows",
@@ -38949,7 +39022,7 @@
       "risk": "normal",
       "status": "active",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T12:51:22",
+      "updated": "2026-12-16T13:58:15",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
@@ -57763,6 +57836,45 @@
       "title": "A catalog unpin reads nothing after it kicks the slot's close",
       "updated": "2026-11-12T10:15:11",
       "worktree": "../strata-wt/xapiand/unpin-after-kick"
+    },
+    "url-parser-no-host": {
+      "accepted": {},
+      "after": [],
+      "base": "657f7fe09a79b5c5ce3a829adcaeab6994068767",
+      "branch": "quest/xapiand/url-parser-no-host",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "url_parser.cc",
+        "url_parser.h",
+        "test/**",
+        "README.md",
+        "docs/**",
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "examples/**",
+        "fuzz/**",
+        "tools/mutants.py"
+      ],
+      "journal": "../Xapiand-wt/xapiand/url-parser-no-host",
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../url-parser",
+      "risk": "normal",
+      "status": "active",
+      "title": "url-parser: the path parser's @host is deleted",
+      "updated": "2026-12-16T14:16:55",
+      "worktree": "../url-parser-wt/xapiand/url-parser-no-host"
     },
     "v2-replay": {
       "accepted": {},
