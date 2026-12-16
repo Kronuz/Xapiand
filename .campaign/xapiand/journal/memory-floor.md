@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-130305-407011 261216-130335-87bb4e 261216-130337-cacc01 261216-130338-f6cab4
+State: waiting on jobs 261216-130305-407011 261216-130335-87bb4e 261216-130337-cacc01 261216-130338-f6cab4 261216-131532-8f6016 261216-131537-519a6f
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -67,13 +67,16 @@ Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
   (C-logs, from 80 MiB) and -130338-f6cab4 (C-wiki, from 110 MiB). The snapshot jobs name the binary through the
   worktree's untracked `build-ninja` symlink to the slot's (a submit slip; never committed, removed at the end).
   Scripts: `sx.sh`, `sx_summary.py` (new: S and X in one job, alternating order).
+- Lazy-zone prototype msgpack-proto ecced94: msgpack's 11 tests pass under ASan+UBSan (Debug, quiet light, local).
+  A/B probe jobs, base build-ninja vs build-mp (FETCHCONTENT_SOURCE_DIR_MSGPACK at the prototype), 3 rounds
+  rotated: 261216-131532-8f6016 (C-logs, with the build-mp build) and -131537-519a6f (C-wiki). Script `abp.sh`.
 
 ## Next
 
 1. Read 407011, 87bb4e (S/X at master) and the snapshot rows; restate S/X and the remaining sites by owner in
    docs/perf/memory-floor.md.
-2. Lazy-zone prototype: msgpack ASan suite, then an A/B job (base build-ninja vs build-mp with
-   FETCHCONTENT_SOURCE_DIR_MSGPACK at the prototype) on both corpora.
+2. Read the lazy-zone A/B (8f6016, 519a6f): if the peak falls past the A/A band (5% C-logs, 12% C-wiki) with
+   docs/s inside it, write the case for a Kronuz/msgpack quest under Blocked on.
 3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
 4. Linux cgroup memory.peak (Open 2) not measured.
 
