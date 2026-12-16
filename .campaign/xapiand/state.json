@@ -49054,6 +49054,8 @@
       "after": [
         "strata-parallel-ingest"
       ],
+      "base": "0bb645895d3b53a83b99a43c64fd26fa8f3bdb34",
+      "branch": "quest/xapiand/strata-close-join-now",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -49068,6 +49070,7 @@
         "test/group/group_close_mode_test.cc",
         "docs/mechanisms/group-close.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-close-join-now",
       "landed": [],
       "lenses": [
         "correctness"
@@ -49077,12 +49080,12 @@
         "strata-close-mode"
       ],
       "provides": [],
-      "reason": "",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata: a close(now) joining a deferred close takes now",
-      "updated": "2026-12-14T13:23:03"
+      "updated": "2026-12-15T19:16:43",
+      "worktree": "../strata-wt/xapiand/strata-close-join-now"
     },
     "strata-close-mode": {
       "accepted": {
