@@ -13029,6 +13029,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1078"
+    },
+    {
+      "announced": {
+        "at": "2026-12-15T23:05:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-15T23:05:21",
+      "by": "campaign",
+      "closed": "strata-main-flakes landed (strata:da4eca70); compat-strata parked on F2 until strata-close-join-now lands (group.hh), by plan",
+      "id": "msg-1079",
+      "settles": {
+        "todo": "ae9ebe66"
+      },
+      "text": "to do, critical path first:\ntodo: answer compat-strata (its journal waits on the lead: blocked on lead: F2 needs group.hh (held by strata-close-join-now); F1, N2, N3 committed at strata:205ea0c7, evidence held until F2; it asks: - **F2 (lead resumes after strata-close-join-now lands; group.hh is its file).** Plan: 1. One helper in group.hh: `std::pair<bundle, state_type> decode_whole(std::string_view bytes)` = `decode(bytes)` then `app_->decode(b.state)`; every site that decodes a bundle uses it, so the application state i\u2026; new): `campaign status compat-strata`, answer it (`campaign message compat-strata TEXT`), or park it with a reason\ntodo: land strata-main-flakes (nothing keeps it from landing; new): `campaign land strata-main-flakes`"
     }
   ],
   "pins": [
