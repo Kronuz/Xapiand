@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review (round 3 at Xapiand:df421a27e)
+State: waiting on jobs 261217-052059-22660a 261217-052114-1e5975 261217-052127-6a0a40 261217-052130-336ad9 261217-052133-9525c0 261217-052136-0b4b86 261217-052139-4cf7dc 261217-052142-3edaa0 261217-052148-547e92 261217-052150-2425bf 261217-052152-fef351 261217-052154-e700e7 261217-052156-a19d0e 261217-052158-868410 261217-052200-eb61d9
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -71,21 +71,21 @@ Nothing. msg-11 is the lead's root-close-deadline quest (Xapiand:0e0062dec); the
 
 ## Evidence
 
-At Xapiand:1c8c7324b (round 2, pending; code Xapiand:24c0e926d): A1/A2 plain 261217-045900-cff88d (whole build); A2
-fails-without 261217-045904-6b094b (strata's checkpoint loop skipped); the exit test (A3's stop: D1-D3, msg-10)
-plain 261217-045908-4495c1, fails-without at Xapiand:8bc01918c (d1) 261217-045915-b2c315 and at Xapiand:6f5da6708
-(d2) 261217-045923-f72c24; A3 t10_lua_asan x6 at light after the build 261217-045931-55cc62: 261217-045936-d09782,
-261217-045941-f44ade, 261217-045945-1ed643, 261217-045948-0755bd, 261217-045953-8b6474, 261217-045957-1bd6e2.
-The 4581f347a jobs (a02171, 270888, bb4304, f8a269, 3881bc, b5bbcc and the six t10 runs) are still queued at 05:02,
-not cancelled (lead's rule): read them when they end; the t10 head build cc892e passed (exit 0).
-Pushed at Xapiand:9ee5f2b95; the journal commits after it are not pushed (CI at 9ee5f2b95 keeps running).
-CI at 4581f347a: Functional E2E and ThreadSanitizer passed; the rest still running at 04:50.
+At round 3 (journal Xapiand:b66b808cf, code Xapiand:df421a27e, pushed): A1/A2 plain 261217-052059-22660a (whole
+build); A2 fails-without 261217-052114-1e5975 (strata's checkpoint loop skipped); the exit test plain
+261217-052127-6a0a40, fails-without at clean-close-term 261217-052133-9525c0 and clean-close-d2 261217-052136-0b4b86;
+the status test (D1) plain 261217-052130-336ad9, fails-without at clean-close-d1-exit 261217-052139-4cf7dc and
+clean-close-store 261217-052142-3edaa0; A3 t10 build 261217-052148-547e92, then t10_lua_asan x6 at light:
+261217-052150-2425bf, 261217-052152-fef351, 261217-052154-e700e7, 261217-052156-a19d0e, 261217-052158-868410,
+261217-052200-eb61d9. Gate: build-test is CI's ('Build + unit + smoke') at the pushed head.
+Void by my mistake, for the lead to cancel (lead's rule: I cancel nothing): 261217-052101-ea079d, the A2 mutant job
+submitted with --env BUILD_ONLY=1, which makes its run only build; 1e5975 replaces it.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending at Xapiand:b272dcfaa: 261216-142353-15f384 (plain). Before the merge: 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
-| A2 | pending at Xapiand:b272dcfaa: 261216-142353-15f384 (plain), 261216-142844-47b763 (fails-without). Before the merge: 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
-| A3 | pending at Xapiand:b272dcfaa (t10_lua_asan x6, light, with builds 261216-142438-5b2fdb and 261216-142440-cecd5e): 261216-142440-16df15, 261216-142441-1b0976, 261216-142442-a272ae, 261216-142443-3fb328, 261216-142444-2c2b69, 261216-142444-0cf16e. Before the merge: stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
+| A1 | pending at round 3: 261217-052059-22660a (plain). Before the merge: 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
+| A2 | pending at round 3: 261217-052059-22660a (plain), 261217-052114-1e5975 (fails-without). Before the merge: 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
+| A3 | pending at round 3 (t10_lua_asan x6, light, after build 261217-052148-547e92): 261217-052150-2425bf, 261217-052152-fef351, 261217-052154-e700e7, 261217-052156-a19d0e, 261217-052158-868410, 261217-052200-eb61d9; the stop's exit: 261217-052127-6a0a40, 261217-052130-336ad9 (plain), 9525c0, 0b4b86, 4cf7dc, 3edaa0 (fails-without). Before the merge: stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
