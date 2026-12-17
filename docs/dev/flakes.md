@@ -34,8 +34,9 @@ Fix: `free_port()` picks a random port below the ephemeral range's first port (L
 `net.ipv4.ip_local_port_range`, macOS and FreeBSD `net.inet.ip.portrange.first`), checks it binds, and
 never hands one out twice in a process. No port-0 bind or connect takes a port from there.
 
-The same `bind(("127.0.0.1", 0))` picker lives in tests/test_query_dsl_date_http.py,
-tests/test_index_delete_http.py and tests/test_index_delete_gate_bench.py, outside this quest's files.
+tests/test_query_dsl_date_http.py takes its port from the same `free_port`. The same `bind(("127.0.0.1", 0))`
+picker lives in tests/test_index_delete_http.py and tests/test_index_delete_gate_bench.py, outside this quest's
+files.
 
 ## A follower answers a document its delete removed (multishard)
 
@@ -170,6 +171,24 @@ nothing; its message lists every window's asks and drops. A cache that never ans
 window. In 16 rounds of the case (8 beside 2 busy processes at load ~9, 8 at load 31-57 from other jobs) the
 first window asked nothing each time; the failure did not recur, so the per-path change of the other two runs
 is not named.
+
+## A revoke refused while the root is busy (three)
+
+`cluster_process_three` failed "the second token is revoked" in round 17 of 20 of its A3 job
+(261217-011447-05e87b, 4 busy processes beside it), and so "revoked: exits None naming `revoked`": the joiner
+with that token was admitted. The check printed neither exit code nor stderr, so the refusal is not known. The
+node logs show the root under strain at the revoke (01:45:53): node1 logs itself `up -> suspect -> down` at
+01:45:53.57, and node2's restart right after is refused as a duplicate boot for 1.5 s.
+
+`at_leader` returns the first answer that neither names another leader nor finds none. A revoke at the leader
+can still be refused: `Joins::revoke` answers false when the node no longer leads (src/cluster/joins.cc:227),
+and the root's commit can fail (`submit` answers `failed`, src/cluster/membership_root.cc:671); the DELETE
+route answers both as 404 `no token N` (src/cluster/server.cc:448), a refusal that names the wrong cause.
+
+Fix: the revoke is resent every 0.5 s for up to 15 s while refused (`revoke_at_leader`), which is safe since
+`revoke_token` (src/cluster/tokens.cc:188) answers true for a token revoked already; the check prints every
+answer, and the list it takes the id from is checked too. The 404 for a failed commit is the product's:
+see the journal's Blocked on.
 
 ## Routed elsewhere
 

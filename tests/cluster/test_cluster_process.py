@@ -348,6 +348,20 @@ def at_leader(nodes: list[Process], *args: str, seconds: float = 10.0) -> subpro
         time.sleep(0.2)
 
 
+def revoke_at_leader(nodes: list[Process], token: str, seconds: float = 15.0) -> tuple[bool, list[str]]:
+    """Revokes `token` at the root leader, resent while refused: a revoke whose commit fails while the root's leader
+    changes answers 404 `no token` (src/cluster/server.cc, the DELETE route), and a resend is safe (`revoke_token`,
+    src/cluster/tokens.cc, answers true for a revoked token). True once one answers 0; every answer, in order."""
+    deadline = time.monotonic() + seconds
+    answers: list[str] = []
+    while True:
+        r = at_leader(nodes, "revoke", token)
+        answers.append(f"exit {r.returncode}: {(r.stderr or r.stdout).strip()}")
+        if r.returncode == 0 or time.monotonic() >= deadline:
+            return r.returncode == 0, answers
+        time.sleep(0.5)
+
+
 def create_at_leader(nodes: list[Process], *args: str) -> str:
     r = at_leader(nodes, "create", *args)
     m = TOKEN.search(r.stdout)
@@ -671,10 +685,10 @@ def test_three(binary: str, root: Path) -> None:
         revoked = create_at_leader(nodes)
         made.append(revoked)
         r = at_leader(nodes, "list")
-        check(
-            at_leader(nodes, "revoke", r.stdout.splitlines()[-1].split("\t")[0]).returncode == 0,
-            "the second token is revoked",
-        )
+        ids = [line.split("\t")[0] for line in r.stdout.splitlines()[1:]]
+        check(r.returncode == 0 and len(ids) == 2, f"token list at the root leader names two tokens (exit {r.returncode}: {r.stderr.strip()}; {ids})")
+        ok, answers = revoke_at_leader(nodes, ids[-1] if ids else "0")
+        check(ok, f"the second token is revoked ({'; then '.join(answers)})")
         check(nodes[1].stop() == 0, "node2 stops")
         nodes[1] = Process(
             binary,
