@@ -13817,6 +13817,21 @@
         "todo": "5eb838ca"
       },
       "text": "to do, critical path first:\ntodo: answer one-delete (its journal waits on the lead: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.; it asks: - blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands). root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no install ever runs and the case cannot hold one. Options: (a) recommended, the case r\u2026; new): `campaign status one-delete`, answer it (`campaign message one-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:49:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:49:07",
+      "by": "campaign",
+      "closed": "lead: converge refused a new ruling without an architecture review (repeat); a fresh architect (strongest model) writes indexing-restructure-architecture.md, then the lead rules citing it",
+      "id": "msg-1135",
+      "settles": {
+        "todo": "9873049e"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
