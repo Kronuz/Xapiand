@@ -5,32 +5,47 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+prospect's `source_scorer` (include/prospect/operators.hh:585) takes part in a conjunction in two
+phases: `approx_next`/`approx_advance` step over the slot's present ordinals and `matches()` runs the
+source's `accept`, so a selective term leads and the column confirms its candidates instead of being
+scanned forward. Results are identical to today's scorer on every query; a narrow range under a term
+gets fast without a wide range under a frequent term paying for it.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Identity: for conjunctions of terms with range, prefix and exact column sources (narrow, wide,
+  empty, all-documents, multi-segment, deleted documents), the two-phase scorer returns the same
+  documents, counts and scores as today's: a new test/two_phase_source_test.cc run by the suite,
+  and a mutant (e.g. `matches()` always true, or `approx_advance` skipping one ordinal) failing it
+  on a FAIL line.
+- A2 Speed, measured in Xapiand by query-floor: Xapiand's C-logs term_range class at the pinned
+  prospect, against today's prospect (eef601d) and X, strict, 5 rounds with an A/A beside it:
+  term_range/count and /search p50 below X (the probe gave 0.33x and 0.73x), and no range class
+  slower than base beyond the A/A's spread. The probe's wide-range loss under `status:200` (10-20%)
+  is removed by one cost choice inside the scorer (which phase leads, from the leg's estimated
+  cost), or stated with its numbers if it survives.
+- A3 [artifact] docs/perf/two-phase-source.md (and its row in docs/perf/README.md): the mechanism,
+  the before/after table, and the remaining loss if any.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides: `source_scorer`'s two-phase iteration (approximation plus `matches()`) through prospect's
+existing scorer interface; no public API, format or wire change. Consumed by query-floor, which
+bumps Xapiand's prospect pin (CMakeLists.txt:768) once this lands.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-16 (query-floor's question, option a): the fix lands in prospect as one mechanism;
+  no Xapiand-side wrapper (option b, a second implementation) and no stated loss (option c) unless
+  A2's measurement fails. Starting point: query-floor's probe patch
+  /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor/probe/source-scorer-two-phase.patch
+  (30 lines, against prospect eef601d) and docs/perf/query-floor.md "Probe" on
+  quest/xapiand/query-floor.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: the review sees the scorer change with its identity test.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (performance, strong, high).
