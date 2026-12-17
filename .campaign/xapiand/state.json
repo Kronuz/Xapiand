@@ -16064,6 +16064,8 @@
     "cert-renewal": {
       "accepted": {},
       "after": [],
+      "base": "5379524f3c7e94e774a705039d6d07ff156e32cf",
+      "branch": "quest/xapiand/cert-renewal",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -16106,9 +16108,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-08T10:59:43"
+      "updated": "2026-12-17T00:26:13",
+      "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
       "accepted": {
