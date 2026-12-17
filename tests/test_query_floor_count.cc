@@ -331,8 +331,8 @@ engine::SearchResult run(DatabaseHandler& handler, const query_field_t& query_fi
 	return std::get<0>(engine::sync_wait(handler.get_mset(query_field, body, nullptr, nullptr)));
 }
 
-// Whatever offset and limit the URL or the body ask, a count returns no hit and the search's total: over a range,
-// a term query, a sort and a collapse (whose total is its groups').
+// Whatever offset and limit the URL or the body ask, a count returns no hit and the search's total, and scores no
+// match: over a range, a query string, a sort (the URL's or the body's) and a collapse (whose total is its groups').
 void test_count_asks_for_no_hits() {
 	RunningNode node;
 	REQUIRE(node.ready());
@@ -379,11 +379,23 @@ void test_count_asks_for_no_hits() {
 	CHECK(by_terms.hits.empty());
 	CHECK_EQ(by_terms.estimated, 20u);
 
-	query_field_t sorted = url_window;
+	// A sorted search scores every match (its heaviest weight is `top`); a sorted count scores none.
+	query_field_t sorted_search;
+	sorted_search.query = {"kind:a"};
+	sorted_search.sort = {"-size"};
+	CHECK_GT(run(handler, sorted_search, nullptr).top, 0.0);
+	CHECK_EQ(by_terms.top, 0.0);
+	query_field_t sorted = terms;
 	sorted.sort = {"-size"};
-	const auto by_sort = run(handler, sorted, &range);
+	const auto by_sort = run(handler, sorted, nullptr);
 	CHECK(by_sort.hits.empty());
-	CHECK_EQ(by_sort.estimated, found.estimated);
+	CHECK_EQ(by_sort.estimated, 20u);
+	CHECK_EQ(by_sort.top, 0.0);
+	auto sorted_body = windowed;
+	sorted_body[RESERVED_QUERYDSL_SORT] = "size";
+	const auto by_body_sort = run(handler, url_window, &sorted_body);
+	CHECK(by_body_sort.hits.empty());
+	CHECK_EQ(by_body_sort.estimated, found.estimated);
 
 	query_field_t collapsed = url_window;
 	collapsed.collapse = "kind";

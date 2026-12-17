@@ -1413,7 +1413,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 	}
 
 	if (query_field.count) {
-		// A count returns only the total, so the search ranks and scores no hit.
+		// A count returns only the total, so the search ranks and scores no hit; its sorter is built (and checked) but not used.
 		first = 0;
 		maxitems = 0;
 	}
@@ -1474,7 +1474,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		first,
 		maxitems,
 		check_at_least,
-		sorter.get(),
+		query_field.count ? nullptr : sorter.get(),
 		collapse_key,
 		collapse_max,
 		order,
