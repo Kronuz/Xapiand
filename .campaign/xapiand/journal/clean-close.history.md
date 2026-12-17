@@ -383,3 +383,26 @@ t10: about 70 indexes x 5 shards created in that process, most shards never writ
 on one of its 5 shards). Each unwritten shard's close checkpoints its election NoOp, 44 such closes serial per
 partition: the per-close cost arm64-flakes measured.
 
+## Doing, 2026-12-17 resume (moved at round 2)
+
+2026-12-17, resume (lead's four steps to land):
+1. Merged origin/master (64cfeb1e5) at Xapiand:f55d2f5a7, clean. The 2026-12-16 jobs at Xapiand:1bd1a0017 all
+   passed (A1/A2 14bbbd, the t10 builds a23aa7 and a567c9, the six t10 runs exit 0); 15f384 passed and 47b763
+   failed as a fails-without must, at b272dcfaa.
+2. msg-10 fixed at Xapiand:e013363a1 (src/manager.cc): run()'s catches called `shutdown_sig(negative, false)`,
+   which throws once the loop has ended, so join() never ran there and was left to the atexit handler, after
+   exit() ran the main thread's TLS destructors. run() now joins on the main thread, then throws the status for
+   main to return. Stop 3's `throw SystemExit(-sig)` on a negative atom_sig is gone (every status exit carries one
+   from the start: it skipped the pool's wait and left the rest of the join to the atexit handler again); a second
+   signal and the deadline still end the wait. Test: tests/test_clean_close_exit.py (a taken HTTP port: 69 from
+   the node setup on the loop; another node's name: 78 at run()'s start), each checks Stop 2/Stop 3 are logged
+   before main's "Removing the pid file.". Local (quiet light, RelWithDebInfo): passes at the fix, both cases fail
+   at the mutant (Stop lines after main's last line). Mutant commit Xapiand:513e7787c (refs/mutants/clean-close-exit).
+   Note: docs/mechanisms/clean-close.md (c) gains the status stop.
+3. msg-11: needs files outside the set; see Blocked on.
+
+Class (msg-10): the manager's join completes on the main thread before main returns. Sites: run()'s SystemExit
+catch (both test cases), run()'s catch(...) (the same lambda, no trigger without a fault), the loop's negative
+atom_sig (the port case), join()'s Stop 3 throw (removed: no throw is left in join()), main.cc's dump/restore
+paths (join explicitly before returning: correct), sig_handler's exit() when the manager is deinited (its
+destructor is the join: not reachable as a deferred join).

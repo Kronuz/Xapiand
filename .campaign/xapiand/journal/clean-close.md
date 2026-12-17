@@ -1,32 +1,42 @@
 # clean-close: journal
 
-State: waiting on jobs 261217-040503-a02171 261217-040655-270888 261217-040658-bb4304 261217-040505-f8a269 261217-040508-3881bc 261217-040517-cc892e 261217-040517-b5bbcc 261217-040525-9a57ef 261217-040525-575ef1 261217-040526-52ae1f 261217-040526-08bf2a 261217-040526-569f48 261217-040527-fae5ec
+State: ready for review
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
 ## Doing
 
-2026-12-17, resume (lead's four steps to land):
-1. Merged origin/master (64cfeb1e5) at Xapiand:f55d2f5a7, clean. The 2026-12-16 jobs at Xapiand:1bd1a0017 all
-   passed (A1/A2 14bbbd, the t10 builds a23aa7 and a567c9, the six t10 runs exit 0); 15f384 passed and 47b763
-   failed as a fails-without must, at b272dcfaa.
-2. msg-10 fixed at Xapiand:e013363a1 (src/manager.cc): run()'s catches called `shutdown_sig(negative, false)`,
-   which throws once the loop has ended, so join() never ran there and was left to the atexit handler, after
-   exit() ran the main thread's TLS destructors. run() now joins on the main thread, then throws the status for
-   main to return. Stop 3's `throw SystemExit(-sig)` on a negative atom_sig is gone (every status exit carries one
-   from the start: it skipped the pool's wait and left the rest of the join to the atexit handler again); a second
-   signal and the deadline still end the wait. Test: tests/test_clean_close_exit.py (a taken HTTP port: 69 from
-   the node setup on the loop; another node's name: 78 at run()'s start), each checks Stop 2/Stop 3 are logged
-   before main's "Removing the pid file.". Local (quiet light, RelWithDebInfo): passes at the fix, both cases fail
-   at the mutant (Stop lines after main's last line). Mutant commit Xapiand:513e7787c (refs/mutants/clean-close-exit).
-   Note: docs/mechanisms/clean-close.md (c) gains the status stop.
-3. msg-11: needs files outside the set; see Blocked on.
-
-Class (msg-10): the manager's join completes on the main thread before main returns. Sites: run()'s SystemExit
-catch (both test cases), run()'s catch(...) (the same lambda, no trigger without a fault), the loop's negative
-atom_sig (the port case), join()'s Stop 3 throw (removed: no throw is left in join()), main.cc's dump/restore
-paths (join explicitly before returning: correct), sig_handler's exit() when the manager is deinited (its
-destructor is the join: not reachable as a deferred join).
+2026-12-17, round 2 (lead's ruling: the exit class in one shape; design review D1-D3 at Xapiand:38192b479).
+Code at Xapiand:24c0e926d (src/manager.cc, src/main.cc, tests/test_clean_close_exit.py, the note's (c)).
+1. D1: run() has one exit: every path (normal, its SystemExit catch, its catch(...)) falls through to `join()` on
+   the main thread, then throws the status atom_sig holds. Every atom_sig write goes through `store_sig`, which
+   keeps the first status raised (negative): no later signal or status replaces it. Found while probing D1: a
+   SIGTERM during the cluster's admission ("cluster: stopped while waiting for admission", L_CRIT) fails the start
+   with 78, and the catch's `compare_exchange(0, -78)` lost it to the pending SIGTERM: exit 0 (3 of 3 at
+   4581f347a; 78 at the fix, 3 of 3). The reviewer's trigger (a SIGTERM during register_indexes, then the taken
+   port) has a window of a few ms on a fresh node: a SIGTERM at "holds the root records" lands after the setup
+   failed (69 before and after, 3 of 3 each).
+2. D2: `ManagerScope` (main.cc) joins and destroys the manager on the main thread when server(), dump or restore
+   ends, on every path (dump and restore reset only their own copy: the static lived until exit). cleanup_manager
+   no longer joins: a manager alive at exit writes "The manager is still alive at exit" to stderr and `_Exit`s
+   with its status (EX_SOFTWARE without one). sig_handler's SystemExit catch is gone (signal_sig cannot throw; it
+   was the last atom_sig write outside store_sig). Dump and restore keep their explicit join on success, so a
+   failing join is still the command's failure.
+3. D3: the exit test checks the exit code (69, 78, 78), each of Stop 2, 3, 4 logged exactly once, in order, before
+   "Removing the pid file.", and no "still alive at exit" line; cases port, term (SIGTERM at "founded cluster"),
+   name, and a dump of an absent index. The Stop 3 throw's removal has no fails-without: Stop 3's wait iterates
+   only while an index is in use, and every status a test can raise (a taken port, a name, a stopped admission, a
+   dump) comes before any index opens; the once-and-before checks catch the repeat it caused if one does.
+4. Local (quiet light, RelWithDebInfo): the fix passes 4 of 4; the 4581f347a binary fails term (exits 0).
+   Mutants: Xapiand:8bc01918c (refs/mutants/clean-close-d1: manager.cc as at 4581f347a) and Xapiand:6f5da6708
+   (refs/mutants/clean-close-d2: no ManagerScope; the new cleanup_manager is the detector).
+   Class: a stop ends with one join on the main thread before main returns, and the process exits with the first
+   status raised. Sites: run()'s normal path (a status during the join: read after it; trigger not run), run()'s
+   SystemExit and catch(...) (a pending signal: the term case), signal_sig (a signal over a status: store_sig; no
+   external trigger holds a status stop's join open), shutdown_sig's status and insistence writes (store_sig),
+   sig_exit (through signal_sig), sig_handler's catch (removed), server() (port, name, term cases), dump and
+   restore (dump case), cleanup_manager (no join; says so), ~XapiandManager at static destruction (unreachable:
+   the static is reset on every path).
 
 ## Next (for whoever resumes)
 
