@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: ready for review
+State: waiting on jobs 261217-065251-668197 261217-065257-7f6e85 261217-065304-2a9b1a 261217-065311-c84fbf 261217-065318-8f1959 261217-065323-6c550a
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,3 +93,7 @@ the picker works under load.
   no root ask, checked after the stop too; STOPS = 3 stops bound the retry. A first write's 503 is sent again
   (`landed`, 30 s) wherever a test reads its create (placement, routing): a 503 can precede the create.
 - R5 Both scripts take ROUNDS HOGS (`rounds()`); A3 jobs run 20 rounds beside 4 busy processes.
+
+## Lead, 2026-12-17 (round 3 addendum)
+
+Gate 261217-063036-64b2e5 at 019d017ec failed only cluster_server_departure_voters (test_cluster_node.cc:756, `passed == 2`): during a root leader move node 1 refused leaves with "unavailable: the root is closed", which the test did not count as a leader move (only "did not commit"). Fixed at Xapiand:7a913d750 (the test counts both). Evidence requeued at the new head: restore_deadline 668197, restore_twice 7f6e85, placement 2a9b1a (20 rounds beside 4 busy processes each), full suite c84fbf, gate 8f1959, departure_voters x20 6c550a (A2).
