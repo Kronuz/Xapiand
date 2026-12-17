@@ -298,3 +298,82 @@ Not run: no build and no probes. The mutant H1 asks for is unrun, so whether F-F
 reading, not a result. I did not review the fold's correctness beyond the design questions, the A/B numbers or the
 owner's decision on the C-logs gap (docs/perf/indexing-restructure.md), phases 3-4, or the correctness lens's open
 CHANGES. This session is a subagent with no title of its own.
+
+## Re-check at 0b8a45b5e
+
+Commit: Xapiand:0b8a45b5e
+Verdict: CHANGES
+Date: 2026-12-17
+
+The code holds the ruling, and e1 and e2 are sound by reading: one walk, one schema writer, no plan-walk path
+left in src. H1's move to feed-cache-root-keys is acceptable for the memo itself. One gap blocks: CI is red at this
+head's code on all three Linux rows, on an identity check of a document the memo takes whole. Nothing in the
+journal attributes it. I missed the same red at e9dc044d7 in the last re-check.
+
+### Evidence I relied on
+
+- Identity 261217-005916-76ca72, mutant memo-stored-raw 261217-005930-6ded37 (killed, FAIL :443), build-test
+  261217-005935-ade0dc, and memo-under-root-key 261217-005924-60e61d (survived), all at Xapiand:38db7142f. `git
+  diff 38db7142f 0b8a45b5e` touches only the journal, so they stand for this head on macOS. I did not reread the
+  A/B rows; they are the performance lens's.
+- CI run 50015689754 at Xapiand:c6269b088, whose src is the head's. "Build + unit + smoke", "Unit tests under
+  ASan + UBSan" and "Unit tests under TSan" all fail test_indexing_restructure the same way: `edges: chunk 58
+  differs: golden '59 78fc92e05cc95f22 f23fc8321d3803ec 20ba9ddc096d8af0', now '59 78193ec9080187ac
+  eda16c7e9c577e57 20ba9ddc096d8af0'` (test_indexing_restructure.cc:443). Run 49992631350 at e9dc044d7 fails
+  the same way. The log is saved at .scratch/xapiand/indexing-review/ci-50015689754.log.
+
+### What I checked myself
+
+Reading only. I ran no build and no probe: the open question needs Linux, and there is none here outside
+Detent's VMs.
+
+- **Q1, the ruling.** `git grep` finds no `plan_walk`, `plan_covers`, `PlannedField`, `planned_` or
+  `stored_value` in src. The memo still runs only inside `index_new_object`. e2 adds no schema writer.
+  `root_spc` is a copy that `build_plan` takes after a read-only root feed (plan.cc:108-116). `build_plan` still
+  drops any `mut_schema` that a completion creates (plan.cc:159-162). The feed functions write only
+  `specification` (feed.cc:74-88 and the `feed_*` bodies).
+- **Q2, e1's lifetimes.** `stored_form` returns an owned `std::string`, or nothing. `emplace` and `push_back`
+  build the stored entry with `msgpack::object(val, zone)`, and for a `MsgPack` that deep-copies into the data
+  object's own zone (msgpack.h:1717, :3548-3553). No stored value refers to the document or to the temporary.
+  For a non-string uuid, `stored_form` returns nothing, which keeps the value as given. That is what the old
+  `normalize_uuid(const MsgPack&)` did (utils.cc:151-157 at e9dc044d7). The null case and the `store_item`
+  branches keep the old order and forms.
+- **Q2, e2's shared nil.** `Fields` holds `const MsgPack*` (schema.h:571). Nothing in schema/ casts the pointer
+  to non-const. The state a `MsgPack` changes behind `const` is atomic (`_data`, `_flags`, `_lock`,
+  msgpack.h:598-601), and a nil has nothing to fill. Shared snapshots already rely on concurrent const reads, so
+  one static nil adds no new exposure.
+- **Q2, e2's root specification.** `plan->root_spc` and the per-document feed it replaces run the same code on
+  the same input. Both start from `default_spc` with `DB_SLOT_ROOT` and feed `*schema`, which is
+  `get_newest_properties()` whenever `!mut_schema` (schema.h:610-612, index.cc:129-136). Documents that write
+  the schema start from that equal specification and write as before. The 25 schema changes in the edges pass
+  on macOS.
+- **Q2, a schema that changes mid-batch.** A plan belongs to one snapshot: it lives in that root's data slot
+  (plan.cc:92-101), and a schema copy gets a fresh slot. A `Schema` never swaps its snapshot. A round builds
+  `own` over `round.snapshot` (handler.cc:3512), and `prepare` gets a new `Schema` on every retry
+  (handler.cc:487-489). After a document writes, `mut_schema` takes the feed branch (index.cc:133-136), and the
+  round's chore stops at that object (handler.cc:3527-3531). A document that throws after writing resets
+  `mut_schema` (index.cc:406), so the next one returns to the same snapshot's plan. No path reuses a
+  `root_spc` across snapshots.
+- **Q3, H1's move.** The memo applies no root key, ever. It is turned on only when every root key became a field
+  (index.cc:139), and `index_memo` returns false without `memo_` (plan.cc:179). A document with a processed
+  root key takes master's walk with master's feed cache (walk.h:226-256). So the memo cannot apply a root key to
+  a cached field in a way master does not already, and the surviving mutant is F-FC's to kill. The plan build is
+  a separate matter (H2 below).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| J1 | yes | gap | this branch | **Identity fails on Linux at edge 59 (`"g": "CIRCLE(10 20, 1000)"`), a document the memo takes whole** (planned documents "... 53 59 66" in both the CI log and 76ca72). The stored-data hash agrees and the term and value hashes differ. The golden line was recorded at the base on macOS (Xapiand:7fa946076). Nothing shows what the base gives on Linux, so two causes remain open. (a) The geo covering is platform-dependent, so the golden is macOS-only. That is likely: the point at edge 58 agrees, and only the circle's trixel covering differs. (b) The memo diverges from the walk on Linux only. The journal does not mention the red. | CI runs 50015689754 (c6269b088) and 49992631350 (e9dc044d7): all three Linux rows; tests/test_indexing_restructure.cc:443; tests/test_indexing_restructure_edges.golden.inc:62 | Attribute it on Linux. Record the base's edges with the head harness in a CI row, or run the head on Linux with the memo forced off. If the base gives 78193ec9..., the golden is platform-bound: make the geo edges platform-neutral, or keep a per-platform line for them, and say so in the journal. If it gives 78fc92e0..., the memo diverges on Linux. That is a correctness finding with a fails-without test on the Linux row. Either way, CI must be green before acceptance. | identity goldens hold on every CI platform | fold era (golden 7fa946076) |
+| H1 | no | gap | this branch | **Moved.** Edge 68 and mutant memo-under-root-key are committed (9b198ca5a). The mutant survives, as predicted, by F-FC (60e61d). The memo-side condition holds by index.cc:139 and plan.cc:179 (Q3 above). The mutant belongs to feed-cache-root-keys' A1, and its kill is that quest's. | 60e61d; index.cc:139; plan.cc:179 | None here. | memo used only under the specification it was built from | fold (ce3e13430) |
+| H2 | no | gap | this branch | **Still open, and e2 widens it.** `get_plan()` now runs before `dispatch_process_properties` for every document on an unwritten schema (index.cc:129-131), not only for documents with no root key. So a snapshot's every candidate root field is pre-fed from the clean `root_spc` (plan.cc:126-129, walk.h:256) before its first document. That includes fields the plan does not take. A root reserved key such as `_store: false` then never reaches an existing root field, not even on a fresh snapshot's first document. Master applies it on a field's first touch in a snapshot and caches the poisoned specification for later documents (F-FC). Both are wrong. F-FC (a) fixes both, because it skips the cache whenever the parent's specification is not the snapshot's own. Edge 68 avoids the case on purpose (name and age were fed before it), so no golden shows the difference. | index.cc:129-139; plan.cc:126-129; walk.h:226-256 | None here. Tell feed-cache-root-keys to add a case to its A1: the first document after a schema change carries the root key over an existing typed root field. Name the exception in this quest's identity claim until F-FC lands. | F-FC | "" |
+| H3 | no | nit | this branch | Closed: `FieldPlan::spc` and the stale declaration are deleted (5d6b0355d). | plan.h:37-42; schema.h:550 | | one walk, no dead plan code | "" |
+| H4 | no | nit | this branch | Open. The memo still has its own copy of the leaf's insert with its duplicate check (plan.cc:191-196, against `store_item` value.cc:680-707 and index.cc:524-529). e1 changed both copies the same way. | as cited | As before: one emission list and one store step when `FieldPlan` replaces the feed cache. | one implementation per mechanism | "" |
+| H5 | no | nit | this branch | Closed (151c18f01). The `IndexPlan` bullet now names what phase 1 builds, and the stage table gives "packed once" to S3. | docs/design/indexing-pipeline.md:49, :128-134 | | docs match code | "" |
+| H6 | no | nit | this branch | Open, waiting on the A/B decision: `HasPlanWalk`, `planned_docs` and the "general walk" wording are still in tests/test_indexing_restructure.cc:117-135, :245, :256, :403. | as cited | Delete them once the plan-walk arm is retired. | one walk, no dead plan code | "" |
+| J2 | no | note | this branch | `build_plan` is now on every document's path for a non-empty, unwritten schema. A throw there, for example a corrupt child `_weight` from `feed_*`, fails documents with root keys too, which master indexed when they never touched that field. Reachable only with a corrupt stored schema. | index.cc:129-131; plan.cc:126-139 | Optional: on a throw, keep a plan holding only `root_spc` and no fields. | | "" |
+| J3 | no | note | pre-existing | The TSan row at c6269b088 also failed test_index_delete.cc:1676-1677 (`listed`, `settled`). The same failure was the only red at 279d91c57 (run 49964553968), so it is not this quest's. I found no matching hunt row, so it is the lead's to file. | CI log lines 22852-22853 | | | "" |
+
+Not run: no build and no probes, so J1's cause is unsettled; that is why it blocks. I did not review the A/B
+numbers or the bound, phases 3-4, or the correctness lens's open CHANGES. This session is a subagent with no
+title of its own.
