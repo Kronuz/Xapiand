@@ -377,3 +377,73 @@ Detent's VMs.
 Not run: no build and no probes, so J1's cause is unsettled; that is why it blocks. I did not review the A/B
 numbers or the bound, phases 3-4, or the correctness lens's open CHANGES. This session is a subagent with no
 title of its own.
+
+## Re-check at Xapiand:25c7dce20
+
+Commit: Xapiand:25c7dce20
+Verdict: CHANGES
+Date: 2026-12-17
+
+J1 is closed: the Linux red was the golden's platform order, not the memo, and CI is green on every row. The new
+harness still proves terms, wdf, positions, values, key and data. But it sorts fields by name as well as terms, and
+the index reads a document's field order: a new field takes its id in arrival order. Only the within-field term
+order had to go for J1; the field order is the same on both platforms. So the harness now drops a property that A2's
+"byte for byte on the index" covers, without need.
+
+### Evidence I relied on
+
+- `git diff 0b8a45b5e 25c7dce20 -- src` is empty; the round's only code is the harness (b260c493b) and the goldens
+  (8735af6b0). `git diff d50c28fef 25c7dce20` touches only the journal, so jobs at d50c28fef stand for this head.
+- Identity 261217-060310-0b85dd at d50c28fef: done, exit 0. Mutant memo-stored-raw 261217-060314-1c3a24 at
+  d50c28fef: killed, `FAIL tests/test_indexing_restructure.cc:485: CHECK(differ == 0u)`. Goldens r10
+  261217-054502-844e74 and arm 261217-054502-da2144 at 1263c9f0f: done, exit 0.
+- CI run 50070791130, head 25c7dce20: all six jobs succeed. These are "Build + unit + smoke", "Unit tests under ASan +
+  UBSan", "Unit tests under TSan", "ThreadSanitizer", "AddressSanitizer + UBSan" and "Functional E2E (docs)".
+- The diagnostic dumps .scratch/xapiand/indexing-restructure/j1/{mac,linux}_terms.txt (from 32eb8c0a4, CI
+  50037384958). Sorted, they are equal. Run-length over (mode, field), both platforms give the same field sequence
+  in both modes: `672e47`, then `672e3c663e2e47` (37 terms), `...63...` (4), `...61...` (3), `...38...`, `...35...`,
+  `...33...`. Only the order of the 37 trixel terms inside one field differs.
+
+### What I checked myself
+
+Reading only, plus the dumps above. I ran no build and no probe.
+
+- **J1's attribution.** Two facts settle it. On Linux, memo on and memo off give equal bytes. Across platforms,
+  only the within-field order differs. So (b) in J1, a Linux-only memo divergence, is ruled out, and (a) holds.
+- **What the new digest keeps.** `StrataDocument::serialize` (document.cc:440-470) writes the format byte,
+  version, key, key wdf, data, values, and per field its name, kind, term count and terms with wdf and positions.
+  The new `all` (test_indexing_restructure.cc:185-236) hashes every one of these except the constant format byte.
+  Positions go through `positions_into` in the old and the new digest alike (document.cc:292-306). Repeated
+  positions were therefore already collapsed by the old digest, and they are collapsed in what the index receives
+  (shard.cc:735). A term added twice is merged by `intern` (document.cc:217-260) before any digest sees it, in both
+  arms, and the index gets the merged wdf. So neither a repeat nor a wdf difference can hide behind the sort.
+- **The sort is total.** Field names are unique within a document (`field_of` matches by name, document.cc:331-353).
+  Terms are unique per (field, bytes) by `intern`. So the (name, bytes) order has no ties, and its result does not
+  depend on the standard library.
+- **Within-field term order is not read by the index.** `fill` passes each field's terms in arrival order
+  (shard.cc:731-738). prospect's builder keys every posting by (field, term) and sorts the keys before writing
+  (.deps/prospect-src/include/prospect/writer.hh:169-191). The term order does reach the journal line through
+  `serialize`, but it does so at the base too, from the same `GenerateTerms::geo`. A2 is about the index.
+- **Field order is read by the index.** `fill` says so at shard.cc:709: "Fields and terms go in the order they
+  arrived: a new field is declared in that order, once". It appends each unknown field to `t.fields` in that order
+  (shard.cc:726). strata gives a new name "the next id" in declaration order
+  (.deps/strata-src/include/strata/core/index.hh:75-76). The manifest log persists that table
+  (manifest_log.hh:678). The old digest hashed `serialize`, whose fields are in arrival order. The new one sorts
+  fields by name (test_indexing_restructure.cc:213), and its `terms` digest sorts by (field name, bytes)
+  (:197). So any permutation of a document's fields leaves all three digests unchanged. Suppose the memo emitted a
+  document's fields in another order than the walk. That document's new fields would get other ids, the index
+  bytes would differ, and the identity test would still pass. The journal's claim that arrival order is something
+  "nothing after the prepare reads" holds for terms, not for fields.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| J1 | yes | gap | this branch | **Closed.** The platform order of `GenerateTerms::geo`'s unordered set caused it. The memo is equal to the walk on Linux and on macOS, and CI 50070791130 is green on every row at the head. | dumps above; CI 50070791130; 0b85dd; 1c3a24 | | identity goldens hold on every CI platform | fold era (golden 7fa946076) |
+| K1 | yes | gap | this branch | **The identity digests no longer see a document's field order, which the index reads.** New fields are declared, and take their ids, in arrival order (shard.cc:709, :726; strata index.hh:75-76). b260c493b sorts fields by name (test_indexing_restructure.cc:213), and the term digest sorts by field name (:197). J1 needed neither: the field sequence is equal on both platforms (j1 dumps). This narrows A2's "byte for byte on the index" to the index's content up to field ids. | as cited | Keep fields in arrival order in `all`, with each field's terms sorted by bytes inside it. Key the `terms` digest by the field's arrival index, or keep it by name and let `all` carry the order. Re-record the goldens at the base, then rerun identity and memo-stored-raw and get CI green. Optional: a mutant that emits a planned document's fields in another order, killed by the test. | identity digests cover what the index reads | harness (b260c493b) |
+| K2 | no | note | this branch | The identity test no longer pins the journal line's bytes: the within-field term order goes into `serialize`, and from there into the log and the replicas' command bytes (command.h:88). The index does not read that order, and the base's line has the same platform order, so A2 holds. If a later phase claims identical journal bytes (S4, one encode), it needs its own check. | document.cc:440-470; writer.hh:169-191 | None now. Name it in S4's proof. | | "" |
+
+H1-H6, J2 and J3 are unchanged. J3's test passes in this head's TSan row, which says nothing about the flake.
+
+Not run: no build and no probes. K1 is read from the code and the dumps, not shown with a mutant. I did not rerun the
+A/B or review phases 3-4. This session is a subagent with no title of its own.
