@@ -163,3 +163,33 @@ Non-blocking notes:
 - No local TSan run of the exit order. CI 50062442070's TSan unit tests (including test_clean_close_status) are the
   gate, and the exit test's cases run only as plain jobs.
 - No run of D4 or D5. D4 is certain by reading. D5 has no known trigger.
+
+## Confirmation at Xapiand:fdf5f0215
+
+Commit: Xapiand:fdf5f0215
+Verdict: APPROVE
+Date: 2026-12-17
+
+Every job the last verdict was pending on has ended as expected. I read each record's exit file and log under
+~/.scratch/campaign/jobs/<id>/a1. The passing jobs ran at b66b808cf, whose diff from df421a27e is the journal alone.
+Each mutant is one commit whose parent is df421a27e, and it changes the one site its test targets.
+
+| Job | Commit | Expected | Seen |
+|---|---|---|---|
+| 261217-052127-6a0a40 | b66b808cf | the exit test passes | exit 0; ok for port (69), term (0), name (78), dump (70) |
+| 261217-052130-336ad9 | b66b808cf | the status test passes | exit 0; "OK: 10 checks passed", no FAIL line |
+| 261217-052133-9525c0 | 6f5d14e43 (clean-close-term) | term fails | exit 1; "FAIL: term: ... exits 78, not 0; no 'cluster: stopped before admission' line"; the other three cases ok |
+| 261217-052136-0b4b86 | 319f3a7aa (clean-close-d2) | the manager is alive at exit | exit 1; "FAIL: port/name/dump: the manager is alive at exit" (term ok, since a graceful stop resets) |
+| 261217-052139-4cf7dc | 94307623c (clean-close-d1-exit) | the status read before the join is lost | exit 1; "FAIL test_clean_close_status.cc:139: CHECK(ended.load() == 69)" |
+| 261217-052142-3edaa0 | 2079bd1b8 (clean-close-store) | a later write replaces the status | exit 1; FAIL at :127 and :129 (`atom_sig == -69`) and at :139 |
+
+The diff from df421a27e to fdf5f0215 does not touch what I reviewed. src, docs, the exit test, the status test and
+test_pool.cc are byte-identical (`git diff --quiet`). Besides the journal, two files changed:
+- tests/test_clean_close_t10.sh: it adds prints for A3's flood answers to the lua_bounds.py patch and raises the
+  log grep to 48 lines. That is A3's harness, which is not this lens.
+- harness/async_allowlist.tsv: the src/main.cc file row goes from 25 to 26. The extra hit is cleanup_manager's
+  `::write(STDERR_FILENO, ...)` (main.cc:943), the at-exit note D2 reviewed. It runs at exit, never on a reactor.
+
+CI run 50075628456 at fdf5f0215 is green in all six jobs, including its async_check --strict step in "Build + unit +
+smoke", and its "Unit tests under TSan" run test_clean_close_status. D1-D3 stay closed, and D4-D6 hold as
+non-blocking. No new finding.

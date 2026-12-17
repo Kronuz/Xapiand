@@ -412,3 +412,32 @@ or is left to the journal's replay.
 - No local TSan or ASan run of the exit order. CI's TSan unit tests at the pushed head are the gate.
 - No power-cut (faultfs) model of Stop 4's commit, as in the earlier rounds.
 - A3's t10 jobs at the head are not this lens.
+
+## Confirmation at Xapiand:fdf5f0215
+
+Commit: Xapiand:fdf5f0215
+Verdict: APPROVE
+Date: 2026-12-17
+
+Every job the last verdict was pending on has ended as expected. I read each record's exit file and log under
+~/.scratch/campaign/jobs/<id>/a1. The passing jobs ran at b66b808cf, whose diff from df421a27e is the journal alone.
+1e5975 ran tests/test_clean_close_mutant.sh at the same commit: it builds a patched copy of the pinned strata
+("MUTANT: every group is clean") and does not touch .deps. Each source mutant is one commit whose parent is
+df421a27e.
+
+| Job | Commit | Expected | Seen |
+|---|---|---|---|
+| 261217-052059-22660a | b66b808cf | A1/A2's four test_pool cases pass | exit 0; ok for each of the four (18, 41, 49 and 6 checks) |
+| 261217-052114-1e5975 | b66b808cf + strata mutant | A2 fails | exit 1; FAIL at test_pool.cc:4156 (`dirty_close(...)`) and at :4180 (`published == 1`) for all ten kind/stop cases; "11 of 49 checks FAILED" |
+| 261217-052127-6a0a40 | b66b808cf | the exit test passes | exit 0; ok for port (69), term (0), name (78), dump (70) |
+| 261217-052130-336ad9 | b66b808cf | the status test passes | exit 0; "OK: 10 checks passed" |
+| 261217-052136-0b4b86 | 319f3a7aa (clean-close-d2) | the manager is alive at exit | exit 1; "FAIL: port/name/dump: the manager is alive at exit" |
+| 261217-052139-4cf7dc | 94307623c (clean-close-d1-exit) | the status is lost | exit 1; FAIL test_clean_close_status.cc:139 |
+| 261217-052142-3edaa0 | 2079bd1b8 (clean-close-store) | the status is replaced | exit 1; FAIL at :127, :129 and :139 |
+
+The diff from df421a27e to fdf5f0215 does not touch the close path or the exit order. src, docs, tests/test_pool.cc,
+the mutant script and the exit and status tests are byte-identical. The only changes outside the journal are A3's
+t10 harness prints (tests/test_clean_close_t10.sh) and the async allowlist's src/main.cc row, which goes from 25 to
+26 for cleanup_manager's at-exit stderr note (main.cc:943). That is a lint count, not behavior. CI run 50075628456 at
+fdf5f0215 is green in all six jobs (ASan+UBSan, TSan and their unit runs included). N15 stays closed, and N8-N14 hold
+as written. No new finding.
