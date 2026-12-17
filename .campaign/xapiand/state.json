@@ -13787,6 +13787,21 @@
         "todo": "8d1daed5"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261216-163527-6e555f, 261216-163533-e0efef, 261216-163536-2695d1, 261216-163554-de3fd1 and 261216-163559-2aa1d3, which ended (done, skipped, timeout) 48 min ago; new): `campaign status memory-floor`, read them, or park it with a reason\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: file set (src/database/utils.h) for A1 fix 2; fix 1 measured (a win); it asks: - Lead: file set for A1 fix 2 (msg of 2026-12-16, \"file set widened\"). The grant names `src/database/query_field.h`, which does not exist: `query_field_t` is in `src/database/utils.h` (line 76), and `get_mset`'s declaration in `src/database/handler.h`. The flag needs utils.h (one `bool` member); ha\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:38:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:38:29",
+      "by": "campaign",
+      "closed": "lead: one-delete is not ready for review: its last steps wait on parity-rows and clean-close (journal State updated); review after them",
+      "id": "msg-1133",
+      "settles": {
+        "todo": "0f9855a0"
+      },
+      "text": "to do, critical path first:\ntodo: review one-delete (its journal says waiting on jobs 261216-175128-0a724e 261216-175131-830bd7 261216-175133-f173cf 261216-175135-df6448 261216-175141-e3afd6 261216-175137-519d1c; then launch its design and durability review; required probes, the last round's Not run: design: - No C++ probe. F1's path is shown from `file:line` and model P1, not from a running node. T1's F1 test is that run. - The open cluster's follower caches: `ShardMap::stamped`'s cache (`shard_map.cc:501-507`) and `placed_` (`:781`) against a fresh tombstone, on many nodes. This is the cluster quest's domain, not one node's. - D9 (a) to (c), which the design assigns to T1's first jobs. - M2. - The session check: this reviewer runs as a subagent, not as a titled `xapiand \u00b7 reviewer one-delete design` session.; new): `campaign set one-delete status=review`"
     }
   ],
   "pins": [
