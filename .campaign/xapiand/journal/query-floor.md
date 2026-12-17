@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: blocked on lead: file set for A1 and A3 (A2 done at the merged head)
+State: working (A1 fix 1; fix 2 blocked on lead: file set, src/database/utils.h)
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,24 +49,12 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Blocked on
 
-- Lead: file set for A1 and A3 (now `src/multivalue/range.*`, `tests/test_query_floor*.cc`,
-  `docs/perf/query-floor.md`). Neither scoring path is in `src/engine/strata/search.cc` (profile 261216-153548-dc4957;
-  docs/perf/query-floor.md, last section):
-  - A1 fix 1, searches (56% of the query work is the exhaustive scan): `search_view` builds an
-    `AggregationMatchSpy` for every body (src/server/search_views.cc:2617), so every search visits and scores
-    every match and sets check_at_least to all (src/database/handler.cc:1460-1463). Recommended: build the spy only
-    when the body has `_aggregations`/`_aggs` or a collapse is asked; otherwise answer
-    `aggregations = {"_doc_count": estimated}` (identical: prospect's count is exact). Files: search_views.cc.
-  - A1 fix 2, counts (the top-k path, 44%): COUNT parses as a search, limit 10 (search_views.cc:3264-3266) and the
-    body's `_limit`/`_offset` (handler.cc:1388-1404), so prospect ranks ten hits `count_view` drops. Recommended:
-    the count asks for offset 0, limit 0 (a `QueryField` flag that `get_mset` honours over the body); k = 0 only
-    counts (`count_task`). Files: search_views.cc, handler.cc (+ the QueryField header).
-  - Test for both (in the set's glob, tests/test_query_floor_count.cc): a DatabaseHandler count and a body search
-    with no `_aggs` over a PostingSource whose `get_weight` counts its calls: 0 after, >0 before; totals and
-    `_doc_count` equal to the old path's on the harness's range queries. Mutant: restore limit 10 / the spy.
-  - A3: now under 1% (57 `madvise` samples in `~unpacker` + 59 elsewhere of 14,279), down from the 32% the quest
-    cites. Recommended: build `Request::unpacker` (search_views.h:166) on the first msgpack chunk
-    (search_views.cc:777), or drop A3 as below the noise; the lead's call. Files: search_views.h, search_views.cc.
+- Lead: file set for A1 fix 2 (msg of 2026-12-16, "file set widened"). The grant names `src/database/query_field.h`,
+  which does not exist: `query_field_t` is in `src/database/utils.h` (line 76), and `get_mset`'s declaration in
+  `src/database/handler.h`. The flag needs utils.h (one `bool` member); handler.h is untouched. Options: (a)
+  recommended: add `src/database/utils.h` to the set; (b) no flag: `count_view` sets offset/limit 0 and erases
+  `_limit`/`_offset` from its own decoded body before `get_mset` (in the set today, but implicit). Fix 1 proceeds
+  meanwhile.
 
 ## Evidence
 
