@@ -52596,7 +52596,8 @@
         "CMakeLists.txt",
         "include/strata/core/format.hh",
         "test/**",
-        "docs/status/**"
+        "docs/status/**",
+        "docs/mechanisms/compatibility.md"
       ],
       "journal": "../Xapiand-wt/xapiand/strata-compressors-pin",
       "landed": [],
@@ -52608,7 +52609,7 @@
       "risk": "low",
       "status": "active",
       "title": "strata builds compressors at its pinned zstd 1.6.0 and LZ4 1.11.1, installing nothing into a consumer",
-      "updated": "2026-12-17T01:02:49",
+      "updated": "2026-12-17T01:51:33",
       "worktree": "../strata-wt/xapiand/strata-compressors-pin"
     },
     "strata-engine-callbacks": {
