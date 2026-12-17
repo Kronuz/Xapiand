@@ -5,7 +5,7 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's indexing peak memory is no worse than the final Xapian-only release on C-wiki as on C-logs (memory-floor measured C-logs at 0.76 of X; C-wiki stays at 1.17, its batch-scaling residual). The residual is indexing's prepared bytes per write, which indexing-restructure phase 4 bounds; this quest measures the result and fixes what remains at its mechanism.
 
 ## Acceptance criteria
 
@@ -20,19 +20,16 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17 (converge memory-floor, split): A2's C-wiki row and A3 move here; memory-floor lands A1 (its perf note; c3 reverted, its code equals master). Starts after indexing-restructure phase 4 lands (ruling (a) of memory-floor, 2026-12-16). Start from docs/perf/memory-floor.md "What is left".
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Tests and the perf note.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (performance, strong, high).
