@@ -241,6 +241,34 @@ sites 2, 3 and the term table all scale with it (fix 6, preparing in PENDING_BYT
 first try of this job, 261216-142322-385174, stopped at its build's 30-minute limit (three Release dirs, one from
 scratch, on a loaded host); a build job, 261216-145451-afc1d1, now builds the new dir first.
 
+### A document's term at 24 bytes: reverted
+
+The C-wiki snapshot f6cab4 holds 37.8 MB in StrataDocument at the spike, about 19.5 MB of it `DocTerm` vectors.
+c3 (Xapiand:988fb69e0, bound d8fde2e8f) took `DocTerm` from 36 to 24 bytes: no stored hash (table growth and lookups
+hash the term's bytes) and no `last` position (the chain runs newest first, `positions_into` reverses it). Expected
+saving on C-wiki: about 6.5 MB, 4% of the peak, inside the 12% band, so the rows ran 7 and 8 rounds. Base is its
+parent, Xapiand:5127a1d38; both in one strict job, order rotated (`abp.sh`; jobs 261216-193152-9204f2 C-logs,
+261216-193154-d23e66 C-wiki):
+
+| Corpus | Arm | Footprint peak (MiB) | Median | docs/s | Median |
+|---|---|---|---|---|---|
+| C-logs | base | 99.8, 102.1, 106.7, 100.9, 103.2, 132.7, 110.6 | 103.2 | 13,886, 13,455, 13,881, 13,828, 13,331, 13,625, 14,197 | 13,828 |
+| C-logs | c3 | 102.7, 105.6, 104.1, 103.4, 103.2, 105.9, 101.4 | 103.4 | 13,712, 13,864, 13,104, 14,151, 13,914, 13,648, 14,210 | 13,864 |
+| C-wiki | base | 146.8, 151.6, 148.3, 153.4, 147.3, 154.1, 143.0, 144.5 | 147.8 | 7,038, 7,099, 6,989, 6,969, 6,955, 6,808, 6,837, 7,050 | 6,979 |
+| C-wiki | c3 | 156.6, 142.2, 144.6, 140.9, 145.8, 143.4, 145.0, 152.6 | 144.8 | 6,952, 6,889, 6,697, 6,865, 6,773, 6,744, 6,847, 6,712 | 6,810 |
+
+c3/base: C-logs peak 1.002, docs/s 1.003 (no change); C-wiki peak 0.980 (3.0 MiB, half the expected saving, lower in
+5 of 8 paired rounds, inside the band) and docs/s 0.976 (2.4% lower, c3 below base in 7 of 8 paired rounds: inside
+the 3.5% A/A band, but consistent). No measurable memory gain and a likely small throughput loss, so c3 is reverted
+(Xapiand:e04be9437). The loss is not profiled; hashing the bytes again on each growth and lookup is the likely cost.
+
+### What is left
+
+Three probes in a row lost (lazy 512 B zone, lazy 8 KiB zone, c3), which ends this quest's experiments in its file
+set. C-wiki's remaining 17% (S/X 1.17, 87bb4e) scales with the number of documents a request prepares at once: sites
+2, 3 and the term table. The lead's ruling (quest Decisions, 2026-12-16) gives that to indexing-restructure's phase 4,
+which bounds prepared bytes per write; C-wiki is measured again here after it lands.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
