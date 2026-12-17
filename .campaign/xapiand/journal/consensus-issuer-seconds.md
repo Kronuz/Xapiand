@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: ready for review
+State: waiting on jobs 261217-004813-494603 261217-004822-858d79
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Submit A1 (fails-without at c5a491f) and A2 (build-test); push; after consensus-compat lands, merge origin/main and rerun.
+1. Wait for the two jobs (`campaign wait`). After detent:consensus-compat lands on consensus main, merge origin/main and rerun A1/A2 at the merged head (lead's message).
 
 ## Blocked on
 
@@ -33,7 +33,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | fails-without 261217-004813-494603 at mutant consensus:c5a491f (backdate-300) must show a FAIL line; plain `short` passes locally at f49d51f and in A2's suite |
+| A2 | build-test 261217-004822-858d79 at f49d51f |
+| A3 | CI on pushed branch quest/xapiand/consensus-issuer-seconds (f49d51f) |
 
 ## Result
 
