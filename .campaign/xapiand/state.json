@@ -14137,6 +14137,21 @@
         "todo": "abf84fc8"
       },
       "text": "to do, critical path first:\ntodo: converge parity-rows (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge parity-rows --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge parity-rows --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T22:56:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T22:56:23",
+      "by": "campaign",
+      "closed": "lead: repeat; design re-check CHANGES (H1) being fixed by the contributor; re-review after its mutant job",
+      "id": "msg-1156",
+      "settles": {
+        "todo": "dad0702d"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
