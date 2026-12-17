@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: ready for review
+State: waiting on jobs 261217-010459-88abd2 261217-010505-3f4828
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,8 +33,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fails-without at mutant consensus:17a5aa1 (backdate-300), to be submitted at State ready for review af5b530 |
-| A2 | build-test at af5b530 |
+| A1 | fails-without at mutant consensus:17a5aa1 (backdate-300), job 261217-010459-88abd2 |
+| A2 | build-test 261217-010505-3f4828 at af5b530 |
 | A3 | CI on quest/xapiand/consensus-issuer-seconds (af5b530) |
 
 ## Result
