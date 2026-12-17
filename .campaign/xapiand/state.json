@@ -13945,6 +13945,21 @@
         "todo": "407423eb"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261216-193152-9204f2 and 261216-193154-d23e66, which passed 3 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:39:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:39:09",
+      "by": "campaign",
+      "closed": "lead: answered query-floor (option a, new quest prospect-two-phase-source started)",
+      "id": "msg-1144",
+      "settles": {
+        "todo": "6eb0df44"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: term_range's fix is prospect's two-phase source_scorer (outside the file set); full standing pending 261216-201818-c8cb3f .. -201832-e4fa19; it asks: - Lead: term_range (p50 1.44-1.50x X after fixes 1-2) is prospect's `source_scorer` scanning the column forward inside a conjunction (docs/perf/query-floor.md \"The next hotspot\", \"Probe\"). Probe (scratch prospect, one light round, counts identical to X): term_range/count p50 2.34 -> 0.52 ms (0.33x\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
