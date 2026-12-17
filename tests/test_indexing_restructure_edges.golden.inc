@@ -1,6 +1,6 @@
 R"GOLDEN(
 # edges: digests of each document (end, all, terms, stored record), from tests/test_indexing_restructure.cc
-# input 7fac79451ac792b4 docs 66
+# input 87f32a3ca12a271a docs 67
 1 7e1844dd850947e8 66c165ab2e1a2e45 fb0af1ccc37bd30f
 2 6443a96f082b3c3e 845b139c070b8f4d 9e52c9eab5bbd9ae
 3 1b8f9b971b2a81a1 1e02f52c3a073e17 c782ada9ec02c373
@@ -67,4 +67,5 @@ R"GOLDEN(
 64 107b67a039d11425 152d37615429298e 3eacff39e28f2250
 65 62a8c414048ee204 f3cc94f0b54eb1a2 05be605869964852
 66 868fa8562a36334b 6a91be919131f4de 8c783a2f9dd3eab4
+67 e602ae43df862cb4 3da4893a4d98894a c3c9885672ebcf7e
 )GOLDEN"
