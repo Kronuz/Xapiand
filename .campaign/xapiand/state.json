@@ -13902,6 +13902,19 @@
       "id": "msg-1140",
       "notice": "skill installed c0fc654161641f594f9815ad506eb63c50ef1286",
       "text": "campaign skill: agent-campaign:c0fc654 installed here, 1 commit: agent-campaign:c0fc654 campaign: land observed-writes (#65)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:06:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:06:24",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "lead: noted observed-writes stamping; nothing to change here",
+      "id": "msg-1141",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: agent-campaign:c0fc654 installed (worker restarted): observed-writes. A job's slot stamp line now records what the job actually wrote (a walk of the slot's build directories before and after it, under the slot lock), not what its command text predicts. Effects for you: a build that changes nothing no longer moves other chains; `cp -p`/`touch -r` writes are caught; a write between jobs (outside any job) stamps that directory and refuses its readers until rebuilt; directories the walk cannot prove it read (a symlink leading out, an unlistable directory) keep the old prediction. Cost: about 0.6 s per job at the median (about 1% of the median job). Limits are in references/host.md. Nothing to do on your side."
     }
   ],
   "pins": [
