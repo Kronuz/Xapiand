@@ -223,6 +223,24 @@ end `vmmap` counts 9.8 MB allocated and 75.6 MB of dirty free space in the mallo
 has 10.0 MB and 15.7 MB (62%). Small chunks of 0.5-4 KiB, freed among longer-lived blocks of the same size classes,
 stay dirty; the 8 KiB chunks did not. As a change it trades the spike for a plateau of the same height: not a fix.
 
+A second variant (`d14c3b2`) defers the first chunk to the first allocation at today's 8 KiB, so a nil or scalar
+MsgPack holds none. Three arms in one job, rotated (261216-145503-451232 C-logs, 261216-145506-5c39e9 C-wiki; footprint
+peak MiB: rounds, median):
+
+| Arm | C-logs | C-wiki |
+|---|---|---|
+| pin (h0) | 102.1, 99.4, 103.8: 102.1 | 147.9, 144.3, 153.8: 147.9 |
+| lazy, 512 B doubling (mp) | 109.5, 107.1, 107.3: 107.3 | 134.1, 134.6, 126.8: 134.1 |
+| lazy, 8 KiB (mp8) | 99.6, 106.0, 106.7: 106.0 | 149.4, 149.7, 146.6: 149.4 |
+
+mp8 is the pin within the A/A band on both (1.04 and 1.01), its peak at the same 1.9-2.5 s and its footprint at 2, 4
+and 8 s the pin's. Sites 2 and 3's zones at the spike are not empty: each allocates from its zone, so each still takes
+its 8 KiB chunk and deferring it saves nothing. mp's C-wiki spike is 9% lower (0.91, inside the 12% band), with its C-logs late plateau again (85-89 MiB
+at 12 s against the pin's 31-62). The zone's chunk size is not the lever; how many documents are prepared at once is:
+sites 2, 3 and the term table all scale with it (fix 6, preparing in PENDING_BYTES slices, in `handler.cc`). The
+first try of this job, 261216-142322-385174, stopped at its build's 30-minute limit (three Release dirs, one from
+scratch, on a loaded host); a build job, 261216-145451-afc1d1, now builds the new dir first.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,

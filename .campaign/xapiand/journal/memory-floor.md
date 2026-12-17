@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-145451-afc1d1 261216-145503-451232 261216-145506-5c39e9
+State: ready for review
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -84,22 +84,34 @@ Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
   harness limit, not a regression. 8f6016 (exit 125, stamp) was the same kind and 8c4783 its rerun. Split: build job
   261216-145451-afc1d1 (build-mp8 alone), then rows 261216-145503-451232 (C-logs) and -145506-5c39e9 (C-wiki) after
   it, each with the three-dir `--build` (now incremental). The slot runs one job at a time, so port 18975 is safe.
+- Results 451232 (C-logs) / 5c39e9 (C-wiki), peak medians h0 / mp / mp8: 102.1 / 107.3 / 106.0 and 147.9 / 134.1 /
+  149.4 MiB; mp8 = h0 at every time mark (timeline.py): the zones at the spike are used, so deferring the 8 KiB chunk
+  saves nothing (loser 2 of this round after lazy-512). Doc: "The zone's first chunk, deferred: a probe".
+- c3 Xapiand:988fb69e0 (+ bound d8fde2e8f): DocTerm 36 -> 24 B (no stored hash: rebuild and table lookups hash the
+  bytes; no `last`: the position chain runs newest first, positions_into reverses). Why: the C-wiki snapshot f6cab4
+  holds 37.8 MB in StrataDocument at the spike, ~19.5 MB of it DocTerm vectors (16.1 under add_posting, 2.4 + 0.6 +
+  0.4 under add_term), 8.9 nodes_, 4.1 table_, 3.2 bytes_, 1.2 fields_/slot_. Expected -6.5 MB on C-wiki, about 4%:
+  inside C-wiki's 12% A/A band, so the A/B runs 8 rounds. test_memory_floor (local, quiet light): an article (400
+  terms x 3 positions) holds 36,124 B (bound 39,936; ~42 KiB at 36 B), log line 1,728 B (was 1,856), 3384 checks.
+  Mutant `mutant/memory-floor/c3-docterm` (document.{h,cc} of 988fb69e0^ with the new test).
 
 ## Next
 
-1. Read 451232 and 5c39e9 (h0 / mp / mp8, timelines with timeline.py): if mp8's peak falls past the A/A band (5%
-   C-logs, 12% C-wiki) without a late plateau, write the case for a Kronuz/msgpack quest under Blocked on.
-2. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
-3. Linux cgroup memory.peak (Open 2) not measured.
+1. Read the c3 round's jobs (fails-without, verify, A/B base vs c3 both corpora): A2 row if the A/B does not lose.
+2. Then stop experimenting in the file set: what is left is the number of documents prepared at once (Blocked on).
+3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
+4. Linux cgroup memory.peak (Open 2) not measured.
 
 ## Blocked on
 
-Lead: sites 2, 3, 5, 6 are outside the file set and held by one-delete (handler.*) and request-deadline /
-split-xapiand-core (search_views.cc); indexing-restructure phase 4 plans the same mechanisms there. Options:
-(a) wait for indexing-restructure (the recorded after=), then measure what is left (recommended: one mechanism);
-(b) widen memory-floor to handler.cc and search_views.cc for site 2 (`prepared` as optional) and site 6 (prepare in
-PENDING_BYTES slices), which indexing-restructure phase 4 does not name; (c) a Kronuz/msgpack quest for the lazy
-zone if its prototype's numbers hold (step 2).
+Lead: C-wiki misses by 17% (S/X 1.17 at master, 87bb4e) and what is left is outside the file set: the spike holds
+every document of a request prepared at once (sites 2, 3 and the term table all scale with it). Options:
+(a) wait for indexing-restructure (the recorded after=; its phase 4 makes the prepare end in bytes and decodes into
+the batch's zone), then measure what is left; (b) widen memory-floor to handler.cc for site 6 (prepare in
+PENDING_BYTES slices), which indexing-restructure does not name (held by one-delete today). Recommendation: (b) once
+one-delete lands, unless indexing-restructure's phase 4 is close: it is the only lever left the size of the miss.
+Dropped: a Kronuz/msgpack lazy zone (mp8 equals the pin, 451232 / 5c39e9; 512 B chunks trade the spike for a plateau,
+8c4783), and site 2's `prepared` as optional (its zone is used, so it holds its chunk either way).
 
 ## Evidence
 
