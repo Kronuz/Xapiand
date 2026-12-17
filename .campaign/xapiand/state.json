@@ -38760,7 +38760,11 @@
         "src/cluster/rpc_methods.h",
         "tests/test_replica_list.cc",
         "harness/async_allowlist.tsv",
-        "tests/cluster/test_cluster_parity_parts.cc"
+        "tests/cluster/test_cluster_parity_parts.cc",
+        "docs/mechanisms/cluster-membership.md",
+        "src/cluster/membership_root.*",
+        "src/cluster/membership_node.*",
+        "tests/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -38782,7 +38786,7 @@
         "parity-rows",
         "clean-close"
       ],
-      "updated": "2026-12-16T18:43:56",
+      "updated": "2026-12-17T00:21:52",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
