@@ -1,25 +1,22 @@
 # clean-close: journal
 
-State: waiting on jobs 261217-052059-22660a 261217-052114-1e5975 261217-052127-6a0a40 261217-052130-336ad9 261217-052133-9525c0 261217-052136-0b4b86 261217-052139-4cf7dc 261217-052142-3edaa0 261217-052148-547e92 261217-052150-2425bf 261217-052152-fef351 261217-052154-e700e7 261217-052156-a19d0e 261217-052158-868410 261217-052200-eb61d9
+State: ready for review (attribution pairs for t10's flood 503 at Xapiand:4ff4ef190)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
 ## Doing
 
-2026-12-17, round 3 (lead's ruling on "Behavior for the lead": a stop during the admission exits 0).
-Code at Xapiand:df421a27e (src/manager.cc, tests/test_clean_close_exit.py, tests/test_clean_close_status.cc, the
-note's (c)). Round 2's Doing is in the history file.
-1. start_cluster: an exception while a SIGINT or SIGTERM was asked (`shutdown_signals != 0`) and no status is held
-   is the stop's abort (`ServerOptions::stopping` ended the join or the admission wait): it logs "cluster: stopped
-   before admission" at notice and throws a file-local `StoppedBeforeAdmission`, which run() catches with no
-   status, so the join runs and main returns 0. A failure with no stop asked still logs L_CRIT and exits 78.
-2. D1's deterministic trigger: none exists outside the process (every status a CLI test can raise comes before the
-   loop, or in a few-ms window). tests/test_clean_close_status.cc (auto-registered by the tests/test_*.cc glob) runs a
-   node in its process, holds a read pin so the join waits in Stop 3 (`database_pool->finishing()` says the loop has
-   ended), then calls what the signal handler calls: a status (sig_exit(-69)) over the pending SIGTERM, then
-   SIGUSR1 and a second status (-78); atom_sig keeps -69 at each step and run() throws 69. No production hook.
-3. The exit test's term case checks the new rule: exit 0, "cluster: stopped before admission", no "stopped while
-   waiting for admission" line, Stop 2-4 once and in order before main's last line.
+2026-12-17, attribution (lead): t10's flood check failed 2 of 6 at Xapiand:b66b808cf before the SIGTERM
+(261217-052150-2425bf every flood PUT 503; 261217-052200-eb61d9 [400, 503]); the stop passed 6 of 6.
+1. Reading: the head's source diff against its merge base Xapiand:64cfeb1e5 (master at the last merge) touches
+   only the close and exit paths (shard.cc close_group's mode when finishing(), pool.h finishing(), Groups::stop,
+   manager.cc/main.cc signal and run()); nothing a request before the SIGTERM runs. The jobs decide, not this.
+2. Xapiand:4ff4ef190: t10's harness patch prints each non-400 flood answer (status, body, time, client), the load
+   average, and the node log's 503/busy/reject/demotion lines ("A3 flood" lines).
+3. Pairs, interleaved, light, bench slot, ASan: before = Xapiand:64cfeb1e5 (ref-base; not d44135cf6, which
+   predates cluster), after = the head; 6 pairs, order alternating (FIRST).
+
+Round 3 (code Xapiand:df421a27e): items 1-3 in the history file; item 4:
 4. Local (quiet light, RelWithDebInfo): status test 10 of 10 checks; exit test port 69, term 0, name 78, dump ok. The
    d1-exit mutant fails the status test at its last check (run() returns 0, not 69).
    Mutants (refs/mutants/*, each the head plus one revert): clean-close-d1-exit Xapiand:94307623c (run() reads the

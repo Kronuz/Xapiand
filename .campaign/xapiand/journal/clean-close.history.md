@@ -462,3 +462,20 @@ Code at Xapiand:24c0e926d (src/manager.cc, src/main.cc, tests/test_clean_close_e
 Round 2's Evidence row (cancelled by the lead at 24c0e926d, 2026-12-17): 045900-cff88d, 045904-6b094b, 045908-4495c1, 045915-b2c315, 045923-f72c24, 045931-55cc62, 045936-d09782, 045941-f44ade, 045945-1ed643, 045948-0755bd, 045953-8b6474, 045957-1bd6e2; mutants Xapiand:8bc01918c (d1), Xapiand:6f5da6708 (d2).
 
 Behavior for the lead (round 2, answered by the lead's ruling of 2026-12-17): a SIGTERM during the cluster's admission exited 78 under D1's rule; the lead ruled it a stop (exit 0, logged as the stop).
+
+## (moved) Round 3 Doing, items 1-3 (2026-12-17)
+
+1. start_cluster: an exception while a SIGINT or SIGTERM was asked (`shutdown_signals != 0`) and no status is held
+   is the stop's abort (`ServerOptions::stopping` ended the join or the admission wait): it logs "cluster: stopped
+   before admission" at notice and throws a file-local `StoppedBeforeAdmission`, which run() catches with no
+   status, so the join runs and main returns 0. A failure with no stop asked still logs L_CRIT and exits 78.
+
+2. D1's deterministic trigger: none exists outside the process (every status a CLI test can raise comes before the
+   loop, or in a few-ms window). tests/test_clean_close_status.cc (auto-registered by the tests/test_*.cc glob) runs a
+   node in its process, holds a read pin so the join waits in Stop 3 (`database_pool->finishing()` says the loop has
+   ended), then calls what the signal handler calls: a status (sig_exit(-69)) over the pending SIGTERM, then
+   SIGUSR1 and a second status (-78); atom_sig keeps -69 at each step and run() throws 69. No production hook.
+
+3. The exit test's term case checks the new rule: exit 0, "cluster: stopped before admission", no "stopped while
+   waiting for admission" line, Stop 2-4 once and in order before main's last line.
+
