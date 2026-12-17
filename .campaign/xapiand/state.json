@@ -38070,7 +38070,6 @@
         "src/database/handler.h",
         "src/cluster/node.*",
         "tests/test_index_delete*",
-        "tests/cluster/**",
         "docs/mechanisms/index-delete.md",
         "docs/design/one-delete.md",
         "src/cluster/server.*",
@@ -38083,7 +38082,8 @@
         "src/cluster/shard_map.h",
         "src/cluster/rpc_methods.h",
         "tests/test_replica_list.cc",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_cluster_parity_parts.cc"
       ],
       "landed": [],
       "lenses": [
@@ -38099,7 +38099,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-16T16:49:23",
+      "updated": "2026-12-16T17:45:27",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
