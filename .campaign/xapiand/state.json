@@ -39988,7 +39988,8 @@
         "src/database/handler.cc",
         "src/manager.cc",
         "src/manager.h",
-        "src/reserved/query_dsl.h"
+        "src/reserved/query_dsl.h",
+        "src/server/search_views.cc"
       ],
       "history": [
         {
@@ -40029,7 +40030,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T22:51:32",
+      "updated": "2026-12-16T23:34:48",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
