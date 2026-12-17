@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Code at consensus:f49d51f (Issuer seconds + min(300 s, valid/12) backdate; admission_nodes_test `short` case, ctest consensus_transport_admission_nodes_short; mutant `backdate-300` = consensus:c5a491f). Local: short passes (notBefore 2 s back, renewal +19 s). Overlap with detent:consensus-compat: none of its files edited by me; only admission_nodes_test.cc (main() case list, new case) and admission_join.h (Issuer) are shared territory. Lead: merge origin/main (consensus-compat) after it lands, rerun evidence at the merged head.
 
 ## Next
 
-1. <step>
+1. Submit A1 (fails-without at c5a491f) and A2 (build-test); push; after consensus-compat lands, merge origin/main and rerun.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +43,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Test is a case of admission_nodes_test (`short`, one policy), not a new file: it needs the CA fixture and Loop/run helpers there.
+- Backdate valid/12 is integer seconds (30 s -> 2 s), within the 2.5 s bound; below 12 s it is 0.
