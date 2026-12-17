@@ -13727,6 +13727,21 @@
         "todo": "81e9f24c"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:41:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:41:17",
+      "by": "campaign",
+      "closed": "lead: clean-close repeat; memory-floor's LTO build hit the 30-min cap, rerun to resume, A/Bs after it; one-delete round 3 runs (root_close_in_flight failure, F1 test), review after",
+      "id": "msg-1129",
+      "settles": {
+        "todo": "a1bab825"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-163527-6e555f, 261216-163533-e0efef, 261216-163536-2695d1, 261216-163554-de3fd1 and 261216-163559-2aa1d3, which ended (done, skipped, timeout) 1 min ago; new): `campaign status memory-floor`, read them, or park it with a reason\ntodo: review one-delete (its journal says waiting on jobs 261216-152715-ff37e3 261216-152719-b970fe 261216-152724-e4bcfe 261216-152731-65c267 261216-152738-22cecc 261216-152744-ffaf7a 261216-152751-72774a 261216-152807-375cec; then launch its design and durability review; required probes, the last round's Not run: design: - No C++ probe. F1's path is shown from `file:line` and model P1, not from a running node. T1's F1 test is that run. - The open cluster's follower caches: `ShardMap::stamped`'s cache (`shard_map.cc:501-507`) and `placed_` (`:781`) against a fresh tombstone, on many nodes. This is the cluster quest's domain, not one node's. - D9 (a) to (c), which the design assigns to T1's first jobs. - M2. - The session check: this reviewer runs as a subagent, not as a titled `xapiand \u00b7 reviewer one-delete design` session.; new): `campaign set one-delete status=review`"
     }
   ],
   "pins": [
