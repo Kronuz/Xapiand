@@ -36,7 +36,10 @@ Session 8 (2026-12-16, architecture ruling: one walk, the plan as its per-field 
 
 ## Next
 
-1. Read at Xapiand:11fdece9d: identity 261216-215354-ff06c0; mutants (`--fails-without`) uncompleted
+1. Read so far (all at Xapiand:11fdece9d): identity 261216-215354-ff06c0 passed (19 checks; edges 66, coverage
+   199,999 / 49,999, memo fields 1,399,993 / 249,995); uncompleted killed (FAIL :408/:409), wrong-prefix killed
+   (edges chunks differ, FAIL :408), shards-unchecked killed (SIGFPE), float-as-integer and replicas-record-only exit 1.
+   Still to read: mutants (`--fails-without`) uncompleted
    261216-215356-ccd828, wrong-prefix 261216-215359-8f8fb1, memo-stored-raw 261216-215401-83d155, float-as-integer
    261216-215405-7be331, replicas-record-only 261216-215410-358bfa, shards-unchecked 261216-215413-543f1d,
    loop-serial 261216-215416-602516; replicas 261216-215419-c152c6, shards 261216-215423-d45b78, keys
