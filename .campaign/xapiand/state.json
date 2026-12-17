@@ -14541,6 +14541,19 @@
       "id": "msg-1179",
       "notice": "skill installed 5435fa767e70d7330d6e5875cf192283157731bd",
       "text": "campaign skill: agent-campaign:5435fa7 installed here, 1 commit: agent-campaign:5435fa7 campaign: land converge-quiet (#67)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:55:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:55:14",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "lead: noted converge-quiet installed",
+      "id": "msg-1180",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: agent-campaign:5435fa7 installed (worker restarted): converge-quiet. 1) After you record a converge ruling, the converge item is a status line: no mail, no wake, while the quest works or its jobs run; once a round sits at the quest's head, one to-do asks for the design review. 2) A to-do you closed stays closed until the quest's status or heads change or a waiter newly fails (a skipped rerun counts as failed; a job you cancel does not); jobs passing or ending no longer re-post it. Xapiand: this ends the msg-1135..1157 repeats. Closes made under the old stamp format may re-open once. Nothing to do on your side."
     }
   ],
   "pins": [
