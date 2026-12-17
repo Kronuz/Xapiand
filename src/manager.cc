@@ -1089,6 +1089,19 @@ XapiandManager::run()
 {
 	L_CALL("XapiandManager::run()");
 
+	// A stop with a status joins here, on the main thread, and main returns the status: exit() destroys the main
+	// thread's thread-locals (task's trampoline) before its atexit handlers run, so a join there resumes tasks on freed state.
+	const auto join_with_status = [this] {
+		const int sig = atom_sig.load();
+		if (sig >= 0) {
+			shutdown_sig(sig, false);
+		}
+		join();
+		if (sig < 0) {
+			throw SystemExit(-sig);
+		}
+	};
+
 	try {
 		if (node_name == "~") {
 			L_CRIT("Node name {} doesn't match the one saved in the node's directory!", opts.node_name);
@@ -1129,14 +1142,12 @@ XapiandManager::run()
 		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
 		int sig = 0;
 		atom_sig.compare_exchange_strong(sig, -exc.code);
-		shutdown_sig(atom_sig.load(), false);
-		join();
+		join_with_status();
 	} catch (...) {
 		L_EXC("Exception");
 		int sig = 0;
 		atom_sig.compare_exchange_strong(sig, -EX_SOFTWARE);
-		shutdown_sig(atom_sig.load(), false);
-		join();
+		join_with_status();
 	}
 }
 
@@ -1604,10 +1615,6 @@ XapiandManager::join()
 			const auto remaining = deadline - std::chrono::steady_clock::now();
 			if (database_pool->join(std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), std::chrono::milliseconds(1), std::chrono::milliseconds(10)))) {
 				break;
-			}
-			int sig = atom_sig;
-			if (sig < 0) {
-				throw SystemExit(-sig);
 			}
 			if (insisted() || std::chrono::steady_clock::now() >= deadline) {
 				L_WARNING("Shutdown abandoned the indexes that are still in use{}:", insisted() ? " (stopped by a second signal)" : "");
