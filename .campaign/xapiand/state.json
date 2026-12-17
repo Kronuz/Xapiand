@@ -45220,6 +45220,34 @@
       "updated": "2026-12-17T02:41:14",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
+    "query-floor-wiki": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/query-floor-wiki.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "query-floor"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
+      "updated": "2026-12-17T10:08:47"
+    },
     "queryparser-restructure": {
       "accepted": {},
       "after": [
