@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready to land (lead, 2026-12-17): evidence rerun at 2d93bf85c (9 jobs passed), correctness accepted at e5c70bcdc, CI 49974934249 green, gate 471dea passed.
+State: ready for review (lead, 2026-12-17): 9 evidence jobs rerun at 2d93bf85c passed; the mutants (A1-A4) are resubmitted at the head, since harness/parity_rows.py, tests/cluster/test_cluster_process.py and the allowlist changed under them. Gate 261216-202058-dd9362 failed on cluster_parity_delete's solo delete (master flake, hunt row); its rerun 261216-210920-471dea passed.
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
