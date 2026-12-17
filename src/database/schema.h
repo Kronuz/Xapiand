@@ -29,6 +29,7 @@
 #include <cstdint>                                // for uint8_t
 #include <deque>                                  // for std::deque
 #include <memory>                                 // for std::shared_ptr
+#include <optional>                               // for std::optional
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <tuple>                                  // for std::tuple
@@ -749,8 +750,8 @@ class Schema {
 	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into map_values.
 	void index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos);
 	void store_item(const MsgPack& value, MsgPack& data);
-	// The stored form of one value of a field of `type`.
-	static MsgPack stored_value(FieldType type, const MsgPack& value);
+	// A value's stored form when it is not the value itself: a uuid string normalized, a date in ISO 8601.
+	static std::optional<std::string> stored_form(FieldType type, const MsgPack& value);
 	// A date or datetime value's stored form: its ISO 8601 text.
 	static std::string stored_datetime(const MsgPack& value);
 

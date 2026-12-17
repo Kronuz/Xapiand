@@ -30,8 +30,9 @@ root is a concrete, recursing, non-namespace object with no script. The id's spe
 before it copies the specification. The memo takes the field when the walk is at the snapshot's root (the parent's
 properties are the snapshot's root, and no schema has been written by this document yet), the field has a
 `FieldPlan`, and its value is a plain scalar (string, number, boolean or null). It inserts the field into the
-stored object (refusing a duplicate as the walk does), stores the value in the form `stored_value` gives (the one
-`store_item` uses; a null as given), and runs `index_item` under each emission specification; a null indexes
+stored object (refusing a duplicate as the walk does), stores the value as given or, when `stored_form` names
+another form (a uuid string normalized, a date's ISO 8601 text; the one `store_item` uses), that form, built
+straight into the stored object with no copy between; a null is stored as given. It then runs `index_item` under each emission specification; a null indexes
 nothing, as the walk's null case does. Any other field takes the walk below, unchanged, so a document with one
 array or one new field still gets the memo on its other root fields.
 

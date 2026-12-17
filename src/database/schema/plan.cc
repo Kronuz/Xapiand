@@ -24,6 +24,7 @@
 
 #include "database/schema/plan.h"
 
+#include <optional>                               // for std::optional
 #include <utility>                                // for std::move
 
 #include "exception_engine.h"                     // for ClientError
@@ -188,11 +189,11 @@ Schema::index_memo(const MsgPack*& parent_properties, const MsgPack& object, Msg
 	L_CALL("Schema::index_memo(<properties>, {}, <data>, <doc>, {})", object.to_string(), repr(name));
 
 	if (field->store) {
-		auto inserted = parent_data->insert(name);
+		auto form = object.is_null() ? std::nullopt : stored_form(field->type, object);
+		auto inserted = form ? parent_data->emplace(name, std::move(*form)) : parent_data->emplace(name, object);
 		if (!inserted.second) {
 			THROW(ClientError, "Field {} in {} is duplicated", repr_field(name, inserted.first->as_str()), "<root>");
 		}
-		inserted.first.value() = object.is_null() ? object : stored_value(field->type, object);
 	}
 	if (!object.is_null()) {
 		for (const auto& emit : field->emit) {

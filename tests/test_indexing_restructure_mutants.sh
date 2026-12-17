@@ -26,8 +26,8 @@ mutants = {
     # The memo stores a value as given; the edges' non-canonical uuids and non-ISO dates, and C-logs' epochs,
     # must differ.
     "memo-stored-raw": ("src/database/schema/plan.cc",
-        "\t\tinserted.first.value() = object.is_null() ? object : stored_value(field->type, object);\n",
-        "\t\tinserted.first.value() = object;\n"),
+        "\t\tauto form = object.is_null() ? std::nullopt : stored_form(field->type, object);\n",
+        "\t\tstd::optional<std::string> form;\n"),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",

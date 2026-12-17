@@ -647,17 +647,20 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 }
 
 
-MsgPack
-Schema::stored_value(FieldType type, const MsgPack& value)
+std::optional<std::string>
+Schema::stored_form(FieldType type, const MsgPack& value)
 {
 	switch (type) {
 		case FieldType::uuid:
-			return normalize_uuid(value);
+			if (value.is_string()) {
+				return normalize_uuid(value.str_view());
+			}
+			return std::nullopt;
 		case FieldType::date:
 		case FieldType::datetime:
-			return MsgPack(stored_datetime(value));
+			return stored_datetime(value);
 		default:
-			return value;
+			return std::nullopt;
 	}
 }
 
@@ -681,16 +684,24 @@ Schema::store_item(const MsgPack& value, MsgPack& data)
 
 	// Add value to data.
 	auto& data_value = data[RESERVED_VALUE];
-	auto stored = stored_value(specification.sep_types[SPC_CONCRETE_TYPE], value);
+	auto form = stored_form(specification.sep_types[SPC_CONCRETE_TYPE], value);
 	switch (data_value.get_type()) {
 		case MsgPack::Type::UNDEFINED:
-			data_value = std::move(stored);
+			if (form) {
+				data_value = std::move(*form);
+			} else {
+				data_value = value;
+			}
 			break;
 		case MsgPack::Type::ARRAY:
-			data_value.push_back(std::move(stored));
+			if (form) {
+				data_value.push_back(std::move(*form));
+			} else {
+				data_value.push_back(value);
+			}
 			break;
 		default:
-			data_value = MsgPack({ data_value, std::move(stored) });
+			data_value = MsgPack({ data_value, form ? MsgPack(std::move(*form)) : value });
 			break;
 	}
 }
