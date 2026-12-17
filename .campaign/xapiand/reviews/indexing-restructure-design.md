@@ -212,3 +212,89 @@ coverage of 199,999 of 200,000 C-logs and 49,999 of 50,000 C-wiki documents; gat
 
 Not run: no probes and no build. I did not re-review the phase-1 code's correctness (the correctness lens's job)
 or the A2 measurements. I did not review steps 2-7 or phases 3-4.
+
+## Re-check after the architecture ruling
+
+Commit: Xapiand:e9dc044d7
+Verdict: CHANGES
+Date: 2026-12-16
+
+The fold holds the ruling. There is one walk: the memo is a step of `index_new_object`, and only the walk writes the
+schema. The memo's validity condition is the right invariant and adds no staleness path of its own. G1 is closed.
+One gap blocks: the ruling named a mutant for the memo's validity condition, the fold's only new invariant, and
+there is none. No edge document exercises that condition.
+
+## Evidence I relied on
+
+- Identity 261216-215354-ff06c0, run at Xapiand:11fdece9d. Its src is the same as e9dc044d7's: `git diff ce3e13430
+  e9dc044d7` changes only docs/perf. It passed 19 checks. Logs: 200,000 documents, memo fields 1,399,993, "general
+  walk with no change 0". Wiki: 50,000 documents, memo fields 249,995, again 0. Edges: 66 documents, 12 taken whole
+  by the memo.
+- The rest of that round was still running when I read it (memo-stored-raw 83d155, loop-serial 602516, keys d59387,
+  suite 348bf5). Correctness and performance are the other jobs' to settle, not this lens's.
+
+## What I checked myself
+
+Reading only. No build and no probe job: no claim below depends on one, and the load was 55 on 16 CPUs. I read
+`git show ce3e13430` and the schema code at e9dc044d7: index.cc, plan.cc and plan.h, value.cc, types.cc, walk.h,
+dispatch.h. I also read the MsgPack data slot (.deps/msgpack-src/msgpack.h:594-600, :854-858, :3470-3482), the
+mutant script, the edge fixture, and both docs.
+
+- **Q1, one walk.** `index_memo` runs only inside `index_new_object` (index.cc:589). Its only callers are the
+  walk's own `index_fields` and `index_inner_object` (index.cc:847, :888), reached only from `Schema::index`
+  (index.cc:383). `plan_covers`, `plan_walk`, `PlannedField`, `planned_`, `stored_differs` and the packer are gone:
+  `git grep` finds none in src.
+- **Q1, the plan reads only the schema.** `build_plan` walks the snapshot's root properties, never a document, once
+  per snapshot. It runs only while `!mut_schema` (index.cc:133). A completion that writes leaves no plan entries
+  and no mutable schema (plan.cc:158-161).
+- **Q1, the memo is a cache, not a second source of truth.** A `FieldPlan` comes from the walk's own functions:
+  `feed_subproperties` through the feed cache (plan.cc:129), `update_prefixes`, and `complete_specification`
+  (plan.cc:136). For a concrete type, completion does not depend on the value (types.cc:83-127). The memo emits
+  through the shared `index_item` (plan.cc:199) and stores through the shared `stored_value` (plan.cc:195).
+  `memo_->spc_id` caches `get_data_id()` on the same snapshot (index.cc:141), and is used only while no schema is
+  written.
+- **Q2, the invariant.** A field's decision depends on four things, and each has a guard:
+  1. The snapshot. `parent_properties` must be the snapshot's root and no schema written (plan.cc:178). The plan
+     lives in the root's data slot. MsgPack's copy constructor builds a new `Body` whose `_data` starts empty, so
+     a schema copy (schema.h:602) carries no plan and no feed cache: each new snapshot builds its own.
+  2. The root's specification. No root key may be consumed by the dispatch (`fields.size() == object.size()`,
+     index.cc:133). A reserved key the concrete dispatch does not consume becomes a field. It then misses the memo
+     and the walk refuses it (index.cc:514-515), unless it is `_id` or `_version`, which have plan entries.
+  3. The field's name.
+  4. The value's kind (`plain_scalar`).
+
+  Siblings restore the root's specification after each field (index.cc:620, :633). The ignored and `recurse`
+  checks read the live specification before the memo (index.cc:582).
+- **Q2, what can change a specification mid-document.**
+  - Nested reserved keys act inside a non-root field's walk, which restores the specification afterwards. A schema
+    write they make sets `mut_schema`, which turns the memo off for the fields after it.
+  - The id switch's schema writes make the mutable root the walk's root (index.cc:165, :296). The pointer guard
+    then fails as well.
+  - A dynamic or untyped field has no `FieldPlan`. `plannable` excludes namespace, partial-path, uuid-field,
+    foreign and script fields (plan.cc:41-56).
+  - Arrays and maps are not plain scalars.
+  - `memo_` stays set across the `co_await`s from index.cc:136 to :384. `specification` already crosses the same
+    suspensions, and `Schema::index` is the walk's only entry, so the memo adds no new exposure.
+
+  The condition is exactly the one ruled for F-FC (a), "the parent's specification is the snapshot's own", so the
+  two quests agree.
+- **Q3, the docs.** The design's S2 "One walk" bullet (docs/design/indexing-pipeline.md:148-158), the phase table's
+  row 1 (:359) and the proof section describe the fold as built, in present tense. The mechanism note matches the
+  code line by line: memo-on conditions, check order, store and null handling, lifecycle. G1 is closed by :148-158
+  and :359. H5 and H6 are leftover text.
+
+## Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| H1 | yes | gap | this branch | **The memo's validity condition has no fails-without test.** The ruling asked for one: "the memo used after a root reserved key changed the specification, failing an edge document that has one". The mutants are `uncompleted`, `wrong-prefix`, `memo-stored-raw` and `float-as-integer`. No edge document has a root key the walk processes: the only root reserved key in the fixture is doc 25's `_op_type`. By reading, the condition may not be observable today. `build_plan` feeds every planned root field, which stores the clean specification in that field's feed cache (plan.cc:129, walk.h:256). The walk replays the cache whole, whatever the document's root keys (walk.h:229-235, F-FC). So memo-on and memo-off would then give the same bytes. | tests/test_indexing_restructure_mutants.sh:13-30; tests/test_indexing_restructure_edges.inc; index.cc:133; plan.cc:178 | Add mutant `memo-under-root-key` (index.cc:133 without `fields.size() == object.size()`) and an edge document with a root `_store: false` or `_index: "none"` over typed root fields, then run the mutant once. If the identity test kills it, it joins the list. If it survives, that job root-causes it to F-FC, and the mutant moves into feed-cache-root-keys' A1, whose document then kills it. | memo used only under the specification it was built from | fold (ce3e13430) |
+| H2 | no | gap | this branch | **Building the plan widens F-FC's reach; the memo itself adds nothing.** Plan building pre-feeds every planned root field (plan.cc:129 into walk.h:256). After that, a later document's root reserved key never applies to a planned root field of that snapshot. Base applied it to the fields its cache had not yet seen. Both behaviors are wrong, and F-FC (a) fixes both. feed-cache-root-keys' A1 ("after documents that cached name and age ... either order") covers it if its fields are typed root fields. Present since S2 step 1. | plan.cc:129; walk.h:229-256 | None here. Tell the F-FC contributor that a built plan pre-feeds the cache. | F-FC | "" |
+| H3 | no | nit | this branch | **Dead plan code.** `FieldPlan::spc` is written and never read. schema.h no longer uses its `struct FieldPlan;` forward declaration. | plan.h:40, plan.cc:153; schema.h:550 | Delete both. | one walk, no dead plan code | fold (ce3e13430) |
+| H4 | no | nit | this branch | **The memo's producer and consumer copy small parts of the walk's leaf step.** `index_memo` copies the insert with its duplicate check, `stored_value`, and the null case (plan.cc:191-199, against index.cc:524-529, value.cc:678-695 and index.cc:646-670). `build_plan` copies the emission loop over partial specifications (plan.cc:142-151, against value.cc:83-96). These are not a second traversal, and the identity edges (nulls, dates, uuids) and the `wrong-prefix` and `memo-stored-raw` mutants hold them equal. | as cited | When `FieldPlan` replaces the feed cache, have `index_item_value` iterate the same emission list, so the loop exists once. | one implementation per mechanism | "" |
+| H5 | no | nit | this branch | **The design's S2 still describes the target plan as if built.** The `IndexPlan` bullet (:128-141) describes a tree with child tables, prefixes and emitters, but the built plan is flat and root-only. The table row "Schema mapping and data object" (:49) gives "stored bytes packed once" to S2, while S2's own bullet (:159-162) moves packing to phase 4 (S3). | docs/design/indexing-pipeline.md:49, :128-141, :159-162 | In the `IndexPlan` bullet, name what phase 1 builds (completed specification, emission specifications, type, store) and what later increments add. Move "packed once" in :49 to S3. | docs match code | "" |
+| H6 | no | nit | this branch | The test harness keeps code for the deleted plan walk: `HasPlanWalk`, `planned_docs`, and the "general walk" wording. It exists for the A/B arm at 7943cc6da. | tests/test_indexing_restructure.cc:111-131, :245, :256, :398-404 | Delete it once the owner decides on the A/B. | one walk, no dead plan code | "" |
+
+Not run: no build and no probes. The mutant H1 asks for is unrun, so whether F-FC masks the condition today is my
+reading, not a result. I did not review the fold's correctness beyond the design questions, the A/B numbers or the
+owner's decision on the C-logs gap (docs/perf/indexing-restructure.md), phases 3-4, or the correctness lens's open
+CHANGES. This session is a subagent with no title of its own.
