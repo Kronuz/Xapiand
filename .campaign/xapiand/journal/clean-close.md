@@ -33,7 +33,8 @@ note's (c)). Round 2's Doing is in the history file.
 1. When the round-3 jobs end (Evidence, "At round 3"): fill the rows. The status test passes at the head and fails at
    d1-exit and store; the exit test passes at the head and fails at term (term exits 78) and d2 ("still alive").
 2. CI at Xapiand:df421a27e (full SHA df421a27ecefee07ee116ef0f4373337240f3649), polled at 240 s or more: separate
-   master's cluster load flakes (hunt.md 2026-12-17 rows) from this quest's failures.
+   master's cluster load flakes (hunt.md 2026-12-17 rows) from this quest's failures. Run 50062442070, queued at
+   05:23 (host load 33 on 16 CPUs): the round's jobs exceed 40 min, so this session ended on them.
 3. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
 4. The lead sends the design reviewer a re-check of main.cc and manager.cc after this round.
 
