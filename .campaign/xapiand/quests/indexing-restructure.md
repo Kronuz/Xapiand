@@ -32,6 +32,8 @@ D200 (the owner: as soon as possible), D198 (the floor), D196 (release scope).
 
 Lead, 2026-12-15 (converge): ruling: No open finding. The evidence rounds since the last decision were reruns forced by harness defects (mutant restore keeping the backup's mtime, fixed at Xapiand:6d985c867; missing corpora env; no build in a fresh slot), not code fixes. Remaining: merge main after cluster lands, accept design and correctness with --confirm on the new jobs, land phase 1.; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-16 (design re-check G1, reviews/indexing-restructure-design.md): phase 1 lands only whole: S2 steps 2-7, ending with today's walk deleted (index.cc, value.cc, the walk half of walk.h). Two walks never land on master (the design's own rule, indexing-pipeline.md:166-167, and one implementation per mechanism). What is built (step 1, 1b, 1c, 1e, 1g) stays on the branch under the identity test.
+
 ## May land early
 
 Each phase with its identity test, mutant and measurement. The design doc once its review approves.

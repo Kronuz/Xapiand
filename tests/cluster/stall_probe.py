@@ -87,6 +87,10 @@ def round_ok(binary: str, root: Path, r: int) -> bool:
 def main() -> int:
     binary, rounds, out = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
     out.mkdir(parents=True, exist_ok=True)
+    return h.spawn_user.as_node_user(out, lambda: probe(binary, rounds, out))
+
+
+def probe(binary: str, rounds: int, out: Path) -> int:
     for r in range(rounds):
         root = Path(tempfile.mkdtemp(prefix=f"stall.{r}.", dir=out))
         ok = round_ok(binary, root, r)

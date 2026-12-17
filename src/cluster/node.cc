@@ -31,6 +31,8 @@
 #include <stdexcept>  // for std::runtime_error
 #include <utility>    // for std::move
 
+#include "thread.hh"  // for set_thread_name
+
 namespace cluster {
 
 namespace transport = kronuz::consensus::transport;
@@ -314,7 +316,10 @@ void Node::start() {
 				});
 		});
 	}
-	writer_.thread = std::thread([this] { writer_.io.run(); });
+	writer_.thread = std::thread([this] {
+		set_thread_name("CW");
+		writer_.io.run();
+	});
 	running_ = true;
 	if (root_) {
 		root_->open(options_.found_root);  // before the port serves: the first keepalive answered finds its records

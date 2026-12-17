@@ -1609,7 +1609,9 @@ void test_joincap() {
 	// of 8 fill the pool, and the 9th address is refused too.
 	if (!local_address("127.0.0.9")) {
 		std::printf("joincap: 127.0.0.9 is not local here: 64 from 8 addresses runs where 127/8 is\n");
-		CHECK(!std::getenv("CI"));
+#ifdef __linux__
+		CHECK(!std::getenv("CI"));   // Linux CI routes all of 127/8; a BSD lo0 holds 127.0.0.1 alone
+#endif
 	} else {
 		Member three;
 		start(three, "three", std::nullopt);

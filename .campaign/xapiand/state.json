@@ -13423,6 +13423,400 @@
         "todo": "b579c6b4"
       },
       "text": "to do, critical path first:\ntodo: start format-freeze (launchable; listed 6 min): `campaign start format-freeze`, or park it with a reason\ntodo: resume memory-floor (its journal waits on jobs 261208-215352-3c0baf, 261208-215354-fd5465 and 261208-215356-49ad0f, which passed 182 h ago; listed 6 min): `campaign status memory-floor`, read them, or park it with a reason\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 186 h ago; 261208-182859-7ff98d: its build failed, the measurement never ran; listed 6 min): `campaign status speed-floor`, read them, or park it with a reason\ntodo: start parity-rows (launchable; listed 6 min): `campaign start parity-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T13:56:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T13:56:34",
+      "by": "campaign",
+      "closed": "lead: ruling 42cb9b08a stands; master merged at 4de3d9669, evidence rerunning at a1bb5ee6f; the design-lens review of the ruling launches once those jobs are terminal (review-after-evidence)",
+      "id": "msg-1107",
+      "settles": {
+        "todo": "a0e704be"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:02:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:02:10",
+      "by": "campaign",
+      "closed": "lead: ruling aa402d0ed stands; master merge and evidence at the head are with the contributor; the design-lens review of the ruling launches once those jobs are terminal",
+      "id": "msg-1108",
+      "settles": {
+        "todo": "fa6873b4"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:23:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:23:41",
+      "by": "campaign",
+      "closed": "lead: clean-close ruling aa402d0ed stands, its merge and evidence are with the contributor, design review follows; memory-floor resumed by a fresh contributor (the old one past 170k stopped)",
+      "id": "msg-1109",
+      "settles": {
+        "todo": "b7b11cb1"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-130305-407011, 261216-130335-87bb4e, 261216-130337-cacc01, 261216-130338-f6cab4, 261216-131532-8f6016 and 261216-131537-519a6f, which ended (done, failed, skipped) 33 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:34:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:34:01",
+      "by": "campaign",
+      "closed": "lead: url-parser-no-host landed (url-parser:fcf2dc3); clean-close design review waits for its jobs (review-after-evidence)",
+      "id": "msg-1110",
+      "settles": {
+        "todo": "1e29288b"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: land url-parser-no-host (nothing keeps it from landing; new): `campaign land url-parser-no-host`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:00:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:00:14",
+      "by": "campaign",
+      "closed": "lead: parity-rows has CMakeLists.txt (msg-1 to it); memory-floor's contributor is live and waiting on its own jobs",
+      "id": "msg-1113",
+      "settles": {
+        "todo": "447f7bac"
+      },
+      "text": "to do, critical path first:\ntodo: answer parity-rows (its journal waits on the lead: blocked on lead: file set (root CMakeLists.txt, the url_parser pin line); the jobs under Evidence still run; it asks: The pin bump (Next 1): the root CMakeLists.txt is not in this quest's file set. Everything else for A4 is committed: the test (`harness/parity_rows.py at`; at the old pin it fails: `PUT /a@b/1` stores the document in index `a`, 3 of 7 checks FAIL locally) and the R18 row.; listed 5 min): `campaign status parity-rows`, answer it (`campaign message parity-rows TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-16T14:55:21",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1112"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:05:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:05:24",
+      "by": "campaign",
+      "closed": "lead: ruling 42cb9b08a stands; harness fixed after the merge (39501fed1), evidence rerunning at 980d1c02e; design-lens review launches when those jobs end",
+      "id": "msg-1114",
+      "settles": {
+        "todo": "cf064cca"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:10:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:10:53",
+      "by": "campaign",
+      "closed": "lead: both rulings stand; indexing evidence reruns at 7943cc6da after two merge-break fixes; clean-close's A3 ASan build resumes (a23aa7) after its 30-min cap; design reviews launch when evidence is terminal",
+      "id": "msg-1115",
+      "settles": {
+        "todo": "b67bda87"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:21:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:21:29",
+      "by": "campaign",
+      "closed": "lead: repeat of msg-1115; rulings stand, design reviews launch when the rerun evidence is terminal (review-after-evidence)",
+      "id": "msg-1116",
+      "settles": {
+        "todo": "9310c24f"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:26:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:26:57",
+      "by": "campaign",
+      "closed": "lead: 98dd6f passed at 7c24507b1; gate reruns at the head (e897b9) after the lead's utils_node.h fix; A2's ALLOW change waits for the owner",
+      "id": "msg-1117",
+      "settles": {
+        "todo": "1561ca19"
+      },
+      "text": "to do, critical path first:\ntodo: resume deferred-red-cluster (its journal waits on jobs 261216-143758-98dd6f, which passed 2 min ago; new): `campaign status deferred-red-cluster`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T15:53:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T15:53:38",
+      "by": "campaign",
+      "closed": "lead: repeat; clean-close's A2/A3 evidence still queued (a23aa7 ASan build, 47b763, 14bbbd); design review launches when they are terminal",
+      "id": "msg-1118",
+      "settles": {
+        "todo": "37fca034"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:15:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:15:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "lead: noted; installs are campaign-v3's (dotfiles submodule after CI), the lead never installs",
+      "id": "msg-1119",
+      "notice": "skill landed c0fc654161641f594f9815ad506eb63c50ef1286",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c0fc654 campaign: land observed-writes (#65)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:36:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:36:51",
+      "by": "campaign",
+      "closed": "lead: repeat; clean-close evidence still queued (base build a567c9, then six t10 runs); design review after it",
+      "id": "msg-1120",
+      "settles": {
+        "todo": "69d5b539"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:38:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:38:12",
+      "by": "campaign-v3 lead",
+      "closed": "lead: thanks; closing repeats until converge-quiet is installed",
+      "id": "msg-1121",
+      "text": "Re your msg-647 (converge to-do re-posting every stop): confirmed, campaign-v3 hit it too. Quest converge-quiet is in progress: after a ruling the converge item becomes a waiting item (no mail, no wake) and the design review is offered once by the review to-do when jobs are terminal; a closed to-do is not re-posted while its key is unchanged. I will broadcast when it is installed. Until then, closing those messages is all you need to do."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:47:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:47:49",
+      "by": "campaign",
+      "closed": "lead: clean-close repeat; deferred-red-cluster's A2 citation fixed and its gate reruns (5a087b, master flakes logged); query-floor's contributor resumed by message",
+      "id": "msg-1122",
+      "settles": {
+        "todo": "52fe13df"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 2a926c92a1f5: A1-A2 (A1: 261216-152750-e897b9 failed (exit 8) at the code of 2a926c92a1f5: a commit that changes that code clears it, or the lead's `land --waive 261216-152750-e897b9 --reason R`; A2: ci:49899765073 is read only in backticks: cite it as `ci:49899765073`, names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); new): `campaign status deferred-red-cluster`\ntodo: resume query-floor (its journal waits on jobs 261216-153217-bfdb13 and 261216-153236-3c6e62, which ended (done, failed) 55 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:53:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:53:47",
+      "by": "campaign",
+      "closed": "lead: deferred-red-cluster landed A1 as an increment (Xapiand:4a96ee389); A2 waits on the owner's ALLOW call. query-floor answered by message: search_views.*, handler.cc, query_field.h added",
+      "id": "msg-1123",
+      "settles": {
+        "todo": "dd8048bc"
+      },
+      "text": "to do, critical path first:\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); new): `campaign status deferred-red-cluster`\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: file set for A1 and A3 (A2 done at the merged head); it asks: - Lead: file set for A1 and A3 (now `src/multivalue/range.*`, `tests/test_query_floor*.cc`, `docs/perf/query-floor.md`). Neither scoring path is in `src/engine/strata/search.cc` (profile 261216-153548-dc4957; docs/perf/query-floor.md, last section): - A1 fix 1, searches (56% of the query work is th\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:58:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:58:55",
+      "by": "campaign",
+      "closed": "lead: clean-close repeat; deferred-red-cluster parked on the owner's census decision",
+      "id": "msg-1123",
+      "settles": {
+        "todo": "52926664"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); listed 5 min): `campaign status deferred-red-cluster`"
+    },
+    {
+      "at": "2026-12-16T17:09:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1124"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:10:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:10:13",
+      "by": "campaign",
+      "closed": "lead: repeat",
+      "id": "msg-1125",
+      "settles": {
+        "todo": "3d26f1b6"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:15:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:15:19",
+      "by": "detent-lead",
+      "closed": "lead: swept 9 expired ~/.scratch/xapiand dirs of landed work (eager-open, cluster-r67/68/69/72, cluster-routing, bulk-load-rerun, field-check-at-map, warm-heap; ~23 GiB); vm-document-gate is not xapiand's",
+      "id": "msg-1126",
+      "text": "Shared disk is at 65 GiB free (was 49 before a campaign job prune --days 3 freed 16 GiB). Biggest non-job users: ~/.scratch/xapiand 43 GiB and ~/.scratch/vm-document-gate 28 GiB; please sweep what you no longer need."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:20:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:20:53",
+      "by": "campaign",
+      "closed": "lead: repeat (converge-quiet pending)",
+      "id": "msg-1127",
+      "settles": {
+        "todo": "70489cf8"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:30:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:30:47",
+      "by": "campaign",
+      "closed": "lead: repeat (converge-quiet pending)",
+      "id": "msg-1128",
+      "settles": {
+        "todo": "81e9f24c"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:41:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:41:17",
+      "by": "campaign",
+      "closed": "lead: clean-close repeat; memory-floor's LTO build hit the 30-min cap, rerun to resume, A/Bs after it; one-delete round 3 runs (root_close_in_flight failure, F1 test), review after",
+      "id": "msg-1129",
+      "settles": {
+        "todo": "a1bab825"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-163527-6e555f, 261216-163533-e0efef, 261216-163536-2695d1, 261216-163554-de3fd1 and 261216-163559-2aa1d3, which ended (done, skipped, timeout) 1 min ago; new): `campaign status memory-floor`, read them, or park it with a reason\ntodo: review one-delete (its journal says waiting on jobs 261216-152715-ff37e3 261216-152719-b970fe 261216-152724-e4bcfe 261216-152731-65c267 261216-152738-22cecc 261216-152744-ffaf7a 261216-152751-72774a 261216-152807-375cec; then launch its design and durability review; required probes, the last round's Not run: design: - No C++ probe. F1's path is shown from `file:line` and model P1, not from a running node. T1's F1 test is that run. - The open cluster's follower caches: `ShardMap::stamped`'s cache (`shard_map.cc:501-507`) and `placed_` (`:781`) against a fresh tombstone, on many nodes. This is the cluster quest's domain, not one node's. - D9 (a) to (c), which the design assigns to T1's first jobs. - M2. - The session check: this reviewer runs as a subagent, not as a titled `xapiand \u00b7 reviewer one-delete design` session.; new): `campaign set one-delete status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:46:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:46:17",
+      "by": "campaign",
+      "closed": "lead: repeat (converge-quiet pending)",
+      "id": "msg-1130",
+      "settles": {
+        "todo": "9250f56d"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:17:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:17:25",
+      "by": "campaign",
+      "closed": "lead: utils.h added (query_field.h dropped); a fresh contributor takes A1 fix 2; handler.h stays one-delete's: the flag rides in query_field_t, get_mset's signature need not change",
+      "id": "msg-1131",
+      "settles": {
+        "todo": "9feaa0e6"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: file set (src/database/utils.h) for A1 fix 2; fix 1 measured (a win); it asks: - Lead: file set for A1 fix 2 (msg of 2026-12-16, \"file set widened\"). The grant names `src/database/query_field.h`, which does not exist: `query_field_t` is in `src/database/utils.h` (line 76), and `get_mset`'s declaration in `src/database/handler.h`. The flag needs utils.h (one `bool` member); ha\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:27:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:27:51",
+      "by": "campaign",
+      "closed": "lead: memory-floor's journal names the A/B reruns d9939e, afec94; query-floor answered (msg-1131), a fresh contributor updates its State",
+      "id": "msg-1132",
+      "settles": {
+        "todo": "8d1daed5"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261216-163527-6e555f, 261216-163533-e0efef, 261216-163536-2695d1, 261216-163554-de3fd1 and 261216-163559-2aa1d3, which ended (done, skipped, timeout) 48 min ago; new): `campaign status memory-floor`, read them, or park it with a reason\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: file set (src/database/utils.h) for A1 fix 2; fix 1 measured (a win); it asks: - Lead: file set for A1 fix 2 (msg of 2026-12-16, \"file set widened\"). The grant names `src/database/query_field.h`, which does not exist: `query_field_t` is in `src/database/utils.h` (line 76), and `get_mset`'s declaration in `src/database/handler.h`. The flag needs utils.h (one `bool` member); ha\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:38:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:38:29",
+      "by": "campaign",
+      "closed": "lead: one-delete is not ready for review: its last steps wait on parity-rows and clean-close (journal State updated); review after them",
+      "id": "msg-1133",
+      "settles": {
+        "todo": "0f9855a0"
+      },
+      "text": "to do, critical path first:\ntodo: review one-delete (its journal says waiting on jobs 261216-175128-0a724e 261216-175131-830bd7 261216-175133-f173cf 261216-175135-df6448 261216-175141-e3afd6 261216-175137-519d1c; then launch its design and durability review; required probes, the last round's Not run: design: - No C++ probe. F1's path is shown from `file:line` and model P1, not from a running node. T1's F1 test is that run. - The open cluster's follower caches: `ShardMap::stamped`'s cache (`shard_map.cc:501-507`) and `placed_` (`:781`) against a fresh tombstone, on many nodes. This is the cluster quest's domain, not one node's. - D9 (a) to (c), which the design assigns to T1's first jobs. - M2. - The session check: this reviewer runs as a subagent, not as a titled `xapiand \u00b7 reviewer one-delete design` session.; new): `campaign set one-delete status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:43:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:43:51",
+      "by": "campaign",
+      "closed": "lead: option (a) taken; one-delete parked until parity-rows and clean-close land, then the parked fix is cherry-picked",
+      "id": "msg-1134",
+      "settles": {
+        "todo": "5eb838ca"
+      },
+      "text": "to do, critical path first:\ntodo: answer one-delete (its journal waits on the lead: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.; it asks: - blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands). root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no install ever runs and the case cannot hold one. Options: (a) recommended, the case r\u2026; new): `campaign status one-delete`, answer it (`campaign message one-delete TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -16213,7 +16607,13 @@
       "files": [
         "src/engine/shard.h",
         "tests/test_clean_close*",
-        "docs/mechanisms/clean-close.md"
+        "docs/mechanisms/clean-close.md",
+        "src/cluster/groups.cc",
+        "src/cluster/groups.h",
+        "src/database/pool.h",
+        "src/database/shard.cc",
+        "src/manager.cc",
+        "tests/test_pool.cc"
       ],
       "landed": [],
       "lenses": [
@@ -16228,7 +16628,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-15T07:44:21",
+      "updated": "2026-12-16T14:33:36",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
@@ -22962,6 +23362,85 @@
       "updated": "2026-11-20T02:17:14",
       "worktree": ""
     },
+    "deferred-red-cluster": {
+      "accepted": {},
+      "after": [],
+      "base": "4f4a14ccf038e048b1fc74349a5a750361bca819",
+      "branch": "quest/xapiand/deferred-red-cluster",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/spawn*"
+      ],
+      "landed": [
+        {
+          "at": "2026-12-16T16:57:17",
+          "ci": {
+            "commit": "1fd88b7be2ef34ab5875996a16bd7662eea43834",
+            "runs": [
+              49923206186
+            ]
+          },
+          "commit": "4a96ee389c2cb3ce29d914bbdc972174cefa3700",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+              "commit": "2a926c92a1f556217132933af6508ce5ab687d3d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-162956-5a087b",
+              "level": "light",
+              "seconds": 658.6,
+              "state": "done",
+              "what": "deferred-red-cluster check build-test at 2a926c92a1f5"
+            }
+          ],
+          "final": false,
+          "from": "1658dc2b3a919e074a620ae234a8064a59cbadf7",
+          "reason": "May land early allows the A1 helper and its call sites before A2: gate 261216-162956-5a087b green at this code (235/235), the FreeBSD root path and port reservation fixes; A2 (arm64 census) waits on the owner's ALLOW decision",
+          "tested": "6d43014d2d543166ce1214cba2affc3fa0cfb3e6"
+        },
+        {
+          "at": "2026-12-16T17:14:29",
+          "commit": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+              "commit": "2a926c92a1f556217132933af6508ce5ab687d3d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-162956-5a087b",
+              "level": "light",
+              "seconds": 658.6,
+              "state": "done",
+              "what": "deferred-red-cluster check build-test at 2a926c92a1f5"
+            }
+          ],
+          "final": false,
+          "reason": "recorded after the fact: A2 by the lead on the owner's D217 (gate change): three source lines name two threads and ALLOW widens; the files are held by one-delete and parked quests, so a quest branch could not take them. Syntax-checked locally; arm64's census row on master verifies it (A3).",
+          "recorded": "2026-12-16T17:14:58",
+          "tested": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
+          "unverified": []
+        }
+      ],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
+      "updated": "2026-12-16T17:45:40",
+      "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
+    },
     "delete-intent-sync": {
       "accepted": {
         "correctness": {
@@ -24224,7 +24703,6 @@
         "src/engine/strata/shard.cc",
         "src/engine/strata/shard.h",
         "tests/test_engine_strata*.cc",
-        "CMakeLists.txt",
         "docs/dev/strata-fields.md"
       ],
       "history": [
@@ -24271,7 +24749,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-16T03:33:56",
+      "updated": "2026-12-16T14:48:41",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
@@ -30928,7 +31406,10 @@
         "src/serialize_exact.cc",
         "src/engine/document.h",
         "src/engine/document.cc",
-        "src/database/schema/plan.*"
+        "src/database/schema/plan.*",
+        "src/database/schema/index.cc",
+        "src/index_resolver_lru.*",
+        "tests/test_loop_yield.cc"
       ],
       "history": [
         {
@@ -30985,7 +31466,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-16T03:33:46",
+      "updated": "2026-12-16T13:51:39",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
@@ -37647,12 +38128,9 @@
       "consumes": [],
       "files": [
         "src/database/index_delete.*",
-        "src/database/pool.*",
-        "src/database/handler.*",
-        "src/manager.*",
+        "src/database/handler.h",
         "src/cluster/node.*",
         "tests/test_index_delete*",
-        "tests/cluster/**",
         "docs/mechanisms/index-delete.md",
         "docs/design/one-delete.md",
         "src/cluster/server.*",
@@ -37660,10 +38138,12 @@
         "src/cluster/shard_map_view.h",
         "docs/design/shard-group-host/routed-write.md",
         "docs/mechanisms/shard-groups.md",
-        "docs/mechanisms/cluster-membership.md",
         "docs/design/one-delete/**",
         "src/cluster/shard_map.h",
-        "src/cluster/rpc_methods.h"
+        "src/cluster/rpc_methods.h",
+        "tests/test_replica_list.cc",
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_cluster_parity_parts.cc"
       ],
       "landed": [],
       "lenses": [
@@ -37674,12 +38154,18 @@
       "needs": [
         "cluster"
       ],
+      "parked": "2026-12-16T18:43:56",
       "provides": [],
+      "reason": "round 3 passed; the parked root_close_in_flight fix (a, park/one-delete/root-close-restart), RootRead::Outcome::closed and drop_here's deletion need files parity-rows and clean-close hold",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-16T13:50:26",
+      "until": [
+        "parity-rows",
+        "clean-close"
+      ],
+      "updated": "2026-12-16T18:43:56",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
@@ -38871,7 +39357,7 @@
     "parity-rows": {
       "accepted": {},
       "after": [
-        "cluster"
+        "url-parser-no-host"
       ],
       "base": "4d37ab72b8d95919b376165088c90b1ace9584dc",
       "branch": "quest/xapiand/parity-rows",
@@ -38892,7 +39378,14 @@
         "tests/test_parity_*.cc",
         "harness/parity_*.py",
         "tests/CMakeLists.txt",
-        "docs/release/v0.4.0-parity.md"
+        "docs/release/v0.4.0-parity.md",
+        "CMakeLists.txt",
+        "src/cluster/identity.cc",
+        "site/src/content/docs/**",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/test_cluster_process.py",
+        "docs/mechanisms/cluster-membership.md"
       ],
       "history": [
         {
@@ -38929,9 +39422,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T12:51:22",
+      "updated": "2026-12-16T17:46:03",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
@@ -43338,7 +43831,11 @@
         "src/multivalue/range.cc",
         "src/multivalue/range.h",
         "tests/test_query_floor*.cc",
-        "docs/perf/query-floor.md"
+        "docs/perf/query-floor.md",
+        "src/server/search_views.cc",
+        "src/server/search_views.h",
+        "src/database/handler.cc",
+        "src/database/utils.h"
       ],
       "history": [
         {
@@ -43406,7 +43903,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-16T12:43:10",
+      "updated": "2026-12-16T18:12:19",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
@@ -57745,6 +58242,80 @@
       "title": "A catalog unpin reads nothing after it kicks the slot's close",
       "updated": "2026-11-12T10:15:11",
       "worktree": "../strata-wt/xapiand/unpin-after-kick"
+    },
+    "url-parser-no-host": {
+      "accepted": {},
+      "after": [],
+      "base": "657f7fe09a79b5c5ce3a829adcaeab6994068767",
+      "branch": "quest/xapiand/url-parser-no-host",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "url_parser.cc",
+        "url_parser.h",
+        "test/**",
+        "README.md",
+        "docs/**",
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "examples/**",
+        "fuzz/**",
+        "tools/mutants.py"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-16T14:34:47",
+          "ci": {
+            "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+            "runs": [
+              49917231850
+            ]
+          },
+          "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+          "criteria": {
+            "A1": "261216-140929-70b43c; fails without: 261216-140920-207d6a",
+            "A2": "261216-140936-62ec10",
+            "A3": "261216-140947-7bf0a5",
+            "A4": "CI green at fcf2dc3bbc8c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-140929-70b43c",
+              "level": "light",
+              "seconds": 61.1,
+              "state": "done",
+              "what": "url-parser-no-host check build-test at fcf2dc3bbc8c"
+            }
+          ],
+          "final": true,
+          "from": "657f7fe09a79b5c5ce3a829adcaeab6994068767",
+          "reason": "",
+          "tested": "fcf2dc3bbc8cadd5fc707edba727282c46d156a9"
+        }
+      ],
+      "lenses": [],
+      "messages": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../url-parser",
+      "risk": "normal",
+      "status": "landed",
+      "title": "url-parser: the path parser's @host is deleted",
+      "updated": "2026-12-16T14:34:50",
+      "worktree": ""
     },
     "v2-replay": {
       "accepted": {},

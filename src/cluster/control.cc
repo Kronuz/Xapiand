@@ -46,6 +46,8 @@
 #include <asio/streambuf.hpp>
 #include <asio/write.hpp>
 
+#include "thread.hh"  // for set_thread_name
+
 namespace cluster {
 
 namespace {
@@ -209,7 +211,10 @@ void ControlSocket::start() {
 		return;
 	impl_->started = true;
 	impl_->accept();
-	impl_->thread = std::thread([this] { impl_->io.run(); });
+	impl_->thread = std::thread([this] {
+		set_thread_name("CS");
+		impl_->io.run();
+	});
 }
 
 void ControlSocket::stop() {
