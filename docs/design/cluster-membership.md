@@ -258,6 +258,106 @@ Criteria: a StatefulSet-shaped harness (empty directories, one token, one DNS se
 to 3 through `node leave` and restarts each node empty in turn, green between, no `quorum` write
 lost.
 
+## M8's lifecycle: renewal and CA replacement
+
+Read at Xapiand `5063c7db1` and consensus `f6bc278` (quest cert-renewal, D195; security finding S2).
+L is a certificate's validity, notAfter minus notBefore, read from the certificate itself, so a
+node needs no setting to renew and a restart recomputes everything from `node.pem`.
+
+**Who signs.** The root leader, with the `Issuer` over the cluster record's CA that already signs
+joins (`Joins::issue`). A node renews by the join exchange (DTJN0002) with its saved `node.key`
+and an empty secret: the root's admission command (`prepare_admit`) answers a recorded key pin with
+that node before any token check, commits nothing and spends no use, and the issuer signs a
+certificate for the same node and key, valid from now. Both ends are authenticated by keys: the
+renewer by its CSR's signature (the issuer verifies it), the member by its leaf chaining to the CA
+whose pin the renewer takes from its own `ca.pem`. An expired certificate renews the same way,
+since the exchange never presents it. No wire, record or file format changes: the request's secret
+may be empty today, and `Joined::save` rewrites the three files it wrote at the join.
+
+**When.** At R = notBefore + 2/3 L − j, with j uniform in [0, L/12) drawn per certificate, so a
+cluster joined at once spreads its renewals over L/12 (a month at a year). A warning names the
+expiry at every failed attempt past notBefore + 5/6 L. The timer is steady-clock but re-reads the
+wall clock at least hourly, so a clock step moves R within an hour. Each round asks, in order, the
+root leader's cluster address from the directory, the other members, this node's own port, then
+the seeds and the saved `peers` (a node expired at start has no links, so no directory yet); each
+exchange is bounded by 10 s. A round that ends unissued waits 1 s, doubling to min(5 min, L/24).
+
+**The lifetime setting.** `certificate_lifetime()` is 365 days; the test-only variable
+`XAPIAND_CLUSTER_CERT_LIFETIME` (seconds) sets it in a process that signs, the founder and any
+root leader. The issuer's retry cache, which answers a repeated request within its window with the
+same certificate, gets min(10 min, L/12), so a renewal is never answered with the certificate it
+replaces. Consensus's `Issuer` takes its lifetime and window in hours and minutes and backdates
+notBefore by 5 minutes, which at a lifetime of seconds puts R before the issue: it must take
+seconds and backdate min(5 min, valid/12) (Blocked: B1 in the quest's journal).
+
+| State | Event | Next, and what it does |
+|---|---|---|
+| armed (before R) | timer, start | stays armed, re-armed for min(R − now, 1 h) |
+| armed | R passed (also at start: an expired certificate is past R) | due: a round of exchanges |
+| due | issued for this node and key | saving: `Joined::save` on the node's writer thread |
+| due | `unavailable: ...`, a member that does not answer, `ca`, `cluster`, `issued` | next target; after the last, backoff |
+| due | `retired` | stopped, logged; M6 has retired the node and M5 closes its links |
+| due | `token` (the root knows no node with this key: a root salvage lost the join) | backoff at its cap, logged as M7's `unknown` |
+| saving | saved | reload: `HostTransport::reload` with a context from the saved files; the same key, so no pin changes; links whose peer no longer verifies close |
+| saving | save throws | backoff; the files hold the old or the new certificate, both this key's |
+| reload | done | armed at the new certificate's R |
+| backoff | timer | due |
+| any | stop | stopped; a round in flight is abandoned, its answer dropped |
+
+**Overlap.** The old and new certificates carry the same key and chain to the same CA, and peers
+keep no state per certificate: `NodePins` compares key pins and verifies chain and time at each
+link's authentication. Both are accepted from the issue to the old one's notAfter, at least
+L/3 − L/12 = L/4 (3 months at a year). Links made with the old certificate stay up; new links
+present the new one. A peer whose certificate expired is cut only at its next link or when a
+reload checks it.
+
+| Killed at | Left on disk | At restart |
+|---|---|---|
+| before or during the exchange | the old certificate | past R, so a round at once |
+| after the leader signed, before the answer arrived | the old certificate; nothing in the root | a round at once; within the retry window the same certificate |
+| during the save (`node.key`, `ca.pem`, then `node.pem`, each by rename and synced) | the old or the new certificate, the same key and CA | the new one armed, or a round at once |
+| after the save, before the reload | the new certificate | loads and arms the new one |
+
+**A removed node** is refused `retired` by the admission command, before the token check, and
+stops renewing; M5 has already removed its pin everywhere, so its dial is closed before any hello
+(S1's probe). Renewal adds no path around either: the issuer signs only what admission names.
+
+**A cold cluster.** If the whole cluster stays stopped past its certificates' notAfter (past R,
+at most L/3 after the last renewal), no node links, so no root leader elects and none signs. A
+root voter whose certificate is past R and which has heard no root leader within the suspect
+window signs its own renewal with the CA key of its own applied copy, for the pin that copy
+records for it, and links; the voters elect, and every other node renews through the leader. A
+voter's copy already holds the key, so this trusts no one new.
+
+**CA replacement** (`POST /:cluster/ca/:replace`, M8):
+
+1. At the root leader, one root command makes the bundle the new CA then the old, with the new key,
+   revokes every token and opens the replacement: the active nodes still to renew.
+2. Every node learns the bundle with the directory, saves `ca.pem` as the bundle and reloads: it
+   trusts both, and no link closes.
+3. A node whose leaf the bundle's first CA did not sign renews at once (jittered over 10 s),
+   pinning any CA of its bundle and accepting a certificate under the first; the root leader
+   renews in process.
+4. The leader records each node the new key signed. Once every active node that is up has renewed,
+   or after 10 minutes, one root command drops the old CA; every node applies it and reloads,
+   closing links whose chain no longer verifies.
+5. A node down throughout starts with an old-CA certificate: peers refuse it, and its renewal finds
+   no member under its CA (`ca`). Run with a new token, the run command sees the token's CA pin
+   differ from the saved `ca.pem` and joins with the saved key: admitted by its pin as the same
+   node, no use spent (M4).
+
+The CA certificate's own reissue at two thirds of its ten years keeps its key: steps 1 and 2 only,
+with no node renewal, since leaves verify under the new certificate of the same key and subject.
+Replacement needs formats that renewal does not, each the lead's to rule (Blocked: B3): the
+directory answer carries the bundle (wire, `rpc_methods.*`); the root's cluster record holds the
+bundle and the replacement's progress (record, `tokens.*`); `ca.pem` holds a bundle (file;
+reactor already loads several CAs from it); consensus's `join` pins any CA of a bundle; and a
+control route and `xapiand cluster ca replace [--ca FILE]`.
+
+Criteria: the quest's A1 to A5. Mutants: no renewal (A1's links refused), the retry window kept at
+10 minutes under a short lifetime (renewed to the same certificate, refused at expiry), and renewal
+of a retired key admitted (A3).
+
 ## What consensus must add
 
 1. Token version 2: the cluster id, and the CA's SPKI pin instead of its DER
