@@ -81,6 +81,11 @@ docs/perf/query-floor.md. Change 2 (inline compare) is a loser, reverted.
 
 ## Rulings I made
 
+- `brief` marks e4 round 1 (ae17c4) "raced": the profile 8d9170 ran in the slot between build ba4105 and that round.
+  The rounds run the binaries copied to `$Q/bin` (S-56b4c927e, S-444ba0a3d), not the slot's build, and the jobs ran
+  one after another, so the round measured the same binaries; e4's five rounds stand. The lead rules if not.
+- The probe (two-phase source_scorer) ran locally under `quiet light` in scratch, never as evidence: it decides only
+  where the fix lives; the numbers that decide come from e5 after the pin bump.
 - Profile: speed-floor's job 261208-140950-c97d4a at the same `src/` (master 5d3000833 = a5bbdf111 in `src/`).
   `MultipleValueRange::accept`'s self time sits at +443 (disassembly of that S binary): the StringList iterator
   structs written as two 8-byte stores and read back as one 16-byte load (a store-forwarding stall), per candidate.
