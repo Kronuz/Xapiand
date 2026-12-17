@@ -34,6 +34,19 @@ Fix: `free_port()` picks a random port below the ephemeral range's first port (L
 `net.ipv4.ip_local_port_range`, macOS and FreeBSD `net.inet.ip.portrange.first`), checks it binds, and
 never hands one out twice in a process. No port-0 bind or connect takes a port from there.
 
+A port handed out once per process is not enough when several harness processes share the host (ctest -j, the
+20-round jobs beside a gate): `cluster_process_name_recovery` in gate 261217-065318-8f1959, run beside three such
+jobs, wiped its founder, which rejoined as node 5 on its old cluster port and exited on `the cluster port
+127.0.0.1:20933: bind: Address already in use` (log line 1341). The port was free for the ~60 s the founder was down,
+and another harness process's `free_port` handed it out. So `free_port` also reserves each port it hands out
+against every other harness process on the host: `reserve(port)` locks the byte at offset `port` of
+`/tmp/xapiand-test-ports.lock` (a POSIX record lock, `fcntl.lockf`), held until the process ends, and a port another
+process holds is skipped. The file is the system temp directory's, not `$TMPDIR`'s: the ports are the host's. It is
+created mode 0666, so a harness running as `nobody` under root (FreeBSD CI, tests/spawn_user.py) locks it too. The
+case `free_ports` shows it: two processes each take 300 ports of the same 1000 at once and share none; a third
+reserves none of the first's while it lives and all of them once it ended. With `reserve` answering yes always
+(the mutant), the second shares about 90 of the first's ports (96 in one run) and the third reserves all 300.
+
 tests/test_query_dsl_date_http.py takes its port from the same `free_port`. The same `bind(("127.0.0.1", 0))`
 picker lives in tests/test_index_delete_http.py and tests/test_index_delete_gate_bench.py, outside this quest's
 files.
@@ -223,10 +236,29 @@ holder after the others stop, so the cache the check sees is the one the method 
 the helper. placement's three PUTs and routing's create go through `landed` (sent again on each 503's
 Retry-After, 30 s) and want 2xx.
 
+Open (CI at 7a913d750, Linux TSan, run 50080723785): `cluster_process_restore_twice` failed the check above in all
+three stops: before each stop a PUT with no schema landed with 0 root asks, and after it, with no root leader, the same
+PUT answered 503 `The root did not answer the record` after 3.5 s with 0 asks. The holder logged itself `up -> suspect
+-> down` 0.3 s before the PUT. Something empties the cache, or makes the record read skip it, once the isolated holder
+is down, before the probe; on macOS (20 rounds beside 4 busy processes, 261217-065257-7f6e85) the probe runs first.
+Each stop now lists the holder's whole cache drops by reason (`xapiand_cluster_cache_drops_total`), which names a
+`ShardMap::changed` drop if that is the cause.
+
+## A blob PUT at a fresh index meets a 503 (parity blob)
+
+`cluster_parity_blob` under TSan (CI 50080723785): the first 20 MiB PUT to the 5-shard `blobs`, at node1 right after
+the create, answered 503 with an empty body; the other five PUTs landed, and only that document read back 404. A
+fresh index's group still electing answers a write 503 with Retry-After (R-P1), the class of placement's and routing's
+creates above. Fix: `put_blob` sends the PUT again after each 503 for up to 30 s, 1 s apart (the node's Retry-After),
+and the check names how many 503s it met.
+
 ## Routed elsewhere
 
 - test_index_delete_http's foreign-schema writers racing a DELETE (hunt row of 2026-12-16): one-delete's D10,
   `ShardMap::place` refusing a tombstoned record (503), with `test_a_foreign_save_into_a_tombstoned_index_is_refused`
   on its branch (quest/xapiand/one-delete journal, step 2a). Its suite runs the race once it lands.
+- test_loop_yield :855 and :859 (hunt row 15) and test_index_delete_http's foreign-schema race ("did not open by the
+  request's deadline", the D208 deadline), both in gate 261217-065318-8f1959 under heavy load: known load flakes in
+  files outside this quest (indexing-restructure's, one-delete's), recorded, not fixed here.
 - The heap-use-after-free at exit in `task::detail::transfer` (TSan, `atexit(cleanup_manager)` running control
   coroutines after the main thread's TLS destructors): clean-close's, sent as its msg-10.

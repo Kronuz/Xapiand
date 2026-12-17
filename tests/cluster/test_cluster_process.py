@@ -45,6 +45,8 @@ ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads a
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
 root_close_in_flight  the root leader stops within 15 s while an install of its checkpoint to a learner is in
                flight: the close waits for the install's answer, which the transport carries through it
+free_ports     two harness processes at once never hand out one port: free_port's reservation holds across
+               processes for each one's life, and ends with it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -56,12 +58,15 @@ ROUNDS runs the case that many times in a row, beside HOGS busy processes, to it
 
 from __future__ import annotations
 
+import errno
+import fcntl
 import json
 import mmap
 import os
 import random
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -190,11 +195,44 @@ def ephemeral_first() -> int:
 PORTS_FROM, PORTS_TO = 20000, ephemeral_first()
 PORTS_HANDED: set[int] = set()
 PORTS_KEPT = {18762, 18763}  # other services' fixed ports on the shared host
+# One byte per port, locked by the harness process that handed it out: the host's ports are one space, so the file is
+# the system temp directory's, never $TMPDIR's.
+PORTS_LOCK = Path("/tmp/xapiand-test-ports.lock")
+PORTS_FD: list[int] = []  # PORTS_LOCK opened, at the first reservation
+
+
+def ports_lock() -> int:
+    """PORTS_LOCK's descriptor, read-write: created mode 0666, so a harness of another user (root's `nobody`) locks it
+    too, and opened without O_CREAT when it exists (Linux's protected_regular refuses that on another user's file)."""
+    while not PORTS_FD:
+        try:
+            PORTS_FD.append(os.open(PORTS_LOCK, os.O_RDWR))
+        except FileNotFoundError:
+            try:
+                fd = os.open(PORTS_LOCK, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o666)
+            except FileExistsError:
+                continue
+            os.fchmod(fd, 0o666)  # past the umask
+            PORTS_FD.append(fd)
+    return PORTS_FD[0]
+
+
+def reserve(port: int) -> bool:
+    """Whether this process now holds `port` against every other harness process on the host: PORTS_LOCK's byte at
+    offset `port`, locked until the process ends (a POSIX record lock ends with its process, however it ends)."""
+    try:
+        fcntl.lockf(ports_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, port, os.SEEK_SET)
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EAGAIN):
+            return False
+        raise
+    return True
 
 
 def free_port() -> int:
-    """A port below the kernel's ephemeral range, unused now and never handed out here: a node's own bind to port 0,
-    or any connect, takes ports from that range only, so none takes this one before the node binds it."""
+    """A port below the kernel's ephemeral range, unused now and never handed out by any harness process on the host
+    while the one holding it lives: a node's own bind to port 0, or any connect, takes ports from that range only, and
+    a port free while its node is down (a restart, a wiped rejoin) stays reserved to the process that runs it."""
     if PORTS_TO - PORTS_FROM < 1000:  # an ephemeral range reaching this low: the kernel's pick, as before
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -208,6 +246,8 @@ def free_port() -> int:
                 s.bind(("127.0.0.1", port))
             except OSError:
                 continue
+        if not reserve(port):
+            continue
         PORTS_HANDED.add(port)
         return port
 
@@ -2641,7 +2681,7 @@ def leaderless_save(binary: str, root: Path, label: str, method: str, body: str,
             # a silent leader ends at its 2 s, never asked twice).
             check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
             held = cached()
-            stops.append(probe[0])
+            stops.append(f"{probe[0][:60]}; whole drops {cache_drops(holder)}")  # names what emptied the cache
             if held:
                 break
             for p in stopped:
@@ -3459,6 +3499,72 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
     check(held, f"node1 stopped with a root install in flight (one of {ROUNDS} rounds)")
 
 
+# A harness process for free_ports: argv lock, first port, then `take N` (free_port N times) or `hold P...` (reserve
+# each P); it prints what it got and keeps it until its stdin closes.
+PORTS_CHILD = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import test_cluster_process as t
+t.PORTS_LOCK, t.PORTS_FROM, t.PORTS_TO = Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[3]) + 1000
+if sys.argv[4] == "take":
+    got = [t.free_port() for _ in range(int(sys.argv[5]))]
+else:
+    got = [p for p in map(int, sys.argv[5:]) if t.reserve(p)]
+print(" ".join(map(str, got)), flush=True)
+sys.stdin.read()
+"""
+
+
+def test_free_ports(binary: str, root: Path) -> None:
+    """Two harness processes at once never hand out one port: each takes 300 of the same 1000 through free_port, the
+    second while the first lives; a third reserves none of the first's ports while it lives, and every one once it ended.
+    A lock file of the case's own keeps other harness runs on the host out of the count."""
+    lock, first = root / "ports.lock", PORTS_FROM
+    children: list[subprocess.Popen[str]] = []
+
+    def run(*args: str) -> list[int]:
+        p = subprocess.Popen(
+            [sys.executable, "-c", PORTS_CHILD, str(Path(__file__).resolve().parent), str(lock), str(first), *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        children.append(p)
+        assert p.stdout is not None
+        if not select.select([p.stdout], [], [], 60.0)[0]:
+            check(False, f"a harness process answers within 60 s ({args[0]})")
+            return []
+        return [int(w) for w in p.stdout.readline().split()]
+
+    def end(p: subprocess.Popen[str]) -> None:
+        assert p.stdin is not None
+        p.stdin.close()
+        p.wait(timeout=10.0)
+
+    try:
+        a = run("take", "300")
+        check(len(set(a)) == 300, f"the first process takes 300 ports ({len(set(a))})")
+        b = run("take", "300")
+        both = sorted(set(a) & set(b))
+        check(
+            len(set(b)) == 300 and not both,
+            f"the second, while the first lives, takes 300 others ({len(set(b))}, {len(both)} shared: {both[:10]})",
+        )
+        c = run("hold", *map(str, a))
+        check(not c, f"a third reserves none of the first's ports while it lives ({len(c)}: {c[:10]})")
+        end(children[0])
+        d = run("hold", *map(str, a))
+        check(
+            sorted(d) == sorted(a),
+            f"once the first ended, every one of its ports is free to reserve ({len(d)} of {len(a)})",
+        )
+    finally:
+        for p in children:
+            p.kill()
+            p.wait()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases: dict[str, Callable[[str, Path], None]] = {
@@ -3493,6 +3599,7 @@ def main() -> int:
         "restore_twice": test_restore_twice,
         "grown_schema": test_grown_schema,
         "root_close_in_flight": test_root_close_in_flight,
+        "free_ports": test_free_ports,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
 

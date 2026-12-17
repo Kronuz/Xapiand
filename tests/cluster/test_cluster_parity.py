@@ -535,6 +535,18 @@ def blob_call(port: int, method: str, path: str, body: bytes | None = None, time
         return 0, f"{type(e).__name__}: {e}".encode()
 
 
+def put_blob(port: int, path: str, blob: bytes, seconds: float = 30.0) -> tuple[int, bytes, int]:
+    """blob_call's PUT, sent again after each 503 for up to `seconds`, as `t.landed` sends a write (a fresh index's
+    group still electing answers 503 with Retry-After 1, R-P1); the last status and body, and the 503s met."""
+    refused, end = 0, time.monotonic() + seconds
+    while True:
+        st, text = blob_call(port, "PUT", path, blob)
+        if st != 503 or time.monotonic() >= end:
+            return st, text, refused
+        refused += 1
+        time.sleep(1.0)
+
+
 def declared_past_the_limit(port: int, path: str) -> int:
     """A stored blob's PUT declaring 4 GiB, past STORED_UPLOAD_LIMIT, of which 64 KiB are sent: the answer's status,
     0 when none came within 15 s (a node that routes the body waits for all of it)."""
@@ -561,8 +573,8 @@ def test_blob(binary: str, root: Path) -> None:
         for i, at in enumerate(nodes):
             for index in ("blobs", "blob1"):
                 blob = hashlib.sha256(f"{index}{i}".encode()).digest() * (size // 32)
-                st, text = blob_call(at.http, "PUT", f"/{index}/big{i}", blob)
-                check(200 <= st < 300, f"{index}: a {size >> 20} MiB PUT at {at.name}{'' if at is holder or index != 'blob1' else ' (lacking its shard)'} lands, no broken pipe ({st} {text[:150]!r})")
+                st, text, refused = put_blob(at.http, f"/{index}/big{i}", blob)
+                check(200 <= st < 300, f"{index}: a {size >> 20} MiB PUT at {at.name}{'' if at is holder or index != 'blob1' else ' (lacking its shard)'} lands, no broken pipe ({st} {text[:150]!r}, after {refused} 503s)")
                 sent[(index, f"big{i}")] = hashlib.sha256(blob).hexdigest()
         for (index, doc), digest in sent.items():
             for p in nodes:
