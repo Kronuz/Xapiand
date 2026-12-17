@@ -23273,6 +23273,28 @@
           "from": "1658dc2b3a919e074a620ae234a8064a59cbadf7",
           "reason": "May land early allows the A1 helper and its call sites before A2: gate 261216-162956-5a087b green at this code (235/235), the FreeBSD root path and port reservation fixes; A2 (arm64 census) waits on the owner's ALLOW decision",
           "tested": "6d43014d2d543166ce1214cba2affc3fa0cfb3e6"
+        },
+        {
+          "at": "2026-12-16T17:14:29",
+          "commit": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+              "commit": "2a926c92a1f556217132933af6508ce5ab687d3d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-162956-5a087b",
+              "level": "light",
+              "seconds": 658.6,
+              "state": "done",
+              "what": "deferred-red-cluster check build-test at 2a926c92a1f5"
+            }
+          ],
+          "final": false,
+          "reason": "recorded after the fact: A2 by the lead on the owner's D217 (gate change): three source lines name two threads and ALLOW widens; the files are held by one-delete and parked quests, so a quest branch could not take them. Syntax-checked locally; arm64's census row on master verifies it (A3).",
+          "recorded": "2026-12-16T17:14:58",
+          "tested": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
+          "unverified": []
         }
       ],
       "lenses": [],
@@ -23283,7 +23305,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T17:14:43",
+      "updated": "2026-12-16T17:14:58",
       "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
