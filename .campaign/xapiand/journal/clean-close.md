@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review
+State: waiting on jobs 261217-103801-bf41d0 261217-103805-c68f52 261217-103810-0d0b77 261217-103817-cb3f0a 261217-103829-b50567 261217-103833-b9e651 261217-103900-2e6b79 261217-103904-d3e151 261217-103908-a2d4a7 261217-103911-22f3f1 261217-103916-9631e6
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -73,6 +73,12 @@ at light: 6 of 6).
 Nothing. msg-11 is the lead's root-close-deadline quest (Xapiand:0e0062dec); the history file keeps the options.
 
 ## Evidence
+
+D222 round (journal Xapiand:8b54f64ac, code fdf5f0215 plus master's campaign files): A1/A2 the four cases plain
+261217-103801-bf41d0; A2 fails-without (strata's checkpoint loop skipped) 261217-103916-9631e6, fresh since 1e5975's
+inputs changed; A3 exit test 261217-103805-c68f52, status test 261217-103810-0d0b77; t10 ASan build
+261217-103817-cb3f0a, then SCENARIO=stop x6 at light: 261217-103829-b50567, 261217-103833-b9e651, 261217-103900-2e6b79,
+261217-103904-d3e151, 261217-103908-a2d4a7, 261217-103911-22f3f1. Round 3's and the attribution jobs below are superseded.
 
 At round 3 (journal Xapiand:b66b808cf, code Xapiand:df421a27e, pushed): A1/A2 plain 261217-052059-22660a (whole
 build); A2 fails-without 261217-052114-1e5975 (strata's checkpoint loop skipped); the exit test plain
