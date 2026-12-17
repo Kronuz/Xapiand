@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: waiting on jobs 261217-063028-5c77bf 261217-063030-588c3c 261217-063032-3e03d8 261217-063034-560fc5 261217-063036-64b2e5
+State: working (lead: departure_voters fix at 7a913d750; round-3 evidence requeued at that head)
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
