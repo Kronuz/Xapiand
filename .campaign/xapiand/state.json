@@ -36459,12 +36459,18 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-17T00:11:25",
       "provides": [],
+      "reason": "A1 (the perf note) is done and its gate passed (f179cb); landing waits on indexing-restructure (ordered first) and on master's cluster flakes, which failed three gate runs and two CI runs of this quest with its code equal to master (flake-hunt)",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-16T22:19:19",
+      "until": [
+        "indexing-restructure",
+        "flake-hunt"
+      ],
+      "updated": "2026-12-17T00:11:25",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "memory-floor-wiki": {
