@@ -14425,6 +14425,21 @@
       "closed": "lead: consensus-issuer-seconds will merge consensus main after consensus-compat lands (contributor told)",
       "id": "msg-1172",
       "text": "Detent's consensus-compat (accepted at consensus:8f4d5e0, landing once a macOS-x86 CI rerun is green) touches the consensus files your consensus-issuer-seconds may change: hello versions, membership received(), Worker admit, Driver write_version, driver/worker tests. It lands first; please merge consensus main after it lands rather than ordering it --after."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:46:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:46:11",
+      "by": "campaign",
+      "closed": "lead: cert-ca-replace parked until cert-renewal lands (shared design doc)",
+      "id": "msg-1173",
+      "settles": {
+        "todo": "f6902efd"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
     }
   ],
   "pins": [
