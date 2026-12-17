@@ -13634,6 +13634,21 @@
         "todo": "52fe13df"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 2a926c92a1f5: A1-A2 (A1: 261216-152750-e897b9 failed (exit 8) at the code of 2a926c92a1f5: a commit that changes that code clears it, or the lead's `land --waive 261216-152750-e897b9 --reason R`; A2: ci:49899765073 is read only in backticks: cite it as `ci:49899765073`, names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); new): `campaign status deferred-red-cluster`\ntodo: resume query-floor (its journal waits on jobs 261216-153217-bfdb13 and 261216-153236-3c6e62, which ended (done, failed) 55 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:53:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:53:47",
+      "by": "campaign",
+      "closed": "lead: deferred-red-cluster landed A1 as an increment (Xapiand:4a96ee389); A2 waits on the owner's ALLOW call. query-floor answered by message: search_views.*, handler.cc, query_field.h added",
+      "id": "msg-1123",
+      "settles": {
+        "todo": "dd8048bc"
+      },
+      "text": "to do, critical path first:\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); new): `campaign status deferred-red-cluster`\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: file set for A1 and A3 (A2 done at the merged head); it asks: - Lead: file set for A1 and A3 (now `src/multivalue/range.*`, `tests/test_query_floor*.cc`, `docs/perf/query-floor.md`). Neither scoring path is in `src/engine/strata/search.cc` (profile 261216-153548-dc4957; docs/perf/query-floor.md, last section): - A1 fix 1, searches (56% of the query work is th\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
