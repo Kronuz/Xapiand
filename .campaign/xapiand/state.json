@@ -13930,6 +13930,21 @@
         "todo": "71984f46"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor (its journal waits on jobs 261216-182906-88fb9f, 261216-182938-bcf6b8, 261216-182942-ee370e, 261216-182945-6f1e41, 261216-182949-787356, 261216-182953-8da310, 261216-183004-ba4105, 261216-183006-879dbc, 261216-183014-ae17c4, 261216-183017-4b7827, 261216-183020-68717e, 261216-183024-7b220e, 261216-183027-f97bee and 261216-183300-8d9170, which passed 3 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:33:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:33:55",
+      "by": "campaign",
+      "closed": "lead: memory-floor resumed (fresh contributor reads c3's A/Bs)",
+      "id": "msg-1143",
+      "settles": {
+        "todo": "407423eb"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor (its journal waits on jobs 261216-193152-9204f2 and 261216-193154-d23e66, which passed 3 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
