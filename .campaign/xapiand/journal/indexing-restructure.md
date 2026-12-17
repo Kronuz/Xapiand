@@ -9,18 +9,23 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Session 11 (2026-12-17, K1/K2 from the design re-check at Xapiand:25c7dce20, Xapiand:c46aeb88c): `campaign brief`
-shows the converge item (3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused), so no
-round runs and no code moved; the head stays c16bab608. Read the cause and planned the fix; it waits for the lead's
-`campaign converge indexing-restructure --ruling ...` (or split/extend).
-- K1 confirmed by reading: StrataDocument::field_of appends a new field at first term (document.cc:331-353), fill
-  declares unknown fields in that order (shard.cc:709-728), strata numbers them in declaration order. The harness
-  sorts fields by name in `all` (test_indexing_restructure.cc:213) and keys `terms` by (field name, bytes) (:197),
-  so a field permutation passes. The j1 dumps show the field sequence equal on both platforms; only the 37 trixel
-  terms inside one field differ.
-- K2 (note, no change): the identity test does not pin the journal line's bytes: within-field term order reaches
-  `serialize` (document.cc:440-470), the log and the replicas' command bytes (command.h:88). A later phase claiming
-  identical journal bytes (S4, one encode) needs its own check.
+Session 11 (2026-12-17, D220's one round, converge architecture second section at Xapiand:d9f843625):
+- Master merged first (Xapiand:c5fdc3894, clean).
+- K1 fix Xapiand:ba64e041e: `all` is StrataDocument::serialize() up to term order inside a field (fields in arrival
+  order with name, kind, term count; each field's terms sorted by bytes) plus the bytes of the schema the document
+  writes; `terms` per field in arrival order. Proof text restated: docs/design/indexing-pipeline.md (Proof per
+  phase, Identity) and docs/mechanisms/indexing-pipeline.md (Proof). Mutants added: `field-order` (the memo's
+  document declares its fields reversed, stored record rebuilt in order) and `root-spc-unfed` (e2: the root's
+  specification unfed instead of the plan's).
+- Local, under quiet light, against the head's own record (two runs equal, .scratch/xapiand/indexing-restructure/k1/head):
+  field-order killed (edges 43/67, logs 200/200, wiki 50/50 chunks differ; the stored-record column equal in every
+  printed line; log k1/mut-field-order.log); root-spc-unfed killed (every document then writes the schema: logs
+  200000 schema changes; only `all` differs, through the new schema-bytes digest; log k1/mut-root-spc.log).
+- Queued: arms r11 261217-092043-d8062d (base 6b89126fb with this harness), goldens r11 261217-092053-4042d9 (twice,
+  equal), at ba64e041e. Next: compare with the head's record, commit, then the evidence round.
+- K2 (note): the identity test does not pin the journal line's bytes: within-field term order reaches `serialize`
+  (document.cc:440-470), the log and the replicas' command bytes (command.h:88). S4 (one encode) needs its own check;
+  stated in the design's proof text.
 
 Session 10 (2026-12-17, J1): Linux identity red at edge 59 was GenerateTerms::geo's unordered_set order (libc++
 vs libstdc++), not the memo (diagnostic Xapiand:32eb8c0a4, CI 50037384958; dumps .scratch/xapiand/indexing-restructure/j1/).
@@ -33,34 +38,16 @@ survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/inde
 
 ## Next
 
-1. After the lead's converge ruling, K1 in one round (all in tests/test_indexing_restructure*):
-   a. digest(): group terms by field index (native.fields() is arrival order), sort each field's terms by bytes;
-      `terms` hashes per field in arrival order (name, then its sorted terms); `all` hashes version, key, key wdf,
-      data, values, then per field in arrival order name, kind, term count and its sorted terms. Fix the comments
-      at :24-26 and :141-143 (fields in arrival order, terms sorted within a field).
-   b. Mutant `field-order` in tests/test_indexing_restructure_mutants.sh, on index.cc's root
-      `index_fields(properties, doc, data_ptr, fields); memo_ = nullptr;`: with memo_ set, index a reversed copy of
-      `fields`, then rebuild data_ptr's map in `fields` order (leftover keys appended), so the stored record is
-      unchanged and only the engine document's field order moves. Its FAIL lines must show the 4th column (stored
-      record) equal to the golden and `all`/`terms` differing.
-   c. Iterate under `quiet light` (build, record locally, check, mutant), then commit, State "ready for review".
-   d. Jobs: arms r11 `sh tests/test_indexing_restructure_arms.sh <scratch>/bin/r11 'base=6b89126fb:tests/test_indexing_restructure.cc:s/placement_{.*};/placement_;/'`
-      (as da2144); goldens r11 recorded twice, equal (as 844e74), committed; then `--for A2` identity
-      (`sh tests/test_indexing_restructure.sh check`, as 0b85dd), mutants memo-stored-raw (as 1c3a24) and
-      field-order with `--fails-without`.
-   e. Push; read CI at the pushed full SHA (poll >= 240 s keyed on .status); Linux must stay green (edge 59).
-2. Merge master (26 files changed since the branch) with `git -C <wt> merge master` when the lead says.
-3. Open nits named for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness
-   plan-walk code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
+1. D220 round: goldens r11 (4042d9) compared with the head's record and committed; then evidence once at that head:
+   identity (`--for A2`), build-test (`campaign verify --for A1`), and `--fails-without` for field-order,
+   root-spc-unfed, memo-stored-raw, wrong-prefix and uncompleted; push; CI at the full SHA green on every row, then
+   State "ready for review" naming the run.
+2. Open nits for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness plan-walk
+   code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
 
 ## Blocked on
 
-- Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last
-  CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class ("identity digests
-  cover what the index reads"; sites: field order, term order within a field, values, key, data) and Next 1 runs
-  as one round, recommended: the code under test is unchanged since Xapiand:0b8a45b5e and K1 is a test gap;
-  (b) `--extend 1` with a plan decision. I run Next 1 once the brief shows no converge item.
-- Items 1 and 3 of D203 wait for cluster's landing (msg-1); the quest lands after cluster.
+- Nothing (D220 granted the round). Items 1 and 3 of D203 wait for cluster's landing (msg-1).
 
 ## Messages
 
