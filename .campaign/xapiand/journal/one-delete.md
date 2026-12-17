@@ -78,7 +78,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 Round 3 at Xapiand:d7c06c1a3: A2 node suite 261216-175128-0a724e, parity_parts 261216-175135-df6448, F1
 fails-without at mutant/one-delete/d10-r3 261216-175131-830bd7; A3 test_index_delete 261216-175133-f173cf; A4 cluster
 check 261216-175141-e3afd6, ^cluster_ blocked (root_close_in_flight, Blocked on); probe at
-park/one-delete/root-close-restart 261216-175137-519d1c. Local (quiet light): the case passes in 15 s with the restart,
+park/one-delete/root-close-restart 261216-175137-519d1c. A1 model reruns at Xapiand:3eebfe729, each exit 0: M1
+261216-175222-d5dde8, F1 261216-175222-692a75, F2 261216-175222-03045e, F3 261216-175223-188bb2. Local (quiet light): the case passes in 15 s with the restart,
 fails without it (4 attempts, "no install" each); F1 both fixtures name the placement's 503.
 
 Model M1 (job 261216-130257-ca48f1, PASS): tombstone never loses (1262 states, 1 failure + 1 crash;
