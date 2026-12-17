@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: working: design revised for D1-D3, N1-N6 (one commit); building the renewal in cert_renewal.* against consensus-issuer-seconds
+State: ready for review: round 1 (A3, D1's test); A1 and A2 wait on the node wiring after one-delete
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
