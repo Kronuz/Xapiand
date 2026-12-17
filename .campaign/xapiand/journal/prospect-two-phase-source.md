@@ -1,6 +1,6 @@
 # prospect-two-phase-source: journal
 
-State: waiting on jobs 261216-215643-073807 261216-215646-e41b00 261216-215649-4dd529 261216-215707-548d28 261216-215708-c7c1eb 261216-215710-a32197 261216-215733-efd306 261216-215735-13525a 261216-215738-5238c7 261216-215741-379bf1 261216-215744-25203b
+State: waiting on jobs 261216-215733-efd306 261216-215735-13525a 261216-215738-5238c7 261216-215741-379bf1 261216-215744-25203b
 Quest: .campaign/xapiand/quests/prospect-two-phase-source.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,13 +45,27 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (`a2-build.sh`); rounds 1-5 261216-215733-efd306 (with --check), -215735-13525a, -215738-5238c7,
   -215741-379bf1, -215744-25203b (`a2-round.sh K`: three S arms each against X, rotating; outputs in
   scratch `a2/<arm>/logs`). Pushed.
+- c3 (3 strict rounds, scratch `calib/c3.md`: scan, b64, b64 with a conjunction that confirms only its two-phase
+  children): b64c sums 170/99 against b64's 182/104, and the wide `status:200` cells scatter both ways (#4 count
+  15.8 b64 vs 16.9 b64c, #33 18.6 vs 14.9): no clear win, so no search.hh follow-up is proposed from it. The
+  wide cells move 0-17% between scan and b64 across c2/c3 rounds; A2's five rounds with the A/A decide.
+- A1 passed: test 261216-215643-073807 (2448 queries compared, 0 failures), mutant 261216-215646-e41b00 fails
+  on FAIL lines (two_phase_source_test.cc:231, 241, 248, 254, 256). Gate 261216-215649-4dd529 passed. A2 build
+  BASE 261216-215707-548d28 passed; MAIN and PROSPECT builds and the five rounds were still queued at 23:25,
+  over 40 minutes away, so this run ended there.
 
 ## Next
 
-1. Build and run two_phase_source_test; mutant (matches() always true) on a branch, never landed.
-2. Calibrate `dense_step` on C-logs term_range (scratch knob via env, never committed): arms scan-only, test-only, hybrid.
-3. A2 jobs (strict, 5 rounds + A/A): S at eef601d, at e512c5d, at the head; X.
-4. A3 doc + README row; State ready for review; `campaign verify`.
+1. When A2's rounds pass: `python3 $S/a2-compare.py` (S=/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source)
+   for the class table (S per arm, S/X, e512c5d/eef601d = the pin move, head/e512c5d = this change, X A/A);
+   `python3 $S/perq.py /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor/data/queries/logs.ranges.jsonl $S/a2 BASE MAIN PROSPECT`
+   for per-query cells (the wide `status:200` ones: queries 1, 4, 33 of the term_range set). Round 1 ran
+   `--check` (counts against X): read `$S/a2/<arm>/logs/check-r1.json`. If round 1 timed out at 10 min on the
+   check, resubmit it without `--env CHECK=1` and run the check as its own job (no --for).
+2. A3: fill docs/perf/two-phase-source.md "Results" (the table, c1-c3 calibration, the wide-range loss with its
+   numbers or its removal) and add its row to docs/perf/README.md; commit in prospect, then State ready for review
+   at the new head and `campaign verify prospect-two-phase-source` (A1 jobs rerun only if the code changed).
+3. Never land the mutant branch quest/xapiand/prospect-two-phase-source-mutant (prospect:04a2670).
 
 ## Blocked on
 
@@ -70,7 +84,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: test 261216-215643-073807; fails without: 261216-215646-e41b00 (mutant prospect:04a2670); gate 261216-215649-4dd529 |
+| A1 | 261216-215643-073807; fails without: 261216-215646-e41b00 (mutant prospect:04a2670); gate 261216-215649-4dd529 |
 | A2 | pending: rounds 261216-215733-efd306, -215735-13525a, -215738-5238c7, -215741-379bf1, -215744-25203b (builds -215707-548d28, -215708-c7c1eb, -215710-a32197) |
 | A3 | pending: docs/perf/two-phase-source.md after A2 |
 
@@ -82,4 +96,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Cost choice: the lead's smoothed step (EMA 1/16, steps capped at 32, start sparse) against dense_step 4
+  ordinals, and a scan ahead bounded at 64 values. Picked from c2: budget 16 and 64 tie (sums 167/98 and
+  168/96 ms), step 12 is slightly worse (174/105), unbounded loses on 304 bursts (109 count sum).
+- Under a sparse lead approx_next still scans (next()): when the source leads, the others are at least as dense
+  as the column, and a scan reads the column sequentially.
+- A2 arms share every dependency but prospect: termdict 3f13708 (prospect main's pin; Xapiand's d7f5954 lacks
+  cursor::seek(from, visit), so Xapiand at dd0279736 does not build against prospect main otherwise) and
+  automata a289a07, through FETCHCONTENT_SOURCE_DIR_* (no Xapiand file edited); the other deps are query-floor's
+  scratch `deps/`. The eef601d arm thus differs from Xapiand's shipped build only in termdict.
+- One strict job per round with three arms (strict jobs cap at 10 minutes), X beside each arm for the A/A.
+- Test registration: 3 lines in the root CMakeLists.txt (msg-1146 asks the lead to widen the set).
+- The test compares conjunction fresh copies with fresh copies: a conjunction's fresh() rebuilds its children in
+  cost order, so its sum order (and the last bits of a score) can differ from the original's, for both scorers.
