@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: waiting on jobs 261217-015414-0d8996 261217-015419-861806 261217-015423-24f5f4 261217-015427-334d8f 261217-015431-b92cd3 261217-015435-de9e5e 261217-015439-105c0f 261217-015443-caa1b6 261217-015447-d04711 261217-015515-dc3b60 261217-015520-2a263d 261217-015525-47398e
+State: ready for review
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,7 +20,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Read the round 2 jobs (ids under Evidence; three's ok line now prints each revoke answer); fold failures.
+1. Round 3 (Xapiand:826dce05b): read the 20-round jobs of restore_deadline, restore_twice, placement, the gate
+   and the full suite; fold failures.
 
 ## Blocked on
 
@@ -36,6 +37,18 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 4. test_loop_yield :855 is diagnosed only (indexing-restructure's file): docs/dev/flakes.md.
 
 ## Messages
+
+- msg-2 (delete_down, placement): delete_down's "x5: solo deletes it too" is solo's 504 through `deleted_answer`,
+  covered by round 2's fix (flakes.md, parity delete section). placement's "implicit ... shards []" is a cause, not
+  "seen once": `PUT /implicit/doc` met pass_gates' 503 (root record unanswered while node1 flapped) and the test
+  read a 503 as the create's answer; placement's three PUTs and routing's create now go through `landed` and want
+  2xx (flakes.md "A write refused at its record read"). Round 2's full suites passed both cases.
+- msg-3, msg-4 (restore_deadline, restore_twice): one cause. The 503 is pass_gates' record read
+  (src/server/search_views.cc:2969), refused before the schema save: the holder's cached record was emptied by a
+  root change heard after the warm (a late keepalive naming the path, 1.5 s was the test's guess; or a leader
+  moved), and with no root leader the read misses. The mechanism is right (a write with no root answer waits for
+  it); the test's window was wrong. `leaderless_save` now warms until a PUT asks the root nothing and checks the same
+  once the others stop, at most STOPS (3) stops, each listed (R8). schema_deadline shares it. 20-round jobs below.
 
 - msg-1 (lead: three's A3 job failed round 17 at the revoke; B1 routed to clean-close; date test in the set):
   the revoke check prints its list and every answer and resends a refused revoke (R6, flakes.md "A revoke
@@ -71,4 +84,7 @@ the picker works under load.
   idempotent at the root (src/cluster/tokens.cc:188).
 - R7 tests/test_query_dsl_date_http.py imports `free_port` from tests/cluster/test_cluster_process.py, as
   test_cluster_parity.py and stall_probe.py do: one picker.
+- R8 leaderless_save's precondition is measured, not slept: the holder's cache answers a PUT with no schema with
+  no root ask, checked after the stop too; STOPS = 3 stops bound the retry. A first write's 503 is sent again
+  (`landed`, 30 s) wherever a test reads its create (placement, routing): a 503 can precede the create.
 - R5 Both scripts take ROUNDS HOGS (`rounds()`); A3 jobs run 20 rounds beside 4 busy processes.
