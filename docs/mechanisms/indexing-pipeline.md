@@ -20,9 +20,11 @@ A field is planned only when the walk indexes it as one emission per partial spe
 back to the schema: concrete and complete, not an object, foreign, namespace, partial-path, uuid-field or script
 field.
 
-`Schema::index` turns the memo on for a document (`memo_`) after the root's feed and
-`dispatch_process_properties`, when no schema has been written yet, every root key became a field (none was a
-reserved key the walk processes, so the root's specification is the one the plan was built from), and the plan's
+`Schema::index` starts a document on a schema it has not written from the plan's `root_spc`, the root's
+specification as the feed leaves it (built with the plan), so the root is fed once per snapshot, not per document.
+It turns the memo on for the document (`memo_`) after `dispatch_process_properties`, when no schema has been
+written yet, every root key became a field (none was a reserved key the walk processes, so the root's
+specification is still the plan's), and the plan's
 root is a concrete, recursing, non-namespace object with no script. The id's specification is then the plan's
 (`get_data_id` on the snapshot). The memo is off again when the walk returns or throws.
 
@@ -51,8 +53,8 @@ passes its live one and the memo passes the plan's. There is one implementation 
 
 | State | Event | Effect |
 |---|---|---|
-| snapshot without a plan | a document whose root the memo can take, no mutable schema yet | `build_plan` feeds and completes each root field from the snapshot, read-only, and stores the plan in the root's data slot (`SchemaCache` kind `plan`) |
-| snapshot with a plan | another such document | the plan is read; the memo takes its typed root scalars |
+| snapshot without a plan | a document over a non-empty schema, no mutable schema yet | `build_plan` feeds the root and each root field from the snapshot, completes the fields, read-only, and stores the plan in the root's data slot (`SchemaCache` kind `plan`) |
+| snapshot with a plan | another such document | the root starts from the plan's `root_spc`; with no root reserved key processed, the memo takes the typed root scalars |
 | memo on | a root field with no `FieldPlan`, or a map or array value | the walk takes that field; a new field writes the schema, which turns the memo off for the document's remaining fields |
 | memo on | the walk descends into an object or array | the memo is not read below the root |
 | any | a document with a root reserved key the walk processes | the memo stays off for the document; the walk takes every field |

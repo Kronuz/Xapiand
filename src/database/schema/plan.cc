@@ -113,6 +113,7 @@ Schema::build_plan()
 #endif
 		;
 	plan->spc_id = get_data_id();
+	plan->root_spc = root_spc;
 
 	if (root.is_map()) {
 		plan->fields.reserve(root.size());
@@ -151,7 +152,6 @@ Schema::build_plan()
 					field.emit.push_back(std::move(emit));
 				}
 			}
-			field.spc = std::move(specification);
 			plan->fields.push_back(std::move(field));
 		}
 	}

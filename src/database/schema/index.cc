@@ -126,15 +126,18 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			dispatch_write_properties(*mut_properties, object, fields, &id_field, &version_field);
 			properties = &*mut_properties;
 		} else {
-			specification = default_spc;
-			specification.slot = DB_SLOT_ROOT;
-			dispatch_feed_properties(*properties);
-			dispatch_process_properties(object, fields, &id_field, &version_field);
-			if (!mut_schema && fields.size() == object.size()) {
+			// With the schema unwritten, the plan holds the root's specification as the feed leaves it.
+			if (!mut_schema) {
 				plan = get_plan();
-				if (plan->usable) {
-					memo_ = plan.get();
-				}
+				specification = plan->root_spc;
+			} else {
+				specification = default_spc;
+				specification.slot = DB_SLOT_ROOT;
+				dispatch_feed_properties(*properties);
+			}
+			dispatch_process_properties(object, fields, &id_field, &version_field);
+			if (plan && plan->usable && !mut_schema && fields.size() == object.size()) {
+				memo_ = plan.get();
 			}
 		}
 
@@ -373,7 +376,8 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 				version_field->second = &obj;
 			}
 		} else {
-			fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj.emplace(MsgPack::NIL()));
+			static const MsgPack nil_version = MsgPack::NIL();
+			fields.emplace_back(VERSION_FIELD_NAME, &nil_version);
 			version_field = &fields.back();
 		}
 

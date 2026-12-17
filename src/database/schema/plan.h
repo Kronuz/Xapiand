@@ -34,10 +34,9 @@
 #include "database/schema.h"                      // for specification_t, SchemaCache
 
 
-// One root field of the plan: the specification the walk reaches at the field, completed.
+// One root field of the plan: what the walk reaches at the field, completed.
 struct FieldPlan {
 	std::string name;
-	specification_t spc;
 	std::vector<specification_t> emit;   // index_item runs under each: one per partial index specification
 	FieldType type = FieldType::empty;
 	bool store = false;
@@ -49,6 +48,7 @@ struct IndexPlan : SchemaCache {
 	std::vector<FieldPlan> fields;
 	std::unordered_map<std::string_view, const FieldPlan*> by_name;   // views into fields' names
 
+	specification_t root_spc;                     // the root's specification, fed from the snapshot
 	required_spc_t spc_id;                        // get_data_id() on the snapshot
 	bool usable = false;                          // the root is one whose fields the memo can take
 

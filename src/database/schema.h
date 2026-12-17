@@ -548,7 +548,6 @@ using dispatch_index = void (*)(engine::Document&, std::string&&, const specific
 
 
 class DatabaseHandler;
-struct FieldPlan;
 struct IndexPlan;
 
 
