@@ -52863,8 +52863,42 @@
         "docs/status/**",
         "docs/mechanisms/compatibility.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/strata-compressors-pin",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T04:02:30",
+          "ci": {
+            "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+            "runs": [
+              50023684809
+            ]
+          },
+          "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+          "criteria": {
+            "A1": "261217-014444-63fbe9",
+            "A2": "CI green at 30d373e5e581",
+            "A3": "lead, 2026-12-17, by hand: compressors' test_frames passed (exit 0) at compressors:4de3c20 with the pinned zstd 1.6.0 / LZ4 1.11.1, decoding the committed 1.5.7/1.10.0 frames; the run is the compressors-repository job of 01:44 today, listed in this quest's Evidence history above",
+            "A4": "261217-014455-c23916"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-014444-63fbe9",
+              "level": "light",
+              "seconds": 568.2,
+              "state": "done",
+              "what": "strata-compressors-pin check build-test at 30d373e5e581"
+            }
+          ],
+          "final": true,
+          "from": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+          "reason": "",
+          "tested": "30d373e5e581ac09e35b4b44ce2890c210a7b893"
+        }
+      ],
       "lenses": [],
       "messages": [
         {
@@ -52878,6 +52912,18 @@
           "closed": "lead: compatibility.md fixed on strata main after landing",
           "id": "msg-2",
           "text": "Lead: docs/mechanisms/compatibility.md is in your set now; update its :36 range to 0x8000000E in the next round (with any further digest A1 names)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:02:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "30d373e5e581",
+          "at": "2026-12-17T01:02:58",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: option A. Bump format::pre_freeze 0x8000000D -> 0x8000000E, repin the format14 fixtures, pre_freeze.txt and every digest the full suite names (strata:52ad52d4's recipe), and update docs/status pins notes if they list compressors. Your set now covers CMakeLists.txt, include/strata/core/format.hh, test/** and docs/status/**. A3 is compressors' test_frames run as a job at the pinned compressors (codec-level: old 1.5.7/1.10.0 frames decode); A4 records the bump (re-read the quest file)."
         }
       ],
       "milestone": "first-release",
@@ -52885,10 +52931,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "strata builds compressors at its pinned zstd 1.6.0 and LZ4 1.11.1, installing nothing into a consumer",
-      "updated": "2026-12-17T02:40:48",
-      "worktree": "../strata-wt/xapiand/strata-compressors-pin"
+      "updated": "2026-12-17T04:02:40",
+      "worktree": ""
     },
     "strata-engine-callbacks": {
       "accepted": {},
