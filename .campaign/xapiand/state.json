@@ -39412,7 +39412,98 @@
       "worktree": ""
     },
     "parity-rows": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-16T19:34:46",
+          "base": "63297633e79afd399570e820404044c884d812d3",
+          "blobs": {
+            "CMakeLists.txt": "100644:383bac671f0694a17d6d8737c999d5185c6f7d1c",
+            "docs/mechanisms/cluster-membership.md": "100644:eac2e5e931159d0605914f3796f3ad141d98e162",
+            "docs/release/v0.4.0-parity.md": "100644:95826d835bdb13fa5287fb70a6ceac7b508a7a61",
+            "harness/parity_rows.py": "100755:33921fd8721bb471f25b359b38e8db79529b1647",
+            "site/src/content/docs/changelog.md": "100644:b0274ea1c0c3a91ef23b6b01f348e1814ac91833",
+            "site/src/content/docs/options.md": "100644:53cc5a9bbf2f3ca6ef81dbfe66601ee74c53c9cc",
+            "site/src/content/docs/reference-guide/schemas/field-types.md": "100644:d82ebdf3cc2a10f5c58d596539e76424f13762cc",
+            "site/src/content/docs/reference-guide/search/query-dsl/leaf-queries/simple-queries.md": "100644:da5732c719f96e59b611fe60802c93db0e2779b7",
+            "site/src/content/docs/reference-guide/search/search-api.md": "100644:0028875239ca2906417ac3fad8986ed31aca431c",
+            "site/src/content/docs/tests/coverage.md": "100644:c1a53d5312bca8c2343fa363d93ff20997eb9a18",
+            "src/cluster/identity.cc": "100644:f135cc31b1a2f418976cfeeab2edc8a0b26c1cf5",
+            "src/cluster/identity.h": "100644:12b891285e9e02deae1938868f466c585ef0271c",
+            "src/cluster/membership_root.cc": "100644:8e76b36d81f15baba27ca623ad26d06a6c2b44e9",
+            "src/cluster/server.cc": "100644:7176fa4816107d4371d90717133c329bd384b1e6",
+            "src/cluster/server.h": "100644:20118d54719724797fe7697c648d49d710f66c51",
+            "src/cluster/tokens.h": "100644:696489d5e032fb09da9a10ec1690a513dfa33820",
+            "src/database/handler.cc": "100644:557dad28771553e18ad1ea05f75a82fc6881d0c1",
+            "src/manager.cc": "100644:d780680e182d7dbf429cb41cbd7a4749d6bbff4a",
+            "src/manager.h": "100644:5b91cb056cf426d658e8b5762848527a9b1399ea",
+            "src/query_dsl.cc": "100644:3af4ebf9331f89e3dbda7f89e98dc475b9bb2232",
+            "src/reserved/query_dsl.h": "100644:1cea7407f8f8826ee0c992fedb9d85aac9e966ce",
+            "src/server/search_views.cc": "100644:c1db1342a388fe71a8b8ae0e81b867d31926e2e4",
+            "tests/cluster/CMakeLists.txt": "100644:2f6870a545f13192483c7b659b44f1cdc44d7794",
+            "tests/cluster/test_cluster_node.cc": "100644:a8112141d3ab5834faf1c40f8236de2b1e8d81cd",
+            "tests/cluster/test_cluster_process.py": "100755:00e04abcd1718f62f0cce5c1338709d0a37c5211"
+          },
+          "by": "review",
+          "commit": "f1e1b48fdec67ef63e0ea047963e2f30faff1fc5",
+          "criteria": "0e4bfd66e01912e6",
+          "diffs": {
+            "CMakeLists.txt": "a7a753ad64a72f6f",
+            "docs/mechanisms/cluster-membership.md": "553c7c4b52f38d18",
+            "docs/release/v0.4.0-parity.md": "21cf1e69d41a5a11",
+            "harness/parity_rows.py": "21e5903f0e3ecd6a",
+            "site/src/content/docs/changelog.md": "222e5a69cae0c74b",
+            "site/src/content/docs/options.md": "43bce5aca5e8a725",
+            "site/src/content/docs/reference-guide/schemas/field-types.md": "b1c0e047aba0e34e",
+            "site/src/content/docs/reference-guide/search/query-dsl/leaf-queries/simple-queries.md": "1296887b16e929d5",
+            "site/src/content/docs/reference-guide/search/search-api.md": "419e89e28ec4b047",
+            "site/src/content/docs/tests/coverage.md": "e75e9a1d9a4a5b24",
+            "src/cluster/identity.cc": "bd6879073ea282f6",
+            "src/cluster/identity.h": "3f27ad0332f96dc1",
+            "src/cluster/membership_root.cc": "1a4f06150cac27af",
+            "src/cluster/server.cc": "2f11ddbcc270acf8",
+            "src/cluster/server.h": "d1258c0de11534bc",
+            "src/cluster/tokens.h": "38f7c5851e75a962",
+            "src/database/handler.cc": "b8291d5f72c8d83e",
+            "src/manager.cc": "fd55af50d35e6c22",
+            "src/manager.h": "ecc2f717fe260aca",
+            "src/query_dsl.cc": "768e606ac9aa1957",
+            "src/reserved/query_dsl.h": "fb1306b8aff40b45",
+            "src/server/search_views.cc": "6e9897cc8754fe96",
+            "tests/cluster/CMakeLists.txt": "407d1389f6a028e6",
+            "tests/cluster/test_cluster_node.cc": "d5a6adbec99d8545",
+            "tests/cluster/test_cluster_process.py": "70d63bb2c6d057e0"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                  "commit": "f1e1b48fdec67ef63e0ea047963e2f30faff1fc5",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261216-192214-893405",
+                  "level": "light",
+                  "seconds": 727.9,
+                  "state": "done",
+                  "what": "parity-rows check build-test at f1e1b48fdec6"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "tests/cluster/CMakeLists.txt"
+            ],
+            "reason": "tests/cluster/CMakeLists.txt registers F1's regression case name_recovery (one add_test line); no mechanism"
+          },
+          "note": "",
+          "review": "d6973606fb40474768b4751a2307c0413d197060",
+          "reviewed": "1c5f251d6454d5ee6d132053d5618eff54d33553",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "url-parser-no-host"
       ],
@@ -39473,7 +39564,9 @@
         }
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -39481,7 +39574,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T17:46:03",
+      "updated": "2026-12-16T19:34:46",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
