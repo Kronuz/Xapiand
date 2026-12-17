@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261216-230521-0eb9e3 261216-230817-aa70d9 261216-230847-79cce3 261216-230849-ded80f 261216-230851-3c2245 261216-230855-e27afe 261216-230820-3e8393
+State: waiting on jobs 261216-233608-adb4ce 261216-233610-b9db8f 261216-233612-2129f6 261216-233614-2a57ac 261216-233616-172a78 261216-233617-8898dc 261216-233619-892cca
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -22,13 +22,16 @@ of base, C-wiki <= 0.82; design re-check H1):
 - H5 Xapiand:151c18f01 (design doc). H1 Xapiand:9b198ca5a: edge 68 `{"_id": 68, "_store": false, "name", "age"}`
   (fields edges fed before it, so the base is not order-dependent there) and mutant memo-under-root-key. By reading
   it survives (F-FC: the feed cache replays name/age whole, memo or not); its job decides.
-- Queued: arms r9 0eb9e3 (fold, e1, e2, base with the head harness) -> goldens r9 aa70d9 (base record, edge 68);
-  A/Bs e1 vs fold 79cce3, e2 vs e1 ded80f, A/A e2 3c2245, e2 vs base e27afe; profile of e2 3e8393. Void (zsh did
-  not split my loop's words, paths broken): 2b77b3, 85c5f0, 09e68c, 173e29.
+- Arms r9 261216-230521-0eb9e3 built fold, e1, e2 and timed out (30 min) in base; its dependents were skipped
+  (79cce3, ded80f, 3c2245, e27afe, 3e8393, aa70d9, and my broken 2b77b3 85c5f0 09e68c 173e29). Queued again: base
+  arm adb4ce -> goldens r9 892cca and A/B e2 vs base 8898dc; A/Bs e1 vs fold b9db8f, e2 vs e1 2129f6, A/A e2
+  2a57ac; profile of e2 172a78.
+- H1 local probe (quiet light, .scratch/.../exp/h1): head and the memo-under-root-key mutant record byte-equal
+  edges; the mutant takes edge 68 whole (memo fields 128 -> 132). Survives, as F-FC predicts.
 
 ## Next
 
-1. When aa70d9 is done: copy golden-r9/a/test_indexing_restructure_edges.golden.inc into tests/ (check logs and
+1. When 892cca is done: copy golden-r9/a/test_indexing_restructure_edges.golden.inc into tests/ (check logs and
    wiki equal the committed), commit; then identity (A2) at head, mutants memo-under-root-key and memo-stored-raw
    (`--fails-without`) at head.
 2. Read the A/Bs into docs/perf/indexing-restructure.md; keep or revert e1/e2 by the rule; if C-logs is still
