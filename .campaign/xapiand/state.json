@@ -95,6 +95,18 @@
         "text": "Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests."
       }
     },
+    "memory-floor": {
+      "at": 1797488359.390475,
+      "base": {},
+      "decisions": [
+        {
+          "at": "2026-12-16T22:19:19",
+          "was": "converge memory-floor: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge memory-floor --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "split A2, A3 into memory-floor-wiki"
+        }
+      ],
+      "evidence": 6
+    },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
       "base": {
@@ -36168,8 +36180,37 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-16T12:43:07",
+      "updated": "2026-12-16T22:19:19",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
+    },
+    "memory-floor-wiki": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/memory-floor.md",
+        "tests/test_memory_floor*.cc",
+        "src/engine/strata/document.cc",
+        "src/engine/strata/document.h"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
+      "updated": "2026-12-16T22:19:19"
     },
     "merge-stream": {
       "accepted": {},
