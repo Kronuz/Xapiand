@@ -14721,6 +14721,21 @@
         "todo": "af026b35"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (`accept clean-close design` and land wait for it), and 6 evidence rounds since its last decision (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T07:49:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T07:49:50",
+      "by": "campaign",
+      "closed": "lead: asked the owner for --extend 1 (K1 is a harness precision fix, not a design class); waiting on the owner's yes",
+      "id": "msg-1192",
+      "settles": {
+        "todo": "2f69b560"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
