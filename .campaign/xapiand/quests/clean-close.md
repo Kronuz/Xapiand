@@ -64,6 +64,8 @@ any shard that is not clean.
 
 Lead, 2026-12-15 (converge): ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-17 (converge): ruling: D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
