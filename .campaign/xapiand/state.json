@@ -14584,6 +14584,26 @@
         "todo": "7e99478b"
       },
       "text": "to do, critical path first:\ntodo: resume prospect-two-phase-source (its journal waits on jobs 261217-001051-5fdd93, 261217-001052-690571, 261217-001053-8bc3f4, 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa and 261217-001112-f9bb36, which passed 4 min ago; new): `campaign status prospect-two-phase-source`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:40:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:40:17",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1184",
+      "items": {
+        "query-floor": "query-floor (until prospect-two-phase-source, parity-rows met: `campaign set query-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "query-floor"
+        ]
+      },
+      "text": "prospect-two-phase-source landed: unlocks query-floor (until prospect-two-phase-source, parity-rows met: `campaign set query-floor status=active`)"
     }
   ],
   "pins": [
@@ -45024,7 +45044,8 @@
         "src/server/search_views.cc",
         "src/server/search_views.h",
         "src/database/handler.cc",
-        "src/database/utils.h"
+        "src/database/utils.h",
+        "CMakeLists.txt"
       ],
       "history": [
         {
@@ -45087,18 +45108,12 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-16T20:44:23",
       "provides": [],
-      "reason": "fixes 1-2 evidenced; term_range's fix is prospect-two-phase-source (option a); the pin bump needs CMakeLists.txt, which parity-rows holds",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "until": [
-        "prospect-two-phase-source",
-        "parity-rows"
-      ],
-      "updated": "2026-12-16T20:44:23",
+      "updated": "2026-12-17T02:41:14",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
