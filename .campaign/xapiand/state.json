@@ -107,6 +107,21 @@
       ],
       "evidence": 6
     },
+    "parity-rows": {
+      "at": 1797490291.1135979,
+      "base": {
+        "correctness": 1
+      },
+      "decisions": [
+        {
+          "at": "2026-12-16T22:51:32",
+          "was": "converge parity-rows: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge parity-rows --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "extended by 1 rounds: D218"
+        }
+      ],
+      "evidence": 6,
+      "extend": 1
+    },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
       "base": {
@@ -39881,7 +39896,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T22:45:09",
+      "updated": "2026-12-16T22:51:32",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
