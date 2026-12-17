@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: ready for review
+State: waiting on jobs 261216-163527-6e555f 261216-163533-e0efef 261216-163536-2695d1 261216-163554-de3fd1 261216-163559-2aa1d3
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -94,6 +94,9 @@ Round 2 (2026-12-16, resumed after cluster landed at Xapiand:04ccb164d):
   inside C-wiki's 12% A/A band, so the A/B runs 8 rounds. test_memory_floor (local, quiet light): an article (400
   terms x 3 positions) holds 36,124 B (bound 39,936; ~42 KiB at 36 B), log line 1,728 B (was 1,856), 3384 checks.
   Mutant `mutant/memory-floor/c3-docterm` (document.{h,cc} of 988fb69e0^ with the new test).
+- c3 evidence at edceaa5a4: fails-without 261216-163527-6e555f (mutant c3-docterm), verify build-test
+  261216-163533-e0efef, base build 261216-163536-2695d1 (build-base from 5127a1d38), then A/B rows base vs c3
+  261216-163554-de3fd1 (C-logs, 7 rounds) and -163559-2aa1d3 (C-wiki, 8 rounds), `abp.sh`, port 18976.
 
 ## Next
 
@@ -124,8 +127,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/memory-floor.md`; footprint rows 261208-153956-0e3494, 261208-153958-55a5da, 261208-161141-1b020f, 261208-161143-6becd3, 261208-161145-c57bb2, 261208-161147-0eeb56; site snapshots 261208-161853-d6231c, 261208-161856-65b737 |
-| A2 | [artifact] `docs/perf/memory-floor.md` (A2 section); row 261208-212522-3b5ded, A/A 261208-182610-fa9282, 261208-182611-5f1032; fails-without 261208-215352-3c0baf, 261208-215354-fd5465; build-test 261208-215356-49ad0f |
+| A1 | [artifact] `docs/perf/memory-floor.md`; at master after cluster: S/X rows 261216-130305-407011, 261216-130335-87bb4e, snapshots 261216-130337-cacc01, 261216-130338-f6cab4; at Dec 8: footprint rows 261208-153956-0e3494, 261208-153958-55a5da, 261208-161141-1b020f, 261208-161143-6becd3, 261208-161145-c57bb2, 261208-161147-0eeb56; site snapshots 261208-161853-d6231c, 261208-161856-65b737 |
+| A2 | [artifact] `docs/perf/memory-floor.md` (A2 section); c3: fails-without 261216-163527-6e555f, build-test 261216-163533-e0efef, A/B 261216-163554-de3fd1, 261216-163559-2aa1d3 (pending); c1, c2: row 261208-212522-3b5ded, A/A 261208-182610-fa9282, 261208-182611-5f1032; fails-without 261208-215352-3c0baf, 261208-215354-fd5465; build-test 261208-215356-49ad0f |
 | A3 | not started |
 
 Other jobs: smoke 261208-152819-16f40c (full MallocStackLogging, cancelled: too slow), 261208-152635-004c29 and
