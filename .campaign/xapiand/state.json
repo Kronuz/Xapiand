@@ -13802,6 +13802,21 @@
         "todo": "0f9855a0"
       },
       "text": "to do, critical path first:\ntodo: review one-delete (its journal says waiting on jobs 261216-175128-0a724e 261216-175131-830bd7 261216-175133-f173cf 261216-175135-df6448 261216-175141-e3afd6 261216-175137-519d1c; then launch its design and durability review; required probes, the last round's Not run: design: - No C++ probe. F1's path is shown from `file:line` and model P1, not from a running node. T1's F1 test is that run. - The open cluster's follower caches: `ShardMap::stamped`'s cache (`shard_map.cc:501-507`) and `placed_` (`:781`) against a fresh tombstone, on many nodes. This is the cluster quest's domain, not one node's. - D9 (a) to (c), which the design assigns to T1's first jobs. - M2. - The session check: this reviewer runs as a subagent, not as a titled `xapiand \u00b7 reviewer one-delete design` session.; new): `campaign set one-delete status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T18:43:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T18:43:51",
+      "by": "campaign",
+      "closed": "lead: option (a) taken; one-delete parked until parity-rows and clean-close land, then the parked fix is cherry-picked",
+      "id": "msg-1134",
+      "settles": {
+        "todo": "5eb838ca"
+      },
+      "text": "to do, critical path first:\ntodo: answer one-delete (its journal waits on the lead: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.; it asks: - blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands). root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no install ever runs and the case cannot hold one. Options: (a) recommended, the case r\u2026; new): `campaign status one-delete`, answer it (`campaign message one-delete TEXT`), or park it with a reason"
     }
   ],
   "pins": [
