@@ -27,7 +27,15 @@ the fold costs 56% more `Schema::index` CPU on C-logs and 19% more on C-wiki; th
 counted only the stored object packed once (1c) and the decision on raw keys (1b); the fold also keeps every root
 cost the plan walk skipped per document: `default_spc`'s copy, the root's feed and `dispatch_process_properties`,
 the `Fields` list of name strings, the id and version holders, and the stored object's tree of inserts.
-The profile of the fold (261216-215427-afe0b3, .scratch/xapiand/indexing-restructure/profile-r8/) names the split.
+The profile of the fold (261216-215427-afe0b3, .scratch/xapiand/indexing-restructure/profile-r8/, inclusive samples
+in 20 s) names the split. C-logs: `Schema::index` 7,793; `index_new_object` 6,123, of which `index_item` (terms and
+values, as in the plan walk) 3,534. The rest of the field step is the stored object's tree: `MsgPack::insert` 1,023,
+`MsgPack::_init_map` 1,263 and `Schema::stored_value` 640, which returns a copy of every value whose stored form
+is the value itself (the plan walk packed it in place). Outside the fields, 1,664 samples (21%) are the root's
+work per document, `dispatch_process_concrete_properties` 342 of them. C-wiki: `Schema::index` 8,563, `index_item`
+6,908 (`GenerateTerms::text` 6,204): the field and root work is a small part there, which is why its gap is smaller.
+So C-logs' gap is the stored tree (about a third of `Schema::index`) and the root (about a fifth), the costs the
+plan walk skipped whole-document; none of it is in the shared emitters.
 
 ## Phase 1, S2: CPU per document, step by step
 

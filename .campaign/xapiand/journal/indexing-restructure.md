@@ -41,7 +41,8 @@ Session 8 (2026-12-16, architecture ruling: one walk, the plan as its per-field 
    261216-215405-7be331, replicas-record-only 261216-215410-358bfa, shards-unchecked 261216-215413-543f1d,
    loop-serial 261216-215416-602516; replicas 261216-215419-c152c6, shards 261216-215423-d45b78, keys
    261216-215426-d59387; suite 261216-215433-348bf5 (test_loop_yield.cc:858 flake: rerun once). Then push.
-2. Read the fold's profile 261216-215427-afe0b3 (profile-r8/) into docs/perf: where the 56% over the plan walk goes.
+2. Done: profile 261216-215427-afe0b3 read into docs/perf: C-logs' gap is the stored tree (insert, _init_map,
+   stored_value's copy; ~1/3 of Schema::index) and the root work (~1/5).
 3. The decision is the lead's (Blocked on): no optimizing past the fold before it.
 
 ## Blocked on
