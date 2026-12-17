@@ -22154,18 +22154,52 @@
         "CHANGELOG.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-issuer-seconds",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T03:38:13",
+          "ci": {
+            "commit": "008482d1c6684584e5ecc98dd9845d830a40b3b0",
+            "runs": [
+              50024674297
+            ]
+          },
+          "commit": "008482d1c6684584e5ecc98dd9845d830a40b3b0",
+          "criteria": {
+            "A1": "261217-031731-9a5b79; fails without: 261217-010459-88abd2, 261217-014950-626141",
+            "A2": "261217-010505-3f4828 (passed at af5b53006fec; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at 008482d1c668"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "af5b53006fec9592b2f8f0e2d8738ad8c47a990a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-010505-3f4828",
+              "level": "light",
+              "seconds": 2089.9,
+              "state": "done",
+              "what": "consensus-issuer-seconds check build-test at af5b53006fec"
+            }
+          ],
+          "final": true,
+          "from": "8f4d5e08d7654d59467fa5b3ffc42a9d934c296c",
+          "reason": "",
+          "tested": "008482d1c6684584e5ecc98dd9845d830a40b3b0"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../consensus",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "consensus's Issuer takes its lifetime and retry in seconds and backdates by min(300 s, valid/12)",
-      "updated": "2026-12-17T01:50:22",
-      "worktree": "../consensus-wt/xapiand/consensus-issuer-seconds"
+      "updated": "2026-12-17T03:38:18",
+      "worktree": ""
     },
     "consensus-join-token": {
       "accepted": {},
