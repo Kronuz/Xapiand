@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: ready for review
+State: waiting on jobs 261217-031403-4ec453 261217-031407-7c3d3e 261217-031412-b2d27b
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,8 +19,10 @@ the repin.
 
 ## Next
 
-1. Build and run `renew skew issued retired` locally; commit; submit the round's jobs (unit cases
-   at the head, D1's mutant `--fails-without`).
+1. Read jobs 261217-031403-4ec453 (A3 at the round-2 head), 261217-031407-7c3d3e (renew, skew,
+   issued) and 261217-031412-b2d27b (D1 mutant, must fail); then State "blocked on lead: wiring
+   step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus
+   repin". Locally all four unit cases passed at f618e9803 and the mutant failed its 3 checks.
 2. Blocked: the wiring step (plan below) waits for one-delete (node.*, membership_node.*,
    membership_root.* join the set, msg-2) and the consensus repin (CI then builds; push then).
 
@@ -86,11 +88,11 @@ Line numbers at Xapiand:1f4846ed5 (master's node.*, membership_*): re-read after
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet: the wiring step's `links` case and mutants> |
+| A1 | partial, unit level only: 261217-031407-7c3d3e (renew, skew, issued at 137af1d84); D1 mutant `--fails-without` 261217-031412-b2d27b (mutant/cert-renewal/no-skew-check, 5aa31c5b8). The criterion's process case and its mutants are the wiring step's |
 | A2 | <no evidence yet: the wiring step's `crash` case> |
-| A3 | 261217-015338-75c2dd (exchange process case and the retired unit case, at 1f4846ed5) |
-| A5 | [artifact] docs/mechanisms/cert-renewal.md (this round's commit) |
-| D1 test | 261217-012118-2bb076 (renew, skew; passed at cca4f7a2e) |
+| A3 | 261217-031403-4ec453 (exchange process case and the retired unit case, at 137af1d84; join_exchange changed the path since 261217-015338-75c2dd passed at 1f4846ed5) |
+| A5 | [artifact] docs/mechanisms/cert-renewal.md at f618e9803: the exchange, when, clock skew, the lifecycle table, overlap, races, kill rows, evidence; the wiring step adds its node rows |
+| D1 test | 261217-012118-2bb076 (renew, skew; passed at cca4f7a2e), rerun in 261217-031407-7c3d3e |
 
 ## Result
 
