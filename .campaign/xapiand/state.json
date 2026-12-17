@@ -17551,7 +17551,8 @@
         "src/database/pool.h",
         "src/database/shard.cc",
         "tests/test_pool.cc",
-        "src/manager.cc"
+        "src/manager.cc",
+        "src/main.cc"
       ],
       "landed": [],
       "lenses": [
@@ -17580,7 +17581,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-17T04:11:49",
+      "updated": "2026-12-17T04:20:09",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
