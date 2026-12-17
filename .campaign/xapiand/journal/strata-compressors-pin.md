@@ -1,6 +1,6 @@
 # strata-compressors-pin: journal
 
-State: ready for review
+State: waiting on jobs 261217-014439-202790 (A3), 261217-014455-c23916 (A4), 261217-014444-63fbe9 (A1 build-test)
 Quest: .campaign/xapiand/quests/strata-compressors-pin.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. A1 (build-test), A3 (compressors test_frames at 4de3c20) jobs; fold in any further digest the full suite names.
+1. Wait on the jobs; fold in any further digest the full suite names (A1 may be long: end the run and let the lead restart).
 
 ## Blocked on
 
