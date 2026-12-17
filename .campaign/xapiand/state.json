@@ -52376,6 +52376,8 @@
     "strata-compressors-pin": {
       "accepted": {},
       "after": [],
+      "base": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+      "branch": "quest/xapiand/strata-compressors-pin",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -52388,6 +52390,7 @@
       "files": [
         "CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/strata-compressors-pin",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -52395,9 +52398,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "strata builds compressors at its pinned zstd 1.6.0 and LZ4 1.11.1, installing nothing into a consumer",
-      "updated": "2026-12-17T00:29:57"
+      "updated": "2026-12-17T00:30:04",
+      "worktree": "../strata-wt/xapiand/strata-compressors-pin"
     },
     "strata-engine-callbacks": {
       "accepted": {},
