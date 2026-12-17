@@ -14455,6 +14455,21 @@
         "todo": "b57e9dc3"
       },
       "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:51:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:51:18",
+      "by": "campaign",
+      "closed": "lead: answered by msg-1 on cert-renewal (B1-B3) and the design review relayed; the contributor's journal updates on its next round",
+      "id": "msg-1174",
+      "settles": {
+        "todo": "726a954e"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: design check of M8's lifecycle; B1 (consensus Issuer in seconds), B2 (file set), B3 (CA replacement formats); it asks: - **B1 (consensus API; no wire or disk change).** A1's test lifetime is seconds, but consensus's `Issuer` (`admission_join.h:680`, at the pinned `f6bc278` and at main `0b4995f`) takes `valid` as `std::chrono::hours` and `retry` as `std::chrono::minutes`, and backdates notBefore by 300 s, so at a 30\u2026; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason"
     }
   ],
   "pins": [
