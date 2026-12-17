@@ -21,6 +21,8 @@ No format, wire or API change; results stay identical.
 
 D198; metric per speed-floor's lead row (footprint on macOS, memory.peak on Linux). The file set widens to the files the attribution names; the lead widens it.
 
+Lead (2026-12-16): the C-wiki residual that scales with documents prepared at once is indexing-restructure phase 4's (the parallel write in handler, pool and shard): one prepare mechanism, so no slicing in handler.cc here (option a). Phase 4 bounds prepared bytes per write; memory-floor measures C-wiki again after it lands (this quest is already `after` indexing-restructure).
+
 ## May land early
 
 The attribution (A1) alone.
