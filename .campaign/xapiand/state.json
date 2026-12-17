@@ -46203,16 +46203,15 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "question": "the product name (Stratad 2.0 recommended, Xapiand 2.0 fallback; D201 held)",
-      "reason": "owner: the product name, after a trademark search (PLAN open question 1)",
+      "reason": "D201: Stratad 2.0 (trademark search in the quest); waits on its after-quests",
       "repo": ".",
       "risk": "critical",
       "status": "blocked",
       "title": "The rename and the first Xapian-free release",
       "until": [
-        "owner"
+        "cluster-gate"
       ],
-      "updated": "2026-12-14T13:23:54"
+      "updated": "2026-12-17T05:22:51"
     },
     "release-rows": {
       "accepted": {},
