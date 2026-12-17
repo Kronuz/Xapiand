@@ -281,3 +281,24 @@ prospect's conjunction already runs two-phase children (`approx_advance` and `ma
 `source_scorer` whose approximation is the slot's present ordinals and whose `matches()` is `accept` costs one value
 per candidate in a conjunction and keeps its scan when it runs alone. The change lies in prospect's repository,
 outside this quest's file set.
+
+### Probe: a two-phase `source_scorer` (prospect, not landed)
+
+A scratch copy of prospect (eef601d) whose `source_scorer` is two-phase: `approx_next`/`approx_advance` step over the
+slot's present ordinals, `matches()` runs `accept`, and `next`/`advance` scan as before (a 30-line change in
+include/prospect/operators.hh). S at the head built against it, one round, `quiet light`, beside S at
+Xapiand:444ba0a3d, each against X, with the driver's `--check`: counts agree with X on all 120 queries in both arms
+(kept 120, dropped 0; the 118 top-10 order differences against X are ranking ties, the same in both arms).
+
+| Class | base S ms | probe S ms | X ms | probe/base | probe S/X |
+|---|---|---|---|---|---|
+| p50 term_range/count | 2.34 | 0.518 | 1.93 | 0.221 | 0.334 |
+| p50 term_range/search | 3.23 | 1.33 | 2.21 | 0.411 | 0.726 |
+| p99 term_range/count | 16.0 | 17.4 | 32.7 | 1.086 | 0.538 |
+| p99 term_range/search | 29.7 | 33.1 | 67.2 | 1.115 | 0.506 |
+| other range classes | | | | 0.86-1.19 | 0.44-0.73 |
+
+One light round, so the other classes' ratios are noise (this round's X A/A runs 1.02-1.49). The narrow-range
+term_range queries go from 3.5-4.7 ms to 0.38-1.16 ms, X's order (queries 87, 90, 95, 102). The cost: a wide range
+under the frequent `status:200` tests the range on each of the term's candidates where the scan leapfrogged, 10-20%
+slower (13.9 to 17.0 ms, still 0.56x X). That loss sets term_range's p99, which stays under 0.8.
