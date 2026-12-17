@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: waiting on jobs 261217-031403-4ec453 261217-031407-7c3d3e 261217-031412-b2d27b
+State: blocked on lead: wiring step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus repin
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,10 +19,9 @@ the repin.
 
 ## Next
 
-1. Read jobs 261217-031403-4ec453 (A3 at the round-2 head), 261217-031407-7c3d3e (renew, skew,
-   issued) and 261217-031412-b2d27b (D1 mutant, must fail); then State "blocked on lead: wiring
-   step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus
-   repin". Locally all four unit cases passed at f618e9803 and the mutant failed its 3 checks.
+1. Round 2 done: 261217-031403-4ec453 (A3) and 261217-031407-7c3d3e (renew, skew, issued) passed
+   at 137af1d84; 261217-031412-b2d27b (D1 mutant) failed as required, 3 FAIL lines
+   (test_cert_renewal.cc:245-247).
 2. Blocked: the wiring step (plan below) waits for one-delete (node.*, membership_node.*,
    membership_root.* join the set, msg-2) and the consensus repin (CI then builds; push then).
 
