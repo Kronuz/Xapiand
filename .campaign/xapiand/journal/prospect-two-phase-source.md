@@ -62,6 +62,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261217-001102-ebb7e8 (K=1, CHECK=1), -001104-602a3f, -001107-5fbb84, -001109-8112fa, -001112-f9bb36. Submit
   nothing else in this slot until they end: the first job after a build strips its FetchContent overrides from
   build-a2-*'s caches, which writes those directories.
+- Build 261217-001051-5fdd93 passed in 11 min; its stamp line reads `builds=build-a2-base`, so the layout vouches.
+  The other two builds and the five rounds were queued at 00:30, over 40 minutes away: this run ended there.
 
 ## Next
 
