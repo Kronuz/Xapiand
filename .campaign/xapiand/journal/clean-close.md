@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review
+State: waiting on jobs 261217-045900-cff88d 261217-045904-6b094b 261217-045908-4495c1 261217-045915-b2c315 261217-045923-f72c24 261217-045931-55cc62 261217-045936-d09782 261217-045941-f44ade 261217-045945-1ed643 261217-045948-0755bd 261217-045953-8b6474 261217-045957-1bd6e2
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -40,16 +40,13 @@ Code at Xapiand:24c0e926d (src/manager.cc, src/main.cc, tests/test_clean_close_e
 
 ## Next (for whoever resumes)
 
-1. Run ended at 04:15 with every job queued or running (host shared; the bench ASan build alone takes up to
-   30 min) and CI at Xapiand:4581f347a (pushed) running, about 70 min. The journal commits after it are not
-   pushed, so its CI keeps running: push them with the next round.
-2. When the jobs end: fill Evidence's rows (the "At Xapiand:4581f347a" paragraph lists which job proves what).
-   The exit test's plain job must pass and its fails-without at Xapiand:513e7787c must fail (both cases FAIL
-   locally there).
-3. CI at 4581f347a (`GH_TOKEN=$(gh auth token --user Kronuz) gh run list --commit
-   4581f347a28753c64f153d0459c29223def75709`): the TSan job is msg-10's check; separate master's cluster load flakes (hunt.md 2026-12-17
-   rows) from this quest's failures, and fix the quest's own failures.
-4. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
+1. When the round-2 jobs end (Evidence, "At Xapiand:1c8c7324b"): fill the rows. The exit test must pass at the head
+   and fail at both mutants (d1: term exits 0; d2: "still alive at exit" in port, term, name and dump).
+2. CI at the pushed head (full SHA from `git rev-parse`; `GH_TOKEN=$(gh auth token --user Kronuz) gh run list -R
+   Kronuz/Xapiand --commit SHA`), polled at 240 s or more: separate master's cluster load flakes (hunt.md
+   2026-12-17 rows) from this quest's failures. The TSan unit tests are msg-10's and D2's check.
+3. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
+4. The lead sends the design reviewer a re-check of main.cc and run()'s exit (the reviews never saw main.cc).
 
 ## Messages
 
@@ -58,11 +55,11 @@ All answered; full texts in the history file: msg-1, msg-2, msg-3, msg-4, msg-5 
 option 3), msg-7 (stop pairs: A3's timing evidence), msg-8 (exclusive t10 runs void by the speed limit), msg-9 (t10
 at light: 6 of 6).
 
-- msg-10 (TSan heap-use-after-free at exit): fixed at Xapiand:e013363a1 (Doing 2), with
+- msg-10 (TSan heap-use-after-free at exit): fixed at Xapiand:e013363a1 (history), completed in round 2 (Doing), with
   tests/test_clean_close_exit.py; plain and fails-without (at the mutant Xapiand:513e7787c) jobs in Evidence (A3).
   The TSan run itself is CI's (Unit tests under TSan) at the pushed head.
-- msg-11 (root close waits up to 60 s for a learner's install flight): not fixed here; the wait is in
-  src/cluster/membership_root.cc (RootRecords::close), outside the set: plan and files under Blocked on.
+- msg-11 (root close waits up to 60 s for a learner's install flight): the lead made it root-close-deadline
+  (Xapiand:0e0062dec); not this quest's files.
 
 ## Findings
 
@@ -73,32 +70,25 @@ at light: 6 of 6).
   cluster's `Server::stop()`, 0.16-0.24 s the closes and Stop 4, then the log's finish (1.00-1.02 s after Stop 1 at
   both commits). Hunt rows, not this quest's.
 - CI at Xapiand:edddd2b45 failed three cluster tests (history file); recheck at the merged head.
+- Behavior for the lead (D1's rule applied): a SIGTERM during the cluster's admission now exits 78 (it exited 0):
+  start_cluster logs "cluster: stopped while waiting for admission" as L_CRIT and throws EX_CONFIG. If a stop
+  during admission is not a failure, start_cluster should not raise a status when the stop caused it (log it as
+  the stop, exit 0); the term case then needs another trigger. Kept at 78: the log calls it critical.
 
 ## Blocked on
 
-Blocked on lead: msg-11's fix needs files outside the set. `RootRecords::close()` (membership_root.cc:1381-1415)
-runs `blocking(g->loop->scheduler(), g->close())`, and strata's close waits for a learner's install flight's answer
-(60 s, cluster-membership.md:103) while the stop's budget is 35 s (manager.cc:401). The manager reaches it through
-`cluster_server->quiesce()` at the start of join() and `unbind()` after Stop 3. Options:
-(a) the lead's: `RootRecords::close(deadline)`: wait for the close until join()'s deadline, then leave the group
-    (no index close; the process is exiting and the journal holds what was committed), logging what it left.
-    Files: src/cluster/membership_root.{h,cc}, src/cluster/node.{h,cc} (quiesce/unbind), src/cluster/server.{h,cc},
-    src/manager.cc (passes the deadline, in this set), docs/mechanisms/cluster-membership.md (the close row); test:
-    tests/cluster/test_cluster_process.py root_close_in_flight with a stop timed against the 35 s bound.
-(b) the cause: strata's close abandons a learner's install flight instead of waiting for it (the learner asks
-    again at the next leader); strata's group close, then a pin.
-Recommendation: (a) now as its own small quest (or flake-hunt's), after one-delete releases membership_root.* and
-node.* (cert-renewal's journal names them held); (b) as a strata hunt row. Not folded here: clean-close's set and
-its design review would grow by the cluster stop path, which its criteria do not cover.
+Nothing. msg-11 is the lead's root-close-deadline quest (Xapiand:0e0062dec); the history file keeps the options.
 
 ## Evidence
 
-At Xapiand:4581f347a (pending): A1/A2 plain 261217-040503-a02171 (whole build) and 261217-040655-270888 (targeted);
-A2 fails-without 261217-040658-bb4304 (strata's checkpoint loop skipped); msg-10 (A3's stop) plain
-261217-040505-f8a269, fails-without at the mutant Xapiand:513e7787c 261217-040508-3881bc; A3 t10_lua_asan x6 at
-light with builds 261217-040517-cc892e (head) and 261217-040517-b5bbcc (base d44135cf6): 261217-040525-9a57ef,
-261217-040525-575ef1, 261217-040526-52ae1f, 261217-040526-08bf2a, 261217-040526-569f48, 261217-040527-fae5ec.
-CI at 4581f347a: running.
+At Xapiand:1c8c7324b (round 2, pending; code Xapiand:24c0e926d): A1/A2 plain 261217-045900-cff88d (whole build); A2
+fails-without 261217-045904-6b094b (strata's checkpoint loop skipped); the exit test (A3's stop: D1-D3, msg-10)
+plain 261217-045908-4495c1, fails-without at Xapiand:8bc01918c (d1) 261217-045915-b2c315 and at Xapiand:6f5da6708
+(d2) 261217-045923-f72c24; A3 t10_lua_asan x6 at light after the build 261217-045931-55cc62: 261217-045936-d09782,
+261217-045941-f44ade, 261217-045945-1ed643, 261217-045948-0755bd, 261217-045953-8b6474, 261217-045957-1bd6e2.
+The 4581f347a jobs (a02171, 270888, bb4304, f8a269, 3881bc, b5bbcc and the six t10 runs) were queued: the tool
+cancels the queued ones the round-2 submissions replace; the t10 head build cc892e passed (exit 0).
+CI at 4581f347a: Functional E2E and ThreadSanitizer passed; the rest still running at 04:50.
 
 | Criterion | Evidence |
 |---|---|
@@ -160,4 +150,11 @@ after the PUT): a 0.93 s tick wait and a log finish that ends 1 s after Stop 1, 
   "Removing the pid file." (`-vv --pidfile`), the last line main logs before Logging::finish().
 - msg-10: a status stop now waits for Stop 3's closes to the deadline (it used to skip them after 10 ms by
   throwing): a status stop closes its indexes as a graceful stop does; an abandoned one still exits 75.
+- Round 2: the first status is kept in atom_sig itself (store_sig: a write lands only while atom_sig is not
+  negative), not in a new member: a member needs src/manager.h, outside the set, and one variable keeps one
+  reader. Its cost: once a status is held, SIGUSR1/SIGINFO no longer print the dump (the process is exiting).
+- Round 2: the retired node's data is erased after the join on every path, status or not (it was only on the
+  graceful path): the join closed everything, and retirement does not depend on the exit status.
+- Round 2: the A1/A2 targeted job (270888's shape) and the t10 base build (b5bbcc's) are not resubmitted: the
+  whole-build job covers the same four cases, and no run of the six uses the base build.
 

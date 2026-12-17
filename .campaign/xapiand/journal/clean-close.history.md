@@ -406,3 +406,21 @@ catch (both test cases), run()'s catch(...) (the same lambda, no trigger without
 atom_sig (the port case), join()'s Stop 3 throw (removed: no throw is left in join()), main.cc's dump/restore
 paths (join explicitly before returning: correct), sig_handler's exit() when the manager is deinited (its
 destructor is the join: not reachable as a deferred join).
+
+## Blocked on, msg-11 options (moved at round 2)
+
+Blocked on lead: msg-11's fix needs files outside the set. `RootRecords::close()` (membership_root.cc:1381-1415)
+runs `blocking(g->loop->scheduler(), g->close())`, and strata's close waits for a learner's install flight's answer
+(60 s, cluster-membership.md:103) while the stop's budget is 35 s (manager.cc:401). The manager reaches it through
+`cluster_server->quiesce()` at the start of join() and `unbind()` after Stop 3. Options:
+(a) the lead's: `RootRecords::close(deadline)`: wait for the close until join()'s deadline, then leave the group
+    (no index close; the process is exiting and the journal holds what was committed), logging what it left.
+    Files: src/cluster/membership_root.{h,cc}, src/cluster/node.{h,cc} (quiesce/unbind), src/cluster/server.{h,cc},
+    src/manager.cc (passes the deadline, in this set), docs/mechanisms/cluster-membership.md (the close row); test:
+    tests/cluster/test_cluster_process.py root_close_in_flight with a stop timed against the 35 s bound.
+(b) the cause: strata's close abandons a learner's install flight instead of waiting for it (the learner asks
+    again at the next leader); strata's group close, then a pin.
+Recommendation: (a) now as its own small quest (or flake-hunt's), after one-delete releases membership_root.* and
+node.* (cert-renewal's journal names them held); (b) as a strata hunt row. Not folded here: clean-close's set and
+its design review would grow by the cluster stop path, which its criteria do not cover.
+
