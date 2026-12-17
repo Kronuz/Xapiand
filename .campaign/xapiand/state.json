@@ -16106,6 +16106,38 @@
       "title": "Instrument engine seam usage",
       "updated": "2026-11-08T13:25:15"
     },
+    "cert-ca-replace": {
+      "accepted": {},
+      "after": [
+        "cert-renewal"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/ca_replace.*",
+        "tests/cluster/test_ca_replace*",
+        "docs/mechanisms/ca-replace.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
+      "updated": "2026-12-17T00:41:18"
+    },
     "cert-renewal": {
       "accepted": {},
       "after": [
