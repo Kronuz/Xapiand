@@ -15006,16 +15006,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "question": "When does the architecture and design book start: after the first release, or earlier?",
-      "reason": "owner 2026-10-27: later (replan-2026-11-20 section 4)",
+      "reason": "owner D219: starts after the first release",
       "repo": "../strata",
       "risk": "low",
       "status": "blocked",
       "title": "The Architecture and Design book",
       "until": [
-        "owner"
+        "release"
       ],
-      "updated": "2026-12-09T01:28:36"
+      "updated": "2026-12-17T05:22:53"
     },
     "arm64-ci-diagnostics": {
       "accepted": {},
