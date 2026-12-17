@@ -72,6 +72,10 @@ retry waits at the index's gate for it and answers 404, or 204 for what a failed
 (nothing dropped), and `deleted()` accepts 204, or 404 after a 504. The PUT and the DELETE report their own
 statuses. The case's own DELETE at node2 goes through the same pair, since its 8 s budget is the same.
 
+`cluster_parity_delete_down` "x5: solo deletes it too" (deferred-red-cluster's gate 261217-024644-b1bd44) is the
+same 504 (`unhandled exception in DELETE /x5/: The delete of index 'x5' began and did not finish by the request's
+deadline`) through the same `deleted_answer`, which the fix covers.
+
 ## A stop that outlives the test's 30 s, and a diagnosis that raised (cold_lagging)
 
 `cluster_process_cold_lagging` (gate rerun 261216-221419-630c9b, host load ~50): every check passed; then the
@@ -189,6 +193,35 @@ Fix: the revoke is resent every 0.5 s for up to 15 s while refused (`revoke_at_l
 `revoke_token` (src/cluster/tokens.cc:188) answers true for a token revoked already; the check prints every
 answer, and the list it takes the id from is checked too. The 404 for a failed commit is the product's:
 see the journal's Blocked on.
+
+## A write refused at its record read before what the test checks (restore_deadline, restore_twice, placement)
+
+A write first reads its index's root record in `pass_gates` (src/server/search_views.cc:2969), by half the
+request's budget; no answer refuses it with 503 `The root did not answer the record of index ...: the write waits
+for it`, before any create or save. A root follower answers that read from its placement cache
+(`ShardMap::stamped`, src/cluster/shard_map.cc:496) and asks the root's leader only on a miss. Three failures
+are this refusal:
+
+- `cluster_process_restore_deadline` (full suite 261217-015447-d04711) and `cluster_process_restore_twice`
+  (query-floor's gate 261217-051018-8f59b7): "the RESTORE reached the schema save, which waits for the root",
+  503 with that message after 3.6 s and 0.5 s, where the save would answer at the budget. `leaderless_save`
+  warmed the holder's record with one PUT, 1.5 s after the schema change (the keepalive naming it makes the
+  holder forget the path), then stopped the other nodes. Under load the keepalives run seconds late: every node
+  logs itself `up -> suspect -> down` before the RESTORE. A root change heard after the warm, a late keepalive
+  naming the path or a leader moved (`ShardMap::changed`), empties the cache; with no root leader the RESTORE's
+  record read then misses and is refused before the save the check is about.
+- `cluster_process_placement` "implicit: the defaults placed ... shards []" (deferred-red-cluster's gate
+  261217-015716-840f8b): `PUT /implicit/doc` answered that 503 at the moment node1 logged itself `up -> suspect`
+  (its keepalives unanswered), and the test took a 503 with Retry-After as the create's answer, so nothing was
+  placed.
+
+Fix: `leaderless_save` warms the record until a PUT with no schema asks the root nothing
+(`xapiand_cluster_root_asks_total` unchanged), stops the other nodes, and once the holder sees no root leader
+checks the same way that its cache still holds the record; a stop whose cache was emptied resumes the nodes
+and stops again, at most `STOPS` (3) times, each stop listed in the check. No keepalive answer reaches the
+holder after the others stop, so the cache the check sees is the one the method meets. schema_deadline shares
+the helper. placement's three PUTs and routing's create go through `landed` (sent again on each 503's
+Retry-After, 30 s) and want 2xx.
 
 ## Routed elsewhere
 

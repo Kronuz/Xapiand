@@ -1983,13 +1983,10 @@ def test_routing(binary: str, root: Path) -> None:
             check(node.ready(), f"{node.name} joins")
         check(root_grown(nodes, 3, 60.0), "the root has three voters")
 
-        status, retry, body = http_put(
-            one.http, "/routed/", '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
-        )
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /routed/ answers {status} ({body[:200]})",
-        )
+        # A 503 may come before the create (the root's record unanswered under load): sent again until it lands.
+        settings = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
+        status, body = landed(lambda: http_put(one.http, "/routed/", settings), 30.0)
+        check(status in (200, 201, 204), f"PUT /routed/ answers {status} ({body[:200]})")
         held: dict[str, Marker] = {}
 
         def three() -> bool:
@@ -2344,6 +2341,7 @@ def shard_reads(p: Process) -> int:
 
 
 WINDOWS = 3  # schema_record's windows of writes adding no field (row 2)
+STOPS = 3  # leaderless_save's stops: each a fresh chance for the holder's cache to outlive a late root change
 
 
 def root_asks(nodes: list[Process]) -> int:
@@ -2613,23 +2611,46 @@ def leaderless_save(binary: str, root: Path, label: str, method: str, body: str,
         holder = next(p for p in nodes if p.name == name)
         status, text = put(holder, index, '{"_schema":{"w":{"_type":"integer"}}}')
         check(200 <= status < 300, f"a schema PUT at {name}, {index}'s holder, lands ({status} {text[:160]})")
-        time.sleep(1.5)  # past the keepalive naming the change, which made the holder forget the index
-        # A PUT with no schema places and reads the record again: the holder's cache keeps both.
-        status, text = put(holder, index, "{}")
-        check(200 <= status < 300, f"a PUT with no schema at {name} lands ({status} {text[:160]})")
+        # The method reaches the save only through the holder's cached record: with no root leader, a miss answers
+        # 503 before it (pass_gates). A root change the holder hears after the warm (the keepalive naming the schema
+        # change, a leader moved) empties the cache, so it is checked once the others stop, at most STOPS stops.
+        probe: list[str] = [""]
 
-        stopped = [p for p in nodes if p is not holder]
-        for p in stopped:
-            p.process.send_signal(signal.SIGSTOP)
-        # Until the holder knows the root has no leader: then the save asks again until its deadline (an ask to a
-        # silent leader ends at its 2 s, never asked twice).
+        def cached() -> bool:
+            # A PUT with no schema places and reads the record; once the cache keeps both it asks the root nothing.
+            before = root_asks([holder])
+            status, _, text = http_put(holder.http, f"/{index}/", "{}", timeout=10.0)
+            asked = root_asks([holder]) - before
+            probe[0] = f"{status}, {asked} asks: {text[:120]}"
+            return 200 <= status < 300 and asked == 0
+
         view: list[object] = [None]
 
         def leaderless() -> bool:
             view[0] = nodes_view(holder.http)
             return isinstance(view[0], tuple) and not view[0][1]
 
-        check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
+        stopped = [p for p in nodes if p is not holder]
+        stops: list[str] = []
+        held = False
+        for _ in range(STOPS):
+            check(until(cached, 20.0, 0.25), f"a PUT with no schema at {name} lands from its cache ({probe[0]})")
+            for p in stopped:
+                p.process.send_signal(signal.SIGSTOP)
+            # Until the holder knows the root has no leader: then the save asks again until its deadline (an ask to
+            # a silent leader ends at its 2 s, never asked twice).
+            check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
+            held = cached()
+            stops.append(probe[0])
+            if held:
+                break
+            for p in stopped:
+                p.process.send_signal(signal.SIGCONT)
+            root_leader(nodes)
+        if not check(
+            held, f"{name}'s cache keeps {index}'s record with no root leader, in one of {STOPS} stops ({stops})"
+        ):
+            return
         start = time.monotonic()
         try:
             status, _, text = http_put(holder.http, f"/{index}/", body, timeout=40.0, method=method)
@@ -3270,29 +3291,20 @@ def test_placement(binary: str, root: Path) -> None:
             until(done, 15.0, 0.25)
             return why[0]
 
-        # Explicit settings: 5 shards at 1 replica, each a group on 2 of the 3 nodes. A shard none of node1's is
-        # refused there with 503 until writes route (R-P1), so either answer is the create's.
+        # Explicit settings: 5 shards at 1 replica, each a group on 2 of the 3 nodes. A 503 may come before the
+        # create (the root's record unanswered under load), so each PUT is sent again until it lands (landed).
         explicit = '{"_settings":{"number_of_shards":5,"number_of_replicas":1}}'
-        status, retry, body = http_put(one.http, "/explicit/", explicit)
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /explicit/ answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/explicit/", explicit), 30.0)
+        check(status in (200, 201, 204), f"PUT /explicit/ answers {status} ({body[:200]})")
         why = settled("explicit", 5, 2)
         check(why == "", f"explicit: every shard of 5 a root group on 2 nodes, the cluster's id: {why}")
-        status, retry, body = http_put(one.http, "/explicit/doc", '{"x": 1}')
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /explicit/doc answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/explicit/doc", '{"x": 1}'), 30.0)
+        check(status in (200, 201, 204), f"PUT /explicit/doc answers {status} ({body[:200]})")
         check(settled("explicit", 5, 2) == "", "explicit: a write keeps the settings' placement, not the defaults")
 
         # Implicit: the first write's defaults, 5 shards at 0 replicas: each shard on one node.
-        status, retry, body = http_put(one.http, "/implicit/doc", '{"x": 1}')
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /implicit/doc answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/implicit/doc", '{"x": 1}'), 30.0)
+        check(status in (200, 201, 204), f"PUT /implicit/doc answers {status} ({body[:200]})")
         why = settled("implicit", 5, 1)
         check(why == "", f"implicit: the defaults placed, every shard a root group on 1 node: {why}")
 
