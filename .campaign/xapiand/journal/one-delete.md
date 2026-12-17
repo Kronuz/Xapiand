@@ -29,7 +29,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   - msg-2: root_close_in_flight's install came from the swap (the closed node stopped at the first token, its close
     cut the root log at a checkpoint, the open node started on it). With the port open in place the root log stays
     whole, joiners catch up by appends and no install runs (the log: no "root install under way" in 4 attempts, ~193
-    slices each). The case now restarts node1 after its first token: the stop's close cuts the log, as the swap did.
+    slices each). The case's fix (node1 restarts after its first token: the stop's close cuts the log, as the swap
+    did) is parked on park/one-delete/root-close-restart (Xapiand:9fde79a09): the file left the set (lead's note).
   - msg-1: the F1 test also asserts the 503 is the placement's ("Index ts is being deleted").
 
 ## Next
@@ -44,6 +45,14 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    test_pool.cc caller, RootRead::Outcome::closed and the root's drop_index (membership_root.*).
 
 ## Blocked on
+
+- blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands).
+  root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no
+  install ever runs and the case cannot hold one. Options: (a) recommended, the case restarts node1 after its first
+  token (the stop's close checkpoints the root; ready as Xapiand:9fde79a09's hunk on park/one-delete/root-close-restart,
+  probe below); (b) Node::listen checkpoints the root at the first token, a source change in membership_root.*
+  (also out of the set) that keeps a behavior only this test reads. Until then A4's ^cluster_ suite fails this case
+  at this branch (261216-152807-375cec); the lead waives it or lands (a) first.
 
 - blocked on lead: test_pool.cc (lent to clean-close): `index_delete::drop_here`'s caller (:2054) keeps the name
   until it lands; deleting drop_here (A3) waits for it.
