@@ -86,8 +86,9 @@ fails-without 261217-045904-6b094b (strata's checkpoint loop skipped); the exit 
 plain 261217-045908-4495c1, fails-without at Xapiand:8bc01918c (d1) 261217-045915-b2c315 and at Xapiand:6f5da6708
 (d2) 261217-045923-f72c24; A3 t10_lua_asan x6 at light after the build 261217-045931-55cc62: 261217-045936-d09782,
 261217-045941-f44ade, 261217-045945-1ed643, 261217-045948-0755bd, 261217-045953-8b6474, 261217-045957-1bd6e2.
-The 4581f347a jobs (a02171, 270888, bb4304, f8a269, 3881bc, b5bbcc and the six t10 runs) were queued: the tool
-cancels the queued ones the round-2 submissions replace; the t10 head build cc892e passed (exit 0).
+The 4581f347a jobs (a02171, 270888, bb4304, f8a269, 3881bc, b5bbcc and the six t10 runs) are still queued at 05:02,
+not cancelled (lead's rule): read them when they end; the t10 head build cc892e passed (exit 0).
+Pushed at Xapiand:9ee5f2b95; the journal commits after it are not pushed (CI at 9ee5f2b95 keeps running).
 CI at 4581f347a: Functional E2E and ThreadSanitizer passed; the rest still running at 04:50.
 
 | Criterion | Evidence |
