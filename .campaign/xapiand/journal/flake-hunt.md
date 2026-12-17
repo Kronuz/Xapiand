@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: ready for review
+State: waiting on jobs 261217-063028-5c77bf 261217-063030-588c3c 261217-063032-3e03d8 261217-063034-560fc5 261217-063036-64b2e5
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,6 +24,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    and the full suite; fold failures.
 
 ## Blocked on
+
+0. For the lead: CI at Xapiand:64b3fda94 failed two sanitizer rows outside this round's cause: test_node under TSan
+   (C++ unit test, not in the file set; run 50025430730 job 154209448101) and cluster_process_leave under ASan
+   ("node leave on node1 exits 1: refused: unavailable: no root leader answers", job 154209448169). master's CI
+   passed both at 50788814b; the push of Xapiand:019d017ec runs CI again; a recurrence comes back as a hunt row.
 
 1. Product, routed by the lead to clean-close (msg-1): a root replica's close waits on a learner's install
    flight (src/cluster/membership_root.cc:1408) past the 35 s stop budget (src/manager.cc:401).
@@ -58,9 +63,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-015525-47398e at Xapiand:64b3fda94 (pending) |
+| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-063036-64b2e5 at Xapiand:019d017ec (pending); round 2's 261217-015525-47398e passed |
 | A2 | test causes, each bound named in docs/dev/flakes.md; case jobs below; date DSL test with `free_port` 261217-015443-caa1b6 (pending) |
-| A3 | 20 rounds beside 4 busy processes at Xapiand:64b3fda94: three 261217-015414-0d8996, multishard 261217-015419-861806, schema_record 261217-015423-24f5f4, cold_lagging 261217-015427-334d8f, paused 261217-015431-b92cd3, parity delete 261217-015439-105c0f, leader_restart (2 busy) 261217-015435-de9e5e; full suite x3 261217-015447-d04711, 261217-015515-dc3b60, 261217-015520-2a263d (all pending). Round 1 at Xapiand:3d4421f0a: three 261217-011447-05e87b FAILED round 17 at the revoke (msg-1, fixed in round 2) |
+| A3 | Round 3 at Xapiand:019d017ec, 20 rounds beside 4 busy processes: restore_deadline 261217-063028-5c77bf, restore_twice 261217-063030-588c3c, placement 261217-063032-3e03d8; full suite 261217-063034-560fc5 (all pending). Round 2, all passed except d04711 (restore_deadline, msg-3), at Xapiand:64b3fda94: three 261217-015414-0d8996, multishard 261217-015419-861806, schema_record 261217-015423-24f5f4, cold_lagging 261217-015427-334d8f, paused 261217-015431-b92cd3, parity delete 261217-015439-105c0f, leader_restart (2 busy) 261217-015435-de9e5e; full suite x3 261217-015447-d04711 (failed: restore_deadline), 261217-015515-dc3b60, 261217-015520-2a263d (236/236). Round 1 at Xapiand:3d4421f0a: three 261217-011447-05e87b FAILED round 17 at the revoke (msg-1, fixed in round 2) |
 | A4 | [artifact] docs/dev/flakes.md; hunt rows marked by the lead |
 
 No product cause found in the fixed rows, so no fails-without mutant: every fixed cause is the test's (A2's second
