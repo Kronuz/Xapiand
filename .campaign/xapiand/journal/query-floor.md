@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: working: prospect 4e676ab pin bump, then e5 and A4's final table
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
