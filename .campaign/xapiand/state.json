@@ -14296,6 +14296,26 @@
         "todo": "6db21a15"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T14:48:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T14:48:41",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1111",
+      "items": {
+        "one-zstd": "frees CMakeLists.txt, contrib/homebrew/xapiand.rb, Dockerfile, .github/workflows/**, site/src/content/docs/building.md, site/src/content/docs/installation.md, README.md, THIRD-PARTY-NOTICES, NOTICE for one-zstd"
+      },
+      "settles": {
+        "start": [
+          "one-zstd"
+        ]
+      },
+      "text": "set drop-open-verify: unlocks frees CMakeLists.txt, contrib/homebrew/xapiand.rb, Dockerfile, .github/workflows/**, site/src/content/docs/building.md, site/src/content/docs/installation.md, README.md, THIRD-PARTY-NOTICES, NOTICE for one-zstd"
     }
   ],
   "pins": [
@@ -40100,18 +40120,67 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-17T00:20:41",
+          "ci": {
+            "commit": "52ea8bab34b63c0735704ccb1a02cc8dae7ac117",
+            "runs": [
+              49974934249
+            ]
+          },
+          "commit": "50788814b7c947e05ae9be4f366734fb0be1bcf9",
+          "criteria": {
+            "A1": "261216-234007-da0146, 261216-224606-dea8c0, 261216-224607-9edee6; fails without: 261216-233854-e971d8, 261216-233900-9842db, 261216-233932-6361f9",
+            "A2": "261216-224604-64f751, 261216-234007-84dda3, 261216-224609-afcaa7, 261216-224608-6bdf89, 261216-233952-5c51de; fails without: 261216-233919-337fb6, 261216-233926-239ed5",
+            "A3": "261216-224604-8be353, 261216-224607-851b6b; fails without: 261216-233906-958620, 261216-233913-f13f49",
+            "A4": "261216-224605-7b5751, 261216-233952-6560bb; fails without: 261216-233939-27d340",
+            "A5": "path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "104a644a96efaa3ecdfd15f19fbd32a1e4d6236f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-210920-471dea",
+              "level": "light",
+              "seconds": 519.8,
+              "state": "done",
+              "what": "parity-rows check build-test at 104a644a96ef"
+            }
+          ],
+          "final": true,
+          "from": "26742b0c76b110f211b857eb4b25941c93adfb19",
+          "reason": "",
+          "tested": "ab777904a92a401fb34d5d2ed87c39ab3c3e67e4"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-16T15:00:51",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "50788814b7c9",
+          "at": "2026-12-16T15:00:51",
+          "by": "kronuz",
+          "id": "msg-1",
+          "text": "lead: CMakeLists.txt is in your file set now (moved from the parked drop-open-verify); bump the url_parser pin to url-parser:fcf2dc3 and queue A4's evidence"
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T23:34:48",
+      "updated": "2026-12-17T00:20:57",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
