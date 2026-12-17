@@ -27924,7 +27924,8 @@
         "tests/cluster/test_cluster_process.py",
         "tests/cluster/test_cluster_parity.py",
         "tests/cluster/testlib*.py",
-        "docs/dev/flakes.md"
+        "docs/dev/flakes.md",
+        "tests/test_query_dsl_date_http.py"
       ],
       "landed": [],
       "lenses": [],
@@ -27937,7 +27938,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
-      "updated": "2026-12-17T00:22:10",
+      "updated": "2026-12-17T01:20:37",
       "worktree": "../Xapiand-wt/xapiand/flake-hunt"
     },
     "flush-memory": {
