@@ -1,6 +1,6 @@
 # strata-compressors-pin: journal
 
-State: waiting on jobs 261217-014439-202790 (A3), 261217-014455-c23916 (A4), 261217-014444-63fbe9 (A1 build-test)
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-compressors-pin.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. A1 and A4 are running or queued: `campaign wait` them; fold in any further digest the full suite names (A1 may be long: end the run and let the lead restart).
+1. Nothing: A1, A3, A4 passed at 30d373e5; A2 is CI at landing. Old line: fold in any further digest the full suite names (A1 may be long: end the run and let the lead restart).
 
 ## Blocked on
 
@@ -37,10 +37,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build-test 261217-014444-63fbe9 at 30d373e5 (running; full build of ~277 targets, expect over 40 min) |
+| A1 | build-test 261217-014444-63fbe9 at 30d373e5 passed (exit 0), the full suite |
 | A2 | [ci] strata CI on quest/xapiand/strata-compressors-pin at 30d373e5 (pushed; check at landing) |
 | A3 | 261217-014439-202790 (compressors test_frames at compressors 4de3c20, pinned zstd 1.6.0 / LZ4 1.11.1): done, exit 0 |
-| A4 | 261217-014455-c23916 (format14 at 30d373e5; pre_freeze == 0x8000000E, 0x8000000D refused as unsupported): queued; local run passed |
+| A4 | 261217-014455-c23916 (format14 at 30d373e5; pre_freeze == 0x8000000E, 0x8000000D refused as unsupported): passed (exit 0) |
 
 ## Result
 
