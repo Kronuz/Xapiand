@@ -44,6 +44,10 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
    if term_range's narrow-range queries drop to X's order, write "Blocked on" for the lead: the change is prospect's.
 2. A4 cannot pass while term_range misses (p50 1.44-1.50x) and range_time/count p50 0.86x; C-wiki's classes are not
    yet measured after fixes 1-2 (fix 1 removes the spy from every search, so C-wiki `and` may have moved).
+   Full standing queued (strict, no --for, S-444ba0a3d = head's src, speed-floor's data and kept sets, `$Q/full.sh`
+   into `$Q/full/f1`): rounds 1-5 wiki/logs 261216-201818-c8cb3f, -201820-6a96b3, -201821-9a80ef, -201823-64d0ac,
+   -201824-c46f17, -201826-3d09f1, -201827-a7abd3, -201829-fdfe85, -201830-0d7252, -201832-e4fa19. Read with
+   `python3 $Q/probe/sf/harness/closing_floor.py report --out $Q/full/f1/<corpus>`.
 3. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
    Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
