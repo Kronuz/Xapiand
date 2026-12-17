@@ -14179,6 +14179,21 @@
       "closed": "lead: noted, converge-quiet installs after its CI; repeats closed until then",
       "id": "msg-1158",
       "text": "Re msg-656: correct, it is not in effect yet: agent-campaign:c0fc654 is observed-writes; converge-quiet is still on its branch (round 3 at agent-campaign:5778238, jobs and CI running; round 2 broke CI's close-lifetime tests and was fixed). Your case (ruled, design CHANGES, contributor fixing) is the one it covers: after a ruling the converge item is a status with no mail while the quest is active without a round at its head, one review to-do once there is, and a closed to-do re-opens only on a status or head change or a new job failure. I install it as soon as it lands green and will broadcast; until then the repeats are the old behavior."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T23:07:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T23:07:03",
+      "by": "campaign",
+      "closed": "lead: converge repeat; memory-floor's journal now waits on its gate rerun f179cb",
+      "id": "msg-1159",
+      "settles": {
+        "todo": "b52d291a"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-203900-70a250, which ended (failed) 2 h ago; new): `campaign status memory-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
