@@ -39671,8 +39671,7 @@
     "one-zstd": {
       "accepted": {},
       "after": [
-        "cluster",
-        "compressors-pins"
+        "strata-compressors-pin"
       ],
       "base": "dbe31b459c24dda12baf73938558789aee5d9385",
       "branch": "quest/xapiand/one-zstd",
@@ -39735,7 +39734,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-17T00:26:16",
+      "updated": "2026-12-17T00:30:00",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
