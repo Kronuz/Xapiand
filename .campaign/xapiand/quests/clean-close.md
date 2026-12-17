@@ -26,8 +26,8 @@ cost applies to every catalog eviction, which matters at millions of indexes per
   mutant that treats any of those as clean fails a test.
 - A3 The stop is bounded by pending work: t10's node (about 70 indexes × 5 shards, all clean at
   the stop) stops gracefully with exit 0 in well under the 35 s bound, with the stop's phases
-  timed in the log before and after, at named commits. The arm64-flakes t10 job
-  (`harness/lua_bounds.py` with a 25 s PUT in flight) passes 6 of 6 at the head.
+  timed in the log before and after, at named commits: six `SCENARIO=stop` t10 runs at the head
+  (no flood) exit 0 inside the bound. t10 passing under the flood is arm64-flakes' A2 (D222).
 - A4 [artifact] docs/mechanisms/clean-close.md: what "clean" means (the predicate and why it is
   complete), what a close does in each case, and the stop's cost model.
 
