@@ -14847,6 +14847,21 @@
         "todo": "36c0ba90"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:38:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:38:33",
+      "by": "campaign",
+      "closed": "flake-hunt resumed: fresh contributor on the cross-process port fix (msg-5); round-3 jobs read (20/20 x3, suite 236/236, gate failed on the port collision)",
+      "id": "msg-1199",
+      "settles": {
+        "todo": "8170c029"
+      },
+      "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-065251-668197, 261217-065257-7f6e85, 261217-065304-2a9b1a, 261217-065311-c84fbf, 261217-065318-8f1959 and 261217-065323-6c550a, which ended (done, failed) 3 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
     }
   ],
   "pins": [
