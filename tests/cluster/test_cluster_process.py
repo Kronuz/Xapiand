@@ -49,7 +49,9 @@ cold_lagging   a cold start checks root voters against their own copies: a backu
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
 
-  test_cluster_process.py XAPIAND_BINARY CASE
+  test_cluster_process.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]
+
+ROUNDS runs the case that many times in a row, beside HOGS busy processes, to its first failure.
 """
 
 from __future__ import annotations
@@ -57,6 +59,7 @@ from __future__ import annotations
 import json
 import mmap
 import os
+import random
 import re
 import secrets
 import shutil
@@ -70,6 +73,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -112,7 +116,10 @@ def threads_of(pid: int, why: str, where: Path) -> str:
         if shutil.which("sample") is None:
             return f"pid {pid} ({why}): no /proc threads and no `sample` here"
         report = where / f"sample.{pid}.{time.monotonic_ns()}.txt"  # macOS; stdout is empty if the process ends mid-sample
-        r = subprocess.run(["sample", str(pid), "1", "-file", str(report)], capture_output=True, text=True, timeout=60, check=False)
+        try:
+            r = subprocess.run(["sample", str(pid), "1", "-file", str(report)], capture_output=True, text=True, timeout=60, check=False)
+        except subprocess.TimeoutExpired:  # a loaded host: the stop goes on (kill, logs) without the stacks
+            return f"pid {pid} ({why}): `sample` did not end in 60 s"
         text = report.read_text(errors="replace") if report.exists() else f"(no report: {r.stderr.strip()})"
         return f"pid {pid} ({why}): `sample`, {report}\n{text}"
     before = ticks()
@@ -167,10 +174,53 @@ def check(ok: bool, what: str) -> bool:
     return ok
 
 
+def ephemeral_first() -> int:
+    """The lowest port the kernel gives a bind to port 0 or a connect (Linux, then macOS and FreeBSD)."""
+    try:
+        return int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        r = subprocess.run(["sysctl", "-n", "net.inet.ip.portrange.first"], capture_output=True, text=True, timeout=10, check=False)
+        return int(r.stdout.strip())
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 32768
+
+
+PORTS_FROM, PORTS_TO = 20000, ephemeral_first()
+PORTS_HANDED: set[int] = set()
+PORTS_KEPT = {18762, 18763}  # other services' fixed ports on the shared host
+
+
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+    """A port below the kernel's ephemeral range, unused now and never handed out here: a node's own bind to port 0,
+    or any connect, takes ports from that range only, so none takes this one before the node binds it."""
+    if PORTS_TO - PORTS_FROM < 1000:  # an ephemeral range reaching this low: the kernel's pick, as before
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+    while True:
+        port = random.randrange(PORTS_FROM, PORTS_TO)
+        if port in PORTS_HANDED or port in PORTS_KEPT:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        PORTS_HANDED.add(port)
+        return port
+
+
+# A killed node's down, by the leader's line stamp: silent for down_after (3) keepalive intervals (500 ms,
+# src/cluster/membership_liveness.h), judged at the leader's next sweep (250 ms, src/cluster/membership_node.h).
+DOWN_WITHIN = 3 * 0.5 + 0.25
+
+
+def stamp_of(text: str) -> float:
+    """A log line's `YYYYMMDDHHMMSS.uuuuuu` stamp (local time, taken when the line is logged) as epoch seconds."""
+    whole, _, fraction = text.partition(".")
+    return time.mktime(time.strptime(whole, "%Y%m%d%H%M%S")) + float(f"0.{fraction or 0}")
 
 
 def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool:
@@ -209,6 +259,8 @@ class Process:
             "127.0.0.1",
             "-D",
             str(self.data),
+            "--log",
+            "microseconds",  # each line stamped when logged, to the microsecond (stamp_of)
             *args,
             *os.environ.get("CLUSTER_PROCESS_ARGS", "").split(),  # a probe's extra flags (-vvv)
         ]
@@ -698,36 +750,35 @@ def test_three(binary: str, root: Path) -> None:
         check(one.ready(), "node1 restarts")
         check(waiter.ready(40.0), "the waiting joiner joins once node1 answers")
 
-        # A killed node other than the root leader is logged down by the leader within 2 s (a
-        # killed leader waits for an election, whose table counts silence from then).
+        # A killed node other than the root leader is logged down by the leader at its first sweep past
+        # DOWN_WITHIN's silence (a killed leader waits for an election, whose table counts silence from then).
         def node_of(p: Process) -> int:
             found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
             return int(found.group(1)) if found else 1 if p is one else 0
 
-        r = at_leader(nodes, "list")
-        refusal = next(
-            (
-                m
-                for q in nodes
-                if q.process.poll() is None
-                for m in [re.search(r"node (\d+) leads", q.token("list").stderr)]
-                if m
-            ),
-            None,
-        )
-        leader = int(refusal.group(1)) if refusal else 0
-        check(r.returncode == 0 and leader != 0, f"the root leader is known (node {leader})")
+        lead = root_leader(nodes)
+        leader = node_of(lead) if lead is not None else 0
+        check(leader != 0, f"the root leader is known (node {leader}, the one whose `token list` answers)")
         victim = next(p for p in nodes[1:3] if node_of(p) != leader)
         vid = node_of(victim)
         alive = [p for p in nodes if p is not victim and p.process.poll() is None]
         marks = [len(p.text()) for p in alive]
-        killed = time.monotonic()
+        killed = time.time()
         victim.process.kill()
         victim.process.wait()
-        down = re.compile(rf"cluster: node {vid} suspect -> down")
-        logged = until(lambda: any(down.search(p.text()[m:]) for p, m in zip(alive, marks)), 5.0, 0.02)
-        took = time.monotonic() - killed
-        check(logged and took <= 2.0, f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill")
+        down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
+        found: list[float] = []
+
+        def logged() -> bool:
+            found[:] = [stamp_of(m.group(1)) for p, m0 in zip(alive, marks) for m in [down.search(p.text()[m0:])] if m]
+            return bool(found)
+
+        took = min(found) - killed if until(logged, 10.0, 0.05) else float("inf")
+        check(
+            took <= DOWN_WITHIN,
+            f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp"
+            f" (at most {DOWN_WITHIN * 1000:.0f} ms)",
+        )
     finally:
         for node in nodes:
             killed_here = node.process.poll() == -signal.SIGKILL
@@ -2841,8 +2892,19 @@ def multishard_index(nodes: list[Process], cluster: bytes, index: str, settings:
         check(not misses, f"{index}: {p.name} reads every document back by id ({len(misses)} missed: {misses[:3]})")
         ok, said = reads_value(p, f"/{index}/d1", "y", 1)
         check(ok, f"{index}: {p.name} reads d1's update ({said})")
-        status, body = http_get(p.http, f"/{index}/d2")
-        check(status == 404, f"{index}: {p.name} answers d2 404 after its delete ({status} {body[:120]})")
+        # A GET is a prefix read (docs/design/cluster-release.md D4) at the hinted leader when up, else at the first
+        # replica up: a follower answers d2 until it applies the delete, so the 404 is awaited as every read above.
+        seen: list[str] = []
+
+        def gone(p: Process = p, seen: list[str] = seen) -> bool:
+            try:
+                status, body = http_get(p.http, f"/{index}/d2", timeout=10.0)
+            except TimeoutError:
+                status, body = 0, "timeout"
+            seen.append(f"{status} {body[:60]}" if status != 404 else "404")
+            return status == 404
+
+        check(until(gone, 10.0, 0.25), f"{index}: {p.name} answers d2 404 after its delete ({len(seen)} reads: {seen[:2]} .. {seen[-1:]})")
 
 
 def test_multishard(binary: str, root: Path) -> None:
@@ -3396,12 +3458,44 @@ def main() -> int:
         "root_close_in_flight": test_root_close_in_flight,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
-    root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+
+    def once() -> int:
+        root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+        try:
+            return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+        finally:
+            if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+                shutil.rmtree(root, ignore_errors=True)
+
+    return rounds(once, sys.argv[3:])
+
+
+def rounds(once: Callable[[], int], extra: list[str]) -> int:
+    """`once` once, or ROUNDS times in a row beside HOGS busy processes, stopping at the first failure: a flake's
+    proof under load (docs/dev/flakes.md)."""
+    if not extra:
+        return once()
+    count, hogs = int(extra[0]), int(extra[1]) if len(extra) > 1 else 0
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(hogs)]
     try:
-        return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+        for k in range(1, count + 1):
+            FAILURES.clear()
+            HUNG.clear()
+            began = time.monotonic()
+            try:
+                code = once()
+            except Exception:  # noqa: BLE001 -- a round that raises fails as one that checks
+                traceback.print_exc()
+                code = 1
+            print(f"round {k} of {count}: {'passed' if code == 0 else 'FAILED'} in {time.monotonic() - began:.1f} s", flush=True)
+            if code != 0:
+                return code
+        print(f"{count} rounds passed beside {hogs} busy processes")
+        return 0
     finally:
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
-            shutil.rmtree(root, ignore_errors=True)
+        for b in busy:
+            b.kill()
+            b.wait()
 
 
 def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:

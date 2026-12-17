@@ -9,38 +9,36 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Session 1 (2026-12-17): read the failing logs of every row; test-side fixes drafted in
+  tests/cluster/test_cluster_process.py and test_cluster_parity.py; reproducing under load next.
+  Local build: `build/` (RelWithDebInfo, ASSERTS, -G Ninja) with deps in `build-deps/` (both ignored).
+  Repro: `python3 tests/cluster/test_cluster_process.py build/bin/xapiand CASE ROUNDS HOGS` (new
+  ROUNDS/HOGS mode), under `quiet light`.
 
 ## Next
 
-1. <step>
+1. Reproduce three, cold_lagging, multishard, schema_record, parity delete under load; name causes in
+   docs/dev/flakes.md; submit A2/A3 jobs per fixed case.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing yet.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <no evidence yet> |
+| A2 | <no evidence yet> |
+| A3 | <no evidence yet> |
+| A4 | <no evidence yet> |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+<pending>
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 free_port() picks a random port below the kernel's ephemeral range (Linux
+  ip_local_port_range, macOS/FreeBSD net.inet.ip.portrange.first), bound once to check it is free
+  and never handed out twice in one process; ports 18762/18763 are skipped (Detent's VMs).
