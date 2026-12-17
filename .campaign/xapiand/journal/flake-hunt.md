@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: ready for review
+State: waiting on jobs 261217-011447-05e87b 261217-011453-58461d 261217-011459-3c84d5 261217-011505-9c9fc1 261217-011511-749094 261217-011518-644180 261217-011530-c3dfe0 261217-011536-7c3bef 261217-011542-3f514b 261217-011548-9b5638 261217-011606-2f2b18
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -41,10 +41,14 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-011606-2f2b18 (pending) |
+| A2 | test causes, each bound named in docs/dev/flakes.md; case jobs below (pending) |
+| A3 | 20 rounds beside 4 busy processes at Xapiand:3d4421f0a: three 261217-011447-05e87b, multishard 261217-011453-58461d, schema_record 261217-011459-3c84d5, cold_lagging 261217-011505-9c9fc1, paused 261217-011511-749094, parity delete 261217-011518-644180, leader_restart (2 busy) 261217-011530-c3dfe0; full suite x3 261217-011536-7c3bef, 261217-011542-3f514b, 261217-011548-9b5638 (all pending) |
+| A4 | [artifact] docs/dev/flakes.md; hunt rows marked by the lead |
+
+No product cause found in the fixed rows, so no fails-without mutant: every fixed cause is the test's (A2's second
+clause). Port collisions (leader_restart, paused) are Linux CI's: macOS jobs cannot show the failure, only that
+the picker works under load.
 
 ## Result
 
