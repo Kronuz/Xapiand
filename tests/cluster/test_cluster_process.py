@@ -74,6 +74,9 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # tests/, for spawn_user
+import spawn_user
+
 FAILURES: list[str] = []
 HUNG: list[str] = []  # a live process's threads, taken when it misses a deadline (printed on failure)
 SYSCALLS = {0: "read", 1: "write", 7: "poll", 23: "select", 35: "nanosleep", 202: "futex", 232: "epoll_wait",
@@ -3277,7 +3280,7 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
 
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {
+    cases: dict[str, Callable[[str, Path], None]] = {
         "single": test_single,
         "tokens": test_tokens,
         "http_port_taken": test_http_port_taken,
@@ -3311,9 +3314,18 @@ def main() -> int:
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+    try:
+        return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+    finally:
+        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:
+    """`case` in `root`: 0 when every check passed, its logs printed when one failed."""
     print(case, flush=True)
     try:
-        cases[case](binary, root)
+        test(binary, root)
     finally:
         if tsan_build(binary):  # a TSan node takes no startup snapshot (manager.cc STARTUP_SNAPSHOT)
             for log in sorted(root.glob("*.log")):
@@ -3327,8 +3339,6 @@ def main() -> int:
                     print(f"--- {log.name}: a sanitizer report\n{report}")
                 print(f"--- {log.name} (last 40 lines)")
                 print("\n".join(text.splitlines()[-40:]))
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
-            shutil.rmtree(root, ignore_errors=True)
     if FAILURES:
         print(f"{len(FAILURES)} checks FAILED", file=sys.stderr)
         return 1
