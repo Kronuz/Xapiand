@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (lead, 2026-12-17): correctness re-accepted at e5c70bcdc; CI 49974934249 green on rerun (TSan's first attempt hit the pre-existing exit-order use-after-free, hunt row); gate 471dea passed; the evidence jobs rerun at the head, then land.
+State: ready to land (lead, 2026-12-17): evidence rerun at 2d93bf85c (9 jobs passed), correctness accepted at e5c70bcdc, CI 49974934249 green, gate 471dea passed.
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,9 +42,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | plain icase 261216-174327-9ca7a6, sort value 261216-174330-fe6269; fails-without: pass-through 261216-174404-e3cb60, sort value 261216-174410-7393f7, body `_icase` 261216-174437-c30a8c (own build, slot -mut2) |
-| A2 | names process case 261216-174337-614e21; join test 261216-174341-5ed8d9; name_recovery 261216-174346-d15e72; fails-without names 261216-174425-bb5dff, name_recovery without the retired-name exemption 261216-174428-428844 |
-| A3 | cases range flags boost terms recurse options detach 261216-174333-da36c0; fails-without range 261216-174415-e05824, boost 261216-174421-4c4ea5 |
+| A1 | plain icase 261216-224606-dea8c0, sort value 261216-224607-9edee6; fails-without: pass-through 261216-174404-e3cb60, sort value 261216-174410-7393f7, body `_icase` 261216-174437-c30a8c (own build, slot -mut2) |
+| A2 | names process case 261216-224608-6bdf89; join test 261216-224609-afcaa7; name_recovery 261216-174346-d15e72; fails-without names 261216-174425-bb5dff, name_recovery without the retired-name exemption 261216-174428-428844 |
+| A3 | cases range flags boost terms recurse options detach 261216-224607-851b6b; fails-without range 261216-174415-e05824, boost 261216-174421-4c4ea5 |
 | A4 | `harness/parity_rows.py at` 261216-174351-9ccc78 (pin url-parser:fcf2dc3); fails-without at the old pin 261216-150559-686d3d (unchanged code); R18 row in `docs/release/v0.4.0-parity.md` |
 | A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
 
