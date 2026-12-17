@@ -39694,12 +39694,13 @@
     "parity-rows": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-16T19:34:46",
+          "at": "2026-12-16T22:45:09",
           "base": "63297633e79afd399570e820404044c884d812d3",
           "blobs": {
             "CMakeLists.txt": "100644:383bac671f0694a17d6d8737c999d5185c6f7d1c",
             "docs/mechanisms/cluster-membership.md": "100644:eac2e5e931159d0605914f3796f3ad141d98e162",
             "docs/release/v0.4.0-parity.md": "100644:95826d835bdb13fa5287fb70a6ceac7b508a7a61",
+            "harness/async_allowlist.tsv": "100644:aa49b0299c0b844909483dd5d2674e8418d7b4e4",
             "harness/parity_rows.py": "100755:33921fd8721bb471f25b359b38e8db79529b1647",
             "site/src/content/docs/changelog.md": "100644:b0274ea1c0c3a91ef23b6b01f348e1814ac91833",
             "site/src/content/docs/options.md": "100644:53cc5a9bbf2f3ca6ef81dbfe66601ee74c53c9cc",
@@ -39724,12 +39725,13 @@
             "tests/cluster/test_cluster_process.py": "100755:00e04abcd1718f62f0cce5c1338709d0a37c5211"
           },
           "by": "review",
-          "commit": "f1e1b48fdec67ef63e0ea047963e2f30faff1fc5",
+          "commit": "e5c70bcdc67f13c9563db57ae75a6a5faa1e5a0f",
           "criteria": "0e4bfd66e01912e6",
           "diffs": {
             "CMakeLists.txt": "a7a753ad64a72f6f",
             "docs/mechanisms/cluster-membership.md": "553c7c4b52f38d18",
             "docs/release/v0.4.0-parity.md": "21cf1e69d41a5a11",
+            "harness/async_allowlist.tsv": "403c53fb6df2276f",
             "harness/parity_rows.py": "21e5903f0e3ecd6a",
             "site/src/content/docs/changelog.md": "222e5a69cae0c74b",
             "site/src/content/docs/options.md": "43bce5aca5e8a725",
@@ -39758,14 +39760,14 @@
               "jobs": [
                 {
                   "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
-                  "commit": "f1e1b48fdec67ef63e0ea047963e2f30faff1fc5",
+                  "commit": "104a644a96efaa3ecdfd15f19fbd32a1e4d6236f",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261216-192214-893405",
+                  "job": "261216-210920-471dea",
                   "level": "light",
-                  "seconds": 727.9,
+                  "seconds": 519.8,
                   "state": "done",
-                  "what": "parity-rows check build-test at f1e1b48fdec6"
+                  "what": "parity-rows check build-test at 104a644a96ef"
                 }
               ],
               "kind": "gap",
@@ -39774,9 +39776,10 @@
           },
           "fix_scope": {
             "paths": [
+              "harness/async_allowlist.tsv",
               "tests/cluster/CMakeLists.txt"
             ],
-            "reason": "tests/cluster/CMakeLists.txt registers F1's regression case name_recovery (one add_test line); no mechanism"
+            "reason": "harness/async_allowlist.tsv classifies the node-name unlink the reviewed fix added (one row, main thread before the loop); no mechanism"
           },
           "note": "",
           "review": "d6973606fb40474768b4751a2307c0413d197060",
@@ -39863,7 +39866,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T22:04:35",
+      "updated": "2026-12-16T22:45:09",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
