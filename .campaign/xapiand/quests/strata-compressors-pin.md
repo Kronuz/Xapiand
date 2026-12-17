@@ -16,7 +16,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 - A1 strata's suite passes at the new pin (the build-test check, --for A1).
 - A2 [ci] strata's CI green at the landed commit.
-- A3 Frames written by the old zstd 1.5.7 and LZ4 1.10.0 decode with the new codecs: compressors' test_frames (compressors:6dd92b4's committed frames) passing as a job at the pinned compressors.
+- A3 [manual] Frames written by the old zstd 1.5.7 and LZ4 1.10.0 decode with the new codecs: compressors' test_frames (compressors:6dd92b4's committed frames) passing as a job at the pinned compressors (it runs in the compressors repository, so the lead records the job id by hand).
 - A4 The written bytes change, so format::pre_freeze moves 0x8000000D -> 0x8000000E (include/strata/core/format.hh:78) with the format14 fixtures, pre_freeze.txt and the digests the suite names repinned, the recipe of strata:52ad52d4; format14_test refuses a 0x8000000D segment as unsupported.
 
 ## Contracts
