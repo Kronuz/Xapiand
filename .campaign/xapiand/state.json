@@ -23302,21 +23302,7 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/**",
-        "tests/test_node.cc",
-        "tests/test_coverage_database*",
-        "tests/test_endpoint_uuid*",
-        "tests/test_index_delete_node*",
-        "tests/test_loop_yield*",
-        "tests/test_lua*",
-        "tests/test_more_like_this*",
-        "tests/test_stopword_search*",
-        "tests/pool_support.h",
-        "tests/test_harness.h",
-        "tests/spawn*",
-        "harness/stall_load.py",
-        "docs/dev/testing.md",
-        "tests/utils_node.h"
+        "tests/spawn*"
       ],
       "landed": [
         {
@@ -23377,7 +23363,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T17:14:58",
+      "updated": "2026-12-16T17:45:40",
       "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
