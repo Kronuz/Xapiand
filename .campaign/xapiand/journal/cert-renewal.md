@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: blocked on lead: design check of M8's lifecycle; B1 (consensus Issuer in seconds), B2 (file set), B3 (CA replacement formats)
+State: working: design revised for D1-D3, N1-N6 (one commit); building the renewal in cert_renewal.* against consensus-issuer-seconds
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,41 +23,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Lead: rule B1-B3 below; launch the design review of the section.
-2. After B1 and B2: build `src/cluster/cert_renewal.*` (Renewal on the home loop: the table's
-   states), `identity.cc` (`certificate_lifetime()`, the renewal exchange and save), `joins.cc`
-   (issuer lifetime and retry window), the founder's lifetime (`found_cluster`), the wiring in
-   `node.cc` (start after membership, stop in quiesce, reload on the transport, targets from the
-   directory, own port, seeds, saved peers).
-3. Tests: `tests/cluster/test_cert_renewal.py` (process: A1 three nodes at a short lifetime,
-   rolling restarts, writes and searches across 4 lifetimes; A2 a kill at each row of the kill
-   table and a node stopped past expiry; A3 `node remove`, then its renewal refused `retired` and
-   the removed identity's dial closed after 0 bytes). Mutants: no renewal (A1), the 10-minute
-   retry window kept (A1), a retired key admitted (A3).
-4. A5: `docs/mechanisms/cert-renewal.md`.
+1. Register `cert_renewal.cc` in `xapiand_cluster_server` (src/cluster/CMakeLists.txt) with
+   `XAPIAND_CLUSTER_TEST_SWITCHES` under BUILD_TESTS (N4); share the exchange step and save with
+   `join_cluster` (N5); `joins.cc` and `found_cluster` pass `certificate_lifetime()` and the retry
+   window (against consensus-issuer-seconds via -DFETCHCONTENT_SOURCE_DIR_CONSENSUS until the repin).
+2. Renewal gains an injectable wall clock (D1's skew check before saving, logged with the offset)
+   and the cold path's hook (D3); `tests/cluster/test_cert_renewal.cc` constructs it directly over
+   loopback hosts: renew, skew lagging/within tolerance, retired, cold path retired/active.
+3. Last, after one-delete lands: the wiring in `node.*` (start with the node, before admission:
+   N3) and `Membership::reload` in `membership_node.*` (D2); `RootRecords`' applied-copy read for
+   the cold path in `membership_root.*` (see Blocked on).
+4. Process tests in `test_cert_renewal.py`: A1 (short lifetime, rolling restarts, writes and
+   searches over 4 lifetimes, a node reaching the cluster through a seed past the first notAfter:
+   D2), A2 (crash points at each kill row; a node stopped past expiry); jobs and mutants.
 
 ## Blocked on
 
-- **B1 (consensus API; no wire or disk change).** A1's test lifetime is seconds, but consensus's
-  `Issuer` (`admission_join.h:680`, at the pinned `f6bc278` and at main `0b4995f`) takes `valid` as
-  `std::chrono::hours` and `retry` as `std::chrono::minutes`, and backdates notBefore by 300 s, so
-  at a 30 s lifetime the certificate is born past its renewal point. Needed: `valid` and `retry` as
-  `std::chrono::seconds` (source compatible for callers passing hours or minutes) and a backdate of
-  min(300 s, valid/12). Then Xapiand repins consensus (`CMakeLists.txt:765`, outside this file set;
-  strata pins `f6bc278`). Options: (a) a consensus quest or lead commit on consensus main, then the
-  repin; (b) A1 at a 1-hour lifetime, a 4-hour test: rejected. Recommend (a).
-- **B2 (file set).** Renewal needs, beyond the set: `src/cluster/node.*` (construct, start and
-  stop the Renewal; `HostTransport::reload`), `src/cluster/CMakeLists.txt` (cert_renewal.cc into
-  `xapiand_cluster_server`), `tests/cluster/CMakeLists.txt` (register `test_cert_renewal.py`
-  cases as the `cluster_process` ones are). Recommend adding the three.
-- **B3 (A4, CA replacement: wire and on-disk formats).** Steps 1-5 of the design need: the
-  directory answer carrying the CA bundle (wire, `rpc_methods.*`); the root's cluster record
-  holding the bundle and the replacement's progress (root record, `tokens.*`); `ca.pem` as a
-  bundle (state file); consensus's `join` pinning any CA of a bundle (library); a control route
-  and `xapiand cluster ca replace [--ca FILE]` (`control.*`, the CLI). Options: (a) split A4 into
-  its own quest after renewal lands (S2's outage is renewal; the CA certificate's own reissue is
-  due at 6.7 years and keeps its key); (b) extend this quest's set with those files and rule the
-  formats now. Recommend (a).
+- **File set for D3's cold path:** `src/cluster/membership_root.*` (a read of the applied copy at a
+  follower: run `prepare_admit` over it without committing, and the copy's CA and key). Recommend
+  adding it to the set for the last wiring step, beside `node.*` and `membership_node.*`; if the
+  lead prefers, the cold path moves to cert-ca-replace (which also needs the root's records) and
+  this quest states the cold cluster as a limit.
 
 ## Evidence
 
@@ -72,6 +58,29 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 ## Result
 
 <none yet>
+
+## Messages and review findings
+
+- msg-1 (lead rulings B1-B3): B1 taken (consensus-issuer-seconds, local builds against it); B2
+  taken (CMake files mine; node.* wiring last, after one-delete); B3 taken (A4 to cert-ca-replace;
+  the design keeps its CA steps marked as that quest's).
+- D1 (clock skew): the section's "Clock skew" paragraph states the tolerance, the backdate
+  min(1 h, L/12); two table rows (issued not valid on this clock: logged with the offset, nothing
+  saved; consensus's `issued`: logged as skew past the tolerance); a not-yet-valid own certificate
+  at start logged. Test: Renewal with an injected clock lagging past and within the tolerance.
+  Limit: when consensus's own check refuses first (`issued`), the offset is unknown to Xapiand
+  (the refusal carries no certificate); the line names the tolerance instead.
+- D2 (every holder): "Every holder of the context": one reload step for the transport and
+  `Membership::reload`; built last after one-delete. Test: A1's process case reaches the cluster
+  through a seed past the first notAfter; mutant without the Membership reload.
+- D3 (one issuance path): the cold path runs `prepare_admit` over the voter's copy and signs
+  through `ct::Issuer` in process; needs `membership_root.*` (Blocked on). Test: retired refused,
+  active signed.
+- N1: overlap is L/3 + j in [L/3, 5L/12); cold paragraph rewritten. N2: both race rows written
+  (also go to docs/mechanisms/cert-renewal.md). N3: "Renewal starts with the node, before M7's
+  admission". N4: the variable is read only under `XAPIAND_CLUSTER_TEST_SWITCHES` (BUILD_TESTS).
+  N5: one exchange step and save shared with `join_cluster`. N6: rows for malformed, version, a
+  busy close, and a reload that throws.
 
 ## Rulings I made
 
