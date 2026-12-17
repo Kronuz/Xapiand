@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: waiting on jobs 261217-041808-065eae 261217-041813-334fd5 (J1: goldens at the base with the order-independent harness)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -9,30 +9,26 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Session 9 (2026-12-16, lead ruling: make the one walk cheaper on C-logs; budget ~5 experiments, bound C-logs <= 0.47
-of base, C-wiki <= 0.82; design re-check H1):
-- e1 Xapiand:3ec543447: `stored_value` (a MsgPack copy of every stored value, a zone and its chunk each) becomes
-  `stored_form`, a string only for the forms that differ (uuid normalized, date ISO 8601); the memo emplaces the
-  value or that string straight into the stored object, `store_item` assigns the same way. Target in profile
-  afe0b3: stored_value 640 + ~Body 380 + insert-then-assign, of 7,885 `Schema::index` samples. Local identity
-  (quiet light): 19 checks passed.
-- e2 Xapiand:5d6b0355d: the plan keeps the root's fed specification (`root_spc`); a document on an unwritten
-  schema starts from it (no per-document feed: 318 + copy); `_version` absent points at one shared nil (81).
-  H3 folded in (FieldPlan::spc and the stale declaration deleted). Local identity: 19 checks passed.
-- H5 Xapiand:151c18f01 (design doc). H1 Xapiand:9b198ca5a: edge 68 `{"_id": 68, "_store": false, "name", "age"}`
-  (fields edges fed before it, so the base is not order-dependent there) and mutant memo-under-root-key. By reading
-  it survives (F-FC: the feed cache replays name/age whole, memo or not); its job decides.
-- Arms r9 261216-230521-0eb9e3 built fold, e1, e2 and timed out (30 min) in base; its dependents were skipped
-  (79cce3, ded80f, 3c2245, e27afe, 3e8393, aa70d9, and my broken 2b77b3 85c5f0 09e68c 173e29). Queued again: base
-  arm adb4ce -> goldens r9 892cca and A/B e2 vs base 8898dc; A/Bs e1 vs fold b9db8f, e2 vs e1 2129f6, A/A e2
-  2a57ac; profile of e2 172a78.
-- H1 local probe (quiet light, .scratch/.../exp/h1): head and the memo-under-root-key mutant record byte-equal
-  edges; the mutant takes edge 68 whole (memo fields 128 -> 132). Survives, as F-FC predicts.
-- Results: arms r9 (fold, e1, e2; base 261217-001649-d3b917). e1 vs fold Schema::index 0.851 / 0.945 (A/A 1.018 /
-  1.016, b9db8f): kept. e2 vs e1 0.925 / 0.931 (A/A 1.013 / 0.954, 2129f6): kept. A/A e2 0.982 / 1.002 (2a57ac).
-  e2 vs base 0.439 / 0.719 (28ee0c): at the bound, experiments stop (2 of ~5, no loser). Goldens r9 892cca: the
-  base's edges with 68 (two runs equal; logs, wiki equal the committed), equal to the head's local record;
-  committed Xapiand:adbbf1df9. Rows and profile in docs/perf/indexing-restructure.md (Xapiand:09e3c20a9).
+Session 10 (2026-12-17, J1 from the design re-check at Xapiand:0b8a45b5e: identity red on every Linux CI row at
+edge 59, `CIRCLE(10 20, 1000)`):
+- Diagnostic Xapiand:32eb8c0a4 (pushed; CI 50037384958, log .scratch/xapiand/indexing-review/ci-50037384958.log):
+  edge 59 dumped with the memo forced off and on. Linux: memo off and on byte-equal (terms 9e5530ff..., data
+  97f84186..., serialization equal). macOS: memo off and on equal (terms 2b95adce..., same data). Sorted, the 48
+  (field, term, wdf, positions) are equal on both platforms in both modes; only the arrival order of the 37 trixel
+  terms under `g`'s field prefix differs. Dumps: .scratch/xapiand/indexing-restructure/j1/{mac,linux}_terms.txt.
+- Cause: neither libm nor the memo. GenerateTerms::geo (unchanged since the base 6b89126fb, as are src/geospatial
+  and src/engine) emits a shape's trixel terms from a `std::unordered_set<uint64_t>`, whose iteration order differs
+  between libc++ and libstdc++; StrataDocument keeps arrival order in its serialization, the index keeps none. So
+  the base gives the same order as the head on each platform, and the golden recorded on macOS is macOS-only.
+- Fix Xapiand:b260c493b: the harness digests fields and terms sorted, and `all` is the document's whole content
+  (version, key, key wdf, data, values, fields by name with kind and term count, sorted terms) instead of its
+  arrival-ordered serialization. Diagnostic removed. Goldens must be recorded again at the base with it: arms r10
+  261217-041808-065eae (base 6b89126fb with this harness) -> goldens r10 261217-041813-334fd5 (two runs equal).
+  Local head record at the same harness into .scratch/xapiand/indexing-restructure/j1/head, to diff against them.
+
+Session 9 (2026-12-16): e1 (stored_form, Xapiand:3ec543447) and e2 (root_spc, Xapiand:5d6b0355d) kept by their
+A/Bs; e2 vs base 0.439 / 0.719 (28ee0c), at the bound; H1 edge 68 and mutant memo-under-root-key (Xapiand:9b198ca5a),
+survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/indexing-restructure.md.
 
 ## Next
 
