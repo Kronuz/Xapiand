@@ -720,6 +720,16 @@ XapiandManager::host_address(const char *hostname)
 }
 
 
+// atom_sig holds the signal to handle, or a status (negative): the first status raised, which no later signal or
+// status replaces, so the process exits with it. Lock-free, so a signal handler may call it.
+static void
+store_sig(std::atomic_int& atom_sig, int sig) noexcept
+{
+	int held = atom_sig.load();
+	while (held >= 0 && !atom_sig.compare_exchange_weak(held, sig)) {}
+}
+
+
 void
 XapiandManager::signal_sig(int sig)
 {
@@ -728,7 +738,7 @@ XapiandManager::signal_sig(int sig)
 	// byte to the self-pipe (both safe). Do NOT use reactor::Signal here: its send() calls
 	// asio::post (heap alloc + lock), which is unsafe in a signal handler. The reactor
 	// drains the pipe on the loop thread (arm_signal_reader) and runs signal_sig_impl.
-	atom_sig = sig;
+	store_sig(atom_sig, sig);
 	if (sig == SIGINT || sig == SIGTERM) {
 		shutdown_signals.fetch_add(1);
 	}
@@ -908,12 +918,12 @@ XapiandManager::shutdown_sig(int sig, bool async)
 
 	if (sig) {
 		if (sig < 0) {
-			// System Exit with error code (-sig)
-			atom_sig = sig;
+			// System Exit with error code (-sig); the first status raised is the one held
+			store_sig(atom_sig, sig);
 			if (is_running_loop()) {
 				break_loop();
 			} else {
-				throw SystemExit(-sig);
+				throw SystemExit(-atom_sig.load());
 			}
 			return;
 		}
@@ -924,7 +934,8 @@ XapiandManager::shutdown_sig(int sig, bool async)
 			if (now >= _shutdown_now + 200) {
 				if (now <= _shutdown_now + 1000) {
 					io::ignore_eintr().store(false);
-					atom_sig = sig = -EX_SOFTWARE;
+					store_sig(atom_sig, -EX_SOFTWARE);
+					sig = atom_sig.load();
 					if (is_running_loop()) {
 						L_WARNING("Trying breaking the loop.");
 						break_loop();
@@ -1089,19 +1100,6 @@ XapiandManager::run()
 {
 	L_CALL("XapiandManager::run()");
 
-	// A stop with a status joins here, on the main thread, and main returns the status: exit() destroys the main
-	// thread's thread-locals (task's trampoline) before its atexit handlers run, so a join there resumes tasks on freed state.
-	const auto join_with_status = [this] {
-		const int sig = atom_sig.load();
-		if (sig >= 0) {
-			shutdown_sig(sig, false);
-		}
-		join();
-		if (sig < 0) {
-			throw SystemExit(-sig);
-		}
-	};
-
 	try {
 		if (node_name == "~") {
 			L_CRIT("Node name {} doesn't match the one saved in the node's directory!", opts.node_name);
@@ -1126,28 +1124,26 @@ XapiandManager::run()
 		run_loop();
 		L_MANAGER("Manager loop ended!");
 
-		int sig = atom_sig;
-		if (sig < 0) {
-			throw SystemExit(-sig);
+		if (atom_sig.load() >= 0) {
+			shutdown_sig(0, false);   // a stop without a status: the shutdown's checks, from which the join counts
 		}
-
-		shutdown_sig(0, false);
-		join();
-		if (cluster_retired.load()) {
-			cluster::erase_retired(".", ".xapiand/cluster");
-			L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
-		}
-
 	} catch (const SystemExit& exc) {
 		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
-		int sig = 0;
-		atom_sig.compare_exchange_strong(sig, -exc.code);
-		join_with_status();
+		store_sig(atom_sig, -exc.code);
 	} catch (...) {
 		L_EXC("Exception");
-		int sig = 0;
-		atom_sig.compare_exchange_strong(sig, -EX_SOFTWARE);
-		join_with_status();
+		store_sig(atom_sig, -EX_SOFTWARE);
+	}
+
+	// The one exit: every path joins here, on the main thread (exit() destroys its thread-locals before the atexit
+	// handlers run), then ends with the status held, the first one raised, which a status the join raises can be.
+	join();
+	if (cluster_retired.load()) {
+		cluster::erase_retired(".", ".xapiand/cluster");
+		L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
+	}
+	if (const int sig = atom_sig.load(); sig < 0) {
+		throw SystemExit(-sig);
 	}
 }
 

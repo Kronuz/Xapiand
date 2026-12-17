@@ -187,12 +187,17 @@ What this design adds above the journal:
   `group_close_mode_test` does that with one loop) would race the other loops' tables once a host runs several.
   The manager calls `stop()` as "Stop 4: the journal host", after Stop 3 and the cluster server, and logs a failed
   commit; the records then stay in the log, which the next open replays. `~Groups` stops without rethrowing.
-- A stop that ends with a status (a start refused with 78, a node setup that fails with 69) joins in `run()`, on
-  the main thread, then main returns the status. Its join closes the indexes as a graceful stop does: only a
-  second signal or the deadline ends Stop 3's wait. The atexit handler finds the manager joined: exit() destroys
-  the main thread's thread-locals (task's trampoline) before the atexit handlers run, so a join there would resume
-  tasks on freed state (TSan: heap-use-after-free). `tests/test_clean_close_exit.py` checks the stop's phases come
-  before main's last line in both cases.
+- `run()` has one exit for every path, graceful or with a status (a start refused with 78, a node setup that
+  fails with 69): it joins on the main thread, then throws the status `atom_sig` holds, which main returns. A
+  status (negative) is the first one raised: neither a later signal nor a later status replaces it (`store_sig`),
+  so a setup that fails inside a SIGTERM stop's join exits 69, not 0. The join closes the indexes as a graceful
+  stop does: only a second signal or the deadline ends Stop 3's wait.
+- Nothing of the manager runs at exit: exit() destroys the main thread's thread-locals (task's trampoline) before
+  the atexit handlers run, so a join there would resume tasks on freed state (TSan: heap-use-after-free).
+  `server()` and the dump and restore commands hold a `ManagerScope`, which joins and destroys the manager on the
+  main thread on every path; the atexit handler only ends a manager still alive (an exit() mid-run) with `_Exit`.
+  `tests/test_clean_close_exit.py` checks the exit code and that each Stop line is logged once, in order, before
+  main's last line, for a taken port, another node's name, and a SIGTERM followed by the taken port.
 
 ## (d) Crash points and what an open finds
 
@@ -366,11 +371,11 @@ cluster stop is cluster's: hunt rows, not this quest's.
   strata forwards it a killed upload's staging file and volume stay until the group's first write.
 - Xapiand (quest clean-close, on `cluster`): `CMakeLists.txt` (the pins), `src/database/pool.h` (`finishing()`),
   `src/database/shard.cc` (`close_group`'s mode), `src/cluster/groups.{h,cc}` (`stop()` commits the staged
-  closes), `src/manager.cc` (Stop 4; a stop with a status joins in `run()`), `tests/test_pool.cc` (A1: a clean
+  closes), `src/manager.cc` (Stop 4; `run()`'s one exit), `src/main.cc` (`ManagerScope`), `tests/test_pool.cc` (A1: a clean
   close writes nothing to the index or the journal and the host's stop commits each staged record, for a shard
   written and committed, one reopened in a new host and read, and one created and never written, and at 32 shards;
   A2: each kind of uncommitted state, added, replaced or deleted documents, metadata (schemas and settings), an
   ack=none write, makes the close publish a bundle, and a kill -9 after the close, before or after the host's
   stop, reopens with it), `tests/test_clean_close_mutant.sh` (A2's mutant), `tests/test_clean_close_stop.py` and
   `tests/test_clean_close_t10.sh` (A3: the stop scenario, or t10's gate row, as a before/after A/B),
-  `tests/test_clean_close_exit.py` (a stop with a status joins before main returns) and this note.
+  `tests/test_clean_close_exit.py` (the exit's status and its one join before main returns) and this note.

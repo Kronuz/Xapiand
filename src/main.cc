@@ -254,12 +254,7 @@ void sig_handler(int signum) {
 
 	auto manager = XapiandManager::manager();
 	if (manager && !manager->is_deinited()) {
-		try {
-			manager->signal_sig(signum);
-		} catch (const SystemExit& exc) {
-			// Flag atom_sig for clean exit in the next Manager::join() timeout
-			manager->atom_sig = -exc.code;
-		}
+		manager->signal_sig(signum);
 	} else {
 		if (signum == SIGTERM || signum == SIGINT) {
 			exit(EX_SOFTWARE);
@@ -823,6 +818,25 @@ void setup() {
 }
 
 
+// Destroys the manager on the main thread when its scope ends, on every path: nothing of it is left to exit(), which
+// destroys the main thread's thread-locals before its atexit handlers run. Its join runs while the manager is reachable.
+struct ManagerScope {
+	ManagerScope() = default;
+	ManagerScope(const ManagerScope&) = delete;
+	ManagerScope& operator=(const ManagerScope&) = delete;
+	~ManagerScope() {
+		try {
+			if (const auto& manager = XapiandManager::manager()) {
+				manager->join();
+			}
+		} catch (...) {
+			L_EXC("The manager's join failed");
+		}
+		XapiandManager::reset();
+	}
+};
+
+
 void server(std::chrono::steady_clock::time_point process_start) {
 	if (opts.detach) {
 		L_NOTICE("Xapiand is done with all work here. Daemon on process ID [{}] taking over!", getpid());
@@ -832,6 +846,7 @@ void server(std::chrono::steady_clock::time_point process_start) {
 
 	setup();
 
+	ManagerScope scope;
 	auto& manager = XapiandManager::make(process_start);
 	manager->run();
 
@@ -841,7 +856,6 @@ void server(std::chrono::steady_clock::time_point process_start) {
 	} else {
 		L(-LOG_WARNING, WARNING_COL, "Xapiand is uncleanly done with all work ({})!\n{}", managers, manager->__repr__());
 	}
-	manager.reset();
 }
 
 
@@ -857,12 +871,12 @@ static Endpoint cli_endpoint(std::string_view name) {
 
 
 void dump_documents() {
-	std::shared_ptr<XapiandManager> manager;
 	int fd = opts.filename.empty() ? STDOUT_FILENO : io::open(opts.filename.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
 	if (fd != -1) {
+		ManagerScope scope;
 		try {
 			setup();
-			manager = XapiandManager::make();
+			XapiandManager::make();
 			DatabaseHandler db_handler(cluster::unrequested);   // the command line's dump
 			auto endpoint = cli_endpoint(opts.dump_documents);
 			auto endpoints = resolve_index_endpoints(endpoint);
@@ -870,15 +884,10 @@ void dump_documents() {
 			db_handler.reset(endpoints, DB_OPEN);
 			auto sha256 = engine::sync_wait(db_handler.dump_documents(fd));
 			L(-LOG_NOTICE, NOTICE_COL, "Dump sha256 = {}", sha256);
-			manager->join();
-			manager.reset();
+			XapiandManager::manager()->join();   // a join that fails is the command's failure
 		} catch (...) {
 			if (fd != STDOUT_FILENO) {
 				io::close(fd);
-			}
-			if (manager) {
-				manager->join();
-				manager.reset();
 			}
 			throw;
 		}
@@ -893,12 +902,12 @@ void dump_documents() {
 
 
 void restore_documents() {
-	std::shared_ptr<XapiandManager> manager;
 	int fd = (opts.filename.empty() || opts.filename == "-") ? STDIN_FILENO : io::open(opts.filename.c_str(), O_RDONLY);
 	if (fd != -1) {
+		ManagerScope scope;
 		try {
 			setup();
-			manager = XapiandManager::make();
+			XapiandManager::make();
 			auto endpoint = cli_endpoint(opts.restore_documents);
 			std::string sha256;
 			try {
@@ -908,15 +917,10 @@ void restore_documents() {
 				throw SystemExit(EX_DATAERR);
 			}
 			L(-LOG_NOTICE, NOTICE_COL, "Restore sha256 = {}", sha256);
-			manager->join();
-			manager.reset();
+			XapiandManager::manager()->join();   // a join that fails is the command's failure
 		} catch (...) {
 			if (fd != STDIN_FILENO) {
 				io::close(fd);
-			}
-			if (manager) {
-				manager->join();
-				manager.reset();
 			}
 			throw;
 		}
@@ -930,23 +934,15 @@ void restore_documents() {
 }
 
 
+// A manager alive at exit escaped its ManagerScope (an exit() mid-run): the process says so and ends here, with the
+// status it holds, without its join or destructor, which would run on the main thread's destroyed thread-locals.
 void
 cleanup_manager()
 {
-	try {
-		auto& manager = XapiandManager::manager();
-		if (manager) {
-			// At exit, join manager
-			manager->join();
-			auto sig = manager->atom_sig.load();
-			if (sig < 0) {
-				_Exit(-sig);
-			}
-		}
-	} catch (const SystemExit& exc) {
-		_Exit(exc.code);
-	} catch (...) {
-		_Exit(EX_SOFTWARE);
+	if (const auto& manager = XapiandManager::manager()) {
+		::write(STDERR_FILENO, "The manager is still alive at exit: ending without its join or destructor\n");
+		const int sig = manager->atom_sig.load();
+		_Exit(sig < 0 ? -sig : EX_SOFTWARE);
 	}
 }
 
