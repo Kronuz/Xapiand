@@ -38,14 +38,18 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. Session 2026-12-16 done: master (cluster) fast-forwarded in (Xapiand:4b7b4692b); A2 green at the merged head
-   (Evidence); profile at the merged head read into docs/perf/query-floor.md's last section.
-2. A1 and A3 wait on the lead (Blocked on). Once the set widens: A1 first (fix 1 and fix 2 below, one change at a
-   time, each with an A/A beside its A/B), then A4's rounds and its `exclusive` table. Before-binary for A4:
-   `$Q/bin/xapiand-S-a36eaf147` (merged head, `src/` = master 4b7b4692b).
-3. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor: build dirs, binaries, data,
-   `round.sh`, `profile.sh`, `compare.py`, `tools/shares.py` (outermost-frame shares of a `sample` tree). Keep
-   until the quest lands.
+1. A1 fix 1 (Xapiand:8845377dc): `search_view` builds the spy only when `needs_aggregation_spy` (body has
+   `_aggregations`/`_aggs`, or a collapse); otherwise `aggregations = {_doc_count: estimated}`. Test
+   tests/test_query_floor_count.cc (engine paths over 1 and 3 shards, 3 segments, erasures: the hitless count and the
+   spy-less search weigh 0 matches, top-10 and spied > 0; totals, hits and `_doc_count` equal; plus the predicate's
+   cases). Local Debug: 120 checks OK; test_aggregation_shards, test_coverage_server, test_query_floor OK.
+   Measurement e3 (one change at a time): build 261216-172842-60aae4, strict rounds 261216-172844-400140,
+   -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827 (`$Q/ab/e3`, base = merged head a36eaf147).
+2. A1 fix 2 (COUNT asks for no hits) waits on src/database/utils.h (Blocked on). Its test extends
+   test_query_floor_count (the engine part already proves k = 0 weighs nothing).
+3. Then: identity + mutants (one per fix) as jobs, re-profile for A3 (<5% of the query work: drop it), A4.
+4. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor (`build-wt` is the worktree's
+   Debug build; `run/` the tests' working directory). Keep until the quest lands.
 
 ## Blocked on
 
@@ -60,7 +64,7 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <blocked: file set> |
+| A1 | fix 1 Xapiand:8845377dc; measurement e3 pending (build 261216-172842-60aae4, rounds 261216-172844-400140, -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827); identity and mutants after fix 2 |
 | A2 | at the merged head fc79c73b4: gate build-test 261216-153236-3c6e62 (`--for A2`, passed: test_query_floor and test_coverage_multivalue_range among 235/235); fails-without at mutant e29dcf133: 261208-190800-b62a87 (exit 8, 10 "mismatch on value" lines; holds: range.cc unchanged); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
 | A3 | <blocked: file set; under 1% at profile 261216-153548-dc4957> |
 | A4 | <needs A1> |
