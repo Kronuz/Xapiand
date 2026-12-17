@@ -17558,6 +17558,20 @@
         "durability",
         "design"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:20:48",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-17T01:20:48",
+          "by": "lead",
+          "closed": "lead: plan (a) is quest root-close-deadline, after one-delete",
+          "id": "msg-11",
+          "text": "Lead, from flake-hunt (docs/dev/flakes.md on quest/xapiand/flake-hunt): a node's root close waits up to 60 s for a learner's install flight (src/cluster/membership_root.cc:1408), past the 35 s stop budget (src/manager.cc:401). Recommended (a): end that wait at the stop's deadline. Fold it into clean-close with a test, or answer why it is out of scope."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -17566,7 +17580,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-17T00:21:31",
+      "updated": "2026-12-17T04:11:49",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
