@@ -1,6 +1,6 @@
 # prospect-two-phase-source: journal
 
-State: waiting on jobs 261217-001051-5fdd93 261217-001052-690571 261217-001053-8bc3f4 261217-001102-ebb7e8 261217-001104-602a3f 261217-001107-5fbb84 261217-001109-8112fa 261217-001112-f9bb36
+State: ready for review
 Quest: .campaign/xapiand/quests/prospect-two-phase-source.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -64,19 +64,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   build-a2-*'s caches, which writes those directories.
 - Build 261217-001051-5fdd93 passed in 11 min; its stamp line reads `builds=build-a2-base`, so the layout vouches.
   The other two builds and the five rounds were queued at 00:30, over 40 minutes away: this run ended there.
+- A2 analyzed (no code change): `a2-compare.py` (classes) and two scratch scripts in `a2-analysis/` (per-query
+  and per-group geometric means per round, X's A/A in the same queries). term_range p50 head/e512c5d count
+  0.223 (0.184-0.226), search 0.420 (0.360-0.450); head S/X 0.313 (0.266-0.343), 0.606 (0.570-0.782). Narrow
+  302/404/206 counts 0.17-0.20x. Remaining loss: wide ranges whose candidates all match, counts 1.10 (1.02-1.22)
+  for status:200 6-24 h and 1.08 (1.05-1.15) for range_time 6-24 h (a date range is FILTER of the source with
+  its accuracy terms, so it is a conjunction too); X A/A there 1.00-1.02. The check (round 1): all three arms'
+  120 counts and aggregations equal X's. Note at prospect:4e676ab, pushed.
 
 ## Next
 
-1. When A2's rounds (261217-001102-ebb7e8 .. -001112-f9bb36) pass: `python3 $S/a2-compare.py` (S=/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source)
-   for the class table (S per arm, S/X, e512c5d/eef601d = the pin move, head/e512c5d = this change, X A/A);
-   `python3 $S/perq.py /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor/data/queries/logs.ranges.jsonl $S/a2 BASE MAIN PROSPECT`
-   for per-query cells (the wide `status:200` ones: queries 1, 4, 33 of the term_range set). Round 1 ran
-   `--check` (counts against X): read `$S/a2/<arm>/logs/check-r1.json`. If round 1 timed out at 10 min on the
-   check, resubmit it without `--env CHECK=1` and run the check as its own job (no --for).
-2. A3: fill docs/perf/two-phase-source.md "Results" (the table, c1-c3 calibration, the wide-range loss with its
-   numbers or its removal) and add its row to docs/perf/README.md; commit in prospect, then State ready for review
-   at the new head and `campaign verify prospect-two-phase-source` (A1 jobs rerun only if the code changed).
-3. Never land the mutant branch quest/xapiand/prospect-two-phase-source-mutant (prospect:04a2670).
+1. Review (State ready for review at prospect:4e676ab); `campaign verify prospect-two-phase-source` queued.
+2. Never land the mutant branch quest/xapiand/prospect-two-phase-source-mutant (prospect:04a2670).
 
 ## Blocked on
 
@@ -96,18 +95,20 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261216-215643-073807; fails without: 261216-215646-e41b00 (mutant prospect:04a2670); gate 261216-215649-4dd529 |
-| A2 | pending: rounds 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa, 261217-001112-f9bb36 (builds 261217-001051-5fdd93, -001052-690571, -001053-8bc3f4) |
-| A3 | pending: docs/perf/two-phase-source.md after A2 |
+| A2 | 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa, 261217-001112-f9bb36 (builds 261217-001051-5fdd93, 261217-001052-690571, 261217-001053-8bc3f4): term_range p50 head S/X count 0.313, search 0.606 (below X every round); no class beyond its A/A against eef601d; wide status:200 count loss 1.10 stated |
+| A3 | prospect docs/perf/two-phase-source.md (prospect:4e676ab) and its docs/perf/README.md row: "Counts are 8-10% slower, and slower in every round: `status:200` under 6-24 h ... and `range_time` under 6-24 h (19 queries, 1.08x)" |
 
-Examined, not evidence: rounds 261216-215733-efd306, -215735-13525a, -215738-5238c7, -215741-379bf1,
--215744-25203b failed 125 "slot moved" (layout, above); builds 261216-215707-548d28, -215708-c7c1eb, -215710-a32197
-passed but vouch nothing.
+Examined, not evidence: rounds 261216-215733-efd306, 261216-215735-13525a, 261216-215738-5238c7,
+261216-215741-379bf1, 261216-215744-25203b failed 125 "slot moved" (layout, above); builds 261216-215707-548d28,
+261216-215708-c7c1eb, 261216-215710-a32197 passed but vouch nothing.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+prospect's `source_scorer` iterates in two phases under a conjunction (prospect:3de2f67, 7fbc1d4). In Xapiand on
+C-logs (A2 jobs above): term_range p50 count 0.223x and search 0.420x of prospect main, 0.313x/0.606x of Xapian's;
+narrow ranges under rare terms 7-11x faster per query. Open: wide ranges whose candidates all match pay 8-10% on
+count (status:200 and range_time 6-24 h), no cost choice removed it in calibration. Note: prospect
+docs/perf/two-phase-source.md "Results" and "The remaining loss", row in docs/perf/README.md.
 
 ## Rulings I made
 
