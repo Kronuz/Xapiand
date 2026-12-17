@@ -14619,6 +14619,21 @@
         "todo": "2b1cbf75"
       },
       "text": "to do, critical path first:\ntodo: land prospect-two-phase-source (nothing keeps it from landing; new): `campaign land prospect-two-phase-source`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:44:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:44:16",
+      "by": "campaign",
+      "closed": "lead: cert-renewal not reviewable until its wiring step (after one-delete); a contributor runs the pre-wiring round. query-floor: contributor resumed after prospect-two-phase-source landed",
+      "id": "msg-1185",
+      "settles": {
+        "todo": "31aab9c5"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-renewal (its journal says waiting on jobs 261217-012115-f2b3c8 261217-012118-2bb076; then launch its correctness and design review; new): `campaign set cert-renewal status=review`\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
