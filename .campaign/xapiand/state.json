@@ -39299,7 +39299,8 @@
         "tests/CMakeLists.txt",
         "docs/release/v0.4.0-parity.md",
         "CMakeLists.txt",
-        "src/cluster/identity.cc"
+        "src/cluster/identity.cc",
+        "site/src/content/docs/**"
       ],
       "history": [
         {
@@ -39338,7 +39339,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T17:32:29",
+      "updated": "2026-12-16T17:32:39",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
