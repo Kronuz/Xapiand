@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261217-062410-ae0c95 261217-062820-1cb4e3 261217-062853-7fec67 261217-062853-76458c 261217-062853-7f7391 261217-062854-88ce8f 261217-062854-428868 261217-062854-cc82bd 261217-062854-0d5cd8 261217-062855-2c2c9a 261217-062855-86de8f 261217-062855-53332a 261217-062855-0b81b3 261217-062856-87acb8 261217-062856-e4210f 261217-062856-f03db1 261217-062857-94f663 261217-063016-0c5f97 261217-063018-9e4d23 261217-063019-373071 261217-063020-64d341 261217-063021-486bea 261217-031238-df8b78
+State: waiting on jobs 261217-085509-2786e1 261217-085510-245dd1 261217-063016-0c5f97 261217-063018-9e4d23 261217-063019-373071 261217-063020-64d341 261217-063021-486bea
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,24 +38,30 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. When the jobs end: e5 reruns (261217-062853-7fec67, -76458c, -7f7391, -062854-88ce8f, -428868; the first pass,
-   copied to `$Q/ab/e5-first`, is in docs/perf/query-floor.md "The prospect bump"), f2 reruns (wiki r1-5
-   261217-062854-cc82bd, -062855-2c2c9a, -53332a, -062856-87acb8, -062820-1cb4e3; logs r1-5 -062854-0d5cd8,
-   -062855-86de8f, -0b81b3, -062410-ae0c95, -062856-e4210f), the final exclusive pair (-062856-f03db1 wiki,
-   -062857-94f663 logs, into `$Q/full/final`) and e6 (C-wiki A/B, 444ba0a3d vs the bump, `$Q/abround.sh`, rounds
-   261217-063016-0c5f97 .. -063021-486bea; read with `python3 $Q/compare.py $Q/ab/e6 base new wiki`).
-2. Write A4's final table and the standing into docs/perf/query-floor.md; judge each class against 0.8.
-   First pass at the bump (`$Q/full/f2-first`, valid rounds: wiki 1-4, logs 1,2,3,5): C-logs meets 0.8 on every class
-   but agg_histogram (p50 0.800, p99 0.830). C-wiki misses: and/count p50 1.12, and/search p50 1.16 and p99 0.90,
-   phrase/count p50 1.14 and p99 0.96, phrase/search p50 1.14 and p99 1.29, term/search p99 0.80. C-wiki `and` S
-   p50 0.30 -> 0.39 ms against f1 (444ba0a3d): e6 decides whether the bump slowed it.
-3. Expected: A4 short on C-wiki and/phrase (and agg_histogram at p99): State "blocked on lead" with the rows.
-   Then the gate: State ready for review at the final head, `campaign verify query-floor` (build-test).
+1. When the jobs end, read: the final exclusive pair (261217-085509-2786e1 wiki, -085510-245dd1 logs; fresh, no
+   `after`: they run the copied `$Q/bin/xapiand-S-b8ba49455` and X, no slot build) with
+   `python3 $Q/probe/sf/harness/closing_floor.py report --out $Q/full/final/<corpus>`; e6, C-wiki A/B 444ba0a3d vs the
+   bump (261217-063016-0c5f97 .. -063021-486bea) with `python3 $Q/compare.py $Q/ab/e6 base new wiki`. Run no
+   identity or test job in slot xapiand-query-floor while the finals are pending.
+2. Write into docs/perf/query-floor.md: A4's final table (the exclusive pair), the standing (f2, five strict rounds),
+   e6's verdict on C-wiki `and`/`phrase`, and update "The prospect bump" with the e5 reruns, which count.
+   Read so far (all 12 reruns passed): e5 reruns (`$Q/ab/e5`; the first pass is `$Q/ab/e5-first`): term_range/count
+   p50 new/base 0.253 (0.353x X), term_range/search 0.466 (0.656x X); loss p99 term_range count 1.144, search 1.130
+   (0.60x, 0.50x X); p99 range_size/count 0.741x X (worst round 0.833). f2 reruns (`$Q/full/f2`): C-logs meets 0.8 on
+   every query class; C-wiki misses p50 and/count 1.17, and/search 1.04, phrase/count 1.04, phrase/search 1.03,
+   p99 and/search 0.80, phrase/count 1.14, phrase/search 0.89 (peak_rss 1.32 wiki, 1.08 logs is not a query class).
+3. Expected: A4 short on C-wiki `and` and `phrase`: State "blocked on lead" with those rows and e6's attribution
+   (bump or not). Then State ready for review at the final head and `campaign verify query-floor` (build-test; the
+   last gate failed only the known schema_record flake).
 4. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
    Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
 ## Blocked on
 
+- msg-3 (lead: finals exited 125 "slot moved" after identity df8b78 ran in the slot; do not `job rerun` them;
+  resubmit fresh without `after`): done here: 261217-085509-2786e1 (wiki), -085510-245dd1 (logs), exclusive, no
+  `after`. They need no slot build (they run the binaries copied to `$Q/bin`), so none was queued; no identity job
+  queued beside them.
 - For the lead: gate 261217-030926-f16704 at e7cc11d2d failed one test, cluster_process_schema_record "writes adding
   no field ask the root nothing (27 -> 28; asks {'node1': 1})": the known master flake in .campaign/xapiand/hunt.md
   (line 697; also failed parity-rows 261216-150603-4152de, deferred-red-cluster 261216-152750-e897b9 and
@@ -81,7 +87,7 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 | A1 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, count test 261216-182938-bcf6b8; fails without: fix 2's mutant Xapiand:1ccf882fa 261216-182942-ee370e, fix 1's mutant Xapiand:deee07aa2 261216-182945-6f1e41; measured: fix 1 e3 (rounds 261216-172844-400140 .. -172850-a31827), fix 2 e4 (build 261216-183006-879dbc, rounds 261216-183014-ae17c4, -183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee), docs/perf/query-floor.md |
 | A2 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, identity 261216-182949-787356; fails without: 261208-190800-b62a87 (at e29dcf133), 261216-182953-8da310 (mutant on the head Xapiand:e91748830); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
 | A3 | [decision] does not apply: profile 261216-183300-8d9170 at Xapiand:444ba0a3d puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md "A3" |
-| A4 | at the prospect 4e676ab bump (Xapiand:b8ba49455, S built by 261217-030831-33fa3d): e5 ranges A/B 261217-030836-d3755f, -030838-39891e, -030839-955e50, -030841-a184d6, -030842-55d189 (raced; every range class meets 0.8; docs/perf/query-floor.md "The prospect bump"), reruns pending (Next 1); full standing f2 and the final exclusive pair pending (Next 1); e6 (C-wiki A/B) pending: 261217-063016-0c5f97, -063018-9e4d23, -063019-373071, -063020-64d341, -063021-486bea |
+| A4 | at the prospect 4e676ab bump (Xapiand:b8ba49455, S built by 261217-030831-33fa3d): e5 ranges A/B reruns 261217-062853-7fec67, -062853-76458c, -062853-7f7391, -062854-88ce8f, -062854-428868 (every range class meets 0.8); full standing reruns 261217-062854-cc82bd, -062855-2c2c9a, -062855-53332a, -062856-87acb8, -062820-1cb4e3 (wiki), -062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f (logs): C-wiki `and`/`phrase` miss; final exclusive pair pending: 261217-085509-2786e1, -085510-245dd1; e6 (C-wiki A/B) pending: 261217-063016-0c5f97 .. -063021-486bea |
 
 ## Result
 
