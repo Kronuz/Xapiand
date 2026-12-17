@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+The cluster's CA can be replaced while the cluster runs: the directory answer carries a CA bundle, the root's cluster record holds the bundle and the replacement's progress, `ca.pem` holds a bundle, consensus's join pins any CA of the bundle, and `xapiand cluster ca replace [--ca FILE]` drives it through a control route. Every live node is re-signed under the new CA without a cluster-wide outage; a node down during it rejoins with the token flow. Split from cert-renewal (its A4 and design steps 1-5, docs/design/cluster-membership.md M8 at quest/xapiand/cert-renewal).
 
 ## Acceptance criteria
 
@@ -14,23 +14,23 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test.
+- A2 A node down during the replacement rejoins with the token flow: a cluster test.
+- A3 A replacement interrupted at each step (kill the driving node) completes or rolls back on restart, never leaving a node trusting neither CA: a cluster test per step.
+- A4 [artifact] docs/mechanisms/ca-replace.md: the lifecycle and its failure rows.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluster record (tokens.*), the `ca.pem` state file (a bundle), consensus's join (any CA of a bundle) and the CLI (control.*). Its file set widens to those files when it starts, after cert-renewal lands.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17 (cert-renewal B3 (a)): its own quest after renewal; still required for the first release (D195). Formats change before the first release on proof (formats open until release); the design review rules them before building.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (design first, then implementation; strong, high).

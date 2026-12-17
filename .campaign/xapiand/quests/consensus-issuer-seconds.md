@@ -5,7 +5,7 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+consensus's admission `Issuer` (include/consensus/transport/admission_join.h:680) takes `valid` and `retry` as `std::chrono::seconds`, source compatible with callers passing hours or minutes, and backdates a certificate's notBefore by min(300 s, valid/12), so a certificate with a lifetime of seconds is born before its renewal point. No wire or disk change.
 
 ## Acceptance criteria
 
@@ -14,23 +14,22 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 An Issuer with a 30 s lifetime issues a certificate whose notBefore is at most 2.5 s back and whose renewal point (two thirds) lies after issue: a test in test/transport/ with a mutant (the 300 s backdate restored) failing on a FAIL line.
+- A2 Existing callers compile unchanged and the suite passes (the build-test check, --for A2).
+- A3 [ci] consensus's CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides: `Issuer`'s seconds-based `valid`/`retry` for cert-renewal (Xapiand), which repins consensus (Xapiand CMakeLists.txt:765). Detent also consumes consensus: the lead tells its lead when this lands.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17 (cert-renewal B1 (a)): a seconds-granular Issuer is the mechanism a test lifetime needs; a 1-hour lifetime with a 4-hour test was rejected.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, economical, medium).
