@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (review round 1 fixes F1 N1 N2 N3 at 69315cc16; evidence being submitted)
+State: waiting on jobs 261216-174327-9ca7a6 261216-174330-fe6269 261216-174333-da36c0 261216-174337-614e21 261216-174341-5ed8d9 261216-174346-d15e72 261216-174351-9ccc78 261216-174404-e3cb60 261216-174410-7393f7 261216-174415-e05824 261216-174421-4c4ea5 261216-174425-bb5dff 261216-174428-428844 261216-174437-c30a8c (review round 1 fixes at 69315cc16; all evidence rerun)
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,8 +24,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The gate 261216-150603-4152de reruns the whole suite (founder_emptied fixed). Evidence queued once at this head (Evidence): read the jobs when they end; the A1-A3 jobs of the earlier head still stand for their code
-   (unchanged since c5c78816d except the harness and the founder_emptied test).
+1. Read the jobs listed in State when they end (the mutant builds are full builds: the `-mut` and `-mut2` slots may exceed the build bound; rerun the job if a build timed out). Then `campaign verify parity-rows` at the head.
+2. The lead triages N4, N6, N7 and N5 (below).
 
 ## Blocked on
 
@@ -42,10 +42,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | plain 261216-135518-666822 (icase case); fails-without 261216-135559-4b07bb (the `_icase` pass-through taken out) |
-| A2 | names process case 261216-135533-c032f3; join test 261216-135537-d338e2; fails-without 261216-135630-4a1e19 (the root's `taken` refusal off) |
-| A3 | cases range flags boost terms recurse options detach 261216-135529-d7dccf; fails-without range 261216-135610-364646, boost 261216-135614-ea5f05 |
-| A4 | `harness/parity_rows.py at` after the pin bump to url-parser:fcf2dc3 261216-150555-ff2afd; fails-without at the old pin 261216-150559-686d3d; R18 row in `docs/release/v0.4.0-parity.md` |
+| A1 | plain icase 261216-174327-9ca7a6, sort value 261216-174330-fe6269; fails-without: pass-through 261216-174404-e3cb60, sort value 261216-174410-7393f7, body `_icase` 261216-174437-c30a8c (own build, slot -mut2) |
+| A2 | names process case 261216-174337-614e21; join test 261216-174341-5ed8d9; name_recovery 261216-174346-d15e72; fails-without names 261216-174425-bb5dff, name_recovery without the retired-name exemption 261216-174428-428844 |
+| A3 | cases range flags boost terms recurse options detach 261216-174333-da36c0; fails-without range 261216-174415-e05824, boost 261216-174421-4c4ea5 |
+| A4 | `harness/parity_rows.py at` 261216-174351-9ccc78 (pin url-parser:fcf2dc3); fails-without at the old pin 261216-150559-686d3d (unchanged code); R18 row in `docs/release/v0.4.0-parity.md` |
 | A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
 
 The four fails-without jobs share one slot (xapiand-parity-rows-mut) built with the four fixes taken out together (`parity_rows.py mutate`);
@@ -62,6 +62,24 @@ the R18 row are in; the failed gate job is root-caused above (a node's name stay
 
 The first A4 jobs (150344, 150352, gate 150401) were cancelled by the tool: the `at` test listed documents with `GET /a@b/` (it answers the
 index's settings, not a listing); it now uses SEARCH (passes locally against url-parser:fcf2dc3, build with the pin override).
+
+## Review round 1 (correctness, CHANGES at 1c5f251d6)
+
+- F1 fixed (d440bd8a8): the refusal says `...: start with another --name, or free it with \`xapiand node remove ID\` if that node is gone`
+  (`src/cluster/identity.cc`); site `options.md` (`--name` and `node remove`), changelog, `docs/mechanisms/cluster-membership.md` and the
+  R68 row name it. New process case `name_recovery` (`tests/cluster/test_cluster_process.py`, registered in `tests/cluster/CMakeLists.txt`):
+  a wiped member, then the wiped founder, refused exit 78 naming `xapiand node remove`; `node remove` frees the name; both join again under it
+  (passes locally). Fails-without: mutant `recovery` (`harness/parity_rows.py mutate recovery`, the retired exemption at
+  `membership_root.cc:179` becomes `true &&`) must fail "after node remove ... joins under its own name". The probe's two parts are the case;
+  `founder_emptied` keeps `node1b` (the case's point is a founder joining as node 6; the founder's old name is the new case's second part).
+- N1 fixed: R17 names `test_path_command_and_at`.
+- N3 fixed: case `sortvalue` (`:smith` and `smith` under levenshtein: the bug ranks `colon` first), mutant `sortvalue`, changelog Fixed line.
+- N2 fixed: mutant `icasebody` (the body's `_icase` read), own build in slot -mut2 so the pass-through mutant does not mask it.
+- N5 left to the lead: the path parser reads `3..5.v` as id `3.` and selector `5.v` (the first dot after the range's), so `range_id` joins it
+  to `3..5.v` and a selector after a range is ambiguous with the range's tail (a try gave 400 `_id` expects an integer, got `5.v`). A fix is the
+  parser's grammar (url-parser), not this quest's set. No code changed for it.
+- N4, N6, N7 left to the lead (as asked).
+- Files outside the set touched: tests/cluster/test_cluster_process.py, tests/cluster/CMakeLists.txt (the new case's registration).
 
 ## Result
 
