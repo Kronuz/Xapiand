@@ -16498,12 +16498,17 @@
       "needs": [
         "cluster"
       ],
+      "parked": "2026-12-17T03:44:06",
       "provides": [],
+      "reason": "wiring step (node.*, membership_node.*, membership_root.*) waits for one-delete; consensus repin (008482d) rides the next CMakeLists.txt pin commit; plan in the journal",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-17T02:42:27",
+      "until": [
+        "one-delete"
+      ],
+      "updated": "2026-12-17T03:44:06",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
