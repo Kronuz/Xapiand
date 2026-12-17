@@ -1034,11 +1034,16 @@ def test_name_recovery(binary: str, root: Path) -> None:
             r = at.call("node", "remove", str(node))
         check(r.returncode == 0 and f"node {node} retired" in r.stdout + r.stderr, f"node remove {node} retires {what}: {(r.stdout + r.stderr).strip()}")
 
-    def wipe(live: Process, dead: Process, number: int) -> None:
-        at = len(live.text())
+    def wipe(dead: Process, number: int) -> None:
+        others = [n for n in nodes if n is not dead]
+        at = {n.name: len(n.text()) for n in others}
         dead.process.kill()
         dead.process.wait()
-        check(until(lambda: f"node {number} suspect -> down" in live.text()[at:], 30.0), f"{live.name} sees node {number} down")
+        # One member logs the down (the one whose probe finds it), not each.
+        check(
+            until(lambda: any(f"node {number} suspect -> down" in n.text()[at[n.name]:] for n in others), 30.0),
+            f"a member sees node {number} down",
+        )
         shutil.rmtree(dead.data)
         nodes.remove(dead)
 
@@ -1053,7 +1058,7 @@ def test_name_recovery(binary: str, root: Path) -> None:
         id3 = joined_as(three)
         check(id3 > 1, f"node3 joined as a member ({id3})")
 
-        wipe(one, three, id3)
+        wipe(three, id3)
         refused(start("node3", token, [seed1], http=three.http), "the wiped member node3")
         remove(one, id3, "the dead node3")
         back = start("node3", token, [seed1], http=three.http)
@@ -1062,7 +1067,7 @@ def test_name_recovery(binary: str, root: Path) -> None:
 
         check(root_grown([one, two, back], 3, 120.0), "the root grows to three voters")
         seeds = [f"127.0.0.1:{ports['node2']}"]
-        wipe(two, one, 1)
+        wipe(one, 1)
         refused(start("node1", token, seeds, http=one.http), "the wiped founder node1")
         remove(two, 1, "the dead founder")
         founder = start("node1", token, seeds, http=one.http)
