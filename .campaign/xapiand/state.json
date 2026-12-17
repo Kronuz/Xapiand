@@ -27506,6 +27506,40 @@
       "updated": "2026-11-23T06:57:40",
       "worktree": ""
     },
+    "flake-hunt": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py",
+        "tests/cluster/test_cluster_parity.py",
+        "tests/test_loop_yield.cc",
+        "tests/test_index_delete_http*",
+        "tests/cluster/testlib*.py",
+        "tests/spawn_user.py",
+        "docs/dev/flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "parity-rows"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
+      "updated": "2026-12-16T23:06:50"
+    },
     "flush-memory": {
       "accepted": {},
       "after": [],
