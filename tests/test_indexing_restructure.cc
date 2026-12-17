@@ -108,20 +108,31 @@ double thread_cpu_s() {
 	return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) * 1e-9;
 }
 
-// The plan walk's count of this thread's documents: 0 where Schema has no plan (the branch base, measured as A).
+// This thread's plan counts, for any arm the bench builds: the memo's root fields taken and missed (the one walk),
+// the plan walk's documents (Xapiand:7943cc6da), or none (the branch base).
 template <typename S>
-concept HasWalkCounts = requires { S::walk_counts(); };
+concept HasMemo = requires { S::walk_counts().memo; S::walk_counts().missed; };
 
 template <typename S>
-std::uint64_t plan_walks() {
-	if constexpr (HasWalkCounts<S>) {
-		return S::walk_counts().plan;
+concept HasPlanWalk = requires { S::walk_counts().plan; };
+
+struct PlanCounts {
+	std::uint64_t taken = 0;    // memo fields, or plan-walk documents
+	std::uint64_t missed = 0;   // root fields under the memo that the walk took without it
+};
+
+template <typename S>
+PlanCounts plan_counts() {
+	if constexpr (HasMemo<S>) {
+		return {S::walk_counts().memo, S::walk_counts().missed};
+	} else if constexpr (HasPlanWalk<S>) {
+		return {S::walk_counts().plan, 0};
 	} else {
-		return 0;
+		return {};
 	}
 }
 
-constexpr bool has_plan = HasWalkCounts<Schema>;
+constexpr bool has_plan = HasMemo<Schema> || HasPlanWalk<Schema>;
 
 // One document's digests: the engine document's serialization, its terms (field, bytes, wdf, positions) in
 // arrival order, and its stored record. A prepare that throws digests its message.
@@ -206,7 +217,7 @@ public:
 
 	DocDigest index(const MsgPack& body) {
 		DocDigest d;
-		const auto planned_before = plan_walks<Schema>();
+		const auto plan_before = plan_counts<Schema>();
 		const auto changes_before = changes;
 		const auto errors_before = errors;
 		try {
@@ -227,8 +238,11 @@ public:
 			++changes;
 			schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
 		}
-		if (plan_walks<Schema>() != planned_before) {
+		const auto plan_after = plan_counts<Schema>();
+		memo_fields += plan_after.taken - plan_before.taken;
+		if (plan_after.taken != plan_before.taken && plan_after.missed == plan_before.missed) {
 			++planned;
+			planned_docs.push_back(seq_);
 		} else if (changes == changes_before && errors == errors_before) {
 			++general_unchanged;   // a document the plan should have taken: no schema change, no error
 		}
@@ -238,8 +252,10 @@ public:
 	double index_cpu = 0.0;   // CPU-seconds inside Schema::index
 	std::size_t errors = 0;
 	std::size_t changes = 0;
-	std::size_t planned = 0;             // documents the plan walk took
-	std::size_t general_unchanged = 0;   // documents the general walk took that changed nothing in the schema
+	std::size_t planned = 0;             // documents the plan took whole: every root field by the memo
+	std::vector<std::size_t> planned_docs;   // their positions, from 1
+	std::size_t memo_fields = 0;         // root fields the memo took (plan-walk documents at Xapiand:7943cc6da)
+	std::size_t general_unchanged = 0;   // documents not taken whole that changed nothing in the schema
 
 private:
 	std::shared_ptr<const MsgPack> snapshot_;
@@ -379,11 +395,16 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	if (in_chunk != 0) {
 		flush(docs.size());
 	}
-	std::printf("%s: %zu documents, %zu schema changes, %zu errors, plan walk %zu, general walk with no change %zu, input %s\n",
-		corpus.name.c_str(), docs.size(), indexer.changes, indexer.errors, indexer.planned, indexer.general_unchanged,
-		hex(input.h).c_str());
+	std::printf("%s: %zu documents, %zu schema changes, %zu errors, planned %zu, memo fields %zu, general walk with no change %zu, input %s\n",
+		corpus.name.c_str(), docs.size(), indexer.changes, indexer.errors, indexer.planned, indexer.memo_fields,
+		indexer.general_unchanged, hex(input.h).c_str());
+	if (corpus.name == "edges") {
+		std::string list;
+		for (auto n : indexer.planned_docs) { list += (list.empty() ? "" : " ") + std::to_string(n); }
+		std::printf("edges: planned documents: %s\n", list.c_str());
+	}
 	if (has_plan && corpus.name != "edges") {
-		// Coverage (design D1): every corpus document that leaves the schema as it is takes the plan walk.
+		// Coverage (design D1): every root field of a corpus document that leaves the schema as it is takes the memo.
 		CHECK_EQ(indexer.general_unchanged, 0u);
 		CHECK_GT(indexer.planned, 0u);
 	}
@@ -397,6 +418,8 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 		out << "# input " << hex(input.h) << " docs " << docs.size() << "\n";
 		for (const auto& l : lines) { out << l << "\n"; }
 		out << ")GOLDEN\"\n";
+		out.close();
+		REQUIRE(out.good());
 		std::printf("%s: recorded %s\n", corpus.name.c_str(), path.c_str());
 		return;
 	}
@@ -432,7 +455,7 @@ void bench_corpus(const Corpus& corpus, int rounds) {
 		}
 		const auto cpu = thread_cpu_s() - t0;
 		const auto per_k = 1000.0 / static_cast<double>(docs.size());
-		std::printf("bench %s round %d: %zu documents, prepare %.5f CPU-s/1k, Schema::index %.5f CPU-s/1k, errors %zu, plan walk %zu\n",
+		std::printf("bench %s round %d: %zu documents, prepare %.5f CPU-s/1k, Schema::index %.5f CPU-s/1k, errors %zu, planned %zu\n",
 			corpus.name.c_str(), r, docs.size(), cpu * per_k, indexer.index_cpu * per_k, indexer.errors, indexer.planned);
 	}
 }

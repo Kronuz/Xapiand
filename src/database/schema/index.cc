@@ -109,19 +109,12 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		Field* version_field = nullptr;
 		auto properties = &get_newest_properties();
 
-		// The plan walk takes a document its snapshot's plan covers whole, decided on the raw keys: the root's
-		// specification and the id's are the plan's, and no field is copied into `fields`.
+		// The snapshot's plan, the walk's per-field memo: read only while the root's specification is the one the
+		// plan was built from, so none of the document's root keys was a reserved one the walk processes.
 		std::shared_ptr<const IndexPlan> plan;
-		if (!mut_schema && !object.empty() && !properties->empty()) {
-			plan = get_plan();
-			if (!plan_covers(*plan, object)) {
-				plan.reset();
-			}
-		}
+		memo_ = nullptr;
 
-		if (plan) {
-			// The root and its fields are the plan's.
-		} else if (object.empty()) {
+		if (object.empty()) {
 			specification = default_spc;
 			specification.slot = DB_SLOT_ROOT;  // Set default RESERVED_SLOT for root
 			dispatch_feed_properties(*properties);
@@ -137,9 +130,15 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			specification.slot = DB_SLOT_ROOT;
 			dispatch_feed_properties(*properties);
 			dispatch_process_properties(object, fields, &id_field, &version_field);
+			if (!mut_schema && fields.size() == object.size()) {
+				plan = get_plan();
+				if (plan->usable) {
+					memo_ = plan.get();
+				}
+			}
 		}
 
-		auto spc_id = plan ? plan->spc_id : get_data_id();
+		auto spc_id = memo_ != nullptr ? memo_->spc_id : get_data_id();
 		if (id_field != nullptr && id_field->second != nullptr && id_field->second->is_map()) {
 			_get_data_id(spc_id, *id_field->second);
 		}
@@ -316,12 +315,9 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			term_id = document_key(unprefixed_term_id, spc_id.get_ctype());
 		}
 
-		// A plan exists only when `_id` has a concrete type, so the id switch above never writes the schema.
-		assert(!plan || !mut_schema);
-
 #ifdef XAPIAND_LUA
 		std::unique_ptr<MsgPack> mut_object;
-		if (!plan && specification.script) {
+		if (specification.script) {
 			mut_object = co_await db_handler.call_script(object, term_id, *specification.script, data);
 			if (mut_object != nullptr) {
 				if (!mut_object->is_map()) {
@@ -354,46 +350,38 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		}
 #endif
 
-		// Add the ID and version fields (the plan walk places `_id` and `_version` itself).
+		// Add the ID and version fields.
 		std::optional<MsgPack> id_field_obj;
 		std::optional<MsgPack> version_field_obj;
-		if (!plan) {
-			if (id_field != nullptr && id_field->second != nullptr) {
-				if (id_field->second->is_map()) {
-					auto& obj = id_field_obj.emplace(*id_field->second);
-					obj[RESERVED_VALUE] = document_id;
-					id_field->second = &obj;
-				} else {
-					id_field->second = &document_id;
-				}
+		if (id_field != nullptr && id_field->second != nullptr) {
+			if (id_field->second->is_map()) {
+				auto& obj = id_field_obj.emplace(*id_field->second);
+				obj[RESERVED_VALUE] = document_id;
+				id_field->second = &obj;
 			} else {
-				fields.emplace_back(ID_FIELD_NAME, &document_id);
-				id_field = &fields.back();
+				id_field->second = &document_id;
 			}
+		} else {
+			fields.emplace_back(ID_FIELD_NAME, &document_id);
+			id_field = &fields.back();
+		}
 
-			if (version_field != nullptr && version_field->second != nullptr) {
-				if (version_field->second->is_map()) {
-					auto& obj = version_field_obj.emplace(*version_field->second);
-					obj[RESERVED_VALUE] = MsgPack::NIL();
-					version_field->second = &obj;
-				}
-			} else {
-				fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj.emplace(MsgPack::NIL()));
-				version_field = &fields.back();
+		if (version_field != nullptr && version_field->second != nullptr) {
+			if (version_field->second->is_map()) {
+				auto& obj = version_field_obj.emplace(*version_field->second);
+				obj[RESERVED_VALUE] = MsgPack::NIL();
+				version_field->second = &obj;
 			}
+		} else {
+			fields.emplace_back(VERSION_FIELD_NAME, &version_field_obj.emplace(MsgPack::NIL()));
+			version_field = &fields.back();
 		}
 
 		engine::Document doc;
 		std::optional<MsgPack> data_obj;
-
-		if (plan) {
-			++walk_counts().plan;
-			data_obj.emplace(plan_walk(doc, document_id));
-		} else {
-			++walk_counts().general;
-			auto data_ptr = &data_obj.emplace();
-			index_fields(properties, doc, data_ptr, fields);
-		}
+		auto data_ptr = &data_obj.emplace();
+		index_fields(properties, doc, data_ptr, fields);
+		memo_ = nullptr;
 
 		for (const auto& elem : map_values) {
 			const auto val_ser = StringList::serialize(elem.second.begin(), elem.second.end());
@@ -410,6 +398,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(*data_obj));
 	} catch (...) {
 		L_DEBUG("ERROR IN {}: {}", document_id.to_string(), object.to_string());
+		memo_ = nullptr;
 		mut_schema.reset();
 		throw;
 	}
@@ -594,6 +583,10 @@ Schema::index_new_object(const MsgPack*& parent_properties, const MsgPack& objec
 		if (specification.flags.store) {
 			parent_data->get(name) = object;
 		}
+		return;
+	}
+
+	if (index_memo(parent_properties, object, parent_data, doc, name)) {
 		return;
 	}
 

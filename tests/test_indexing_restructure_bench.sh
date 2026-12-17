@@ -26,7 +26,7 @@ import re, statistics, sys
 runs, errors, plan = {}, {}, {}
 for line in open(sys.argv[1]):
     m = re.match(r"(\w) (\d+) (\w+) round 2: \d+ documents, prepare ([\d.]+) CPU-s/1k, Schema::index ([\d.]+) CPU-s/1k"
-                 r"(?:, errors (\d+), plan walk (\d+))?", line)
+                 r"(?:, errors (\d+), planned (\d+))?", line)
     if m:
         arm, _, corpus, prep, idx, err, planned = m.groups()
         runs.setdefault((corpus, arm), []).append((float(prep), float(idx)))
@@ -38,7 +38,7 @@ for corpus in ("logs", "wiki"):
     if not a or not b:
         continue
     ea, eb = errors[(corpus, "A")], errors[(corpus, "B")]
-    print(f"{corpus}: errors A {sorted(ea)} B {sorted(eb)}, plan walk A {sorted(plan[(corpus, 'A')])} B {sorted(plan[(corpus, 'B')])}")
+    print(f"{corpus}: errors A {sorted(ea)} B {sorted(eb)}, planned A {sorted(plan[(corpus, 'A')])} B {sorted(plan[(corpus, 'B')])}")
     if None in ea or None in eb or ea != eb or len(ea) != 1:
         print(f"FAIL: {corpus}: the arms' error counts are not both known and equal")
         failed = True

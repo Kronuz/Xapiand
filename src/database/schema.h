@@ -583,14 +583,9 @@ class Schema {
 	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
 	specification_t specification;
 
-	// The fields plan_covers found, in walk order, for plan_walk: a null value stands for the document's id. Kept
-	// in the Schema, not the thread, since the id's placement may await between the two.
-	struct PlannedField {
-		const FieldPlan* field;
-		const MsgPack* value;
-	};
-	std::vector<PlannedField> planned_;
-	std::size_t planned_stored_ = 0;
+	// The snapshot's field plan while the walk is at a root whose specification is the plan's: the per-field memo
+	// index_new_object reads. Set and cleared by Schema::index.
+	const IndexPlan* memo_ = nullptr;
 
 	/*
 	 * Returns root properties of schema.
@@ -667,12 +662,11 @@ class Schema {
 	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields);
 
 	/*
-	 * The field plan (schema/plan.cc): built once per snapshot, and the walk over it.
+	 * The field plan (schema/plan.cc): built once per snapshot, read by the walk as its per-field memo.
 	 */
 	std::shared_ptr<const IndexPlan> get_plan();
 	std::shared_ptr<const IndexPlan> build_plan();
-	bool plan_covers(const IndexPlan& plan, const MsgPack& object);
-	MsgPack plan_walk(engine::Document& doc, const MsgPack& document_id);
+	bool index_memo(const MsgPack*& parent_properties, const MsgPack& object, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);
@@ -1004,10 +998,10 @@ class Schema {
 	dynamic_spc_t get_dynamic_subproperties(const MsgPack& properties, std::string_view full_name) const;
 
 public:
-	// How many documents this thread's Schema::index walked by the plan and by the general walk.
+	// This thread's root fields under the memo: taken by it, and walked without it.
 	struct WalkCounts {
-		std::uint64_t plan = 0;
-		std::uint64_t general = 0;
+		std::uint64_t memo = 0;
+		std::uint64_t missed = 0;
 	};
 	static WalkCounts& walk_counts() noexcept {
 		static thread_local WalkCounts counts;

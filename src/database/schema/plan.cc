@@ -20,16 +20,15 @@
  * THE SOFTWARE.
  */
 
-// Schema's field plan and the walk over it (docs/design/indexing-pipeline.md, S2; docs/mechanisms/indexing-pipeline.md).
+// Schema's field plan and the walk's memo over it (docs/design/indexing-pipeline.md, S2; docs/mechanisms/indexing-pipeline.md).
 
 #include "database/schema/plan.h"
 
 #include <utility>                                // for std::move
-#include <vector>                                 // for std::vector
 
 #include "exception_engine.h"                     // for ClientError
 #include "reserved/fields.h"                      // for ID_FIELD_NAME, VERSION_FIELD_NAME
-#include "reserved/reserved.h"                    // for is_valid, is_comment, is_reserved
+#include "reserved/reserved.h"                    // for is_valid
 #include "database/schema/reserved.h"
 #include "database/schema/walk.h"
 
@@ -39,7 +38,7 @@ using namespace schema_detail;
 
 namespace {
 
-// Whether the general walk indexes a field of this completed specification exactly as one emission per partial
+// Whether the walk indexes a field of this completed specification exactly as one emission per partial
 // index specification, with nothing written back to the schema.
 bool
 plannable(const specification_t& spc)
@@ -74,23 +73,6 @@ plain_scalar(const MsgPack& value)
 	}
 }
 
-// Whether a field of this type stores a value other than the one it was given.
-bool
-stored_differs(FieldType type)
-{
-	return type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;
-}
-
-
-// A msgpack stream into a reused string.
-struct StoredBytes {
-	std::string bytes;
-
-	void write(const char* data, std::size_t size) {
-		bytes.append(data, size);
-	}
-};
-
 }  // namespace
 
 
@@ -108,7 +90,7 @@ Schema::get_plan()
 }
 
 
-// Feeds and completes each field of the root as the general walk does for a document with no reserved keys, once,
+// Feeds and completes each field of the root as the walk does for a document with no reserved keys, once,
 // never through the mutable schema: a field the schema does not fix a type for is not in the plan.
 std::shared_ptr<const IndexPlan>
 Schema::build_plan()
@@ -129,7 +111,6 @@ Schema::build_plan()
 		&& !root_spc.script
 #endif
 		;
-	plan->root_ignored = root_spc.ignored;
 	plan->spc_id = get_data_id();
 
 	if (root.is_map()) {
@@ -182,110 +163,41 @@ Schema::build_plan()
 	for (const auto& field : plan->fields) {
 		plan->by_name.emplace(field.name, &field);
 	}
-	plan->id = plan->find(ID_FIELD_NAME);
-	plan->version = plan->find(VERSION_FIELD_NAME);
-	plan->root = root_spc;
 
 	specification = std::move(saved);
 	return plan;
 }
 
 
-namespace {
-
-const MsgPack nil_version = MsgPack::NIL();
-
-}  // namespace
-
-
-// Whether the plan covers the document whole, decided on its raw keys before any root work: every key is a comment,
-// `_id` with a scalar, or a planned field with a scalar. Records the walk order: the object's keys, then `_id` when it
-// has none, then `_version` (null), as the general walk appends them. No key repeats: MsgPack's fill keeps a
-// repeated key once, with its last value, before any iteration reads it (tests/test_indexing_restructure_keys.cc).
+// The memo's step of index_new_object: a root field with a plan entry and a plain scalar value is stored and
+// emitted under the entry's specifications, as the walk below it would. Anything else returns false and takes the
+// walk. Only at the snapshot's root, with no schema written yet, under the root specification the plan was built from.
 bool
-Schema::plan_covers(const IndexPlan& plan, const MsgPack& object)
+Schema::index_memo(const MsgPack*& parent_properties, const MsgPack& object, MsgPack*& parent_data, engine::Document& doc, const std::string& name)
 {
-	L_CALL("Schema::plan_covers(<plan>, <object>)");
-
-	if (!plan.usable || plan.id == nullptr || plan.version == nullptr || !object.is_map()) {
+	if (memo_ == nullptr || mut_schema || parent_properties != schema.get()) {
 		return false;
 	}
-	auto& planned = planned_;
-	auto& planned_stored = planned_stored_;
-	planned.clear();
-	planned_stored = 0;
-	bool has_id = false;
-	const auto add = [&](const FieldPlan* field, const MsgPack* value) {
-		if (field->store) {
-			++planned_stored;
-		}
-		planned.push_back({field, value});
-	};
-	const auto it_e = object.end();
-	for (auto it = object.begin(); it != it_e; ++it) {
-		const auto name = it->str_view();
-		const auto& value = it.value();
-		if (is_comment(name)) {
-			continue;
-		}
-		if (!plain_scalar(value)) {
-			return false;
-		}
-		if (name == ID_FIELD_NAME) {
-			add(plan.id, nullptr);
-			has_id = true;
-			continue;
-		}
-		const auto* field = is_reserved(name) ? nullptr : plan.find(name);
-		if (field == nullptr || plan.ignored(name)) {
-			return false;
-		}
-		add(field, &value);
+	const auto* field = plain_scalar(object) ? memo_->find(name) : nullptr;
+	if (field == nullptr) {
+		++walk_counts().missed;
+		return false;
 	}
-	if (!has_id) {
-		add(plan.id, nullptr);
+	++walk_counts().memo;
+
+	L_CALL("Schema::index_memo(<properties>, {}, <data>, <doc>, {})", object.to_string(), repr(name));
+
+	if (field->store) {
+		auto inserted = parent_data->insert(name);
+		if (!inserted.second) {
+			THROW(ClientError, "Field {} in {} is duplicated", repr_field(name, inserted.first->as_str()), "<root>");
+		}
+		inserted.first.value() = object.is_null() ? object : stored_value(field->type, object);
 	}
-	add(plan.version, &nil_version);
+	if (!object.is_null()) {
+		for (const auto& emit : field->emit) {
+			index_item(doc, emit, object, 0);
+		}
+	}
 	return true;
-}
-
-
-// The walk of the fields plan_covers recorded: per field in order, its stored value packed and its terms and values
-// emitted through index_item under each emission specification. A null is stored and indexes nothing. Returns the
-// stored object.
-MsgPack
-Schema::plan_walk(engine::Document& doc, const MsgPack& document_id)
-{
-	L_CALL("Schema::plan_walk(<doc>, {})", document_id.to_string());
-
-	// The stored object, packed once in walk order: the bytes MsgPack::serialize gives for the tree the general
-	// walk builds by inserts.
-	static thread_local StoredBytes out;
-	out.bytes.clear();
-	msgpack::packer<StoredBytes> pk(out);
-	if (planned_stored_ != 0) {
-		pk.pack_map(static_cast<uint32_t>(planned_stored_));
-	}
-	for (const auto& [field, value_ptr] : planned_) {
-		const auto& value = value_ptr != nullptr ? *value_ptr : document_id;
-		if (field->store) {
-			const auto& name = field->name;
-			pk.pack_str(static_cast<uint32_t>(name.size()));
-			pk.pack_str_body(name.data(), static_cast<uint32_t>(name.size()));
-			// Packs the value's msgpack::object: Kronuz/msgpack's pack<MsgPack> adaptor recurses into itself.
-			if (value.is_null() || !stored_differs(field->type)) {
-				pk.pack(msgpack::object(value));
-			} else if (field->type == FieldType::uuid) {
-				pk.pack(msgpack::object(stored_value(field->type, value)));
-			} else {
-				pk.pack(stored_datetime(value));
-			}
-		}
-		if (!value.is_null()) {
-			for (const auto& emit : field->emit) {
-				index_item(doc, emit, value, 0);
-			}
-		}
-	}
-	return planned_stored_ != 0 ? MsgPack::unserialize(out.bytes) : MsgPack();
 }

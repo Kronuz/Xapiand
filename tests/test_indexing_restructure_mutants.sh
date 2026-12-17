@@ -1,8 +1,8 @@
 #!/bin/sh
-# Applies one mutant of the field plan to the checkout, builds and runs the test that must FAIL: the identity test,
-# test_node's D92 table for a mutant of Serialize::exact's identity cases, the replicas test for a settings
-# record's version (index_resolver_lru.cc), the shards test for a new id's placement, or test_loop_yield's restore
-# case for the loop's per-object bound.
+# Applies one mutant of the field plan or its memo to the checkout, builds and runs the test that must FAIL: the
+# identity test, test_node's D92 table for a mutant of Serialize::exact's identity cases, the replicas test for a
+# settings record's version (index_resolver_lru.cc), the shards test for a new id's placement, or test_loop_yield's
+# restore case for the loop's per-object bound.
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 # The source is restored on exit; a mutant that does not apply exits 3 with no FAIL line.
 set -eu
@@ -15,7 +15,7 @@ mutants = {
     "uncompleted": ("src/database/schema/plan.cc",
         "\t\t\tcomplete_specification(MsgPack());\n",
         "\t\t\tcomplete_specification(MsgPack());\n\t\t\tspecification.flags.complete = false;\n"),
-    # A plan node emits under a wrong prefix; the identity check must fail.
+    # A plan entry emits under a wrong prefix; the identity check must fail.
     "wrong-prefix": ("src/database/schema/plan.cc",
         "\t\t\t\t\temit.update(index_spc);\n",
         "\t\t\t\t\temit.update(index_spc);\n\t\t\t\t\temit.prefix.field.push_back('x');\n"),
@@ -23,14 +23,11 @@ mutants = {
     "float-as-integer": ("src/serialize_exact.h",
         "\t\t\t\t\treturn type == FieldType::floating && !std::isnan(value.f64());\n",
         "\t\t\t\t\treturn !std::isnan(value.f64());\n"),
-    # The plan walk stores a uuid as given; the edges' non-canonical uuids must differ.
-    "uuid-stored-raw": ("src/database/schema/plan.cc",
-        "\treturn type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;\n",
-        "\treturn type == FieldType::date || type == FieldType::datetime;\n"),
-    # The plan walk stores a date as given; the edges' non-ISO dates (and C-logs' epochs) must differ.
-    "date-stored-raw": ("src/database/schema/plan.cc",
-        "\treturn type == FieldType::uuid || type == FieldType::date || type == FieldType::datetime;\n",
-        "\treturn type == FieldType::uuid;\n"),
+    # The memo stores a value as given; the edges' non-canonical uuids and non-ISO dates, and C-logs' epochs,
+    # must differ.
+    "memo-stored-raw": ("src/database/schema/plan.cc",
+        "\t\tinserted.first.value() = object.is_null() ? object : stored_value(field->type, object);\n",
+        "\t\tinserted.first.value() = object;\n"),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",

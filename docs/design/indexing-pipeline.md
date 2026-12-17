@@ -1,7 +1,8 @@
 # Indexing pipeline: one pass per document, from request body to strata
 
 > Status: DESIGN for quest indexing-restructure (owner D200; floor D198), revised for the design review
-> (reviews/indexing-restructure-design.md: D1-D6, N1-N3, N5) and its re-check (R1-R3). Not built. Measured costs are from
+> (reviews/indexing-restructure-design.md: D1-D6, N1-N3, N5), its re-check (R1-R3) and the architecture review
+> (reviews/indexing-restructure-architecture.md). S2's memo is built (phase 1); the rest is not. Measured costs are from
 > docs/perf/indexing-profile.md (Xapiand:dd7f6662e): master's Release build, `--processors 4 --shards 1`,
 > 4 clients x 1,000-document `RESTORE` bulks, C-logs 200k and C-wiki 50k, macOS. Shares are of busy CPU
 > samples; CPU-s/1k is CPU seconds per 1,000 documents. Targets are estimates until each phase measures them.
@@ -34,7 +35,7 @@ and allocates almost nothing per document.
 The path, after the restructure (one encode, E7', is the only per-document copy that leaves the thread):
 
 ```text
-body chunk -> decode into the batch's zone (E1+E2) -> schema plan walk (per thread, raw objects)
+body chunk -> decode into the batch's zone (E1+E2) -> schema walk, the field plan its memo (per thread, raw objects)
    -> terms into the thread's document arena, stored bytes packed once, values flat
    -> encoded log bytes (E7')                         [parallel prepare chores, no turn]
    -> turn: order + id counter + propose              [serial per shard, short]
@@ -51,7 +52,7 @@ body chunk -> decode into the batch's zone (E1+E2) -> schema plan walk (per thre
 | Stored data zstd per document | 3.5%, 0.005 | 5.9%, 0.014 | S3: no per-record codec (strata's block codec, counted on JC) | 0 / 0 |
 | Log encoding (`finalise_write`, `Shard::prepare`) | 5.8%, 0.009 | 5.4%, 0.013 | S4: one encode, outside the turn | 0.003 / 0.005 |
 | Freeing request objects | 8.3%, 0.012 | 5.0%, 0.012 | S1/S2: arenas freed once per batch, scratch reused | 0.001 / 0.001 |
-| Other `DocIndexer` | 7.2%, 0.011 | 4.4%, 0.010 | S2/S4: id read from the plan walk, no `Data` reparse | 0.004 / 0.004 |
+| Other `DocIndexer` | 7.2%, 0.011 | 4.4%, 0.010 | S2/S4: id read from the walk, no `Data` reparse | 0.004 / 0.004 |
 | **Xapiand's layer (decode to log encoding, no HTTP; the profile's scope)** | **71.6%, 0.107** | **57.0%, 0.132** | | **0.029 / 0.053** |
 | strata apply on JC | 7.0%, 0.011 | 9.7%, 0.023 | S6: apply from entry views | 0.007 / 0.015 |
 | strata segment build at commit, on JC | 4.4%, 0.007 | 12.6%, 0.029 | strata-parallel-ingest | 0.007 / 0.029 |
@@ -133,7 +134,7 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
     today `index_item_value` completes every field of every document again (value.cc:78-79, types.cc:79-128;
     the 6 and 4 `get_partial_paths` calls per document). The plan builder runs that completion once per typed
     field, read-only: into the plan's own specification, never through `get_mutable_properties`. A field whose
-    type the schema does not fix yet is a plan miss (below);
+    type the schema does not fix yet has no `FieldPlan`: the memo misses it and the walk types it;
   - its children by name, a flat open-addressed table over `string_view`s into the schema;
   - an index-flags bitmask, its slot and the global slot;
   - the precomputed term prefixes: field, global, accuracy (`acc_prefix`), the text field, and `"Z" + prefix`;
@@ -144,30 +145,22 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
   a term buffer, the flat value list `vector<pair<valueno, string_view>>` over a byte arena, the stored-data
   packer buffer, the per-thread stemmers, and a `FieldRef` table indexed by plan node. That table uses
   Lucene's `fieldGen` trick: a generation stamp per entry, so a new document clears nothing.
-- **The fast path walks the raw object once** and emits, in today's order, the terms (through the cached
-  `FieldRef`), the values, and the stored bytes. It packs the stored bytes with a msgpack packer into the
-  scratch. A map's header is patched when the map closes; small maps move their body by the 4 bytes between a
-  map32 placeholder and a fixmap. The bytes are the ones `MsgPack::serialize` gives for the tree that today's
-  walk builds. The values are sorted by (slot, bytes) and deduplicated at the end. That is `std::set`'s order,
-  so `StringList::serialize` gives the same bytes.
-- **One walk (D6, ruled (a)).** The plan walk becomes the only indexing walk. A plan miss (a new or dynamic
-  field, or a field whose type is not fixed) updates the schema, rebuilds the plan and walks the document again,
-  as rounds do today (handler.cc:3398-3444). Today's walk features move into plan node kinds in named steps, each
-  under the identity test while both walks exist:
-  1. typed scalar fields at any depth, `_id` and `_version` (both corpora);
-  2. arrays and nested objects;
-  3. reserved keys and casts (`_value`, `_type`, `{"_date": ...}`);
-  4. namespaces and partial paths;
-  5. foreign, geo and uuid fields;
-  6. scripts (the walk takes the script's returned object);
-  7. today's walk deleted (index.cc, value.cc, the walk half of walk.h). The identity test then compares
-     against golden bytes captured from today's walk and committed with the test.
-
-  Until step 7 a document that needs a later kind takes today's walk whole, so results stay identical. All seven
-  steps are phase 1, which ends with today's walk deleted; it is never kept beside the plan walk.
-- `Schema::index`'s signature does not change in phase 1. Its data object becomes a `MsgPack` unpacked from the
-  packed bytes into one zone, which costs two allocations, not a tree of inserts. Phase 4 hands the bytes on
-  directly.
+- **One walk: the plan is its per-field memo (D6).** `Schema::index`'s walk is the only indexing walk, and the
+  only code that writes the schema from a document (`add_field`, `validate_required_data`,
+  `dispatch_write_properties`). `index_new_object` asks the plan before it copies the specification
+  (`Schema::index_memo`, plan.cc). The memo takes a field when the walk is at the snapshot's root with no schema
+  written yet, the root's specification is the plan's (no root key of the document is a reserved one the walk
+  processes), the field has a `FieldPlan`, and its value is a plain scalar. It then stores the value through the
+  walk's own `stored_value` and emits under the field's `emit` specifications. Any other field takes the code
+  below it, unchanged. Eligibility is per field: a document with one array or one new field still gets the memo
+  on its other root fields, and there is no node kind to port. Objects and arrays get plan nodes in later
+  increments of the same walk, each landable alone, when a corpus that has them shows the cost; the feed cache
+  (`FedSpecification`, walk.h) is then a second memo of the same thing, and `FieldPlan` replaces it.
+- **The stored object** stays the walk's tree of inserts. Packing it once, in walk order, with a map's header
+  patched when it closes, is the one walk's stored sink in phase 4, when `Schema::index` hands bytes on (S3).
+  The values are sorted by (slot, bytes) and deduplicated at the end. That is `std::set`'s order, so
+  `StringList::serialize` gives the same bytes.
+- `Schema::index`'s signature does not change in phase 1. Phase 4 hands the stored bytes on directly.
 - `GenerateTerms` takes its field's configured generator and resolved `FieldRef`s from the plan instead of
   building a `term_generator`, `"Z" + prefix` and a `doc.field()` lookup per call (generate_terms.cc:224-572).
 
@@ -363,7 +356,7 @@ the tokenizer's allocations, and strata's merge. The full site list goes in docs
 
 | Phase | Mechanisms | Files | Starts | Proves |
 |---|---|---|---|---|
-| 1 | S2 steps 1-7, ending with today's walk deleted; S2t's generator setup and `FieldRef`s | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* | now | A2 on C-logs |
+| 1 | S2: the field plan as the one walk's per-field memo; S2t's generator setup and `FieldRef`s | src/database/schema.*, src/database/schema/**, src/multivalue/generate_terms.* | now | A2 on C-logs |
 | 2 | S1 (library); S2t's tokenizer | Kronuz/msgpack (quest msgpack-zone-decode); Kronuz/analysis (quest analysis-bulk-append) | now | their own suites, fuzz |
 | 3 | S4's non-turn half, S2t's `intern`/`field_of` | src/engine/strata/document.*, src/engine/document.* (memory-floor's), src/engine/strata/shard.cc (drop-open-verify's) | when released | A2 on C-wiki (with analysis-bulk-append), part of A3 |
 | 4 | S1 (Xapiand side), S3, S4's turn half, S5 | src/server/search_views.cc, src/database/handler.*, shard.*, shard_group.*, command.*, pool.* (cluster's); src/database/data.* (unheld) | cluster lands | A3, A4, A5 |
@@ -381,18 +374,18 @@ Not in this quest:
 
 - **Identity.** A test (tests/test_indexing_restructure*) indexes every document of both corpora, and a fixture
   of edge documents from the schema tests (new fields, arrays, nested objects, casts, nulls, reserved keys,
-  namespaces, explicit `_id` and `_version`), through today's walk and the plan walk, with ids given per line.
-  After S2's step 7 it compares against golden bytes captured from today's walk.
+  namespaces, explicit `_id` and `_version`), with ids given per line. It compares against
+  golden bytes captured from the walk at the branch base and committed with the test.
   It compares `StrataDocument::serialize()` byte for byte: key, terms in arrival order with wdf and positions,
   values, and stored data. The engine document is all the index receives, so equal bytes mean an equal index.
   Phases 3 and 4 add the same comparison at the entry bytes and at the documents read back. Where O1 or S3
   changes the record, the comparison is of the decoded stored object, with the format change named.
-- **Coverage (D1).** The identity test reports, per corpus, the documents the plan walk took, and asserts that
-  every document after the first schema round of C-logs and C-wiki takes it. A mutant that leaves `complete`
-  unset in the plan builder fails that assertion.
+- **Coverage (D1).** The identity test reports, per corpus, the root fields the memo took and the documents it
+  took whole, and asserts that every document of C-logs and C-wiki that leaves the schema as it is has every root
+  field taken by the memo. A mutant that leaves `complete` unset in the plan builder fails that assertion.
 - **A mutant per mechanism**, each failing the identity test or its own test:
-  - a plan node with a wrong prefix;
-  - an eligibility check that lets a reserved key through (until S2's step 3);
+  - a plan entry with a wrong prefix;
+  - the memo storing a value as given (uuids, dates);
   - a plan specification left uncompleted (the coverage assertion);
   - values left unsorted;
   - a map header left unpatched;

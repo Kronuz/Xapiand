@@ -20,22 +20,21 @@
  * THE SOFTWARE.
  */
 
-// The field plan (docs/design/indexing-pipeline.md, S2): a schema snapshot's typed fields, each specification
-// completed once, read-only, and shared by every thread that indexes against the snapshot.
+// The field plan (docs/design/indexing-pipeline.md, S2): a schema snapshot's typed root fields, each specification
+// completed once, read-only, and shared by every thread that indexes against the snapshot. The walk reads it as its
+// per-field memo (Schema::index_memo).
 
 #pragma once
 
-#include <cstddef>                                // for std::size_t
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <unordered_map>                          // for std::unordered_map
-#include <unordered_set>                          // for std::unordered_set
 #include <vector>                                 // for std::vector
 
 #include "database/schema.h"                      // for specification_t, SchemaCache
 
 
-// One field of the plan: the specification the general walk reaches at the field, completed.
+// One root field of the plan: the specification the walk reaches at the field, completed.
 struct FieldPlan {
 	std::string name;
 	specification_t spc;
@@ -49,22 +48,14 @@ struct FieldPlan {
 struct IndexPlan : SchemaCache {
 	std::vector<FieldPlan> fields;
 	std::unordered_map<std::string_view, const FieldPlan*> by_name;   // views into fields' names
-	const FieldPlan* id = nullptr;
-	const FieldPlan* version = nullptr;
 
-	specification_t root;                        // the root's specification, fed, as the general walk starts
-	std::unordered_set<std::string> root_ignored;
 	required_spc_t spc_id;                        // get_data_id() on the snapshot
-	bool usable = false;                          // the root is one the plan walk can take documents of
+	bool usable = false;                          // the root is one whose fields the memo can take
 
 	IndexPlan() : SchemaCache(Kind::plan) { }
 
 	const FieldPlan* find(std::string_view name) const {
 		auto it = by_name.find(name);
 		return it == by_name.end() ? nullptr : it->second;
-	}
-
-	bool ignored(std::string_view name) const {
-		return !root_ignored.empty() && root_ignored.count(std::string(name)) != 0;
 	}
 };

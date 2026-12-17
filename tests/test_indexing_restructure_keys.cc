@@ -21,7 +21,7 @@
  */
 
 
-// The plan walk relies on MsgPack never showing a key twice (plan.cc, plan_covers): its fill keeps a repeated key
+// The walk relies on MsgPack never showing a key twice (its duplicate checks, index.cc): its fill keeps a repeated key
 // once, at its first position with its last value, before any iteration reads the map. Checked for a body parsed
 // from JSON and one unpacked from MessagePack bytes, iterated fresh and after a lookup.
 

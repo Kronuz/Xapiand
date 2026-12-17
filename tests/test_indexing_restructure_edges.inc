@@ -35,4 +35,34 @@ R"NDJSON(
 {"_id": 34, "pu": "urn:uuid:550e8400-e29b-41d4-a716-446655440034", "pd": "2020-01-01||+1d", "pt": 1577836800.5}
 {"_id": 35, "pk": "a", "pk": "b"}
 {"_id": 36, "pd": "2020/01/03", "pk": "c", "pu": "550e8400-e29b-41d4-a716-446655440036", "pk": "d"}
+{"_id": 37, "name": "Ivan", "age": 44, "tags": ["i", null, "j"], "nested": {"x": 7, "y": null}}
+{"_id": 38, "arr_obj": [{"k": 3}, {"j": "y", "k": 4}, {}, null]}
+{"_id": 39, "tags": [["k", "l"], "m"], "nested": {}}
+{"_id": 40, "nested": {"#only": "a comment"}, "name": "Joe"}
+{"_id": 41, "body": ["more", "text values", "in an array"], "nested": {"z": [false], "x": 8}}
+{"_id": 42, "deep": {"a": {"b": {"c": [3, 4]}}}}
+{"_id": 43, "hidden": {"_store": false, "a": 1, "b": {"c": "x"}}}
+{"_id": 44, "hidden": {"a": 2, "b": {"c": "y"}}}
+{"_id": 45, "part": {"keep": 1, "drop": {"_store": false, "_value": "z"}}}
+{"_id": 46, "part": {"drop": "w"}}
+{"_id": 47, "part": {"keep": 2, "drop": "v"}, "arr_obj": [{"k": 5}]}
+{"_id": 48, "price": {"_float": 4.5}, "when": {"_date": "2021-02-03T04:05:06"}, "count": {"_positive": 8}}
+{"_id": 49, "body": {"_value": "a body given as a value"}, "kw": {"_value": ["z"]}}
+{"_id": 50, "lang": {"_value": "jumping jumps"}, "t": {"_time": "01:02:03"}, "td": {"_timedelta": "-00:00:01"}}
+{"_id": 51, "s": {"_type": "string", "_value": "another string"}, "uid": {"_value": "c1e2b3a4-0000-4000-8000-000000000051"}}
+{"_id": 52, "obj_with_value": {"_value": {"inner": 2}}, "noindex": {"_value": "stored only again"}, "nostore": {"_value": "hidden again"}}
+{"_id": 53, "_version": 7, "name": "Judy"}
+{"_id": {"_value": 54}, "name": "Ken"}
+{"_id": 55, "ns": {"a": {"b": 2}, "c": "e", "f": 1.5}}
+{"_id": 56, "pp": {"a": {"b": "d"}, "x": {"y": {"z": "w"}}}}
+{"_id": 57, "loc": {"_point": {"_latitude": 11.5, "_longitude": 21.25}}}
+{"_id": 58, "g": "POINT(10 20)"}
+{"_id": 59, "g": "CIRCLE(10 20, 1000)"}
+{"_id": 60, "uf": {"550e8400-e29b-41d4-a716-446655440060": {"v": 1}}}
+{"_id": 61, "uf": {"550e8400-e29b-41d4-a716-446655440061": {"v": 2}}}
+{"_id": 62, "fr": {"_endpoint": "other/1"}}
+{"_id": 63, "fr": {"_endpoint": "other/2"}}
+{"_id": 64, "lua": {"_script": "_doc.b = 2", "v": 1}}
+{"_id": 65, "lua": {"v": 2}}
+{"_id": 67, "name": "after a nested script", "age": 70}
 )NDJSON"
