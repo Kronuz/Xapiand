@@ -14751,6 +14751,18 @@
         "todo": "c1b2cf23"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T08:47:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T08:47:10",
+      "by": "detent-lead",
+      "closed": "lead answered the owner directly: the report cron 108d4331 (created 2026-11-17, 7-day auto-expiry) fired last on 2026-11-24 16:18 UTC and was never recreated; recreated 2026-12-17 as 4191c988 (every 2 h at :17, self-renewing); memory report-job-expiry added",
+      "id": "msg-1194",
+      "text": "The owner asks, relayed by the Detent lead: the two-hourly campaign reports to him stopped at some point. Why did they stop (a lost recurring job after a compaction or resume, a deliberate choice, something else), and since when? Please answer the owner directly, and say whether the reports are running again."
     }
   ],
   "pins": [
