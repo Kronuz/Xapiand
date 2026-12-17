@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: blocked on lead: file set (src/database/utils.h) for A1 fix 2; fix 1 measured (a win)
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,27 +38,25 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. A1 fix 1 (Xapiand:8845377dc): `search_view` builds the spy only when `needs_aggregation_spy` (body has
-   `_aggregations`/`_aggs`, or a collapse); otherwise `aggregations = {_doc_count: estimated}`. Test
-   tests/test_query_floor_count.cc (engine paths over 1 and 3 shards, 3 segments, erasures: the hitless count and the
-   spy-less search weigh 0 matches, top-10 and spied > 0; totals, hits and `_doc_count` equal; plus the predicate's
-   cases). Local Debug: 120 checks OK; test_aggregation_shards, test_coverage_server, test_query_floor OK.
-   Measurement e3: a win. Range searches 17-24% less time at p50, 19-23% at p99; term_range/search 6% p50 (in
-   noise), 19% p99; counts unchanged (fix 2's). docs/perf/query-floor.md "A1 fix 1". Master merged after it.
-2. A1 fix 2 (COUNT asks for no hits) waits on src/database/utils.h (Blocked on). Its test extends
-   test_query_floor_count (the engine part already proves k = 0 weighs nothing).
-3. Then: identity + mutants (one per fix) as jobs, re-profile for A3 (<5% of the query work: drop it), A4.
-4. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor (`build-wt` is the worktree's
-   Debug build; `run/` the tests' working directory). Keep until the quest lands.
+1. Round 2 evidence at Xapiand:444ba0a3d: gate (`campaign verify --for A1,A2`), A1 count test, one mutant per fix
+   (fix 1: branch query-floor-mutant-spy Xapiand:deee07aa2; fix 2: query-floor-mutant-count Xapiand:1ccf882fa), A2
+   identity at the head; strict rounds e4 (base Xapiand:56b4c927e vs new Xapiand:444ba0a3d, each against X).
+2. A3: re-profile after fix 2 (<5% of query work: record and leave; else the lazy unpacker, search_views.h:166).
+3. A4: per class on speed-floor's driver under strict, one exclusive confirming round.
+
+Done this session:
+- A1 fix 2 (Xapiand:9c489b20a): `query_field_t::count` (utils.h), set in count_view, honoured in get_mset over the
+  URL and the body (offset 0, limit 0). Xapiand:444ba0a3d: a count also drops its sorter (built, so its errors stay;
+  a sorter makes the search visit and score every match). Test: tests/test_query_floor_count.cc's node case (two
+  shards: range, body window, URL window, query string, URL sort, body sort, collapse; hits empty, totals the
+  search's, sorted count's `top` 0 while the sorted search's > 0). Local Debug: 142 checks OK; local mutants fail
+  (window: 5 FAIL lines; sorter: `by_sort.top == 0.0`).
+- Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor (`build-wt` the worktree's Debug
+  build, target `xapiand_test_query_floor_count`; `run/` the tests' cwd). Keep until the quest lands.
 
 ## Blocked on
 
-- Lead: file set for A1 fix 2 (msg of 2026-12-16, "file set widened"). The grant names `src/database/query_field.h`,
-  which does not exist: `query_field_t` is in `src/database/utils.h` (line 76), and `get_mset`'s declaration in
-  `src/database/handler.h`. The flag needs utils.h (one `bool` member); handler.h is untouched. Options: (a)
-  recommended: add `src/database/utils.h` to the set; (b) no flag: `count_view` sets offset/limit 0 and erases
-  `_limit`/`_offset` from its own decoded body before `get_mset` (in the set today, but implicit). Fix 1 proceeds
-  meanwhile.
+- Nothing. (utils.h granted; the earlier file-set question is answered.)
 
 ## Evidence
 
@@ -88,6 +86,12 @@ docs/perf/query-floor.md. Change 2 (inline compare) is a loser, reverted.
 - Pre-existing, outside this quest: `MultipleValueRange`/`GE`/`LE::serialize` emits a list whose last bound may be
   empty, and `unserialize` refuses it (StringList skips a trailing empty value). A keyword range `["", ""]` would
   not round-trip. Untouched here; the lead decides.
+- A1 class "a count's path scores no match", its sites: the top-k window (fixed, fix 2), the sorter's visitor
+  (fixed, Xapiand:444ba0a3d), the spy (count_view passes none), the collapse's visitor (still scores: the
+  collapser ranks by weight inside src/engine/strata/search.cc, outside the set; counts with `collapse` are not in
+  the harness). Each fixed site has a value check in test_query_floor_count.
+- Fix 2 parses the body's `_offset`/`_limit`/`_check_at_least` as before (a bad type is still a ClientError), then
+  overrides the window: identical errors.
 - Jobs examined that failed on tooling or on me: 261216-153217-bfdb13 (`job rerun` of 0a3188 reused its build dir
   `build-test-2e9c1bb5b`, whose CMake cache names 0a3188's checkout: "does not match the source"; the gate
   3c6e62 at the same commit ran both identity tests, so no third run); 261208-174501-aa2247 (exit 125, slot moved), 261208-174347-3fc594
