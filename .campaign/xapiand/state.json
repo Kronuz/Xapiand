@@ -23272,12 +23272,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T16:59:26",
       "provides": [],
+      "question": "Widen the arm64 census ALLOW (gate7c_rows.sh:30) for cluster's threads: name them Xapiand:CW and Xapiand:CS and allow those plus Xapiand:JB and iou-wrk (recommended), redesign to remove two threads, or only widen",
+      "reason": "A1 landed as an increment (Xapiand:4a96ee389); A2 is a gate change",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T16:57:17",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-16T16:59:26",
       "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
