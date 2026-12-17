@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review (lead, 2026-12-16): master merged at Xapiand:4de3d9669; both harnesses' handlers fixed for cluster's DatabaseHandler (39501fed1, b758a1931); evidence reruns at this head. Mutants stand. Then the design-lens review of the converge ruling (42cb9b08a) and accept with --confirm.
+State: stopped by the lead for the architecture ruling (reviews/indexing-restructure-architecture.md, Xapiand:20b46feb6); step 2 parked at Xapiand:bbe0a32d9 (branch park/indexing-restructure/step2). Master merged at Xapiand:8cb22311f.
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -32,6 +32,18 @@ The profile script (Xapiand:ef4522391) samples the bench per corpus; its first j
 superseded, resubmitted on step 1d's binary.
 
 ## Next
+
+Session 7 (2026-12-16, steps 2-7 per the G1 ruling, stopped by the lead mid-step 2):
+- Merged master (Xapiand:8cb22311f, no conflicts).
+- Step 2 draft on park/indexing-restructure/step2 (Xapiand:bbe0a32d9), never on the quest branch: FieldPlan tree at
+  any depth, a step list (keys, map/array headers, items with array position), the erase rule for objects no
+  stored field writes into; edges 37-67 for steps 2-6's shapes; mutants nested-erase-kept, array-items-unindexed.
+  Local only (no jobs): corpora identical, plan walk 199,999 / 49,999; edges golden recorded at the head with the
+  plan disabled (docs 1-36 equal the base golden); the plan-walk edges check still differs on some of docs 37-67
+  (not root-caused; the plan took 2 3 6 20 25 27 32-40 44 46 47 59 67). Harness fix there: recording fails when it
+  cannot write (it passed silently).
+- Finding for the ruling: deleting today's walk leaves no code that writes the schema from a document; the
+  architecture review reached the same conclusion.
 
 Session 6 (2026-12-14, contributor taking over at Xapiand:4a28d19ef):
 - CI 49461200987 failed test_loop_yield.cc:742 `chores < on_loop / 5` under ASan and TSan (0.20). Measured
