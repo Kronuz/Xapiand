@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: waiting on jobs 261217-004813-494603 261217-004822-858d79
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,11 +12,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Code at consensus:f49d51f (Issuer seconds + min(300 s, valid/12) backdate; admission_nodes_test `short` case, ctest consensus_transport_admission_nodes_short; mutant `backdate-300` = consensus:c5a491f). Local: short passes (notBefore 2 s back, renewal +19 s). Overlap with detent:consensus-compat: none of its files edited by me; only admission_nodes_test.cc (main() case list, new case) and admission_join.h (Issuer) are shared territory. Lead: merge origin/main (consensus-compat) after it lands, rerun evidence at the merged head.
+- Quest changed (cert-renewal D1): backdate is min(1 h, valid/12). Code at consensus:af5b530 (supersedes f49d51f's 300 s cap; Issuer seconds + min(1 h, valid/12) backdate; admission_nodes_test `short` case, ctest consensus_transport_admission_nodes_short; mutant `backdate-300` = consensus:17a5aa1, restores the fixed 300 s). Local: short passes (30 s: notBefore 2 s back, renewal +19 s; 1 year: 3600 s back). Note: X509 times are whole seconds, so valid/12 of 30 s is 2 s (not 2.5 s); within the 'at most 2.5 s' bound. Overlap with detent:consensus-compat: none of its files edited by me; only admission_nodes_test.cc (main() case list, new case) and admission_join.h (Issuer) are shared territory. Lead: merge origin/main (consensus-compat) after it lands, rerun evidence at the merged head.
 
 ## Next
 
-1. Wait for the two jobs (`campaign wait`). After detent:consensus-compat lands on consensus main, merge origin/main and rerun A1/A2 at the merged head (lead's message).
+1. Wait for the A1/A2 jobs (`campaign wait`); the earlier jobs at f49d51f are superseded. After detent:consensus-compat lands on consensus main, merge origin/main and rerun A1/A2 at the merged head (lead's message).
 
 ## Blocked on
 
@@ -33,9 +33,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fails-without 261217-004813-494603 at mutant consensus:c5a491f (backdate-300) must show a FAIL line; plain `short` passes locally at f49d51f and in A2's suite |
-| A2 | build-test 261217-004822-858d79 at f49d51f |
-| A3 | CI on pushed branch quest/xapiand/consensus-issuer-seconds (f49d51f) |
+| A1 | fails-without at mutant consensus:17a5aa1 (backdate-300), to be submitted at State ready for review af5b530 |
+| A2 | build-test at af5b530 |
+| A3 | CI on quest/xapiand/consensus-issuer-seconds (af5b530) |
 
 ## Result
 
