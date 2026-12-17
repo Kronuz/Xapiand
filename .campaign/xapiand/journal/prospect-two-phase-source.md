@@ -19,6 +19,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   verbatim (`scan_source`) and compares both. Scratch: /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source
   (`build.sh PROSPECT BUILD` builds Xapiand at query-floor's head dd0279736, archived in xapiand-src, with
   query-floor's deps and automata a289a07 for prospect main).
+- Code at prospect:3de2f67; two_phase_source_test passes locally (2448 queries compared, 1193 with matches; sparse
+  lead tests 97 values for df 97 where the scan tested 19,561). operators_test ok. Mutant branch
+  quest/xapiand/prospect-two-phase-source-mutant (prospect:5a6f521, matches() always true; never land).
+- Xapiand at query-floor's head does not build against prospect main with Xapiand's termdict pin d7f5954
+  (fielddict.hh:502 needs termdict 3f13708's cursor::seek(from, visit)). A cmake -D override
+  (FETCHCONTENT_SOURCE_DIR_TERMDICT, no Xapiand file edit) supplies 3f13708 for every arm; rebuilding.
 
 ## Next
 
