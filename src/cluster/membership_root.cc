@@ -22,7 +22,8 @@
 
 #include "cluster/membership_root.h"
 
-#include <algorithm>  // for std::any_of, std::max, std::replace, std::sort
+#include <algorithm>  // for std::any_of, std::max, std::replace, std::sort, std::transform
+#include <cctype>     // for std::tolower
 #include <fstream>    // for std::ifstream
 #include <map>        // for std::map
 #include <future>     // for std::promise
@@ -164,10 +165,18 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 		return sg::prepared{{}, false, verdict};
 	};
 	const auto pin = bytes(join.key);
-	bool retired = false;
+	bool retired = false, taken = false;
+	const auto lower = [](std::string_view name) {
+		std::string out(name);
+		std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		return out;
+	};
+	const auto wanted = lower(join.name);
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 		const auto n = sp::decode_node(value);
 		if (n.pin != pin) {
+			// A node's name is its own in the cluster, without case; a retired node's is free.
+			taken = taken || (n.state != sp::node_state::retired && !wanted.empty() && lower(n.name) == wanted);
 			return;
 		}
 		if (n.state == sp::node_state::retired) {
@@ -189,6 +198,10 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 	const auto checked = check_token(record, join.secret, now);
 	if (checked.verdict != TokenVerdict::ok) {
 		decided.refusal = name(checked.verdict);
+		return refuse(strata::verdict::version_conflict);
+	}
+	if (taken) {
+		decided.refusal = std::string(join_name_taken);
 		return refuse(strata::verdict::version_conflict);
 	}
 	spend_token(record, checked.id, now);

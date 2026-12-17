@@ -1438,6 +1438,21 @@ void test_join() {
 	const auto again = cluster::join_cluster(dir / "three", once, seeds, "three", 10s);
 	CHECK_EQ(again.node, 3u);
 
+	// A name another node holds is refused whatever its case (node 2 is `two`); a generated one is drawn again.
+	const auto named_taken = [&](const char* directory, const char* name) {
+		try {
+			cluster::join_cluster(dir / directory, token, seeds, name, 5s);
+		} catch (const ct::JoinRefused& e) {
+			return std::string(ct::join_fault_name(e.fault)) + ":" + e.reason;
+		}
+		return std::string("joined");
+	};
+	CHECK_EQ(named_taken("twin", "TWO"), std::string("refused:name"));
+	std::string named;
+	const auto drawn = cluster::join_cluster(dir / "renamed", token, seeds, "Two", 10s, {}, [] { return std::string("fresh"); }, &named);
+	CHECK_EQ(named, std::string("fresh"));
+	CHECK_EQ(drawn.node, 4u);
+
 	// Node 2 restarts from its saved identity: the same node, no token, up with node 1 again.
 	two.node.reset();
 	const auto saved = cluster::load_identity(dir / "two");
@@ -1609,7 +1624,9 @@ void test_joincap() {
 	// of 8 fill the pool, and the 9th address is refused too.
 	if (!local_address("127.0.0.9")) {
 		std::printf("joincap: 127.0.0.9 is not local here: 64 from 8 addresses runs where 127/8 is\n");
-		CHECK(!std::getenv("CI"));
+#ifdef __linux__
+		CHECK(!std::getenv("CI"));   // Linux CI routes all of 127/8; a BSD lo0 holds 127.0.0.1 alone
+#endif
 	} else {
 		Member three;
 		start(three, "three", std::nullopt);

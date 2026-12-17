@@ -660,7 +660,7 @@ include_directories("${term_color_SOURCE_DIR}")
 # into XAPIAND_OBJ below, the logger way). Their headers go on the include path and
 # Xapiand's in-tree copies are dropped; they build on char-classify / split /
 # static-string / term-color (already on the path above) + repr.
-FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG def41f82ee053b04f7dd2279db60df047060d4d4)
+FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG fcf2dc3bbc8cadd5fc707edba727282c46d156a9)
 foreach(dep endian repr strings url_parser)
 	FetchContent_MakeAvailable(${dep})
 endforeach()

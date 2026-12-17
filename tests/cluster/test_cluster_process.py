@@ -18,6 +18,8 @@ leave          node leave on the founder, the root's leader, once the root grew 
                restarted directory is never admitted; the last node's leave is refused `root` (A12)
 founder_emptied five nodes restart with the founder's directory emptied: four serve from their state,
                it joins as node 6; the CA key is on root members alone (A10)
+name_recovery  a wiped member and a wiped founder started under their old `--name` are refused (exit 78); `node remove`
+               of the old record frees the name and the wiped directory joins under it (R68)
 leader_changes 20 rounds each killing the root leader's host: a hot copy started at once exits
                `duplicate` within 3 s and is never admitted; the killed host is admitted again (A11;
                red, not registered: B29)
@@ -73,6 +75,9 @@ import urllib.request
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # tests/, for spawn_user
+import spawn_user
 
 FAILURES: list[str] = []
 HUNG: list[str] = []  # a live process's threads, taken when it misses a deadline (printed on failure)
@@ -968,7 +973,8 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         nodes.clear()
         others = [f"127.0.0.1:{ports[f'node{i}']}" for i in range(2, 6)]
         rest = [start(p.name, token, [seed1], http=p.http) for p in old[1:]]
-        one = start("node1", token, others, http=old[0].http)
+        ports["node1b"] = ports["node1"]  # the root still holds node 1 and its name: same address, new name
+        one = start("node1b", token, others, http=old[0].http)
         admitted = re.compile(r"cluster: admitted node (\d+)")
         for p in rest:
             check(p.ready(30.0), f"{p.name} restarts from its state and answers GET /")
@@ -990,6 +996,86 @@ def test_founder_emptied(binary: str, root: Path) -> None:
             node.stop()
         for log in root.glob("*.log"):
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def test_name_recovery(binary: str, root: Path) -> None:
+    """R68: a name stays taken while its node is not retired. A wiped member (node3), then the wiped
+    founder (node1), started under their old `--name` exit 78 naming `node remove`; `node remove ID`
+    at a live node retires the old record, and the wiped directory joins under the same name."""
+    ports = {n: free_port() for n in ("node1", "node2", "node3")}
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None, seeds: list[str], http: int | None = None) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"]
+        for s in seeds:
+            args += ["--seed", s]
+        p = Process(binary, root, name, args, token=token, http=http)
+        nodes.append(p)
+        return p
+
+    def joined_as(p: Process) -> int:
+        found = re.findall(r"joined cluster [0-9a-f]{32} as node (\d+)", p.text())
+        return int(found[-1]) if found else 0
+
+    def refused(p: Process, what: str) -> None:
+        code = p.exited(60.0)
+        if code is None:
+            p.stop()
+        nodes.remove(p)
+        check(code == 78, f"{what} under its own name is refused, exit 78 ({code})")
+        check("xapiand node remove" in p.text(), f"{what}: the refusal names `xapiand node remove`")
+
+    def remove(at: Process, node: int, what: str) -> None:
+        r = at.call("node", "remove", str(node))
+        for _ in range(60):
+            if r.returncode == 0:
+                break
+            time.sleep(0.5)
+            r = at.call("node", "remove", str(node))
+        check(r.returncode == 0 and f"node {node} retired" in r.stdout + r.stderr, f"node remove {node} retires {what}: {(r.stdout + r.stderr).strip()}")
+
+    def wipe(dead: Process, number: int) -> None:
+        others = [n for n in nodes if n is not dead]
+        at = {n.name: len(n.text()) for n in others}
+        dead.process.kill()
+        dead.process.wait()
+        # One member logs the down (the one whose probe finds it), not each.
+        check(
+            until(lambda: any(f"node {number} suspect -> down" in n.text()[at[n.name]:] for n in others), 30.0),
+            f"a member sees node {number} down",
+        )
+        shutil.rmtree(dead.data)
+        nodes.remove(dead)
+
+    seed1 = f"127.0.0.1:{ports['node1']}"
+    try:
+        one = start("node1", None, [])
+        check(one.ready(), "node1 founds")
+        token = one.create("--ttl", "never")
+        two = start("node2", token, [seed1])
+        three = start("node3", token, [seed1])
+        check(two.ready() and three.ready(), "node2 and node3 join")
+        id3 = joined_as(three)
+        check(id3 > 1, f"node3 joined as a member ({id3})")
+
+        wipe(three, id3)
+        refused(start("node3", token, [seed1], http=three.http), "the wiped member node3")
+        remove(one, id3, "the dead node3")
+        back = start("node3", token, [seed1], http=three.http)
+        check(back.ready(60.0), "after node remove, the wiped node3 joins under its own name")
+        check(joined_as(back) not in (0, id3), f"it joined as a new node ({joined_as(back)}, not {id3})")
+
+        check(root_grown([one, two, back], 3, 120.0), "the root grows to three voters")
+        seeds = [f"127.0.0.1:{ports['node2']}"]
+        wipe(one, 1)
+        refused(start("node1", token, seeds, http=one.http), "the wiped founder node1")
+        remove(two, 1, "the dead founder")
+        founder = start("node1", token, seeds, http=one.http)
+        check(founder.ready(60.0), "after node remove 1, the wiped founder joins under its own name")
+        check(joined_as(founder) not in (0, 1), f"it joined as a new node ({joined_as(founder)}, not 1)")
+    finally:
+        for node in nodes:
+            node.stop()
 
 
 def root_leader(nodes: list[Process], seconds: float = 15.0) -> Process | None:
@@ -3276,7 +3362,7 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
 
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {
+    cases: dict[str, Callable[[str, Path], None]] = {
         "single": test_single,
         "tokens": test_tokens,
         "http_port_taken": test_http_port_taken,
@@ -3286,6 +3372,7 @@ def main() -> int:
         "admission": test_admission,
         "peers": test_peers,
         "founder_emptied": test_founder_emptied,
+        "name_recovery": test_name_recovery,
         "leader_changes": test_leader_changes,
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
@@ -3310,9 +3397,18 @@ def main() -> int:
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
     root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+    try:
+        return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+    finally:
+        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:
+    """`case` in `root`: 0 when every check passed, its logs printed when one failed."""
     print(case, flush=True)
     try:
-        cases[case](binary, root)
+        test(binary, root)
     finally:
         if tsan_build(binary):  # a TSan node takes no startup snapshot (manager.cc STARTUP_SNAPSHOT)
             for log in sorted(root.glob("*.log")):
@@ -3326,8 +3422,6 @@ def main() -> int:
                     print(f"--- {log.name}: a sanitizer report\n{report}")
                 print(f"--- {log.name} (last 40 lines)")
                 print("\n".join(text.splitlines()[-40:]))
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
-            shutil.rmtree(root, ignore_errors=True)
     if FAILURES:
         print(f"{len(FAILURES)} checks FAILED", file=sys.stderr)
         return 1

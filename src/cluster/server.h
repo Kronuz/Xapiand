@@ -93,6 +93,9 @@ struct ServerOptions {
 	std::vector<std::string> seeds;           // --seed HOST[:PORT], the port defaulting to 9880
 	bool multicast = true;                    // announcements, and the announced ports as seeds
 	std::string name, http;                   // as this node's keepalive reports them
+	// A generated name another node of the cluster holds draws another here (the name returned, which the
+	// caller keeps); none for a name the user gave, which a join refuses with NameTaken.
+	std::function<std::string()> rename;
 	std::string cluster;                      // the cluster's name, as a founding records it
 	std::string root;                         // the root group's directory, held by node 1
 	Groups* groups = nullptr;                 // the journal host every group runs on (D1): the manager's, outliving the server
