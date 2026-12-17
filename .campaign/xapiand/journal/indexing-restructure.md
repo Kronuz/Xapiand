@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -9,31 +9,23 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Session 10 (2026-12-17, J1 from the design re-check at Xapiand:0b8a45b5e: identity red on every Linux CI row at
-edge 59, `CIRCLE(10 20, 1000)`):
-- Diagnostic Xapiand:32eb8c0a4 (pushed; CI 50037384958, log .scratch/xapiand/indexing-review/ci-50037384958.log):
-  edge 59 dumped with the memo forced off and on. Linux: memo off and on byte-equal (terms 9e5530ff..., data
-  97f84186..., serialization equal). macOS: memo off and on equal (terms 2b95adce..., same data). Sorted, the 48
-  (field, term, wdf, positions) are equal on both platforms in both modes; only the arrival order of the 37 trixel
-  terms under `g`'s field prefix differs. Dumps: .scratch/xapiand/indexing-restructure/j1/{mac,linux}_terms.txt.
-- Cause: neither libm nor the memo. GenerateTerms::geo (unchanged since the base 6b89126fb, as are src/geospatial
-  and src/engine) emits a shape's trixel terms from a `std::unordered_set<uint64_t>`, whose iteration order differs
-  between libc++ and libstdc++; StrataDocument keeps arrival order in its serialization, the index keeps none. So
-  the base gives the same order as the head on each platform, and the golden recorded on macOS is macOS-only.
-- Fix Xapiand:b260c493b: the harness digests fields and terms sorted, and `all` is the document's whole content
-  (version, key, key wdf, data, values, fields by name with kind and term count, sorted terms) instead of its
-  arrival-ordered serialization. Diagnostic removed. Goldens must be recorded again at the base with it: arms r10
-  261217-041808-065eae (base 6b89126fb with this harness) -> goldens r10 261217-041813-334fd5 (two runs equal).
-  Goldens r10 261217-054502-844e74 (rerun of 334fd5, whose slot moved; arm rerun 261217-054502-da2144): two runs
-  equal, byte-equal to the head's local record (.scratch/.../j1/head) on edges, logs and wiki; committed. src at
-  the head is byte-equal to Xapiand:0b8a45b5e's (the diagnostic is reverted), so the round's code is the harness.
-- Why it still proves identity: the digests keep every (field, term, wdf, positions), every value, the key, the
-  data and each field's kind and term count; only the order of arrival goes, which nothing after the prepare
-  reads (StrataDocument's index sorts; values are a map already). The base and the head are compared on the same
-  property on each platform, so the macOS golden holds on Linux.
-- H4 (memo's own copy of the leaf insert): not trivial, it goes with one emission list when FieldPlan replaces the
-  feed cache; left open. H6 (HasPlanWalk and plan-walk wording in the harness): kept while the lead's A/B decision
-  on the plan-walk arm (7943cc6da) is open, since the harness still builds that arm.
+Session 11 (2026-12-17, K1/K2 from the design re-check at Xapiand:25c7dce20, Xapiand:c46aeb88c): `campaign brief`
+shows the converge item (3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused), so no
+round runs and no code moved; the head stays c16bab608. Read the cause and planned the fix; it waits for the lead's
+`campaign converge indexing-restructure --ruling ...` (or split/extend).
+- K1 confirmed by reading: StrataDocument::field_of appends a new field at first term (document.cc:331-353), fill
+  declares unknown fields in that order (shard.cc:709-728), strata numbers them in declaration order. The harness
+  sorts fields by name in `all` (test_indexing_restructure.cc:213) and keys `terms` by (field name, bytes) (:197),
+  so a field permutation passes. The j1 dumps show the field sequence equal on both platforms; only the 37 trixel
+  terms inside one field differ.
+- K2 (note, no change): the identity test does not pin the journal line's bytes: within-field term order reaches
+  `serialize` (document.cc:440-470), the log and the replicas' command bytes (command.h:88). A later phase claiming
+  identical journal bytes (S4, one encode) needs its own check.
+
+Session 10 (2026-12-17, J1): Linux identity red at edge 59 was GenerateTerms::geo's unordered_set order (libc++
+vs libstdc++), not the memo (diagnostic Xapiand:32eb8c0a4, CI 50037384958; dumps .scratch/xapiand/indexing-restructure/j1/).
+Harness made order-independent (Xapiand:b260c493b), goldens r10 at the base (844e74), identity 0b85dd, mutant 1c3a24,
+CI 50070791130 green. H4 and H6 left open (see Next 3).
 
 Session 9 (2026-12-16): e1 (stored_form, Xapiand:3ec543447) and e2 (root_spc, Xapiand:5d6b0355d) kept by their
 A/Bs; e2 vs base 0.439 / 0.719 (28ee0c), at the bound; H1 edge 68 and mutant memo-under-root-key (Xapiand:9b198ca5a),
@@ -41,17 +33,34 @@ survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/inde
 
 ## Next
 
-1. Done, J1 closed at Xapiand:25c7dce20 (src byte-equal to Xapiand:0b8a45b5e; the round changed the harness and
-   its goldens): identity 261217-060310-0b85dd passed (19 checks); mutant memo-stored-raw 261217-060314-1c3a24
-   killed (FAIL :485); CI run 50070791130 green on every row, test_indexing_restructure passed on Build + unit +
-   smoke, ASan + UBSan and TSan. The lead reviews or lands.
-2. Open nits named for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness
+1. After the lead's converge ruling, K1 in one round (all in tests/test_indexing_restructure*):
+   a. digest(): group terms by field index (native.fields() is arrival order), sort each field's terms by bytes;
+      `terms` hashes per field in arrival order (name, then its sorted terms); `all` hashes version, key, key wdf,
+      data, values, then per field in arrival order name, kind, term count and its sorted terms. Fix the comments
+      at :24-26 and :141-143 (fields in arrival order, terms sorted within a field).
+   b. Mutant `field-order` in tests/test_indexing_restructure_mutants.sh, on index.cc's root
+      `index_fields(properties, doc, data_ptr, fields); memo_ = nullptr;`: with memo_ set, index a reversed copy of
+      `fields`, then rebuild data_ptr's map in `fields` order (leftover keys appended), so the stored record is
+      unchanged and only the engine document's field order moves. Its FAIL lines must show the 4th column (stored
+      record) equal to the golden and `all`/`terms` differing.
+   c. Iterate under `quiet light` (build, record locally, check, mutant), then commit, State "ready for review".
+   d. Jobs: arms r11 `sh tests/test_indexing_restructure_arms.sh <scratch>/bin/r11 'base=6b89126fb:tests/test_indexing_restructure.cc:s/placement_{.*};/placement_;/'`
+      (as da2144); goldens r11 recorded twice, equal (as 844e74), committed; then `--for A2` identity
+      (`sh tests/test_indexing_restructure.sh check`, as 0b85dd), mutants memo-stored-raw (as 1c3a24) and
+      field-order with `--fails-without`.
+   e. Push; read CI at the pushed full SHA (poll >= 240 s keyed on .status); Linux must stay green (edge 59).
+2. Merge master (26 files changed since the branch) with `git -C <wt> merge master` when the lead says.
+3. Open nits named for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness
    plan-walk code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
 
 ## Blocked on
 
-- Nothing. F-FC is its own quest (feed-cache-root-keys); the memo's root-key mutant is recorded below.
-Items 1 and 3 of D203 wait for cluster's landing (msg-1); the quest lands after cluster.
+- Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last
+  CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class ("identity digests
+  cover what the index reads"; sites: field order, term order within a field, values, key, data) and Next 1 runs
+  as one round, recommended: the code under test is unchanged since Xapiand:0b8a45b5e and K1 is a test gap;
+  (b) `--extend 1` with a plan decision. I run Next 1 once the brief shows no converge item.
+- Items 1 and 3 of D203 wait for cluster's landing (msg-1); the quest lands after cluster.
 
 ## Messages
 
