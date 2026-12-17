@@ -17326,6 +17326,50 @@
     },
     "clean-close": {
       "accepted": {
+        "design": {
+          "at": "2026-12-17T08:40:47",
+          "base": "64cfeb1e5c075c37e8a532abbd4b5a2ec73a9992",
+          "blobs": {
+            "docs/mechanisms/clean-close.md": "100644:4a284d9c722f0a25475edf7aaaf2960441606069",
+            "harness/async_allowlist.tsv": "100644:2d5ee61dfc6476c228625db4e6d78cf138d89a7a",
+            "src/cluster/groups.cc": "100644:2d5970723c0d5792789996b1ba4413aa0746b24b",
+            "src/cluster/groups.h": "100644:2ecab6105970c7630bed74cab9333f3f2c8cf109",
+            "src/database/pool.h": "100644:84a56d35e1d846b25b74b516002369b830579e88",
+            "src/database/shard.cc": "100644:807dfa5b6286377643d828ac05f40f54f0e904c7",
+            "src/main.cc": "100644:0b1a6df3b1bbb68b76c64cbcd68026e9d0378674",
+            "src/manager.cc": "100644:cba5d5fc4bfe34b78b681976c3a868aa608e4396",
+            "tests/test_clean_close_exit.py": "100755:5e86fb827128882feb29b231fa0ada6e4ab42ff1",
+            "tests/test_clean_close_mutant.sh": "100755:a56f9263f61dc47ec30132078852174c9fa48d9c",
+            "tests/test_clean_close_status.cc": "100644:3dd2f3b48ace54cc88c545e3345f108d8012cf53",
+            "tests/test_clean_close_stop.py": "100755:8c9e4460ebd7d9f4bcad9bd4427f03546db9ac48",
+            "tests/test_clean_close_t10.sh": "100644:134c64aa211514f18d81539681bd8e0bc280a11b",
+            "tests/test_pool.cc": "100644:aa1cb4e5368d49cbe04b6319f378af4b2f7b6cc4"
+          },
+          "by": "review",
+          "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
+          "criteria": "fa5805a95bd1b748",
+          "diffs": {
+            "docs/mechanisms/clean-close.md": "f5592b41a32cff4a",
+            "harness/async_allowlist.tsv": "6f87a5f15ca258f6",
+            "src/cluster/groups.cc": "71fddb85353ef7a8",
+            "src/cluster/groups.h": "d742dbf812e9a21b",
+            "src/database/pool.h": "bef144ec3e2dcba1",
+            "src/database/shard.cc": "acfeda7a917ab22e",
+            "src/main.cc": "d5b0ed0a84edee53",
+            "src/manager.cc": "728cbb464516edf9",
+            "tests/test_clean_close_exit.py": "6c6f3f4496eb7154",
+            "tests/test_clean_close_mutant.sh": "acd713785dc3d167",
+            "tests/test_clean_close_status.cc": "b0f47edf7b7c0e49",
+            "tests/test_clean_close_stop.py": "9499e3587f32308b",
+            "tests/test_clean_close_t10.sh": "9aec9c5002f2fa0e",
+            "tests/test_pool.cc": "03e1b0e032a17061"
+          },
+          "findings": {},
+          "note": "",
+          "review": "e7a64142f528f4363911ef8db5c9212d6d196086",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        },
         "durability": {
           "at": "2026-12-07T15:47:41",
           "base": "f715c04ab22679c092118250117a11b798fc3609",
@@ -17668,7 +17712,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-17T06:26:19",
+      "updated": "2026-12-17T08:40:47",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
