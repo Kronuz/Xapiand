@@ -43871,6 +43871,8 @@
     "prospect-two-phase-source": {
       "accepted": {},
       "after": [],
+      "base": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+      "branch": "quest/xapiand/prospect-two-phase-source",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -43887,16 +43889,19 @@
         "docs/perf/two-phase-source.md",
         "docs/perf/README.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/prospect-two-phase-source",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: phase4-gate is blocked until after the release (D39) with whole-repo globs; this quest writes only source_scorer in operators.hh, a new test and its perf note",
       "repo": "../prospect",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "prospect's source_scorer intersects in two phases: a conjunction's other legs lead, the column only confirms",
-      "updated": "2026-12-16T20:41:28"
+      "updated": "2026-12-16T20:41:53",
+      "worktree": "../prospect-wt/xapiand/prospect-two-phase-source"
     },
     "prospect-values-bytes": {
       "accepted": {},
