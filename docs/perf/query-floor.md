@@ -302,3 +302,13 @@ One light round, so the other classes' ratios are noise (this round's X A/A runs
 term_range queries go from 3.5-4.7 ms to 0.38-1.16 ms, X's order (queries 87, 90, 95, 102). The cost: a wide range
 under the frequent `status:200` tests the range on each of the term's candidates where the scan leapfrogged, 10-20%
 slower (13.9 to 17.0 ms, still 0.56x X). That loss sets term_range's p99, which stays under 0.8.
+
+### range_time counts: the column scan's floor in this file set
+
+range_time/count (p50 0.86x X after fix 2) is a range alone, so prospect counts it with `source_scorer::next`, a scan
+of the slot's column. Under `count_task` in profile 261216-183300-8d9170 (all count classes together, 6,788
+samples): the column cursor's advance 1,299, the column's value reads 783, `accept` 1,093 (about half of it
+memcmp), postings 720 (term_range's term). `accept` is at its floor in src/multivalue/range.cc: one length test
+and two bound compares on a single value, and inlining the compares lost (change 2). The rest of a count is
+prospect's column cursor, outside this quest's file set; a range count that reads no column (a points or
+block-bounds index over the slot) is a prospect design, not a fix here.
