@@ -199,3 +199,200 @@ Splits:
 
 Not shown: the folded walk's CPU (section 3's figures are a bound from the step rows); the tool's exact count of
 nine rounds (I map eleven by job). This session is a subagent with no title of its own.
+
+## Second review: the item opened again at Xapiand:25c7dce20 (K1)
+
+Commit: Xapiand:bcfd80b698386b198f4a6e244e4394123a3d7dbd
+Verdict: no design class: three proof-precision rounds on unchanged src; rule the identity digest as `StrataDocument::serialize()` up to term order inside a field and nothing else, and run D220's one round (the K1 plan) with master merged first, the design's proof text restated and the two swept sites (schema bytes, a mutant for e2) in it
+Date: 2026-12-17
+
+Read: the quest file, the six design rounds and the correctness round, the first review above, both converge
+rulings (Xapiand:42cb9b08a, Xapiand:ea452b7c7), PLAN.md D220, the journal at Xapiand:bcfd80b69 with its K1 plan,
+`campaign status`, the quest's 68 job records of 12-16 and 12-17 with the logs cited below, the branch log and its
+diffs, CI's run list for the branch, the harness, the mutant script, and the code cited. No build and no job: every
+claim below is read from code, a job log, a CI log or the J1 dumps.
+
+### 1. The blocking rows
+
+Rounds since the ruling (Xapiand:ea452b7c7, 03:03Z; times are UTC on 2026-12-17). The table above holds the four
+before it.
+
+| Round | Introduced by the previous fix | Same class, new site | New | Proof gap | Already on main |
+|---|---|---|---|---|---|
+| design 4, Xapiand:e9dc044d7 (06:45Z, 15 minutes after the push; CI 49992631350 still running, red later) | 0 | 0 | 0 | 1: H1, the ruling's mutant of the memo's validity condition was not written | 0 |
+| design 5, Xapiand:0b8a45b5e (10:42Z; CI 50015689754 red on three Linux rows) | 0 | 0 | 0 | 1: J1, the Linux identity red at edge 59, unattributed | 0 |
+| design 6, Xapiand:25c7dce20 (15:44Z; CI 50070791130 green) | 1: K1, by J1's fix (Xapiand:b260c493b) | the same row: J1's class, the order the digest keeps | 0 | 0 | 0 |
+
+Three blocking rows, by cause:
+
+| Cause | Rows | Count |
+|---|---|---|
+| A proof the ruling named and the round left out | H1 (written at Xapiand:9b198ca5a; survives by F-FC, job 261217-005924-60e61d; moved to feed-cache-root-keys) | 1 |
+| One class, the identity digest's precision: too fine, then too coarse | J1, K1 | 2 |
+| A defect in src, or the one-walk class (D6, G1) again | none; G1 closed at Xapiand:e9dc044d7 | 0 |
+
+What the record shows about them:
+
+- **No src line changed in answer to any of the three.** H1's fix is an edge and a mutant (Xapiand:9b198ca5a, tests
+  only). J1's is the harness and the goldens (Xapiand:b260c493b, Xapiand:8735af6b0; b260c493b's three src lines
+  remove the diagnostic of Xapiand:32eb8c0a4). `git diff 38db7142f bcfd80b69 -- src` is empty. The src commits since
+  the fold are e1 (Xapiand:3ec543447) and e2 (Xapiand:5d6b0355d), measured steps, not fixes.
+- **The property K1 names was already proved at this src.** Identity 261217-005916-76ca72 ran at Xapiand:38db7142f,
+  whose harness hashed the whole serialization (`all.add(doc.serialize())`, tests/test_indexing_restructure.cc:183
+  at that commit): field order and term order, 250,000 corpus documents and 67 edges, against the base's goldens.
+  It passed. On Linux, CI 50015689754 ran that same digest: "1 of 67 chunks differ", edge 59 alone. The J1 dumps
+  (.scratch/xapiand/indexing-restructure/j1/) give edge 59 the same field sequence on both platforms, memo on equal
+  to memo off on each, and differing positions only inside two fields (30 of 37 terms in `672e3c663e2e47`, 3 of 4 in
+  `672e3c633e2e47`; the design re-check says one field). So K1 is a gap in what the test catches from now on, not a
+  doubt about the code that lands.
+- **The three rounds took 12 hours 41 minutes.** The first reviewed a head whose CI had started 15 minutes earlier,
+  the second a head whose CI was red. CI's red at e9dc044d7 is J1; read before that review, J1 costs no review round
+  and the item does not open at K1.
+
+### 2. The invariant the current shape cannot hold
+
+In src, none. One walk, one schema writer, and the memo's validity condition hold (design re-checks at
+Xapiand:e9dc044d7 and Xapiand:0b8a45b5e, Q1-Q3). The loop is in the proof, on one invariant nobody had written down
+when J1 was fixed:
+
+**The identity digest tells two prepared documents apart exactly when their `StrataDocument::serialize()` bytes
+differ by more than the order of terms inside one field.** That order is the only thing in those bytes the index
+erases: prospect keys each posting by (field, term) and sorts the keys before writing
+(.deps/prospect-src/include/prospect/writer.hh:184-191, prospect:eef601d). Everything else it reads as given, field
+order included: `fill` declares a document's unknown fields in arrival order (src/engine/strata/shard.cc:709-728) and
+strata gives a new name the next id (.deps/strata-src/include/strata/core/index.hh:75-77), from the order
+`field_of` appended them in (src/engine/strata/document.cc:331-353).
+
+How the row moved:
+
+| Harness | Digest | Against the invariant | Row |
+|---|---|---|---|
+| up to Xapiand:0b8a45b5e | the serialization's bytes | too fine: it sees term order inside a field, which `GenerateTerms::geo` takes from an `unordered_set` per level (src/multivalue/generate_terms.cc:321-344, :474), so libc++ and libstdc++ differ | J1 |
+| Xapiand:b260c493b | terms sorted by (field name, bytes), fields sorted by name (tests/test_indexing_restructure.cc:197, :213) | too coarse: it erases field order, which the index reads | K1 |
+| the K1 plan | fields in arrival order, each field's terms sorted by bytes | exact | - |
+
+This is a bracket closing, not a break moving. `serialize()` (document.cc:440-470) holds two orders the producer
+chooses, fields and the terms of a field; values come from a `std::map` (document.h:136) and positions are made
+increasing (document.cc:292-306). J1's fix erased both orders where one was wanted. Nothing lies between "both" and
+"one", so no third state is left for a fourth round.
+
+What let it overshoot: the fix had no text to be checked against. The design still says the test "compares
+`StrataDocument::serialize()` byte for byte: key, terms in arrival order" (docs/design/indexing-pipeline.md:381-382),
+and the mechanism note says "digests of the serialization" (docs/mechanisms/indexing-pipeline.md:72); neither was
+touched by b260c493b. The journal's K1 plan (Next 1, "all in tests/test_indexing_restructure*") leaves them stale
+again, and its master merge comes after the evidence (Next 2).
+
+### 3. The design that ends it
+
+A deletion, in the harness: drop the field sort (tests/test_indexing_restructure.cc:211-213) and sort terms inside
+each field, as the journal's Next 1a says. No src change and no new mechanism. The ruling to record is section 2's
+invariant, in those words, in the design's proof section.
+
+Considered and left: sorting each level's terms in `GenerateTerms::geo` and hashing the serialization again. It
+holds the invariant by construction and pins the journal line (K2), but it is a src change in a tests-only round, and
+it changes the base's arrival order, so the goldens would come from a patched base. It belongs to S4's proof.
+
+The class sweep (owner's rule for a third round on one mechanism): everything `Schema::index` hands on, against the
+digest.
+
+| Output | Read by | Digest at Xapiand:b260c493b | After the round |
+|---|---|---|---|
+| key, key wdf, version | `fill` (shard.cc:703-708) | hashed (:215-218, :269) | same |
+| stored record | `out.stored` | hashed, in `all` and alone | same |
+| values | `values::put` (shard.cc:751) | hashed in slot order | same |
+| fields: name, kind, term count, in arrival order | new-field ids (shard.cc:709-728) | sorted by name: order lost (K1) | arrival order |
+| a field's terms: bytes, wdf, positions | prospect, sorted by key | sorted across fields | sorted inside the field |
+| error text | the client | hashed (:271-275) | same |
+| the schema a document writes | the schema record | not hashed (:278-282): seen only through later documents | its bytes folded into that document's `all` |
+
+The last row is the one site outside the engine document. e2 changed how a schema-writing document starts
+(src/database/schema/index.cc:131-132), and no job since the correctness differential of 12-14
+(261214-154911-091d47, at the plan walk) compares the schema a document writes. The goldens are recorded again this
+round anyway, so the site closes in the same recording. If the schema's bytes prove platform-bound on CI, state the
+limit in the proof text instead and leave it out.
+
+The same sweep over "a mutant per mechanism" (A2; F5's class) finds one kept step with none: e2, the root's
+specification taken from the plan. The script's nine mutants (tests/test_indexing_restructure_mutants.sh:13-47) touch
+neither index.cc:131-132 nor plan.cc:104-116. For a field the memo takes, the walk reads the root's specification
+only for its recurse flag and ignored set (index.cc:585), which a plain root leaves at their defaults, so the corpora
+are unlikely to kill such a mutant; an edge with a persisted root flag and a field the memo does not take may be
+needed. Unrun: that is my reading.
+
+The round, in this order:
+
+1. Merge master (16 files under src, tests and CMakeLists.txt since Xapiand:69d398502, none in the quest's set, no
+   handler.h change), so the evidence is taken once, at the head that lands.
+2. The harness: Next 1a, plus the changed schema's bytes in `all`.
+3. The proof text: docs/design/indexing-pipeline.md:377-384 and docs/mechanisms/indexing-pipeline.md:72 state
+   section 2's invariant, the one order erased and why (writer.hh:191), and that the journal line is not pinned (K2).
+4. Mutants: `field-order` as Next 1b, its FAIL lines showing the stored-record column equal; one for e2 (the root's
+   specification unfed), with the edge it needs.
+5. Under `quiet light` in the worktree: record, check, and each new mutant to its FAIL line. A survivor is
+   root-caused here, not in a job.
+6. Evidence once: the base arm, goldens twice and equal, identity, build-test, and `--fails-without` for
+   field-order, the e2 mutant, memo-stored-raw, wrong-prefix and uncompleted (the test that kills the last three
+   changed twice since they ran at Xapiand:11fdece9d). The others' tests did not change; they are not rerun.
+7. Push, and read CI at the full SHA: every row green, Linux's edge 59 included. Only then State "ready for review".
+8. One design re-check, scoped to K1's closure against the table above and to the round's diff.
+
+Cost: tests and docs only. By the last round's jobs: base arm 2.4 minutes, goldens 4.1, identity 2.1, a mutant 1.8,
+build-test 33.8 (261217-005935-ade0dc), and one CI run.
+
+`--extend 1` fits, on step 7: the re-check starts at a green head or it does not start.
+
+### 4. What lands now and what splits
+
+Lands at the current code: nothing today. The design lens is CHANGES, the item is open, correctness is unaccepted,
+master is unmerged and build-test has not run at the head. But the src that lands is today's: the round adds no src
+line.
+
+The increment after the round is phase 1: the one walk with its memo (Xapiand:ce3e13430), e1, e2, `exact_unchanged`,
+the slot fallback of F3, the zero-shard refusal, the harness with its goldens and mutants, the design, the mechanism
+note and the perf rows. Two things about how it is recorded:
+
+- **It lands as an increment (`campaign land --upto`), not as A2.** `campaign status` shows A2 met, from the
+  identity job's tag. A2 asks for half the CPU on both corpora; `Schema::index` reads 0.439 of the base on C-logs
+  and 0.719 on C-wiki (docs/perf/indexing-restructure.md:51, job 261217-003416-28ee0c). The lead's entry of 12-16
+  gives C-wiki's half to phase 3; the quest's A2 line still says both. Restate it before the acceptance, or the
+  record repeats G1.
+- **The correctness verdict is about code that no longer exists.** It reviewed Xapiand:50042cf22's plan walk, deleted
+  at ce3e13430. The fold, e1 and e2 have had design-lens reads only (lifetimes and the shared nil at 0b8a45b5e, Q2),
+  and each of those rounds says it did not review correctness. The differential the first review listed as the
+  fold's proof (base against the folded head) has no job. Options for the lead: one correctness re-check of
+  ce3e13430..head at the round's green head, beside the design re-check, a second round on that lens and inside its
+  budget (recommended at high risk); or accept on F1-F5's confirmations with `--fix-scope` citing the identity
+  run, CI's ASan and TSan rows over the edges, and Q2's reads.
+
+Splits and notes:
+
+- **H2 is feed-cache-root-keys'**, and its quest already carries it as A1b (quests/feed-cache-root-keys.md:18).
+  Missing there: F-FC (a) changes edge 68's bytes, and that quest's file set (walk.h, walk.cc,
+  tests/test_feed_cache*.cc, tests/CMakeLists.txt) holds neither tests/test_indexing_restructure_edges.golden.inc nor
+  the mutant script whose `memo-under-root-key` it has to kill. Add both when this lands.
+- **H4** (the memo's own copies of the leaf's insert and of the emission loop, plan.cc:146-154, :191-201) is a note.
+  It closes when `FieldPlan` replaces the feed cache; after F-FC (a) both memos have one validity condition, so
+  write it into feed-cache-root-keys' notes or the hunt list.
+- **H6** (the harness's plan-walk arm, tests/test_indexing_restructure.cc:120, :131, :138) is a deletion with no
+  digest change. It goes in step 2's commit if the lead's ruling 1 retires the arm at Xapiand:7943cc6da; else it
+  stays a nit.
+- **K2**: S4's proof pins the journal line, with the geo terms emitted sorted. Phase 4.
+- **A3-A6** were ruled split twice (the quest's entry of 12-16, ruling ea452b7c7) and never were: status still
+  counts six criteria. `--extend` is this item's one choice, so the split needs its own step after the landing.
+
+### 5. Process causes
+
+| Cause | Evidence | The change that stops it |
+|---|---|---|
+| A re-check ran before its head's CI and jobs had ended | design 4 at e9dc044d7, 15 minutes after the push; its own text lists four jobs still running; CI 49992631350 ended red on J1 | The lead launches a re-check only when `gh run list` at the head's full SHA is green on every row and the round's jobs are terminal; a reviewer that finds otherwise ends its run without a verdict |
+| "Ready for review" was set at a head whose CI was red, with no word of it | journal at 0b8a45b5e (10:35Z); CI 50015689754 failed at 09:17-09:55Z | State "ready for review" names the CI run and its conclusion at the pushed SHA (the journal's Next 1e does; make it the rule) |
+| A fix to the proof changed what the proof claims, and no text said what it must keep | b260c493b against indexing-pipeline.md:381-382, untouched | A harness fix restates the proof's sentence in the design in the same commit: what the digest keeps, what it erases, and the consumer's file:line that erases it too |
+| The ruling's proof list was not the round's checklist | H1: the ruling named the mutant; the fold's round ran seven others at Xapiand:11fdece9d, not it | The journal's Next copies each test a ruling names, with its job |
+| The merge of master is planned after the evidence | journal Next 2; 218 commits behind; the first review's merge-break rows | Merge first, then one evidence round (step 1) |
+| Chained jobs lost their slot, and one arms job built four arms in 30 minutes | 261217-041813-334fd5 and 261216-233617-8898dc ("slot moved", exit 125); 261216-230521-0eb9e3 (exit 124, ten jobs skipped); status: evidence at 6 heads in 24 hours, 15 job-hours waiting | The first review's row, which recurred: one self-contained command per evidence kind; iterate under `quiet light`, queue once |
+| A ruling replaced the mechanism one lens had reviewed, and nothing flagged that lens | correctness at 50042cf22, the plan walk since deleted, still "CHANGES, confirm F1-F5" in status | A ruling that deletes reviewed code names the lenses that read its replacement |
+| A criterion reads met from a job tag while its measurement misses | A2: status "met"; C-wiki 0.719 | The lead restates a criterion when a ruling moves half of it; for campaign-v3 to triage: a criterion with a measured threshold is met by its measurement job, not by any `--for` job |
+| The split was ruled in a `--ruling` text, which cannot carry it | ea452b7c7 "A3-A6 split"; six criteria in status | For campaign-v3 to triage: a split outside a converge choice, or `--ruling` with `--split` |
+
+Not shown: the e2 mutant and whether today's edges kill it; whether a schema's bytes are equal on Linux; that
+prospect's segment bytes are independent of term order inside a field beyond the key sort at writer.hh:191 (read,
+not run); the merged head's build. This session is a subagent with no title of its own.
