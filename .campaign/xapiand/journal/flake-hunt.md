@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: ready for review
+State: waiting on jobs 261217-104810-374aa8 261217-104818-f97d02 261217-104823-85ad3c 261217-104827-cf4342 261217-104830-1e7eb9 261217-104836-722eb5
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -74,9 +74,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-063036-64b2e5 at Xapiand:019d017ec (pending); round 2's 261217-015525-47398e passed |
-| A2 | test causes, each bound named in docs/dev/flakes.md; case jobs below; date DSL test with `free_port` 261217-015443-caa1b6 (pending) |
-| A3 | Round 3 at Xapiand:019d017ec, 20 rounds beside 4 busy processes: restore_deadline 261217-063028-5c77bf, restore_twice 261217-063030-588c3c, placement 261217-063032-3e03d8; full suite 261217-063034-560fc5 (all pending). Round 2, all passed except d04711 (restore_deadline, msg-3), at Xapiand:64b3fda94: three 261217-015414-0d8996, multishard 261217-015419-861806, schema_record 261217-015423-24f5f4, cold_lagging 261217-015427-334d8f, paused 261217-015431-b92cd3, parity delete 261217-015439-105c0f, leader_restart (2 busy) 261217-015435-de9e5e; full suite x3 261217-015447-d04711 (failed: restore_deadline), 261217-015515-dc3b60, 261217-015520-2a263d (236/236). Round 1 at Xapiand:3d4421f0a: three 261217-011447-05e87b FAILED round 17 at the revoke (msg-1, fixed in round 2) |
+| A1 | docs/dev/flakes.md (one section per row, evidence named); round 4 gate 261217-104836-722eb5 at Xapiand:3761a325c (pending); round 3's 261217-065318-8f1959 failed 3 of 236 under heavy load (msg-5); round 2's 261217-015525-47398e passed |
+| A2 | round 4 at Xapiand:3761a325c: free_ports 261217-104818-f97d02, its mutant (mutant/flake-hunt/no-port-reservation, Xapiand:1749221d2, --fails-without) 261217-104823-85ad3c; departure_voters x20 261217-065323-6c550a (lead's fix, passed); test causes, each bound named in docs/dev/flakes.md; case jobs below; date DSL test with `free_port` 261217-015443-caa1b6 (pending) |
+| A3 | Round 4 at Xapiand:3761a325c, 20 rounds beside 4 busy: name_recovery 261217-104810-374aa8, parity blob 261217-104827-cf4342; full suite 261217-104830-1e7eb9 (all pending). Round 3 at Xapiand:f362eb435, passed: restore_deadline 261217-065251-668197, restore_twice 261217-065257-7f6e85, placement 261217-065304-2a9b1a, full suite 261217-065311-c84fbf. Older: Round 3 at Xapiand:019d017ec, 20 rounds beside 4 busy processes: restore_deadline 261217-063028-5c77bf, restore_twice 261217-063030-588c3c, placement 261217-063032-3e03d8; full suite 261217-063034-560fc5 (all pending). Round 2, all passed except d04711 (restore_deadline, msg-3), at Xapiand:64b3fda94: three 261217-015414-0d8996, multishard 261217-015419-861806, schema_record 261217-015423-24f5f4, cold_lagging 261217-015427-334d8f, paused 261217-015431-b92cd3, parity delete 261217-015439-105c0f, leader_restart (2 busy) 261217-015435-de9e5e; full suite x3 261217-015447-d04711 (failed: restore_deadline), 261217-015515-dc3b60, 261217-015520-2a263d (236/236). Round 1 at Xapiand:3d4421f0a: three 261217-011447-05e87b FAILED round 17 at the revoke (msg-1, fixed in round 2) |
 | A4 | [artifact] docs/dev/flakes.md; hunt rows marked by the lead |
 
 No product cause found in the fixed rows, so no fails-without mutant: every fixed cause is the test's (A2's second
