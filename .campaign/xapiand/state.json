@@ -43603,7 +43603,9 @@
         "tests/test_query_floor*.cc",
         "docs/perf/query-floor.md",
         "src/server/search_views.cc",
-        "src/server/search_views.h"
+        "src/server/search_views.h",
+        "src/database/handler.cc",
+        "src/database/query_field.h"
       ],
       "history": [
         {
@@ -43671,7 +43673,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-16T16:48:51",
+      "updated": "2026-12-16T16:50:04",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
