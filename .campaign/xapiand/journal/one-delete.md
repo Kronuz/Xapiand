@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: waiting on jobs 261216-175128-0a724e 261216-175131-830bd7 261216-175133-f173cf 261216-175135-df6448 261216-175141-e3afd6 261216-175137-519d1c
+State: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
