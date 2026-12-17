@@ -44783,18 +44783,56 @@
         "docs/perf/README.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/prospect-two-phase-source",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T02:36:51",
+          "ci": {
+            "commit": "7fbc1d427cd9a1bb87571fcdba4938b6b4a15ef0",
+            "runs": [
+              49987898882
+            ]
+          },
+          "commit": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194",
+          "criteria": {
+            "A1": "261216-215643-073807 (passed at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md); fails without: 261216-215646-e41b00",
+            "A2": "261217-001102-ebb7e8 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001104-602a3f (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001107-5fbb84 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001109-8112fa (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001112-f9bb36 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md)",
+            "A3": "prospect docs/perf/two-phase-source.md (prospect:4e676ab) and its docs/perf/README.md row: \"Counts are 8-10% slower, and slower in every round: `status:200` under 6-24 h ... and `range_time` under 6-24 h (19 queries, 1.08x)\""
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "7fbc1d427cd9a1bb87571fcdba4938b6b4a15ef0",
+              "docs": [
+                "docs/perf/README.md",
+                "docs/perf/two-phase-source.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-215649-4dd529",
+              "level": "light",
+              "seconds": 1502.8,
+              "state": "done",
+              "what": "prospect-two-phase-source check build-test at 7fbc1d427cd9"
+            }
+          ],
+          "final": true,
+          "from": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+          "reason": "",
+          "tested": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../prospect",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "prospect's source_scorer intersects in two phases: a conjunction's other legs lead, the column only confirms",
-      "updated": "2026-12-16T23:27:01",
-      "worktree": "../prospect-wt/xapiand/prospect-two-phase-source"
+      "updated": "2026-12-17T02:40:17",
+      "worktree": ""
     },
     "prospect-values-bytes": {
       "accepted": {},
