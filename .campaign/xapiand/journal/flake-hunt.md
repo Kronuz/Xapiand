@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: waiting on jobs 261217-065251-668197 261217-065257-7f6e85 261217-065304-2a9b1a 261217-065311-c84fbf 261217-065318-8f1959 261217-065323-6c550a
+State: ready for review
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,8 +20,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Round 3 (Xapiand:826dce05b): read the 20-round jobs of restore_deadline, restore_twice, placement, the gate
-   and the full suite; fold failures.
+1. Round 4: read the round's jobs (name_recovery x20 beside 4 busy, free_ports and its mutant, parity blob, the
+   gate alone, the full suite) and CI at the pushed head; fold failures.
 
 ## Blocked on
 
@@ -37,12 +37,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    N` (src/cluster/server.cc:448). Recommend 503 naming the cause (the commit did not apply), so a caller
    resends instead of reading the token as gone. The test resends either way (R6); not proven which refusal the
    failing round saw: the next A3 run of three prints every answer.
+5. For the lead: register the case `free_ports` with ctest: add `free_ports` to the `foreach(c ...)` list in
+   tests/cluster/CMakeLists.txt:105 (outside the file set). Until then it runs as its own A2 job.
+6. For the lead: CI at Xapiand:7a913d750 (run 50080723785, Linux TSan) failed restore_twice (all 3 stops: the
+   holder's cache missed once it logged itself down, 0 asks; flakes.md "Open") and parity blob (a 503 at the first
+   PUT, now resent: R10). restore_twice is open: each stop now lists the holder's whole cache drops, so the next
+   failure names the cause or rules `ShardMap::changed` out; a product cause goes to you (shard_map.cc is outside the set).
 3. Same port picker outside the file set: tests/test_index_delete_http.py, tests/test_index_delete_gate_bench.py
    (one-delete's).
 4. test_loop_yield :855 is diagnosed only (indexing-restructure's file): docs/dev/flakes.md.
 
 ## Messages
 
+- msg-5 (gate 8f1959: name_recovery's port taken by another harness process; loop_yield and index_delete_http):
+  (1) fixed: `free_port` reserves each port it hands out across processes, a byte of /tmp/xapiand-test-ports.lock
+  locked with `fcntl.lockf` for the process's life (R9); case `free_ports` shows two processes at once share none
+  and a third reserves the first's only after it ends; the mutant (`reserve` always yes) fails it (96 shared,
+  locally). (2), (3) recorded in flakes.md "Routed elsewhere", not fixed here. The gate runs alone this round.
 - msg-2 (delete_down, placement): delete_down's "x5: solo deletes it too" is solo's 504 through `deleted_answer`,
   covered by round 2's fix (flakes.md, parity delete section). placement's "implicit ... shards []" is a cause, not
   "seen once": `PUT /implicit/doc` met pass_gates' 503 (root record unanswered while node1 flapped) and the test
@@ -92,6 +103,13 @@ the picker works under load.
 - R8 leaderless_save's precondition is measured, not slept: the holder's cache answers a PUT with no schema with
   no root ask, checked after the stop too; STOPS = 3 stops bound the retry. A first write's 503 is sent again
   (`landed`, 30 s) wherever a test reads its create (placement, routing): a 503 can precede the create.
+- R9 The port reservation is one file of byte-range locks (`fcntl.lockf`, offset = port) at a fixed
+  /tmp/xapiand-test-ports.lock, not $TMPDIR (per-user or per-job on macOS and in CI's FreeBSD rows; the ports are
+  the host's): no file per port left behind, released by the kernel when the process ends however it ends. Created
+  0666, opened without O_CREAT when it exists (Linux protected_regular). free_ports uses a lock file of its own so
+  other harness runs on the host cannot change its count.
+- R10 parity blob's PUTs are sent again after each 503 for 30 s (`put_blob`), the class of R8's `landed` creates:
+  a fresh index's group still electing answers 503 (R-P1); the check names the 503s it met.
 - R5 Both scripts take ROUNDS HOGS (`rounds()`); A3 jobs run 20 rounds beside 4 busy processes.
 
 ## Lead, 2026-12-17 (round 3 addendum)
