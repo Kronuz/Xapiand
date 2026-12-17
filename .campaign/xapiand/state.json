@@ -14664,6 +14664,21 @@
         "todo": "998ec807"
       },
       "text": "to do, critical path first:\ntodo: review cert-renewal (its journal says waiting on jobs 261217-031403-4ec453 261217-031407-7c3d3e 261217-031412-b2d27b; then launch its correctness and design review; new): `campaign set cert-renewal status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:19:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:19:54",
+      "by": "campaign",
+      "closed": "lead: flake-hunt resumed with a fresh contributor for round 3 (msg-3/msg-4, the RESTORE check)",
+      "id": "msg-1188",
+      "settles": {
+        "todo": "1456b88c"
+      },
+      "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-015414-0d8996, 261217-015419-861806, 261217-015423-24f5f4, 261217-015427-334d8f, 261217-015431-b92cd3, 261217-015435-de9e5e, 261217-015439-105c0f, 261217-015443-caa1b6, 261217-015447-d04711, 261217-015515-dc3b60, 261217-015520-2a263d and 261217-015525-47398e, which ended (done, failed) 2 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
     }
   ],
   "pins": [
