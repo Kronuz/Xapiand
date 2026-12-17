@@ -13975,6 +13975,21 @@
         "todo": "c92649f1"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T21:58:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T21:58:09",
+      "by": "campaign",
+      "closed": "lead: repeat; ruled at the architecture review, fold contributor running (converge-quiet pending)",
+      "id": "msg-1147",
+      "settles": {
+        "todo": "46b638ca"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
