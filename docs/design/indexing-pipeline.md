@@ -46,7 +46,7 @@ body chunk -> decode into the batch's zone (E1+E2) -> schema walk, the field pla
 |---|---|---|---|---|
 | HTTP receive, reactors | 7.0%, 0.011 | 10.3%, 0.024 | unchanged here; the lag probe is reactor's (below) | 0.010 / 0.022 |
 | Decode (`Request::append`) | 1.6%, 0.002 | 3.6%, 0.008 | S1: SAX straight into the batch's zone | 0.002 / 0.005 |
-| Schema mapping and data object | 30.0%, 0.045 | 11.5%, 0.027 | S2: the field plan, raw walk, stored bytes packed once | 0.008 / 0.006 |
+| Schema mapping and data object | 30.0%, 0.045 | 11.5%, 0.027 | S2: the field plan, raw walk; S3: stored bytes packed once | 0.008 / 0.006 |
 | `specification_t` copies | 4.7%, 0.007 | 1.9%, 0.004 | S2: none (the plan is referenced) | 0 / 0 |
 | Term generation | 10.5%, 0.016 | 19.3%, 0.045 | S2 and S2t (below) | 0.011 / 0.030 |
 | Stored data zstd per document | 3.5%, 0.005 | 5.9%, 0.014 | S3: no per-record codec (strata's block codec, counted on JC) | 0 / 0 |
@@ -125,11 +125,13 @@ looks up the stop words and the stemmer by language string, and builds `"Z" + pr
 
 Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do, resolved once:
 
-- **`IndexPlan`, one per schema snapshot.** An immutable tree of `FieldPlan` nodes, built on first use from the
-  schema's properties. It is attached to the snapshot's root properties as the feed cache is today (`set_data`,
-  an atomic `shared_ptr`): built once per index and schema version, shared by every prepare thread, and rebuilt
-  only when a schema change makes a new snapshot. Each `FieldPlan` holds:
-  - its own completed `specification_t` (D1). The feed cache (walk.h:226-235, :254) stores a field's
+- **`IndexPlan`, one per schema snapshot.** Immutable, built on first use from the schema's properties and
+  attached to the snapshot's root properties as the feed cache is (`set_data`, an atomic `shared_ptr`): built
+  once per index and schema version, shared by every prepare thread, and rebuilt only when a schema change makes
+  a new snapshot. Phase 1 builds it flat, over the root's typed fields: the root's fed specification, and per
+  field its emission specifications (one per partial index specification, completed), its concrete type and
+  whether it is stored. The later increments make it a tree of `FieldPlan` nodes and add the rest of this list:
+  - each node's completed `specification_t` (D1). The feed cache (walk.h:226-235, :254) stores a field's
     specification before completion, and `restart_specification` resets `flags.complete` (walk.h:169, :197), so
     today `index_item_value` completes every field of every document again (value.cc:78-79, types.cc:79-128;
     the 6 and 4 `get_partial_paths` calls per document). The plan builder runs that completion once per typed
@@ -151,7 +153,7 @@ Mechanism, as Lucene's per-segment `PerField` and Tantivy's per-field writers do
   (`Schema::index_memo`, plan.cc). The memo takes a field when the walk is at the snapshot's root with no schema
   written yet, the root's specification is the plan's (no root key of the document is a reserved one the walk
   processes), the field has a `FieldPlan`, and its value is a plain scalar. It then stores the value through the
-  walk's own `stored_value` and emits under the field's `emit` specifications. Any other field takes the code
+  walk's own `stored_form` and emits under the field's `emit` specifications. Any other field takes the code
   below it, unchanged. Eligibility is per field: a document with one array or one new field still gets the memo
   on its other root fields, and there is no node kind to port. Objects and arrays get plan nodes in later
   increments of the same walk, each landable alone, when a corpus that has them shows the cost; the feed cache
