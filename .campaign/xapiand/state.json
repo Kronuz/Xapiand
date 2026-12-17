@@ -14604,6 +14604,21 @@
         ]
       },
       "text": "prospect-two-phase-source landed: unlocks query-floor (until prospect-two-phase-source, parity-rows met: `campaign set query-floor status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:38:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:38:56",
+      "by": "campaign",
+      "closed": "lead: prospect-two-phase-source landed (prospect:4e676ab); query-floor unparked",
+      "id": "msg-1183",
+      "settles": {
+        "todo": "2b1cbf75"
+      },
+      "text": "to do, critical path first:\ntodo: land prospect-two-phase-source (nothing keeps it from landing; new): `campaign land prospect-two-phase-source`"
     }
   ],
   "pins": [
