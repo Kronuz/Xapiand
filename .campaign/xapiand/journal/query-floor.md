@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: ready for review
+State: waiting on jobs 261217-030831-33fa3d 261217-030836-d3755f 261217-030838-39891e 261217-030839-955e50 261217-030841-a184d6 261217-030842-55d189 261217-030909-425d3e 261217-030910-32ddaf 261217-030926-f16704 261217-031238-c24cb3 261217-031238-df8b78 261217-031247-19ecfc
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,17 +38,22 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. When prospect-two-phase-source lands and the lead widens the set to CMakeLists.txt (after parity-rows): bump the
-   prospect pin eef601d -> prospect main (63 commits), gate it, then e5: S at the bump against S at 444ba0a3d, five
-   strict rounds with the X A/A (`$Q/round.sh`), and A4's final table (one exclusive round of `$Q/full.sh`).
-2. Full standing after fixes 1-2 (strict, no --for, S-444ba0a3d = head's src, speed-floor's data and kept sets,
-   `$Q/full.sh OUT K BIN CORPUS` into `$Q/full/f1`): wiki r1-5 261216-201818-c8cb3f (done), -201821-9a80ef,
-   -201824-c46f17, -201827-a7abd3, -201830-0d7252; logs r1-5 261216-204346-7d2e32 (again: -201820-6a96b3 hit the
-   host's CPU speed limit, exit 124, invalid), -201823-64d0ac, -201826-3d09f1, -201829-fdfe85, -201832-e4fa19.
-   Read with `python3 $Q/probe/sf/harness/closing_floor.py report --out $Q/full/f1/<corpus>`; write the table into
-   docs/perf/query-floor.md (C-wiki and/phrase, logs agg_histogram after fixes 1-2). It shows what A4 still lacks
-   besides term_range.
-3. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
+1. Read e5 (S at fix 2 444ba0a3d against S at the prospect 4e676ab bump b8ba49455, five strict rounds, C-logs
+   ranges): `python3 $Q/compare.py $Q/ab/e5 base new`. Jobs: build 261217-030831-33fa3d (Release, copies
+   `bin/xapiand-S-b8ba49455`), rounds 261217-030836-d3755f, -030838-39891e, -030839-955e50, -030841-a184d6,
+   -030842-55d189.
+2. Full standing at the bump, five strict rounds (`$Q/full.sh` into `$Q/full/f2`; ids in `$Q/full/f2.ids`, wiki and
+   logs per round: 261217-030848-1f1e5f .. -030900-9db2e0), then A4's final table: one exclusive round
+   (261217-030909-425d3e wiki, -030910-32ddaf logs, into `$Q/full/final`). Read with
+   `python3 $Q/probe/sf/harness/closing_floor.py report --out <dir>/<corpus>`; judge each class against 0.8.
+3. Gate and reruns at e7cc11d2d: build-test 261217-030926-f16704, count test 261217-031238-c24cb3, identity
+   261217-031238-df8b78; A3 profile of the bump binary 261217-031247-19ecfc (the rerun 261217-031239-c7d79f
+   profiles the old 444ba0a3d copy again: not cited).
+4. If every class meets 0.8: perf note, State ready for review. Otherwise State "blocked on lead" with the rows.
+   Before the bump (f1, five strict rounds at 444ba0a3d): C-wiki and/count p50 0.86, and/search p50 1.03,
+   phrase/count p50 1.02, phrase/search p50 1.02 and p99 1.54, phrase/count p99 0.95; C-logs agg_histogram p50 0.85,
+   term_range/count p50 1.39, term_range/search p50 1.38. Every other query class meets 0.8.
+5. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
    Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
 Round 2 read (2026-12-16): all 14 jobs exit 0. Gate 88fb9f 236/236; count test bcf6b8 and identity 787356 pass;
@@ -58,6 +63,9 @@ test_query_floor.cc:127. e4 and the profile are in docs/perf/query-floor.md ("A1
 
 ## Blocked on
 
+- msg-2 (lead: prospect-two-phase-source landed, bump and e5): done here: master merged (3ecd513b2), pins
+  prospect 4e676ab, termdict 3f13708, automata a289a07 (Xapiand:39ba3a619; strata stays at 85c64fb and the build
+  links), e5 and the full standing queued (Next 1-3).
 - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md
   "range_time counts"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for
   that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospect at eef601d; one light round, counts equal
@@ -81,6 +89,15 @@ docs/perf/query-floor.md. Change 2 (inline compare) is a loser, reverted.
 
 ## Rulings I made
 
+- e4 round 1 (ae17c4), the lead's ruling: fix 2 is reported from rounds 2-5, round 1 beside it
+  (docs/perf/query-floor.md, after fix 2's table). The profile 8d9170 ended at 19:26:56 and round 1 began at
+  19:51:21, so the profile does not explain round 1; it is outside rounds 2-5 in four p50 cells, both ways, and
+  changes no verdict. Dropped as the tool's race requires.
+- The bump pins termdict and automata in Xapiand at prospect 4e676ab's pins (strata 85c64fb pins termdict d7f5954,
+  which lacks cursor::seek(from, visit)); strata, journal, completion and task stay at Xapiand's pins (one-writer:
+  not mine), and a Debug compile check under quiet light linked xapiand with them.
+- Beside e5 (ranges A/B) and the exclusive final round, five strict rounds of the full harness at the bump (f2): one
+  exclusive round alone cannot judge C-wiki's phrase p99 (f1's five rounds span 0.67-2.84).
 - `brief` marks e4 round 1 (ae17c4) "raced": the profile 8d9170 ran in the slot between build ba4105 and that round.
   The rounds run the binaries copied to `$Q/bin` (S-56b4c927e, S-444ba0a3d), not the slot's build, and the jobs ran
   one after another, so the round measured the same binaries; e4's five rounds stand. The lead rules if not.
