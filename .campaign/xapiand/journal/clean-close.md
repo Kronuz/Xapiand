@@ -1,32 +1,37 @@
 # clean-close: journal
 
-State: waiting on jobs 261216-142353-15f384 261216-142844-47b763 261216-142438-5b2fdb 261216-142440-cecd5e 261216-142440-16df15 261216-142441-1b0976 261216-142442-a272ae 261216-142443-3fb328 261216-142444-2c2b69 261216-142444-0cf16e
+State: ready for review
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
 ## Doing
 
-2026-12-16, resume after cluster landed (converge ruling Xapiand:aa402d0ed: no open finding; design APPROVE at
-16cec668f, durability accepted at 7a88800e20cf; waits for a design-lens APPROVE after it):
-- Merged master at Xapiand:1d35e514b. Every .campaign file but this journal is master's (`git diff master --
-  .campaign` shows only journal/clean-close*). shard.cc conflicted in `ShardEndpoint::close_group`: master's
-  3d5914139 moved `Groups::closing()` after strata's close (into Off's destructor, so the transport carries the
-  close); clean-close's cf44692fd passes `Close::deferred` once the pool finishes. Kept both: Off as master's, the
-  close takes the mode. `refuse_opened_group` stays master's (a refused open closes now).
-- tests/test_loop_yield.cc no longer differs from master.
-- Local, quiet light at 1d35e514b (RelWithDebInfo, Ninja, -j4): `xapiand_test_pool` clean_close 59 checks,
-  dirty_close 49, staged_close 6, the whole binary 2858 checks, all pass. Pushed at aeb905d60 (CI runs there and at
-  b272dcfaa). `campaign verify clean-close` queued nothing (build-test is CI's).
-- Evidence at Xapiand:b272dcfaa (State "ready for review"): A1/A2 plain 261216-142353-15f384 (replaces 8040c9; its
-  own --build ends `cmake --build build -j4`); A2 fails-without 261216-142844-47b763 (the brief asked for a mutant at
-  the head: 2dfa52 and 5c2795 no longer count); A3's six t10_lua_asan runs rerun with their slot builds: builds
-  261216-142438-5b2fdb (head ASan), 261216-142440-cecd5e (base d44135cf6), runs 261216-142440-16df15,
-  261216-142441-1b0976, 261216-142442-a272ae, 261216-142443-3fb328, 261216-142444-2c2b69, 261216-142444-0cf16e.
+2026-12-17, resume (lead's four steps to land):
+1. Merged origin/master (64cfeb1e5) at Xapiand:f55d2f5a7, clean. The 2026-12-16 jobs at Xapiand:1bd1a0017 all
+   passed (A1/A2 14bbbd, the t10 builds a23aa7 and a567c9, the six t10 runs exit 0); 15f384 passed and 47b763
+   failed as a fails-without must, at b272dcfaa.
+2. msg-10 fixed at Xapiand:e013363a1 (src/manager.cc): run()'s catches called `shutdown_sig(negative, false)`,
+   which throws once the loop has ended, so join() never ran there and was left to the atexit handler, after
+   exit() ran the main thread's TLS destructors. run() now joins on the main thread, then throws the status for
+   main to return. Stop 3's `throw SystemExit(-sig)` on a negative atom_sig is gone (every status exit carries one
+   from the start: it skipped the pool's wait and left the rest of the join to the atexit handler again); a second
+   signal and the deadline still end the wait. Test: tests/test_clean_close_exit.py (a taken HTTP port: 69 from
+   the node setup on the loop; another node's name: 78 at run()'s start), each checks Stop 2/Stop 3 are logged
+   before main's "Removing the pid file.". Local (quiet light, RelWithDebInfo): passes at the fix, both cases fail
+   at the mutant (Stop lines after main's last line). Mutant commit Xapiand:513e7787c (refs/mutants/clean-close-exit).
+   Note: docs/mechanisms/clean-close.md (c) gains the status stop.
+3. msg-11: needs files outside the set; see Blocked on.
+
+Class (msg-10): the manager's join completes on the main thread before main returns. Sites: run()'s SystemExit
+catch (both test cases), run()'s catch(...) (the same lambda, no trigger without a fault), the loop's negative
+atom_sig (the port case), join()'s Stop 3 throw (removed: no throw is left in join()), main.cc's dump/restore
+paths (join explicitly before returning: correct), sig_handler's exit() when the manager is deinited (its
+destructor is the join: not reachable as a deferred join).
 
 ## Next (for whoever resumes)
 
-1. When the jobs end: fill Evidence's A1-A3 rows with them (A3's stop pairs at 25a342d42 stay the timing
-   evidence; the t10 runs are the 6-of-6 clause). The lead launches the design-lens review of the ruling.
+1. When the jobs end: fill Evidence with them; CI at the pushed head (Xapiand:<head>): separate master's cluster
+   load flakes (hunt.md 2026-12-17 rows) from this quest's failures.
 2. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
 
 ## Messages
@@ -35,6 +40,12 @@ All answered; full texts in the history file: msg-1, msg-2, msg-3, msg-4, msg-5 
 (Detent's rebase notes), msg-489, msg-490 (Detent's conditions, cited by msg-3 and msg-5), msg-6 (T1's files,
 option 3), msg-7 (stop pairs: A3's timing evidence), msg-8 (exclusive t10 runs void by the speed limit), msg-9 (t10
 at light: 6 of 6).
+
+- msg-10 (TSan heap-use-after-free at exit): fixed at Xapiand:e013363a1 (Doing 2), with
+  tests/test_clean_close_exit.py; plain and fails-without (at the mutant Xapiand:513e7787c) jobs in Evidence (A3).
+  The TSan run itself is CI's (Unit tests under TSan) at the pushed head.
+- msg-11 (root close waits up to 60 s for a learner's install flight): not fixed here; the wait is in
+  src/cluster/membership_root.cc (RootRecords::close), outside the set: plan and files under Blocked on.
 
 ## Findings
 
@@ -48,11 +59,20 @@ at light: 6 of 6).
 
 ## Blocked on
 
-Blocked on lead: file set. After the merge the branch changes, outside its set (src/engine/shard.h,
-tests/test_clean_close*, docs/mechanisms/clean-close.md): src/cluster/groups.cc, src/cluster/groups.h,
-src/database/pool.h, src/database/shard.cc, src/manager.cc, tests/test_pool.cc (cluster's until its landing; the
-Decisions return them). src/engine/shard.h is in the set and unchanged. Recommendation: add those six paths to the
-set (`git diff --name-only master -- . ':!.campaign'` lists every changed path).
+Blocked on lead: msg-11's fix needs files outside the set. `RootRecords::close()` (membership_root.cc:1381-1415)
+runs `blocking(g->loop->scheduler(), g->close())`, and strata's close waits for a learner's install flight's answer
+(60 s, cluster-membership.md:103) while the stop's budget is 35 s (manager.cc:401). The manager reaches it through
+`cluster_server->quiesce()` at the start of join() and `unbind()` after Stop 3. Options:
+(a) the lead's: `RootRecords::close(deadline)`: wait for the close until join()'s deadline, then leave the group
+    (no index close; the process is exiting and the journal holds what was committed), logging what it left.
+    Files: src/cluster/membership_root.{h,cc}, src/cluster/node.{h,cc} (quiesce/unbind), src/cluster/server.{h,cc},
+    src/manager.cc (passes the deadline, in this set), docs/mechanisms/cluster-membership.md (the close row); test:
+    tests/cluster/test_cluster_process.py root_close_in_flight with a stop timed against the 35 s bound.
+(b) the cause: strata's close abandons a learner's install flight instead of waiting for it (the learner asks
+    again at the next leader); strata's group close, then a pin.
+Recommendation: (a) now as its own small quest (or flake-hunt's), after one-delete releases membership_root.* and
+node.* (cert-renewal's journal names them held); (b) as a strata hunt row. Not folded here: clean-close's set and
+its design review would grow by the cluster stop path, which its criteria do not cover.
 
 ## Evidence
 
@@ -111,3 +131,9 @@ after the PUT): a 0.93 s tick wait and a log finish that ends 1 s after Stop 1, 
   host's stop.
 - Not touched, the lead's: `campaign brief` flags tests/test_pool.cc (outside the file set; the Decisions return
   it after `cluster`) and the reviewer's commits to reviews/clean-close-durability.md on this branch.
+- msg-10: tests/test_clean_close_exit.py runs as a job, not a ctest: registering it needs tests/CMakeLists.txt or
+  the root CMakeLists.txt, outside the set (the lead may register it at landing). Its marker is main's INFO line
+  "Removing the pid file." (`-vv --pidfile`), the last line main logs before Logging::finish().
+- msg-10: a status stop now waits for Stop 3's closes to the deadline (it used to skip them after 10 ms by
+  throwing): a status stop closes its indexes as a graceful stop does; an abandoned one still exits 75.
+
