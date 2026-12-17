@@ -16134,7 +16134,9 @@
         "tests/cluster/test_cert_renewal*",
         "tests/test_cert_renewal*",
         "docs/mechanisms/cert-renewal.md",
-        "docs/design/cluster-membership.md"
+        "docs/design/cluster-membership.md",
+        "src/cluster/CMakeLists.txt",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -16149,7 +16151,7 @@
       "risk": "high",
       "status": "active",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-17T00:26:13",
+      "updated": "2026-12-17T00:40:39",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
