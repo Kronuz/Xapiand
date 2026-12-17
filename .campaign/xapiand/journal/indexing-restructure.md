@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: working (D220 round: master merged, K1 fix)
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -21,8 +21,8 @@ Session 11 (2026-12-17, D220's one round, converge architecture second section a
   field-order killed (edges 43/67, logs 200/200, wiki 50/50 chunks differ; the stored-record column equal in every
   printed line; log k1/mut-field-order.log); root-spc-unfed killed (every document then writes the schema: logs
   200000 schema changes; only `all` differs, through the new schema-bytes digest; log k1/mut-root-spc.log).
-- Queued: arms r11 261217-092043-d8062d (base 6b89126fb with this harness), goldens r11 261217-092053-4042d9 (twice,
-  equal), at ba64e041e. Next: compare with the head's record, commit, then the evidence round.
+- Arms r11 261217-092043-d8062d (base 6b89126fb with this harness, planned 0: the base walk), goldens r11
+  261217-092053-4042d9 (two runs agree), at ba64e041e: byte-equal to the head's own record; committed Xapiand:860619679.
 - K2 (note): the identity test does not pin the journal line's bytes: within-field term order reaches `serialize`
   (document.cc:440-470), the log and the replicas' command bytes (command.h:88). S4 (one encode) needs its own check;
   stated in the design's proof text.
