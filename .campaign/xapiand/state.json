@@ -39940,7 +39940,8 @@
     "one-zstd": {
       "accepted": {},
       "after": [
-        "strata-compressors-pin"
+        "strata-compressors-pin",
+        "query-floor"
       ],
       "base": "dbe31b459c24dda12baf73938558789aee5d9385",
       "branch": "quest/xapiand/one-zstd",
@@ -39956,7 +39957,6 @@
         "compressors:pins"
       ],
       "files": [
-        "CMakeLists.txt",
         "contrib/homebrew/xapiand.rb",
         "Dockerfile",
         ".github/workflows/**",
@@ -40006,9 +40006,10 @@
       "status": "blocked",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
       "until": [
-        "strata-compressors-pin"
+        "strata-compressors-pin",
+        "query-floor"
       ],
-      "updated": "2026-12-17T00:30:22",
+      "updated": "2026-12-17T02:41:08",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
