@@ -1,7 +1,7 @@
 # Indexing restructure: measurements
 
-> Status: CURRENT (2026-12-16). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
-> base, the step rows that led there, and the baseline allocation sites.
+> Status: CURRENT (2026-12-17). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
+> base, the two steps that made it cheaper, the step rows that led there, and the baseline allocation sites.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 
@@ -36,6 +36,43 @@ work per document, `dispatch_process_concrete_properties` 342 of them. C-wiki: `
 6,908 (`GenerateTerms::text` 6,204): the field and root work is a small part there, which is why its gap is smaller.
 So C-logs' gap is the stored tree (about a third of `Schema::index`) and the root (about a fifth), the costs the
 plan walk skipped whole-document; none of it is in the shared emitters.
+
+## Phase 1, S2: the one walk made cheaper
+
+The lead's ruling on the fold's gap: make the one walk cheaper on C-logs, not two walks. Targets from profile
+afe0b3: the stored tree and the root's work per document. Same bench, 5 rounds, strict holds, arms r9
+(261216-230521-0eb9e3 for fold, e1, e2; base from 261217-001649-d3b917), all built with the head harness.
+
+| Step | Commit | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|---|
+| e1: the stored form built in place (vs fold) | Xapiand:3ec543447 | 261216-233610-b9db8f | 0.908 | **0.851** | 0.969 | 0.945 |
+| e2: the root from the plan's fed specification (vs e1) | Xapiand:5d6b0355d | 261216-233612-2129f6 | 0.952 | **0.925** | 0.946 | 0.931 |
+| A/A: e2 against itself | - | 261216-233614-2a57ac | 0.981 | 0.982 | 1.002 | 1.002 |
+| e2 against the base | Xapiand:5d6b0355d | 261217-003416-28ee0c | 0.580 | **0.439** | 0.805 | **0.719** |
+| e2 against the base, first run (A/A 1.146 / 0.990: noisy) | Xapiand:5d6b0355d | 261217-001649-4bade9 | 0.624 | 0.476 | 0.779 | 0.695 |
+
+Against the base, e2 reads 0.439 on C-logs (A/A 1.031) and 0.719 on C-wiki (A/A 1.094): inside the review's
+bounds (0.47 and 0.82) and A2's half on C-logs. The first base run read 0.476 with its A runs' halves 15% apart, so
+it was run again; the step rows chain to 0.536 x 0.851 x 0.925 = 0.422. Medians, `Schema::index`: base 0.02934 /
+0.03966, e2 0.01288 / 0.02852. Against the deleted plan walk (r8's median 0.01023 on C-logs, another arms set) the
+one walk still costs about 26% more on C-logs; the experiments stopped at the bound, with the stored tree's growth
+and the uuid normalization the next costs named below.
+
+e1: `stored_value` returned a `MsgPack` copy of every stored value (a body, a zone and its chunk), and the memo
+inserted an undefined entry and assigned the copy over it. `stored_form` names only the forms that differ (a uuid
+string normalized, a date's ISO 8601 text), and the memo emplaces the value or that string into the stored object.
+C-logs' `Schema::index` falls 15% (A/A 1.018), C-wiki's 5.5% (A/A 1.016); kept. e2: the plan keeps the root's
+specification as the feed leaves it, so a document on an unwritten schema copies it instead of copying
+`default_spc` and feeding the root's properties again, and an absent `_version` points at one shared nil. C-logs
+falls 7.5% more (A/A 1.013), C-wiki 6.9% (A/A 0.954); kept.
+
+Profile of e2 (261216-233616-172a78, .scratch/xapiand/indexing-restructure/profile-r9/,
+20 s): C-logs `Schema::index` 7,107 samples, `index_item` 3,932 (55%). The stored tree is still the largest cost
+outside the emitters: the memo's emplaces 1,216 (17%), nearly all `MsgPack::_init_map`'s two bodies and hash node
+per entry and the map's growth (4, 6, 9, 13 entries: three reallocations, each re-finding every key);
+`stored_form` 319, of which `normalize_uuid` 253. The root: `dispatch_process_concrete_properties` 377, two hash
+lookups per document key (MsgPack's iterator reads the key and the value each through `at(key)`, msgpack.h:552-582),
+a library cost.
 
 ## Phase 1, S2: CPU per document, step by step
 
