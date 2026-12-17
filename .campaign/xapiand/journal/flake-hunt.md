@@ -21,7 +21,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 ## Next
 
 1. Round 4: read the round's jobs (name_recovery x20 beside 4 busy, free_ports and its mutant, parity blob, the
-   gate alone, the full suite) and CI at the pushed head; fold failures.
+   gate, the full suite) and CI run 50130333857 at the pushed head Xapiand:3761a325c (in progress at 10:48);
+   fold failures. The gate ran beside this round's 20-round jobs: a failure only under that load gets a rerun alone.
 
 ## Blocked on
 
