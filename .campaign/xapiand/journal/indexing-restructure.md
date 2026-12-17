@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: working (the fold, per the architecture ruling of 2026-12-16)
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -36,10 +36,9 @@ Session 8 (2026-12-16, architecture ruling: one walk, the plan as its per-field 
 
 ## Next
 
-1. Arms r8 261216-193024-64d5d5 (base patched, plan 7943cc6da, fold ce3e13430) -> goldens r8 261216-193034-5d3fe4
-   (.scratch/xapiand/indexing-restructure/golden-r8): logs and wiki must equal the committed goldens; copy the edges
-   golden into tests/, commit, State "ready for review", then identity `--for A2`, mutants uncompleted,
-   wrong-prefix, memo-stored-raw, float-as-integer `--fails-without`, `campaign verify`; push.
+1. Done: arms r8 261216-193024-64d5d5 built base, plan, fold; goldens r8 261216-193034-5d3fe4 (two runs equal): logs
+   and wiki equal the committed goldens, edges equal the fold's local record (61 included: park's golden was off).
+   Edges golden committed. Evidence at the head: identity `--for A2`, mutants `--fails-without`, `campaign verify`.
 2. A/Bs (strict, 5 rounds): decision plan vs fold 261216-193036-dc3895, A/A plan vs plan 261216-193037-b8a841,
    base vs fold 261216-193039-e40fad. Rows into docs/perf/indexing-restructure.md; bound: fold <= 0.47 of base on
    C-logs and <= 0.82 on C-wiki (fold/plan <= 1.25 and 1.16).
