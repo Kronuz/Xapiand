@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: ready for review
+State: waiting on jobs 261216-182906-88fb9f 261216-182938-bcf6b8 261216-182942-ee370e 261216-182945-6f1e41 261216-182949-787356 261216-182953-8da310 261216-183004-ba4105 261216-183006-879dbc 261216-183014-ae17c4 261216-183017-4b7827 261216-183020-68717e 261216-183024-7b220e 261216-183027-f97bee
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -62,10 +62,10 @@ Done this session:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fix 1 Xapiand:8845377dc; measured win e3 (docs/perf/query-floor.md; build 261216-172842-60aae4, rounds 261216-172844-400140, -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827); identity and mutants after fix 2 |
-| A2 | at the merged head fc79c73b4: gate build-test 261216-153236-3c6e62 (`--for A2`, passed: test_query_floor and test_coverage_multivalue_range among 235/235); fails-without at mutant e29dcf133: 261208-190800-b62a87 (exit 8, 10 "mismatch on value" lines; holds: range.cc unchanged); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
+| A1 | round 2 at Xapiand:9c67092d6 (fix 1 Xapiand:8845377dc, fix 2 Xapiand:9c489b20a + 444ba0a3d): gate 261216-182906-88fb9f; count test 261216-182938-bcf6b8; fails-without fix 2's mutant Xapiand:1ccf882fa 261216-182942-ee370e, fix 1's mutant Xapiand:deee07aa2 261216-182945-6f1e41; fix 2 A/B e4 (pending): builds 261216-183004-ba4105 (base 56b4c927e), -183006-879dbc (new 444ba0a3d), rounds 261216-183014-ae17c4, -183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee; fix 1 measured win e3 (docs/perf/query-floor.md; rounds 261216-172844-400140 .. -172850-a31827) |
+| A2 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, identity 261216-182949-787356 (test_query_floor, test_coverage_multivalue_range); fails-without at the mutant on the head Xapiand:e91748830 261216-182953-8da310 (earlier: 261208-190800-b62a87 at e29dcf133, exit 8, 10 mismatch lines); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
 | A3 | <blocked: file set; under 1% at profile 261216-153548-dc4957> |
-| A4 | <needs A1> |
+| A4 | <after A3> |
 
 ## Result
 
