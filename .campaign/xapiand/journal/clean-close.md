@@ -1,52 +1,41 @@
 # clean-close: journal
 
-State: waiting on jobs 261217-045900-cff88d 261217-045904-6b094b 261217-045908-4495c1 261217-045915-b2c315 261217-045923-f72c24 261217-045931-55cc62 261217-045936-d09782 261217-045941-f44ade 261217-045945-1ed643 261217-045948-0755bd 261217-045953-8b6474 261217-045957-1bd6e2
+State: ready for review (round 3 at Xapiand:df421a27e)
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
 ## Doing
 
-2026-12-17, round 2 (lead's ruling: the exit class in one shape; design review D1-D3 at Xapiand:38192b479).
-Code at Xapiand:24c0e926d (src/manager.cc, src/main.cc, tests/test_clean_close_exit.py, the note's (c)).
-1. D1: run() has one exit: every path (normal, its SystemExit catch, its catch(...)) falls through to `join()` on
-   the main thread, then throws the status atom_sig holds. Every atom_sig write goes through `store_sig`, which
-   keeps the first status raised (negative): no later signal or status replaces it. Found while probing D1: a
-   SIGTERM during the cluster's admission ("cluster: stopped while waiting for admission", L_CRIT) fails the start
-   with 78, and the catch's `compare_exchange(0, -78)` lost it to the pending SIGTERM: exit 0 (3 of 3 at
-   4581f347a; 78 at the fix, 3 of 3). The reviewer's trigger (a SIGTERM during register_indexes, then the taken
-   port) has a window of a few ms on a fresh node: a SIGTERM at "holds the root records" lands after the setup
-   failed (69 before and after, 3 of 3 each).
-2. D2: `ManagerScope` (main.cc) joins and destroys the manager on the main thread when server(), dump or restore
-   ends, on every path (dump and restore reset only their own copy: the static lived until exit). cleanup_manager
-   no longer joins: a manager alive at exit writes "The manager is still alive at exit" to stderr and `_Exit`s
-   with its status (EX_SOFTWARE without one). sig_handler's SystemExit catch is gone (signal_sig cannot throw; it
-   was the last atom_sig write outside store_sig). Dump and restore keep their explicit join on success, so a
-   failing join is still the command's failure.
-3. D3: the exit test checks the exit code (69, 78, 78), each of Stop 2, 3, 4 logged exactly once, in order, before
-   "Removing the pid file.", and no "still alive at exit" line; cases port, term (SIGTERM at "founded cluster"),
-   name, and a dump of an absent index. The Stop 3 throw's removal has no fails-without: Stop 3's wait iterates
-   only while an index is in use, and every status a test can raise (a taken port, a name, a stopped admission, a
-   dump) comes before any index opens; the once-and-before checks catch the repeat it caused if one does.
-4. Local (quiet light, RelWithDebInfo): the fix passes 4 of 4; the 4581f347a binary fails term (exits 0).
-   Mutants: Xapiand:8bc01918c (refs/mutants/clean-close-d1: manager.cc as at 4581f347a) and Xapiand:6f5da6708
-   (refs/mutants/clean-close-d2: no ManagerScope; the new cleanup_manager is the detector).
-   Class: a stop ends with one join on the main thread before main returns, and the process exits with the first
-   status raised. Sites: run()'s normal path (a status during the join: read after it; trigger not run), run()'s
-   SystemExit and catch(...) (a pending signal: the term case), signal_sig (a signal over a status: store_sig; no
-   external trigger holds a status stop's join open), shutdown_sig's status and insistence writes (store_sig),
-   sig_exit (through signal_sig), sig_handler's catch (removed), server() (port, name, term cases), dump and
-   restore (dump case), cleanup_manager (no join; says so), ~XapiandManager at static destruction (unreachable:
-   the static is reset on every path).
+2026-12-17, round 3 (lead's ruling on "Behavior for the lead": a stop during the admission exits 0).
+Code at Xapiand:df421a27e (src/manager.cc, tests/test_clean_close_exit.py, tests/test_clean_close_status.cc, the
+note's (c)). Round 2's Doing is in the history file.
+1. start_cluster: an exception while a SIGINT or SIGTERM was asked (`shutdown_signals != 0`) and no status is held
+   is the stop's abort (`ServerOptions::stopping` ended the join or the admission wait): it logs "cluster: stopped
+   before admission" at notice and throws a file-local `StoppedBeforeAdmission`, which run() catches with no
+   status, so the join runs and main returns 0. A failure with no stop asked still logs L_CRIT and exits 78.
+2. D1's deterministic trigger: none exists outside the process (every status a CLI test can raise comes before the
+   loop, or in a few-ms window). tests/test_clean_close_status.cc (auto-registered by the tests/test_*.cc glob) runs a
+   node in its process, holds a read pin so the join waits in Stop 3 (`database_pool->finishing()` says the loop has
+   ended), then calls what the signal handler calls: a status (sig_exit(-69)) over the pending SIGTERM, then
+   SIGUSR1 and a second status (-78); atom_sig keeps -69 at each step and run() throws 69. No production hook.
+3. The exit test's term case checks the new rule: exit 0, "cluster: stopped before admission", no "stopped while
+   waiting for admission" line, Stop 2-4 once and in order before main's last line.
+4. Local (quiet light, RelWithDebInfo): status test 10 of 10 checks; exit test port 69, term 0, name 78, dump ok. The
+   d1-exit mutant fails the status test at its last check (run() returns 0, not 69).
+   Mutants (refs/mutants/*, each the head plus one revert): clean-close-d1-exit Xapiand:94307623c (run() reads the
+   status before the join), clean-close-store Xapiand:2079bd1b8 (store_sig a plain store), clean-close-term
+   Xapiand:6f5d14e43 (a stop during the admission fails with 78), clean-close-d2 Xapiand:319f3a7aa (no ManagerScope).
+   Class (unchanged): a stop ends with one join on the main thread, and the process exits with the first status
+   raised; a stop's own abort raises none. Sites as in round 2, plus start_cluster's catch (term case).
 
 ## Next (for whoever resumes)
 
-1. When the round-2 jobs end (Evidence, "At Xapiand:1c8c7324b"): fill the rows. The exit test must pass at the head
-   and fail at both mutants (d1: term exits 0; d2: "still alive at exit" in port, term, name and dump).
-2. CI at the pushed head (full SHA from `git rev-parse`; `GH_TOKEN=$(gh auth token --user Kronuz) gh run list -R
-   Kronuz/Xapiand --commit SHA`), polled at 240 s or more: separate master's cluster load flakes (hunt.md
-   2026-12-17 rows) from this quest's failures. The TSan unit tests are msg-10's and D2's check.
+1. When the round-3 jobs end (Evidence, "At round 3"): fill the rows. The status test passes at the head and fails at
+   d1-exit and store; the exit test passes at the head and fails at term (term exits 78) and d2 ("still alive").
+2. CI at Xapiand:df421a27e (full SHA df421a27ecefee07ee116ef0f4373337240f3649), polled at 240 s or more: separate
+   master's cluster load flakes (hunt.md 2026-12-17 rows) from this quest's failures.
 3. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
-4. The lead sends the design reviewer a re-check of main.cc and run()'s exit (the reviews never saw main.cc).
+4. The lead sends the design reviewer a re-check of main.cc and manager.cc after this round.
 
 ## Messages
 
@@ -70,10 +59,11 @@ at light: 6 of 6).
   cluster's `Server::stop()`, 0.16-0.24 s the closes and Stop 4, then the log's finish (1.00-1.02 s after Stop 1 at
   both commits). Hunt rows, not this quest's.
 - CI at Xapiand:edddd2b45 failed three cluster tests (history file); recheck at the merged head.
-- Behavior for the lead (D1's rule applied): a SIGTERM during the cluster's admission now exits 78 (it exited 0):
-  start_cluster logs "cluster: stopped while waiting for admission" as L_CRIT and throws EX_CONFIG. If a stop
-  during admission is not a failure, start_cluster should not raise a status when the stop caused it (log it as
-  the stop, exit 0); the term case then needs another trigger. Kept at 78: the log calls it critical.
+- For the lead (not this quest's files' behavior to change): `o.stopping` and `is_detaching()` read `atom_sig != 0`,
+  and signal_sig stores SIGUSR1/SIGINFO there too, never cleared: a SIGUSR1 dump request during the admission aborts
+  it (still logged L_CRIT, 78: no SIGINT/SIGTERM was asked), and after a dump `is_detaching()` stays true. The
+  stop's predicate is `shutdown_signals != 0 || atom_sig < 0`. A hunt row; not fixed here (it changes the dump's
+  effect on a running node).
 
 ## Blocked on
 
@@ -156,6 +146,14 @@ after the PUT): a 0.93 s tick wait and a log finish that ends 1 s after Stop 1, 
   reader. Its cost: once a status is held, SIGUSR1/SIGINFO no longer print the dump (the process is exiting).
 - Round 2: the retired node's data is erased after the join on every path, status or not (it was only on the
   graceful path): the join closed everything, and retirement does not depend on the exit status.
+- Round 3: "the stop caused the abort" is read as a SIGINT or SIGTERM asked (`shutdown_signals != 0`) with no status
+  held, not by matching the exception's text: server.cc (outside the set) throws plain runtime_errors exactly when
+  `stopping()` holds. Any start failure after such a stop exits 0 (the stop came first); a held status still wins.
+- Round 3: a status raised after a pending SIGTERM still replaces it (store_sig unchanged): only the stop's own
+  abort raises none. The status test checks this (sig_exit(-69) over SIGTERM -> 69).
+- Round 3: D1's test runs a node in process (a pin holds Stop 3) instead of a unit test of store_sig alone: store_sig
+  is file-static in manager.cc (a header for it is outside the set), and the in-process run covers run()'s read
+  after the join too. It reaches only public members (signal_sig, sig_exit, atom_sig, database_pool->finishing()).
 - Round 2: the A1/A2 targeted job (270888's shape) and the t10 base build (b5bbcc's) are not resubmitted: the
   whole-build job covers the same four cases, and no run of the six uses the base build.
 

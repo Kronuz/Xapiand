@@ -424,3 +424,41 @@ Recommendation: (a) now as its own small quest (or flake-hunt's), after one-dele
 node.* (cert-renewal's journal names them held); (b) as a strata hunt row. Not folded here: clean-close's set and
 its design review would grow by the cluster stop path, which its criteria do not cover.
 
+
+## Doing, round 2 (moved 2026-12-17 at round 3)
+
+2026-12-17, round 2 (lead's ruling: the exit class in one shape; design review D1-D3 at Xapiand:38192b479).
+Code at Xapiand:24c0e926d (src/manager.cc, src/main.cc, tests/test_clean_close_exit.py, the note's (c)).
+1. D1: run() has one exit: every path (normal, its SystemExit catch, its catch(...)) falls through to `join()` on
+   the main thread, then throws the status atom_sig holds. Every atom_sig write goes through `store_sig`, which
+   keeps the first status raised (negative): no later signal or status replaces it. Found while probing D1: a
+   SIGTERM during the cluster's admission ("cluster: stopped while waiting for admission", L_CRIT) fails the start
+   with 78, and the catch's `compare_exchange(0, -78)` lost it to the pending SIGTERM: exit 0 (3 of 3 at
+   4581f347a; 78 at the fix, 3 of 3). The reviewer's trigger (a SIGTERM during register_indexes, then the taken
+   port) has a window of a few ms on a fresh node: a SIGTERM at "holds the root records" lands after the setup
+   failed (69 before and after, 3 of 3 each).
+2. D2: `ManagerScope` (main.cc) joins and destroys the manager on the main thread when server(), dump or restore
+   ends, on every path (dump and restore reset only their own copy: the static lived until exit). cleanup_manager
+   no longer joins: a manager alive at exit writes "The manager is still alive at exit" to stderr and `_Exit`s
+   with its status (EX_SOFTWARE without one). sig_handler's SystemExit catch is gone (signal_sig cannot throw; it
+   was the last atom_sig write outside store_sig). Dump and restore keep their explicit join on success, so a
+   failing join is still the command's failure.
+3. D3: the exit test checks the exit code (69, 78, 78), each of Stop 2, 3, 4 logged exactly once, in order, before
+   "Removing the pid file.", and no "still alive at exit" line; cases port, term (SIGTERM at "founded cluster"),
+   name, and a dump of an absent index. The Stop 3 throw's removal has no fails-without: Stop 3's wait iterates
+   only while an index is in use, and every status a test can raise (a taken port, a name, a stopped admission, a
+   dump) comes before any index opens; the once-and-before checks catch the repeat it caused if one does.
+4. Local (quiet light, RelWithDebInfo): the fix passes 4 of 4; the 4581f347a binary fails term (exits 0).
+   Mutants: Xapiand:8bc01918c (refs/mutants/clean-close-d1: manager.cc as at 4581f347a) and Xapiand:6f5da6708
+   (refs/mutants/clean-close-d2: no ManagerScope; the new cleanup_manager is the detector).
+   Class: a stop ends with one join on the main thread before main returns, and the process exits with the first
+   status raised. Sites: run()'s normal path (a status during the join: read after it; trigger not run), run()'s
+   SystemExit and catch(...) (a pending signal: the term case), signal_sig (a signal over a status: store_sig; no
+   external trigger holds a status stop's join open), shutdown_sig's status and insistence writes (store_sig),
+   sig_exit (through signal_sig), sig_handler's catch (removed), server() (port, name, term cases), dump and
+   restore (dump case), cleanup_manager (no join; says so), ~XapiandManager at static destruction (unreachable:
+   the static is reset on every path).
+
+Round 2's Evidence row (cancelled by the lead at 24c0e926d, 2026-12-17): 045900-cff88d, 045904-6b094b, 045908-4495c1, 045915-b2c315, 045923-f72c24, 045931-55cc62, 045936-d09782, 045941-f44ade, 045945-1ed643, 045948-0755bd, 045953-8b6474, 045957-1bd6e2; mutants Xapiand:8bc01918c (d1), Xapiand:6f5da6708 (d2).
+
+Behavior for the lead (round 2, answered by the lead's ruling of 2026-12-17): a SIGTERM during the cluster's admission exited 78 under D1's rule; the lead ruled it a stop (exit 0, logged as the stop).
