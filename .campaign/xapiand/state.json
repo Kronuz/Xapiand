@@ -14377,6 +14377,21 @@
         ]
       },
       "text": "set flake-hunt: unlocks frees tests/cluster/test_cluster_process.py, tests/cluster/test_cluster_parity.py, tests/cluster/testlib*.py, docs/dev/flakes.md for flake-hunt; frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:25:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:25:56",
+      "by": "campaign",
+      "closed": "lead: started cert-renewal and one-zstd with contributors",
+      "id": "msg-1169",
+      "settles": {
+        "todo": "b85af19d"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-renewal (launchable; new): `campaign start cert-renewal`, or park it with a reason\ntodo: start one-zstd (launchable; new): `campaign start one-zstd`, or park it with a reason"
     }
   ],
   "pins": [
