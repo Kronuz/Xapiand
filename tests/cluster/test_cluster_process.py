@@ -3183,8 +3183,8 @@ ROUNDS = 12
 
 
 def test_root_close_in_flight(binary: str, root: Path) -> None:
-    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1 restarts
-    after its first token: its stop closes the root at a checkpoint that cuts the log, so each joiner's root
+    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
+    token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
     replica installs that checkpoint once the root grows to three. The leader starts an install only once the
     joiner's replica answers an append, an install of a small checkpoint ends in milliseconds, and node1 reports
     installs every 250 ms. So node3 is stopped (SIGSTOP) as soon as it is admitted, then runs in slices of a few
@@ -3217,11 +3217,6 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
         try:
             check(one.ready(), "node1 founds and answers GET /")
             token = one.create("--ttl", "never")
-            # The open port leaves the root log whole; the stop's checkpoint cuts it.
-            check(one.stop() == 0, "node1 stops after its first token")
-            one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
-            nodes[0] = one
-            check(one.ready(), "node1 restarts with its port open")
             for name in ("node2", "node3"):
                 args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
                 nodes.append(Process(binary, at, name, args, token=token))
