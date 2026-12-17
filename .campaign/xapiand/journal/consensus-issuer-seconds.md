@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: waiting on jobs 261217-010459-88abd2 261217-010505-3f4828
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,9 +33,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fails-without at mutant consensus:17a5aa1 (backdate-300), job 261217-010459-88abd2 |
-| A2 | build-test 261217-010505-3f4828 at af5b530 |
-| A3 | CI on quest/xapiand/consensus-issuer-seconds (af5b530) |
+| A1 | fails-without at mutant consensus:e75152c (backdate-300, on merged head 008482d); the same test at af5b530's mutant (261217-010459-88abd2) showed FAIL: 30 s notBefore 300 s back, renewal -80 s, year 300 s back |
+| A2 | build-test at merged head 008482d (earlier: 261217-010505-3f4828 passed at af5b530) |
+| A3 | CI on quest/xapiand/consensus-issuer-seconds at 008482d |
 
 ## Result
 
@@ -45,5 +45,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- CMakeLists.txt (outside the file set): one word, `short`, added to the admission_nodes ctest case list; the new test cannot run without it.
+- detent:consensus-compat landed on main; merged origin/main at 008482d (clean, no conflicts), evidence rerun there.
 - Test is a case of admission_nodes_test (`short`, one policy), not a new file: it needs the CA fixture and Loop/run helpers there.
 - Backdate valid/12 is integer seconds (30 s -> 2 s), within the 2.5 s bound; below 12 s it is 0.
