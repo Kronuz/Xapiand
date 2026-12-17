@@ -25,7 +25,7 @@ None. A product fix outside the file set goes to the lead first (Blocked on), wh
 
 ## Decisions
 
-- Lead, 2026-12-17: master flakes now fail most gate runs (three different ones on memory-floor's code, which equals master, on one evening; host load ~50 on 16 CPUs). Starts after parity-rows lands (it holds tests/cluster/test_cluster_process.py).
+- Lead, 2026-12-17: master flakes now fail most gate runs (three different ones on memory-floor's code, which equals master, on one evening; host load ~50 on 16 CPUs). Starts after parity-rows lands (it holds tests/cluster/test_cluster_process.py). test_loop_yield.cc (row 15) is indexing-restructure's until it lands and test_index_delete* is one-delete's: their rows are diagnosed here (A1) and fixed when the file comes free, which the lead adds to the set.
 
 ## May land early
 
