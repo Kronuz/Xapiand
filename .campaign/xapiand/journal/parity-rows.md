@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (lead, 2026-12-16): gate 261216-150603-4152de failed founder_emptied (KeyError node1b: no port) and the schema_record flake (hunt row, master since cluster); the lead gave node1b node 1's port (the case passes locally). Gate and the join test 261216-135537-d338e2 rerun at the head; then the correctness review.
+State: ready for review (review round 1 fixes F1 N1 N2 N3 at 69315cc16; evidence being submitted)
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
