@@ -1,6 +1,6 @@
 # prospect-two-phase-source: journal
 
-State: waiting on jobs 261216-215708-c7c1eb 261216-215710-a32197 261216-215733-efd306 261216-215735-13525a 261216-215738-5238c7 261216-215741-379bf1 261216-215744-25203b
+State: waiting on jobs 261217-001051-5fdd93 261217-001052-690571 261217-001053-8bc3f4 261217-001102-ebb7e8 261217-001104-602a3f 261217-001107-5fbb84 261217-001109-8112fa 261217-001112-f9bb36
 Quest: .campaign/xapiand/quests/prospect-two-phase-source.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,10 +53,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   on FAIL lines (two_phase_source_test.cc:231, 241, 248, 254, 256). Gate 261216-215649-4dd529 passed. A2 build
   BASE 261216-215707-548d28 passed; MAIN and PROSPECT builds and the five rounds were still queued at 23:25,
   over 40 minutes away, so this run ended there.
+- A2 round 1 failed whole: all five rounds ended 125 "slot moved" before running (the script builds wrote `.`,
+  vouching nothing, and the A1 test 261216-215643-073807 at other code ran since). Relaid (lead's ruling): three
+  vouched builds in the slot, each `cmake -S ref-XAPIAND -B build-a2-<arm> -C a2-deps.cmake ... && cmake --build
+  build-a2-<arm>` (query-floor's deps in scratch `a2-deps.cmake`, prospect/automata/termdict from `$PWD/ref-*`):
+  261217-001051-5fdd93 (base eef601d), -001052-690571 (main e512c5d), -001053-8bc3f4 (head 7fbc1d4). Rounds
+  `a2-round.sh K BASE=build-a2-base/bin/xapiand ...` (reads only those directories), after all three:
+  261217-001102-ebb7e8 (K=1, CHECK=1), -001104-602a3f, -001107-5fbb84, -001109-8112fa, -001112-f9bb36. Submit
+  nothing else in this slot until they end: the first job after a build strips its FetchContent overrides from
+  build-a2-*'s caches, which writes those directories.
 
 ## Next
 
-1. When A2's rounds pass: `python3 $S/a2-compare.py` (S=/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source)
+1. When A2's rounds (261217-001102-ebb7e8 .. -001112-f9bb36) pass: `python3 $S/a2-compare.py` (S=/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source)
    for the class table (S per arm, S/X, e512c5d/eef601d = the pin move, head/e512c5d = this change, X A/A);
    `python3 $S/perq.py /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor/data/queries/logs.ranges.jsonl $S/a2 BASE MAIN PROSPECT`
    for per-query cells (the wide `status:200` ones: queries 1, 4, 33 of the term_range set). Round 1 ran
@@ -85,8 +94,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261216-215643-073807; fails without: 261216-215646-e41b00 (mutant prospect:04a2670); gate 261216-215649-4dd529 |
-| A2 | pending: rounds 261216-215733-efd306, -215735-13525a, -215738-5238c7, -215741-379bf1, -215744-25203b (builds -215707-548d28, -215708-c7c1eb, -215710-a32197) |
+| A2 | pending: rounds 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa, 261217-001112-f9bb36 (builds 261217-001051-5fdd93, -001052-690571, -001053-8bc3f4) |
 | A3 | pending: docs/perf/two-phase-source.md after A2 |
+
+Examined, not evidence: rounds 261216-215733-efd306, -215735-13525a, -215738-5238c7, -215741-379bf1,
+-215744-25203b failed 125 "slot moved" (layout, above); builds 261216-215707-548d28, -215708-c7c1eb, -215710-a32197
+passed but vouch nothing.
 
 ## Result
 
