@@ -13664,6 +13664,12 @@
         "todo": "52926664"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); listed 5 min): `campaign status deferred-red-cluster`"
+    },
+    {
+      "at": "2026-12-16T17:09:25",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1124"
     }
   ],
   "pins": [
@@ -23272,18 +23278,12 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-16T16:59:26",
       "provides": [],
-      "question": "Widen the arm64 census ALLOW (gate7c_rows.sh:30) for cluster's threads: name them Xapiand:CW and Xapiand:CS and allow those plus Xapiand:JB and iou-wrk (recommended), redesign to remove two threads, or only widen",
-      "reason": "A1 landed as an increment (Xapiand:4a96ee389); A2 is a gate change",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "until": [
-        "owner"
-      ],
-      "updated": "2026-12-16T16:59:26",
+      "updated": "2026-12-16T17:14:43",
       "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
