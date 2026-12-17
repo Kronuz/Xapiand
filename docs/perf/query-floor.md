@@ -330,6 +330,43 @@ term_range queries go from 3.5-4.7 ms to 0.38-1.16 ms, X's order (queries 87, 90
 under the frequent `status:200` tests the range on each of the term's candidates where the scan leapfrogged, 10-20%
 slower (13.9 to 17.0 ms, still 0.56x X). That loss sets term_range's p99, which stays under 0.8.
 
+### The prospect bump: a two-phase `source_scorer` (prospect:4e676ab)
+
+Xapiand:39ba3a619 pins prospect 4e676ab, where prospect-two-phase-source landed the probe's change
+(prospect/docs/perf/two-phase-source.md), with termdict 3f13708 and automata a289a07 at prospect's own pins. No
+Xapiand source changes. Rounds e5 (jobs 261217-030836-d3755f, -030838-39891e, -030839-955e50, -030841-a184d6,
+-030842-55d189; strict, macOS; base S at fix 2 Xapiand:444ba0a3d; new S at the bump Xapiand:b8ba49455, built by
+261217-030831-33fa3d; each against X), median over five rounds (min-max):
+
+| Class | base S ms | new S ms | X ms | base S/X | new S/X | new/base | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 range_size/count | 6.73 | 7.09 | 11 | 0.645 (0.490-0.740) | 0.597 (0.529-0.675) | 0.945 (0.914-1.208) | 1.036 (0.856-1.053) |
+| p50 range_size/search | 11 | 11.1 | 19.9 | 0.578 (0.507-0.608) | 0.563 (0.504-0.606) | 0.921 (0.891-1.175) | 1.019 (0.979-1.092) |
+| p50 range_time/count | 7.25 | 5.12 | 9.11 | 0.783 (0.625-0.840) | 0.577 (0.565-0.707) | 0.754 (0.635-0.897) | 1.068 (0.960-1.197) |
+| p50 range_time/search | 11.1 | 8.58 | 16.8 | 0.662 (0.535-0.705) | 0.545 (0.500-0.629) | 0.774 (0.742-0.951) | 1.112 (0.940-1.190) |
+| p50 term_range/count | 2.11 | 0.525 | 1.53 | 1.212 (1.052-1.549) | 0.355 (0.316-0.366) | 0.249 (0.233-0.297) | 1.132 (0.993-1.169) |
+| p50 term_range/search | 2.73 | 1.25 | 1.84 | 1.416 (1.237-1.759) | 0.726 (0.619-0.788) | 0.458 (0.422-0.545) | 1.117 (0.975-1.169) |
+| p99 range_size/count | 19 | 19.8 | 29.8 | 0.637 (0.614-0.855) | 0.720 (0.602-0.834) | 1.045 (0.865-1.161) | 0.994 (0.813-1.228) |
+| p99 range_size/search | 45.9 | 42.2 | 59.8 | 0.799 (0.712-0.837) | 0.749 (0.623-0.789) | 0.919 (0.735-1.015) | 1.002 (0.897-1.281) |
+| p99 range_time/count | 16.3 | 16.9 | 30.1 | 0.546 (0.508-0.790) | 0.560 (0.499-0.567) | 1.037 (0.708-1.347) | 0.892 (0.829-1.000) |
+| p99 range_time/search | 32.1 | 29.6 | 67.8 | 0.477 (0.414-0.606) | 0.412 (0.392-0.493) | 0.870 (0.732-1.238) | 0.989 (0.750-1.058) |
+| p99 term_range/count | 16.2 | 18 | 31.5 | 0.542 (0.494-0.690) | 0.570 (0.525-0.600) | 1.102 (0.969-1.164) | 0.993 (0.889-1.036) |
+| p99 term_range/search | 28.9 | 30.7 | 64.3 | 0.462 (0.442-0.624) | 0.445 (0.441-0.471) | 1.070 (0.924-1.099) | 0.895 (0.766-1.029) |
+
+Verdict: a win for term_range at p50, and every range class meets D198.
+
+- term_range takes 75% less time at p50 as a count (0.249, every round 0.233-0.297) and 54% less as a search (0.458,
+  0.422-0.545), far outside the A/A: 0.36x and 0.73x X, from 1.21x and 1.42x.
+- range_time at p50 is 23-25% faster at the median (0.754, 0.774), but its worst rounds (0.897, 0.951) sit inside the
+  A/A's spread (up to 1.19): likely a win, not a proven one. The range_size cells and every p99 cell are inside the
+  A/A (0.87-1.10).
+- Loss stated: p99 term_range/count is 10% slower at the median (1.102, 0.969-1.164) and term_range/search 7%
+  (1.070), the wide ranges under `status:200` that now test the range on each candidate (prospect's A2 shows the
+  same, 1.08-1.10 of main). Both stay well under the margin (0.57x, 0.45x X).
+- Against D198 after the bump, every range class meets 0.8 at p50 and p99 at the median: the closest are p99
+  range_size/search 0.749 (worst round 0.789), p50 term_range/search 0.726 (0.788) and p99 range_size/count 0.720
+  (one round at 0.834).
+
 ### range_time counts: the column scan's floor in this file set
 
 range_time/count (p50 0.86x X after fix 2) is a range alone, so prospect counts it with `source_scorer::next`, a scan
