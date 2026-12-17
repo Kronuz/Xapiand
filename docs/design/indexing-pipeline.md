@@ -378,8 +378,15 @@ Not in this quest:
   of edge documents from the schema tests (new fields, arrays, nested objects, casts, nulls, reserved keys,
   namespaces, explicit `_id` and `_version`), with ids given per line. It compares against
   golden bytes captured from the walk at the branch base and committed with the test.
-  It compares `StrataDocument::serialize()` byte for byte: key, terms in arrival order with wdf and positions,
-  values, and stored data. The engine document is all the index receives, so equal bytes mean an equal index.
+  Its digest tells two prepared documents apart exactly when their `StrataDocument::serialize()` bytes differ by
+  more than the order of terms inside one field: version, key, stored data, values, fields in arrival order (the
+  order `fill` declares new fields in, which gives them their ids, src/engine/strata/shard.cc:709-728), and each
+  field's terms with wdf and positions, sorted by bytes. That order is the one the index erases: prospect keys each
+  posting by (field, term) and sorts the keys before writing (prospect writer.hh:184-191). It is also
+  platform-bound: `GenerateTerms::geo` emits trixels from an unordered set. The digest also covers the schema a
+  document writes, as its bytes. The engine document and the schema are all the index receives, so equal digests
+  mean an equal index. The journal line is not pinned: within-field term order reaches it through `serialize`, so a
+  phase claiming identical journal bytes (S4) needs its own check.
   Phases 3 and 4 add the same comparison at the entry bytes and at the documents read back. Where O1 or S3
   changes the record, the comparison is of the decoded stored object, with the format change named.
 - **Coverage (D1).** The identity test reports, per corpus, the root fields the memo took and the documents it
@@ -388,6 +395,8 @@ Not in this quest:
 - **A mutant per mechanism**, each failing the identity test or its own test:
   - a plan entry with a wrong prefix;
   - the memo storing a value as given (uuids, dates);
+  - the memo's document declaring its fields in another order, its stored record unchanged (`field-order`);
+  - the root's specification left unfed on an unwritten schema instead of the plan's (`root-spc-unfed`, e2);
   - a plan specification left uncompleted (the coverage assertion);
   - values left unsorted;
   - a map header left unpatched;

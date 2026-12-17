@@ -32,6 +32,31 @@ mutants = {
     "memo-under-root-key": ("src/database/schema/index.cc",
         "\t\t\tif (plan && plan->usable && !mut_schema && fields.size() == object.size()) {\n",
         "\t\t\tif (plan && plan->usable && !mut_schema) {\n"),
+    # The memo's document declares its fields in reverse, its stored record kept in order (K1); the identity
+    # check must fail on `all` and `terms` with the stored-record column equal.
+    "field-order": ("src/database/schema/index.cc",
+        "\t\tindex_fields(properties, doc, data_ptr, fields);\n\t\tmemo_ = nullptr;\n",
+        "\t\tif (memo_ != nullptr) {\n"
+        "\t\t\tFields reversed(fields.rbegin(), fields.rend());\n"
+        "\t\t\tindex_fields(properties, doc, data_ptr, reversed);\n"
+        "\t\t\tif (data_ptr->is_map()) {\n"
+        "\t\t\t\tMsgPack ordered = MsgPack::MAP();\n"
+        "\t\t\t\tfor (const auto& field : fields) {\n"
+        "\t\t\t\t\tif (auto it = data_ptr->find(field.first); it != data_ptr->end()) { ordered[field.first] = it.value(); }\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tfor (auto it = data_ptr->begin(); it != data_ptr->end(); ++it) {\n"
+        "\t\t\t\t\tif (ordered.find(it->str_view()) == ordered.end()) { ordered[it->str_view()] = it.value(); }\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\t*data_ptr = std::move(ordered);\n"
+        "\t\t\t}\n"
+        "\t\t} else {\n"
+        "\t\t\tindex_fields(properties, doc, data_ptr, fields);\n"
+        "\t\t}\n"
+        "\t\tmemo_ = nullptr;\n"),
+    # e2: on an unwritten schema the root's specification is not the plan's but unfed; the identity check must fail.
+    "root-spc-unfed": ("src/database/schema/index.cc",
+        "\t\t\t\tspecification = plan->root_spc;\n",
+        "\t\t\t\tspecification = default_spc;\n\t\t\t\tspecification.slot = DB_SLOT_ROOT;\n"),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",

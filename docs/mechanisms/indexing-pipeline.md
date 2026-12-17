@@ -68,8 +68,10 @@ that would write the schema leaves no plan entries for the snapshot (checked aft
 
 `exact_unchanged` is proven with `Serialize::exact` by test_node's D92 table
 (`test_exact_reads_a_value_as_its_type`). tests/test_indexing_restructure.cc indexes the edge fixture and the
-speed-floor corpora (C-logs 200k, C-wiki 50k) as a `RESTORE` prepares them, and compares each document's engine
-bytes (digests of the serialization, the terms and the stored record) with golden files captured from the walk at
-the branch base. It asserts that every root field of each corpus document that leaves the schema unchanged takes
-the memo (`Schema::walk_counts`: fields taken and missed). Mutants (tests/test_indexing_restructure_mutants.sh):
-`uncompleted` fails the coverage assertion, `wrong-prefix` and `memo-stored-raw` the identity.
+speed-floor corpora (C-logs 200k, C-wiki 50k) as a `RESTORE` prepares them, and compares each document's digests
+with golden files captured from the walk at the branch base: its serialization up to the order of terms inside a
+field (the one order the index erases; fields stay in arrival order) with the schema it writes, its terms, and its
+stored record. The journal line's bytes are not pinned. It asserts that every root field of each corpus document
+that leaves the schema unchanged takes the memo (`Schema::walk_counts`: fields taken and missed). Mutants (tests/test_indexing_restructure_mutants.sh):
+`uncompleted` fails the coverage assertion; `wrong-prefix`, `memo-stored-raw`, `field-order` and
+`root-spc-unfed` the identity.

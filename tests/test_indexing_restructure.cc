@@ -22,8 +22,8 @@
 
 // The indexing restructure's identity harness (docs/design/indexing-pipeline.md, "Proof per phase"). Each document
 // goes through a RESTORE's prepare (Schema::index, then the record as finish_prepared sets it) on a schema that
-// evolves as the rounds' does, and its engine document is digested: its whole content, its terms, and its stored
-// record, each independent of the order the terms arrived in. The digests are compared with golden ones captured from the walk at the branch base.
+// evolves as the rounds' does, and its engine document is digested: its whole content with the schema it writes, its
+// terms, and its stored record. The digests are compared with golden ones captured from the walk at the branch base.
 //
 // The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
 // NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
@@ -137,10 +137,11 @@ PlanCounts plan_counts() {
 
 constexpr bool has_plan = HasMemo<Schema> || HasPlanWalk<Schema>;
 
-// One document's digests: the engine document's content, its terms (field, bytes, wdf, positions), and its stored
-// record. Fields and terms are taken sorted, not in arrival order: the walk emits a geo shape's trixel terms from an
-// unordered set, whose order differs between standard libraries, and the index keeps no arrival order. A prepare
-// that throws digests its message.
+// One document's digests: `all` is StrataDocument::serialize() up to the order of terms inside a field (fields
+// stay in arrival order, which gives new fields their ids) plus the schema the document writes; `terms` is its terms
+// (field, bytes, wdf, positions); `data` its stored record. Term order inside a field is the one order the index
+// erases (prospect sorts postings by key) and it is platform-bound: geo trixels come from an unordered set. A
+// prepare that throws digests its message.
 struct DocDigest {
 	std::uint64_t all = 0;
 	std::uint64_t terms = 0;
@@ -185,32 +186,32 @@ std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, Datab
 DocDigest digest(const engine::Document& doc) {
 	const auto& native = static_cast<const engine::strata::StrataDocument&>(doc.native());
 	struct Term {
-		std::string_view field;
 		std::string_view bytes;
 		engine::termcount wdf;
 		std::vector<engine::termpos> positions;
 	};
-	std::vector<Term> sorted;
+	// Each field's terms, its fields in arrival order (the order the index declares them in).
+	std::vector<std::vector<Term>> by_field(native.fields().size());
 	for (const auto& term : native.terms()) {
-		sorted.push_back({native.fields()[term.field].name, native.term_bytes(term), term.wdf, native.positions_of(term)});
+		by_field[term.field].push_back({native.term_bytes(term), term.wdf, native.positions_of(term)});
 	}
-	std::sort(sorted.begin(), sorted.end(), [](const Term& a, const Term& b) {
-		return std::tie(a.field, a.bytes) < std::tie(b.field, b.bytes);
-	});
 	Fnv terms;
-	for (const auto& term : sorted) {
-		terms.add_u64(term.field.size());
-		terms.add(term.field);
-		terms.add_u64(term.bytes.size());
-		terms.add(term.bytes);
-		terms.add_u64(term.wdf);
-		terms.add_u64(term.positions.size());
-		for (auto p : term.positions) { terms.add_u64(p); }
+	for (std::size_t f = 0; f < by_field.size(); ++f) {
+		auto& field_terms = by_field[f];
+		std::sort(field_terms.begin(), field_terms.end(), [](const Term& a, const Term& b) { return a.bytes < b.bytes; });
+		const auto& name = native.fields()[f].name;
+		terms.add_u64(name.size());
+		terms.add(name);
+		terms.add_u64(field_terms.size());
+		for (const auto& term : field_terms) {
+			terms.add_u64(term.bytes.size());
+			terms.add(term.bytes);
+			terms.add_u64(term.wdf);
+			terms.add_u64(term.positions.size());
+			for (auto p : term.positions) { terms.add_u64(p); }
+		}
 	}
-	// The serialization's content, its fields sorted by name: version, key, data, values, fields and their terms.
-	std::vector<const engine::strata::DocField*> fields;
-	for (const auto& field : native.fields()) { fields.push_back(&field); }
-	std::sort(fields.begin(), fields.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
+	// The serialization's content: version, key, data, values, fields in arrival order and their terms.
 	Fnv all;
 	all.add_u64(native.version());
 	all.add_u64(native.key().size());
@@ -224,12 +225,12 @@ DocDigest digest(const engine::Document& doc) {
 		all.add_u64(value.size());
 		all.add(value);
 	}
-	all.add_u64(fields.size());
-	for (const auto* field : fields) {
-		all.add_u64(field->name.size());
-		all.add(field->name);
-		all.add_u64(static_cast<std::uint64_t>(field->kind));
-		all.add_u64(field->term_count);
+	all.add_u64(native.fields().size());
+	for (const auto& field : native.fields()) {
+		all.add_u64(field.name.size());
+		all.add(field.name);
+		all.add_u64(static_cast<std::uint64_t>(field.kind));
+		all.add_u64(field.term_count);
 	}
 	all.add_u64(terms.h);
 	DocDigest d;
@@ -276,6 +277,10 @@ public:
 			++errors;
 		}
 		if (auto changed = schema_->get_modified_schema()) {
+			Fnv schema;
+			schema.add_u64(d.all);
+			schema.add(changed->serialize());
+			d.all = schema.h;
 			snapshot_ = changed;
 			++changes;
 			schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
