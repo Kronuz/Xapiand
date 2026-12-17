@@ -14440,6 +14440,21 @@
         "todo": "f6902efd"
       },
       "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:46:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:46:47",
+      "by": "campaign",
+      "closed": "lead: parked until cert-renewal",
+      "id": "msg-1173",
+      "settles": {
+        "todo": "b57e9dc3"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
     }
   ],
   "pins": [
