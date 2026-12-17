@@ -37909,7 +37909,7 @@
       "consumes": [],
       "files": [
         "src/database/index_delete.*",
-        "src/database/handler.*",
+        "src/database/handler.h",
         "src/cluster/node.*",
         "tests/test_index_delete*",
         "tests/cluster/**",
@@ -37941,7 +37941,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-16T15:04:45",
+      "updated": "2026-12-16T16:49:23",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
