@@ -1,6 +1,6 @@
 # consensus-issuer-seconds: journal
 
-State: waiting on jobs 261217-014950-626141
+State: ready for review (lead, 2026-12-17): A1 626141 passed (fails-without), A2 3f4828, A3 CI 50024674297 green at 008482d.
 Quest: .campaign/xapiand/quests/consensus-issuer-seconds.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,7 +35,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | fails-without 261217-014950-626141 at mutant consensus:e75152c (backdate-300, on merged head 008482d); the same test at af5b530's mutant (261217-010459-88abd2) showed FAIL: 30 s notBefore 300 s back, renewal -80 s, year 300 s back |
 | A2 | build-test 261217-010505-3f4828, reused by the tool at merged head 008482d (the merge touches none of its files; earlier: 261217-010505-3f4828 passed at af5b530) |
-| A3 | CI on quest/xapiand/consensus-issuer-seconds at 008482d |
+| A3 | CI 50024674297 green at consensus:008482d |
 
 ## Result
 
