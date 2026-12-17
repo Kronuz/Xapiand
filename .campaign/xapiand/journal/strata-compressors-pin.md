@@ -1,6 +1,6 @@
 # strata-compressors-pin: journal
 
-State: blocked on lead: pin move changes written bytes; needs pre-freeze bump and fixture repin (outside CMakeLists.txt)
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-compressors-pin.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,25 +9,22 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Moved the pin (strata:65388cb7, CMakeLists.txt:22 only): compressors 5c54128 -> 4de3c20 (compressors origin/main tip; its local `main` branch is stale at f753731, 4de3c20 is its child). No API change: strata builds unchanged.
-- Local build (Ninja, Release, quiet light) at that head, targeted tests:
-  - format14: FAIL at test/format14_test.cc:163 (`pinned == bytes`, two of three fixtures flushed.sx/merged.sx/merged-zstd1.sx differ); version, open_check, codec checks pass.
-  - flush_memory: FAIL at test/flush_memory_test.cc:614-615 (flushed_digest 0x0eed9740f15a38e6 and 0x01a47b0381dbbf9f no longer match).
-  - merge_stream, defer_io, defer_io_mapped: pass. compat_t1, compat_t2-segment, compat_writers: pass.
-- Cause: zstd 1.6.0 / LZ4 1.11.1 (was 1.5.7 / 1.10.0) encode the same blocks to different bytes. Same class as strata:52ad52d4 (fusefilter move): C17 requires the pre-freeze segment version to bump (format.hh:78 0x8000000D -> 0x8000000E) and the pinned digests and fixtures to be repinned (format14 fixtures + pre_freeze.txt, flush_memory digests, likely merge_stream/defer_io digests, docs/status/pins-2026-11.md).
-- Not pushed: the head would be red in CI until the repin lands. A1 job not queued (campaign verify holds until State ready for review).
+- strata:65388cb7 moves the pin (CMakeLists.txt): compressors 5c54128 -> 4de3c20 (compressors origin/main tip). No API change.
+- strata:30d373e5 (lead's option A, msg-1): `format::pre_freeze` 0x8000000D -> 0x8000000E (format.hh:78); repinned the format14 fixtures + pre_freeze.txt (STRATA_WRITE_FIXTURES=1), flush_memory digests (test_flush_memory:614-615), merge_stream's five digests, defer_io's digest (both defer_io and defer_io_mapped), and the compat index fixture (`compat_test t1 write`; it holds segments, so it follows the version). format14_test now checks pre_freeze == 0x8000000E and lists the literal 0x8000000D among the versions refused as unsupported (A4).
+- Local (Release, quiet light), targeted: format14, flush_memory, merge_stream, defer_io, defer_io_mapped, compat_t1, compat_t2-records, compat_t2-segment, compat_t2-log, compat_writers all pass. A full local build is ~277 targets at 1 per minute on this loaded host, so the whole suite is the A1 job's and CI's.
+- Pushed the branch for strata's CI (ci.yml runs on quest/**).
 
 ## Next
 
-1. Lead rules on Blocked on; then a contributor does the version bump + repin (STRATA_WRITE_FIXTURES=1 for format14), builds the whole suite as A1.
-2. A3 evidence once repinned: the old format14 fixtures (flushed.sx etc. at 898efbf2, pre-bump) must still decode: keep a copy of the old .sx files and read them at the new pin (or the format13-style "older version refused" rule decides, see Blocked on).
+1. A1 (build-test), A3 (compressors test_frames at 4de3c20) jobs; fold in any further digest the full suite names.
 
 ## Blocked on
 
-Lead decision (changes a format version, outside the quest's CMakeLists-only file set):
-- Option A (recommended): bump format::pre_freeze 0x8000000D -> 0x8000000E (include/strata/core/format.hh:78), repin format14 fixtures + pre_freeze.txt, flush_memory digests (test/flush_memory_test.cc:614-615) and any other digest the full suite shows; widen the quest's file set to those. Same recipe as strata:52ad52d4. Formats are open until release.
-- Option B: keep the old pins for strata (no move) and let one-zstd pin only Xapiand's own; but then strata and Xapiand link two zstd versions, which one-zstd exists to end.
-- Note for A3: with the bump, segments at 0x8000000D are refused as unsupported (the format13 rule in format14_test.cc), so "old blocks decode at the new pin" holds at the codec level (zstd/LZ4 decoders read any older frame; compressors:6dd92b4 commits the 1.5.7/1.10.0 frames and test_frames reads them) but not as a strata segment. Say if the lead wants a codec-level job (write at 898efbf2, read at the new head) or compressors' test_frames as A3.
+Nothing. For the lead: docs/mechanisms/compatibility.md:36 (the segment window row) still says 0x8000000D..0x8000000D; outside this quest's file set, so not edited. docs/status/pins-2026-11.md is a HISTORY note and left as is.
+
+## msg-1 answer
+
+Option A done as ruled (strata:30d373e5); file set honored except the doc line above.
 
 ## Evidence
 
