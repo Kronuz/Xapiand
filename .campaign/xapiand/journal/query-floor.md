@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: working (A1 fix 1; fix 2 blocked on lead: file set, src/database/utils.h)
+State: waiting on jobs 261216-172842-60aae4 261216-172844-400140 261216-172845-52921a 261216-172847-118d23 261216-172848-c96f1c 261216-172850-a31827; A1 fix 2 blocked on lead: file set (src/database/utils.h)
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
