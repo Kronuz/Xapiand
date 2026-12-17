@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261216-182906-88fb9f 261216-182938-bcf6b8 261216-182942-ee370e 261216-182945-6f1e41 261216-182949-787356 261216-182953-8da310 261216-183004-ba4105 261216-183006-879dbc 261216-183014-ae17c4 261216-183017-4b7827 261216-183020-68717e 261216-183024-7b220e 261216-183027-f97bee 261216-183300-8d9170
+State: working: probe of a two-phase source_scorer (prospect, scratch copy) for the term_range misses
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,27 +38,19 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. Read round 2's jobs (State lists them; queued serially in the slot, ~60 min from 18:29). The mutants must FAIL
-   on lines of test_query_floor_count (fix 2: `hits.empty()` and `by_sort.top == 0.0`; fix 1: the
-   `!needs_aggregation_spy` checks). Then `python3 $Q/compare.py $Q/ab/e4 base new` and write "A1 fix 2" in
-   docs/perf/query-floor.md (new/base per class with the X A/A beside it; S/X against D198's 0.8; losses stated).
-2. A3: profile 261216-183300-8d9170 (S at 444ba0a3d; `python3 $Q/tools/shares.py $Q/profile-444ba0a3d/logs/S/r92.sample.txt`).
-   Unpacker (`~unpacker` + `madvise`) under ~5% of the query work: record the shares in the journal and docs, leave it;
-   else the lazy unpacker (search_views.h:166, built on the first msgpack chunk).
-3. A4: per class on speed-floor's driver under strict (five rounds), one exclusive confirming round for the numbers
-   that decide; the final table in docs/perf/query-floor.md.
-4. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
-   Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830 (A2's e29dcf133 cherry-picked onto the head).
+1. Probe (scratch only, never landed): prospect's `source_scorer` made two-phase (approximation = the slot's present
+   ordinals, `matches()` = `accept`) in `$Q/probe/prospect-src`, S at the head built by `$Q/probe/build.sh` into
+   `$Q/bin/xapiand-S-probe-2phase`. Run it beside S-444ba0a3d against X with `--check` (counts identical), light;
+   if term_range's narrow-range queries drop to X's order, write "Blocked on" for the lead: the change is prospect's.
+2. A4 cannot pass while term_range misses (p50 1.44-1.50x) and range_time/count p50 0.86x; C-wiki's classes are not
+   yet measured after fixes 1-2 (fix 1 removes the spy from every search, so C-wiki `and` may have moved).
+3. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
+   Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
-Done this session:
-- A1 fix 2 (Xapiand:9c489b20a): `query_field_t::count` (utils.h), set in count_view, honoured in get_mset over the
-  URL and the body (offset 0, limit 0). Xapiand:444ba0a3d: a count also drops its sorter (built, so its errors stay;
-  a sorter makes the search visit and score every match). Test: tests/test_query_floor_count.cc's node case (two
-  shards: range, body window, URL window, query string, URL sort, body sort, collapse; hits empty, totals the
-  search's, sorted count's `top` 0 while the sorted search's > 0). Local Debug: 142 checks OK; local mutants fail
-  (window: 5 FAIL lines; sorter: `by_sort.top == 0.0`).
-- Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor (`build-wt` the worktree's Debug
-  build, target `xapiand_test_query_floor_count`; `run/` the tests' cwd). Keep until the quest lands.
+Round 2 read (2026-12-16): all 14 jobs exit 0. Gate 88fb9f 236/236; count test bcf6b8 and identity 787356 pass;
+mutants fail where they must: ee370e (fix 2's) 8 of 142 checks at test_query_floor_count.cc:379-397 (`hits.empty()`,
+`top == 0.0`), 6f1e41 (fix 1's) 3 checks at :243-245 (`!needs_aggregation_spy`), 8da310 (A2's) 189 checks at
+test_query_floor.cc:127. e4 and the profile are in docs/perf/query-floor.md ("A1 fix 2", "A3").
 
 ## Blocked on
 
@@ -68,10 +60,10 @@ Done this session:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 2 at Xapiand:9c67092d6 (fix 1 Xapiand:8845377dc, fix 2 Xapiand:9c489b20a + 444ba0a3d): gate 261216-182906-88fb9f; count test 261216-182938-bcf6b8; fails-without fix 2's mutant Xapiand:1ccf882fa 261216-182942-ee370e, fix 1's mutant Xapiand:deee07aa2 261216-182945-6f1e41; fix 2 A/B e4 (pending): builds 261216-183004-ba4105 (base 56b4c927e), -183006-879dbc (new 444ba0a3d), rounds 261216-183014-ae17c4, -183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee; fix 1 measured win e3 (docs/perf/query-floor.md; rounds 261216-172844-400140 .. -172850-a31827) |
-| A2 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, identity 261216-182949-787356 (test_query_floor, test_coverage_multivalue_range); fails-without at the mutant on the head Xapiand:e91748830 261216-182953-8da310 (earlier: 261208-190800-b62a87 at e29dcf133, exit 8, 10 mismatch lines); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
-| A3 | <profile 261216-183300-8d9170 pending (after fix 2); was under 1% at 261216-153548-dc4957> |
-| A4 | <after A3> |
+| A1 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, count test 261216-182938-bcf6b8; fails without: fix 2's mutant Xapiand:1ccf882fa 261216-182942-ee370e, fix 1's mutant Xapiand:deee07aa2 261216-182945-6f1e41; measured: fix 1 e3 (rounds 261216-172844-400140 .. -172850-a31827), fix 2 e4 (build 261216-183006-879dbc, rounds 261216-183014-ae17c4, -183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee), docs/perf/query-floor.md |
+| A2 | at Xapiand:9c67092d6: gate 261216-182906-88fb9f, identity 261216-182949-787356; fails without: 261208-190800-b62a87 (at e29dcf133), 261216-182953-8da310 (mutant on the head Xapiand:e91748830); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
+| A3 | [decision] does not apply: profile 261216-183300-8d9170 at Xapiand:444ba0a3d puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md "A3" |
+| A4 | not met: after fixes 1-2 every range class meets 0.8 at p99; at p50 term_range/search 1.50x, term_range/count 1.44x, range_time/count 0.86x miss (e4). C-wiki not measured yet |
 
 ## Result
 
