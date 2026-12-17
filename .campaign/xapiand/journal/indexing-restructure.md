@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261217-041808-065eae 261217-041813-334fd5 (J1: goldens at the base with the order-independent harness)
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -24,7 +24,16 @@ edge 59, `CIRCLE(10 20, 1000)`):
   (version, key, key wdf, data, values, fields by name with kind and term count, sorted terms) instead of its
   arrival-ordered serialization. Diagnostic removed. Goldens must be recorded again at the base with it: arms r10
   261217-041808-065eae (base 6b89126fb with this harness) -> goldens r10 261217-041813-334fd5 (two runs equal).
-  Local head record at the same harness into .scratch/xapiand/indexing-restructure/j1/head, to diff against them.
+  Goldens r10 261217-054502-844e74 (rerun of 334fd5, whose slot moved; arm rerun 261217-054502-da2144): two runs
+  equal, byte-equal to the head's local record (.scratch/.../j1/head) on edges, logs and wiki; committed. src at
+  the head is byte-equal to Xapiand:0b8a45b5e's (the diagnostic is reverted), so the round's code is the harness.
+- Why it still proves identity: the digests keep every (field, term, wdf, positions), every value, the key, the
+  data and each field's kind and term count; only the order of arrival goes, which nothing after the prepare
+  reads (StrataDocument's index sorts; values are a map already). The base and the head are compared on the same
+  property on each platform, so the macOS golden holds on Linux.
+- H4 (memo's own copy of the leaf insert): not trivial, it goes with one emission list when FieldPlan replaces the
+  feed cache; left open. H6 (HasPlanWalk and plan-walk wording in the harness): kept while the lead's A/B decision
+  on the plan-walk arm (7943cc6da) is open, since the harness still builds that arm.
 
 Session 9 (2026-12-16): e1 (stored_form, Xapiand:3ec543447) and e2 (root_spc, Xapiand:5d6b0355d) kept by their
 A/Bs; e2 vs base 0.439 / 0.719 (28ee0c), at the bound; H1 edge 68 and mutant memo-under-root-key (Xapiand:9b198ca5a),
