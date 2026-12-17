@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: ready for review
+State: waiting on jobs 261217-101231-cb65fe
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,7 +49,9 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 - Answered: msg-4 (lead ruled (b), D221 at Xapiand:876cbdb3e: A4 asks 0.8 of every C-logs class but the two agg
   cells; C-wiki and the agg cells stated, their 0.8 and the bump's +10-15% carried by query-floor-wiki): master
   merged (Xapiand:38a9791e4, no src/ change), pushed; docs/perf/query-floor.md states the C-wiki regression with e6's
-  numbers and points at query-floor-wiki; count test, identity test and the gate queued fresh at the final head.
+  numbers and points at query-floor-wiki. At the final head Xapiand:d74f662ca `job submit` reused the count test
+  261217-031238-c24cb3 and identity 261217-031238-df8b78 (they still count: the merge and later commits change no
+  src/, tests/ or CMakeLists.txt); gate `campaign verify` 261217-101231-cb65fe (build-test) queued.
   Before it, C-wiki rows were blocked on the lead with options (a) fix here, (b) split; I recommended (b).
 - Old finals 261217-062856-f03db1 (wiki), -062857-94f663 (logs): exit 125 "slot moved" (msg-3), replaced by
   261217-085509-2786e1, -085510-245dd1. Gate 261217-051018-8f59b7 at e935f11ad: 236/237, the one failure
