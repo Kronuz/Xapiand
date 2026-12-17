@@ -2767,6 +2767,7 @@ count_view(Request& request)
 	L_CALL("count_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	query_field.count = true;
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 

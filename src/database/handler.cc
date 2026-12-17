@@ -1412,6 +1412,12 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		}
 	}
 
+	if (query_field.count) {
+		// A count returns only the total, so the search ranks and scores no hit.
+		first = 0;
+		maxitems = 0;
+	}
+
 	// Configure sorter.
 	if (!query_field.sort.empty()) {
 		if (!sorter) {

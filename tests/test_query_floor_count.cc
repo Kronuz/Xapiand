@@ -22,29 +22,45 @@
 
 // Counts and searches score only what they return (docs/perf/query-floor.md, A1): a search whose body asks for no
 // aggregations runs without a spy, and a count asks for no hits. Those paths weigh no match, and their totals, hits
-// and `_doc_count` equal the paths that weigh every match.
+// and `_doc_count` equal the paths that weigh every match. A node's count asks the engine for no hits, whatever
+// offset and limit it is given, and its totals are the search's.
 
 #include "test_harness.h"
+#include "utils_node.h"
+
+#include <signal.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
+#include "database/data.h"
+#include "database/flags.h"
+#include "database/handler.h"
 #include "database/utils.h"
+#include "endpoint.h"
 #include "engine/callbacks.h"
 #include "engine/open.h"
 #include "engine/query.h"
 #include "engine/search.h"
 #include "engine/sync.h"
+#include "manager.h"
 #include "msgpack.h"
+#include "opts.h"
 #include "reserved/aggregations.h"
 #include "reserved/query_dsl.h"
 #include "server/search_views.h"
+#include "traceback.h"
+#include "xapiand_exception.h"
+
+using namespace std::chrono_literals;
 
 namespace {
 
@@ -236,10 +252,155 @@ void test_search_needs_spy_only_for_aggregations() {
 	CHECK(needs_aggregation_spy(MsgPack({ { RESERVED_QUERYDSL_QUERY, "*" } }), collapsed));
 }
 
+const test_utils::ReservedPort node_port;
+
+// A node in this process, over two shards, in a data directory of its own.
+class RunningNode {
+public:
+	RunningNode() {
+		::signal(SIGPIPE, SIG_IGN);
+		struct sigaction sa;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_flags = SA_RESTART | SA_SIGINFO;
+		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+		::sigaction(SIGUSR2, &sa, nullptr);
+		const auto root = std::filesystem::current_path() / "query_floor_count_data";
+		std::filesystem::remove_all(root);
+		std::filesystem::create_directories(root / ".xapiand");
+		std::filesystem::current_path(root);
+		Endpoint::cwd = root.string() + "/";
+		std::vector<std::string> args = {"xapiand", "--port", std::to_string(node_port.port()), "--name", "floor", "-D", root.string(), "--shards", "2", "--processors", "1"};
+		std::vector<char*> argv;
+		for (auto& arg : args) {
+			argv.push_back(arg.data());
+		}
+		opts = parseOptions(static_cast<int>(argv.size()), argv.data());
+		XapiandManager::make();
+		thread_ = std::thread([this] {
+			try {
+				XapiandManager::manager()->run();
+			} catch (const SystemExit&) {
+			} catch (const std::exception& e) {
+				std::fprintf(stderr, "FAIL: the node's run threw %s\n", e.what());
+			}
+			exited_ = true;
+		});
+		const auto end = std::chrono::steady_clock::now() + 30s;
+		while (!exited_.load() && XapiandManager::get_state() != XapiandManager::State::READY && std::chrono::steady_clock::now() < end) {
+			std::this_thread::sleep_for(5ms);
+		}
+		ready_ = !exited_.load() && XapiandManager::get_state() == XapiandManager::State::READY;
+	}
+
+	~RunningNode() {
+		if (auto manager = XapiandManager::manager()) {
+			const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+			manager->shutdown(now, now);
+		}
+		if (thread_.joinable()) {
+			thread_.join();
+		}
+		XapiandManager::reset();
+	}
+
+	bool ready() const { return ready_; }
+
+private:
+	std::thread thread_;
+	bool ready_ = false;
+	std::atomic<bool> exited_{false};
+};
+
+// The index's endpoints, created as a write's request creates them.
+Endpoints endpoints_of(const std::string& index) {
+	Endpoints endpoints;
+	for (const auto& endpoint : engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true, nullptr, true))) {
+		endpoints.add(endpoint);
+	}
+	return endpoints;
+}
+
+MsgPack size_range(int from, int to) {
+	auto body = MsgPack::MAP();
+	body["_query"]["size"]["_in"]["_range"]["_from"] = from;
+	body["_query"]["size"]["_in"]["_range"]["_to"] = to;
+	return body;
+}
+
+engine::SearchResult run(DatabaseHandler& handler, const query_field_t& query_field, const MsgPack* body) {
+	return std::get<0>(engine::sync_wait(handler.get_mset(query_field, body, nullptr, nullptr)));
+}
+
+// Whatever offset and limit the URL or the body ask, a count returns no hit and the search's total: over a range,
+// a term query, a sort and a collapse (whose total is its groups').
+void test_count_asks_for_no_hits() {
+	RunningNode node;
+	REQUIRE(node.ready());
+	{
+		DatabaseHandler writer(endpoints_of("floor_count"), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
+		for (int i = 0; i < 60; ++i) {
+			const auto doc = MsgPack({ { "size", i }, { "kind", i % 3 == 0 ? "a" : "b" } });
+			engine::sync_wait(writer.index(MsgPack(std::to_string(i)), UNKNOWN_REVISION, false, doc, i == 59, json_type));
+		}
+	}
+	DatabaseHandler handler(endpoints_of("floor_count"), cluster::unrequested, DB_OPEN);
+
+	const auto range = size_range(10, 40);
+	auto windowed = range;
+	windowed[RESERVED_QUERYDSL_OFFSET] = 2;
+	windowed[RESERVED_QUERYDSL_LIMIT] = 20;
+
+	query_field_t search;
+	const auto found = run(handler, search, &range);
+	CHECK_EQ(found.estimated, 31u);
+	CHECK_EQ(found.hits.size(), 31u);
+
+	query_field_t count;
+	count.count = true;
+	const auto counted = run(handler, count, &range);
+	CHECK(counted.hits.empty());
+	CHECK_EQ(counted.estimated, found.estimated);
+
+	query_field_t url_window = count;   // the URL's default of 10, and an offset
+	url_window.offset = 3;
+	url_window.limit = 10;
+	const auto by_url = run(handler, url_window, &range);
+	CHECK(by_url.hits.empty());
+	CHECK_EQ(by_url.estimated, found.estimated);
+
+	const auto by_body = run(handler, url_window, &windowed);
+	CHECK(by_body.hits.empty());
+	CHECK_EQ(by_body.estimated, found.estimated);
+	CHECK_EQ(run(handler, search, &windowed).hits.size(), 20u);
+
+	query_field_t terms = url_window;   // a query string, no body
+	terms.query = {"kind:a"};
+	const auto by_terms = run(handler, terms, nullptr);
+	CHECK(by_terms.hits.empty());
+	CHECK_EQ(by_terms.estimated, 20u);
+
+	query_field_t sorted = url_window;
+	sorted.sort = {"-size"};
+	const auto by_sort = run(handler, sorted, &range);
+	CHECK(by_sort.hits.empty());
+	CHECK_EQ(by_sort.estimated, found.estimated);
+
+	query_field_t collapsed = url_window;
+	collapsed.collapse = "kind";
+	query_field_t collapsed_search;
+	collapsed_search.collapse = "kind";
+	const auto groups = run(handler, collapsed_search, &range);
+	CHECK_EQ(groups.estimated, 2u);
+	const auto by_collapse = run(handler, collapsed, &range);
+	CHECK(by_collapse.hits.empty());
+	CHECK_EQ(by_collapse.estimated, groups.estimated);
+}
+
 }  // namespace
 
 TEST_MAIN(
 	test_paths_one_shard,
 	test_paths_three_shards,
-	test_search_needs_spy_only_for_aggregations
+	test_search_needs_spy_only_for_aggregations,
+	test_count_asks_for_no_hits
 )
