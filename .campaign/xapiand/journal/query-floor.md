@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: blocked on lead: C-wiki rows (A4: C-wiki and/count, and/search, phrase/count, phrase/search miss 0.8 at p50; phrase/count, phrase/search at p99; C-logs agg_histogram/search p50, agg_stats/search p99 miss in the exclusive round only). Options and recommendation under "Blocked on".
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,39 +38,19 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. The lead rules on the C-wiki rows ("Blocked on", first item). On (b): State "ready for review" at the head
-   (src/ = Xapiand:b8ba49455's) and `campaign verify query-floor --for A1` (build-test; the gate's last two failures
-   are master flakes: cluster_process_schema_record hunt.md:697, cluster_process_restore_twice hunt.md:718). On (a):
-   one light `sample` job of C-wiki term/`and`/phrase at S-444ba0a3d and S-b8ba49455 (a wiki variant of `$Q/profile.sh`).
-2. Read so far, all in docs/perf/query-floor.md: A4's final table ("A4: the final table"), e6 ("C-wiki `and` and
-   `phrase`: the bump against fix 2"), e5 reruns ("The prospect bump"). `$Q/full/final/<corpus>` report with
-   `python3 $Q/probe/sf/harness/closing_floor.py report --out ...`; e6 with `python3 $Q/compare.py $Q/ab/e6 base new wiki`.
-3. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
+1. When the jobs at the final head end (State lists them): fill A1/A2 Evidence with the count and identity test ids
+   and the gate's. A gate failure in cluster_process_schema_record (hunt.md:697) or cluster_process_restore_twice
+   (hunt.md:718) is a master flake: report it, show it at master if new.
+2. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
    Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
 ## Blocked on
 
-- C-wiki rows (A4), for the lead. The exclusive finals (261217-085509-2786e1 wiki, -085510-245dd1 logs) miss 0.8 on:
-  C-wiki p50 and/count 1.146, and/search 1.093, phrase/count 1.145, phrase/search 1.141; p99 phrase/count 1.059,
-  phrase/search 1.113 (f2's five strict rounds agree at p50, 1.03-1.17; p99 and/search 0.804 there, 0.686 final);
-  C-logs agg_histogram/search p50 0.898 and agg_stats/search p99 0.910 (meet at f2's median, 0.765 and 0.737; both
-  straddled in the dry run, 0.878 and 0.762; no change here touches a search with `_aggs`). Every other class meets,
-  every C-logs range/term_range/sort class included (0.008-0.737).
-  My read of the cause: (1) no change of this quest targets C-wiki; at fix 2 (e6 base) `and`/phrase were at X's time
-  (S/X 0.99-1.09 p50); (2) the bump made them 10-15% slower (e6: and/count new/base 1.152, phrase 1.10-1.15, term
-  1.17-1.33, `or` 1.03): a near-constant +0.04-0.08 ms per term/`and`/phrase query, 40 of 40 term and `and` counts
-  slower, `or` flat; a fixed cost per single-term/conjunction search in prospect 4e676ab or its termdict/automata/
-  strata pins, not located (profile 19ecfc samples only C-logs ranges); (3) the floor: 0.8x X is 0.24-0.33 ms,
-  S's own term/count time and 0.02-0.1 ms above the client floor, so meeting it needs a shorter path for every
-  sub-ms request, not a scorer fix.
-  Options: (a) fix here: profile C-wiki at both arms (one light job), take back the bump's fixed cost (lives in
-  prospect/termdict, outside the file set: a prospect change anyway); expected yield back to about 1.0x X at p50
-  (e6 base), still short of 0.8; 0.8 needs about 0.08 ms (25%) off every sub-ms request, no measured lead yet.
-  (b) split: land query-floor with C-logs met (every dry-run miss of this quest's mechanisms fixed: range counts
-  1.11-1.59x to 0.34-0.74x, term_range/search p50 1.63x to 0.73x), and open a follow-up quest for C-wiki
-  `and`/phrase and the agg cells: a sub-ms request-path profile, the bump's regression filed with prospect.
-  Recommendation: (b). The remaining gap is a different mechanism (per-request fixed cost) in other repositories,
-  and (a)'s first step cannot reach 0.8.
+- Answered: msg-4 (lead ruled (b), D221 at Xapiand:876cbdb3e: A4 asks 0.8 of every C-logs class but the two agg
+  cells; C-wiki and the agg cells stated, their 0.8 and the bump's +10-15% carried by query-floor-wiki): master
+  merged (Xapiand:38a9791e4, no src/ change), pushed; docs/perf/query-floor.md states the C-wiki regression with e6's
+  numbers and points at query-floor-wiki; count test, identity test and the gate queued fresh at the final head.
+  Before it, C-wiki rows were blocked on the lead with options (a) fix here, (b) split; I recommended (b).
 - Old finals 261217-062856-f03db1 (wiki), -062857-94f663 (logs): exit 125 "slot moved" (msg-3), replaced by
   261217-085509-2786e1, -085510-245dd1. Gate 261217-051018-8f59b7 at e935f11ad: 236/237, the one failure
   cluster_process_restore_twice "503 after 0.5 s" is the master flake at hunt.md:718.

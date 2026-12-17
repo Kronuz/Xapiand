@@ -1,6 +1,7 @@
 > Status: CURRENT (2026-12-17) quest `query-floor` A1-A4, macOS: range counts and range searches on C-logs against
 > v1.0.0-alpha.11, before and after each change, and the final full-harness table at the prospect 4e676ab bump. C-logs
-> meets D198 on every range, term_range and sort class; C-wiki `and` and `phrase` miss (1.06-1.15x X).
+> meets D198 on every range, term_range and sort class; C-wiki `and` and `phrase` miss (1.06-1.15x X) and the bump
+> slowed them 10-15%: both carried by quest `query-floor-wiki` (D221).
 
 # query-floor: range queries decode only what the range needs
 
@@ -444,8 +445,10 @@ beside it the five `strict` rounds f2 (wiki 261217-062854-cc82bd, -062855-2c2c9a
 | p99 term_range/count | 19.3 | 32.7 | 0.590 | 0.581 (0.427-0.754) | meets |
 | p99 term_range/search | 29.8 | 60 | 0.497 | 0.452 (0.386-0.532) | meets |
 
-Verdict: C-logs meets D198 on every class this quest targets; C-wiki `and` and `phrase` miss, and two C-logs
-aggregation cells miss in the exclusive round.
+Verdict: C-logs meets D198 on every class A4 asks of this quest; C-wiki `and` and `phrase` miss, and two C-logs
+aggregation cells miss in the exclusive round. By D221 (Xapiand:876cbdb3e) this quest measures and states those
+rows; their 0.8, and the prospect bump's 10-15% regression on C-wiki below, are carried by quest
+`query-floor-wiki`.
 
 - Every range, term_range and sort class meets 0.8 at p50 and p99 in the final round (0.008-0.737) and at the
   median of the five strict rounds. The dry run's C-logs misses (range counts 1.11-1.59x, term_range/search p50
@@ -496,8 +499,10 @@ Per query (each query's median over the five rounds, new minus base), against X'
 | phrase/count, phrase/search | +0.036 ms, +0.037 ms | 24 of 26, 24 of 26 |
 | or/count, or/search | +0.011 ms, +0.013 ms | 23 of 40, 23 of 40 |
 
-Verdict: yes, the bump slowed C-wiki's term, `and` and phrase queries against fix 2, by 10-15% at p50 (and 1.15,
-phrase 1.10-1.15, term 1.17-1.33), while `or` is unchanged. Before it (base) `and` and phrase were already at X's
+Verdict: a regression. The bump slowed C-wiki's term, `and` and phrase queries against fix 2, by 10-15% at p50
+(and/count 1.152, and/search 1.104, phrase 1.10-1.15, term 1.17-1.33), while `or` is unchanged (1.03); at p50 S/X
+went from 1.002 to 1.132 on and/count and from 0.989 to 1.210 on phrase/count. Quest `query-floor-wiki` (D221)
+owns it: locating the fixed cost and taking it back is its A1. Before it (base) `and` and phrase were already at X's
 time (S/X 0.99-1.09 at p50), so the bump explains the step from about 1.0x to 1.13-1.21x, not the miss of 0.8.
 
 - The added time is nearly constant per query (0.04-0.08 ms whatever the query's length or matches), on every
