@@ -14679,6 +14679,21 @@
         "todo": "1456b88c"
       },
       "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-015414-0d8996, 261217-015419-861806, 261217-015423-24f5f4, 261217-015427-334d8f, 261217-015431-b92cd3, 261217-015435-de9e5e, 261217-015439-105c0f, 261217-015443-caa1b6, 261217-015447-d04711, 261217-015515-dc3b60, 261217-015520-2a263d and 261217-015525-47398e, which ended (done, failed) 2 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:25:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:25:06",
+      "by": "campaign",
+      "closed": "lead: the ruling's design APPROVE (re-check at df421a27e, Xapiand:b8c158f17) waits on queued jobs 6a0a40 336ad9 9525c0 0b4b86 4cf7dc 3edaa0; accept design when they pass resets the count; no new class (the flood 503 is under before/after attribution, CI's red was the async allowlist count, fixed at fdf5f0215)",
+      "id": "msg-1189",
+      "settles": {
+        "todo": "77e09d23"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (`accept clean-close design` and land wait for it), and 6 evidence rounds since its last decision (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
     }
   ],
   "pins": [
