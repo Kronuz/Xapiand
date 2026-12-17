@@ -14392,6 +14392,12 @@
         "todo": "b85af19d"
       },
       "text": "to do, critical path first:\ntodo: start cert-renewal (launchable; new): `campaign start cert-renewal`, or park it with a reason\ntodo: start one-zstd (launchable; new): `campaign start one-zstd`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-17T00:40:08",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1170"
     }
   ],
   "pins": [
@@ -21797,6 +21803,35 @@
       "status": "dropped",
       "title": "Node hello carries Limits and a wire version range; host transport reports PeerLimits",
       "updated": "2026-11-20T05:27:03"
+    },
+    "consensus-issuer-seconds": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/admission_join.h",
+        "src/transport/admission_join*",
+        "test/transport/admission*",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "low",
+      "status": "planned",
+      "title": "consensus's Issuer takes its lifetime and retry in seconds and backdates by min(300 s, valid/12)",
+      "updated": "2026-12-17T00:41:13"
     },
     "consensus-join-token": {
       "accepted": {},
