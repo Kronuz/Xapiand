@@ -44170,12 +44170,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-16T20:44:23",
       "provides": [],
+      "reason": "fixes 1-2 evidenced; term_range's fix is prospect-two-phase-source (option a); the pin bump needs CMakeLists.txt, which parity-rows holds",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-16T18:12:19",
+      "until": [
+        "prospect-two-phase-source",
+        "parity-rows"
+      ],
+      "updated": "2026-12-16T20:44:23",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "queryparser-restructure": {
