@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 An Issuer with a 30 s lifetime issues a certificate whose notBefore is at most 2.5 s back and whose renewal point (two thirds) lies after issue: a test in test/transport/ with a mutant (the fixed 300 s backdate restored) failing on a FAIL line.
+- A1 An Issuer with a 30 s lifetime issues a certificate whose notBefore is valid/12 back in whole seconds (X509 time; 2 s) and whose renewal point (two thirds) lies after issue, and a 1-year lifetime is backdated exactly 1 h: a test in test/transport/ with a mutant (the fixed 300 s backdate restored) failing on a FAIL line.
 - A2 Existing callers compile unchanged and the suite passes (the build-test check, --for A2).
 - A3 [ci] consensus's CI green at the landed commit.
 
