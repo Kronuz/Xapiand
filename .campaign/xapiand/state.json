@@ -26993,6 +26993,37 @@
       "updated": "2026-11-21T03:22:37",
       "worktree": "../faultlab-wt/xapiand/faultlab-strata-gaps"
     },
+    "feed-cache-root-keys": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/schema/walk.h",
+        "src/database/schema/walk.cc",
+        "tests/test_feed_cache*.cc",
+        "tests/CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "indexing-restructure"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
+      "updated": "2026-12-16T22:31:24"
+    },
     "field-check-at-map": {
       "accepted": {
         "correctness": {
