@@ -479,3 +479,62 @@ Behavior for the lead (round 2, answered by the lead's ruling of 2026-12-17): a 
 3. The exit test's term case checks the new rule: exit 0, "cluster: stopped before admission", no "stopped while
    waiting for admission" line, Stop 2-4 once and in order before main's last line.
 
+
+## (moved) Findings, 2026-12-17
+
+- A3's pairs: writing and committing the 70 indexes takes a median 4.44 s (3.85-4.72) at the head against 2.14 s
+  (2.02-2.80) at master's source of 2026-12-07, 2.1x slower in every pair; clean-close changes only the close path,
+  so this is cluster's or the pins' until a cluster-only build says otherwise. Not attributed; for the lead.
+- The stop after its last request (probe 261208-031003-a25017): 0.93 s the shutdown retry's tick wait, 0.12-0.14 s
+  cluster's `Server::stop()`, 0.16-0.24 s the closes and Stop 4, then the log's finish (1.00-1.02 s after Stop 1 at
+  both commits). Hunt rows, not this quest's.
+
+## (moved) Next, round 3 (2026-12-17)
+
+1. When the round-3 jobs end (Evidence, "At round 3"): fill the rows. The status test passes at the head and fails at
+   d1-exit and store; the exit test passes at the head and fails at term (term exits 78) and d2 ("still alive").
+2. CI at Xapiand:df421a27e (full SHA df421a27ecefee07ee116ef0f4373337240f3649), polled at 240 s or more: separate
+   master's cluster load flakes (hunt.md 2026-12-17 rows) from this quest's failures. Run 50062442070, queued at
+   05:23 (host load 33 on 16 CPUs): the round's jobs exceed 40 min, so this session ended on them.
+3. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
+4. The lead sends the design reviewer a re-check of main.cc and manager.cc after this round.
+
+
+## (moved) Rulings, T1 (2026-12-17)
+
+- A1/A2's plain job builds the whole tree in the slot's existing `build` (`... && cmake --build build -j4`, no
+  target) instead of a fresh `build-ninja`: the same rule (the job's own build, no --target), an incremental build
+  under the 30 min --build cap; `job rerun` of 8040c9 would have carried its targeted build.
+- A3 (lead, mid-task, no id: Release, not ASan; light build, then strict runs on the bench slot): the t10 script
+  (Xapiand:7dd56690e) builds Release with LTO off (the stop's cost is closes and syncs, not code generation; LTO's link
+  would eat the build job), BUILD_ONLY=1 for the light build, and BASE=<checkout> interleaves a run of the before
+  commit ahead of each head run in one strict job (measurement.md's A/B in one row; `--ref base=d44135cf6`, the base
+  built in the slot's ref checkout). Before and after share the bench slot and the strict hold, so one host state
+  covers both. The ASan before jobs 261207-093557-96eb5e and 261207-113108-999624 timed out in their builds; neither
+  measured anything.
+
+- The probes stay in tests/test_pool.cc: they reproduce the diagnosis and become A1's test once the fix exists.
+- (a) drops last_effective_: under the lazy election NoOp a clean group has an empty tail, and strata's
+  checkpoint_held already returns at applied ≤ published_; a NoOp tail (non-lazy election) checkpoints as today.
+- A stale chunked command is retired once the group leads, not left to the first write (millions of mostly idle
+  groups); this needs a deferred-NoOp request in consensus (or a no-operation Command), listed in the note.
+- F2's check runs in the RoleChanged sink after `caught_up`, not at the open: the election runs after Start, and
+  the elected term is the one the retiring entry compares against.
+- (c) is limited to Stop 3 after `finish()`; sweep evictions keep their per-close commit (the review's option).
+- N4: RoleChanged is forwarded by strata rather than polled by Xapiand after open (the election races the open).
+- (c)'s mode travels per call (`Driver::close(id, Close mode)`, strata's `close(mode)`), not as a host-wide "stage
+  every close" switch: the journal already takes the mode per call, and a switch would be a second way.
+- The chunked check uses consensus's landed `Driver::append_noop`; a `Current` rejection means a write placed the
+  NoOp, which retires the commands the same way. The no-op Command fallback is dropped.
+- Pins (CMakeLists.txt): cluster's strata a16bd14f (consensus 6f7d92d, journal cf2bebb) predates close(mode), so
+  T1 moves them forward to strata 7c6f95e2's set: consensus f6bc278, journal a2f10bf, completion 9ca83cc, varint
+  efed272, faultlab 0d1d33d (each of cluster's is an ancestor; task 477a7d3 already; compressors and workpool kept,
+  Xapiand's are newer).
+- commit_closes runs in `cluster::Groups::stop()` (the journal's form), not in pool.cc at the end of Stop 3: the
+  Host and its loops are Groups' since cluster, and with several loops only the stopping thread owns every table.
+  The manager calls `stop()` explicitly as "Stop 4" to log a failure; `~Groups` stops without rethrowing.
+- A2's "commits on close" is observed as the close publishing a bundle into the journal (its files change across
+  the close), since a deferred clean close changes nothing there; the kill -9 checks run before and after the
+  host's stop.
+- Not touched, the lead's: `campaign brief` flags tests/test_pool.cc (outside the file set; the Decisions return
+  it after `cluster`) and the reviewer's commits to reviews/clean-close-durability.md on this branch.
