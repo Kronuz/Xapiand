@@ -37,16 +37,15 @@
 namespace engine::strata {
 
 // One term of a document: its field, its bytes in the document's arena, its within-document frequency, and its
-// positions as a chain through the document's position nodes, in arrival order.
+// positions as a chain through the document's position nodes, newest first. A load holds thousands of documents
+// at once, so a term stays at 24 bytes.
 struct DocTerm {
 	static constexpr std::uint32_t none = 0xffffffffu;
 	std::uint32_t field = 0;       // index into the document's fields
 	std::uint32_t offset = 0;
 	std::uint32_t size = 0;
 	termcount wdf = 0;
-	std::uint32_t hash = 0;
-	std::uint32_t first = none;
-	std::uint32_t last = none;
+	std::uint32_t first = none;    // the last position added
 	std::uint32_t count = 0;
 };
 

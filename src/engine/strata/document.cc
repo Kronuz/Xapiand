@@ -21,7 +21,7 @@
  */
 
 #include "engine/strata/document.h"
-#include <algorithm>               // for std::sort, std::unique
+#include <algorithm>               // for std::reverse, std::sort, std::unique
 #include <cstdint>                 // for std::uint8_t, std::uint64_t
 #include <cstring>                 // for std::memcpy
 
@@ -147,7 +147,7 @@ hash_of(std::string_view bytes) noexcept
 	return static_cast<std::uint32_t>(h ^ (h >> 32));
 }
 
-// Up to this many terms a field is searched by its hashes in order, with no table.
+// Up to this many terms a document is searched in order, with no table.
 constexpr std::size_t linear_terms = 8;
 
 }  // namespace
@@ -172,7 +172,7 @@ StrataDocument::rebuild(std::size_t slots)
 	table_.assign(slots, 0);
 	const std::size_t mask = slots - 1;
 	for (std::size_t i = 0; i < terms_.size(); ++i) {
-		auto at = terms_[i].hash & mask;
+		auto at = mix(hash_of(term_bytes(terms_[i])), terms_[i].field) & mask;
 		while (table_[at]) {
 			at = (at + 1) & mask;
 		}
@@ -185,19 +185,18 @@ const DocTerm*
 StrataDocument::find_term(const DocField& field, std::string_view bytes) const noexcept
 {
 	const auto index = static_cast<std::size_t>(&field - fields_.data());
-	const auto hash = mix(hash_of(bytes), index);
 	if (table_.empty()) {
 		for (const auto& t : terms_) {
-			if (t.hash == hash && t.field == index && term_bytes(t) == bytes) {
+			if (t.field == index && term_bytes(t) == bytes) {
 				return &t;
 			}
 		}
 		return nullptr;
 	}
 	const std::size_t mask = table_.size() - 1;
-	for (auto at = hash & mask; table_[at]; at = (at + 1) & mask) {
+	for (auto at = mix(hash_of(bytes), index) & mask; table_[at]; at = (at + 1) & mask) {
 		const auto& t = terms_[table_[at] - 1];
-		if (t.hash == hash && t.field == index && term_bytes(t) == bytes) {
+		if (t.field == index && term_bytes(t) == bytes) {
 			return &t;
 		}
 	}
@@ -219,7 +218,7 @@ StrataDocument::intern(std::size_t field, std::string_view bytes)
 	const auto hash = mix(hash_of(bytes), field);
 	if (table_.empty()) {
 		for (auto& t : terms_) {
-			if (t.hash == hash && t.field == field && term_bytes(t) == bytes) {
+			if (t.field == field && term_bytes(t) == bytes) {
 				return t;
 			}
 		}
@@ -227,7 +226,7 @@ StrataDocument::intern(std::size_t field, std::string_view bytes)
 		const std::size_t mask = table_.size() - 1;
 		for (auto at = hash & mask; table_[at]; at = (at + 1) & mask) {
 			auto& t = terms_[table_[at] - 1];
-			if (t.hash == hash && t.field == field && term_bytes(t) == bytes) {
+			if (t.field == field && term_bytes(t) == bytes) {
 				return t;
 			}
 		}
@@ -239,7 +238,6 @@ StrataDocument::intern(std::size_t field, std::string_view bytes)
 	added.field = static_cast<std::uint32_t>(field);
 	added.offset = static_cast<std::uint32_t>(bytes_.size());
 	added.size = static_cast<std::uint32_t>(bytes.size());
-	added.hash = hash;
 	bytes_.append(bytes);
 	++fields_[field].term_count;
 	if (terms_.size() > linear_terms) {
@@ -277,13 +275,8 @@ void
 StrataDocument::push_position(DocTerm& term, termpos position)
 {
 	const auto index = static_cast<std::uint32_t>(nodes_.size());
-	nodes_.push_back({position, DocTerm::none});
-	if (term.last == DocTerm::none) {
-		term.first = index;
-	} else {
-		nodes_[term.last].next = index;
-	}
-	term.last = index;
+	nodes_.push_back({position, term.first});
+	term.first = index;
 	++term.count;
 }
 
@@ -293,13 +286,15 @@ StrataDocument::positions_into(const DocTerm& term, std::vector<termpos>& out) c
 {
 	out.clear();
 	out.reserve(term.count);
-	bool increasing = true;
+	bool decreasing = true;  // the chain runs newest first: positions added in order come out decreasing
 	for (auto at = term.first; at != DocTerm::none; at = nodes_[at].next) {
 		const auto position = nodes_[at].position;
-		increasing = increasing && (out.empty() || out.back() < position);
+		decreasing = decreasing && (out.empty() || out.back() > position);
 		out.push_back(position);
 	}
-	if (!increasing) {
+	if (decreasing) {
+		std::reverse(out.begin(), out.end());
+	} else {
 		std::sort(out.begin(), out.end());
 		out.erase(std::unique(out.begin(), out.end()), out.end());
 	}
