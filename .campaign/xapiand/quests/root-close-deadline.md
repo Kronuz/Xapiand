@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A node's stop finishes within its budget (src/manager.cc:401, 35 s) even while a learner's install flight is in progress: `RootRecords::close` (src/cluster/membership_root.cc:1408) takes the stop's deadline and ends its wait there, leaving the install to be retried by the next leader, instead of waiting up to 60 s. Found by flake-hunt (docs/dev/flakes.md), routed through clean-close's msg-11; clean-close's contributor wrote plan (a) in its journal.
 
 ## Acceptance criteria
 
@@ -14,23 +14,22 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 A stop during an install flight to a slow learner exits within the stop budget: a process test that holds a learner's install and SIGTERMs the root leader, with a mutant (the deadline ignored) failing on a FAIL line.
+- A2 The interrupted install completes after the stop: the learner becomes a voter under the next leader, in the same test.
+- A3 [artifact] docs/mechanisms/cluster-membership.md names the close's deadline.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes clean-close's stop path (manager.cc). No wire or disk change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17: plan (a) close(deadline) over plan (b) (a strata change). Its file set widens to node.*, server.*, manager.cc and the membership doc when one-delete and clean-close have landed.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, strong, high).
