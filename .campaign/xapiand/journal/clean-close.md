@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: waiting on jobs 261217-062340-73de5c 261217-062349-7ed79e 261217-062354-c1f63e 261217-062356-e45bad 261217-062358-19c4c9 261217-062404-8c0de1 261217-062406-e162fc 261217-062454-5030ef 261217-052114-1e5975 261217-052127-6a0a40 261217-052130-336ad9 261217-052133-9525c0 261217-052136-0b4b86 261217-052139-4cf7dc 261217-052142-3edaa0
+State: ready for review
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -27,6 +27,9 @@ Round 3 (code Xapiand:df421a27e): items 1-3 in the history file; item 4:
 
 ## Next (for whoever resumes)
 
+0. D222 evidence-only round (2026-12-17): master merged (campaign files only, Xapiand:748d6e196, pushed); jobs in
+   Evidence, "D222 round". When they end: fill the rows with results; the lead lands. Items 1-4 below are superseded
+   by D222 (the flood leaves this quest).
 1. Flood attribution: when 73de5c and the six pairs end, read each run's "A3 flood" lines (~/.scratch/campaign/jobs/
    <id>/a1/log): status, body, time, load. Sources: "The server is busy" (search_views.cc:4067, demoted >= 256),
    "The request was cancelled" (search_views.cc:4188), errc not_available/busy/reopen (http_utils.h:72-75, e.g. the
@@ -89,9 +92,9 @@ again at 29f654f7d: 261217-062454-5030ef (22660a passed at b66b808cf; t10.sh's c
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending at round 3: 261217-052059-22660a (plain). Before the merge: 261207-174418-8040c9 (plain, the four cases, passes at Xapiand:36871b732); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
-| A2 | pending at round 3: 261217-052059-22660a (plain), 261217-052114-1e5975 (fails-without). Before the merge: 261207-174418-8040c9 (plain, passes); 261207-174442-5c2795 (fails-without, strata's close loop skipped: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
-| A3 | pending at round 3 (t10_lua_asan x6, light, after build 261217-052148-547e92): 261217-052150-2425bf, 261217-052152-fef351, 261217-052154-e700e7, 261217-052156-a19d0e, 261217-052158-868410, 261217-052200-eb61d9; the stop's exit: 261217-052127-6a0a40, 261217-052130-336ad9 (plain), 9525c0, 0b4b86, 4cf7dc, 3edaa0 (fails-without). Before the merge: stop scenario, five strict Release pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (master's src), alternating order, all exit 0 at both: 261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4. Stop 3 0.213 s median (0.210-0.222) before against Stop 3 0.039 (0.037-0.042) + Stop 4 0.114 (0.111-0.116) s after; the PUT's answer to exit 1.896 (1.887-1.905) before against 2.010 (2.002-2.024) after; graceful stop 26.0-26.2 s at both, 24 s of it the PUT's body. t10 as arm64-flakes runs it (t10_lua_asan, light, its level there): passes 6 of 6 at the head, 261208-020111-6ea45a, 261208-020114-47d00d, 261208-020116-aeb648, 261208-020119-53fccd, 261208-020122-b109c6, 261208-020125-35f5f7 (exit 0 in 26.3-26.8 s; Stop 3 0.067-0.131 s + Stop 4 0.143-0.366 s), and once at d44135cf6, 261208-020128-8b2f6a (exit 0 in 27.5 s; Stop 3 1.387 s). Void, not failed: every strict or exclusive t10 run (CPU speed limit on this Intel host: 0fa653, 824946, fbdb3f, 05fa5a, dc404f, 7be54e, 6177a8, 187461) |
+| A1 | D222 round (head after merging master, code fdf5f0215): the four cases plain (pending, below). Before: 261216-151631-14bbbd (plain, the four cases, replaces 261207-174418-8040c9); 261207-142529-df6732 (fails-without at the mutant Xapiand:65ee857e9: 10 checks fail, the journal changes at the close and stop() commits 0) |
+| A2 | D222 round: the four cases plain and the fails-without (strata's checkpoint loop skipped) at the head (pending, below). Before: 261216-151631-14bbbd (plain, replaces 261207-174418-8040c9); 261207-174442-5c2795 (fails-without: `test_a_dirty_close_keeps_its_state_through_a_kill` fails 11 of 49 checks) |
+| A3 | (D222: the stop bound) D222 round at the head: six `SCENARIO=stop` t10 runs (t10_lua_asan build, light) exit 0 inside the 35 s bound, plus the exit test and the status test plain (pending, below). Fails-without at round 3 (code-identical mutants): exit test at clean-close-term 261217-052133-9525c0 and clean-close-d2 261217-052136-0b4b86; status test at clean-close-d1-exit 261217-052139-4cf7dc and clean-close-store 261217-052142-3edaa0. Timing before/after: five strict Release stop pairs at Xapiand:25a342d42 against Xapiand:d44135cf6 (261207-222401-2fd30a, 261207-222403-a5b645, 261207-222404-84e0ab, 261207-222406-e40b00, 261207-222408-f70cc4): Stop 3 0.213 s median before against Stop 3 0.039 + Stop 4 0.114 s after; graceful stop 26.0-26.2 s at both. t10 under the flood is arm64-flakes' A2 (D222; attribution: base 2/6, head 1/6) |
 | A4 | docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) "Measured at the head" adds A3's numbers |
 
 ## Result
