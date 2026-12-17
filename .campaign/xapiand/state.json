@@ -16764,7 +16764,7 @@
         }
       },
       "after": [
-        "cluster"
+        "parity-rows"
       ],
       "base": "a1c20fc4d90cb02d8181ab9ad47623d04695e63d",
       "branch": "quest/xapiand/clean-close",
@@ -16801,7 +16801,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-16T14:33:36",
+      "updated": "2026-12-16T22:04:19",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
