@@ -52709,6 +52709,20 @@
       "journal": "../Xapiand-wt/xapiand/strata-compressors-pin",
       "landed": [],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:51:39",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-17T01:51:39",
+          "by": "lead",
+          "closed": "lead: compatibility.md fixed on strata main after landing",
+          "id": "msg-2",
+          "text": "Lead: docs/mechanisms/compatibility.md is in your set now; update its :36 range to 0x8000000E in the next round (with any further digest A1 names)."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -52716,7 +52730,7 @@
       "risk": "low",
       "status": "active",
       "title": "strata builds compressors at its pinned zstd 1.6.0 and LZ4 1.11.1, installing nothing into a consumer",
-      "updated": "2026-12-17T01:51:33",
+      "updated": "2026-12-17T02:40:48",
       "worktree": "../strata-wt/xapiand/strata-compressors-pin"
     },
     "strata-engine-callbacks": {
