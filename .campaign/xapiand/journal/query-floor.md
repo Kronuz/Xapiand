@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: working: probe of a two-phase source_scorer (prospect, scratch copy) for the term_range misses
+State: blocked on lead: term_range's fix is prospect's two-phase source_scorer (outside the file set); full standing pending 261216-201818-c8cb3f .. -201832-e4fa19
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,16 +38,13 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. Probe (scratch only, never landed): prospect's `source_scorer` made two-phase (approximation = the slot's present
-   ordinals, `matches()` = `accept`) in `$Q/probe/prospect-src`, S at the head built by `$Q/probe/build.sh` into
-   `$Q/bin/xapiand-S-probe-2phase`. Run it beside S-444ba0a3d against X with `--check` (counts identical), light;
-   if term_range's narrow-range queries drop to X's order, write "Blocked on" for the lead: the change is prospect's.
-2. A4 cannot pass while term_range misses (p50 1.44-1.50x) and range_time/count p50 0.86x; C-wiki's classes are not
-   yet measured after fixes 1-2 (fix 1 removes the spy from every search, so C-wiki `and` may have moved).
-   Full standing queued (strict, no --for, S-444ba0a3d = head's src, speed-floor's data and kept sets, `$Q/full.sh`
-   into `$Q/full/f1`): rounds 1-5 wiki/logs 261216-201818-c8cb3f, -201820-6a96b3, -201821-9a80ef, -201823-64d0ac,
+1. Full standing (strict, no --for, S-444ba0a3d = head's src, speed-floor's data and kept sets, `$Q/full.sh` into
+   `$Q/full/f1`): rounds 1-5 wiki/logs 261216-201818-c8cb3f, -201820-6a96b3, -201821-9a80ef, -201823-64d0ac,
    -201824-c46f17, -201826-3d09f1, -201827-a7abd3, -201829-fdfe85, -201830-0d7252, -201832-e4fa19. Read with
-   `python3 $Q/probe/sf/harness/closing_floor.py report --out $Q/full/f1/<corpus>`.
+   `python3 $Q/probe/sf/harness/closing_floor.py report --out $Q/full/f1/<corpus>`; write the table into
+   docs/perf/query-floor.md (C-wiki and/phrase, logs agg_histogram after fixes 1-2).
+2. After the lead's ruling on prospect's source_scorer: the A/B of the pinned prospect against 444ba0a3d (strict, five
+   rounds e5, A/A beside), then A4's final table (one exclusive round).
 3. Mutant branches (never land): query-floor-mutant-spy Xapiand:deee07aa2, query-floor-mutant-count
    Xapiand:1ccf882fa, query-floor-mutant-lt-head Xapiand:e91748830.
 
@@ -58,7 +55,16 @@ test_query_floor.cc:127. e4 and the profile are in docs/perf/query-floor.md ("A1
 
 ## Blocked on
 
-- Nothing. (utils.h granted; the earlier file-set question is answered.)
+- Lead: term_range (p50 1.44-1.50x X after fixes 1-2) is prospect's `source_scorer` scanning the column forward inside
+  a conjunction (docs/perf/query-floor.md "The next hotspot", "Probe"). Probe (scratch prospect, one light round,
+  counts identical to X): term_range/count p50 2.34 -> 0.52 ms (0.33x X), search 3.23 -> 1.33 ms (0.73x X); wide
+  ranges under `status:200` 10-20% slower, still 0.56x X. Patch: `$Q/probe/source-scorer-two-phase.patch` (30 lines,
+  include/prospect/operators.hh). Options: (a) a prospect task lands the two-phase `source_scorer` with its tests and
+  this quest bumps the pin (recommended: one mechanism, in its library); (b) widen this quest to
+  src/engine/strata/search.cc for a Xapiand-side two-phase wrapper (a second implementation of prospect's own
+  operator; not recommended); (c) record term_range as a stated D198 loss.
+- range_time/count p50 0.86x (e4) is a pure column scan (count_task: column reads 2,082 samples, `accept` 1,093 of
+  6,788); inside range.cc `accept` is at its floor (change 2 lost); the rest is prospect's column cursor.
 
 ## Evidence
 
