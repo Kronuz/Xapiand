@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review
+State: waiting on jobs 261217-040503-a02171 261217-040655-270888 261217-040658-bb4304 261217-040505-f8a269 261217-040508-3881bc 261217-040517-cc892e 261217-040517-b5bbcc 261217-040525-9a57ef 261217-040525-575ef1 261217-040526-52ae1f 261217-040526-08bf2a 261217-040526-569f48 261217-040527-fae5ec
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -75,6 +75,13 @@ node.* (cert-renewal's journal names them held); (b) as a strata hunt row. Not f
 its design review would grow by the cluster stop path, which its criteria do not cover.
 
 ## Evidence
+
+At Xapiand:4581f347a (pending): A1/A2 plain 261217-040503-a02171 (whole build) and 261217-040655-270888 (targeted);
+A2 fails-without 261217-040658-bb4304 (strata's checkpoint loop skipped); msg-10 (A3's stop) plain
+261217-040505-f8a269, fails-without at the mutant Xapiand:513e7787c 261217-040508-3881bc; A3 t10_lua_asan x6 at
+light with builds 261217-040517-cc892e (head) and 261217-040517-b5bbcc (base d44135cf6): 261217-040525-9a57ef,
+261217-040525-575ef1, 261217-040526-52ae1f, 261217-040526-08bf2a, 261217-040526-569f48, 261217-040527-fae5ec.
+CI at 4581f347a: running.
 
 | Criterion | Evidence |
 |---|---|
