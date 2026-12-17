@@ -33,7 +33,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fails-without 261217-014950-626141 at mutant consensus:e75152c (backdate-300, on merged head 008482d); the same test at af5b530's mutant (261217-010459-88abd2) showed FAIL: 30 s notBefore 300 s back, renewal -80 s, year 300 s back |
+| A1 | test 261217-031731-9a5b79 at 008482d; fails-without 261217-014950-626141 at mutant consensus:e75152c (backdate-300, on merged head 008482d); the same test at af5b530's mutant (261217-010459-88abd2) showed FAIL: 30 s notBefore 300 s back, renewal -80 s, year 300 s back |
 | A2 | build-test 261217-010505-3f4828, reused by the tool at merged head 008482d (the merge touches none of its files; earlier: 261217-010505-3f4828 passed at af5b530) |
 | A3 | CI 50024674297 green at consensus:008482d |
 
