@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-174613-d9939e 261216-174617-afec94 (lead, 2026-12-16: c3's A/B reruns after the build 2695d1 timed out at 30 min and was resumed as 87cd63; fails-without 6e555f and build-test e0efef passed). C-wiki's batch-scaling residual is indexing-restructure phase 4's (msg-2, quest Decisions).
+State: waiting on jobs 261216-193152-9204f2 261216-193154-d23e66 (lead, 2026-12-16: c3's A/Bs resubmitted with --ref CH, which run.sh needs as JOB_REF_CH; d9939e/afec94 failed on that unbound variable before measuring). C-wiki's batch-scaling residual is indexing-restructure's (msg-2).
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
