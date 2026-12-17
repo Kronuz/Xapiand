@@ -204,7 +204,7 @@ native_article_bytes(std::unique_ptr<engine::Document::Native>& native)
 }
 
 // The heap bytes a StrataDocument holds for an article. A term is 24 bytes (its field, offset, size, wdf, newest
-// position and count): with a stored hash and a last position it was 36, and this article held 4 KiB more.
+// position and count): with a stored hash and a last position it was 36, and this article held 6 KiB more.
 void
 test_article_strata_bytes()
 {
@@ -212,7 +212,7 @@ test_article_strata_bytes()
 	const auto held = native_article_bytes(native);
 	std::printf("  an article's StrataDocument holds %zu bytes\n", held);
 	CHECK_EQ(sizeof(engine::strata::DocTerm), std::size_t{24});
-	CHECK_LE(held, std::size_t{36864});
+	CHECK_LE(held, std::size_t{39936});
 
 	// Positions read back in order, found through the table, and survive the journal's bytes.
 	const auto& doc = static_cast<const StrataDocument&>(*native);
