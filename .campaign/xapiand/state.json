@@ -16365,7 +16365,46 @@
       "updated": "2026-12-17T00:46:17"
     },
     "cert-renewal": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-17T02:42:27",
+          "base": "5379524f3c7e94e774a705039d6d07ff156e32cf",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:89be21146a8d28df808cc6cfea6a844460a7b364",
+            "docs/mechanisms/cert-renewal.md": "100644:0eb1f92469322ea498fa65f74b64c7c6e9f275ac",
+            "src/cluster/CMakeLists.txt": "100644:4698158c48e212842a52e9aed6891aed7cfb16af",
+            "src/cluster/cert_renewal.cc": "100644:4b8122075d22e57de2f4616d69d98f32d77edceb",
+            "src/cluster/cert_renewal.h": "100644:bf49984abc14d3df63241563ebf2d02b0cf3a8c7",
+            "src/cluster/identity.cc": "100644:888c047b354984b044c48775e4a99854d6cb9376",
+            "src/cluster/identity.h": "100644:b0d126eb049f06f8b85e2e8eb5eb79db1b0a43a8",
+            "src/cluster/joins.cc": "100644:8f0ab54e0de183d231fa25ec337634bc22e2b0e6",
+            "tests/cluster/CMakeLists.txt": "100644:eb3459d0ebab0f0659d1f4752f6a74c7b98fd1f3",
+            "tests/cluster/test_cert_renewal.cc": "100644:8c3ff11b51f91466e4d6e47c9cce6fcb5006956e",
+            "tests/cluster/test_cert_renewal.py": "100644:af3f516da718d531ae4eae923c616d8397e52cf8"
+          },
+          "by": "review",
+          "commit": "1f4846ed5f971534c541213d49472a845f3688fb",
+          "criteria": "5c06632230d248c6",
+          "diffs": {
+            "docs/design/cluster-membership.md": "9a44881135b07d10",
+            "docs/mechanisms/cert-renewal.md": "0d8bfded4677518c",
+            "src/cluster/CMakeLists.txt": "bc8f99aa1825f05a",
+            "src/cluster/cert_renewal.cc": "e5b701aead5d570c",
+            "src/cluster/cert_renewal.h": "4b605c4a12ba40bc",
+            "src/cluster/identity.cc": "d3155e0f3b9d317a",
+            "src/cluster/identity.h": "8f3e4806d2f60880",
+            "src/cluster/joins.cc": "be6ef34c3e6cf788",
+            "tests/cluster/CMakeLists.txt": "d70acb734605b6fe",
+            "tests/cluster/test_cert_renewal.cc": "baf278a37a49ecf7",
+            "tests/cluster/test_cert_renewal.py": "7e2daa72ea1c35fc"
+          },
+          "findings": {},
+          "note": "",
+          "review": "7e0b7673bd666a27ab0cce36e2329d7af26ffedc",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "one-delete",
         "consensus-issuer-seconds"
@@ -16407,7 +16446,8 @@
       ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [
@@ -16418,7 +16458,7 @@
       "risk": "high",
       "status": "active",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-17T00:41:39",
+      "updated": "2026-12-17T02:42:27",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
