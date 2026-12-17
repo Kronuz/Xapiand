@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: ready for review
+State: waiting on jobs 261216-175128-0a724e 261216-175131-830bd7 261216-175133-f173cf 261216-175135-df6448 261216-175141-e3afd6 261216-175137-519d1c
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,6 +35,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
+0. Round 3 (Xapiand:d7c06c1a3, master merged): node suite 261216-175128-0a724e, F1 fails-without at
+   mutant/one-delete/d10-r3 (Xapiand:d1781be92) 261216-175131-830bd7, test_index_delete 261216-175133-f173cf,
+   parity_parts 261216-175135-df6448, cluster check 261216-175141-e3afd6; probe 261216-175137-519d1c (the parked
+   root_close_in_flight change, 3 runs). The ^cluster_ suite is not resubmitted: it fails root_close_in_flight at this
+   branch until the case changes (Blocked on). Branch pushed. Then review.
 1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82), results stand: node suite 261216-142856-a967d5, F1 fails-without
    at mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a
    (plain build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312 (done, 0).
@@ -70,6 +75,12 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 | A4 | round 1: cluster check 261216-142916-ddc312 (exit 0). Round 2: cluster check 261216-152751-72774a, ^cluster_ ctest 261216-152807-375cec |
 | A5 | T1 (not built) |
 
+Round 3 at Xapiand:d7c06c1a3: A2 node suite 261216-175128-0a724e, parity_parts 261216-175135-df6448, F1
+fails-without at mutant/one-delete/d10-r3 261216-175131-830bd7; A3 test_index_delete 261216-175133-f173cf; A4 cluster
+check 261216-175141-e3afd6, ^cluster_ blocked (root_close_in_flight, Blocked on); probe at
+park/one-delete/root-close-restart 261216-175137-519d1c. Local (quiet light): the case passes in 15 s with the restart,
+fails without it (4 attempts, "no install" each); F1 both fixtures name the placement's 503.
+
 Model M1 (job 261216-130257-ca48f1, PASS): tombstone never loses (1262 states, 1 failure + 1 crash;
 648 states, 2 crashes), every state completes; drop_here loses (X3: fail at the second shard, write
 founds key 0 with the record's G1, the resume drops it); local loses only with a failure injected;
@@ -90,6 +101,22 @@ Review findings (reviews/one-delete-design.md), round 2:
   (old mutant not catchable, matches P4) (job a930ef).
 - N1 Op::drop + drop_index chain in the deleted table and grep gate. N2 leave_replica named as kept.
   N3 listen() crash rows in D8. N4 D8 fails-without reworded. N5 -> Q5 (owner). N6 one line in D7.
+
+## Messages
+
+- msg-1: the group does not grow at the refused save at the mutant: `CHECK_EQ(pool.live_group("ts"), old_group)`
+  right after it held there. "2 before, 3 after" is the save after the leave ends, a new incarnation by design; head's
+  passing runs print it too (261216-152715-ff37e3 log :30241, :30244). The mutant's 503 comes from a second fence:
+  ClusterSchemas reads ts's tombstoned record as not present and record_schema refuses a writable open
+  (schemas_lru.cc:395, "The root's record of 'ts' is not available"), after the placement answered placed and the
+  save resolved the old incarnation's groups. The test now checks the 503 is the placement's ("Index ts is being
+  deleted"); fails-without rerun at mutant/one-delete/d10-r3 (rebased on head): 261216-175131-830bd7.
+- msg-2: root-caused: the case's install came from the swap (closed node stopped at the first token, its close cut the
+  root log, the open node started on the checkpoint). Step 1 opens the port in place, so the log stays whole, joiners
+  catch up by appends and no install runs: 0 installs in 4 attempts (job 375cec, and locally). Not a flake and no
+  product bug: the case's premise changed. Fix: node1 restarts after its first token (its close checkpoints the root);
+  passes locally in 15 s, probe 261216-175137-519d1c. The file left the set (lead's note), so the change is parked on
+  park/one-delete/root-close-restart and recorded under Blocked on.
 
 ## Result
 
