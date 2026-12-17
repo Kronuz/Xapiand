@@ -27684,6 +27684,8 @@
     "flake-hunt": {
       "accepted": {},
       "after": [],
+      "base": "11b46b52ee2dcdd6392cd04d7d5acd32fc801c9f",
+      "branch": "quest/xapiand/flake-hunt",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -27708,9 +27710,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
-      "updated": "2026-12-17T00:22:05"
+      "updated": "2026-12-17T00:22:10",
+      "worktree": "../Xapiand-wt/xapiand/flake-hunt"
     },
     "flush-memory": {
       "accepted": {},
