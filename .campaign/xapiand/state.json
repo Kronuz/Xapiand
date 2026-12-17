@@ -13960,6 +13960,21 @@
         "todo": "6eb0df44"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: blocked on lead: term_range's fix is prospect's two-phase source_scorer (outside the file set); full standing pending 261216-201818-c8cb3f .. -201832-e4fa19; it asks: - Lead: term_range (p50 1.44-1.50x X after fixes 1-2) is prospect's `source_scorer` scanning the column forward inside a conjunction (docs/perf/query-floor.md \"The next hotspot\", \"Probe\"). Probe (scratch prospect, one light round, counts identical to X): term_range/count p50 2.34 -> 0.52 ms (0.33x\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:44:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:44:17",
+      "by": "campaign",
+      "closed": "lead: query-floor parked until prospect-two-phase-source and parity-rows land",
+      "id": "msg-1145",
+      "settles": {
+        "todo": "c92649f1"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
     }
   ],
   "pins": [
