@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-203900-70a250 (verify build-test for the A1 early landing: the branch is docs and journal only after c3's revert; A2 on C-wiki waits on indexing-restructure phase 4, A3 after it).
+State: waiting on jobs 261216-230644-f179cb (lead, 2026-12-17: the gate reruns at 40bcd1e22; 70a250, 630c9b and da9769 failed on three different master flakes (cluster_process_three, cold_lagging, test_loop_yield :855; hunt rows, flake-hunt quest) with this quest's code equal to master). A2's C-wiki row and A3 split to memory-floor-wiki; A1 lands when the gate passes.
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
