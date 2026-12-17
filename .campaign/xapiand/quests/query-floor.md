@@ -22,6 +22,8 @@ No format, wire or API change; results stay identical.
 
 D198. Profile first, one change at a time, an A/A beside each A/B; stop at the margin or the third loser in a row and report.
 
+Lead, 2026-12-17 (converge): ruling: D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 Each change with its identity test once it is measured.

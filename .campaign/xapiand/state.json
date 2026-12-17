@@ -126,6 +126,23 @@
       "evidence": 6,
       "extend": 1
     },
+    "query-floor": {
+      "at": 1797531234.344807,
+      "base": {
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-17T10:13:55",
+          "was": "converge query-floor: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-floor --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
+      }
+    },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
       "base": {
@@ -45209,7 +45226,9 @@
           "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
         }
       ],
-      "lenses": [],
+      "lenses": [
+        "design"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -45217,7 +45236,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-17T02:41:14",
+      "updated": "2026-12-17T10:13:55",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "query-floor-wiki": {
