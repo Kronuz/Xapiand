@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **v0.4.0's last parity rows**: `icase` (and a sort object's `_icase`) orders a string sort by similarity without case;
   `GET /index/3..5` searches the ids in the range (the path parser had split it at its last dot and the search
   ignored it); `_boost` is a term's within-query frequency in the query DSL; a node joining a cluster with a `--name`
-  another node holds is refused (`name`, exit 78) and a generated name is drawn again, so names are unique.
+  another node holds is refused (`name`, exit 78) and a generated name is drawn again, so names are unique. A wiped node started under its old name is refused until `xapiand node remove ID` retires the old record.
 - **`nearest`, `fuzzy` and `INFO`'s terms are back**, on strata: `?nearest` and `?fuzzy` (with `n_rset`,
   `n_eset`, `n_term`, `field`, `type`) search with the best terms of the query's top hits, as 1.0.0-alpha.10
   did; `INFO` on a document lists its `terms` with `term_freq`, `doc_freq`, `ttf` and `positions`, as
@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   distinct values than that. They are refused (400) over geo fields.
 
 ### Fixed
+- **`sort=field:value` compared against `:value`.** The sort value kept the colon that separates it from the field, so
+  a similarity sort (`metric=levenshtein`) ranked every name as if it began with a `:`.
 - **A `:` in an index name is part of the name.** An index path whose first name held a `:` was cut there: `a:b`
   opened index `a`, and `urn:uuid:…` opened `urn`. `a:b` now opens `a:b`; an index created as `a:b` before lives in `a`.
 - **A node URI with a port is refused.** `xapiand://host:port/idx` answered as if it named no node; it is now refused

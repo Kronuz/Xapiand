@@ -147,7 +147,7 @@ socket `control.sock`. `resolve_identity` (`src/cluster/identity.h`) reads it by
 | an identity of the token's cluster | runs | runs, ignoring the token |
 | an identity of another cluster | runs | refused: `cluster`, naming both ids |
 
-A node's name is its own in the cluster (v0.4.0's rule, compared without case; a retired node's name is free). The root
+A node's name is its own in the cluster (v0.4.0's rule, compared without case; a retired node's name is free, so a wiped node gets its name back through `xapiand node remove ID`). The root
 refuses a join whose `--name` another live node holds, as `refused: name` before the token is spent, so the same token joins
 a node under a free name. A node started without `--name` draws a generated name, and a join the cluster refuses for it draws
 another (up to 16 times, `ServerOptions::rename`); a given name ends the start as `cluster: refused: name (...)`, exit 78, and

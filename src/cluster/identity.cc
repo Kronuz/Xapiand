@@ -509,7 +509,7 @@ Resolved resolve_identity(const std::filesystem::path& dir, const std::string& t
 	} catch (const JoinRefused& e) {
 		if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken)
 			throw NameTaken("cluster: refused: name (the node name " + node + " is another node's in cluster " + hex(wanted->cluster) +
-							": start with another --name)");
+							": start with another --name, or free it with `xapiand node remove ID` if that node is gone)");
 		const std::string why = e.reason.empty() ? ct::join_fault_name(e.fault) : e.reason;
 		throw std::runtime_error("cluster: the token is refused: " + why + " (joining cluster " + hex(wanted->cluster) + ", " + e.what() + ")");
 	}

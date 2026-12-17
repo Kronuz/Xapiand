@@ -4,6 +4,7 @@
 """The v0.4.0 parity rows (docs/release/v0.4.0-parity.md) that a process answers, each checked by value.
 
 icase     R35: `sort=field:value&metric=...&icase=true` (and the body's `_icase`) orders strings without case
+sortvalue R34: `sort=field:value` compares against `value`, not `:value`
 range     R4: `GET /index/a..b` answers the documents whose ids lie in the range, numeric ids and keyword ids
 boost     R44: `_boost` on a term raises its weight; a negative or non-integer boost answers 400
 terms     R52: `_weight`, `_position`, `_positions`, `_bool_term` and `_spelling` change the terms a document holds
@@ -14,7 +15,7 @@ detach    R64: `-d`, `-P` and `-L`: the process leaves its parent, its pid and l
 names     R68: a joining node's `--name` taken in the cluster is refused naming it; a generated name is drawn again
 
   parity_rows.py XAPIAND_BINARY CASE
-  parity_rows.py mutate NAME     takes the fix NAME (icase range boost names) out of the sources, for a fails-without build
+  parity_rows.py mutate NAME     takes the fix NAME (icase icasebody sortvalue recovery range boost names) out of the sources, for a fails-without build
 """
 
 from __future__ import annotations
@@ -124,6 +125,18 @@ def test_icase(binary: str, root: Path) -> None:
         node.stop()
 
 
+def test_sortvalue(binary: str, root: Path) -> None:
+    """R34: `sort=name:smith` compares against `smith`, not `:smith`: the plain name is nearer than the one with a colon."""
+    node = solo(binary, root)
+    try:
+        for doc, name in (("colon", ":smith"), ("plain", "smith")):
+            put(node.http, f"/v/{doc}", {"name": name})
+        status, answer = search(node.http, "v", "sort=name:smith&metric=levenshtein&limit=5")
+        check(status == 200 and ids(answer) == ["plain", "colon"], f"the sort value is `smith` ({ids(answer)})")
+    finally:
+        node.stop()
+
+
 def test_range(binary: str, root: Path) -> None:
     """R4: a GET whose id is `a..b` searches the ids in it."""
     node = solo(binary, root)
@@ -145,6 +158,11 @@ def test_range(binary: str, root: Path) -> None:
         )
         status, text = cp.http_get(node.http, "/n/3..5?limit=2")
         check(status == 200 and len(ids(json.loads(text))) == 2, "a range pages like any search")
+        status, text = cp.http_get(node.http, "/n/3..5.v")
+        check(
+            status == 200 and "3" not in text and "#weight" not in text,
+            f"GET /n/3..5.v keeps the selector `v` ({status} {text[:80]!r})",
+        )
         status, text = cp.http_get(node.http, "/n/4")
         check(status == 200 and "3" not in text.split('"v"')[0], "a plain id still answers its document")
     finally:
@@ -529,6 +547,7 @@ def test_at(binary: str, root: Path) -> None:
 CASES: dict[str, Callable[[str, Path], None]] = {
     "at": test_at,
     "icase": test_icase,
+    "sortvalue": test_sortvalue,
     "range": test_range,
     "boost": test_boost,
     "terms": test_terms,
@@ -543,6 +562,13 @@ CASES: dict[str, Callable[[str, Path], None]] = {
 # Where each fix is and the line that takes it out; a line that is not there once is an error, never a no-op.
 MUTANTS: dict[str, tuple[str, str, str]] = {
     "icase": ("src/database/handler.cc", "properties[RESERVED_QUERYDSL_ICASE] = true;", "(void)0;"),
+    "icasebody": ("src/query_dsl.cc", "icase = val.as_boolean();", "(void)0;"),
+    "sortvalue": ("src/database/handler.cc", "auto value = sort.substr(pos + 1);", "auto value = sort.substr(pos);"),
+    "recovery": (
+        "src/cluster/membership_root.cc",
+        "taken = taken || (n.state != sp::node_state::retired && ",
+        "taken = taken || (true && ",
+    ),
     "range": ("src/server/search_views.cc", "!range_id(request.path_parser).empty())", "false)"),
     "boost": ("src/query_dsl.cc", "wqf = static_cast<engine::termcount>(value.i64());", "(void)0;"),
     "names": ("src/cluster/membership_root.cc", "if (taken) {", "if (false) {"),

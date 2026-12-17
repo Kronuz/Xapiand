@@ -2606,7 +2606,9 @@ search_view(Request& request)
 	if (!range.empty()) {
 		query_field.query.emplace_back(strings::format("{}:{}", ID_FIELD_NAME, range));
 	}
-	auto selector = !query_field.selector.empty() ? query_field.selector : range.empty() ? request.path_parser.get_slc() : std::string_view();
+	// The range took the path's selector only when it grew past the id (`2..4` was `2.` and selector `4`); `2..4.f` keeps `f`.
+	const bool absorbed = range.size() > request.path_parser.get_id().size();
+	auto selector = !query_field.selector.empty() ? query_field.selector : absorbed ? std::string_view() : request.path_parser.get_slc();
 
 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
 	MsgPack aggregations;
