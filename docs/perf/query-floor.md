@@ -246,6 +246,33 @@ Verdict: a win for range counts, none for term_range counts at p50.
   term_range/search 1.50x X, term_range/count 1.44x, range_time/count 0.86x. range_size/count (0.64) and the two
   range searches (0.53, 0.67) meet it.
 
+Round 1 (ae17c4) does not count as evidence: its slot ran the A3 profile (261216-183300-8d9170, at another commit)
+between the build of its base arm and the round. The two did not overlap: the profile ended at 19:26:56, round 1
+began at 19:51:21, and the profile only ran the copied binary `bin/xapiand-S-444ba0a3d`, which its build had written
+at 19:24. Fix 2 over rounds 2-5 alone, median (min-max), round 1 beside it (`tools/rounds.py` in the quest's
+scratch):
+
+| Class | new/base, rounds 2-5 | new/base, round 1 | new S/X, rounds 2-5 | new S/X, round 1 | X A/A, rounds 2-5 |
+|---|---|---|---|---|---|
+| p50 range_size/count | 0.717 (0.660-0.788) | 0.672 | 0.642 (0.615-0.763) | 0.640 | 1.010 (0.985-1.070) |
+| p50 range_size/search | 1.091 (0.992-1.264) | 0.896 | 0.539 (0.518-0.708) | 0.493 | 1.011 (0.920-1.053) |
+| p50 range_time/count | 0.793 (0.728-0.866) | 0.664 | 0.889 (0.821-0.947) | 0.841 | 1.023 (0.895-1.233) |
+| p50 range_time/search | 1.060 (0.995-1.148) | 0.822 | 0.675 (0.574-0.718) | 0.520 | 0.987 (0.938-1.023) |
+| p50 term_range/count | 0.941 (0.895-1.003) | 1.132 | 1.329 (1.075-1.442) | 1.435 | 0.934 (0.848-1.014) |
+| p50 term_range/search | 0.960 (0.904-0.988) | 1.001 | 1.391 (1.185-1.608) | 1.497 | 0.904 (0.839-1.119) |
+| p99 range_size/count | 0.444 (0.358-0.492) | 0.394 | 0.581 (0.523-0.630) | 0.621 | 0.941 (0.859-1.018) |
+| p99 range_size/search | 0.957 (0.820-1.254) | 1.054 | 0.661 (0.585-0.740) | 0.765 | 0.852 (0.808-1.161) |
+| p99 range_time/count | 0.613 (0.562-0.646) | 0.655 | 0.592 (0.475-0.617) | 0.604 | 0.997 (0.978-1.205) |
+| p99 range_time/search | 1.004 (0.973-1.187) | 1.056 | 0.430 (0.375-0.484) | 0.402 | 0.965 (0.890-1.132) |
+| p99 term_range/count | 0.612 (0.560-0.682) | 0.564 | 0.521 (0.488-0.572) | 0.504 | 0.857 (0.754-0.922) |
+| p99 term_range/search | 0.983 (0.974-1.100) | 1.012 | 0.460 (0.436-0.518) | 0.437 | 0.925 (0.854-1.079) |
+
+Rounds 2-5 give the same verdict: range counts 21-28% less time at p50 and 39-56% at p99, searches and
+term_range/count at p50 unchanged. Round 1 falls outside rounds 2-5's range in four p50 cells, both ways (the two
+range searches and range_time/count faster, term_range/count slower), with its own X A/A at 1.236 on
+range_time/count: a noisy round, not one the profile explains, since the two never ran at once. It changes no
+verdict, so it is dropped as the tool's race requires.
+
 ## A3: where the time goes after fix 2
 
 Profile job 261216-183300-8d9170 (S at Xapiand:444ba0a3d, macOS `sample` 30 s on the 120 range queries as searches
