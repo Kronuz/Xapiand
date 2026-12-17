@@ -5,7 +5,7 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-consensus's admission `Issuer` (include/consensus/transport/admission_join.h:680) takes `valid` and `retry` as `std::chrono::seconds`, source compatible with callers passing hours or minutes, and backdates a certificate's notBefore by min(300 s, valid/12), so a certificate with a lifetime of seconds is born before its renewal point. No wire or disk change.
+consensus's admission `Issuer` (include/consensus/transport/admission_join.h:680) takes `valid` and `retry` as `std::chrono::seconds`, source compatible with callers passing hours or minutes, and backdates a certificate's notBefore by min(1 h, valid/12) (the clock skew a renewal tolerates; cert-renewal design review D1), so a certificate with a lifetime of seconds is born before its renewal point. No wire or disk change.
 
 ## Acceptance criteria
 
@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 An Issuer with a 30 s lifetime issues a certificate whose notBefore is at most 2.5 s back and whose renewal point (two thirds) lies after issue: a test in test/transport/ with a mutant (the 300 s backdate restored) failing on a FAIL line.
+- A1 An Issuer with a 30 s lifetime issues a certificate whose notBefore is at most 2.5 s back and whose renewal point (two thirds) lies after issue: a test in test/transport/ with a mutant (the fixed 300 s backdate restored) failing on a FAIL line.
 - A2 Existing callers compile unchanged and the suite passes (the build-test check, --for A2).
 - A3 [ci] consensus's CI green at the landed commit.
 
