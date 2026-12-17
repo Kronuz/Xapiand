@@ -45159,7 +45159,38 @@
       "worktree": ""
     },
     "query-floor": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-17T10:19:54",
+          "base": "876cbdb3e3036b87dd08637f748127f2aa757802",
+          "blobs": {
+            "CMakeLists.txt": "100644:0664a694b30720e3b0e46c1f22aa3c2bc4836a95",
+            "docs/perf/query-floor.md": "100644:2589eea018269a4dd93358f228944628b7791211",
+            "src/database/handler.cc": "100644:2c8e430da69df3baa37755d9ed48f32a919c98a2",
+            "src/database/utils.h": "100644:d37f1456361d7a88adb3c1281ef0984df683a269",
+            "src/server/search_views.cc": "100644:59064c380567cb7dbf66a25b8d648e0b253de8a5",
+            "src/server/search_views.h": "100644:b831caf4123b6a66080245b197dfb661bba50153",
+            "tests/test_query_floor_count.cc": "100644:165fa2a01efda4576a63c91a0f3b5373fb893dca"
+          },
+          "by": "review",
+          "commit": "8c7a39c1adeb0b6a3209d9824737603dd9b484bd",
+          "criteria": "2600342fe43a7337",
+          "diffs": {
+            "CMakeLists.txt": "5407a55061ee89fc",
+            "docs/perf/query-floor.md": "9de96b6991a40138",
+            "src/database/handler.cc": "e452f8803443d198",
+            "src/database/utils.h": "36eba84da22b23fb",
+            "src/server/search_views.cc": "41c37a55cc7d23db",
+            "src/server/search_views.h": "c06c7cbf78d147db",
+            "tests/test_query_floor_count.cc": "433a669bd3142d05"
+          },
+          "findings": {},
+          "note": "",
+          "review": "5d8d734d56bf12015e8d94ac1a0e007c4a665e1a",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
       "branch": "quest/xapiand/query-floor",
@@ -45251,7 +45282,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-17T10:13:55",
+      "updated": "2026-12-17T10:19:54",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "query-floor-wiki": {
