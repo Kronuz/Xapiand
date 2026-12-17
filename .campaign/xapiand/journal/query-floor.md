@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261216-153217-bfdb13 261216-153236-3c6e62
+State: blocked on lead: file set for A1 and A3 (A2 done at the merged head)
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,47 +38,44 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 ## Next
 
-1. Session 2026-12-16: master (cluster) fast-forwarded into the branch (Xapiand:4b7b4692b); `src/multivalue/range.*` and
-   the test are unchanged by it. A2 at the merged head: identity rerun 261216-153217-bfdb13 (of 0a3188); the mutant
-   b62a87 still holds (the tool: the code it reverts is unchanged); gate build-test 261216-153236-3c6e62.
-2. Probe at the merged head: Release build 261216-153540-ecc7fc (`bin/xapiand-S-a36eaf147`), then profile
-   261216-153548-dc4957 (`$Q/profile-a36eaf147/logs/S/r92.sample.txt`): read it for A1's path (exhaustive scan or
-   top-k) and A3's madvise/free share after cluster.
-3. A1 and A3 wait on the file set (Blocked on). A4 needs their changes; its "before" is the profile's binary.
-4. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor: build dirs, binaries, data,
-   `round.sh`, `profile.sh`, `compare.py`. Keep until the quest lands.
+1. Session 2026-12-16 done: master (cluster) fast-forwarded in (Xapiand:4b7b4692b); A2 green at the merged head
+   (Evidence); profile at the merged head read into docs/perf/query-floor.md's last section.
+2. A1 and A3 wait on the lead (Blocked on). Once the set widens: A1 first (fix 1 and fix 2 below, one change at a
+   time, each with an A/A beside its A/B), then A4's rounds and its `exclusive` table. Before-binary for A4:
+   `$Q/bin/xapiand-S-a36eaf147` (merged head, `src/` = master 4b7b4692b).
+3. Scratch `$Q` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor: build dirs, binaries, data,
+   `round.sh`, `profile.sh`, `compare.py`, `tools/shares.py` (outermost-frame shares of a `sample` tree). Keep
+   until the quest lands.
 
 ## Blocked on
 
-- Lead: file set for A1 and A3. The set is `src/multivalue/range.*`, `tests/test_query_floor*.cc`,
-  `docs/perf/query-floor.md`; neither change lies there.
-  - A1, where a count scores: COUNT parses its request with `QUERY_FIELD_SEARCH`, so `limit` defaults to 10
-    (src/server/search_views.cc:3264-3266) and a body's `_limit`/`_offset` still apply
-    (src/database/handler.cc:1388-1404); `count_view` (search_views.cc:2754) answers only `mset.estimated`, yet
-    `run` (src/engine/strata/search.cc:871) asks prospect for k = first + limit hits. Prospect's top-k window and the
-    exhaustive scan's `consider` score each match while k > 0; with k = 0 both only count (`count_task`, no
-    `score()`). search.cc:882 (`m.score()` in the visitor) scores only when a sorter, spy or collapse is set,
-    which no harness count has.
-  - Options: (a) recommended: the count asks for no hits: `count_view` runs with offset 0 and limit 0 after the body
-    is read (a `QueryField` flag `count_only` honoured in handler.cc's `get_mset`, which ignores `_limit`/`_offset`
-    then); files src/server/search_views.cc, src/database/handler.cc (+ .h if the flag lives there). Same totals by
-    construction (`options.count` is always exact). (b) An engine flag in `SearchRequest` that zeroes k in
-    search.cc: wider (cluster serializes SearchRequest, src/cluster/search_host.cc), no gain over (a).
-    Test: a DatabaseHandler count against a PostingSource whose `get_weight` counts calls: 0 after, >0 before
-    (tests/test_query_floor_count.cc, in the set's glob).
-  - A3: `Request::unpacker` (src/server/search_views.h:166) builds a msgpack unpacker with a 64 KiB buffer for every
-    request, JSON bodies included; it is read only for a msgpack body (search_views.cc:777). Recommended: construct
-    it on the first msgpack chunk (`std::optional`), so JSON and bodiless requests allocate nothing; files
-    src/server/search_views.h, src/server/search_views.cc. Pending the profile (step 2) to show the share remains.
+- Lead: file set for A1 and A3 (now `src/multivalue/range.*`, `tests/test_query_floor*.cc`,
+  `docs/perf/query-floor.md`). Neither scoring path is in `src/engine/strata/search.cc` (profile 261216-153548-dc4957;
+  docs/perf/query-floor.md, last section):
+  - A1 fix 1, searches (56% of the query work is the exhaustive scan): `search_view` builds an
+    `AggregationMatchSpy` for every body (src/server/search_views.cc:2617), so every search visits and scores
+    every match and sets check_at_least to all (src/database/handler.cc:1460-1463). Recommended: build the spy only
+    when the body has `_aggregations`/`_aggs` or a collapse is asked; otherwise answer
+    `aggregations = {"_doc_count": estimated}` (identical: prospect's count is exact). Files: search_views.cc.
+  - A1 fix 2, counts (the top-k path, 44%): COUNT parses as a search, limit 10 (search_views.cc:3264-3266) and the
+    body's `_limit`/`_offset` (handler.cc:1388-1404), so prospect ranks ten hits `count_view` drops. Recommended:
+    the count asks for offset 0, limit 0 (a `QueryField` flag that `get_mset` honours over the body); k = 0 only
+    counts (`count_task`). Files: search_views.cc, handler.cc (+ the QueryField header).
+  - Test for both (in the set's glob, tests/test_query_floor_count.cc): a DatabaseHandler count and a body search
+    with no `_aggs` over a PostingSource whose `get_weight` counts its calls: 0 after, >0 before; totals and
+    `_doc_count` equal to the old path's on the harness's range queries. Mutant: restore limit 10 / the spy.
+  - A3: now under 1% (57 `madvise` samples in `~unpacker` + 59 elsewhere of 14,279), down from the 32% the quest
+    cites. Recommended: build `Request::unpacker` (search_views.h:166) on the first msgpack chunk
+    (search_views.cc:777), or drop A3 as below the noise; the lead's call. Files: search_views.h, search_views.cc.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
 | A1 | <blocked: file set> |
-| A2 | identity at the merged head 261216-153217-bfdb13 (pending); fails-without at mutant e29dcf133: 261208-190800-b62a87 (passed: exit 8, 10 "mismatch on value" lines; holds at the merged head); gate build-test 261216-153236-3c6e62 (pending); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
-| A3 | <blocked: file set> |
-| A4 | <needs A1 and A3> |
+| A2 | at the merged head fc79c73b4: gate build-test 261216-153236-3c6e62 (`--for A2`, passed: test_query_floor and test_coverage_multivalue_range among 235/235); fails-without at mutant e29dcf133: 261208-190800-b62a87 (exit 8, 10 "mismatch on value" lines; holds: range.cc unchanged); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
+| A3 | <blocked: file set; under 1% at profile 261216-153548-dc4957> |
+| A4 | <needs A1> |
 
 ## Result
 
@@ -99,5 +96,7 @@ docs/perf/query-floor.md. Change 2 (inline compare) is a loser, reverted.
 - Pre-existing, outside this quest: `MultipleValueRange`/`GE`/`LE::serialize` emits a list whose last bound may be
   empty, and `unserialize` refuses it (StringList skips a trailing empty value). A keyword range `["", ""]` would
   not round-trip. Untouched here; the lead decides.
-- Jobs examined that failed on tooling or on me: 261208-174501-aa2247 (exit 125, slot moved), 261208-174347-3fc594
+- Jobs examined that failed on tooling or on me: 261216-153217-bfdb13 (`job rerun` of 0a3188 reused its build dir
+  `build-test-2e9c1bb5b`, whose CMake cache names 0a3188's checkout: "does not match the source"; the gate
+  3c6e62 at the same commit ran both identity tests, so no third run); 261208-174501-aa2247 (exit 125, slot moved), 261208-174347-3fc594
   (my quoting), 261208-154210-91d1df (skipped: its dependency 19b9d0 failed).

@@ -1,5 +1,6 @@
-> Status: CURRENT (2026-12-08) quest `query-floor` A2, macOS: range counts and range searches on C-logs against
-> v1.0.0-alpha.11, before and after each change. A2 is at its file set's floor (last section).
+> Status: CURRENT (2026-12-16) quest `query-floor` A2, macOS: range counts and range searches on C-logs against
+> v1.0.0-alpha.11, before and after each change. A2 is at its file set's floor; the last section locates what
+> scores and what allocates after cluster landed.
 
 # query-floor: range queries decode only what the range needs
 
@@ -148,3 +149,34 @@ change 2 showed that the comparisons' memcmp call does not matter. So A2 has rea
    query's FILTER order in range.cc). Leading with the term cover instead would check the source only on the cover's
    candidates. Swapping FILTER's sides in range.cc would change the scores the source gives, so it is not open here;
    the cost estimate is prospect's and search.cc's.
+
+## Where the time goes after cluster: what scores, what allocates
+
+The same profile at the merged head (S at Xapiand:a36eaf147, cluster landed; job 261216-153548-dc4957, macOS
+`sample` 30 s, light), counted at each site's outermost frame with `tools/shares.py` in the quest's scratch:
+
+| Site | Change 1 (Dec 8) | Merged head |
+|---|---|---|
+| Query work (samples) | 15,468 | 14,279 |
+| Exhaustive scan (`exhaustive_search::scan`) | 8,177 | 7,936 (56%) |
+| Pruned top-k (`search_task` over one shard's segments) | 7,289 | 6,342 (44%) |
+| `score()` under the exhaustive scan | | 2,212 |
+| `score()` under the top-k | | 2,009 |
+| The search's visitor (`run`'s `$_1`, which calls `m.score()` and the spy) | | 2,774 |
+| `madvise` (top of stack) | 477 | 130, of which `~unpacker` 57 |
+
+Two paths score matches nothing reads, and neither lies in `src/engine/strata/search.cc`:
+
+1. **Searches visit every match.** `search_view` builds an `AggregationMatchSpy` for every request with a body
+   (src/server/search_views.cc:2617), `_aggs` or not. A spy makes the search exhaustive: prospect skips nothing by
+   score, the visitor scores every match (search.cc:882) and the handler sets `check_at_least` to all
+   (src/database/handler.cc:1459-1463). Without `_aggs` the spy answers only `{"_doc_count": N}`, which the count
+   prospect already keeps exactly gives too, except under a collapse (there `estimated` counts groups).
+2. **Counts rank ten hits they never return.** COUNT reads its request as a search, so `limit` defaults to 10
+   (search_views.cc:3264-3266) and a body's `_limit`/`_offset` apply (handler.cc:1388-1404); `count_view` answers
+   only `estimated`. With k = 10 prospect's top-k scores each counted match its bound lets compete; with k = 0 it
+   only counts (`count_task`).
+
+The per-request unpacker (A3) is now 57 `madvise` samples in its destructor plus 59 elsewhere, under 1% of the query
+work, down from the 32% that the quest cites from speed-floor's sub-millisecond profile.
+
