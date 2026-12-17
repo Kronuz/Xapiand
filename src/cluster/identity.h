@@ -111,6 +111,32 @@ void erase_ca_key(const std::filesystem::path& dir);
 // ca.pem is not self-signed or ca.key is not its key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
 
+// M8: the validity a signing process (the founder, a root leader) gives node certificates: 365
+// days, or the test-only XAPIAND_CLUSTER_CERT_LIFETIME, in seconds.
+std::chrono::seconds certificate_lifetime();
+
+// M8: when a certificate of validity L (notAfter - notBefore) renews: notBefore + 2/3 L - j, j =
+// `jitter` (in [0, 1)) times L/12; past `warn`, notBefore + 5/6 L, a failed renewal warns. nullopt
+// for a certificate whose times do not read.
+struct RenewalTimes {
+	std::chrono::system_clock::time_point renew, warn, expires;
+};
+std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter);
+
+// M8: what a renewal sends, read from `dir`: the saved key, and a token of `cluster` pinning the
+// saved CA with no secret, which the root's admission answers by the key's pin alone. Throws
+// naming the file.
+struct RenewalRequest {
+	kronuz::consensus::transport::JoinToken token;
+	std::string key;  // PEM
+};
+RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster);
+
+// M8: saves a renewed identity as a join's (node.pem last) and loads it; throws unless it loads
+// as `node` of `cluster`.
+NodeIdentity save_renewed(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, NodeId node,
+						  const Identity& cluster);
+
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root
 // leader, or the leader did not answer or issue. The joiner waits and asks again.
 inline constexpr std::string_view join_unavailable = "unavailable: ";

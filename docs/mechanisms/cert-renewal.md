@@ -1,0 +1,69 @@
+# Certificate renewal
+
+How a node keeps a valid certificate past its lifetime with no operator step. The design is
+`docs/design/cluster-membership.md`, M8 and "M8's lifecycle"; this note describes what
+`src/cluster/cert_renewal.*` and the renewal helpers in `src/cluster/identity.*` do.
+
+## The exchange
+
+A renewal is the join exchange (consensus's DTJN0002, `Joins` on every member) with the node's
+saved `node.key` and an empty secret. `renewal_request` reads the key and builds a token of the
+node's cluster pinning the CA in its own `ca.pem`, so the node checks the member's leaf chains to
+that CA before it sends anything. The member relays the request to the root leader (`join`
+method), whose admission command (`prepare_admit`) finds the key's pin recorded for the node and
+answers that node before any token check: nothing is committed and no token use is spent. The
+leader's `Issuer` signs a certificate for the same node and key with the cluster record's CA key.
+`save_renewed` writes it as a join's (`Joined::save`: `node.key`, `ca.pem`, then `node.pem`, each
+by rename and synced) and loads it back as this node of this cluster.
+
+| Request | Admission answers | The renewer |
+|---|---|---|
+| a member's key | its node, no commit, no use spent | saves and reloads |
+| a key the root holds for no node, no secret | `token` | backs off at the cap, logged (M7's `unknown`) |
+| a retired node's key | `refused` (`retired`), before the token check | stops renewing, logged |
+| no root leader, or it did not answer | `refused` (`unavailable: ...`) | asks the next target |
+
+## When
+
+`renewal_times` reads notBefore and notAfter from the certificate (L = notAfter − notBefore):
+it renews at notBefore + 2/3 L − j, with j drawn uniformly in [0, L/12) for each certificate, and
+warns on every failed round past notBefore + 5/6 L. `certificate_lifetime()` is the validity a
+signer gives: 365 days, or `XAPIAND_CLUSTER_CERT_LIFETIME` seconds, a test-only setting.
+
+## The lifecycle
+
+`Renewal` runs on the node's home loop (the transport's loop 0) and does its file reads, name
+resolution and saves on the node's writer thread.
+
+| State | Event | Next |
+|---|---|---|
+| armed | the timer (at most `recheck`, an hour, so a wall-clock step moves R within it) | armed, or due once R passed |
+| due | the targets resolved and the files read on the writer | an exchange with each target in turn, each bounded by 10 s |
+| due | issued for this node | saving, on the writer |
+| due | refused `retired` | stopped |
+| due | refused `token`, every target failed, or the files unreadable | backoff |
+| saving | saved and loaded | the transport reloaded with the new context, armed at its R |
+| saving | the save threw | backoff |
+| backoff | the timer: 1 s doubling to min(5 min, L/24); `token` waits the cap | due |
+| any | `stop()` | stopped; an answer in flight is dropped |
+
+A round's targets, in order: the root leader's cluster address, the other members, this node's own
+port, then the seeds and saved peers; a node expired at start has no links, so no directory yet.
+
+## Overlap and restarts
+
+The old and the renewed certificate carry the same key and chain to the same CA. Peers pin keys
+(`NodePins`) and verify chain and time at each link's authentication, so both are accepted until
+the old one's notAfter; links made with the old one stay up. The reload aborts only links whose
+peer's chain no longer verifies.
+
+A kill before or during the exchange leaves the old certificate, past R, so the restart renews at
+once. A kill after the leader signed loses only the answer. A kill during the save leaves the old
+or the new `node.pem`, both of this key and CA. A kill after the save starts from the new one.
+
+## Tests
+
+`tests/cluster/test_cert_renewal.py`: `exchange` drives the exchange itself against a live
+cluster of four: a member's key renews at a relaying member and at the leader with its token used
+up; a stranger's key is refused `token`; the old and the renewed certificate both get a hello; after
+`node remove`, the removed key's renewal is refused `retired` and its dial closes after 0 bytes.

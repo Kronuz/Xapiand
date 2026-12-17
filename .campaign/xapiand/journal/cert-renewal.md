@@ -12,6 +12,14 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - Design: `docs/design/cluster-membership.md`, section "M8's lifecycle: renewal and CA
   replacement" (who signs, R = notBefore + 2/3 L - j, lifecycle table, overlap, kill rows, removed
   node, cold cluster, CA replacement). Committed; the lead launches its `design` review.
+- Built ahead of B1/B2, inside the set: `identity.*` (`certificate_lifetime`, `renewal_times`,
+  `renewal_request`, `save_renewed`); `cert_renewal.*` (the Renewal state machine; not in any
+  CMake target until B2, compile-checked locally by hand); `tests/cluster/test_cert_renewal.py`
+  `exchange` (a Python DTJN0002 client: renewal by key at a relaying member and the leader with the
+  token used up, a stranger refused `token`, overlap of old and renewed certificates, a removed
+  key refused `retired` and its dial closed after 0 bytes: A3, A2's overlap, at current code);
+  `docs/mechanisms/cert-renewal.md` draft (A5). The B1 patch for consensus, ready to apply:
+  `.scratch/cert-renewal/b1/consensus-issuer-seconds.diff` (in this worktree, untracked).
 
 ## Next
 

@@ -25,6 +25,8 @@
 #include <algorithm>  // for std::all_of, std::min
 #include <charconv>   // for std::from_chars, std::to_chars
 #include <cstdio>     // for std::snprintf
+#include <cstdlib>    // for std::getenv
+#include <ctime>      // for std::tm, timegm
 #include <fstream>    // for std::ifstream
 #include <iterator>   // for std::istreambuf_iterator
 #include <stdexcept>  // for std::runtime_error
@@ -386,6 +388,49 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 		throw std::runtime_error("cluster: founding: the saved identity does not load as node 1");
 	f.identity = std::move(*loaded);
 	return f;
+}
+
+std::chrono::seconds certificate_lifetime() {
+	if (const char* text = std::getenv("XAPIAND_CLUSTER_CERT_LIFETIME"); text && *text) {
+		if (const auto n = whole_number(text); n && *n > 0)
+			return std::chrono::seconds(*n);
+	}
+	return std::chrono::hours(24 * 365);
+}
+
+std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter) {
+	const auto at = [](const ASN1_TIME* t) -> std::optional<std::chrono::system_clock::time_point> {
+		std::tm tm{};
+		if (!t || ASN1_TIME_to_tm(t, &tm) != 1)
+			return std::nullopt;
+		return std::chrono::system_clock::from_time_t(timegm(&tm));
+	};
+	const auto begins = certificate ? at(X509_get0_notBefore(certificate)) : std::nullopt;
+	const auto ends = certificate ? at(X509_get0_notAfter(certificate)) : std::nullopt;
+	if (!begins || !ends || *ends <= *begins)
+		return std::nullopt;
+	const auto life = *ends - *begins;
+	const auto j = std::chrono::duration_cast<std::chrono::system_clock::duration>(life / 12 * std::clamp(jitter, 0.0, 1.0));
+	return RenewalTimes{*begins + life * 2 / 3 - j, *begins + life * 5 / 6, *ends};
+}
+
+RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster) {
+	const auto ca_path = dir / "ca.pem";
+	const auto ca_text = read_file(ca_path);
+	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(ca_text.data(), int(ca_text.size())), BIO_free);
+	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
+	if (!ca)
+		throw std::runtime_error("cluster: " + ca_path.string() + " holds no certificate");
+	return {ct::JoinToken{cluster, ct::key_pin(ca.get()), {}}, read_file(dir / "node.key")};
+}
+
+NodeIdentity save_renewed(const std::filesystem::path& dir, const ct::Joined& joined, NodeId node, const Identity& cluster) {
+	auto io = identity_io(dir);
+	joined.save(io);
+	auto id = load_identity(dir);
+	if (!id || id->node != node || id->cluster != cluster)
+		throw std::runtime_error("cluster: the renewed identity does not load as node " + std::to_string(node));
+	return std::move(*id);
 }
 
 void erase_ca_key(const std::filesystem::path& dir) {
