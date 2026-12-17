@@ -36204,13 +36204,15 @@
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
-      "needs": [],
+      "needs": [
+        "indexing-restructure"
+      ],
       "provides": [],
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-16T22:19:19"
+      "updated": "2026-12-16T22:19:32"
     },
     "merge-stream": {
       "accepted": {},
