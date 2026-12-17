@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: waiting on jobs 261217-100515-7aef03 261217-100519-dcdb4c 261217-100523-fe8fbe 261217-100527-00087e 261217-100533-7dfd78 261217-100538-5efbeb 261217-100550-83d00e and CI at ec25eba7a4d6
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -23,6 +23,9 @@ Session 11 (2026-12-17, D220's one round, converge architecture second section a
   200000 schema changes; only `all` differs, through the new schema-bytes digest; log k1/mut-root-spc.log).
 - Arms r11 261217-092043-d8062d (base 6b89126fb with this harness, planned 0: the base walk), goldens r11
   261217-092053-4042d9 (two runs agree), at ba64e041e: byte-equal to the head's own record; committed Xapiand:860619679.
+- Evidence at Xapiand:ec25eba7a (pushed): identity 261217-100515-7aef03; `--fails-without` field-order
+  261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix
+  261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; build-test 261217-100550-83d00e; CI on the pushed SHA.
 - K2 (note): the identity test does not pin the journal line's bytes: within-field term order reaches `serialize`
   (document.cc:440-470), the log and the replicas' command bytes (command.h:88). S4 (one encode) needs its own check;
   stated in the design's proof text.
