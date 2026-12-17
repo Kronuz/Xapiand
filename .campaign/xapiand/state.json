@@ -46034,15 +46034,15 @@
       "milestone": "Recovery tooling",
       "needs": [],
       "provides": [],
-      "reason": "owner: after the engine is complete (D28) (replan-2026-11-20 section 4)",
+      "reason": "owner D28: after the engine is complete (the first release)",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "Recovery tooling, the strata command-line tool",
       "until": [
-        "owner"
+        "release"
       ],
-      "updated": "2026-11-20T18:28:38"
+      "updated": "2026-12-17T05:22:45"
     },
     "release": {
       "accepted": {},
