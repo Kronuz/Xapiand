@@ -155,3 +155,60 @@ What I checked:
 
 Not run: no jobs. The S2t check is a read-only script over the profile's sample files. I did not
 re-review D6's seven steps beyond their phasing, or strata-parallel-ingest itself.
+
+## Re-check after the converge ruling
+
+Commit: Xapiand:7943cc6da
+Verdict: CHANGES
+Date: 2026-12-16
+
+D3 is closed: the lifecycle row now fails a superseded or lost entry and every later one, in order, and never
+proposes them again. Phase 1's code touches no part of S5. The code since the ruling is harness fixes, review fixes
+and signature-only merge fixes, with no mechanism the design did not cover. One gap is left, and it is a
+statement, not code. What lands is S2 step 1 (root scalar fields), with today's walk kept beside the plan walk. The
+design says phase 1 is all seven steps and that today's walk is never kept beside the plan walk. The lead's
+question assumes the plan walk is the only implementation. It is not, yet.
+
+Evidence I relied on (not rerun): identity 261216-151345-2008c7 at 7943cc6da, which passes 19 checks with plan
+coverage of 199,999 of 200,000 C-logs and 49,999 of 50,000 C-wiki documents; gate 261216-151159-bb1cd4 and suite
+261216-173715-9e1817, both 239 of 239; shards 261216-151415-62bb85 (4 checks). No probe jobs and no build.
+
+- **Q1, D3 closed.** docs/design/indexing-pipeline.md:274 makes a superseded or lost entry fail, with every later
+  entry of the slice, in order. It is never proposed again. :312-313 adds the seam test that fails if lost entries
+  are proposed again. :289-292 compares `placed_` with the group's applied log index (R2). The phase-1 code
+  follows the rule because it never touches it: `git diff cb28fc6cc 7943cc6da` (merged master to head) changes
+  only schema.h, schema/{index,plan,value}.cc, plan.h, walk.h, index_resolver_lru.*, serialize_exact.* and tests.
+  There is no change in shard.*, pool.*, handler.* or shard_group.*. Today's batch loop still fails a failed batch
+  and proposes nothing again (shard.cc:1455-1481).
+- **Q2, the ruling holds for the rounds it names, but not for the range named.** 91f4dd0d3 is older than every
+  phase-1 code commit, so 91f4dd0d3..7943cc6da holds the whole of S2 step 1. That is the harness (6d4c2c989) and
+  steps 1, 1b, 1c, 1e and 1g (1d and 1f reverted). I read that code against S2. `IndexPlan` sits in the root's
+  data slot beside the feed cache (`SchemaCache` kind tag; plan.h:50, walk.h:209-231, design :127-130). Each field
+  is completed once, read-only, and a completion that writes leaves no plan (plan.cc:113-190). The document is
+  taken whole or not at all, decided on its raw keys (plan.cc:206-250). The emitters are shared: `index_item`
+  takes the specification (schema.h:756). The stored bytes are packed once and unpacked into the returned
+  `MsgPack` (plan.cc:257-290, design :164-166). All of this is in the design. The src commits after the
+  correctness review (50042cf22) are its fixes: the O1 revert 4584e4bdd (F1), 4d5338ea7 `settings_version` (F3,
+  named at design :410), 580e32888 and b330e51ee (F5), 80ad1b4de and bc6275d62 (F6 and the unreachable check), and
+  674f87e58 and 7aeae94c7 (zero shards refused, index.cc:152-159, an error path rather than a mechanism). After
+  the merge, 39501fed1 and b758a1931 change one line each, the test handlers' `cluster::unrequested`. The merge's
+  only edits to quest files are cluster's: `db_handler.bound()` at index.cc:182 and :246, and `unrequested` in
+  index_resolver_lru.cc. 6d985c867 is the mutant script's mtime touch.
+- **Q3, nothing from phases 2-4 slipped in, but this is not all of phase 1.** No data.*, document.*, shard*,
+  handler*, pool* or search_views.cc change, and O1's record change is reverted. Phase 1 as built is step 1
+  restricted to root fields: design :157 says "typed scalar fields at any depth", and plan.cc:135 walks only the
+  root. Today's walk is unchanged, and it takes every document the plan does not cover (index.cc:113-140, :389-396). That
+  matches the mechanism note (docs/mechanisms/indexing-pipeline.md:3-4, "steps 2-7 move those kinds into the plan
+  and delete it"). It does not match the design (:166-167, "All seven steps are phase 1, which ends with today's
+  walk deleted; it is never kept beside the plan walk", and :366's phase row). It also does not match the quest's
+  D6 (a) ruling ("deleted at the end of phase 1 or 2, never kept beside it") if this landing counts as phase 1.
+
+| ID | Blocking | Kind | file:line | Finding | Probe |
+|---|---|---|---|---|---|
+| G1 | yes | gap | docs/design/indexing-pipeline.md:166-167, :366, :3-4; quest line 33 | **What lands is called phase 1, but it is S2 step 1 with two walks on master.** The design says phase 1 ends with today's walk deleted and that the walk is never kept beside the plan walk. The ruling says "land phase 1". The code keeps both walks (index.cc:113-140, :389-396, plan.cc:135 root-only). The staged migration is the design's own plan (:154-167, both walks under the identity test until step 7), and step 1 already covers 99.999% of both corpora. So landing it is sound, but the record must say what it is, or A2's acceptance records a one-walk state that does not exist. Fix: (a), recommended, make the phase table and status line say that phase 1 lands in two parts. 1a is step 1, root scalars, landing now with both walks and the identity test kept in the suite. 1b is steps 2-7 ending in the deletion, still in this quest, and the quest does not close before it. The lead's acceptance or landing note names 1a. (b) Hold the landing until step 7. This is the owner's call under the one-mechanism rule. | read: plan.cc:135, index.cc:113-140, :389-396 at 7943cc6da; identity 261216-151345-2008c7 coverage lines |
+| N1 | no | nit | indexing-pipeline.md:274 | "as today (shard.cc:1300-1309)" is stale after the master merge: the batch loop is at shard.cc:1455-1481. | read |
+| N2 | no | gap | jobs 261216-151423-94da64, 261216-154547-6fe7f8 | Suite 94da64 at this head failed only test_loop_yield.cc:858, `test_new_numeric_ids_match_their_serial_model`: object 39 got `_id` 140 where the serial run got 142. The same failure, same object and ids, occurred in deferred-red-cluster's 6fe7f8 at 2a926c92a. That commit has the same test_loop_yield.cc, doc_indexer.cc and schema/ as the merged master, so this quest's code was absent. It is pre-existing hunt row 15 (hunt.md:15), already updated with both jobs. The plan walk does not touch new-id placement. The rerun 173715 passed. | job logs |
+| N3 | no | nit | src/index_resolver_lru.cc:274-297, :341 | `settings_version` is O1 groundwork that lands with phase 1 while O1 is split out. It is harmless: the record's `_version` is read first. It adds one slot read per `load_settings` and refuses a record that has neither version. Keep it, but name it in 1a's note. | read |
+
+Not run: no probes and no build. I did not re-review the phase-1 code's correctness (the correctness lens's job)
+or the A2 measurements. I did not review steps 2-7 or phases 3-4.

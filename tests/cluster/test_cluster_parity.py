@@ -38,6 +38,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -566,13 +567,22 @@ def test_blob(binary: str, root: Path) -> None:
 
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
+    cases: dict[str, Callable[[str, Path], None]] = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
              "delete_refused": test_delete_refused, "delete_removed": test_delete_removed, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers,
              "delete_leader_down": test_delete_leader_down}
     root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
+    try:
+        return t.spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+    finally:
+        if "CLUSTER_PROCESS_KEEP" not in os.environ:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:
+    """`case` in `root`: 0 when every check passed, its logs printed when one failed."""
     print(case, flush=True)
     try:
-        cases[case](binary, root)
+        test(binary, root)
     finally:
         if t.FAILURES:
             for threads in t.HUNG:
@@ -583,8 +593,6 @@ def main() -> int:
                     print(f"--- {log.name}: a sanitizer report\n{report}")
                 print(f"--- {log.name} (last 40 lines)")
                 print("\n".join(text.splitlines()[-40:]))
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:
-            shutil.rmtree(root, ignore_errors=True)
     if t.FAILURES:
         print(f"{len(t.FAILURES)} checks FAILED", file=sys.stderr)
         return 1
