@@ -72,10 +72,10 @@
       "extend": 3
     },
     "indexing-restructure": {
-      "at": 1797476589.343387,
+      "at": 1797527142.890141,
       "base": {
         "correctness": 1,
-        "design": 3
+        "design": 6
       },
       "decisions": [
         {
@@ -88,12 +88,16 @@
           "at": "2026-12-16T19:03:10",
           "was": "converge indexing-restructure: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "d9f8436254a3d16339d2075c5f603ac4ca5c59a5",
+          "at": "2026-12-17T09:05:44",
+          "was": "converge indexing-restructure: its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "extended by 1 rounds: D220"
         }
       ],
-      "evidence": 12,
-      "ruling": {
-        "text": "Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests."
-      }
+      "evidence": 15,
+      "extend": 1
     },
     "memory-floor": {
       "at": 1797488359.390475,
@@ -32469,7 +32473,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-16T19:03:10",
+      "updated": "2026-12-17T09:05:44",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "install-own-files": {
