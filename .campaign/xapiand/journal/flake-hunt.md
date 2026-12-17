@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: waiting on jobs 261217-011447-05e87b 261217-011453-58461d 261217-011459-3c84d5 261217-011505-9c9fc1 261217-011511-749094 261217-011518-644180 261217-011530-c3dfe0 261217-011536-7c3bef 261217-011542-3f514b 261217-011548-9b5638 261217-011606-2f2b18
+State: ready for review
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
