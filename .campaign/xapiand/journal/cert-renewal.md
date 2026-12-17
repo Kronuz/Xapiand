@@ -9,17 +9,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Design: `docs/design/cluster-membership.md`, section "M8's lifecycle: renewal and CA
-  replacement" (who signs, R = notBefore + 2/3 L - j, lifecycle table, overlap, kill rows, removed
-  node, cold cluster, CA replacement). Committed; the lead launches its `design` review.
-- Built ahead of B1/B2, inside the set: `identity.*` (`certificate_lifetime`, `renewal_times`,
-  `renewal_request`, `save_renewed`); `cert_renewal.*` (the Renewal state machine; not in any
-  CMake target until B2, compile-checked locally by hand); `tests/cluster/test_cert_renewal.py`
-  `exchange` (a Python DTJN0002 client: renewal by key at a relaying member and the leader with the
-  token used up, a stranger refused `token`, overlap of old and renewed certificates, a removed
-  key refused `retired` and its dial closed after 0 bytes: A3, A2's overlap, at current code);
-  `docs/mechanisms/cert-renewal.md` draft (A5). The B1 patch for consensus, ready to apply:
-  `.scratch/cert-renewal/b1/consensus-issuer-seconds.diff` (in this worktree, untracked).
+- Design: section "M8's lifecycle" committed (4fbf7bada), revised for the review's D1-D3 and
+  N1-N6 in d4c5298f7 (one commit, for the recheck).
+- Code (round 1, before the node wiring): `identity.*` (`certificate_lifetime` gated by
+  `XAPIAND_CLUSTER_TEST_SWITCHES`, `issuer_retry`, `renewal_times`, `renewal_request`,
+  `save_joined` shared with `join_cluster`); `joins.cc` and `found_cluster` pass the lifetime and
+  retry window; `cert_renewal.*` (Renewal: injectable clock, skew check before saving, `issued`
+  logged as skew, the cold hook, a throwing reload stops); CMake registers `cert_renewal.cc`, the
+  switch define under BUILD_TESTS, `xapiand_cluster_test_cert_renewal` (renew, skew, retired) and
+  the Python `exchange` case.
+- Local builds use `.scratch/cert-renewal/consensus-b1` (the pinned consensus plus
+  consensus-issuer-seconds' Issuer diff) through -DFETCHCONTENT_SOURCE_DIR_CONSENSUS.
+- Local run of `exchange` at the old binary: renewal issued at both members; "newer" failed because
+  the issuer's 10-minute retry cache answered the join's certificate (as designed); the test now
+  sets a 240 s lifetime and waits past its 20 s window.
 
 ## Next
 

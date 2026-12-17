@@ -13,8 +13,9 @@ that CA before it sends anything. The member relays the request to the root lead
 method), whose admission command (`prepare_admit`) finds the key's pin recorded for the node and
 answers that node before any token check: nothing is committed and no token use is spent. The
 leader's `Issuer` signs a certificate for the same node and key with the cluster record's CA key.
-`save_renewed` writes it as a join's (`Joined::save`: `node.key`, `ca.pem`, then `node.pem`, each
-by rename and synced) and loads it back as this node of this cluster.
+`save_joined`, which `join_cluster` uses too, writes it as a join's (`Joined::save`: `node.key`,
+`ca.pem`, then `node.pem`, each by rename and synced) and loads it back as this node of this
+cluster.
 
 | Request | Admission answers | The renewer |
 |---|---|---|
@@ -22,13 +23,25 @@ by rename and synced) and loads it back as this node of this cluster.
 | a key the root holds for no node, no secret | `token` | backs off at the cap, logged (M7's `unknown`) |
 | a retired node's key | `refused` (`retired`), before the token check | stops renewing, logged |
 | no root leader, or it did not answer | `refused` (`unavailable: ...`) | asks the next target |
+| (a member's pool full, a closed connection, `malformed`, `version`, `ca`, `cluster`) | | asks the next target |
+| (the issued certificate fails consensus's check on this node's clock or CA) | `issued` | asks the next target, logged as clock skew past the backdate or a CA this node lacks |
 
 ## When
 
 `renewal_times` reads notBefore and notAfter from the certificate (L = notAfter − notBefore):
 it renews at notBefore + 2/3 L − j, with j drawn uniformly in [0, L/12) for each certificate, and
 warns on every failed round past notBefore + 5/6 L. `certificate_lifetime()` is the validity a
-signer gives: 365 days, or `XAPIAND_CLUSTER_CERT_LIFETIME` seconds, a test-only setting.
+signer gives: 365 days; a build with tests (`BUILD_TESTS` defines `XAPIAND_CLUSTER_TEST_SWITCHES`)
+reads `XAPIAND_CLUSTER_CERT_LIFETIME` seconds instead, and a release build reads nothing. The
+issuer's retry window is `issuer_retry`, min(10 min, L/12), so a renewal is never answered with the
+certificate it replaces. Renewal starts with the node, before M7's admission.
+
+## Clock skew
+
+The issuer backdates notBefore by min(1 h, L/12); that is the skew tolerated. A certificate the
+exchange returns is checked on the renewer's clock (`Options::now`) before it is saved: one not yet
+valid is logged as `clock skew` with how far ahead it is, nothing is saved, and the round backs
+off. A node whose own certificate is not yet valid at start logs the same.
 
 ## The lifecycle
 
@@ -41,8 +54,11 @@ resolution and saves on the node's writer thread.
 | due | the targets resolved and the files read on the writer | an exchange with each target in turn, each bounded by 10 s |
 | due | issued for this node | saving, on the writer |
 | due | refused `retired` | stopped |
+| due | issued but not yet valid on this node's clock | backoff, logged as clock skew |
+| due | every target failed, at a node whose `cold_ready` holds (a root voter hearing no leader) | `cold`: the root's admission over its copy and an Issuer, in process; issued, `retired` or backoff as above |
 | due | refused `token`, every target failed, or the files unreadable | backoff |
-| saving | saved and loaded | the transport reloaded with the new context, armed at its R |
+| saving | saved and loaded | `reload` with the new context (every holder: the transport and Membership's seed dials), armed at its R |
+| saving | `reload` throws | stopped, logged; the node runs on its old context until a restart |
 | saving | the save threw | backoff |
 | backoff | the timer: 1 s doubling to min(5 min, L/24); `token` waits the cap | due |
 | any | `stop()` | stopped; an answer in flight is dropped |
@@ -57,11 +73,21 @@ The old and the renewed certificate carry the same key and chain to the same CA.
 the old one's notAfter; links made with the old one stay up. The reload aborts only links whose
 peer's chain no longer verifies.
 
+Two races end well. A renewal admitted just before `node remove` commits saves a certificate for a
+removed pin, which every node's pins refuse; the next round is refused `retired`. A root leader that
+signs and loses its answer or its leadership leaves the round to its next target; the new leader's
+issuer signs a second certificate as valid as the first.
+
 A kill before or during the exchange leaves the old certificate, past R, so the restart renews at
 once. A kill after the leader signed loses only the answer. A kill during the save leaves the old
 or the new `node.pem`, both of this key and CA. A kill after the save starts from the new one.
 
 ## Tests
+
+`tests/cluster/test_cert_renewal.cc` runs a Renewal directly against a founder's `cluster::Node` at a
+12 s lifetime: `renew` (two renewals, each newer, the key unchanged, each reloaded), `skew` (a clock
+3 s behind the issuer logs clock skew and saves nothing; 0.5 s behind renews) and `retired` (after
+the node's removal the renewal stops, refused `retired`).
 
 `tests/cluster/test_cert_renewal.py`: `exchange` drives the exchange itself against a live
 cluster of four: a member's key renews at a relaying member and at the leader with its token used

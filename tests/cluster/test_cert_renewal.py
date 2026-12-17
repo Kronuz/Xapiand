@@ -29,6 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_cluster_process as tcp
 from test_cluster_process import CLUSTER_ID, Process, check, dial_as, free_port, root_grown, until
 
+LIFETIME = 240  # seconds: the issuer's retry window is LIFETIME / 12
+RETRY = LIFETIME // 12
 JOIN_FAULTS = ["token", "malformed", "refused", "ca", "issued", "version", "cluster"]  # consensus JoinFault
 
 
@@ -126,7 +128,7 @@ def test_exchange(binary: str, root: Path) -> None:
         state4 = four.data / ".xapiand" / "cluster"
         old = pem_to_der(state4 / "node.pem")
         renewed = old
-        time.sleep(1.1)  # a renewed notBefore reads later than the join's, to the second
+        time.sleep(RETRY + 1)  # past the issuer's retry window, which answers the join's certificate again
 
         # Who signs: any member relays to the root leader, which signs for the key's node; no token use is left.
         for p in (two, one):
@@ -152,7 +154,9 @@ def test_exchange(binary: str, root: Path) -> None:
 
         # Overlap: a member answers the old and the renewed certificate alike (the same key and CA).
         copy = root / "node4-renewed"
-        shutil.copytree(state4, copy)
+        copy.mkdir()
+        for name in ("node.key", "ca.pem"):
+            shutil.copy2(state4 / name, copy / name)
         (copy / "node.pem").write_text(openssl_text("x509", "-inform", "DER", data=renewed))
         for state, what in ((state4, "the old"), (copy, "the renewed")):
             r = dial_as(ports["node2"], state, id4, cluster)
@@ -202,6 +206,7 @@ def main() -> int:
         return 2
     binary, case = sys.argv[1], sys.argv[2]
     cases = {"exchange": test_exchange}
+    os.environ["XAPIAND_CLUSTER_CERT_LIFETIME"] = str(LIFETIME)  # a test build's switch
     root = Path(tempfile.mkdtemp(prefix=f"cert_renewal.{case}.", dir=os.getcwd()))
     try:
         return tcp.spawn_user.as_node_user(root, partial(tcp.run_case, cases[case], binary, case, root))

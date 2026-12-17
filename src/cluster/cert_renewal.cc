@@ -27,6 +27,7 @@
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 
 namespace cluster {
@@ -74,6 +75,8 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 			}
 			out.unknown = e.fault == ct::JoinFault::token;  // the root holds no node with this key
 			out.why = named(at) + ": " + e.what();
+			if (e.fault == ct::JoinFault::issued)  // consensus checks the issued certificate on this node's clock and CA
+				out.why += " (clock skew past the issuer's backdate, min(1 h, L/12), or a CA this node does not hold)";
 			if (out.unknown)
 				co_return out;
 		} catch (const std::exception& e) {
@@ -81,6 +84,14 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 		}
 	}
 	co_return out;
+}
+
+// The notBefore of a PEM certificate, nullopt when it does not read.
+std::optional<std::chrono::system_clock::time_point> valid_from(const std::string& pem) {
+	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
+	const std::unique_ptr<X509, decltype(&X509_free)> c(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
+	const auto times = renewal_times(c.get(), 0.0);
+	return times ? std::optional(times->begins) : std::nullopt;
 }
 
 std::string utc(std::chrono::system_clock::time_point at) {
@@ -114,6 +125,9 @@ void Renewal::start() {
 		return;
 	started_ = true;
 	arm(std::exchange(tls_, nullptr));
+	if (times_ && times_->begins > options_.now())
+		log(true, "cluster: node " + std::to_string(options_.node) + "'s certificate is valid from " + utc(times_->begins) +
+					  ", ahead of this node's clock: clock skew");
 }
 
 void Renewal::stop() {
@@ -137,7 +151,7 @@ void Renewal::arm(const std::shared_ptr<asio::ssl::context>& tls) {
 }
 
 void Renewal::wait(std::chrono::system_clock::time_point until) {
-	const auto now = std::chrono::system_clock::now();
+	const auto now = options_.now();
 	if (until <= now) {
 		round();
 		return;
@@ -176,8 +190,9 @@ void Renewal::round() {
 				failed(p.error, false);
 				return;
 			}
+			auto request = *p.request;
 			task::spawn(tasks_, exchange(home_, tasks_, std::move(p.endpoints), std::move(*p.request), options_.name, options_.node, options_.exchange),
-						[this, alive](std::exception_ptr e, std::optional<Exchanged> x) {
+						[this, alive, request = std::move(request)](std::exception_ptr e, std::optional<Exchanged> x) mutable {
 							if (!*alive || state_ != State::due)
 								return;
 							if (e || !x) {
@@ -185,33 +200,24 @@ void Renewal::round() {
 							} else if (x->retired) {
 								state_ = State::stopped;
 								log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + x->why + ")");
-							} else if (!x->joined) {
+							} else if (x->joined) {
+								issued(std::move(*x->joined));
+							} else if (x->unknown || !cold || !cold_ready || !cold_ready()) {
 								failed(x->why, x->unknown);
 							} else {
-								state_ = State::saving;
-								asio::post(writer_, [this, home = home_, alive, joined = std::move(*x->joined), state = options_.state, node = options_.node,
-													 cluster = options_.cluster]() mutable {
-									std::shared_ptr<asio::ssl::context> tls;
-									std::string error;
-									try {
-										tls = save_renewed(state, joined, node, cluster).tls;
-									} catch (const std::exception& e) {
-										error = e.what();
+								// Every target failed at a root voter hearing no leader: the cold path signs in process.
+								cold(std::move(request), [this, alive, why = std::move(x->why)](Issued i) {
+									if (!*alive || state_ != State::due)
+										return;
+									if (i.retired) {
+										state_ = State::stopped;
+										log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + i.why + ")");
+									} else if (i.joined) {
+										log(false, "cluster: node " + std::to_string(options_.node) + " renews from its copy of the root: " + why);
+										issued(std::move(*i.joined));
+									} else {
+										failed(why + "; from its copy of the root: " + i.why, false);
 									}
-									asio::post(home, [this, alive, tls = std::move(tls), error = std::move(error)] {
-										if (!*alive || state_ != State::saving)
-											return;
-										if (!tls) {
-											failed(error, false);
-											return;
-										}
-										if (reload_)
-											reload_(tls);
-										++renewed_;
-										arm(tls);
-										log(false, "cluster: node " + std::to_string(options_.node) + " renewed its certificate until " +
-													   (times_ ? utc(times_->expires) : std::string("?")));
-									});
 								});
 							}
 						});
@@ -219,14 +225,57 @@ void Renewal::round() {
 	});
 }
 
+// An issued identity: checked on this node's clock, saved on the writer, then every holder reloaded.
+void Renewal::issued(ct::Joined joined) {
+	const auto now = options_.now();
+	if (const auto from = valid_from(joined.certificate); !from || *from > now) {
+		const auto ahead = from ? std::chrono::duration_cast<std::chrono::milliseconds>(*from - now).count() : 0;
+		failed("clock skew: the issued certificate is valid from " + (from ? utc(*from) : std::string("?")) + ", " +
+				   std::to_string(ahead) + " ms ahead of this node's clock; nothing saved", false);
+		return;
+	}
+	state_ = State::saving;
+	asio::post(writer_, [this, home = home_, alive = alive_, joined = std::move(joined), state = options_.state, node = options_.node,
+						 cluster = options_.cluster]() mutable {
+		std::shared_ptr<asio::ssl::context> tls;
+		std::string error;
+		try {
+			tls = save_joined(state, joined, cluster, node).tls;
+		} catch (const std::exception& e) {
+			error = e.what();
+		}
+		asio::post(home, [this, alive, tls = std::move(tls), error = std::move(error)] {
+			if (!*alive || state_ != State::saving)
+				return;
+			if (!tls) {
+				failed(error, false);
+				return;
+			}
+			try {
+				if (reload_)
+					reload_(tls);
+			} catch (const std::exception& e) {
+				state_ = State::stopped;
+				log(true, "cluster: node " + std::to_string(options_.node) + "'s renewed certificate does not reload (" + e.what() +
+							  "): the node runs on its old one until a restart loads the saved files");
+				return;
+			}
+			++renewed_;
+			arm(tls);
+			log(false, "cluster: node " + std::to_string(options_.node) + " renewed its certificate until " +
+						   (times_ ? utc(times_->expires) : std::string("?")));
+		});
+	});
+}
+
 // A round that ended unissued: backoff, 1 s doubling to min(5 min, L/24), or the cap at once.
 void Renewal::failed(const std::string& why, bool at_cap) {
 	state_ = State::backoff;
-	const auto life = times_ ? (times_->expires - times_->warn) * 6 : std::chrono::system_clock::duration{};  // warn is 5/6 of it
+	const auto life = times_ ? times_->expires - times_->begins : std::chrono::system_clock::duration{};
 	const auto cap = std::max<std::chrono::milliseconds>(std::chrono::milliseconds(1000),
 		std::min<std::chrono::milliseconds>(std::chrono::minutes(5), std::chrono::duration_cast<std::chrono::milliseconds>(life / 24)));
 	pause_ = at_cap ? cap : std::min(pause_, cap);
-	const auto now = std::chrono::system_clock::now();
+	const auto now = options_.now();
 	const bool late = times_ && now >= times_->warn;
 	log(late || at_cap, "cluster: node " + std::to_string(options_.node) + "'s certificate renewal failed (" + why + "); " +
 							(times_ ? (now >= times_->expires ? "it expired at " : "it expires at ") + utc(times_->expires) : std::string()) +

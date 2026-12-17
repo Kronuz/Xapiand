@@ -80,6 +80,16 @@ foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave 
 	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
 
+# Certificate renewal (src/cluster/cert_renewal*): the Renewal against a founder's node at a 12 s lifetime.
+add_executable(xapiand_cluster_test_cert_renewal test_cert_renewal.cc)
+target_include_directories(xapiand_cluster_test_cert_renewal PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_cert_renewal PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_cert_renewal)
+foreach(c renew skew retired)
+	add_test(NAME cluster_cert_renewal_${c} COMMAND xapiand_cluster_test_cert_renewal ${c})
+	set_tests_properties(cluster_cert_renewal_${c} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
 # drops, and index patterns over the records (src/index_pattern.cc).
 add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURCE_DIR}/src/index_pattern.cc")
@@ -106,6 +116,10 @@ if (Python3_FOUND)
 		add_test(NAME cluster_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cluster_process.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
 			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
+	endforeach()
+	foreach(c exchange)  # certificate renewal as processes (test_cert_renewal.py)
+		add_test(NAME cluster_cert_renewal_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cert_renewal.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
 	endforeach()
 	set_tests_properties(cluster_process_placement PROPERTIES TIMEOUT 300)  # a founder down past the 10 s deadline, then back
 	set_tests_properties(cluster_process_root_close_in_flight PROPERTIES TIMEOUT 300)  # rounds of up to 60 s until one holds a flight

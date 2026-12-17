@@ -58,6 +58,13 @@ class Renewal {
 		std::string name;                            // the exchange's detail, as a join's
 		std::chrono::milliseconds exchange{10000};   // each exchange's bound
 		std::chrono::milliseconds recheck{std::chrono::hours(1)};  // the longest wait: a wall-clock step moves R within it
+		std::function<std::chrono::system_clock::time_point()> now = [] { return std::chrono::system_clock::now(); };  // the wall clock
+	};
+	// The cold path's answer (D3): the issued identity, or why not; `retired` stops the renewal.
+	struct Issued {
+		std::optional<kronuz::consensus::transport::Joined> joined;
+		std::string why;
+		bool retired = false;
 	};
 
 	// Runs on `home` (the transport's loop 0) and saves on `writer`. `tls` is the context the node
@@ -79,12 +86,19 @@ class Renewal {
 	std::uint64_t renewed() const noexcept { return renewed_; }
 	// On the home loop: a line for the log, a warning past the certificate's warn point or for a refusal.
 	std::function<void(bool warning, const std::string&)> on_log;
+	// On the home loop, set before start(): whether a round that failed at every target may sign in
+	// process (a root voter hearing no root leader), and that signing, through the root's admission
+	// predicate over this node's copy and an Issuer (the design's "A cold cluster"). `done` runs on
+	// the home loop.
+	std::function<bool()> cold_ready;
+	std::function<void(RenewalRequest, std::function<void(Issued)> done)> cold;
 
   private:
 	void arm(const std::shared_ptr<asio::ssl::context>& tls);
 	void wait(std::chrono::system_clock::time_point until);
 	void round();
 	void failed(const std::string& why, bool at_cap);
+	void issued(kronuz::consensus::transport::Joined joined);
 	void log(bool warning, const std::string& line) const;
 
 	asio::any_io_executor home_, writer_;

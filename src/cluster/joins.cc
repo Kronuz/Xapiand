@@ -27,7 +27,7 @@
 #include <asio/post.hpp>
 #include <openssl/pem.h>
 
-#include "cluster/identity.h"  // for node_prefix
+#include "cluster/identity.h"  // for node_prefix, certificate_lifetime, issuer_retry
 #include "task_asio.hh"        // for task::await_asio
 
 namespace cluster {
@@ -109,6 +109,7 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 			try {
 				const auto ca = pem_certificate(r->ca);
 				auto key = jd::key_of(r->ca_key);
+				const auto lifetime = certificate_lifetime();
 				issuer_ = std::make_shared<ct::Issuer>(ca.get(), key.get(), node_prefix(cluster_), [this](const JoinRequest& j) -> task::task<ct::Issuer::Assignment> {
 					membership::RootRecords::Join join{j.secret, j.detail, j.key};
 					const auto a = co_await task::await_asio<void(Admission)>([&](auto decided) {
@@ -125,7 +126,7 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 					if (a.refusal == "unavailable")  // the root leader moved or failed to commit: ask again
 						co_return ct::Issuer::Assignment{0, ct::JoinFault::refused, std::string(join_unavailable) + "the root did not commit the admission"};
 					co_return ct::Issuer::Assignment{0, a.refusal == "token" ? ct::JoinFault::token : ct::JoinFault::refused, a.refusal};
-				});
+				}, lifetime, issuer_retry(lifetime));  // joins and renewals (M8) alike
 				ca_ = r->ca;
 			} catch (const std::exception& e) {
 				issuer_.reset();

@@ -372,9 +372,10 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	// Node 1's key and certificate, signed as any join's, by an issuer that names it node 1.
 	const auto key_pem = ct::fresh_join_key();
 	jd::Key key = jd::key_of(key_pem);
+	const auto lifetime = certificate_lifetime();
 	ct::Issuer issuer(ca.get(), ca_key.get(), node_prefix(cluster), [](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> {
 		co_return ct::Issuer::Assignment{1};
-	});
+	}, lifetime, issuer_retry(lifetime));
 	ct::JoinRequest request{cluster, {}, 1, {}, csr_der(key.get()), {}};
 	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) { return issuer.issue(request); });
 	if (answer.fault)
@@ -391,11 +392,17 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 }
 
 std::chrono::seconds certificate_lifetime() {
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
 	if (const char* text = std::getenv("XAPIAND_CLUSTER_CERT_LIFETIME"); text && *text) {
 		if (const auto n = whole_number(text); n && *n > 0)
 			return std::chrono::seconds(*n);
 	}
+#endif
 	return std::chrono::hours(24 * 365);
+}
+
+std::chrono::seconds issuer_retry(std::chrono::seconds lifetime) {
+	return std::min<std::chrono::seconds>(std::chrono::minutes(10), lifetime / 12);
 }
 
 std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter) {
@@ -411,7 +418,7 @@ std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter
 		return std::nullopt;
 	const auto life = *ends - *begins;
 	const auto j = std::chrono::duration_cast<std::chrono::system_clock::duration>(life / 12 * std::clamp(jitter, 0.0, 1.0));
-	return RenewalTimes{*begins + life * 2 / 3 - j, *begins + life * 5 / 6, *ends};
+	return RenewalTimes{*begins, *begins + life * 2 / 3 - j, *begins + life * 5 / 6, *ends};
 }
 
 RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster) {
@@ -424,12 +431,13 @@ RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity&
 	return {ct::JoinToken{cluster, ct::key_pin(ca.get()), {}}, read_file(dir / "node.key")};
 }
 
-NodeIdentity save_renewed(const std::filesystem::path& dir, const ct::Joined& joined, NodeId node, const Identity& cluster) {
+NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joined, const Identity& cluster, NodeId node) {
 	auto io = identity_io(dir);
 	joined.save(io);
 	auto id = load_identity(dir);
-	if (!id || id->node != node || id->cluster != cluster)
-		throw std::runtime_error("cluster: the renewed identity does not load as node " + std::to_string(node));
+	if (!id || id->cluster != cluster || (node && id->node != node))
+		throw std::runtime_error("cluster: the saved identity does not load as node " + std::to_string(node ? node : joined.node) +
+								 " of cluster " + hex(cluster));
 	return std::move(*id);
 }
 
@@ -486,14 +494,10 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
 					return ct::join(executor, loop, at, token, key, detail);
 				});
-				auto io = identity_io(dir);
-				joined.save(io);
-				auto id = load_identity(dir);
-				if (!id || id->cluster != token.cluster)
-					throw std::runtime_error("cluster: the joined identity does not load as the token's cluster");
+				auto id = save_joined(dir, joined, token.cluster);
 				if (named)
 					*named = detail;
-				return std::move(*id);
+				return id;
 			} catch (const JoinRefused& e) {
 				if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken && rename && renames++ < 16) {
 					detail = rename();  // the generated name is another node's: draw again
