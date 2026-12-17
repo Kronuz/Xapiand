@@ -39192,9 +39192,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T14:48:49",
+      "updated": "2026-12-16T16:52:39",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
