@@ -1,6 +1,6 @@
 # prospect-two-phase-source: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/prospect-two-phase-source.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
