@@ -14353,6 +14353,30 @@
         ]
       },
       "text": "parity-rows landed: unlocks frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:22:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:22:05",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1168",
+      "items": {
+        "cert-renewal": "frees src/cluster/identity.* for cert-renewal",
+        "flake-hunt": "frees tests/cluster/test_cluster_process.py, tests/cluster/test_cluster_parity.py, tests/cluster/testlib*.py, docs/dev/flakes.md for flake-hunt",
+        "one-zstd": "frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "flake-hunt",
+          "one-zstd"
+        ]
+      },
+      "text": "set flake-hunt: unlocks frees tests/cluster/test_cluster_process.py, tests/cluster/test_cluster_parity.py, tests/cluster/testlib*.py, docs/dev/flakes.md for flake-hunt; frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
     }
   ],
   "pins": [
@@ -39635,6 +39659,8 @@
         "cluster",
         "compressors-pins"
       ],
+      "base": "dbe31b459c24dda12baf73938558789aee5d9385",
+      "branch": "quest/xapiand/one-zstd",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -39692,9 +39718,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-16T03:33:59"
+      "updated": "2026-12-17T00:26:16",
+      "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
       "accepted": {},
