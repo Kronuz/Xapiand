@@ -24316,7 +24316,9 @@
     },
     "deferred-red-cluster": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "flake-hunt"
+      ],
       "base": "4f4a14ccf038e048b1fc74349a5a750361bca819",
       "branch": "quest/xapiand/deferred-red-cluster",
       "checks": [
@@ -24390,7 +24392,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T17:45:40",
+      "updated": "2026-12-17T03:05:07",
       "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
     },
     "delete-intent-sync": {
