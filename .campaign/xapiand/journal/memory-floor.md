@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: waiting on jobs 261216-230644-f179cb (lead, 2026-12-17: the gate reruns at 40bcd1e22; 70a250, 630c9b and da9769 failed on three different master flakes (cluster_process_three, cold_lagging, test_loop_yield :855; hunt rows, flake-hunt quest) with this quest's code equal to master). A2's C-wiki row and A3 split to memory-floor-wiki; A1 lands when the gate passes.
+State: ready to land A1 (lead, 2026-12-17): gate f179cb passed at 40bcd1e22; CI 49977371659's two failures (leader_restart, three under TSan) are master flakes, rerun.
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,7 +49,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/memory-floor.md`; gate build-test 261216-203900-70a250 (pending) ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below) |
+| A1 | [artifact] `docs/perf/memory-floor.md`; gate build-test 261216-230644-f179cb (passed at 40bcd1e22; 70a250, 261216-221419-630c9b and 261216-224645-da9769 failed on master flakes: hunt rows 706, 707 and 15) ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below) |
 | A2 | open: C-logs meets the target (S/X 0.76, c1+c2 landed at 255eab750); C-wiki S/X 1.17 waits on indexing-restructure phase 4 (quest Decisions). c3 measured and reverted; `docs/perf/memory-floor.md` (A2 sections) |
 | A3 | not started (after A2) |
 
