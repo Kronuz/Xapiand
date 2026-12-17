@@ -229,6 +229,7 @@ public:
 		}
 		if (plan_walks<Schema>() != planned_before) {
 			++planned;
+			planned_docs.push_back(seq_);
 		} else if (changes == changes_before && errors == errors_before) {
 			++general_unchanged;   // a document the plan should have taken: no schema change, no error
 		}
@@ -239,6 +240,7 @@ public:
 	std::size_t errors = 0;
 	std::size_t changes = 0;
 	std::size_t planned = 0;             // documents the plan walk took
+	std::vector<std::size_t> planned_docs;   // their positions, from 1
 	std::size_t general_unchanged = 0;   // documents the general walk took that changed nothing in the schema
 
 private:
@@ -382,6 +384,11 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	std::printf("%s: %zu documents, %zu schema changes, %zu errors, plan walk %zu, general walk with no change %zu, input %s\n",
 		corpus.name.c_str(), docs.size(), indexer.changes, indexer.errors, indexer.planned, indexer.general_unchanged,
 		hex(input.h).c_str());
+	if (corpus.name == "edges") {
+		std::string list;
+		for (auto n : indexer.planned_docs) { list += (list.empty() ? "" : " ") + std::to_string(n); }
+		std::printf("edges: plan walk documents: %s\n", list.c_str());
+	}
 	if (has_plan && corpus.name != "edges") {
 		// Coverage (design D1): every corpus document that leaves the schema as it is takes the plan walk.
 		CHECK_EQ(indexer.general_unchanged, 0u);
@@ -397,6 +404,7 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 		out << "# input " << hex(input.h) << " docs " << docs.size() << "\n";
 		for (const auto& l : lines) { out << l << "\n"; }
 		out << ")GOLDEN\"\n";
+		REQUIRE(out.good());
 		std::printf("%s: recorded %s\n", corpus.name.c_str(), path.c_str());
 		return;
 	}

@@ -583,14 +583,17 @@ class Schema {
 	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
 	specification_t specification;
 
-	// The fields plan_covers found, in walk order, for plan_walk: a null value stands for the document's id. Kept
-	// in the Schema, not the thread, since the id's placement may await between the two.
-	struct PlannedField {
-		const FieldPlan* field;
-		const MsgPack* value;
+	// What plan_covers recorded, in walk order, for plan_walk: the stored object's keys and headers, and each item
+	// to emit. Kept in the Schema, not the thread, since the id's placement may await between the two.
+	struct PlannedStep {
+		enum class Kind : std::uint8_t { item, key, map, array, skip };
+		Kind kind;
+		std::uint32_t n;             // map, array: its entries; item: its position in its array
+		const FieldPlan* field;      // item: the field it emits under; key: the field it names
+		const MsgPack* value;        // item: its value, or null for the document's id
 	};
-	std::vector<PlannedField> planned_;
-	std::size_t planned_stored_ = 0;
+	enum class Cover : std::uint8_t { miss, unstored, stored };
+	std::vector<PlannedStep> planned_;
 
 	/*
 	 * Returns root properties of schema.
@@ -671,7 +674,10 @@ class Schema {
 	 */
 	std::shared_ptr<const IndexPlan> get_plan();
 	std::shared_ptr<const IndexPlan> build_plan();
+	void build_plan_fields(IndexPlan& plan, FieldPlan& parent, const MsgPack& properties, bool root);
 	bool plan_covers(const IndexPlan& plan, const MsgPack& object);
+	bool plan_cover_fields(const FieldPlan& field, const MsgPack& object, std::uint32_t& entries, bool& touched, bool& has_id);
+	Cover plan_cover(const FieldPlan& field, const MsgPack* value, bool keyed, std::uint32_t pos);
 	MsgPack plan_walk(engine::Document& doc, const MsgPack& document_id);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 

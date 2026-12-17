@@ -26,45 +26,47 @@
 #pragma once
 
 #include <cstddef>                                // for std::size_t
+#include <cstdint>                                // for std::uint32_t
+#include <deque>                                  // for std::deque
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <unordered_map>                          // for std::unordered_map
-#include <unordered_set>                          // for std::unordered_set
 #include <vector>                                 // for std::vector
 
 #include "database/schema.h"                      // for specification_t, SchemaCache
 
 
-// One field of the plan: the specification the general walk reaches at the field, completed.
+// One field of the plan: the specification the general walk reaches at the field. A typed scalar's is completed and
+// emits under `emit`; an object's is as fed, the start of its children's.
 struct FieldPlan {
 	std::string name;
 	specification_t spc;
 	std::vector<specification_t> emit;   // index_item runs under each: one per partial index specification
+	std::unordered_map<std::string_view, const FieldPlan*> children;   // an object's fields, views into their names
 	FieldType type = FieldType::empty;
 	bool store = false;
+	bool array = false;                  // the schema marks it an array: an array value's items are walked in place
+
+	bool object() const noexcept {
+		return type == FieldType::object;
+	}
+
+	const FieldPlan* find(std::string_view child) const {
+		auto it = children.find(child);
+		return it == children.end() ? nullptr : it->second;
+	}
 };
 
 
 // A snapshot's plan, cached in its root's data slot.
 struct IndexPlan : SchemaCache {
-	std::vector<FieldPlan> fields;
-	std::unordered_map<std::string_view, const FieldPlan*> by_name;   // views into fields' names
+	std::deque<FieldPlan> nodes;                  // every field at any depth; a deque keeps their addresses
+	FieldPlan root;                               // the root object: its children are the root's fields
 	const FieldPlan* id = nullptr;
 	const FieldPlan* version = nullptr;
 
-	specification_t root;                        // the root's specification, fed, as the general walk starts
-	std::unordered_set<std::string> root_ignored;
 	required_spc_t spc_id;                        // get_data_id() on the snapshot
 	bool usable = false;                          // the root is one the plan walk can take documents of
 
 	IndexPlan() : SchemaCache(Kind::plan) { }
-
-	const FieldPlan* find(std::string_view name) const {
-		auto it = by_name.find(name);
-		return it == by_name.end() ? nullptr : it->second;
-	}
-
-	bool ignored(std::string_view name) const {
-		return !root_ignored.empty() && root_ignored.count(std::string(name)) != 0;
-	}
 };

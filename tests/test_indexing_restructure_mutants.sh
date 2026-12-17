@@ -13,12 +13,20 @@ name = sys.argv[1]
 mutants = {
     # D1: the plan builder leaves a field's specification uncompleted; the coverage check must fail.
     "uncompleted": ("src/database/schema/plan.cc",
-        "\t\t\tcomplete_specification(MsgPack());\n",
-        "\t\t\tcomplete_specification(MsgPack());\n\t\t\tspecification.flags.complete = false;\n"),
+        "\t\tcomplete_specification(MsgPack());\n",
+        "\t\tcomplete_specification(MsgPack());\n\t\tspecification.flags.complete = false;\n"),
     # A plan node emits under a wrong prefix; the identity check must fail.
     "wrong-prefix": ("src/database/schema/plan.cc",
-        "\t\t\t\t\temit.update(index_spc);\n",
-        "\t\t\t\t\temit.update(index_spc);\n\t\t\t\t\temit.prefix.field.push_back('x');\n"),
+        "\t\t\t\temit.update(index_spc);\n",
+        "\t\t\t\temit.update(index_spc);\n\t\t\t\temit.prefix.field.push_back('x');\n"),
+    # S2 step 2, objects: an object entry no stored field writes into is kept as an empty map, not erased.
+    "nested-erase-kept": ("src/database/schema/plan.cc",
+        "\t\tif (!touched && !value->empty()) {\n",
+        "\t\tif (false) {\n"),
+    # S2 step 2, arrays: an array's items after the first emit no terms or values.
+    "array-items-unindexed": ("src/database/schema/plan.cc",
+        "\t\t\t\tif (!value.is_null()) {\n",
+        "\t\t\t\tif (!value.is_null() && step.n == 0) {\n"),
     # Scalars read in place: an integral float counts as an integer field's own; test_node's D92 table must fail.
     "float-as-integer": ("src/serialize_exact.h",
         "\t\t\t\t\treturn type == FieldType::floating && !std::isnan(value.f64());\n",
