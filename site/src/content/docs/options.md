@@ -214,7 +214,9 @@ e2e:end -->
 - `--force` uses the path as the root of the node without checking that its
   `.xapiand` directory is empty or holds only the node's own files; the node exits
   with status 65 when that check fails.
-- `--name` sets the node name.
+- `--name` sets the node name. A cluster holds one node per name, without case: a join under a name another node holds
+  exits with status 78 naming `name`. A node that was wiped and started again under its old name is refused the same way until
+  `xapiand node remove ID` retires the old record (see [cluster operations](#cluster)).
 - `--shards` sets the default number of shards per index (5).
 - `--port` sets the HTTP REST API port (8880). A port another process holds ends the start
   naming it; without `--port`, the next of ten ports is tried.
@@ -424,7 +426,9 @@ Nodes leave the same way:
   the nodes left (counting none leaving or down) cannot hold an index's
   `number_of_replicas`, and on the node that holds the root group's only replica.
 - `xapiand node remove ID [--force] -D DIR` retires a dead node and revokes its pin on every
-  node; its replicas are lost with it. A node that is not down needs `--force`.
+  node; its replicas are lost with it. A node that is not down needs `--force`. Removing a dead node also frees its
+  `--name`: a wiped directory started again under the old name is refused (exit 78) until the node is removed, and then
+  joins under that name as a new node.
 
 A stopped node's replica list (`.xapiand/groups.replicas`, what a start reads instead of
 walking the data directory) is made again offline:

@@ -622,7 +622,7 @@ XapiandManager::save_node_name(std::string_view name)
 {
 	L_CALL("XapiandManager::save_node_name({})", name);
 
-	int fd = io::open(".xapiand/node", O_WRONLY | O_CREAT, 0644);
+	int fd = io::open(".xapiand/node", O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	if (fd != -1) {
 		if (io::write(fd, name.data(), name.size()) != static_cast<ssize_t>(name.size())) {
 			THROW(Error, "Cannot write in node file");
@@ -1066,6 +1066,7 @@ XapiandManager::init()
 	}
 	if (node_name.empty()) {
 		node_name = name_generator();
+		node_name_generated = true;
 	}
 	node_copy->name(node_name);
 
@@ -1158,6 +1159,17 @@ XapiandManager::start_cluster()
 	o.seeds = opts.seeds;
 	o.multicast = opts.multicast;
 	o.name = node_name;
+	if (node_name_generated) {
+		// A join the cluster refuses for a name another node holds draws a generated one again.
+		o.rename = [this] {
+			node_name = name_generator();
+			auto renamed = std::make_unique<Node>(*Node::get_local_node());
+			renamed->name(node_name);
+			Node::set_local_node(std::shared_ptr<const Node>(renamed.release()));
+			save_node_name(node_name);
+			return node_name;
+		};
+	}
 	o.cluster = opts.cluster_name;
 	o.http = strings::format("{}:{}", address, opts.http_port ? opts.http_port : XAPIAND_HTTP_SERVERPORT);
 	o.root = ".xapiand/root";
@@ -1195,6 +1207,11 @@ XapiandManager::start_cluster()
 		// A data directory no release wrote: refused before any group opened (shard-group-host, Migration).
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_DATAERR);
+	} catch (const cluster::NameTaken& exc) {
+		// The cluster holds a node of this name: the name was not this directory's yet, so it is not kept.
+		L_CRIT("{}", exc.what());
+		::unlink(".xapiand/node");
+		throw SystemExit(EX_CONFIG);
 	} catch (const cluster::AdmissionRefused& exc) {
 		// Refused before serving (M7): nothing was opened, so the process exits now, without the teardown.
 		L_CRIT("{}", exc.what());

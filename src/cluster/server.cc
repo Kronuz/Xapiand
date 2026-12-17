@@ -770,8 +770,10 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 			throw std::runtime_error("cluster: stopped while joining");
 		i.log(ServerOptions::Level::warning, line);
 	};
-	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, i.options.join_limit, waiting);
+	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, i.options.join_limit, waiting, i.options.rename);
 	i.identity = std::move(resolved.identity);
+	if (resolved.joined)
+		i.options.name = std::move(resolved.name);
 	std::filesystem::permissions(i.state, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
 	if (resolved.founded)
 		i.log(ServerOptions::Level::warning, "cluster: founded cluster " + hex(i.identity.cluster) +

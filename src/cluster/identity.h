@@ -118,11 +118,14 @@ inline constexpr std::string_view join_unavailable = "unavailable: ";
 // Joins with `token` (its text) through the first of `seeds` that answers, saving the key before
 // the first request so a retry is the same node; waits between rounds, 100 ms doubling to 5 s,
 // telling `waiting` the cluster id it waits on, until `limit`, also after a `join_unavailable`
-// refusal. Throws JoinRefused for any other refusal (malformed or another version's token
-// included), std::runtime_error past `limit`.
+// refusal. A refusal of the name draws another with `rename` (a generated name) and asks again, up
+// to 16 times; `named`, when given, holds the name the join used. Throws JoinRefused for any other
+// refusal (malformed or another version's token included, the name when `rename` is empty or its
+// draws are all taken), std::runtime_error past `limit`.
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  std::string detail, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting = {});
+						  std::function<void(const std::string&)> waiting = {},
+						  std::function<std::string()> rename = {}, std::string* named = nullptr);
 
 // The identity a run starts as, by its state directory and `token` (empty: none), as the table in
 // docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
@@ -135,9 +138,10 @@ struct Resolved {
 	NodeIdentity identity;
 	bool founded = false;  // founded now, named `cluster`: the root starts from founder_record's
 	bool joined = false;   // joined now with the token, its join detail `node`
+	std::string name;      // the name a join recorded: `node`, or the one `rename` drew
 };
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting = {});
+						  std::function<void(const std::string&)> waiting = {}, std::function<std::string()> rename = {});
 
 } // namespace cluster
