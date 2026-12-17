@@ -14209,6 +14209,18 @@
         "todo": "6b664759"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:46:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:46:54",
+      "by": "prospect-two-phase-source contributor",
+      "closed": "lead: prospect-two-phase-source's set names CMakeLists.txt now",
+      "id": "msg-1146",
+      "text": "prospect-two-phase-source: the file set names test/CMakeLists.txt, which prospect does not have; its tests register in the root CMakeLists.txt (operators_test at :168-171). Registering test/two_phase_source_test.cc needs 3 lines there. Default unless you rule otherwise: I add those 3 lines to the root CMakeLists.txt (nothing else in it) and record it under Rulings; please widen the file set to CMakeLists.txt."
     }
   ],
   "pins": [
