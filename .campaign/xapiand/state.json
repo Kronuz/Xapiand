@@ -14826,6 +14826,21 @@
         "todo": "9bb51a0c"
       },
       "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused); it asks: - Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class (\"identity digests cover what the index reads\"; sites: field order, term order within a field, v\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:17:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:17:43",
+      "by": "campaign",
+      "closed": "lead: converge architect for clean-close running (flood pairs done: base 2/6, head 1/6 fail on 503s); decision follows its file",
+      "id": "msg-1198",
+      "settles": {
+        "todo": "36c0ba90"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
     }
   ],
   "pins": [
