@@ -34,6 +34,8 @@ Lead, 2026-12-15 (converge): ruling: No open finding. The evidence rounds since 
 
 Lead, 2026-12-16 (architecture review, reviews/indexing-restructure-architecture.md at Xapiand:20b46feb6): one walk, the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 are deleted (step 7 could not delete today's walk, the only code writing the schema from a document). Two walks never land. One A/B of the fold against Xapiand:7943cc6da under strict decides; within noise or better lands; a considerable gap goes to the owner with numbers. A3-A6 split to their phases' quests; A2's C-wiki half goes with phase 3.
 
+Lead, 2026-12-16 (converge): ruling: Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 Each phase with its identity test, mutant and measurement. The design doc once its review approves.
