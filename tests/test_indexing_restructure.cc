@@ -22,8 +22,8 @@
 
 // The indexing restructure's identity harness (docs/design/indexing-pipeline.md, "Proof per phase"). Each document
 // goes through a RESTORE's prepare (Schema::index, then the record as finish_prepared sets it) on a schema that
-// evolves as the rounds' does, and its engine document's bytes are digested: the whole serialization, its terms,
-// and its stored record. The digests are compared with golden ones captured from the walk at the branch base.
+// evolves as the rounds' does, and its engine document is digested: its whole content, its terms, and its stored
+// record, each independent of the order the terms arrived in. The digests are compared with golden ones captured from the walk at the branch base.
 //
 // The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
 // NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
@@ -35,6 +35,7 @@
 
 #include <time.h>
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
@@ -46,6 +47,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "database/data.h"
@@ -53,6 +55,7 @@
 #include "database/schema.h"
 #include "database/utils.h"
 #include "engine/document.h"
+#include "engine/strata/document.h"
 #include "engine/sync.h"
 #include "msgpack.h"
 #include "rapidjson/document.h"
@@ -134,8 +137,10 @@ PlanCounts plan_counts() {
 
 constexpr bool has_plan = HasMemo<Schema> || HasPlanWalk<Schema>;
 
-// One document's digests: the engine document's serialization, its terms (field, bytes, wdf, positions) in
-// arrival order, and its stored record. A prepare that throws digests its message.
+// One document's digests: the engine document's content, its terms (field, bytes, wdf, positions), and its stored
+// record. Fields and terms are taken sorted, not in arrival order: the walk emits a geo shape's trixel terms from an
+// unordered set, whose order differs between standard libraries, and the index keeps no arrival order. A prepare
+// that throws digests its message.
 struct DocDigest {
 	std::uint64_t all = 0;
 	std::uint64_t terms = 0;
@@ -178,20 +183,57 @@ std::tuple<std::string, engine::Document, MsgPack> prepare(Schema& schema, Datab
 }
 
 DocDigest digest(const engine::Document& doc) {
-	DocDigest d;
-	Fnv all;
-	all.add(doc.serialize());
-	d.all = all.h;
-	Fnv terms;
-	doc.terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
-		terms.add_u64(field.size());
-		terms.add(field);
-		terms.add_u64(term.size());
-		terms.add(term);
-		terms.add_u64(wdf);
-		terms.add_u64(positions.size());
-		for (auto p : positions) { terms.add_u64(p); }
+	const auto& native = static_cast<const engine::strata::StrataDocument&>(doc.native());
+	struct Term {
+		std::string_view field;
+		std::string_view bytes;
+		engine::termcount wdf;
+		std::vector<engine::termpos> positions;
+	};
+	std::vector<Term> sorted;
+	for (const auto& term : native.terms()) {
+		sorted.push_back({native.fields()[term.field].name, native.term_bytes(term), term.wdf, native.positions_of(term)});
+	}
+	std::sort(sorted.begin(), sorted.end(), [](const Term& a, const Term& b) {
+		return std::tie(a.field, a.bytes) < std::tie(b.field, b.bytes);
 	});
+	Fnv terms;
+	for (const auto& term : sorted) {
+		terms.add_u64(term.field.size());
+		terms.add(term.field);
+		terms.add_u64(term.bytes.size());
+		terms.add(term.bytes);
+		terms.add_u64(term.wdf);
+		terms.add_u64(term.positions.size());
+		for (auto p : term.positions) { terms.add_u64(p); }
+	}
+	// The serialization's content, its fields sorted by name: version, key, data, values, fields and their terms.
+	std::vector<const engine::strata::DocField*> fields;
+	for (const auto& field : native.fields()) { fields.push_back(&field); }
+	std::sort(fields.begin(), fields.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
+	Fnv all;
+	all.add_u64(native.version());
+	all.add_u64(native.key().size());
+	all.add(native.key());
+	all.add_u64(native.key_wdf());
+	all.add_u64(native.data().size());
+	all.add(native.data());
+	all.add_u64(native.values().size());
+	for (const auto& [slot, value] : native.values()) {
+		all.add_u64(slot);
+		all.add_u64(value.size());
+		all.add(value);
+	}
+	all.add_u64(fields.size());
+	for (const auto* field : fields) {
+		all.add_u64(field->name.size());
+		all.add(field->name);
+		all.add_u64(static_cast<std::uint64_t>(field->kind));
+		all.add_u64(field->term_count);
+	}
+	all.add_u64(terms.h);
+	DocDigest d;
+	d.all = all.h;
 	d.terms = terms.h;
 	Fnv data;
 	data.add(doc.get_data());
@@ -215,45 +257,8 @@ public:
 		schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
 	}
 
-	// DIAGNOSTIC (J1): one document's terms in arrival order and its serialization, memo on and off.
-	void dump(const MsgPack& body, std::size_t seq, bool memo_off) {
-		Schema probe(snapshot_, nullptr, "");
-		Schema::walk_counts().memo_off = memo_off;
-		const auto before = plan_counts<Schema>();
-		double cpu = 0.0;
-		try {
-			auto prepared = prepare(probe, placement_, body, seq, cpu);
-			Schema::walk_counts().memo_off = false;
-			const auto& doc = std::get<1>(prepared);
-			const auto d = digest(doc);
-			const auto after = plan_counts<Schema>();
-			std::printf("J1 dump %zu memo_off %d memo fields %llu: terms %s data %s\n", seq, memo_off ? 1 : 0,
-				static_cast<unsigned long long>(after.taken - before.taken), hex(d.terms).c_str(), hex(d.data).c_str());
-			auto hexs = [](std::string_view b) {
-				std::string out;
-				char buf[3];
-				for (unsigned char c : b) { std::snprintf(buf, sizeof buf, "%02x", c); out += buf; }
-				return out;
-			};
-			doc.terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
-				std::printf("J1 term %d %s %s %u %zu\n", memo_off ? 1 : 0, hexs(field).c_str(), hexs(term).c_str(),
-					static_cast<unsigned>(wdf), positions.size());
-			});
-			std::printf("J1 ser %d %s\n", memo_off ? 1 : 0, hexs(doc.serialize()).c_str());
-		} catch (const std::exception& exc) {
-			Schema::walk_counts().memo_off = false;
-			std::printf("J1 dump %zu memo_off %d threw: %s\n", seq, memo_off ? 1 : 0, exc.what());
-		}
-	}
-
-	std::size_t dump_seq = 0;
-
 	DocDigest index(const MsgPack& body) {
 		DocDigest d;
-		if (dump_seq != 0 && seq_ + 1 == dump_seq) {
-			dump(body, seq_ + 1, true);
-			dump(body, seq_ + 1, false);
-		}
 		const auto plan_before = plan_counts<Schema>();
 		const auto changes_before = changes;
 		const auto errors_before = errors;
@@ -412,7 +417,6 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	auto docs = load_documents(corpus, input);
 	REQUIRE(!docs.empty());
 	Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
-	if (corpus.name == "edges") { indexer.dump_seq = 59; }   // DIAGNOSTIC (J1)
 	std::vector<std::string> lines;
 	Fnv all, terms, data;
 	std::size_t in_chunk = 0;
