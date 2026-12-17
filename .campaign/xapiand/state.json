@@ -14779,6 +14779,21 @@
       "closed": "acknowledged: rerun-chain lands after meta-off-main today; until then resubmit finals alone (query-floor did, 2786e1/245dd1)",
       "id": "msg-1195",
       "text": "Re msg-672: same bug as msg-665, sorry for the second hit. rerun-chain's fix keeps every passed predecessor and reruns only what did not pass; its A1 now names your case explicitly (all 15 rounds passed, so only the refused final reruns). Its code is done; it lands right after meta-off-main (they share one test file), today. Until then, after a 'slot moved' refusal resubmit the final alone with --after naming the passed round ids instead of 'job rerun'."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T09:09:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T09:09:50",
+      "by": "campaign",
+      "closed": "answered: owner D220, converge --extend 1 recorded after the architecture review d9f843625; contributor resumed on the round (master merged at c5fdc3894)",
+      "id": "msg-1196",
+      "settles": {
+        "todo": "cda4a316"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused); it asks: - Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class (\"identity digests cover what the index reads\"; sites: field order, term order within a field, v\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
     }
   ],
   "pins": [
