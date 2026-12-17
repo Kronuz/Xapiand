@@ -1427,23 +1427,23 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 			size_t pos = sort.find(':');
 			if (pos != std::string_view::npos) {
 				auto field = sort.substr(0, pos);
-				auto value = sort.substr(pos);
-				MsgPack sort_obj;
-				if (!query_field.metric.empty()) {
-					if (field[0] == '-') {
-						field = field.substr(1, field.size());
-						sort_obj = MsgPack({{ field, {{ RESERVED_VALUE, value }, { RESERVED_QUERYDSL_METRIC , query_field.metric}, { RESERVED_QUERYDSL_ORDER , QUERYDSL_DESC }} }});
-					} else {
-						sort_obj = MsgPack({{ field, {{ RESERVED_VALUE, value }, { RESERVED_QUERYDSL_METRIC , query_field.metric}} }});
-					}
-				} else {
-					if (field[0] == '-') {
-						field = field.substr(1, field.size());
-						sort_obj = MsgPack({{ field, {{ RESERVED_VALUE, value }, { RESERVED_QUERYDSL_ORDER , QUERYDSL_DESC }} }});
-					} else {
-						sort_obj = MsgPack({{ field, {{ RESERVED_VALUE, value }} }});
-					}
+				auto value = sort.substr(pos + 1);
+				// A leading '-' sorts descending; the metric and icase parameters tune a string field's similarity.
+				const bool descending = field[0] == '-';
+				if (descending) {
+					field = field.substr(1, field.size());
 				}
+				MsgPack properties({{ RESERVED_VALUE, value }});
+				if (!query_field.metric.empty()) {
+					properties[RESERVED_QUERYDSL_METRIC] = query_field.metric;
+				}
+				if (descending) {
+					properties[RESERVED_QUERYDSL_ORDER] = QUERYDSL_DESC;
+				}
+				if (query_field.icase) {
+					properties[RESERVED_QUERYDSL_ICASE] = true;
+				}
+				const MsgPack sort_obj({{ field, std::move(properties) }});
 
 				query_object.get_sorter(sorter, sort_obj);
 			} else {

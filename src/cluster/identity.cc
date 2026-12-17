@@ -412,7 +412,8 @@ std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, st
 }
 
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& text, const std::vector<PeerAddress>& seeds,
-						  std::string detail, std::chrono::milliseconds limit, std::function<void(const std::string&)> waiting) {
+						  std::string detail, std::chrono::milliseconds limit, std::function<void(const std::string&)> waiting,
+						  std::function<std::string()> rename, std::string* named) {
 	const auto token = ct::decode_join_token(text);  // malformed or another version: refused at once
 	if (seeds.empty())
 		throw std::runtime_error("cluster: joining " + hex(token.cluster) + ": no seed to ask");
@@ -425,8 +426,10 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 	}
 	const auto until = std::chrono::steady_clock::now() + limit;
 	auto pause = std::chrono::milliseconds(100);
+	unsigned renames = 0;
 	for (;;) {
 		std::string last;
+		bool renamed = false;
 		for (const auto& seed : seeds) {
 			try {
 				std::vector<asio::ip::address> addresses = ct::system_resolver(seed.host);
@@ -443,8 +446,15 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				auto id = load_identity(dir);
 				if (!id || id->cluster != token.cluster)
 					throw std::runtime_error("cluster: the joined identity does not load as the token's cluster");
+				if (named)
+					*named = detail;
 				return std::move(*id);
 			} catch (const JoinRefused& e) {
+				if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken && rename && renames++ < 16) {
+					detail = rename();  // the generated name is another node's: draw again
+					renamed = true;
+					break;
+				}
 				if (e.fault != ct::JoinFault::refused || !e.reason.starts_with(join_unavailable))
 					throw;
 				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.reason;
@@ -452,6 +462,8 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.what();
 			}
 		}
+		if (renamed)
+			continue;
 		if (std::chrono::steady_clock::now() + pause > until)
 			throw std::runtime_error("cluster: no member of " + hex(token.cluster) + " answered: " + last);
 		if (waiting)
@@ -463,7 +475,7 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting) {
+						  std::function<void(const std::string&)> waiting, std::function<std::string()> rename) {
 	if (is_retired(dir))
 		throw std::runtime_error("cluster: refused: retired: this directory's node left its cluster (" + dir.string() +
 								 "/retired); empty the data directory by hand to join as a new node");
@@ -492,9 +504,12 @@ Resolved resolve_identity(const std::filesystem::path& dir, const std::string& t
 		return r;
 	}
 	try {
-		r.identity = join_cluster(dir, token, seeds, node, limit, std::move(waiting));
+		r.identity = join_cluster(dir, token, seeds, node, limit, std::move(waiting), std::move(rename), &r.name);
 		r.joined = true;
 	} catch (const JoinRefused& e) {
+		if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken)
+			throw NameTaken("cluster: refused: name (the node name " + node + " is another node's in cluster " + hex(wanted->cluster) +
+							": start with another --name, or free it with `xapiand node remove ID` if that node is gone)");
 		const std::string why = e.reason.empty() ? ct::join_fault_name(e.fault) : e.reason;
 		throw std::runtime_error("cluster: the token is refused: " + why + " (joining cluster " + hex(wanted->cluster) + ", " + e.what() + ")");
 	}

@@ -30,6 +30,7 @@
 #include <cstdint>   // for std::uint64_t, std::uint32_t, std::int64_t
 #include <optional>  // for std::optional
 #include <string>    // for std::string
+#include <stdexcept>  // for std::runtime_error
 #include <string_view>
 #include <vector>    // for std::vector
 
@@ -81,6 +82,14 @@ ClusterRecord decode_cluster_record(std::string_view bytes);
 // Why a token joins no node: `token` (no token has the secret), `expired`, `revoked`, `used`.
 enum class TokenVerdict : std::uint8_t { ok, token, expired, revoked, used };
 const char* name(TokenVerdict v) noexcept;
+
+// The reason of a join the root refused because the node's name is another node's in the cluster
+// (compared without case; a retired node's is free).
+inline constexpr std::string_view join_name_taken = "name";
+// A join refused for it, as the joiner's start ends (EX_CONFIG).
+struct NameTaken : std::runtime_error {
+	using std::runtime_error::runtime_error;
+};
 
 struct TokenCheck {
 	TokenVerdict verdict = TokenVerdict::token;

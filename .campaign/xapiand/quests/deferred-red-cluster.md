@@ -22,10 +22,11 @@ run also had the VM's compiler killed (exit 137) on tests/test_pool.cc; attempt 
   shared helper, not a copy per test: a job tagged `--for A1` runs the affected tests as root is
   impossible on this host, so the job runs them normally (no regression) and the journal names each
   spawn site changed, by `file:line`, with a grep showing no spawn site left without the helper.
-- A2 The census offender is named by evidence (a census run on Linux or the code that starts the
+- A2 [artifact] The census offender is named by evidence (a census run on Linux or the code that starts the
   thread, `file:line`), and the thread is either removed, folded into an existing named pool, or
   named. Widening `ALLOW` is a gate change and goes to the lead with the evidence, not into the
-  branch.
+  branch. Evidence: the naming commit on master (D217), quoted from `src/cluster/node.cc` and
+  `src/cluster/control.cc`.
 - A3 [ci] After landing, FreeBSD and arm64 are green on master (`campaign verify deferred-red-cluster
   --deferred`, or the workflows' master runs), and the regular CI is green at the landed commit.
 

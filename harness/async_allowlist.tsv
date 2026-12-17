@@ -54,6 +54,7 @@ src/main.cc	file	::stat\(\(xapiand_directory \+ "/journal"\)	allow	1	the start r
 src/main.cc	file	.	allow	25	process startup, signal handlers and the CLI --dump and --restore, before or beside the loops and never on a reactor
 src/main.cc	sync_wait	.	allow	3	the CLI --dump, --restore and resolve wait on the main thread (check_may_block guards it)
 src/main.cc	sleep	.	allow	1	CLI main thread waits for the node to settle (check_may_block guards it)
+src/manager.cc	file	unlink\("\.xapiand/node"	allow	1	a join refused for a taken name drops the node-name file in start_cluster(), on the main thread before the loop and the listeners exist
 src/manager.cc	file	\.xapiand/node|io::(read|write|close)\(fd	allow	6	the node-name file is read and written once by run() on the main thread, before the loop and the listeners exist
 src/manager.cc	file	fcntl|sig_pipe	allow	4	the signal self-pipe: nonblocking descriptor setup and one-byte writes
 src/manager.cc	file	ignore_eintr	allow	2	an atomic flag, not I/O
