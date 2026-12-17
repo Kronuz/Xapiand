@@ -13670,6 +13670,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1124"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T17:10:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T17:10:13",
+      "by": "campaign",
+      "closed": "lead: repeat",
+      "id": "msg-1125",
+      "settles": {
+        "todo": "3d26f1b6"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
     }
   ],
   "pins": [
