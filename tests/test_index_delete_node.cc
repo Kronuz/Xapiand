@@ -369,6 +369,8 @@ void test_a_foreign_save_into_a_tombstoned_index_is_refused() {
 	const auto refused = call("PUT", "/fb/w1?commit", R"({"f1": "x"})");   // a new field: the schema is saved into ts
 	std::fprintf(stderr, "  the save into the tombstoned index: %d %s\n", refused.status, refused.body.substr(0, 200).c_str());
 	CHECK_EQ(refused.status, 503);
+	// The placement refuses it, before the save opens the old replica; schemas_lru's record read is a later fence.
+	CHECK(refused.body.find("Index ts is being deleted") != std::string::npos);
 	CHECK_EQ(pool.live_group("ts"), old_group);   // the old incarnation's replica, still there, kept its group
 	index_delete::step = nullptr;
 	index_delete::met(pool, "ts", {server.node()});

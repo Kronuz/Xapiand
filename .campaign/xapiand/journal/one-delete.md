@@ -25,6 +25,13 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   fixtures, predrop on a recorded and a `.` path, held-drop DELETE 204. Local (quiet light): node suite exit 0 (20
   load rounds), parity_parts exit 0, test_index_delete exit 0.
 
+- T1 round 3 (fixes for msg-1, msg-2), master merged at 92c3712e8:
+  - msg-2: root_close_in_flight's install came from the swap (the closed node stopped at the first token, its close
+    cut the root log at a checkpoint, the open node started on it). With the port open in place the root log stays
+    whole, joiners catch up by appends and no install runs (the log: no "root install under way" in 4 attempts, ~193
+    slices each). The case now restarts node1 after its first token: the stop's close cuts the log, as the swap did.
+  - msg-1: the F1 test also asserts the 503 is the placement's ("Index ts is being deleted").
+
 ## Next
 
 1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82), results stand: node suite 261216-142856-a967d5, F1 fails-without
