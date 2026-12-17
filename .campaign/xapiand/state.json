@@ -43889,14 +43889,14 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../prospect",
       "risk": "normal",
       "status": "planned",
       "title": "prospect's source_scorer intersects in two phases: a conjunction's other legs lead, the column only confirms",
-      "updated": "2026-12-16T20:39:33"
+      "updated": "2026-12-16T20:41:28"
     },
     "prospect-values-bytes": {
       "accepted": {},
