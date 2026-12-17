@@ -20,16 +20,16 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""A stop that ends with a status joins once, on the main thread, and the process exits with that status.
+"""A stop joins once, on the main thread, and the process exits with the first status raised, or 0 without one.
 
 exit() destroys the main thread's thread-locals before its atexit handlers run, so a join left to the atexit
-handler resumes tasks on freed state (TSan: heap-use-after-free in task's trampoline, msg-10). Each case ends a node
-with a status and checks its exit code and the whole stop: each Stop line logged once, in order, before main's last
-line, "Removing the pid file.":
+handler resumes tasks on freed state (TSan: heap-use-after-free in task's trampoline, msg-10). Each case stops a node
+before it serves and checks its exit code and the whole stop: each Stop line logged once, in order, before main's
+last line, "Removing the pid file.":
 - port: the HTTP port is taken (the node setup fails on the control loop, which breaks it with the status: 69);
 - name: the data directory holds another node's name (78 at run()'s start, before the loop);
-- term: a SIGTERM while the cluster founds: its admission stops and the start fails with 78 while the SIGTERM stop
-  is pending; the process exits with that status, the first one raised, not 0 (D1).
+- term: a SIGTERM while the cluster founds: the stop ends its admission, which is logged as the stop, not as a
+  failure, and the process exits as a stop does: 0, never 78 (lead, 2026-12-17).
 No case may leave the manager alive at exit (the atexit handler says so on stderr), nor may a dump (D2).
 Exits 1 when a case fails.
 """
@@ -50,7 +50,8 @@ LAST = "Removing the pid file."
 STOPS = ("Stop 2: the autocommits", "Stop 3: the indexes", "Stop 4: the journal host")
 FOUNDED = "founded cluster"
 SETUP_FAILED = "The node setup failed: ending the process with status 69"
-ADMISSION_STOPPED = "stopped while waiting for admission"
+ADMISSION_STOPPED = "cluster: stopped before admission"
+ADMISSION_FAILED = "stopped while waiting for admission"
 ALIVE = "The manager is still alive at exit"
 
 
@@ -85,9 +86,13 @@ def run(binary: str, tmp: str, name: str, port: int, case: str, term: bool = Fal
         return code, fh.read()
 
 
-def check(case: str, expected: int, code: int | None, text: str, needs: str | None = None) -> bool:
+def check(
+    case: str, expected: int, code: int | None, text: str, needs: str | None = None, never: str | None = None
+) -> bool:
     last = text.find(LAST)
     problems = [] if ALIVE not in text else ["the manager is alive at exit"]
+    if never is not None and never in text:
+        problems.append(f"a {never!r} line")
     if code != expected:
         problems.append(f"exits {code}, not {expected}")
     if last < 0 or text.count(LAST) != 1:
@@ -159,7 +164,7 @@ def main() -> int:
             code, text = run(args.binary, tmp, "exitnode", port, "port")
             ok = check("port", 69, code, text, SETUP_FAILED)
             code, text = run(args.binary, tmp, "termnode", port, "term", term=True)
-            ok = check("term", 78, code, text, ADMISSION_STOPPED) and ok
+            ok = check("term", 0, code, text, ADMISSION_STOPPED, ADMISSION_FAILED) and ok
         code, text = run(args.binary, tmp, "othernode", free_port(), "name")
         ok = check("name", 78, code, text) and ok
         ok = dump(args.binary, tmp) and ok

@@ -192,12 +192,18 @@ What this design adds above the journal:
   status (negative) is the first one raised: neither a later signal nor a later status replaces it (`store_sig`),
   so a setup that fails inside a SIGTERM stop's join exits 69, not 0. The join closes the indexes as a graceful
   stop does: only a second signal or the deadline ends Stop 3's wait.
+- A SIGINT or SIGTERM while the cluster starts ends its join or admission wait (`ServerOptions::stopping`). That
+  abort is the stop's, not a failure: `start_cluster` logs "cluster: stopped before admission" and raises no
+  status, so the process exits as a stop does (0). A start that fails with no stop asked still exits 78.
 - Nothing of the manager runs at exit: exit() destroys the main thread's thread-locals (task's trampoline) before
   the atexit handlers run, so a join there would resume tasks on freed state (TSan: heap-use-after-free).
   `server()` and the dump and restore commands hold a `ManagerScope`, which joins and destroys the manager on the
   main thread on every path; the atexit handler only ends a manager still alive (an exit() mid-run) with `_Exit`.
   `tests/test_clean_close_exit.py` checks the exit code and that each Stop line is logged once, in order, before
-  main's last line, for a taken port, another node's name, and a SIGTERM followed by the taken port.
+  main's last line, for a taken port, another node's name, a SIGTERM during the admission (0), and a dump.
+  `tests/test_clean_close_status.cc` runs a node in its process and holds a pin so the join waits in Stop 3: a
+  status raised there replaces the pending SIGTERM, a later SIGUSR1 or status does not replace it, and `run()`
+  ends with it.
 
 ## (d) Crash points and what an open finds
 
@@ -378,4 +384,5 @@ cluster stop is cluster's: hunt rows, not this quest's.
   ack=none write, makes the close publish a bundle, and a kill -9 after the close, before or after the host's
   stop, reopens with it), `tests/test_clean_close_mutant.sh` (A2's mutant), `tests/test_clean_close_stop.py` and
   `tests/test_clean_close_t10.sh` (A3: the stop scenario, or t10's gate row, as a before/after A/B),
-  `tests/test_clean_close_exit.py` (the exit's status and its one join before main returns) and this note.
+  `tests/test_clean_close_exit.py` (the exit's status and its one join before main returns),
+  `tests/test_clean_close_status.cc` (a status raised during the join is the exit) and this note.

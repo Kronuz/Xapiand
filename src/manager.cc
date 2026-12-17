@@ -730,6 +730,14 @@ store_sig(std::atomic_int& atom_sig, int sig) noexcept
 }
 
 
+namespace {
+
+// A stop asked while the cluster started (a SIGINT or SIGTERM) ended its start: run() goes to the join with no status.
+struct StoppedBeforeAdmission {};
+
+}  // namespace
+
+
 void
 XapiandManager::signal_sig(int sig)
 {
@@ -1127,6 +1135,8 @@ XapiandManager::run()
 		if (atom_sig.load() >= 0) {
 			shutdown_sig(0, false);   // a stop without a status: the shutdown's checks, from which the join counts
 		}
+	} catch (const StoppedBeforeAdmission&) {
+		// The stop came first: the process exits as a stop does, unless a status is raised before it ends.
 	} catch (const SystemExit& exc) {
 		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
 		store_sig(atom_sig, -exc.code);
@@ -1226,6 +1236,11 @@ XapiandManager::start_cluster()
 		Logging::join();
 		_Exit(EX_CONFIG);
 	} catch (const std::exception& exc) {
+		if (shutdown_signals.load() != 0 && atom_sig.load() >= 0) {
+			// A SIGINT or SIGTERM stopped the join or the admission wait (cluster::ServerOptions::stopping).
+			L(-LOG_NOTICE, NOTICE_COL, "cluster: stopped before admission");
+			throw StoppedBeforeAdmission{};
+		}
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_CONFIG);
 	}
