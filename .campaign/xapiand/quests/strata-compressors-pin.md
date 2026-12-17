@@ -5,7 +5,7 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's compressors pin (strata CMakeLists.txt:20, today compressors:5c54128) is at compressors:4de3c20 or later: pinned zstd 1.6.0 and LZ4 1.11.1 (compressors:6adb7f5), honored pins (60161fd), the startup version check (edf675b) and nothing installed into a consumer's prefix (4de3c20). strata's tests pass; stored blocks written before the move decode after it.
 
 ## Acceptance criteria
 
@@ -14,23 +14,22 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 strata's suite passes at the new pin (the build-test check, --for A1).
+- A2 [ci] strata's CI green at the landed commit.
+- A3 Blocks written by strata at the old pin decode at the new one: an existing fixture or format test that reads committed bytes passes (name it in the journal), or a job that writes at the old commit and reads at the new.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides: a strata commit pinning compressors:4de3c20+, which one-zstd pins in Xapiand (CMakeLists.txt:764) together with Xapiand's own compressors pin (:453).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17 (one-zstd's prerequisite; its Decisions: "Needs strata's compressors pin moved ... (lead moves it)"): a pin move only; any API change compressors needs in strata goes to the lead first.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (maintenance, economical, medium).
