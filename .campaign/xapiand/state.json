@@ -21962,7 +21962,8 @@
         "include/consensus/transport/admission_join.h",
         "src/transport/admission_join*",
         "test/transport/admission*",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-issuer-seconds",
       "landed": [],
@@ -21974,7 +21975,7 @@
       "risk": "low",
       "status": "active",
       "title": "consensus's Issuer takes its lifetime and retry in seconds and backdates by min(300 s, valid/12)",
-      "updated": "2026-12-17T00:41:46",
+      "updated": "2026-12-17T01:50:22",
       "worktree": "../consensus-wt/xapiand/consensus-issuer-seconds"
     },
     "consensus-join-token": {
