@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (lead, 2026-12-17): 9 evidence jobs rerun at 2d93bf85c passed; the mutants (A1-A4) are resubmitted at the head, since harness/parity_rows.py, tests/cluster/test_cluster_process.py and the allowlist changed under them. Gate 261216-202058-dd9362 failed on cluster_parity_delete's solo delete (master flake, hunt row); its rerun 261216-210920-471dea passed.
+State: waiting on jobs 261216-233854-e971d8 261216-233900-9842db 261216-233906-958620 261216-233913-f13f49 261216-233919-337fb6 261216-233926-239ed5 261216-233932-6361f9 261216-233939-27d340 (mutants at c12d57cf5), 261216-233952-5c51de 261216-233952-6560bb 261216-234007-84dda3 261216-234007-da0146 (reruns). Mutants are recreated by the same `--build` mutate step on the head; no code changed. The first-round mutants (135559, 4a1e19, 364646, ea5f05) ran the same cases on a smaller mutant set and are superseded by these.
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,10 +42,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | plain icase 261216-224606-dea8c0, sort value 261216-224607-9edee6; fails-without: pass-through 261216-174404-e3cb60, sort value 261216-174410-7393f7, body `_icase` 261216-174437-c30a8c (own build, slot -mut2) |
-| A2 | names process case 261216-224608-6bdf89; join test 261216-224609-afcaa7; name_recovery 261216-174346-d15e72; fails-without names 261216-174425-bb5dff, name_recovery without the retired-name exemption 261216-174428-428844 |
-| A3 | cases range flags boost terms recurse options detach 261216-224607-851b6b; fails-without range 261216-174415-e05824, boost 261216-174421-4c4ea5 |
-| A4 | `harness/parity_rows.py at` 261216-174351-9ccc78 (pin url-parser:fcf2dc3); fails-without at the old pin 261216-150559-686d3d (unchanged code); R18 row in `docs/release/v0.4.0-parity.md` |
+| A1 | plain icase 261216-224606-dea8c0, sort value 261216-224607-9edee6; fails-without: pass-through 261216-233854-e971d8, sort value 261216-233900-9842db, body `_icase` 261216-233932-6361f9 (own build, slot -mut2) |
+| A2 | names process case 261216-224608-6bdf89; join test 261216-224609-afcaa7; name_recovery 261216-233952-5c51de; fails-without names 261216-233919-337fb6, name_recovery without the retired-name exemption 261216-233926-239ed5 |
+| A3 | cases range flags boost terms recurse options detach 261216-224607-851b6b; fails-without range 261216-233906-958620, boost 261216-233913-f13f49 |
+| A4 | `harness/parity_rows.py at` 261216-233952-6560bb (pin url-parser:fcf2dc3); fails-without at the old pin 261216-233939-27d340; R18 row in `docs/release/v0.4.0-parity.md` |
 | A5 | path `docs/release/v0.4.0-parity.md`: every non-removed row names a test (counts line: met 70, removed 5) |
 
 The four fails-without jobs share one slot (xapiand-parity-rows-mut) built with the four fixes taken out together (`parity_rows.py mutate`);
