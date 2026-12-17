@@ -72,6 +72,11 @@ smoke's server, killed by hand; capture.py now has a watchdog), 261208-155035-36
 261208-152829-eaadbc, -152834-203bec, -152839-13f08e, -152844-d740df (cancelled with that smoke), -g builds
 261208-152512-a1d465 (done, unused) and 261208-152516-51c24f (cancelled: symbols suffice).
 
+msg-2 (lead, ruling a): done. c3's evidence read (9204f2, d23e66) and c3 reverted on it (e04be9437); the residual
+is left to indexing-restructure phase 4 in Blocked on and the perf note. A3 not run now: this branch's code equals
+master (c1 + c2 landed at 255eab750, c3 reverted), so A3 today is speed-floor's matrix at master, and phase 4 changes
+the code it would measure; it runs with A2's C-wiki row after phase 4 (Ruling 6).
+
 ## Result
 
 A1: the peak's attribution, `docs/perf/memory-floor.md`. A2 so far: c1 + c2 (landed at Xapiand:255eab750) cut the
@@ -90,3 +95,4 @@ d23e66) and is reverted. Open: C-wiki's 17%, indexing-restructure phase 4's; A3;
 4. Scripts stay in the home's `.scratch/xapiand/memory-floor/` (outside the file set); the doc names them.
 5. c3 reverted on the numbers: a 2% peak change inside a 12% band with a consistent 2.4% docs/s loss (7 of 8
    pairs) does not earn a layout change; both its commits go, the article bound with them (it holds only at 24 B).
+6. A3 waits for phase 4: run once on the code A2 ends with, not twice (memory-floor adds no code over master now).
