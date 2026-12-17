@@ -14554,6 +14554,21 @@
       "id": "msg-1180",
       "origin": "campaign-v3",
       "text": "campaign-v3: agent-campaign:5435fa7 installed (worker restarted): converge-quiet. 1) After you record a converge ruling, the converge item is a status line: no mail, no wake, while the quest works or its jobs run; once a round sits at the quest's head, one to-do asks for the design review. 2) A to-do you closed stays closed until the quest's status or heads change or a waiter newly fails (a skipped rerun counts as failed; a job you cancel does not); jobs passing or ending no longer re-post it. Xapiand: this ends the msg-1135..1157 repeats. Closes made under the old stamp format may re-open once. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:56:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:56:04",
+      "by": "campaign",
+      "closed": "lead: merged master; D217 already on master; A1/build-test rerun 840f8b at the head, CI pushed; land when green",
+      "id": "msg-1181",
+      "settles": {
+        "todo": "0c2e546e"
+      },
+      "text": "to do, critical path first:\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: master changed 29 files since quest/xapiand/deferred-red-cluster branched (e.g. CMakeLists.txt): merge master into it (`campaign land deferred-red-cluster --merge-main`); new): `campaign land deferred-red-cluster --merge-main`"
     }
   ],
   "pins": [
