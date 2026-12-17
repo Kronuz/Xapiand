@@ -39589,7 +39589,8 @@
         "tests/cluster/CMakeLists.txt",
         "tests/cluster/test_cluster_node.cc",
         "tests/cluster/test_cluster_process.py",
-        "docs/mechanisms/cluster-membership.md"
+        "docs/mechanisms/cluster-membership.md",
+        "harness/async_allowlist.tsv"
       ],
       "history": [
         {
@@ -39630,7 +39631,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The v0.4.0 parity rows not yet met: icase sort, unique node names, tests for untested rows",
-      "updated": "2026-12-16T19:34:46",
+      "updated": "2026-12-16T20:20:33",
       "worktree": "../Xapiand-wt/xapiand/parity-rows"
     },
     "perf-watch-peek": {
