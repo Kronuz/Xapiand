@@ -215,8 +215,45 @@ public:
 		schema_ = std::make_unique<Schema>(snapshot_, nullptr, "");
 	}
 
+	// DIAGNOSTIC (J1): one document's terms in arrival order and its serialization, memo on and off.
+	void dump(const MsgPack& body, std::size_t seq, bool memo_off) {
+		Schema probe(snapshot_, nullptr, "");
+		Schema::walk_counts().memo_off = memo_off;
+		const auto before = plan_counts<Schema>();
+		double cpu = 0.0;
+		try {
+			auto prepared = prepare(probe, placement_, body, seq, cpu);
+			Schema::walk_counts().memo_off = false;
+			const auto& doc = std::get<1>(prepared);
+			const auto d = digest(doc);
+			const auto after = plan_counts<Schema>();
+			std::printf("J1 dump %zu memo_off %d memo fields %llu: terms %s data %s\n", seq, memo_off ? 1 : 0,
+				static_cast<unsigned long long>(after.taken - before.taken), hex(d.terms).c_str(), hex(d.data).c_str());
+			auto hexs = [](std::string_view b) {
+				std::string out;
+				char buf[3];
+				for (unsigned char c : b) { std::snprintf(buf, sizeof buf, "%02x", c); out += buf; }
+				return out;
+			};
+			doc.terms([&](std::string_view field, std::string_view term, engine::termcount wdf, std::span<const engine::termpos> positions) {
+				std::printf("J1 term %d %s %s %u %zu\n", memo_off ? 1 : 0, hexs(field).c_str(), hexs(term).c_str(),
+					static_cast<unsigned>(wdf), positions.size());
+			});
+			std::printf("J1 ser %d %s\n", memo_off ? 1 : 0, hexs(doc.serialize()).c_str());
+		} catch (const std::exception& exc) {
+			Schema::walk_counts().memo_off = false;
+			std::printf("J1 dump %zu memo_off %d threw: %s\n", seq, memo_off ? 1 : 0, exc.what());
+		}
+	}
+
+	std::size_t dump_seq = 0;
+
 	DocDigest index(const MsgPack& body) {
 		DocDigest d;
+		if (dump_seq != 0 && seq_ + 1 == dump_seq) {
+			dump(body, seq_ + 1, true);
+			dump(body, seq_ + 1, false);
+		}
 		const auto plan_before = plan_counts<Schema>();
 		const auto changes_before = changes;
 		const auto errors_before = errors;
@@ -375,6 +412,7 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	auto docs = load_documents(corpus, input);
 	REQUIRE(!docs.empty());
 	Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
+	if (corpus.name == "edges") { indexer.dump_seq = 59; }   // DIAGNOSTIC (J1)
 	std::vector<std::string> lines;
 	Fnv all, terms, data;
 	std::size_t in_chunk = 0;

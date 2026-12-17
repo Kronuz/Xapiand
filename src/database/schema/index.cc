@@ -136,7 +136,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 				dispatch_feed_properties(*properties);
 			}
 			dispatch_process_properties(object, fields, &id_field, &version_field);
-			if (plan && plan->usable && !mut_schema && fields.size() == object.size()) {
+			if (plan && plan->usable && !mut_schema && fields.size() == object.size() && !walk_counts().memo_off) {
 				memo_ = plan.get();
 			}
 		}

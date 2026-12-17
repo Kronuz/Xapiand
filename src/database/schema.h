@@ -1001,6 +1001,7 @@ public:
 	// This thread's root fields under the memo: taken by it, and walked without it.
 	struct WalkCounts {
 		std::uint64_t memo = 0;
+		bool memo_off = false;   // DIAGNOSTIC (J1): forces the memo off
 		std::uint64_t missed = 0;
 	};
 	static WalkCounts& walk_counts() noexcept {
