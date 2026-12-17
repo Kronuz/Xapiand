@@ -14331,6 +14331,28 @@
         "todo": "617e1679"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`\ntodo: land parity-rows (nothing keeps it from landing; new): `campaign land parity-rows`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:20:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:20:57",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1167",
+      "items": {
+        "cert-renewal": "frees src/cluster/identity.* for cert-renewal",
+        "one-zstd": "frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "one-zstd"
+        ]
+      },
+      "text": "parity-rows landed: unlocks frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
     }
   ],
   "pins": [
@@ -27674,10 +27696,7 @@
       "files": [
         "tests/cluster/test_cluster_process.py",
         "tests/cluster/test_cluster_parity.py",
-        "tests/test_loop_yield.cc",
-        "tests/test_index_delete_http*",
         "tests/cluster/testlib*.py",
-        "tests/spawn_user.py",
         "docs/dev/flakes.md"
       ],
       "landed": [],
@@ -27691,7 +27710,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
-      "updated": "2026-12-16T23:06:50"
+      "updated": "2026-12-17T00:22:05"
     },
     "flush-memory": {
       "accepted": {},
