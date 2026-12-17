@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261216-233608-adb4ce 261216-233610-b9db8f 261216-233612-2129f6 261216-233614-2a57ac 261216-233616-172a78 261216-233617-8898dc 261216-233619-892cca
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -28,17 +28,21 @@ of base, C-wiki <= 0.82; design re-check H1):
   2a57ac; profile of e2 172a78.
 - H1 local probe (quiet light, .scratch/.../exp/h1): head and the memo-under-root-key mutant record byte-equal
   edges; the mutant takes edge 68 whole (memo fields 128 -> 132). Survives, as F-FC predicts.
+- Results: arms r9 (fold, e1, e2; base 261217-001649-d3b917). e1 vs fold Schema::index 0.851 / 0.945 (A/A 1.018 /
+  1.016, b9db8f): kept. e2 vs e1 0.925 / 0.931 (A/A 1.013 / 0.954, 2129f6): kept. A/A e2 0.982 / 1.002 (2a57ac).
+  e2 vs base 0.439 / 0.719 (28ee0c): at the bound, experiments stop (2 of ~5, no loser). Goldens r9 892cca: the
+  base's edges with 68 (two runs equal; logs, wiki equal the committed), equal to the head's local record;
+  committed Xapiand:adbbf1df9. Rows and profile in docs/perf/indexing-restructure.md (Xapiand:09e3c20a9).
 
 ## Next
 
-1. When 892cca is done: copy golden-r9/a/test_indexing_restructure_edges.golden.inc into tests/ (check logs and
-   wiki equal the committed), commit; then identity (A2) at head, mutants memo-under-root-key and memo-stored-raw
-   (`--fails-without`) at head.
-2. Read the A/Bs into docs/perf/indexing-restructure.md; keep or revert e1/e2 by the rule; if C-logs is still
-   above 0.47 of base, the next experiment from profile 3e8393 (candidates: the root data map's growth,
-   `_reserve_map` + rehash ~170; Fields deque ~100; MsgPack map iteration's two hash lookups per key, a library
-   change: report, not here).
-3. At the end: State "ready for review", `campaign verify indexing-restructure`, the final gap in this journal.
+1. Evidence at the head (queued after this commit): identity (A2), mutants memo-under-root-key and memo-stored-raw
+   (`--fails-without`), `campaign verify indexing-restructure`. Then push.
+2. Final gap for the lead: none against the bound. e2 vs base 0.439 (C-logs) / 0.719 (C-wiki), A/A 1.031 / 1.094
+   (261217-003416-28ee0c); a first run read 0.476 with A/A 1.146 (261217-001649-4bade9); chained 0.422. Against
+   the deleted plan walk the one walk still costs ~26% more on C-logs (cross-arms estimate). Next costs if wanted:
+   the stored map's growth (three reallocations per C-logs document), `normalize_uuid` (253 of 7,107 samples), and
+   MsgPack's iterator doing two hash lookups per key (a msgpack library change, not this file set).
 
 ## Blocked on
 
@@ -49,7 +53,9 @@ Items 1 and 3 of D203 wait for cluster's landing (msg-1); the quest lands after 
 
 - H1 (design re-check, Xapiand:6462d18b6): mutant memo-under-root-key and edge 68 (root `_store: false` over name
   and age, both fed by earlier edges so the base is deterministic) at Xapiand:9b198ca5a; golden from the base in
-  goldens r9 aa70d9; the mutant's job follows the golden commit. H3 and H5 done (5d6b0355d, 151c18f01); H6 waits
+  goldens r9 261216-233619-892cca (golden Xapiand:adbbf1df9). Local probe: the mutant survives, edges byte-equal,
+  because the feed cache replays name and age whole whatever the root keys (F-FC). Its `--fails-without` job at the
+  head is in A2's row; per lead ruling 2 the mutant moves to feed-cache-root-keys' A1. H3 and H5 done (5d6b0355d, 151c18f01); H6 waits
   for the A/B decision.
 - msg-1 (lead, D203 file set, option (a)): done what can be done before cluster lands. Items 1 (dumps and exports
   inject `_version` last) and 3 (`refresh=false` on RESTORE) stay in this quest for when handler.* and
@@ -112,6 +118,9 @@ to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x g
 - 1g kept on its 5-round A/B (C-logs below its band, C-wiki inside).
 - O1: `_version` is still walked (its schema entry and any terms or values stay byte-identical); only the record
   drops it. The plan still requires `_version` in the schema, so a planned document never changes it.
+- e1 and e2 kept by the step rule (below their A/A bands on C-logs); experiments stopped at the bound (lead ruling 1).
+- The memo's root-key mutant is equivalent while the feed cache replays whole specifications (F-FC); recorded, not
+  killed here (lead ruling 2).
 - The live-node test's `refresh=false` rule: answered before searchable, then visible through the autocommit
   (the restore indexer opens with autocommit disabled today, so item 3 must schedule it), as the design's O2 states.
 - The identity goldens become the base's records with `_version` erased (MsgPack erase keeps key order), recorded
