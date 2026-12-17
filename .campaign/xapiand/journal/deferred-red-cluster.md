@@ -86,7 +86,7 @@ Lead, file set (both outside the set; nothing else of round 1 waits on them):
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test 261216-152750-e897b9 at 1fd88b7be (98dd6f passed at 7c24507b1); spawn sites under Result; the root branch runs on FreeBSD after landing (A3) |
-| A2 | ci:49899765073 (arm64 run, artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
+| A2 | `ci:49899765073` (arm64 run, artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
 | A3 | after landing |
 
 ## Result
