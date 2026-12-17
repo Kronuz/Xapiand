@@ -1,6 +1,6 @@
 # prospect-two-phase-source: journal
 
-State: waiting on jobs 261216-215733-efd306 261216-215735-13525a 261216-215738-5238c7 261216-215741-379bf1 261216-215744-25203b
+State: waiting on jobs 261216-215708-c7c1eb 261216-215710-a32197 261216-215733-efd306 261216-215735-13525a 261216-215738-5238c7 261216-215741-379bf1 261216-215744-25203b
 Quest: .campaign/xapiand/quests/prospect-two-phase-source.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
