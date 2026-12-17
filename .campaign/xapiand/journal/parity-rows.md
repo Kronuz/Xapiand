@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready to land (lead, 2026-12-17): gate 261216-202058-dd9362 failed on cluster_parity_delete's solo delete (a master flake, hunt row; the check is unchanged from master), its rerun 261216-210920-471dea passed at 104a644a9. CI 49974934249 at 52ea8bab3 failed only TSan, on the pre-existing exit-order use-after-free (hunt row; clean-close msg-10); its failed job is rerun.
+State: ready for review (lead, 2026-12-17): correctness re-accepted at e5c70bcdc; CI 49974934249 green on rerun (TSan's first attempt hit the pre-existing exit-order use-after-free, hunt row); gate 471dea passed; the evidence jobs rerun at the head, then land.
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
