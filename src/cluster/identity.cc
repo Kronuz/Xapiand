@@ -431,6 +431,14 @@ RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity&
 	return {ct::JoinToken{cluster, ct::key_pin(ca.get()), {}}, read_file(dir / "node.key")};
 }
 
+task::task<ct::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop, asio::ip::tcp::endpoint at,
+									 ct::JoinToken token, std::string key, std::string detail, NodeId node, std::chrono::milliseconds limit) {
+	auto joined = co_await ct::join(executor, loop, at, std::move(token), std::move(key), std::move(detail), node, limit);
+	if (node && joined.node != node)
+		throw std::runtime_error("issued for node " + std::to_string(joined.node));
+	co_return joined;
+}
+
 NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joined, const Identity& cluster, NodeId node) {
 	auto io = identity_io(dir);
 	joined.save(io);
@@ -492,7 +500,7 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				}
 				const asio::ip::tcp::endpoint at(addresses.front(), seed.port);
 				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
-					return ct::join(executor, loop, at, token, key, detail);
+					return join_exchange(executor, loop, at, token, key, detail);
 				});
 				auto id = save_joined(dir, joined, token.cluster);
 				if (named)

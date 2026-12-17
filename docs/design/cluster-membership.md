@@ -272,10 +272,10 @@ that node before any token check, commits nothing and spends no use, and the iss
 certificate for the same node and key, valid from now. Both ends are authenticated by keys: the
 renewer by its CSR's signature (the issuer verifies it), the member by its leaf chaining to the CA
 whose pin the renewer takes from its own `ca.pem`. An expired certificate renews the same way,
-since the exchange never presents it. The exchange step (`ct::join` at one address, the answer
-checked to name this node) and the save (`Joined::save`, then the files loaded back as this node of
-this cluster) are one pair of functions in `identity.cc`, used by `join_cluster`'s retry loop and by
-a renewal round alike. No wire, record or file format changes: the request's secret may be empty
+since the exchange never presents it. The exchange step (`join_exchange`: `ct::join` at one
+address, the answer checked to name the node asked for) and the save (`save_joined`: `Joined::save`,
+then the files loaded back as this node of this cluster) are one pair of functions in `identity.cc`,
+used by `join_cluster`'s retry loop and by a renewal round alike. No wire, record or file format changes: the request's secret may be empty
 today, and `Joined::save` rewrites the three files it wrote at the join.
 
 **When.** At R = notBefore + 2/3 L − j, with j uniform in [0, L/12) drawn per certificate, so a
@@ -354,7 +354,8 @@ only at its next link or when a reload checks it.
 
 **A removed node** is refused `retired` by the admission command, before the token check, and
 stops renewing; M5 has already removed its pin everywhere, so its dial is closed before any hello
-(S1's probe). Neither path below goes around it: each signs only what `prepare_admit` names.
+(S1's probe). Neither path below goes around it: each signs only what `prepare_admit` names, the
+cold path over its voter's copy (below).
 
 **A cold cluster.** If the whole cluster stays stopped until its certificates expire, no node
 links, so no root leader elects and none signs. A root voter whose round failed at every target
@@ -363,7 +364,10 @@ and the same issuer, in process, as `found_cluster` signs node 1: `prepare_admit
 own applied copy of the root records, without committing, and refuses `retired` and an unknown
 pin as the leader would; an admitted node gets a certificate from a `ct::Issuer` over the copy's
 CA and key. The voters link, elect, and every other node renews through the leader. A voter's
-copy already holds the key, so this trusts no one new. It needs a read of the applied copy at a
+copy already holds the key, so this trusts no one new. The predicate is only as current as the
+voter's copy: a voter removed while it was down, whose copy does not yet hold its `retired`, signs
+itself a certificate; M5's pins refuse that certificate everywhere (the trusted-cluster model), and
+its next round through a leader is refused `retired`. It needs a read of the applied copy at a
 follower (`RootRecords`, `membership_root.*`).
 
 **CA replacement** (`POST /:cluster/ca/:replace`, M8; quest cert-ca-replace builds it):
@@ -392,7 +396,8 @@ reactor already loads several CAs from it); consensus's `join` pins any CA of a 
 control route and `xapiand cluster ca replace [--ca FILE]`.
 
 Criteria: the quest's A1 to A3 and A5, with the review's tests: an injected clock lagging the
-issuer past the tolerance logs skew and saves nothing, within it saves (D1); past the first
+issuer past the tolerance logs skew and saves nothing, within it saves, and a member whose issuer
+runs past it is refused `issued` by consensus's own check and logged as skew (D1); past the first
 certificate's notAfter a node whose contacts are gone reaches the cluster through a seed (D2); the
 cold path refuses a node its copy marks retired and signs an active one (D3). Mutants: no renewal
 (A1's links refused), the retry window kept at 10 minutes under a short lifetime, Membership not

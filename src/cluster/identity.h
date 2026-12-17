@@ -135,6 +135,13 @@ struct RenewalRequest {
 };
 RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster);
 
+// A join's or a renewal's exchange with the member at `at` (consensus's `join`, bounded by `limit`),
+// asking to be `node` (0: a new node); throws std::runtime_error when an asked node gets another.
+task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop,
+															   asio::ip::tcp::endpoint at, kronuz::consensus::transport::JoinToken token,
+															   std::string key, std::string detail, NodeId node = 0,
+															   std::chrono::milliseconds limit = std::chrono::milliseconds(10000));
+
 // A join's or a renewal's answer saved (Joined::save: node.pem last) and loaded back; throws unless
 // it loads as a node of `cluster`, and as `node` when one is given.
 NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,

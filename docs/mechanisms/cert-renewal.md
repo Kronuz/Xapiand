@@ -13,7 +13,9 @@ that CA before it sends anything. The member relays the request to the root lead
 method), whose admission command (`prepare_admit`) finds the key's pin recorded for the node and
 answers that node before any token check: nothing is committed and no token use is spent. The
 leader's `Issuer` signs a certificate for the same node and key with the cluster record's CA key.
-`save_joined`, which `join_cluster` uses too, writes it as a join's (`Joined::save`: `node.key`,
+The exchange with one member is `join_exchange` and the save is `save_joined`, the pair
+`join_cluster` uses too: `join_exchange` runs consensus's `join` and refuses an answer naming
+another node than the one asked; `save_joined` writes it as a join's (`Joined::save`: `node.key`,
 `ca.pem`, then `node.pem`, each by rename and synced) and loads it back as this node of this
 cluster.
 
@@ -38,10 +40,13 @@ certificate it replaces. Renewal starts with the node, before M7's admission.
 
 ## Clock skew
 
-The issuer backdates notBefore by min(1 h, L/12); that is the skew tolerated. A certificate the
-exchange returns is checked on the renewer's clock (`Options::now`) before it is saved: one not yet
-valid is logged as `clock skew` with how far ahead it is, nothing is saved, and the round backs
-off. A node whose own certificate is not yet valid at start logs the same.
+The issuer backdates notBefore by min(1 h, L/12); that is the skew tolerated. Consensus's `join`
+checks the issued certificate's chain on the renewer's real clock and refuses one not yet valid
+`issued`, which the round logs as clock skew past the backdate (or a CA this node lacks) with no
+offset, since the refusal carries no certificate. A certificate the exchange returns is checked
+again on the renewer's clock (`Options::now`) before it is saved: one not yet valid is logged as
+`clock skew` with how far ahead it is, nothing is saved, and the round backs off. A node whose own
+certificate is not yet valid at start logs the same.
 
 ## The lifecycle
 
@@ -82,12 +87,14 @@ A kill before or during the exchange leaves the old certificate, past R, so the 
 once. A kill after the leader signed loses only the answer. A kill during the save leaves the old
 or the new `node.pem`, both of this key and CA. A kill after the save starts from the new one.
 
-## Tests
+## Evidence
 
 `tests/cluster/test_cert_renewal.cc` runs a Renewal directly against a founder's `cluster::Node` at a
 12 s lifetime: `renew` (two renewals, each newer, the key unchanged, each reloaded), `skew` (a clock
-3 s behind the issuer logs clock skew and saves nothing; 0.5 s behind renews) and `retired` (after
-the node's removal the renewal stops, refused `retired`).
+3 s behind the issuer logs clock skew and saves nothing; 0.5 s behind renews; with the check before
+the save removed, the 3 s case saves, so the case fails), `issued` (a member whose issuer's clock
+runs an hour ahead: consensus refuses the answer `issued`, the round logs it as clock skew, nothing
+is saved) and `retired` (after the node's removal the renewal stops, refused `retired`).
 
 `tests/cluster/test_cert_renewal.py`: `exchange` drives the exchange itself against a live
 cluster of four: a member's key renews at a relaying member and at the leader with its token used

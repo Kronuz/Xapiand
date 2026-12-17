@@ -61,12 +61,8 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 	out.why = "no member to ask";
 	for (const auto& at : endpoints) {
 		try {
-			auto joined = co_await ct::join(executor, loop, at, request.token, request.key, name, node, bound);
-			if (joined.node == node) {
-				out.joined = std::move(joined);
-				co_return out;
-			}
-			out.why = named(at) + ": issued for node " + std::to_string(joined.node);
+			out.joined = co_await join_exchange(executor, loop, at, request.token, request.key, name, node, bound);
+			co_return out;
 		} catch (const JoinRefused& e) {
 			if (e.fault == ct::JoinFault::refused && e.reason == "retired") {
 				out.retired = true;
