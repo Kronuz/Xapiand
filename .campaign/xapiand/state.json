@@ -14047,6 +14047,21 @@
         "todo": "88d34072"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`\ntodo: resume memory-floor (its journal waits on jobs 261216-203900-70a250, which ended (failed) 64 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T22:19:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T22:19:13",
+      "by": "campaign",
+      "closed": "lead: memory-floor split (A2's C-wiki row, A3 -> memory-floor-wiki, needs indexing-restructure); memory-floor lands A1 when its gate rerun passes; indexing converge is a repeat",
+      "id": "msg-1151",
+      "settles": {
+        "todo": "6afca7c4"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`\ntodo: converge memory-floor (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge memory-floor --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge memory-floor --ruling TEXT`"
     }
   ],
   "pins": [
