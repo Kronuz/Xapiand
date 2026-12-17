@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: waiting on jobs 261217-060310-0b85dd 261217-060314-1c3a24, CI at the pushed head
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
