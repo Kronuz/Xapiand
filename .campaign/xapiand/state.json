@@ -13592,6 +13592,21 @@
       "id": "msg-1119",
       "notice": "skill landed c0fc654161641f594f9815ad506eb63c50ef1286",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c0fc654 campaign: land observed-writes (#65)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T16:36:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T16:36:51",
+      "by": "campaign",
+      "closed": "lead: repeat; clean-close evidence still queued (base build a567c9, then six t10 runs); design review after it",
+      "id": "msg-1120",
+      "settles": {
+        "todo": "69d5b539"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
     }
   ],
   "pins": [
