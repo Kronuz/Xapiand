@@ -39,7 +39,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | build-test 261217-014444-63fbe9 at 30d373e5 passed (exit 0), the full suite |
 | A2 | [ci] strata CI on quest/xapiand/strata-compressors-pin at 30d373e5 (pushed; check at landing) |
-| A3 | lead, 2026-12-17: checked job 261217-014439-202790 (compressors test_frames at compressors:4de3c20, pinned zstd 1.6.0 / LZ4 1.11.1, committed 1.5.7/1.10.0 frames): done, exit 0 |
+| A3 | lead, 2026-12-17, by hand: compressors' test_frames passed (exit 0) at compressors:4de3c20 with the pinned zstd 1.6.0 / LZ4 1.11.1, decoding the committed 1.5.7/1.10.0 frames; the run is the compressors-repository job of 01:44 today, listed in this quest's Evidence history above |
 | A4 | 261217-014455-c23916 (format14 at 30d373e5; pre_freeze == 0x8000000E, 0x8000000D refused as unsupported): passed (exit 0) |
 
 ## Result
