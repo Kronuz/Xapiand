@@ -28,7 +28,8 @@
 # the stop to D16's bound (45 s for requests in flight + 35 s) and exit 0, and print the stop's phases from the
 # node's log: Stop 1 -> Stop 2 -> Stop 3 -> Stop 4 (absent before clean-close) -> the log's last line. BASE=<checkout> interleaves a run of that checkout's build before each of this one's (an A/B; only
 # this checkout's failures count); FIRST=after runs this one's first in each pair. BUILD_ONLY=1 builds and exits, so a light job builds and a strict one times.
-# HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per t10 run and restored. Exits 1 when a run
+# HOGS=N adds N `nice -n 10 yes` beside it. lua_bounds.py is patched per t10 run and restored; the patch also prints
+# the flood's answers other than 400 ("A3 flood": status, body, when, the node log's matching lines). Exits 1 when a run
 # fails. With BASE, the scenario is this checkout's for both builds; ONLY=before runs BASE's alone. ROW defaults to
 # the variant's t10 row (t10_lua, or t10_lua_asan: the arm64-flakes job's).
 set -u
@@ -60,6 +61,38 @@ def sub(old, new):
     s = s.replace(old, new)
 
 sub('"--name", "luanode", "-D"', '"--name", "luanode", "--log", "milliseconds", "-D"')
+# The flood's answers other than 400: when, which client, the status and the body (which 503 it was).
+sub("""        flood_statuses = []
+""", """        flood_statuses = []
+        flood_others = []
+        flood_began = time.time()
+""")
+sub("""                    flood_statuses.append(request(args.port, "PUT", f"/lua_flood{i}/doc?commit", script_doc(FLOOD_SCRIPT, x=1), timeout=60)[0])
+                except OSError:
+                    flood_statuses.append(None)
+""", """                    status, body = request(args.port, "PUT", f"/lua_flood{i}/doc?commit", script_doc(FLOOD_SCRIPT, x=1), timeout=60)
+                    flood_statuses.append(status)
+                    if status != 400:
+                        flood_others.append((time.time() - flood_began, i, status, bytes(body[:200])))
+                except OSError as exc:
+                    flood_statuses.append(None)
+                    flood_others.append((time.time() - flood_began, i, None, repr(exc).encode()))
+""")
+sub("""        if set(flood_statuses) != {400}:
+""", """        import collections
+        print(f"A3 flood: {len(flood_others)} of {len(flood_statuses)} answers not 400; load average {os.getloadavg()[0]:.1f}", flush=True)
+        if flood_others:
+            print(f"A3 flood: the first at {flood_others[0][0]:.2f} s (client {flood_others[0][1]}), the last at {flood_others[-1][0]:.2f} s;"
+                  f" clients {sorted({c for _, c, _, _ in flood_others})}", flush=True)
+            for (status, body), n in collections.Counter((st, b) for _, _, st, b in flood_others).most_common(8):
+                print(f"A3 flood answer {status} x{n}: {body!r}", flush=True)
+            import re as _re
+            hits = [l for l in open(os.path.join(tmp, "node.log"), errors="replace") if _re.search(r"503|busy|unavailable|reject|demot", l, _re.I)]
+            print(f"A3 flood: {len(hits)} node log lines name a 503, busy, reject or demotion", flush=True)
+            for line in hits if len(hits) <= 12 else hits[:6] + ["..."] + hits[-6:]:
+                print("A3 flood node log:", line.rstrip()[:240], flush=True)
+        if set(flood_statuses) != {400}:
+""")
 at = s.index("        node.terminate()\n", s.index("one flood call alone"))
 s = s[:at] + """        def slow_put():   # one PUT in flight for 25 s, its body sent a byte a second
             body = b'{"x": 1}' + b" " * 17
@@ -138,7 +171,7 @@ run() {   # run DIR LABEL: one run of DIR's build and harness; nonzero when it f
 	git -C "$1" checkout -- harness/lua_bounds.py
 	echo "== $2 at $(git -C "$1" rev-parse --short=9 HEAD):"
 	grep -E "$ROW	" "$out.txt"
-	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/$ROW.log" | head -24
+	grep -E "graceful stop|A3 |FAILED|^  [a-z]|Traceback" "$out/$ROW.log" | head -48
 	rm -rf -- "$out" "$out.txt"
 	return $rc
 }
