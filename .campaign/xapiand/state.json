@@ -14649,6 +14649,21 @@
         "todo": "652b9a3d"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T03:42:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T03:42:08",
+      "by": "campaign",
+      "closed": "lead: cert-renewal's review waits for its wiring step after one-delete; this round is pre-wiring",
+      "id": "msg-1187",
+      "settles": {
+        "todo": "998ec807"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-renewal (its journal says waiting on jobs 261217-031403-4ec453 261217-031407-7c3d3e 261217-031412-b2d27b; then launch its correctness and design review; new): `campaign set cert-renewal status=review`"
     }
   ],
   "pins": [
