@@ -30,9 +30,16 @@ destructor is the join: not reachable as a deferred join).
 
 ## Next (for whoever resumes)
 
-1. When the jobs end: fill Evidence with them; CI at the pushed head (Xapiand:<head>): separate master's cluster
-   load flakes (hunt.md 2026-12-17 rows) from this quest's failures.
-2. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
+1. Run ended at 04:15 with every job queued or running (host shared; the bench ASan build alone takes up to
+   30 min) and CI at Xapiand:4581f347a (pushed) running, about 70 min. The journal commits after it are not
+   pushed, so its CI keeps running: push them with the next round.
+2. When the jobs end: fill Evidence's rows (the "At Xapiand:4581f347a" paragraph lists which job proves what).
+   The exit test's plain job must pass and its fails-without at Xapiand:513e7787c must fail (both cases FAIL
+   locally there).
+3. CI at 4581f347a (`GH_TOKEN=$(gh auth token --user Kronuz) gh run list --commit
+   4581f347a28753c64f153d0459c29223def75709`): the TSan job is msg-10's check; separate master's cluster load flakes (hunt.md 2026-12-17
+   rows) from this quest's failures, and fix the quest's own failures.
+4. A void (timeout under host load) gets one `campaign job rerun`; a failure is investigated at master first.
 
 ## Messages
 
