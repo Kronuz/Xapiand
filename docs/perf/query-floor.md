@@ -1,6 +1,6 @@
-> Status: CURRENT (2026-12-16) quest `query-floor` A2, macOS: range counts and range searches on C-logs against
-> v1.0.0-alpha.11, before and after each change. A2 is at its file set's floor; the last section locates what
-> scores and what allocates after cluster landed.
+> Status: CURRENT (2026-12-16) quest `query-floor` A1-A3, macOS: range counts and range searches on C-logs against
+> v1.0.0-alpha.11, before and after each change. A1 and A2 are measured wins; the last section locates the next
+> hotspot, a range in a conjunction scanning its column, which lies in prospect.
 
 # query-floor: range queries decode only what the range needs
 
@@ -206,3 +206,78 @@ Range searches take 17-24% less time at p50 and 19-23% at p99; term_range search
 spread) and 19% at p99. Counts are unchanged, as they never had a spy: they are fix 2's. Still missing D198 after fix
 1: term_range/search p50 (1.46x X), every count class at p50 or p99 (term_range/count p50 1.43x, range_size/count
 p99 1.57x, range_time/count p50 1.05x).
+
+### A1 fix 2: a count asks for no hits and drops its sorter
+
+Xapiand:9c489b20a sets `query_field_t::count` in `count_view` and `get_mset` honors it: the window is offset 0,
+limit 0 over the URL and the body, so prospect only counts (`count_task`) instead of ranking ten hits nobody reads.
+Xapiand:444ba0a3d also drops a count's sorter (still built, so its errors stay), since a sorter makes the search
+visit and score every match. Identity: tests/test_query_floor_count.cc (totals equal the search's on two shards,
+with ranges, URL and body windows, a query string, URL and body sorts and a collapse; `hits` empty; a sorted
+count's `top` 0 while the sorted search's is above 0).
+
+Rounds e4 (jobs 261216-183014-ae17c4, -183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee; strict, macOS;
+base S at fix 1 Xapiand:56b4c927e, built by 261216-183004-ba4105; new S at Xapiand:444ba0a3d, built by
+261216-183006-879dbc; each against X), median over five rounds (min-max):
+
+| Class | base S ms | new S ms | X ms | base S/X | new S/X | new/base | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 range_size/count | 10 | 6.72 | 10.7 | 0.905 (0.880-0.947) | 0.640 (0.615-0.763) | 0.675 (0.660-0.788) | 1.031 (0.985-1.070) |
+| p50 range_size/search | 10.6 | 10.9 | 19.9 | 0.532 (0.485-0.604) | 0.529 (0.493-0.708) | 1.083 (0.896-1.264) | 1.006 (0.912-1.053) |
+| p50 range_time/count | 9.45 | 7.52 | 8.45 | 1.041 (0.899-1.260) | 0.861 (0.821-0.947) | 0.777 (0.664-0.866) | 1.051 (0.895-1.236) |
+| p50 range_time/search | 10.4 | 10.8 | 16.4 | 0.648 (0.561-0.719) | 0.672 (0.520-0.718) | 1.000 (0.822-1.148) | 0.977 (0.938-1.023) |
+| p50 term_range/count | 2.12 | 2.13 | 1.5 | 1.417 (1.272-1.524) | 1.435 (1.075-1.442) | 0.951 (0.895-1.132) | 0.997 (0.848-1.014) |
+| p50 term_range/search | 2.81 | 2.74 | 1.82 | 1.506 (1.454-1.662) | 1.497 (1.185-1.608) | 0.982 (0.904-1.001) | 0.964 (0.839-1.119) |
+| p99 range_size/count | 40.5 | 17.1 | 29.7 | 1.443 (1.258-1.703) | 0.589 (0.523-0.630) | 0.431 (0.358-0.492) | 0.966 (0.859-1.018) |
+| p99 range_size/search | 41.3 | 37.9 | 54.7 | 0.788 (0.606-0.883) | 0.722 (0.585-0.765) | 1.026 (0.820-1.254) | 0.856 (0.808-1.161) |
+| p99 range_time/count | 28.4 | 18.1 | 30.2 | 0.953 (0.700-1.007) | 0.598 (0.475-0.617) | 0.628 (0.562-0.655) | 1.002 (0.978-1.205) |
+| p99 range_time/search | 28.8 | 30.4 | 72 | 0.414 (0.341-0.503) | 0.402 (0.375-0.484) | 1.034 (0.973-1.187) | 0.989 (0.890-1.132) |
+| p99 term_range/count | 28.5 | 17.5 | 31.5 | 0.996 (0.880-1.074) | 0.504 (0.488-0.572) | 0.596 (0.560-0.682) | 0.865 (0.754-1.017) |
+| p99 term_range/search | 29 | 28.7 | 61.4 | 0.474 (0.437-0.543) | 0.454 (0.436-0.518) | 0.989 (0.974-1.100) | 0.951 (0.854-1.079) |
+
+Verdict: a win for range counts, none for term_range counts at p50.
+
+- Range counts take 22-33% less time at p50 (range_size 0.675, range_time 0.777) and 37-57% less at p99
+  (0.431-0.628); every round of those four cells is below 0.79, outside the A/A's band.
+- term_range/count at p99 takes 40% less time (0.596), but at p50 it is unchanged (0.951, range 0.895-1.132, inside
+  the A/A): its median query was not ranking much to begin with.
+- Searches are unchanged (0.98-1.08, inside the A/A), as fix 2 touches only counts.
+- Against D198, after fixes 1 and 2: every class meets 0.8 at p99 (0.40-0.72). At p50 three still miss:
+  term_range/search 1.50x X, term_range/count 1.44x, range_time/count 0.86x. range_size/count (0.64) and the two
+  range searches (0.53, 0.67) meet it.
+
+## A3: where the time goes after fix 2
+
+Profile job 261216-183300-8d9170 (S at Xapiand:444ba0a3d, macOS `sample` 30 s on the 120 range queries as searches
+and counts), counted at each site's outermost frame (`tools/shares.py` and `tools/split.py` in the quest's scratch):
+
+| Site | Samples | Share of query work |
+|---|---|---|
+| Query work (prospect's tasks) | 11,776 | 100% |
+| Counts (`count_task`): matching only, `score()` 0 | 6,788 | 58% |
+| `score()` (all under the searches' top-10) | 4,316 | 37% |
+| Range filter (`source_scorer::next`/`advance`: column reads and `accept`) | 4,237 | 36% |
+| `MultipleValueRange::accept`, of which memcmp ~1,070 | 2,189 | 19% |
+| Postings advance | 1,600 | 14% |
+| `madvise` / `free` / `malloc` | 63 / 152 / 231 | under 4% |
+| msgpack unpacker | 36 | 0.3% |
+
+A3 does not apply: the per-request unpacker is 36 samples and `madvise` 63, 0.3% and 0.5% of the query work, so
+there is nothing to reuse. Outside prospect's tasks the request path (HTTP, `search_view`, `count_view`,
+`Shard::get`, `OwnedDocView`) is about 5% of the busy samples.
+
+### The next hotspot: a range in a conjunction scans the column forward
+
+Per query (e4's new arm, median of five rounds), term_range is bimodal. S beats X on wide ranges and on frequent
+terms (0.23-0.75x), and loses 2-8x on narrow ranges (900 s, 3600 s) with a mid-frequency term: `status:302` with a
+900 s range is 3.4-3.8 ms in S and 0.45-0.49 ms in X (queries 87, 102: 7.6x, 5.9x), `status:404` with 900 s 3.7-4.4 ms
+against 0.8-1.0 ms (query 90: 4.6x). Those queries set the class's p50.
+
+prospect's `source_scorer` (include/prospect/operators.hh) is not two-phase: `advance(t)` scans the slot's column
+from `t` until a value the range accepts. In a conjunction led by the term, the first advance past the range scans
+the column to its end, and an advance before it scans up to the range's start, so the query reads and tests about
+every value of the slot (200,000) whatever the term's frequency. X tests the range only on the term's candidates.
+prospect's conjunction already runs two-phase children (`approx_advance` and `matches()`, search.hh:690-726); a
+`source_scorer` whose approximation is the slot's present ordinals and whose `matches()` is `accept` costs one value
+per candidate in a conjunction and keeps its scan when it runs alone. The change lies in prospect's repository,
+outside this quest's file set.
