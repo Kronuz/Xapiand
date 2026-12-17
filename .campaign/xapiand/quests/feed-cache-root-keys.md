@@ -5,7 +5,7 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A root reserved key that changes an inherited flag (`_store`, `_index`, `_weight`, ...) applies to every field of its document, whether or not the schema's feed cache already holds the field, and never changes how a later document is indexed. Today `feed_subproperties` replays a field's whole cached specification (src/database/schema/walk.h:226-235), so such a key applies only to fields the cache had not yet seen and then poisons the cache for later documents (indexing-restructure finding F-FC, its journal at Xapiand:e9dc044d7).
 
 ## Acceptance criteria
 
@@ -14,23 +14,22 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 A document `{"_store": false, name, age, body}` after documents that cached name and age stores none of the three, and the plain document after it stores all three, in either order of arrival: a test in tests/test_feed_cache*.cc run by the suite, with a mutant (the cache replaying the whole specification again) failing it on a FAIL line.
+- A2 Documents without root reserved keys index byte-identically to the base: indexing-restructure's identity test (C-logs, C-wiki, edges) at this quest's head.
+- A3 No indexing class slower than base beyond the A/A's spread (strict, 5 rounds, C-logs and C-wiki `Schema::index` CPU per document).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None. User-visible: documents with root reserved keys index the same regardless of what came before them (a bug fix: today's behavior depends on arrival order).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-17: option (a) of F-FC: the feed cache serves a field only while its parent's specification is the snapshot's own (no processed reserved key); otherwise the field is fed fresh. Starts after indexing-restructure lands (it holds the schema walk).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The test alone (expected to fail until the fix) does not land early; None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, strong, high).
