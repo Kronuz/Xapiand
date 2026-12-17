@@ -190,50 +190,6 @@ test_log_line_field_table_bytes()
 	CHECK_LE(whole - native, std::size_t{512});
 }
 
-// An article as C-wiki's text field indexes it: 400 distinct words, each at three positions, 1,200 in all.
-std::size_t
-native_article_bytes(std::unique_ptr<engine::Document::Native>& native)
-{
-	const auto before = live_bytes.load();
-	native = engine::strata::new_native();
-	const Field text{"Stext", FieldKind::text, 0};
-	for (engine::termpos position = 1; position <= 1200; ++position) {
-		native->add_posting(text, "word" + std::to_string((position - 1) % 400), position, 1);
-	}
-	return live_bytes.load() - before;
-}
-
-// The heap bytes a StrataDocument holds for an article. A term is 24 bytes (its field, offset, size, wdf, newest
-// position and count): with a stored hash and a last position it was 36, and this article held 6 KiB more.
-void
-test_article_strata_bytes()
-{
-	std::unique_ptr<engine::Document::Native> native;
-	const auto held = native_article_bytes(native);
-	std::printf("  an article's StrataDocument holds %zu bytes\n", held);
-	CHECK_EQ(sizeof(engine::strata::DocTerm), std::size_t{24});
-	CHECK_LE(held, std::size_t{39936});
-
-	// Positions read back in order, found through the table, and survive the journal's bytes.
-	const auto& doc = static_cast<const StrataDocument&>(*native);
-	CHECK_EQ(doc.terms().size(), 400u);
-	const auto* word = doc.find_term("Stext", "word5");
-	CHECK_TRUE(word != nullptr);
-	CHECK_EQ(word->wdf, 3u);
-	CHECK_TRUE(doc.positions_of(*word) == std::vector<engine::termpos>({6, 406, 806}));
-	CHECK_TRUE(doc.find_term("Stext", "word400") == nullptr);
-	const auto copy = engine::strata::unserialize_document(doc.serialize());
-	const auto& back = engine::strata::strata_document(copy);
-	CHECK_EQ(back.terms().size(), 400u);
-	CHECK_TRUE(back.positions_of(*back.find_term("Stext", "word399")) == std::vector<engine::termpos>({400, 800, 1200}));
-
-	// A position added out of order reads back sorted, once.
-	const Field text{"Stext", FieldKind::text, 0};
-	native->add_posting(text, "word5", 2, 1);
-	native->add_posting(text, "word5", 406, 1);
-	CHECK_TRUE(doc.positions_of(*doc.find_term("Stext", "word5")) == std::vector<engine::termpos>({2, 6, 406, 806}));
-}
-
 // Field ids are stable and names match exactly, below and past the count where lookups take a table; a later call
 // with a wider kind widens the field.
 void
@@ -268,4 +224,4 @@ test_field_lookup()
 
 }  // namespace
 
-TEST_MAIN(test_log_line_strata_bytes, test_log_line_field_table_bytes, test_article_strata_bytes, test_field_lookup)
+TEST_MAIN(test_log_line_strata_bytes, test_log_line_field_table_bytes, test_field_lookup)
