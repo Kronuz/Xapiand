@@ -1,7 +1,33 @@
 # Indexing restructure: measurements
 
-> Status: CURRENT (2026-12-14). Phase 1 (S2) step rows for quest indexing-restructure, and the baseline allocation
-> sites.
+> Status: CURRENT (2026-12-16). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
+> base, the step rows that led there, and the baseline allocation sites.
+
+## Phase 1, S2: the one walk, the plan as its memo
+
+The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds
+the plan into it as a per-field memo (Xapiand:ce3e13430); the plan walk of the step rows below (Xapiand:7943cc6da) is
+deleted. The same bench as the step rows: 5 rounds, strict holds, macOS arm64, arms r8 (261216-193024-64d5d5, each
+built with the head harness). CPU-seconds per 1,000 documents, medians; both arms index the same documents with 0
+errors and take 199,999 of C-logs' and 49,999 of C-wiki's documents whole.
+
+| Comparison | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|
+| A/A: plan walk against itself | 261216-193037-b8a841 | 1.008 | 1.001 | 1.002 | 1.002 |
+| fold (B) against the plan walk (A) | 261216-193036-dc3895 | 1.336 | **1.559** | 1.139 | **1.192** |
+| fold (B) against the base (A) | 261216-193039-e40fad | 0.650 | **0.536** | 0.862 | **0.800** |
+
+Medians, `Schema::index`: base 0.02907 / 0.03930, plan walk 0.01023 / 0.02653, fold 0.01595 / 0.03144 (C-logs /
+C-wiki). The A/As inside each run: 0.967 and 1.028 for the decision A/B, 0.999 and 0.954 for the base A/B; the
+A/A run's halves 1.037 and 1.120 (one slow A round on C-wiki).
+
+The architecture review bounded the fold at no worse than 0.47 of the base on C-logs and 0.82 on C-wiki. It reads
+0.536 and 0.800: C-wiki is inside its bound, C-logs is 14% above it and above A2's half (0.5). Against the plan walk
+the fold costs 56% more `Schema::index` CPU on C-logs and 19% more on C-wiki; the prepare 34% and 14%. The bound
+counted only the stored object packed once (1c) and the decision on raw keys (1b); the fold also keeps every root
+cost the plan walk skipped per document: `default_spc`'s copy, the root's feed and `dispatch_process_properties`,
+the `Fields` list of name strings, the id and version holders, and the stored object's tree of inserts.
+The profile of the fold (261216-215427-afe0b3, .scratch/xapiand/indexing-restructure/profile-r8/) names the split.
 
 ## Phase 1, S2: CPU per document, step by step
 
