@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: ready for review: round 1 (A3, D1's test); A1 and A2 wait on the node wiring after one-delete
+State: waiting on jobs 261217-012115-f2b3c8 261217-012118-2bb076
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,19 +26,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Register `cert_renewal.cc` in `xapiand_cluster_server` (src/cluster/CMakeLists.txt) with
-   `XAPIAND_CLUSTER_TEST_SWITCHES` under BUILD_TESTS (N4); share the exchange step and save with
-   `join_cluster` (N5); `joins.cc` and `found_cluster` pass `certificate_lifetime()` and the retry
-   window (against consensus-issuer-seconds via -DFETCHCONTENT_SOURCE_DIR_CONSENSUS until the repin).
-2. Renewal gains an injectable wall clock (D1's skew check before saving, logged with the offset)
-   and the cold path's hook (D3); `tests/cluster/test_cert_renewal.cc` constructs it directly over
-   loopback hosts: renew, skew lagging/within tolerance, retired, cold path retired/active.
-3. Last, after one-delete lands: the wiring in `node.*` (start with the node, before admission:
-   N3) and `Membership::reload` in `membership_node.*` (D2); `RootRecords`' applied-copy read for
-   the cold path in `membership_root.*` (see Blocked on).
-4. Process tests in `test_cert_renewal.py`: A1 (short lifetime, rolling restarts, writes and
-   searches over 4 lifetimes, a node reaching the cluster through a seed past the first notAfter:
-   D2), A2 (crash points at each kill row; a node stopped past expiry); jobs and mutants.
+1. Read jobs 261217-012115-f2b3c8 (A3) and 261217-012118-2bb076 (renew, skew: D1's test); fix and
+   rerun only what fails. Both build against `.scratch/cert-renewal/consensus-b1` (pinned consensus
+   plus consensus-issuer-seconds' Issuer diff, 1 h backdate cap): keep that directory until the repin.
+2. Not pushed: CI builds at the pinned consensus, where `joins.cc` and `found_cluster` passing
+   seconds to `Issuer(hours)` do not compile. Push after the repin (one-zstd's pin commit).
+3. Last, after one-delete lands: `node.*` wiring (Renewal from the node's start, before admission;
+   targets: leader, members, own port, seeds, saved peers; reload calls `HostTransport::reload` and
+   a new `Membership::reload`, D2) and the cold signer (`prepare_admit` over the applied copy and a
+   `ct::Issuer` in process, D3; needs `membership_root.*`, Blocked on). Then the process cases: A1
+   (lifetime 24 s, 3 nodes, rolling restarts, writes and searches over 4 lifetimes, a node through
+   a seed past the first notAfter), A2 (crash points per kill row; stopped past expiry), with the
+   mutants (no renewal, 10-minute window, no Membership reload, cold path without the predicate).
+4. Found while testing: a renewer refuses a member whose own leaf expired (`ca`): the targets
+   order and the cold path cover it; worth a row in the mechanism doc once the wiring lands.
 
 ## Blocked on
 
@@ -54,7 +55,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 |---|---|
 | A1 | <no evidence yet> |
 | A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
+| A3 | 261217-012115-f2b3c8 (pending: exchange process case, retired unit case) |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
 
