@@ -14569,6 +14569,21 @@
         "todo": "0c2e546e"
       },
       "text": "to do, critical path first:\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: master changed 29 files since quest/xapiand/deferred-red-cluster branched (e.g. CMakeLists.txt): merge master into it (`campaign land deferred-red-cluster --merge-main`); new): `campaign land deferred-red-cluster --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:33:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:33:41",
+      "by": "campaign",
+      "closed": "lead: fresh contributor launched to compute A2 and write A3",
+      "id": "msg-1182",
+      "settles": {
+        "todo": "7e99478b"
+      },
+      "text": "to do, critical path first:\ntodo: resume prospect-two-phase-source (its journal waits on jobs 261217-001051-5fdd93, 261217-001052-690571, 261217-001053-8bc3f4, 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa and 261217-001112-f9bb36, which passed 4 min ago; new): `campaign status prospect-two-phase-source`, read them, or park it with a reason"
     }
   ],
   "pins": [
