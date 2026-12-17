@@ -12,15 +12,26 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Step 1 (code + A1 test), in the prospect worktree: `source_scorer` two-phase (operators.hh) with one cost
+  choice in `approx_advance`: the lead's mean step (EMA over ~16 candidates, each step capped at 32) below
+  `dense_step` (4) scans the column to the next accepted value (the column leads), else returns the next present
+  ordinal untested and `matches()` tests it (the lead leads). test/two_phase_source_test.cc keeps today's scorer
+  verbatim (`scan_source`) and compares both. Scratch: /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/prospect-two-phase-source
+  (`build.sh PROSPECT BUILD` builds Xapiand at query-floor's head dd0279736, archived in xapiand-src, with
+  query-floor's deps and automata a289a07 for prospect main).
 
 ## Next
 
-1. <step>
+1. Build and run two_phase_source_test; mutant (matches() always true) on a branch, never landed.
+2. Calibrate `dense_step` on C-logs term_range (scratch knob via env, never committed): arms scan-only, test-only, hybrid.
+3. A2 jobs (strict, 5 rounds + A/A): S at eef601d, at e512c5d, at the head; X.
+4. A3 doc + README row; State ready for review; `campaign verify`.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+- msg-1146 (to the lead): the file set names test/CMakeLists.txt, which prospect lacks; tests register in the
+  root CMakeLists.txt. Default taken: 3 lines added there (two_phase_source_test), nothing else; widen the set to
+  CMakeLists.txt or rule otherwise.
 
 ## Evidence
 
