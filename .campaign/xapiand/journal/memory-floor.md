@@ -1,6 +1,6 @@
 # memory-floor: journal
 
-State: ready for review (A1 early landing: the branch is docs and journal only after c3's revert; A2 on C-wiki waits on indexing-restructure phase 4, A3 after it).
+State: waiting on jobs 261216-203900-70a250 (verify build-test for the A1 early landing: the branch is docs and journal only after c3's revert; A2 on C-wiki waits on indexing-restructure phase 4, A3 after it).
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,7 +25,7 @@ Summary (detail in memory-floor-history.md):
 
 ## Next
 
-1. Verify gate at the head for the early landing of A1 (docs only; the quest's "May land early").
+1. Read verify build-test 261216-203900-70a250 (A1 early landing; docs only, the quest's "May land early").
 2. After indexing-restructure phase 4 lands: merge master, measure S vs X on both corpora again (`sx.sh`), and
    snapshot C-wiki's spike if it still misses; that is A2's remaining row.
 3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
@@ -49,7 +49,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/memory-floor.md` ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below) |
+| A1 | [artifact] `docs/perf/memory-floor.md`; gate build-test 261216-203900-70a250 (pending) ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below) |
 | A2 | open: C-logs meets the target (S/X 0.76, c1+c2 landed at 255eab750); C-wiki S/X 1.17 waits on indexing-restructure phase 4 (quest Decisions). c3 measured and reverted; `docs/perf/memory-floor.md` (A2 sections) |
 | A3 | not started (after A2) |
 
