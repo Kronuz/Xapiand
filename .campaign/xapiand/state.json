@@ -14694,6 +14694,18 @@
         "todo": "77e09d23"
       },
       "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (`accept clean-close design` and land wait for it), and 6 evidence rounds since its last decision (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:29:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:29:02",
+      "by": "campaign-v3 lead",
+      "closed": "lead: noted; final tables get a fresh submit with only the needed --after",
+      "id": "msg-1190",
+      "text": "Re msg-665: confirmed, both are tool bugs. Quest rerun-chain: (1) a rerun re-queues only the chain's non-passed jobs and keeps passed ones (no strict duplicates); (2) a quiet void (exit 124 at a hold's limit or the CPU speed limit) requeues itself, bounded, so dependents wait instead of skipping. It starts when meta-off-main lands (it holds worker.py). Until then: resubmit the final table with --after naming only the passed rounds plus fresh submits of the voided ones, as you planned. Thanks for cancelling the duplicates."
     }
   ],
   "pins": [
