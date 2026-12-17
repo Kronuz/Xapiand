@@ -24,7 +24,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   quest/xapiand/prospect-two-phase-source-mutant (prospect:5a6f521, matches() always true; never land).
 - Xapiand at query-floor's head does not build against prospect main with Xapiand's termdict pin d7f5954
   (fielddict.hh:502 needs termdict 3f13708's cursor::seek(from, visit)). A cmake -D override
-  (FETCHCONTENT_SOURCE_DIR_TERMDICT, no Xapiand file edit) supplies 3f13708 for every arm; rebuilding.
+  (FETCHCONTENT_SOURCE_DIR_TERMDICT, no Xapiand file edit) supplies 3f13708 for every arm; all three build.
+- Calibration c1 (one strict round, S only, 40 term_range queries x search/count, scratch `calib/c1`, never
+  evidence): test-only (probe) and the hybrid both cut narrow-range queries 3-10x (302/404/206 at 900-3600 s:
+  2.3-4.1 ms -> 0.3-0.5 ms count). But the unbounded scan under a dense estimate lost on `304` narrow ranges
+  (#29 count 0.80 test-only vs 2.78 hybrid): bursts of 304 inside the rejected stretch flip the estimate to
+  dense and one scan then reads to the range. Fix prospect:7fbc1d4: the scan ahead tests at most 64 values,
+  then hands back the next present ordinal untested. Wide `status:200` cells move +-15% between arms in one
+  round (noise); c2 = 3 rounds x 6 arms (main, test-only, budget 16/64/unbounded, step 12) is running.
 
 ## Next
 
