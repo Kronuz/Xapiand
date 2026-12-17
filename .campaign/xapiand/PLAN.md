@@ -119,7 +119,7 @@ The owner decides these; everything else the lead decides and records below.
 
 ## Open questions for the owner
 
-1. The product name, after a trademark search (Phase 8c).
+1. Answered (D201): Stratad 2.0, after a trademark search (Phase 8c).
 2. Answered (D33): the owner had the 66 archived branches deleted on 2026-11-02; their `archive/*`
    tags stay (strata `docs/status/branch-triage-2026-10-30.md`).
 3. Not the owner's: the default of the wide-search caps is the lead's call (`phase7c-wide-sr8.md`,
@@ -415,6 +415,10 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D216 | 2026-12-16 | Owner: a document DELETE on a missing index answers 404 and creates nothing (it has created the index since v0.4.0, now with a 5-shard placement); its own small change after one-delete. one-delete's user-visible status-code changes for a closed node's DELETE and writes go with the lead's recommendation; the lead lists them to the owner when the design is fixed. The closed (cluster-of-one) mode's own data and delete path (one-delete Q3) is parked until after the release, decided by measurement. | owner | User-visible behavior is the owner's; a delete must not have a create as a side effect. |
 | D217 | 2026-12-16 | Owner (gate change): the T1 thread census (harness/gate7c_rows.sh ALLOW) admits cluster's threads: the state-directory writer is named Xapiand:CW (src/cluster/node.cc), the control socket's thread Xapiand:CS (src/cluster/control.cc), and ALLOW adds Xapiand:CW, Xapiand:CS, Xapiand:JB (the bulk loop) and iou-wrk (the kernel's io_uring workers, which the process cannot name). Kept as threads, not folded: a slow state fsync stays off every loop. arm64 run 49899765073 named the offenders. | deferred-red-cluster A2 |
 | D218 | 2026-12-17 | Lead: parity-rows' rounds after its correctness acceptance were reruns, not fixes: master flakes under host load (cluster_parity_delete, cluster_process_three, cold_lagging; hunt rows 2026-12-17), CI's async_check row for the reviewed unlink, and evidence moved to the head. No code defect is open; one round is extended to land. Owner, same day: land parity-rows per the lead's recommendation. |
+| D201 | 2026-12-17 | Owner, on the lead's recommendation: the product is named Stratad 2.0 (Xapiand 2.0 the fallback), subject to the trademark search the release quest runs before the name ships (Phase 8c). | owner |
+| D219 | 2026-12-17 | Owner, on the lead's recommendations: (1) the architecture and design book starts after the first release (how-it-works notes keep landing per mechanism meanwhile); (2) gate change: strata's ThreadSanitizer tests run in two shards (cpp-libraries:5d8ab12 adds `tsan_shards`; strata:be39b21b sets '[1, 2]'): main's TSan runs took 23-58 minutes against the 60-minute cap. | owner |
+| D220 | 2026-12-17 | Owner: extend indexing-restructure by 1 round (`campaign converge --extend 1`). K1 of the design re-check at Xapiand:25c7dce20 (Xapiand:c46aeb88c) is a harness-precision gap, not a design class: the identity digest sorts fields by name, but the index reads field arrival order. The round keeps fields in arrival order and sorts terms only within a field, records the goldens again at the base, adds a field-order mutant the identity test kills, merges master, and gets CI green; one design re-check closes it. |
+| D221 | 2026-12-17 | Lead: split query-floor's C-wiki rows and the two C-logs agg cells into query-floor-wiki (needs query-floor). query-floor met every C-logs range, term_range and sort class (range counts from 1.11-1.59x to 0.34-0.74x X); the C-wiki misses are a different mechanism (a per-request fixed cost on sub-ms queries, plus +10-15% from the prospect 4e676ab bump, e6) in other repositories, and query-floor's first fix step could not reach 0.8 (option b of its journal). query-floor lands with the C-wiki regression stated; query-floor-wiki A1 locates and takes it back. |
 
 ## Pending owner
 
