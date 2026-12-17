@@ -1,6 +1,6 @@
-> Status: CURRENT (2026-12-16) quest `query-floor` A1-A3, macOS: range counts and range searches on C-logs against
-> v1.0.0-alpha.11, before and after each change. A1 and A2 are measured wins; the last section locates the next
-> hotspot, a range in a conjunction scanning its column, which lies in prospect.
+> Status: CURRENT (2026-12-17) quest `query-floor` A1-A4, macOS: range counts and range searches on C-logs against
+> v1.0.0-alpha.11, before and after each change, and the final full-harness table at the prospect 4e676ab bump. C-logs
+> meets D198 on every range, term_range and sort class; C-wiki `and` and `phrase` miss (1.06-1.15x X).
 
 # query-floor: range queries decode only what the range needs
 
@@ -333,39 +333,44 @@ slower (13.9 to 17.0 ms, still 0.56x X). That loss sets term_range's p99, which 
 ### The prospect bump: a two-phase `source_scorer` (prospect:4e676ab)
 
 Xapiand:39ba3a619 pins prospect 4e676ab, where prospect-two-phase-source landed the probe's change
-(prospect/docs/perf/two-phase-source.md), with termdict 3f13708 and automata a289a07 at prospect's own pins. No
-Xapiand source changes. Rounds e5 (jobs 261217-030836-d3755f, -030838-39891e, -030839-955e50, -030841-a184d6,
--030842-55d189; strict, macOS; base S at fix 2 Xapiand:444ba0a3d; new S at the bump Xapiand:b8ba49455, built by
-261217-030831-33fa3d; each against X), median over five rounds (min-max):
+(prospect/docs/perf/two-phase-source.md), with termdict 3f13708 and automata a289a07 at prospect's own pins.
+prospect eef601d..4e676ab also brings prefix, wildcard and fuzzy expansion (inside phrases too, with a per-segment
+byte budget), a minimum-match OR, the field pool's reader and new strata, completion and journal pins. The master
+merge before it (Xapiand:3ecd513b2) changes no query on these paths beyond an id-range check every GET's route runs.
+Rounds e5, the reruns (jobs 261217-062853-7fec67, -062853-76458c,
+-062853-7f7391, -062854-88ce8f, -062854-428868; strict, macOS; base S at fix 2 Xapiand:444ba0a3d; new S at the bump
+Xapiand:b8ba49455, built by 261217-030831-33fa3d; each against X; both arms run binaries copied to the scratch `bin/`),
+median over five rounds (min-max). The first pass (261217-030836-d3755f .. -030842-55d189) raced a profile in the
+slot and gave the same verdicts.
 
 | Class | base S ms | new S ms | X ms | base S/X | new S/X | new/base | X A/A |
 |---|---|---|---|---|---|---|---|
-| p50 range_size/count | 6.73 | 7.09 | 11 | 0.645 (0.490-0.740) | 0.597 (0.529-0.675) | 0.945 (0.914-1.208) | 1.036 (0.856-1.053) |
-| p50 range_size/search | 11 | 11.1 | 19.9 | 0.578 (0.507-0.608) | 0.563 (0.504-0.606) | 0.921 (0.891-1.175) | 1.019 (0.979-1.092) |
-| p50 range_time/count | 7.25 | 5.12 | 9.11 | 0.783 (0.625-0.840) | 0.577 (0.565-0.707) | 0.754 (0.635-0.897) | 1.068 (0.960-1.197) |
-| p50 range_time/search | 11.1 | 8.58 | 16.8 | 0.662 (0.535-0.705) | 0.545 (0.500-0.629) | 0.774 (0.742-0.951) | 1.112 (0.940-1.190) |
-| p50 term_range/count | 2.11 | 0.525 | 1.53 | 1.212 (1.052-1.549) | 0.355 (0.316-0.366) | 0.249 (0.233-0.297) | 1.132 (0.993-1.169) |
-| p50 term_range/search | 2.73 | 1.25 | 1.84 | 1.416 (1.237-1.759) | 0.726 (0.619-0.788) | 0.458 (0.422-0.545) | 1.117 (0.975-1.169) |
-| p99 range_size/count | 19 | 19.8 | 29.8 | 0.637 (0.614-0.855) | 0.720 (0.602-0.834) | 1.045 (0.865-1.161) | 0.994 (0.813-1.228) |
-| p99 range_size/search | 45.9 | 42.2 | 59.8 | 0.799 (0.712-0.837) | 0.749 (0.623-0.789) | 0.919 (0.735-1.015) | 1.002 (0.897-1.281) |
-| p99 range_time/count | 16.3 | 16.9 | 30.1 | 0.546 (0.508-0.790) | 0.560 (0.499-0.567) | 1.037 (0.708-1.347) | 0.892 (0.829-1.000) |
-| p99 range_time/search | 32.1 | 29.6 | 67.8 | 0.477 (0.414-0.606) | 0.412 (0.392-0.493) | 0.870 (0.732-1.238) | 0.989 (0.750-1.058) |
-| p99 term_range/count | 16.2 | 18 | 31.5 | 0.542 (0.494-0.690) | 0.570 (0.525-0.600) | 1.102 (0.969-1.164) | 0.993 (0.889-1.036) |
-| p99 term_range/search | 28.9 | 30.7 | 64.3 | 0.462 (0.442-0.624) | 0.445 (0.441-0.471) | 1.070 (0.924-1.099) | 0.895 (0.766-1.029) |
+| p50 range_size/count | 6.61 | 7.02 | 10.4 | 0.637 (0.578-0.676) | 0.687 (0.555-0.772) | 1.061 (1.026-1.219) | 0.980 (0.815-1.076) |
+| p50 range_size/search | 10.7 | 11.1 | 19.3 | 0.559 (0.509-0.645) | 0.557 (0.515-0.648) | 1.053 (0.926-1.153) | 0.923 (0.861-1.181) |
+| p50 range_time/count | 6.7 | 5.58 | 9.35 | 0.754 (0.613-0.805) | 0.563 (0.510-0.703) | 0.761 (0.680-0.899) | 0.970 (0.895-1.275) |
+| p50 range_time/search | 10.8 | 9.01 | 16.9 | 0.627 (0.540-0.662) | 0.553 (0.477-0.598) | 0.835 (0.819-0.863) | 1.032 (0.957-1.154) |
+| p50 term_range/count | 2.03 | 0.539 | 1.59 | 1.277 (1.124-1.404) | 0.353 (0.322-0.376) | 0.253 (0.248-0.308) | 1.026 (1.017-1.179) |
+| p50 term_range/search | 2.74 | 1.22 | 1.94 | 1.417 (1.219-1.521) | 0.656 (0.590-0.731) | 0.466 (0.412-0.484) | 1.032 (0.956-1.153) |
+| p99 range_size/count | 18.6 | 20.2 | 24.9 | 0.707 (0.673-1.039) | 0.741 (0.685-0.833) | 1.047 (0.781-1.366) | 1.002 (0.747-1.026) |
+| p99 range_size/search | 41.6 | 42.4 | 51.9 | 0.745 (0.642-1.098) | 0.737 (0.678-0.819) | 0.951 (0.805-1.227) | 0.926 (0.860-1.185) |
+| p99 range_time/count | 15.7 | 17.1 | 30.2 | 0.510 (0.488-0.553) | 0.577 (0.459-0.678) | 1.079 (1.018-1.213) | 1.041 (0.816-1.227) |
+| p99 range_time/search | 27.8 | 28.4 | 70.3 | 0.384 (0.349-0.402) | 0.420 (0.377-0.508) | 1.045 (0.999-1.083) | 1.060 (0.941-1.222) |
+| p99 term_range/count | 15.6 | 18.2 | 31 | 0.555 (0.447-0.588) | 0.599 (0.508-0.675) | 1.144 (1.041-1.275) | 0.971 (0.879-1.121) |
+| p99 term_range/search | 27.5 | 31 | 64.2 | 0.432 (0.400-0.464) | 0.502 (0.474-0.565) | 1.130 (1.028-1.218) | 1.007 (0.958-1.202) |
 
-Verdict: a win for term_range at p50, and every range class meets D198.
+Verdict: a win for term_range at p50, and every range class meets D198 at the median.
 
-- term_range takes 75% less time at p50 as a count (0.249, every round 0.233-0.297) and 54% less as a search (0.458,
-  0.422-0.545), far outside the A/A: 0.36x and 0.73x X, from 1.21x and 1.42x.
-- range_time at p50 is 23-25% faster at the median (0.754, 0.774), but its worst rounds (0.897, 0.951) sit inside the
-  A/A's spread (up to 1.19): likely a win, not a proven one. The range_size cells and every p99 cell are inside the
-  A/A (0.87-1.10).
-- Loss stated: p99 term_range/count is 10% slower at the median (1.102, 0.969-1.164) and term_range/search 7%
-  (1.070), the wide ranges under `status:200` that now test the range on each candidate (prospect's A2 shows the
-  same, 1.08-1.10 of main). Both stay well under the margin (0.57x, 0.45x X).
-- Against D198 after the bump, every range class meets 0.8 at p50 and p99 at the median: the closest are p99
-  range_size/search 0.749 (worst round 0.789), p50 term_range/search 0.726 (0.788) and p99 range_size/count 0.720
-  (one round at 0.834).
+- term_range takes 75% less time at p50 as a count (0.253, every round 0.248-0.308) and 53% less as a search (0.466,
+  0.412-0.484), far outside the A/A: 0.35x and 0.66x X, from 1.28x and 1.42x.
+- range_time at p50 is 17-24% faster (0.761, 0.835); the search's every round sits at 0.82-0.86, the count's worst
+  round (0.899) inside the A/A's spread.
+- Losses stated: p99 term_range/count is 14% slower (1.144, every round above 1.04) and term_range/search 13%
+  (1.130), the wide ranges under `status:200` that now test the range on each candidate (prospect's A2 shows the
+  same). p99 range_time/count is 8% slower (1.079, every round above 1.0) and p50 range_size/count 6% (1.061, every
+  round above 1.02), both inside the X A/A's per-round spread (0.82-1.23), so small and not proven. Each stays under
+  the margin (0.42-0.69x X).
+- Against D198 after the bump, every range class meets 0.8 at the median; two cells have a round above it: p99
+  range_size/count (worst 0.833) and p99 range_size/search (0.819).
 
 ### range_time counts: the column scan's floor in this file set
 
@@ -376,3 +381,135 @@ memcmp), postings 720 (term_range's term). `accept` is at its floor in src/multi
 and two bound compares on a single value, and inlining the compares lost (change 2). The rest of a count is
 prospect's column cursor, outside this quest's file set; a range count that reads no column (a points or
 block-bounds index over the slot) is a prospect design, not a fix here.
+
+## A4: the final table
+
+S at the bump (Xapiand:b8ba49455, binary `bin/xapiand-S-b8ba49455`) against X (v1.0.0-alpha.11), speed-floor's full
+harness (Xapiand:37f4fec42 driver, closing harness Xapiand:ec4e6d937) on the kept query sets: C-wiki's first 50,000
+documents and C-logs' first 200,000, three timed runs of each query after a warm pass, concurrency 1. "final" is one
+`exclusive` round per corpus (jobs 261217-085509-2786e1 wiki, 261217-085510-245dd1 logs), the table A4 asks for;
+beside it the five `strict` rounds f2 (wiki 261217-062854-cc82bd, -062855-2c2c9a, -062855-53332a, -062856-87acb8,
+-062820-1cb4e3; logs 261217-062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f), median
+(min-max) of the per-round S/X. S and X ms are the final round's.
+
+### C-wiki
+
+| Class | S ms | X ms | S/X, final | S/X, five strict rounds | D198 |
+|---|---|---|---|---|---|
+| p50 and/count | 0.338 | 0.295 | 1.146 | 1.171 (0.742-1.270) | **misses** |
+| p50 and/search | 0.525 | 0.481 | 1.093 | 1.039 (0.807-1.247) | **misses** |
+| p50 or/count | 0.381 | 0.736 | 0.517 | 0.500 (0.482-0.564) | meets |
+| p50 or/search | 0.776 | 1.29 | 0.604 | 0.532 (0.495-0.615) | meets |
+| p50 phrase/count | 0.353 | 0.308 | 1.145 | 1.044 (0.770-1.281) | **misses** |
+| p50 phrase/search | 0.4 | 0.351 | 1.141 | 1.031 (0.828-1.297) | **misses** |
+| p50 term/count | 0.255 | 0.544 | 0.469 | 0.517 (0.404-0.607) | meets |
+| p50 term/search | 0.588 | 0.922 | 0.638 | 0.632 (0.522-0.746) | meets |
+| p99 and/count | 0.608 | 1.29 | 0.472 | 0.451 (0.363-0.495) | meets |
+| p99 and/search | 1.35 | 1.97 | 0.686 | 0.804 (0.518-1.130) | meets |
+| p99 or/count | 0.622 | 3.06 | 0.203 | 0.180 (0.151-0.191) | meets |
+| p99 or/search | 1.81 | 9.72 | 0.186 | 0.177 (0.095-0.252) | meets |
+| p99 phrase/count | 0.644 | 0.608 | 1.059 | 1.142 (0.969-2.392) | **misses** |
+| p99 phrase/search | 0.866 | 0.778 | 1.113 | 0.894 (0.632-2.104) | **misses** |
+| p99 term/count | 0.467 | 0.838 | 0.557 | 0.605 (0.374-0.668) | meets |
+| p99 term/search | 0.821 | 2.05 | 0.400 | 0.415 (0.358-1.038) | meets |
+
+### C-logs
+
+| Class | S ms | X ms | S/X, final | S/X, five strict rounds | D198 |
+|---|---|---|---|---|---|
+| p50 agg_histogram/search | 112 | 125 | 0.898 | 0.765 (0.670-0.832) | **misses** |
+| p50 agg_stats/search | 65.7 | 89.8 | 0.732 | 0.706 (0.652-0.772) | meets |
+| p50 agg_terms/search | 82 | 108 | 0.756 | 0.735 (0.687-0.844) | meets |
+| p50 range_size/count | 7.17 | 9.82 | 0.730 | 0.603 (0.539-0.714) | meets |
+| p50 range_size/search | 11.2 | 17.1 | 0.654 | 0.559 (0.393-0.610) | meets |
+| p50 range_time/count | 5.76 | 8.24 | 0.699 | 0.504 (0.422-0.574) | meets |
+| p50 range_time/search | 9.43 | 16.1 | 0.587 | 0.491 (0.420-0.555) | meets |
+| p50 sort_size/count | 1.87 | 54.5 | 0.034 | 0.017 (0.010-0.018) | meets |
+| p50 sort_size/search | 24.7 | 80.7 | 0.306 | 0.268 (0.234-0.293) | meets |
+| p50 sort_time/count | 0.513 | 68.1 | 0.008 | 0.012 (0.008-0.014) | meets |
+| p50 sort_time/search | 38.2 | 89 | 0.430 | 0.407 (0.371-0.505) | meets |
+| p50 term_range/count | 0.529 | 1.54 | 0.344 | 0.326 (0.277-0.383) | meets |
+| p50 term_range/search | 1.37 | 1.88 | 0.728 | 0.656 (0.592-0.785) | meets |
+| p99 agg_histogram/search | 120 | 154 | 0.779 | 0.747 (0.640-0.838) | meets |
+| p99 agg_stats/search | 86.7 | 95.3 | 0.910 | 0.737 (0.649-0.785) | **misses** |
+| p99 agg_terms/search | 94.9 | 148 | 0.643 | 0.747 (0.630-0.833) | meets |
+| p99 range_size/count | 17.7 | 24 | 0.737 | 0.678 (0.588-0.852) | meets |
+| p99 range_size/search | 37.4 | 53.3 | 0.702 | 0.720 (0.614-0.847) | meets |
+| p99 range_time/count | 19.4 | 29.8 | 0.650 | 0.509 (0.452-0.576) | meets |
+| p99 range_time/search | 32.1 | 66.1 | 0.486 | 0.431 (0.396-0.487) | meets |
+| p99 sort_size/count | 18 | 81.1 | 0.222 | 0.250 (0.189-0.265) | meets |
+| p99 sort_size/search | 62.3 | 114 | 0.548 | 0.473 (0.419-0.526) | meets |
+| p99 sort_time/count | 19.3 | 104 | 0.185 | 0.205 (0.156-0.237) | meets |
+| p99 sort_time/search | 71.1 | 149 | 0.479 | 0.549 (0.429-0.638) | meets |
+| p99 term_range/count | 19.3 | 32.7 | 0.590 | 0.581 (0.427-0.754) | meets |
+| p99 term_range/search | 29.8 | 60 | 0.497 | 0.452 (0.386-0.532) | meets |
+
+Verdict: C-logs meets D198 on every class this quest targets; C-wiki `and` and `phrase` miss, and two C-logs
+aggregation cells miss in the exclusive round.
+
+- Every range, term_range and sort class meets 0.8 at p50 and p99 in the final round (0.008-0.737) and at the
+  median of the five strict rounds. The dry run's C-logs misses (range counts 1.11-1.59x, term_range/search p50
+  1.63x) are now 0.34-0.74x.
+- C-wiki misses at p50 on and/count 1.15x X, and/search 1.09x, phrase/count 1.15x, phrase/search 1.14x, and at p99
+  on phrase/count 1.06x and phrase/search 1.11x. The five strict rounds agree at p50 (1.03-1.17 at the median);
+  p99 and/search sits on the line there (0.804, 0.52-1.13). The dry run had and/count p50 0.93, and/search 1.06,
+  phrase/search p99 1.05: no change of this quest targets these classes, and the bump made them slower (e6 below).
+- C-logs agg_histogram/search p50 (0.898) and agg_stats/search p99 (0.910) miss in the exclusive round and meet at
+  the strict median (0.765, 0.737), each straddling in the dry run too (0.878 and 0.762). This quest leaves a search
+  with aggregations on its old path (fix 1 keeps the spy when `_aggs` is asked). In the exclusive round X ran
+  agg_histogram at p50 13% faster than its strict median (125 against 143 ms) and S 6% slower (112 against 106): one
+  round cannot place these cells on either side of 0.8.
+- Not query classes, stated for completeness: peak_rss misses on both corpora (1.14x wiki, 1.11x logs, final);
+  indexing rate and disk meet.
+
+## C-wiki `and` and `phrase`: the bump against fix 2 (e6)
+
+C-wiki, five `strict` rounds (jobs 261217-063016-0c5f97, -063018-9e4d23, -063019-373071, -063020-64d341,
+-063021-486bea): base S at fix 2 (Xapiand:444ba0a3d), new S at the bump (Xapiand:b8ba49455), each against X, arms
+rotating. Median (min-max):
+
+| Class | base S ms | new S ms | X ms | base S/X | new S/X | new/base | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 and/count | 0.363 | 0.417 | 0.358 | 1.002 (0.876-1.157) | 1.132 (1.074-1.610) | 1.152 (1.030-1.450) | 1.041 (0.937-1.196) |
+| p50 and/search | 0.605 | 0.668 | 0.552 | 1.085 (0.919-1.244) | 1.120 (1.067-1.621) | 1.104 (0.958-1.408) | 1.063 (0.922-1.211) |
+| p50 or/count | 0.399 | 0.411 | 0.769 | 0.499 (0.457-0.632) | 0.537 (0.487-0.629) | 1.030 (0.783-1.207) | 1.023 (0.955-1.140) |
+| p50 or/search | 0.927 | 0.851 | 1.47 | 0.664 (0.468-0.716) | 0.607 (0.538-0.739) | 1.031 (0.918-1.086) | 1.079 (0.910-1.148) |
+| p50 phrase/count | 0.36 | 0.378 | 0.358 | 0.989 (0.685-1.135) | 1.210 (1.024-1.432) | 1.145 (0.976-1.337) | 1.091 (0.992-1.330) |
+| p50 phrase/search | 0.419 | 0.44 | 0.414 | 0.995 (0.721-1.102) | 1.191 (1.014-1.408) | 1.104 (0.971-1.400) | 1.113 (1.011-1.279) |
+| p50 term/count | 0.284 | 0.356 | 0.575 | 0.455 (0.451-0.599) | 0.549 (0.522-0.781) | 1.325 (1.119-1.420) | 0.946 (0.858-1.060) |
+| p50 term/search | 0.646 | 0.712 | 0.931 | 0.702 (0.585-0.832) | 0.711 (0.644-1.176) | 1.170 (0.861-1.620) | 0.972 (0.802-1.078) |
+| p99 and/count | 0.695 | 1.06 | 1.35 | 0.477 (0.449-0.548) | 0.804 (0.444-1.118) | 1.531 (0.857-1.993) | 0.976 (0.859-1.216) |
+| p99 and/search | 1.63 | 2.38 | 1.97 | 0.833 (0.550-0.901) | 1.164 (0.792-2.432) | 1.497 (1.088-3.106) | 0.940 (0.817-1.324) |
+| p99 or/count | 0.662 | 0.667 | 3.43 | 0.169 (0.154-0.229) | 0.204 (0.174-0.447) | 1.047 (0.913-1.981) | 1.071 (0.911-1.315) |
+| p99 or/search | 2.12 | 2.16 | 10.3 | 0.181 (0.166-0.299) | 0.204 (0.169-0.389) | 1.147 (0.785-1.240) | 1.049 (0.981-1.217) |
+| p99 phrase/count | 0.633 | 0.661 | 0.65 | 0.941 (0.656-1.571) | 1.270 (0.885-3.121) | 1.016 (0.928-1.878) | 1.170 (0.993-1.556) |
+| p99 phrase/search | 0.95 | 1.45 | 0.86 | 1.062 (0.600-1.458) | 1.693 (0.803-2.154) | 1.113 (1.024-1.680) | 1.306 (1.019-1.308) |
+| p99 term/count | 0.508 | 0.54 | 0.92 | 0.620 (0.377-0.810) | 0.610 (0.399-1.729) | 1.446 (0.617-2.468) | 0.929 (0.739-1.081) |
+| p99 term/search | 1.01 | 2.56 | 2.14 | 0.473 (0.362-1.042) | 1.083 (0.931-2.104) | 2.303 (1.554-3.571) | 1.005 (0.800-1.183) |
+
+Per query (each query's median over the five rounds, new minus base), against X's own per-query A/A of 0.90-1.04:
+
+| Class | Median added time | Queries slower |
+|---|---|---|
+| term/count, term/search | +0.079 ms, +0.082 ms | 40 of 40, 40 of 40 |
+| and/count, and/search | +0.042 ms, +0.050 ms | 40 of 40, 36 of 40 |
+| phrase/count, phrase/search | +0.036 ms, +0.037 ms | 24 of 26, 24 of 26 |
+| or/count, or/search | +0.011 ms, +0.013 ms | 23 of 40, 23 of 40 |
+
+Verdict: yes, the bump slowed C-wiki's term, `and` and phrase queries against fix 2, by 10-15% at p50 (and 1.15,
+phrase 1.10-1.15, term 1.17-1.33), while `or` is unchanged. Before it (base) `and` and phrase were already at X's
+time (S/X 0.99-1.09 at p50), so the bump explains the step from about 1.0x to 1.13-1.21x, not the miss of 0.8.
+
+- The added time is nearly constant per query (0.04-0.08 ms whatever the query's length or matches), on every
+  term and `and` query, so it is a fixed cost per term query or per search, not a cost per match.
+- Cause, not located: profile 261217-031247-19ecfc samples only the C-logs range queries, whose 5-30 ms hide a
+  0.05 ms fixed cost; its differences from fix 2's profile are the two-phase source's own (`two_phase()`,
+  `matches()`, `approx_advance` on the range's scorer). The bump brings, besides the two-phase source, termdict
+  3f13708 (`cursor::seek(from, visit)`), automata a289a07, the term expansion and phrase byte budget, the
+  minimum-match OR, the field pool's reader and new strata/completion/journal pins (prospect eef601d..4e676ab); that
+  `or`, which looks its terms up the same way, stayed flat points away from the term lookup and toward the
+  single-term and conjunction scorers' paths. A `sample` of C-wiki term/`and` queries at both arms would name it.
+- The floor these classes sit on: the harness's client floor (a trivial request to the same server) is 0.21-0.32
+  ms on S and 0.20-0.44 ms on X across e6, f2 and the final round, and X answers and/count in 0.30-0.41 ms at p50.
+  0.8x X is 0.24-0.33 ms, S's own term/count time (0.25-0.34 ms): meeting it asks an `and` or phrase query to cost S
+  no more than a single-term count does now, or a shorter request path for every query.
