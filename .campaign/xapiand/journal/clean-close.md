@@ -1,6 +1,6 @@
 # clean-close: journal
 
-State: ready for review (attribution pairs for t10's flood 503 at Xapiand:4ff4ef190)
+State: waiting on jobs 261217-062340-73de5c 261217-062349-7ed79e 261217-062354-c1f63e 261217-062356-e45bad 261217-062358-19c4c9 261217-062404-8c0de1 261217-062406-e162fc 261217-062454-5030ef 261217-052114-1e5975 261217-052127-6a0a40 261217-052130-336ad9 261217-052133-9525c0 261217-052136-0b4b86 261217-052139-4cf7dc 261217-052142-3edaa0
 Quest: .campaign/xapiand/quests/clean-close.md (the lead's; never edit it)
 History: clean-close.history.md (older Doing, Next, re-check, review rounds, Messages texts, diagnosis tables)
 
@@ -78,6 +78,12 @@ clean-close-store 261217-052142-3edaa0; A3 t10 build 261217-052148-547e92, then 
 261217-052200-eb61d9. Gate: build-test is CI's ('Build + unit + smoke') at the pushed head.
 Void by my mistake, for the lead to cancel (lead's rule: I cancel nothing): 261217-052101-ea079d, the A2 mutant job
 submitted with --env BUILD_ONLY=1, which makes its run only build; 1e5975 replaces it.
+
+Attribution of t10's flood 503 (journal Xapiand:29f654f7d, harness patch Xapiand:4ff4ef190): build 261217-062340-73de5c
+(ASan, ref-base at the merge base Xapiand:64cfeb1e5 and the head), then pairs at light (before = 64cfeb1e5, after =
+the head; --for A3 by the after run): 261217-062349-7ed79e (before first), 261217-062354-c1f63e (after first),
+261217-062356-e45bad, 261217-062358-19c4c9, 261217-062404-8c0de1, 261217-062406-e162fc (alternating). A1/A2 plain
+again at 29f654f7d: 261217-062454-5030ef (22660a passed at b66b808cf; t10.sh's change made it "ran other code").
 
 | Criterion | Evidence |
 |---|---|
