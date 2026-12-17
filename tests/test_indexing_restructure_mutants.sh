@@ -28,6 +28,10 @@ mutants = {
     "memo-stored-raw": ("src/database/schema/plan.cc",
         "\t\tauto form = object.is_null() ? std::nullopt : stored_form(field->type, object);\n",
         "\t\tstd::optional<std::string> form;\n"),
+    # The memo read under a root reserved key the walk processed (H1); edge 68's root `_store: false` must differ.
+    "memo-under-root-key": ("src/database/schema/index.cc",
+        "\t\t\tif (plan && plan->usable && !mut_schema && fields.size() == object.size()) {\n",
+        "\t\t\tif (plan && plan->usable && !mut_schema) {\n"),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",
