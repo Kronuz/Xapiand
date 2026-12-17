@@ -47210,6 +47210,37 @@
       "title": "RocksDB fairness audit and mechanism spec",
       "updated": "2026-11-08T15:39:20"
     },
+    "root-close-deadline": {
+      "accepted": {},
+      "after": [
+        "one-delete"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.*",
+        "tests/cluster/test_root_close*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A node's root close ends at the stop's deadline, never past the stop budget",
+      "updated": "2026-12-17T04:11:47"
+    },
     "scheduler-lazy-rearm": {
       "accepted": {},
       "after": [],
