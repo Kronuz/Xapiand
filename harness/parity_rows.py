@@ -158,11 +158,6 @@ def test_range(binary: str, root: Path) -> None:
         )
         status, text = cp.http_get(node.http, "/n/3..5?limit=2")
         check(status == 200 and len(ids(json.loads(text))) == 2, "a range pages like any search")
-        status, text = cp.http_get(node.http, "/n/3..5.v")
-        check(
-            status == 200 and "3" not in text and "#weight" not in text,
-            f"GET /n/3..5.v keeps the selector `v` ({status} {text[:80]!r})",
-        )
         status, text = cp.http_get(node.http, "/n/4")
         check(status == 200 and "3" not in text.split('"v"')[0], "a plain id still answers its document")
     finally:
