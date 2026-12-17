@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on jobs 261216-172842-60aae4 261216-172844-400140 261216-172845-52921a 261216-172847-118d23 261216-172848-c96f1c 261216-172850-a31827; A1 fix 2 blocked on lead: file set (src/database/utils.h)
+State: blocked on lead: file set (src/database/utils.h) for A1 fix 2; fix 1 measured (a win)
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,8 +43,8 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
    tests/test_query_floor_count.cc (engine paths over 1 and 3 shards, 3 segments, erasures: the hitless count and the
    spy-less search weigh 0 matches, top-10 and spied > 0; totals, hits and `_doc_count` equal; plus the predicate's
    cases). Local Debug: 120 checks OK; test_aggregation_shards, test_coverage_server, test_query_floor OK.
-   Measurement e3 (one change at a time): build 261216-172842-60aae4, strict rounds 261216-172844-400140,
-   -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827 (`$Q/ab/e3`, base = merged head a36eaf147).
+   Measurement e3: a win. Range searches 17-24% less time at p50, 19-23% at p99; term_range/search 6% p50 (in
+   noise), 19% p99; counts unchanged (fix 2's). docs/perf/query-floor.md "A1 fix 1". Master merged after it.
 2. A1 fix 2 (COUNT asks for no hits) waits on src/database/utils.h (Blocked on). Its test extends
    test_query_floor_count (the engine part already proves k = 0 weighs nothing).
 3. Then: identity + mutants (one per fix) as jobs, re-profile for A3 (<5% of the query work: drop it), A4.
@@ -64,7 +64,7 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 
 | Criterion | Evidence |
 |---|---|
-| A1 | fix 1 Xapiand:8845377dc; measurement e3 pending (build 261216-172842-60aae4, rounds 261216-172844-400140, -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827); identity and mutants after fix 2 |
+| A1 | fix 1 Xapiand:8845377dc; measured win e3 (docs/perf/query-floor.md; build 261216-172842-60aae4, rounds 261216-172844-400140, -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827); identity and mutants after fix 2 |
 | A2 | at the merged head fc79c73b4: gate build-test 261216-153236-3c6e62 (`--for A2`, passed: test_query_floor and test_coverage_multivalue_range among 235/235); fails-without at mutant e29dcf133: 261208-190800-b62a87 (exit 8, 10 "mismatch on value" lines; holds: range.cc unchanged); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
 | A3 | <blocked: file set; under 1% at profile 261216-153548-dc4957> |
 | A4 | <needs A1> |

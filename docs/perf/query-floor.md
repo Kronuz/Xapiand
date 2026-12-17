@@ -180,3 +180,29 @@ Two paths score matches nothing reads, and neither lies in `src/engine/strata/se
 The per-request unpacker (A3) is now 57 `madvise` samples in its destructor plus 59 elsewhere, under 1% of the query
 work, down from the 32% that the quest cites from speed-floor's sub-millisecond profile.
 
+
+### A1 fix 1: searches without aggregations run without a spy
+
+Xapiand:8845377dc builds the aggregation spy only when the body asks for aggregations or the search collapses;
+otherwise `aggregations` holds the exact total as `_doc_count`, as the empty spy did. The search then prunes by score
+instead of visiting and scoring every match. Identity: tests/test_query_floor_count.cc (totals, hits and `_doc_count`
+equal to the spied path's, one and three shards, three segments, erasures).
+
+Rounds e3 (jobs 261216-172844-400140, -172845-52921a, -172847-118d23, -172848-c96f1c, -172850-a31827; strict, macOS;
+base S at the merged head Xapiand:a36eaf147, new S at Xapiand:8845377dc, each against X), median over five rounds
+(min-max):
+
+| Class | base S/X | new S/X | new/base | X A/A |
+|---|---|---|---|---|
+| p50 range_size/search | 0.653 | 0.542 | 0.832 (0.767-0.887) | 1.007 |
+| p50 range_time/search | 0.738 | 0.628 | 0.760 (0.657-1.106) | 0.959 |
+| p50 term_range/search | 1.511 | 1.464 | 0.940 (0.883-1.008) | 0.986 |
+| p99 range_size/search | 0.939 | 0.756 | 0.807 (0.788-1.160) | 0.962 |
+| p99 range_time/search | 0.487 | 0.420 | 0.767 (0.698-0.910) | 1.158 |
+| p99 term_range/search | 0.564 | 0.443 | 0.806 (0.706-0.823) | 0.977 |
+| p50 counts (three classes) | 0.963-1.401 | 0.967-1.425 | 0.954-1.028 | 0.992-1.007 |
+
+Range searches take 17-24% less time at p50 and 19-23% at p99; term_range searches 6% at p50 (inside the A/A's
+spread) and 19% at p99. Counts are unchanged, as they never had a spy: they are fix 2's. Still missing D198 after fix
+1: term_range/search p50 (1.46x X), every count class at p50 or p99 (term_range/count p50 1.43x, range_size/count
+p99 1.57x, range_time/count p50 1.05x).
