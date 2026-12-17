@@ -1,6 +1,6 @@
 # flake-hunt: journal
 
-State: ready for review
+State: waiting on jobs 261217-015414-0d8996 261217-015419-861806 261217-015423-24f5f4 261217-015427-334d8f 261217-015431-b92cd3 261217-015435-de9e5e 261217-015439-105c0f 261217-015443-caa1b6 261217-015447-d04711 261217-015515-dc3b60 261217-015520-2a263d 261217-015525-47398e
 Quest: .campaign/xapiand/quests/flake-hunt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,7 +20,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Read the A2/A3 jobs (ids under Evidence); fold failures; then State "ready for review".
+1. Read the round 2 jobs (ids under Evidence; three's ok line now prints each revoke answer); fold failures.
 
 ## Blocked on
 
@@ -45,9 +45,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-011606-2f2b18 (pending) |
-| A2 | test causes, each bound named in docs/dev/flakes.md; case jobs below (pending) |
-| A3 | 20 rounds beside 4 busy processes at Xapiand:3d4421f0a: three 261217-011447-05e87b, multishard 261217-011453-58461d, schema_record 261217-011459-3c84d5, cold_lagging 261217-011505-9c9fc1, paused 261217-011511-749094, parity delete 261217-011518-644180, leader_restart (2 busy) 261217-011530-c3dfe0; full suite x3 261217-011536-7c3bef, 261217-011542-3f514b, 261217-011548-9b5638 (all pending) |
+| A1 | docs/dev/flakes.md (one section per row, evidence named); gate build-test 261217-015525-47398e at Xapiand:64b3fda94 (pending) |
+| A2 | test causes, each bound named in docs/dev/flakes.md; case jobs below; date DSL test with `free_port` 261217-015443-caa1b6 (pending) |
+| A3 | 20 rounds beside 4 busy processes at Xapiand:64b3fda94: three 261217-015414-0d8996, multishard 261217-015419-861806, schema_record 261217-015423-24f5f4, cold_lagging 261217-015427-334d8f, paused 261217-015431-b92cd3, parity delete 261217-015439-105c0f, leader_restart (2 busy) 261217-015435-de9e5e; full suite x3 261217-015447-d04711, 261217-015515-dc3b60, 261217-015520-2a263d (all pending). Round 1 at Xapiand:3d4421f0a: three 261217-011447-05e87b FAILED round 17 at the revoke (msg-1, fixed in round 2) |
 | A4 | [artifact] docs/dev/flakes.md; hunt rows marked by the lead |
 
 No product cause found in the fixed rows, so no fails-without mutant: every fixed cause is the test's (A2's second
