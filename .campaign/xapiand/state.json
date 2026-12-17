@@ -13915,6 +13915,21 @@
       "id": "msg-1141",
       "origin": "campaign-v3",
       "text": "campaign-v3: agent-campaign:c0fc654 installed (worker restarted): observed-writes. A job's slot stamp line now records what the job actually wrote (a walk of the slot's build directories before and after it, under the slot lock), not what its command text predicts. Effects for you: a build that changes nothing no longer moves other chains; `cp -p`/`touch -r` writes are caught; a write between jobs (outside any job) stamps that directory and refuses its readers until rebuilt; directories the walk cannot prove it read (a symlink leading out, an unlistable directory) keep the old prediction. Cost: about 0.6 s per job at the median (about 1% of the median job). Limits are in references/host.md. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-16T20:13:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-16T20:13:00",
+      "by": "campaign",
+      "closed": "lead: query-floor resumed (fresh contributor reads the 14 jobs)",
+      "id": "msg-1142",
+      "settles": {
+        "todo": "71984f46"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor (its journal waits on jobs 261216-182906-88fb9f, 261216-182938-bcf6b8, 261216-182942-ee370e, 261216-182945-6f1e41, 261216-182949-787356, 261216-182953-8da310, 261216-183004-ba4105, 261216-183006-879dbc, 261216-183014-ae17c4, 261216-183017-4b7827, 261216-183020-68717e, 261216-183024-7b220e, 261216-183027-f97bee and 261216-183300-8d9170, which passed 3 min ago; new): `campaign status query-floor`, read them, or park it with a reason"
     }
   ],
   "pins": [
