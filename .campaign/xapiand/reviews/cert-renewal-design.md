@@ -94,3 +94,37 @@ is a second issuance path with its own admission rule (D3). The per-target excha
   leader exists (D3's fix relies on it); the join pool's limits under a cold cluster's simultaneous
   renewals (bounded by backoff, not measured).
 - Session: a subagent of the lead, not a session titled `xapiand · reviewer cert-renewal design`.
+
+## Re-check
+
+Commit: d4c5298f7
+Verdict: APPROVE pending 261217-012118-2bb076
+Date: 2026-12-17
+
+Scope: the fixes only. Read the design diff at d4c5298f7 ("M8's lifecycle"), the journal's answers
+by id, and the code at 1f4846ed5 (`src/cluster/cert_renewal.*`, `identity.*` helpers,
+`tests/cluster/test_cert_renewal.cc`, docs/mechanisms/cert-renewal.md). D2 and D3 are judged as
+plans: their code is the wiring step after one-delete (`node.*`, `membership_node.*`,
+`membership_root.*`, msg-2). No probe jobs: every claim below settled by reading. The approval is
+of the design; landing still needs the wiring step's code, D2's and D3's tests and mutants (named
+in the design's Criteria), A1-A3 and A5, which are the correctness review's to check.
+
+Evidence: 261217-012118-2bb076 (`renew`, `skew`: D1's test) is queued at cca4f7a2e (same code as
+1f4846ed5); the verdict is pending it. 261217-012115-f2b3c8 (A3) is running and is not a design
+condition.
+
+| ID | Status | Blocking | Kind | Where | Test, and whether it fails without the fix | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| D1 | closed | no | gap | Design "Clock skew" and the two `due` rows; cert_renewal.cc:228-236 (issued certificate checked on the injected clock before saving, offset logged), :78-79 (consensus's `issued` logged as skew past min(1 h, L/12)), :128-130 (own certificate not yet valid at start) | test_cert_renewal.cc:189-202: 3 s lag (past the 1 s backdate at L = 12 s) logs skew, saves nothing, `renewed == 0`; 0.5 s lag renews. Fails without: consensus's own check in `ct::join` runs on the real clock, so under the injected lag only cert_renewal.cc:231 stands between the answer and `save_joined`; removed, the 3 s case saves and `CHECK_EQ(renewed, 0)` fails. Pending 261217-012118-2bb076 passing; no mutant job yet (the correctness review should ask for one). | renewal tolerates bounded clock skew | none: the check sits before the save only |
+| D2 | closed (design); code and test owed at the wiring step | no | defect | Design "Every holder of the context" and the `saving` row. Holder list verified complete at 1f4846ed5: node.cc:112 (transport) and :144 (Membership's `tls_`, membership_node.h:229, dialed at membership_node.cc:553); NodePins holds a shared X509_STORE, not the context (node_pins.h:176-191), and `HostTransport::reload` rebuilds it; server.cc:180 copies `identity.tls` only in `make_node`, rebuilt only by `open_port` for a closed founder (server.cc:597-617), which never renews; src/tls.cc:38 is the operator's HTTP `--tls-cert`, not the node's | Planned: A1's process case reaches the cluster through a seed past the first notAfter, with the mutant "Membership not reloaded" which must fail. It fails without the fix only if the case actually reaches `nobody()`; the mutant is what proves that, so it is required, not optional. Not yet written. | every holder of the node context is reloaded | none at this code: `Renewal` takes one `reload` callback (cert_renewal.h:73-75) for the node to fan out |
+| D3 | closed (design); code and test owed at the wiring step | no | gap | Design "A cold cluster": `prepare_admit` over the voter's applied copy without committing, signed by a `ct::Issuer` in process as `found_cluster` signs node 1; the copy holds the CA and its key (tokens.h:64, read by joins.cc:100-113). The hook exists: cert_renewal.h:89-94, cert_renewal.cc:205-221 (taken only after every target failed, never after `token`) | Planned: cold path refuses a node its copy marks retired, signs an active one; mutant "cold path without the admission predicate". Not yet written (the journal's earlier plan put it in test_cert_renewal.cc; the head has only renew, skew, retired). | one issuance path and one admission predicate | none at this code |
+| N1 | closed | no | nit | Design "Overlap": L/3 + j after R, in [L/3, 5L/12), less backoff; cold paragraph rewritten | | | |
+| N2 | closed | no | gap | Design "Two races end well"; docs/mechanisms/cert-renewal.md:76-80 at 1f4846ed5 | | | |
+| N3 | closed | no | nit | Design "When": renewal starts with the node, before M7's admission | | | |
+| N4 | closed | no | nit | identity.cc:394-396 reads the variable only under `XAPIAND_CLUSTER_TEST_SWITCHES`, defined for `xapiand_cluster_server` under BUILD_TESTS (src/cluster/CMakeLists.txt:41-42; BUILD_TESTS defaults OFF, CMakeLists.txt:51). A BUILD_TESTS=ON `xapiand` honors it, as the process tests need | | | |
+| N5 | partially closed | no | nit | The save is shared (`save_joined`, identity.cc:434, used at :497 and cert_renewal.cc:243); the exchange step is not: `ct::join` is called at identity.cc:495 and cert_renewal.cc:64, the node check only in the latter. The design's "one pair of functions in identity.cc" overstates it: share the step or correct the sentence | | | |
+| N6 | closed | no | nit | Design table: `malformed`, `version`, a busy close (next target), a throwing reload (stopped, logged; cert_renewal.cc:254-262) | | | |
+| N7 | new | no | gap | D3's predicate is only as current as the voter's copy: a voter removed while it was down, its copy not yet holding `retired`, still signs itself; M5's pins refuse it (trusted-cluster model). "Neither path below goes around it" holds up to the copy's lag: state that limit in the cold paragraph | design "A cold cluster" | | |
+| N8 | new | no | gap | The real-world skew path (consensus refusing `issued` on the renewer's own clock) is untested: the injected clock reaches only Renewal's second check, so the `issued` annotation (cert_renewal.cc:78-79) runs in no test. Optional: a consensus-side clock hook, or accept it as a log line | test_cert_renewal.cc | | |
+
+Session: a subagent of the lead, not a session titled `xapiand · reviewer cert-renewal design`.
