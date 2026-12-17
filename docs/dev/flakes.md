@@ -70,3 +70,111 @@ Fix: `delete()` (tests/cluster/test_cluster_parity.py) sends the DELETE again on
 retry waits at the index's gate for it and answers 404, or 204 for what a failed finish left) and on a 503
 (nothing dropped), and `deleted()` accepts 204, or 404 after a 504. The PUT and the DELETE report their own
 statuses. The case's own DELETE at node2 goes through the same pair, since its 8 s budget is the same.
+
+## A stop that outlives the test's 30 s, and a diagnosis that raised (cold_lagging)
+
+`cluster_process_cold_lagging` (gate rerun 261216-221419-630c9b, host load ~50): every check passed; then the
+final `node.stop()` of node3 waited its 30 s after SIGTERM, `hung()` ran `sample` for the stacks, and
+`sample` itself did not end within its 60 s `timeout`: the `TimeoutExpired` it raised escaped
+`threads_of`, `stop` and the case, so the case died with a traceback, no node log printed and the process
+not killed. The case does not check its final stops' codes, so the failure was the diagnosis's.
+
+Fix: `threads_of` answers "`sample` did not end in 60 s" on that timeout, so `stop` goes on to kill the node
+and the case to its checks and logs.
+
+What holds a stop that long is the product's: a root replica's close waits for a learner's install flight's
+answer (`RootRecords::close`, src/cluster/membership_root.cc:1408, "a checkpoint refused behind a learner's
+install flight waits for that flight's answer"), whose timeout is 60 s
+(docs/mechanisms/cluster-membership.md:103), while the stop's budget is 35 s (`default_shutdown_write_bound`,
+src/manager.cc:401: `DB_TIMEOUT` 30 s plus a 5 s reserve). `cluster_process_three` shows it (gate
+261216-203900-70a250): node1, the root leader, logs `root install under way to node 4` at 21:00:28, SIGTERM
+at 21:00:30 and `Stop 1` at 21:00:58, 28 s into the test's 30 s, with node 4 still running. The cases stop
+nodes one after another, so a root leader can also be stopped right after a learner it installs to, whose
+answer never comes. cold_lagging's run lost its node logs to the traceback, so which wait held node3 there is
+not proven; four loaded rounds of the case did not repeat it. The fix (the close's wait ends with the stop's
+budget, or a flight to a node that stops is abandoned) is outside this quest's files: see the journal's
+Blocked on.
+
+## A new numeric id depends on when a shard's buffer flushes (test_loop_yield, diagnosed only)
+
+`test_new_numeric_ids_match_their_serial_model` (tests/test_loop_yield.cc:855; jobs 261216-154547-6fe7f8,
+261216-151423-94da64 at :858, 261202-163410-50222b): one RESTORE of 40 objects into a 5-shard index of
+numeric ids, every fourth without an id, gives the id-less objects other ids than the same RESTORE on the
+serial path. In 261216-154547-6fe7f8 only object 39 differs: `{"_id":140}` against `{"_id":142}`. Both are the
+first id above 139, the batch's highest explicit id, in their shard's bucket (`id_shard`: `(id - 1) % 5`):
+140 is shard 4's, 142 shard 1's. So the floor was the same in both runs and the shard chosen differed.
+
+The shard is the least used (`least_used_shard`, src/database/handler.cc:2114-2138, the strict `>` keeps the
+lowest-numbered shard on a tie), by `written_load`'s count (src/database/shard.cc:1254), which is the engine's
+`written_count` (src/engine/strata/shard.cc:1392): the segments' live documents plus `buffered_count()`, the
+documents buffered since the last flush. A document written again while still buffered is buffered twice
+until the flush folds the two, so a shard's count after such a write depends on whether its buffer flushed
+in between, which the load decides. The test's own comment names this for one object per request; the run
+shows it inside one RESTORE too, where the parallel path writes a sub-run's objects in chores and a retried
+or deferred write (logged as "writes deferred" and "failed with the slice" under load) writes its document
+again. Which write was doubled in this run is not proven: the log keeps no per-shard counts. A count of
+`least_used_shard`'s answers per call (shard, the five counts, flushed or not) in a loaded run names it.
+
+A lone write has the same dependence: a POST without an id picks its shard by the same count. The id it gets
+is above every shard's counter (`floor`, handler.cc:2218), so it never takes an id already written; a later
+explicit `_id` equal to it replaces it, as any write by id does, in the serial model as well. The fix belongs
+to doc_indexer and the engine's count (one count that a buffered rewrite does not inflate, or a choice that
+does not read it), in files indexing-restructure holds.
+
+## The root leader's identity and a down measured by the test's clock (three)
+
+`cluster_process_three` failed "the root leader is known (node 2)" and "the root leader logs node 3 down 2545
+ms after its kill" in one run (gate 261216-203900-70a250, load ~50; CI TSan 49977371659 attempt 1: the same
+pair, 2230 ms).
+
+The leader check took two looks that must agree: `at_leader(nodes, "list")` had to answer 0, and a second
+scan had to find a refusal naming the leader. `at_leader` retries only while the answer names another leader
+or no leader; it returns the first other answer, and the case never printed it. Here the second scan found
+node 2 named, so the first answer was another refusal. The node logs show a root in motion: node1 restarted
+at 21:00:21 and was admitted at :23, node 2 ran an install to node 4 from :25, and members logged each other
+(and themselves) `up -> suspect -> down` from :20 on. The `token list` route at a leader answers 503 `the
+root group did not list its tokens` when the root's read fails (src/cluster/server.cc, the GET route), which
+fits a leader mid-change; the run kept no stderr to prove which refusal it was.
+
+Fix: the leader is the node whose `token list` answers 0 (`root_leader`, retried for 15 s), the one look the
+rest of the file already uses.
+
+The down check measured `time.monotonic()` from the kill to the moment the test, polling every 20 ms, read the
+line in a log file, so it counted the leader's judgment, its log thread's write and the test's own wakeups.
+The mechanism bounds only the first: a node silent for `down_after` (3) keepalive intervals of 500 ms
+(src/cluster/membership_liveness.h:49-50) is judged down at the leader's next sweep, every 250 ms
+(src/cluster/membership_node.h:114). Its last keepalive reaches the leader at most one interval before the
+kill, so the line falls between 1.0 s and 1.75 s after it.
+
+Fix: nodes log with microsecond stamps (`--log microseconds`), a line's stamp is taken when it is logged, and
+the check compares the down line's stamp with the wall clock at the kill against `DOWN_WITHIN` = 3 x 500 ms +
+250 ms. In 16 rounds (8 beside 4 busy processes at load ~9, 8 at load 31-57 from other jobs) the stamps fell
+1088-1539 ms after the kill and the test read them 3-51 ms later; neither failure recurred.
+
+## A root change empties a cache in the window that counts root asks (schema_record)
+
+`cluster_process_schema_record` "writes adding no field ask the root nothing" counts `xapiand_cluster_root_asks_total`
+across three writes, one per node, and wants no change. It failed with one to three asks from node2: in
+parity-rows' gate 261216-150603-4152de as `26 -> 29; asks {'node2': 3}; drops {'node2': {'lead': 1, 'floor': 2}}`,
+in 261216-152750-e897b9 and cluster r91 copy 2 (261215-050913-4b67cb) with one ask and no whole drop.
+
+A node's placement cache follows the root's changes (`ShardMap::changed`, src/cluster/shard_map.cc:128):
+it empties wholly when the root's leader moves (`lead`) or the paths cannot be followed (`floor`), and forgets
+a path the root rewrote. Under load the root's leader moves (each node log of those runs shows members
+flapping `up -> suspect -> down`), and the first gate's drops name it. The next write at that node asks the
+root once: the count is right, and the check's premise (no root change in the window) is not. The other two
+runs' change was a per-path one, which no counter shows.
+
+Fix: the window of three writes is taken up to `WINDOWS` (3) times, and the check passes when one window asks
+nothing; its message lists every window's asks and drops. A cache that never answered would ask in every
+window. In 16 rounds of the case (8 beside 2 busy processes at load ~9, 8 at load 31-57 from other jobs) the
+first window asked nothing each time; the failure did not recur, so the per-path change of the other two runs
+is not named.
+
+## Routed elsewhere
+
+- test_index_delete_http's foreign-schema writers racing a DELETE (hunt row of 2026-12-16): one-delete's D10,
+  `ShardMap::place` refusing a tombstoned record (503), with `test_a_foreign_save_into_a_tombstoned_index_is_refused`
+  on its branch (quest/xapiand/one-delete journal, step 2a). Its suite runs the race once it lands.
+- The heap-use-after-free at exit in `task::detail::transfer` (TSan, `atexit(cleanup_manager)` running control
+  coroutines after the main thread's TLS destructors): clean-close's, sent as its msg-10.

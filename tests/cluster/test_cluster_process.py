@@ -2329,6 +2329,9 @@ def shard_reads(p: Process) -> int:
     return int(float(m.group(1))) if m else -1
 
 
+WINDOWS = 3  # schema_record's windows of writes adding no field (row 2)
+
+
 def root_asks(nodes: list[Process]) -> int:
     """The placement RPCs every node's shard map asked the root's leader (`xapiand_cluster_root_asks_total`)."""
     total = 0
@@ -2487,20 +2490,28 @@ def test_schema_record(binary: str, root: Path) -> None:
             check(until(winner, 10.0, 0.25), f"{p.name} reads the winner's type for c ({won}, {seen[0]})")
 
         # Row 2: a write adding no field asks the root nothing (each node read the record once; the cache answers).
+        # A root change the load causes (a root leader moved: drops `lead` and `floor`; a path's record rewritten)
+        # empties a cache, and its next write asks once: a window of three writes with no change asks nothing,
+        # and one of WINDOWS shows it, where a cache that never answers asks in every window.
         for p in nodes:
             check(post(p, '{"a": "warm"}'), f"a write at {p.name} lands")
-        time.sleep(1.5)  # past a keepalive: no path named since
-        before = root_asks(nodes)
-        each = [root_asks([p]) for p in nodes]
-        drops = [cache_drops(p) for p in nodes]
-        for p in nodes:
-            check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
-        after = root_asks(nodes)
-        moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
-        dropped = {p.name: cache_drops(p) for p, d in zip(nodes, drops) if cache_drops(p) != d}
+        windows: list[str] = []
+        for _ in range(WINDOWS):
+            time.sleep(1.5)  # past a keepalive: no path named since
+            before = root_asks(nodes)
+            each = [root_asks([p]) for p in nodes]
+            drops = [cache_drops(p) for p in nodes]
+            for p in nodes:
+                check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
+            after = root_asks(nodes)
+            moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
+            dropped = {p.name: cache_drops(p) for p, d in zip(nodes, drops) if cache_drops(p) != d}
+            windows.append(f"{before} -> {after}; asks {moved}; drops {dropped}")
+            if before >= 0 and after == before:
+                break
         check(
             before >= 0 and after == before,
-            f"writes adding no field ask the root nothing ({before} -> {after}; asks {moved}; drops {dropped})",
+            f"writes adding no field ask the root nothing, in one of {WINDOWS} windows ({'; then '.join(windows)})",
         )
     finally:
         for p in nodes:
