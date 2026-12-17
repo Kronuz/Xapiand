@@ -1,6 +1,6 @@
 # parity-rows: journal
 
-State: ready for review (lead, 2026-12-16): fix-round evidence all passed (7 tests, 7 mutants with FAIL lines); gate 2d3e05 failed name_recovery's wait on node2 alone (fixed by the lead: any member's down log) and the known foreign-schema race (hunt row; one-delete D10 fixes it). Gate reruns at the head; then accept correctness with --confirm F1.
+State: ready for review (lead, 2026-12-16): correctness accepted at f1e1b48fd (F1 confirmed by gate 893405); CI's async_check failed on the new node-name unlink, classified in its own allowlist row at 52ea8bab3 (main thread, before the loop). Gate and CI rerun at the head, then land.
 Quest: .campaign/xapiand/quests/parity-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
