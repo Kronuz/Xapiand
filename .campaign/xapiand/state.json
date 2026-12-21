@@ -15430,6 +15430,21 @@
         "todo": "5e95995c"
       },
       "text": "to do, critical path first:\ntodo: answer one-zstd (its journal waits on the lead: blocked on lead: strata faf9d1ba does not build against src/cluster/membership_root.cc (leave rows); head holds the rest; it asks: Lead: moving strata to faf9d1ba breaks Xapiand's build, a source change outside this quest. Probe at the working tree (pins: compressors 4de3c20, strata faf9d1ba, consensus f6bc278 as before; system zstd find and lz4 v1.8.1 dropped), `ninja -k 0` over xapiand: two errors, both in src/cluster/member\u2026; new): `campaign status one-zstd`, answer it (`campaign message one-zstd TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T15:51:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T15:51:03",
+      "by": "campaign",
+      "closed": "answered indexing-restructure by msg-2: U1 takes (b)",
+      "id": "msg-1277",
+      "settles": {
+        "todo": "5ada2b48"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: identity break at the head (uuid-named fields after the first document; Blocked on U1); evidence round not queued; it asks: U1 (new, correctness, head regression; src is outside this round): the base probe golden (goldens r14b 261221-152925-d6ee23 on arms 261221-152255-df7de5, two runs equal; edges/logs/wiki equal the committed ones) differs from the head on uuid-field documents 2 and 3 only (terms; data equal). Cause:\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
     }
   ],
   "pins": [
