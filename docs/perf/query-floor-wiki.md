@@ -56,3 +56,46 @@ increase, 0.004 ms per request), with no prospect, termdict or automata function
 the per-request medium allocations, in Xapiand (the unpacker, the uncached frame decode) and in strata
 (`stored(ordinal)` allocates a frame per call); X frees no medium block per request (12 `madvise` samples, all in its
 logger).
+
+## A2: where a sub-millisecond request spends its time
+
+Probe t1 (job 261221-131325-da7c4a, strict; `reqtime.py`): each arm loads C-wiki 50k, then runs the kept set's 146
+queries as search and count, 20 times each at concurrency 1 over the harness's own requests and keep-alive client,
+and records beside the client's time the server's `Response-Time` (from the `Request`'s construction, after the
+headers are parsed, to the response's status line) and `Operation-Time` (the search itself). p50, ms:
+
+| Class | fix 2: client / server / search | bump (= master): client / server / search | X: client / server / search |
+|---|---|---|---|
+| floor (GET of a missing id) | 0.247 / 0.082 / - | 0.232 / 0.078 / - | 0.298 / 0.098 / - |
+| term/count | 0.299 / 0.073 / 0.050 | 0.328 / 0.083 / 0.058 | 0.663 / 0.382 / 0.348 |
+| term/search | 0.618 / 0.379 / 0.311 | 0.694 / 0.408 / 0.344 | 1.156 / 0.844 / 0.772 |
+| and/count | 0.398 / 0.139 / 0.111 | 0.372 / 0.121 / 0.095 | 0.420 / 0.152 / 0.111 |
+| and/search | 0.619 / 0.352 / 0.281 | 0.575 / 0.318 / 0.243 | 0.666 / 0.371 / 0.298 |
+| phrase/count | 0.378 / 0.132 / 0.108 | 0.353 / 0.122 / 0.095 | 0.397 / 0.153 / 0.116 |
+| phrase/search | 0.432 / 0.181 / 0.155 | 0.423 / 0.167 / 0.132 | 0.440 / 0.196 / 0.150 |
+| or/count | 0.403 / 0.150 / 0.124 | 0.411 / 0.153 / 0.127 | 0.859 / 0.571 / 0.538 |
+| or/search | 0.852 / 0.575 / 0.515 | 0.847 / 0.561 / 0.497 | 1.677 / 1.358 / 1.295 |
+
+p99, client / server:
+
+| Class | fix 2 | bump (= master) | X |
+|---|---|---|---|
+| term/count | 0.485 / 0.150 | 1.076 / 0.151 | 1.209 / 0.864 |
+| term/search | 1.182 / 0.886 | 2.234 / 1.857 | 3.390 / 2.902 |
+| and/count | 0.666 / 0.341 | 1.005 / 0.315 | 1.704 / 1.399 |
+| and/search | 1.594 / 1.292 | 2.321 / 1.678 | 2.499 / 2.127 |
+| phrase/count | 0.659 / 0.245 | 1.156 / 0.268 | 0.582 / 0.245 |
+| phrase/search | 0.936 / 0.603 | 1.891 / 1.344 | 1.111 / 0.695 |
+
+- What S does inside the request already costs less than X's in every class: server time 0.80x X on `and`/count,
+  0.86x on `and`/search, 0.80x on phrase/count, 0.85x on phrase/search, 0.22x on term/count (bump arm). The search
+  itself (parse, plan, open, postings, collect) is 0.86x X on `and`/count and 0.82-0.88x on phrase.
+- Everything outside the server's window, the same on both: client minus server is 0.23-0.27 ms on every class and
+  arm (the Python client, loopback, the server's header parse before the `Request` exists, the response's write and
+  the `Request`'s teardown). Against X's `and`/count of 0.420 ms, 0.8x is 0.336 ms: with 0.25 ms outside, S's server
+  time would have to be 0.085 ms, 0.56x X's 0.152 ms, for the class to meet at the client. That share is what
+  every sub-millisecond class of the harness measures.
+- The bump's p99 tail is outside the server's window: term/count's client p99 went 0.485 -> 1.076 ms while its server
+  p99 stayed 0.150 -> 0.151. The teardown runs after the response is written and before the connection reads the
+  next request, so a `madvise` in `~Request` (A1) delays the next request at the client and never shows in its
+  `Response-Time`. Change 1 targets exactly that.
