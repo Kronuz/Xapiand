@@ -55,7 +55,7 @@ Round 1, code at Xapiand:0b3098fa6 (test c7d65a89d), jobs at 179a56c65; mutant X
 |---|---|
 | A1 | held_learner plain 261221-170714-ef8b95; fails-without at the mutant 261221-170717-d74d02; TSan held_learner x3 + root_close_in_flight x3 261221-170725-18b446; build-test 261221-170727-193548 |
 | A2 | held_learner plain 261221-170714-ef8b95 (node3 a voter after node1's restart) |
-| A3 | docs/mechanisms/cluster-membership.md, the `close()` row (Xapiand:7537a14c4, 0b3098fa6) |
+| A3 | `docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 0b3098fa6) |
 
 ## Result
 
