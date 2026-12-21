@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: working: U1 fixed (8ba5164f9); base goldens r15 queued (261221-162102-4132d5, 261221-162103-6b2a26), then the evidence round
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -20,15 +20,14 @@ Session 13 (2026-12-21, the memo's accept set, architecture review third opening
 
 ## Next
 
-1. Lead rules U1 (Blocked on). Then: fix with a mutant and the uuid-field probe as its test, and queue the
-   round's evidence once: identity (`--for A2`), `--fails-without` for memo-below-root (G1), scalar-any,
-   null-unstored, plan-reserved-names, plan-unconcrete-completed and U1's mutant, one `--equivalent` job for the
-   24 equivalent rows, `campaign verify indexing-restructure --for A1`. Goldens are committed (6f573f195).
-2. Open nits for the lead: H4, H6. H2 is feed-cache-root-keys'.
+1. Evidence once at b0cff3a57 (ids in Evidence below), then State "waiting on jobs".
+2. Open nits for the lead: H4, H6. H2 is feed-cache-root-keys'. Master has moved 21 files: not merged this round
+   (the goldens' base is the merge base d067cf4a6; a merge moves it).
 
 ## Accept set (architecture review, third opening): one end per conjunct
 
-Mutants in tests/test_indexing_restructure_mutants.sh; reasons in docs/mechanisms/indexing-pipeline.md.
+Mutants in tests/test_indexing_restructure_mutants.sh; reasons in docs/mechanisms/indexing-pipeline.md. Goldens:
+goldens r15 261221-162103-6b2a26 (base d067cf4a6, twice, equal; arms 261221-162102-4132d5). EQ, FW-*: Evidence.
 | # | Mutant | End | Job |
 |---|---|---|---|
 | 1 | entry-written | equivalent (no Schema reaches index written) | EQ |
@@ -52,7 +51,7 @@ Mutants in tests/test_indexing_restructure_mutants.sh; reasons in docs/mechanism
 | 28 | plannable-uuid-field | equivalent (probe uuid-field) | EQ |
 | 29 | plannable-scripted | equivalent (only the root's script runs) | EQ |
 | 30 | plan-written-kept | equivalent (implied by 17) | EQ |
-Also null-unstored (ruling item 4): FW-NU. Counts: killed 4, equivalent 24, carried 2.
+Also null-unstored (ruling item 4): FW-NU; U1's plan-feed-cached: FW-U1. Counts: killed 4, equivalent 24, carried 2.
 
 ## Confirming jobs (blocking findings)
 
