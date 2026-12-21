@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: blocked on lead: identity break at the head (uuid-named fields after the first document; Blocked on U1); evidence round not queued
+State: working: U1 fixed (8ba5164f9); base goldens r15 queued (261221-162102-4132d5, 261221-162103-6b2a26), then the evidence round
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -73,23 +73,32 @@ The suite job for every finding is build-test 261217-100550-83d00e (240/240 at e
 
 ## Blocked on
 
-U1 (new, correctness, head regression; src is outside this round): the base probe golden (goldens r14b
-261221-152925-d6ee23 on arms 261221-152255-df7de5, two runs equal; edges/logs/wiki equal the committed ones)
-differs from the head on uuid-field documents 2 and 3 only (terms; data equal). Cause: build_plan
-(plan.cc:118-129) calls feed_subproperties for every valid root key, `<uuid_field>` included, without the walk's
-detect_dynamic, so the feed cache on that node holds a specification with no uuid path; later documents' uuid-named
-fields replay it and index under `<uuid_field>.` instead of their uuid prefix. Memo on or off gives the same terms
-(local dump), so it is the plan build, not the memo. Local check: build_plan skipping UUID_FIELD_NAME records a
-probe golden equal to the base's. Probe job at the head: 261221-155002-5310a6 (expected to fail on uuid-field).
-Class: the plan build caches a fed specification the walk would not cache (it feeds root keys outside the walk's
-path). Sites: `<uuid_field>` (detect_dynamic); a root key fed under the plan's root specification while the
-document's root keys change it (F-FC A1b, feed-cache-root-keys'); any other key the walk feeds after a rename.
-Options: (a) build_plan skips UUID_FIELD_NAME (one line; matches the base locally) plus a mutant and the
-uuid-field probe as its test; (b) build_plan feeds without touching the feed cache (a copy that never
-set_data), which also removes the plan's half of A1b. Recommend (b): it removes the class, not the site; the
-round after it reruns the accept-set evidence (table below, unchanged by either option).
+Nothing.
+
+## U1 (head regression found by the base probe golden; fixed by the lead's option (b), msg-2)
+
+Base golden (goldens r14b 261221-152925-d6ee23 on arms 261221-152255-df7de5, two runs equal; edges/logs/wiki equal
+the committed ones) differed from the head on uuid-field documents 2 and 3 (terms). build_plan fed every valid root
+key, `<uuid_field>` included, through feed_subproperties without the walk's detect_dynamic, so that node's feed
+cache held a specification with no uuid path; later uuid-named fields indexed under `<uuid_field>.`. Memo on or
+off: same terms (local dump). (Probe 261221-155002-5310a6 failed on a missing XAPIAND_IR_CORPORA: shows nothing.)
+Fix: feed_subproperties(..., cached=false) for the plan: it neither reads nor fills the cache (walk.h, schema.h,
+plan.cc). Class: the plan build caches a fed specification the walk would not. Sites: `<uuid_field>` (probe
+uuid-field, mutant plan-feed-cached); the plan's fill before a document's root keys are processed (F-FC A1b's plan
+half, below); the plan's cache reads (gone with the fill: it reads nothing). Tests: the probe at the head equals the
+base golden; `--fails-without` plan-feed-cached.
+Fix commit 8ba5164f9. Local: head equals the base probe golden on uuid-field; plan-feed-cached fails uuid-field 2, 3.
+Side effect, ruled under R1: fed fresh, the plan stops masking F-FC on edge 68 (`_store: false` after name/age:
+head stores nothing, base stored both) and fc-cold 3 (plain after `_store: false`: head stores k, i, base stored
+nothing). The head is right on both (feed-cache-root-keys A1), the base has F-FC, so both left the inputs as R1's
+four did; row 4 stays carried (with edge 68 kept, memo-under-root-key would match the base's F-FC).
+F-FC A1b: this removes the plan build's half (the plan no longer fills the cache for every root field before the
+first document's root keys are processed). The walk's half stays feed-cache-root-keys': a document whose root keys
+change the specification still fills, or replays, the cache under that specification.
 
 ## Messages
+
+- msg-2 (lead, U1 option (b)): done as written; see U1 above. Evidence round at the fix's head below.
 
 - Lead (2026-12-21, slot moved on goldens r14): my local runs use the worktree's own `build` (BUILD default),
   never the job slot (~/.scratch/campaign/jobs/slots/xapiand-indexing-restructure, ASSERTS on, LTO off). The
