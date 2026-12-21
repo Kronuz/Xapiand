@@ -17983,8 +17983,8 @@
           "verdict": "APPROVE"
         },
         "durability": {
-          "at": "2026-12-17T08:40:55",
-          "base": "64cfeb1e5c075c37e8a532abbd4b5a2ec73a9992",
+          "at": "2026-12-21T13:41:02",
+          "base": "25dad2eb64548ea94c4943f40a8f0b319c0afa60",
           "blobs": {
             "docs/mechanisms/clean-close.md": "100644:4a284d9c722f0a25475edf7aaaf2960441606069",
             "harness/async_allowlist.tsv": "100644:2d5ee61dfc6476c228625db4e6d78cf138d89a7a",
@@ -18002,8 +18002,8 @@
             "tests/test_pool.cc": "100644:aa1cb4e5368d49cbe04b6319f378af4b2f7b6cc4"
           },
           "by": "review",
-          "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
-          "criteria": "fa5805a95bd1b748",
+          "commit": "26e6722f58b56844d87c169c52876b403772dd26",
+          "criteria": "b77dfc12add5f68a",
           "diffs": {
             "docs/mechanisms/clean-close.md": "f5592b41a32cff4a",
             "harness/async_allowlist.tsv": "6f87a5f15ca258f6",
@@ -18082,7 +18082,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-21T13:40:59",
+      "updated": "2026-12-21T13:41:02",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
