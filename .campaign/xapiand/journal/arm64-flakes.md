@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: implementing round 2 (msg-2: the catalogs' wide lanes)
+State: ready for review
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -16,6 +16,8 @@ already a `strata::executor`).
 - Job scripts: .scratch/arm64-flakes/job-lanes-bound.sh (probe: 30 ms per close_payload, most closes at once must
   exceed the partitions; MUTANT=1 per_group 1), job-lanes-t10.sh (t10 x RUNS with the 25 s PUT, stop phases, flood
   answers; AB=1 interleaves a per_group-1 build).
+- Local check (quiet light, Release at Xapiand:25e7b7779): tests/test_clean_close_stop.py exits 0 in 26.2 s, Stop 3
+  0.163 s, Stop 4 0.116 s. Its in-flight PUT answers 503 at master too (clean-close's 261221-125007-95bb51).
 
 ## Next
 

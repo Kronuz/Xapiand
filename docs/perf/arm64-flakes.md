@@ -59,6 +59,15 @@ last 40 log lines, so the next failure on CI names its check.
 A swallower in flight at SIGTERM instead outlives the bound once (62.5 s, exit 75): D16 abandons it, as designed,
 and the check now fails such a run by its exit code rather than by the clock.
 
+Under t10's load the stop also overran in Stop 3, the indexes' closes: 1 of 6 runs exited 75 after 66.1 s (job
+261201-050414-3269e2), with Stop 3 at 24-35 s. Two causes multiplied. Each clean shard's close checkpointed (fixed
+by clean-close, docs/mechanisms/clean-close.md), and every close of a catalog partition ran in series: the catalogs'
+groups ran one item at a time, so Stop 3 took slots x latency / partitions, with partitions = min(threads, 8,
+soft_open / 16). The pool's executor now gives the catalogs groups that run up to one item per worker (`PoolExecutor`
+in src/database/pool.cc); the pool's merge cap (threads - 1) bounds them all, so Stop 3 takes slots x latency /
+workers. At 8 threads or fewer (CI's 4-core runners) the partitions already equal the workers, so there it changes
+nothing; at 16 threads a stop's closes run 15 at once instead of 8.
+
 ## Evidence jobs
 
 Each A1 runs at the base (Xapiand:1e7c6936ae93) and must fail; each A2 runs the same job at the head with three times
