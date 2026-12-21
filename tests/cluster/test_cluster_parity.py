@@ -1,7 +1,7 @@
 """The v0.4.0 surface on indexes whose shards live on other nodes (the correctness review's F1, F2, F4, F5): three
 nodes and a closed cluster of one (`solo`) holding the same shards, every answer compared by value.
 
-  test_cluster_parity.py XAPIAND_BINARY CASE
+  test_cluster_parity.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]   (ROUNDS and HOGS: test_cluster_process.py's)
 
 Cases:
   views   every index view (info, document info, HEAD, COMMIT, DUMP, document DUMP, CHECK), ?nearest, ?fuzzy and
@@ -249,12 +249,10 @@ def test_delete(binary: str, root: Path) -> None:
             check(t.until(lambda index=index: all(total(p, index) == 12 for p in nodes), 15.0, 0.25),
                   f"{index}: every node counts 12 ({[total(p, index) for p in nodes]})")
             before = holders(nodes, index)
-            st, said = t.landed(partial(t.http_put, solo.http, f"/{index}/d0", '{"x": 0}'))
-            check(200 <= st < 300 and call(solo.http, "DELETE", f"/{index}/")[0] == 204, f"{index}: solo deletes it too")
-            gone = total(solo, index)  # what one node answers for a deleted index's count
+            gone = deleted_answer(solo, index)  # what one node answers for a deleted index's count
             at = nodes[1]
-            st, text = call(at.http, "DELETE", f"/{index}/")
-            check(st == 204, f"{index}: DELETE at {at.name} answers 204 ({st} {text[:200]})")
+            sts = delete(at, index)
+            check(deleted(sts), f"{index}: DELETE at {at.name} answers 204, or 504 then 404 ({sts})")
             for p in nodes:
                 check(t.until(lambda p=p, index=index, gone=gone: total(p, index) == gone, 10.0, 0.25),
                       f"{index}: after the delete {p.name} answers /{index}/:count as solo ({total(p, index)} vs {gone})")
@@ -283,10 +281,29 @@ def restart(binary: str, root: Path, p: t.Process) -> t.Process:
     return again
 
 
+def delete(p: t.Process, index: str, seconds: float = 60.0) -> list[int]:
+    """DELETE /index/ at `p`, sent again on a 504 (the drop began and outlived the request's 8 s budget: a retry finds
+    it deleted, docs/mechanisms/index-delete.md) or a 503 (nothing dropped) until `seconds` pass: every status."""
+    sts: list[int] = []
+    deadline = time.monotonic() + seconds
+    while True:
+        sts.append(call(p.http, "DELETE", f"/{index}/")[0])
+        if sts[-1] not in (503, 504) or time.monotonic() >= deadline:
+            return sts
+        time.sleep(0.5)
+
+
+def deleted(sts: list[int]) -> bool:
+    """Whether a delete's statuses say it deleted the index: 204, or a 404 after a 504 whose drop finished."""
+    return sts[-1] == 204 or (sts[-1] == 404 and 504 in sts)
+
+
 def deleted_answer(solo: t.Process, index: str) -> object:
     """Solo's /:count answer for `index` once it is deleted."""
     st, said = t.landed(partial(t.http_put, solo.http, f"/{index}/d0", '{"x": 0}'))
-    check(200 <= st < 300 and call(solo.http, "DELETE", f"/{index}/")[0] == 204, f"{index}: solo deletes it too")
+    check(200 <= st < 300, f"{index}: solo writes d0 ({st} {said[:150]})")
+    sts = delete(solo, index)
+    check(deleted(sts), f"{index}: solo deletes it too ({sts})")
     return total(solo, index)
 
 
@@ -518,6 +535,18 @@ def blob_call(port: int, method: str, path: str, body: bytes | None = None, time
         return 0, f"{type(e).__name__}: {e}".encode()
 
 
+def put_blob(port: int, path: str, blob: bytes, seconds: float = 30.0) -> tuple[int, bytes, int]:
+    """blob_call's PUT, sent again after each 503 for up to `seconds`, as `t.landed` sends a write (a fresh index's
+    group still electing answers 503 with Retry-After 1, R-P1); the last status and body, and the 503s met."""
+    refused, end = 0, time.monotonic() + seconds
+    while True:
+        st, text = blob_call(port, "PUT", path, blob)
+        if st != 503 or time.monotonic() >= end:
+            return st, text, refused
+        refused += 1
+        time.sleep(1.0)
+
+
 def declared_past_the_limit(port: int, path: str) -> int:
     """A stored blob's PUT declaring 4 GiB, past STORED_UPLOAD_LIMIT, of which 64 KiB are sent: the answer's status,
     0 when none came within 15 s (a node that routes the body waits for all of it)."""
@@ -544,8 +573,8 @@ def test_blob(binary: str, root: Path) -> None:
         for i, at in enumerate(nodes):
             for index in ("blobs", "blob1"):
                 blob = hashlib.sha256(f"{index}{i}".encode()).digest() * (size // 32)
-                st, text = blob_call(at.http, "PUT", f"/{index}/big{i}", blob)
-                check(200 <= st < 300, f"{index}: a {size >> 20} MiB PUT at {at.name}{'' if at is holder or index != 'blob1' else ' (lacking its shard)'} lands, no broken pipe ({st} {text[:150]!r})")
+                st, text, refused = put_blob(at.http, f"/{index}/big{i}", blob)
+                check(200 <= st < 300, f"{index}: a {size >> 20} MiB PUT at {at.name}{'' if at is holder or index != 'blob1' else ' (lacking its shard)'} lands, no broken pipe ({st} {text[:150]!r}, after {refused} 503s)")
                 sent[(index, f"big{i}")] = hashlib.sha256(blob).hexdigest()
         for (index, doc), digest in sent.items():
             for p in nodes:
@@ -570,12 +599,16 @@ def main() -> int:
     cases: dict[str, Callable[[str, Path], None]] = {"views": test_views, "delete": test_delete, "blob": test_blob, "delete_down": test_delete_down,
              "delete_refused": test_delete_refused, "delete_removed": test_delete_removed, "delete_twice": test_delete_twice, "delete_writers": test_delete_writers,
              "delete_leader_down": test_delete_leader_down}
-    root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
-    try:
-        return t.spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
-    finally:
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:
-            shutil.rmtree(root, ignore_errors=True)
+
+    def once() -> int:
+        root = Path(tempfile.mkdtemp(prefix=f"cluster_parity.{case}.", dir=os.getcwd()))
+        try:
+            return t.spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+        finally:
+            if "CLUSTER_PROCESS_KEEP" not in os.environ:
+                shutil.rmtree(root, ignore_errors=True)
+
+    return t.rounds(once, sys.argv[3:])
 
 
 def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:
