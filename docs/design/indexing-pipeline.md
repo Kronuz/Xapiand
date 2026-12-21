@@ -374,10 +374,18 @@ Not in this quest:
 
 ## Proof per phase
 
-- **Identity.** A test (tests/test_indexing_restructure*) indexes every document of both corpora, and a fixture
+- **Identity.** A test (tests/test_indexing_restructure*) indexes every document of both corpora, a fixture
   of edge documents from the schema tests (new fields, arrays, nested objects, casts, nulls, reserved keys,
-  namespaces, explicit `_id` and `_version`), with ids given per line. It compares against
-  golden bytes captured from the walk at the branch base and committed with the test.
+  namespaces, explicit `_id` and `_version`), with ids given per line, and the probe corpora: the correctness
+  review's base-against-head differential (every scalar type on a typed schema, D92 numbers in JSON and
+  MessagePack, nested keys equal to root fields, persisted root flags, a uuid `_id`), plus one input for each
+  conjunct of the memo's accept set that has one. It compares against golden bytes captured from the walk at the
+  branch base and committed with the test.
+  One exception holds until feed-cache-root-keys lands (R1, F-FC on main): after a document with a root
+  reserved key the walk processes (`_store: false`), on a feed cache that key was the first to feed, the head
+  differs from the base. The base fed each field on its first touch under that document's root keys and replayed
+  that specification to later documents; the head's plan feeds every root field clean first. Those four documents
+  are feed-cache-root-keys' fails-without and are not in the goldens.
   Its digest tells two prepared documents apart exactly when their `StrataDocument::serialize()` bytes differ by
   more than the order of terms inside one field: version, key, stored data, values, fields in arrival order (the
   order `fill` declares new fields in, which gives them their ids, src/engine/strata/shard.cc:709-728), and each
@@ -392,7 +400,9 @@ Not in this quest:
 - **Coverage (D1).** The identity test reports, per corpus, the root fields the memo took and the documents it
   took whole, and asserts that every document of C-logs and C-wiki that leaves the schema as it is has every root
   field taken by the memo. A mutant that leaves `complete` unset in the plan builder fails that assertion.
-- **A mutant per mechanism**, each failing the identity test or its own test:
+- **A mutant per mechanism**, each failing the identity test or its own test. For the memo, the unit is the
+  conjunct of its accept set (30, listed in docs/mechanisms/indexing-pipeline.md with each one's end: killed,
+  equivalent or carried):
   - a plan entry with a wrong prefix;
   - the memo storing a value as given (uuids, dates);
   - the memo's document declaring its fields in another order, its stored record unchanged (`field-order`);

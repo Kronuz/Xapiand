@@ -25,7 +25,7 @@
 // evolves as the rounds' does, and its engine document is digested: its whole content with the schema it writes, its
 // terms, and its stored record. The digests are compared with golden ones captured from the walk at the branch base.
 //
-// The edge fixture always runs. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
+// The edge fixture and the probe corpora (the correctness review's differential) always run. The speed-floor corpora run when XAPIAND_IR_LOGS and XAPIAND_IR_WIKI name their
 // NDJSON samples (XAPIAND_IR_REQUIRE=1 fails without them). XAPIAND_IR_RECORD=1 writes the golden files instead,
 // into XAPIAND_IR_OUT when set.
 // XAPIAND_IR_BENCH=N times the prepare N rounds per corpus, in CPU-seconds per 1,000 documents; XAPIAND_IR_CORPUS
@@ -37,9 +37,11 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -77,6 +79,11 @@ constexpr std::string_view golden_logs =
 constexpr std::string_view golden_wiki =
 #include "test_indexing_restructure_wiki.golden.inc"
 ;
+constexpr std::string_view golden_probe =
+#include "test_indexing_restructure_probe.golden.inc"
+;
+
+#include "test_indexing_restructure_probe.inc"
 
 // FNV-1a, 64 bits: a stable digest across platforms and runs.
 struct Fnv {
@@ -325,7 +332,9 @@ struct Corpus {
 	std::string_view text;
 	MsgPack schema;
 	bool has_schema = true;
-	std::string id_field;   // the line's key whose string is `_id` (C-wiki); empty: a UUID per line (C-logs)
+	std::string id_field;   // the line's key whose string is `_id` (C-wiki); `_id`: as given; empty: a UUID per line
+	std::vector<MsgPack> extra = {};   // documents given as MessagePack, indexed after the lines
+	bool coverage = true;   // every document that leaves the schema as it is takes the memo (design D1)
 };
 
 Corpus logs_corpus(std::string path) {
@@ -346,6 +355,143 @@ Corpus wiki_corpus(std::string path) {
 		{"sort_field", MsgPack({{"_type", "integer"}})},
 		{"id", MsgPack({{"_type", "keyword"}, {"_index", "none"}})},
 	}), true, "id"};
+}
+
+// A MessagePack map from raw bytes: one `_id` integer and one field with a raw-encoded value.
+MsgPack raw_doc(int id, std::string_view field, std::string_view value_bytes) {
+	std::string b;
+	b.push_back(static_cast<char>(0x82));
+	b.push_back(static_cast<char>(0xa3));
+	b += "_id";
+	b.push_back(static_cast<char>(0xcd));
+	b.push_back(static_cast<char>((id >> 8) & 0xff));
+	b.push_back(static_cast<char>(id & 0xff));
+	b.push_back(static_cast<char>(0xa0 | field.size()));
+	b += field;
+	b += value_bytes;
+	return MsgPack::unserialize(b);
+}
+
+std::string f32(float f) {
+	std::uint32_t u;
+	std::memcpy(&u, &f, 4);
+	std::string s(1, static_cast<char>(0xca));
+	for (int i = 3; i >= 0; --i) { s.push_back(static_cast<char>((u >> (8 * i)) & 0xff)); }
+	return s;
+}
+
+std::string f64(double f) {
+	std::uint64_t u;
+	std::memcpy(&u, &f, 8);
+	std::string s(1, static_cast<char>(0xcb));
+	for (int i = 7; i >= 0; --i) { s.push_back(static_cast<char>((u >> (8 * i)) & 0xff)); }
+	return s;
+}
+
+MsgPack typed(std::string_view type) {
+	return MsgPack({{"_type", type}});
+}
+
+// The probe's corpora (test_indexing_restructure_probe.inc), each on its own schema history.
+std::vector<Corpus> probe_corpora() {
+	std::vector<Corpus> corpora;
+	const auto add = [&](std::string name, std::string_view text, const MsgPack* schema, std::vector<MsgPack> extra = {}) {
+		corpora.push_back(Corpus{std::move(name), "", text, schema != nullptr ? *schema : MsgPack(), schema != nullptr,
+			ID_FIELD_NAME, std::move(extra), false});
+	};
+
+	// Every scalar type, D92 numbers (JSON and MessagePack), dates in every form, nulls, ids, reserved and unknown
+	// keys, nested keys equal to root fields.
+	const MsgPack typed_schema({
+		{"i", typed("integer")},
+		{"p", typed("positive")},
+		{"f", typed("floating")},
+		{"b", typed("boolean")},
+		{"k", typed("keyword")},
+		{"t", typed("text")},
+		{"s", typed("string")},
+		{"tl", MsgPack({{"_type", "text"}, {"_language", "en"}})},
+		{"d", typed("date")},
+		{"dt", typed("datetime")},
+		{"tm", typed("time")},
+		{"td", typed("timedelta")},
+		{"u", typed("uuid")},
+		{"ks", MsgPack({{"_type", "keyword"}, {"_store", false}})},
+		{"ni", MsgPack({{"_type", "integer"}, {"_index", "none"}})},
+		{"kt", MsgPack({{"_type", "keyword"}, {"_index", "field_terms"}})},
+		{"o", MsgPack({{"k", typed("integer")}, {"i", typed("keyword")}})},
+		{"g", typed("geo")},
+		{"ar", typed("array/keyword")},
+	});
+	add("typed", probe_typed_ndjson, &typed_schema, {
+		raw_doc(200, "f", f32(1.5f)),
+		raw_doc(201, "i", f32(12.0f)),
+		raw_doc(202, "i", f32(12.5f)),
+		raw_doc(203, "f", f64(std::nan(""))),
+		raw_doc(204, "f", f64(INFINITY)),
+		raw_doc(205, "f", f32(INFINITY)),
+		raw_doc(206, "p", std::string("\xcf\x00\x00\x00\x00\x00\x00\x00\x05", 9)),
+		raw_doc(207, "i", std::string("\xd3\xff\xff\xff\xff\xff\xff\xff\xfe", 9)),
+		raw_doc(208, "i", std::string("\xd3\x00\x00\x00\x00\x00\x00\x00\x09", 9)),
+		raw_doc(209, "k", std::string("\xc4\x01x", 3)),
+		raw_doc(210, "t", std::string("\xd9\x02hi", 4)),
+		raw_doc(211, "d", f32(1577836800.0f)),
+		raw_doc(212, "i", f64(std::nan(""))),
+		raw_doc(213, "u", f32(1.0f)),
+		MsgPack::unserialize(std::string("\x82\xa3_id\xcd\x00\xd6\x01\xa1x", 11)),   // an integer key
+		// the warm document again: the plan still holds after the errors
+		parse_json(R"({"_id": 300, "i": 3, "k": "z", "d": "2021-05-05", "u": "550e8400-e29b-41d4-a716-446655440000"})"),
+	});
+
+	// Persisted root flags: the plan's root specification (e2) and its usable bit.
+	for (const auto& [name, flag, value] : std::vector<std::tuple<std::string, std::string, MsgPack>>{
+			{"root-nostore", "_store", MsgPack(false)},
+			{"root-norecurse", "_recurse", MsgPack(false)},
+			{"root-strict", "_strict", MsgPack(true)},
+			{"root-noindex", "_index", MsgPack("none")},
+			{"root-lang", "_language", MsgPack("es")},
+		}) {
+		MsgPack rooted({{"k", typed("keyword")}, {"i", typed("integer")}});
+		rooted[flag] = value;
+		add(name, probe_rooted_ndjson, &rooted);
+	}
+
+	// The feed cache under a root reserved key (F-FC), cold; warm keeps only its plain document.
+	const MsgPack fc_schema({{"k", typed("keyword")}, {"i", typed("integer")}});
+	add("fc-cold", probe_fc_cold_ndjson, &fc_schema);
+	add("fc-warm", probe_fc_warm_ndjson, &fc_schema);
+
+	// A uuid `_id`: its stored form through the memo.
+	const MsgPack uuid_schema({{"_id", typed("uuid")}, {"k", typed("keyword")}});
+	add("uuid-id", probe_uuid_id_ndjson, &uuid_schema);
+
+	add("kwid", probe_kwid_ndjson, nullptr);
+
+	// The accept set's far sides (docs/mechanisms/indexing-pipeline.md): a root `_ignore` naming a planned field, a
+	// namespace root, a root script, a field script, a namespace field, a field the schema gives no type, a field
+	// named by a uuid. The scripts drop `_id`, so the object they return has one key and a fixed order.
+	const auto rooted_with = [](const char* flag, MsgPack value) {
+		MsgPack rooted({{"k", typed("keyword")}, {"i", typed("integer")}});
+		rooted[flag] = std::move(value);
+		return rooted;
+	};
+	const auto with_f = [](MsgPack field) { return MsgPack({{"k", typed("keyword")}, {"f", std::move(field)}}); };
+	const auto root_ignore = rooted_with("_ignore", MsgPack("k"));
+	add("root-ignore", probe_rooted_ndjson, &root_ignore);
+	const MsgPack root_namespace({{"_namespace", true}});
+	add("root-namespace", probe_accept_ndjson, &root_namespace);
+	const auto root_script = rooted_with("_script", MsgPack("_doc._id = nil"));
+	add("root-script", probe_one_key_ndjson, &root_script);
+	const auto field_script = with_f(MsgPack({{"_type", "keyword"}, {"_script", "_doc._id = nil"}}));
+	add("field-script", probe_field_ndjson, &field_script);
+	const auto field_namespace = with_f(MsgPack({{"_type", "keyword"}, {"_namespace", true}}));
+	add("field-namespace", probe_field_ndjson, &field_namespace);
+	const auto field_namespace_untyped = with_f(MsgPack({{"_namespace", true}}));
+	add("field-namespace-untyped", probe_field_ndjson, &field_namespace_untyped);
+	const auto field_untyped = with_f(MsgPack({{"_index", "none"}}));
+	add("field-untyped", probe_field_ndjson, &field_untyped);
+	add("uuid-field", probe_uuid_field_ndjson, nullptr);
+	return corpora;
 }
 
 // The documents of a corpus, each with its `_id` set last as the harness's bulk sets it.
@@ -370,63 +516,89 @@ std::vector<MsgPack> load_documents(const Corpus& corpus, Fnv& input) {
 		input.add("\n");
 		auto obj = parse_json(line);
 		++n;
-		if (!corpus.id_field.empty()) {
+		if (corpus.id_field == ID_FIELD_NAME) {
+			// the line names its own `_id`
+		} else if (!corpus.id_field.empty()) {
 			auto it = obj.find(corpus.id_field);
 			if (it != obj.end()) {
 				obj[ID_FIELD_NAME] = it.value().is_string() ? it.value().str() : it.value().to_string();
 			}
-		} else if (corpus.name != "edges") {
+		} else {
 			char uuid[40];
 			std::snprintf(uuid, sizeof uuid, "00000000-0000-4000-8000-%012zu", n);
 			obj[ID_FIELD_NAME] = std::string(uuid);
 		}
 		docs.push_back(std::move(obj));
 	}
+	for (const auto& obj : corpus.extra) {
+		input.add(obj.serialize());
+		input.add("\n");
+		docs.push_back(obj);
+	}
 	return docs;
 }
 
-// The golden file of a corpus: a header naming the input's digest and documents, then one line per chunk (or per
-// document for the edges) with its documents' digests folded.
+// A golden file: per corpus, a header naming the input's digest and documents, then one line per chunk (or per
+// document for the edges and the probe) with its documents' digests folded. A file of one corpus heads it
+// `# input`; the probe's file holds several, each headed `# corpus NAME input`.
 struct Golden {
 	std::string input;
 	std::size_t docs = 0;
 	std::vector<std::string> lines;
 };
 
-std::string golden_name(const std::string& name) {
-	return "test_indexing_restructure_" + name + ".golden.inc";
+std::string golden_name(const std::string& file) {
+	return "test_indexing_restructure_" + file + ".golden.inc";
 }
 
-Golden read_golden(const std::string& name) {
+// The golden of corpus `name` in golden file `file`.
+Golden read_golden(const std::string& file, const std::string& name) {
 	Golden g;
-	std::istringstream in{std::string(name == "edges" ? golden_edges : name == "logs" ? golden_logs : golden_wiki)};
+	const auto text = file == "edges" ? golden_edges : file == "logs" ? golden_logs : file == "wiki" ? golden_wiki : golden_probe;
+	std::istringstream in{std::string(text)};
 	std::string line;
+	bool ours = false;
 	while (std::getline(in, line)) {
-		if (line.rfind("# input ", 0) == 0) {
-			char input[64] = {};
-			std::size_t docs = 0;
-			if (std::sscanf(line.c_str(), "# input %63s docs %zu", input, &docs) == 2) {
-				g.input = input;
-				g.docs = docs;
+		char corpus[64] = {};
+		char input[64] = {};
+		std::size_t docs = 0;
+		if (std::sscanf(line.c_str(), "# input %63s docs %zu", input, &docs) == 2) {
+			ours = true;
+		} else if (std::sscanf(line.c_str(), "# corpus %63s input %63s docs %zu", corpus, input, &docs) == 3) {
+			ours = name == corpus;
+		} else {
+			if (ours && !line.empty() && line[0] != '#') {
+				g.lines.push_back(line);
 			}
-		} else if (!line.empty() && line[0] != '#') {
-			g.lines.push_back(line);
+			continue;
+		}
+		if (ours) {
+			g.input = input;
+			g.docs = docs;
 		}
 	}
 	return g;
 }
 
-// Indexes a corpus and compares (or records) its digests, chunk by chunk.
-void run_corpus(const Corpus& corpus, std::size_t chunk) {
+// A corpus indexed: its input's digest and its digest lines.
+struct Run {
+	std::string name;
+	std::string input;
+	std::size_t docs = 0;
+	std::vector<std::string> lines;
+};
+
+// Indexes a corpus, chunk by chunk.
+Run index_corpus(const Corpus& corpus, std::size_t chunk) {
 	Fnv input;
 	auto docs = load_documents(corpus, input);
-	REQUIRE(!docs.empty());
+	Run run{corpus.name, hex(input.h), docs.size(), {}};
+	CHECK(!docs.empty());
 	Indexer indexer(corpus.has_schema ? &corpus.schema : nullptr);
-	std::vector<std::string> lines;
 	Fnv all, terms, data;
 	std::size_t in_chunk = 0;
 	auto flush = [&](std::size_t end) {
-		lines.push_back(std::to_string(end) + " " + hex(all.h) + " " + hex(terms.h) + " " + hex(data.h));
+		run.lines.push_back(std::to_string(end) + " " + hex(all.h) + " " + hex(terms.h) + " " + hex(data.h));
 		all = Fnv(); terms = Fnv(); data = Fnv();
 		in_chunk = 0;
 	};
@@ -444,50 +616,63 @@ void run_corpus(const Corpus& corpus, std::size_t chunk) {
 	}
 	std::printf("%s: %zu documents, %zu schema changes, %zu errors, planned %zu, memo fields %zu, general walk with no change %zu, input %s\n",
 		corpus.name.c_str(), docs.size(), indexer.changes, indexer.errors, indexer.planned, indexer.memo_fields,
-		indexer.general_unchanged, hex(input.h).c_str());
-	if (corpus.name == "edges") {
+		indexer.general_unchanged, run.input.c_str());
+	if (chunk == 1) {
 		std::string list;
 		for (auto n : indexer.planned_docs) { list += (list.empty() ? "" : " ") + std::to_string(n); }
-		std::printf("edges: planned documents: %s\n", list.c_str());
+		std::printf("%s: planned documents: %s\n", corpus.name.c_str(), list.c_str());
 	}
-	if (has_plan && corpus.name != "edges") {
+	if (has_plan && corpus.coverage) {
 		// Coverage (design D1): every root field of a corpus document that leaves the schema as it is takes the memo.
 		CHECK_EQ(indexer.general_unchanged, 0u);
 		CHECK_GT(indexer.planned, 0u);
 	}
+	return run;
+}
 
+// Compares the runs with golden file `file`, or records the file (XAPIAND_IR_RECORD=1).
+void check_golden(const std::string& file, const std::vector<Run>& runs) {
 	if (getenv_str("XAPIAND_IR_RECORD") == "1") {
 		const auto out_dir = getenv_str("XAPIAND_IR_OUT");
-		const auto path = std::filesystem::path(out_dir.empty() ? "." : out_dir) / golden_name(corpus.name);
+		const auto path = std::filesystem::path(out_dir.empty() ? "." : out_dir) / golden_name(file);
+		const auto unit = file == "logs" || file == "wiki" ? std::string("1000 documents") : std::string("document");
 		std::ofstream out(path);
-		out << "R\"GOLDEN(\n# " << corpus.name << ": digests of each " << (chunk == 1 ? "document" : std::to_string(chunk) + " documents")
+		out << "R\"GOLDEN(\n# " << file << ": digests of each " << unit
 		    << " (end, all, terms, stored record), from tests/test_indexing_restructure.cc\n";
-		out << "# input " << hex(input.h) << " docs " << docs.size() << "\n";
-		for (const auto& l : lines) { out << l << "\n"; }
+		for (const auto& run : runs) {
+			if (runs.size() == 1 && run.name == file) {
+				out << "# input " << run.input << " docs " << run.docs << "\n";
+			} else {
+				out << "# corpus " << run.name << " input " << run.input << " docs " << run.docs << "\n";
+			}
+			for (const auto& l : run.lines) { out << l << "\n"; }
+		}
 		out << ")GOLDEN\"\n";
 		out.close();
 		REQUIRE(out.good());
-		std::printf("%s: recorded %s\n", corpus.name.c_str(), path.c_str());
+		std::printf("%s: recorded %s\n", file.c_str(), path.c_str());
 		return;
 	}
 
-	const auto golden = read_golden(corpus.name);
-	REQUIRE_EQ(golden.input, hex(input.h));
-	REQUIRE_EQ(golden.docs, docs.size());
-	CHECK_EQ(golden.lines.size(), lines.size());
-	std::size_t differ = 0;
-	for (std::size_t i = 0; i < std::min(golden.lines.size(), lines.size()); ++i) {
-		if (golden.lines[i] != lines[i]) {
-			if (++differ <= 5) {
-				std::fprintf(stderr, "  %s: chunk %zu differs: golden '%s', now '%s'\n", corpus.name.c_str(), i,
-					golden.lines[i].c_str(), lines[i].c_str());
+	for (const auto& run : runs) {
+		const auto golden = read_golden(file, run.name);
+		REQUIRE_EQ(golden.input, run.input);
+		REQUIRE_EQ(golden.docs, run.docs);
+		CHECK_EQ(golden.lines.size(), run.lines.size());
+		std::size_t differ = 0;
+		for (std::size_t i = 0; i < std::min(golden.lines.size(), run.lines.size()); ++i) {
+			if (golden.lines[i] != run.lines[i]) {
+				if (++differ <= 5) {
+					std::fprintf(stderr, "  %s: chunk %zu differs: golden '%s', now '%s'\n", run.name.c_str(), i,
+						golden.lines[i].c_str(), run.lines[i].c_str());
+				}
 			}
 		}
+		if (differ != 0) {
+			std::fprintf(stderr, "  %s: %zu of %zu chunks differ\n", run.name.c_str(), differ, run.lines.size());
+		}
+		CHECK_EQ(differ, 0u);
 	}
-	if (differ != 0) {
-		std::fprintf(stderr, "  %s: %zu of %zu chunks differ\n", corpus.name.c_str(), differ, lines.size());
-	}
-	CHECK_EQ(differ, 0u);
 }
 
 // Times the prepare of every document of a corpus, `rounds` times, each round on a fresh schema history.
@@ -511,8 +696,19 @@ void test_edges() {
 	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
 		return;
 	}
-	Corpus edges{"edges", "", edges_ndjson, MsgPack(), false, ""};
-	run_corpus(edges, 1);
+	Corpus edges{"edges", "", edges_ndjson, MsgPack(), false, ID_FIELD_NAME, {}, false};
+	check_golden("edges", {index_corpus(edges, 1)});
+}
+
+void test_probe() {
+	if (!getenv_str("XAPIAND_IR_BENCH").empty()) {
+		return;
+	}
+	std::vector<Run> runs;
+	for (const auto& corpus : probe_corpora()) {
+		runs.push_back(index_corpus(corpus, 1));
+	}
+	check_golden("probe", runs);
 }
 
 void test_corpora() {
@@ -530,10 +726,10 @@ void test_corpora() {
 		if (only.empty() || only == "wiki") { bench_corpus(wiki_corpus(wiki), bench); }
 		return;
 	}
-	run_corpus(logs_corpus(logs), 1000);
-	run_corpus(wiki_corpus(wiki), 1000);
+	check_golden("logs", {index_corpus(logs_corpus(logs), 1000)});
+	check_golden("wiki", {index_corpus(wiki_corpus(wiki), 1000)});
 }
 
 }  // namespace
 
-TEST_MAIN(test_edges, test_corpora)
+TEST_MAIN(test_edges, test_probe, test_corpora)
