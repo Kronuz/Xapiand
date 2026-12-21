@@ -225,3 +225,43 @@ Session 11 (2026-12-17, D220's one round, converge architecture second section a
   document declares its fields reversed, stored record rebuilt in order) and `root-spc-unfed` (e2: the root's
   specification unfed instead of the plan's).
 
+- probe2 ported (tests/test_indexing_restructure_probe.inc, `test_probe`): its 9 schemas' documents less R1's four
+  (typed 180, 189; fc-warm 2, 3); N1's document was not in probe2's last version. Plus the far sides: root-ignore,
+  root-namespace, root-script, field-script, field-namespace(-flat, -untyped), field-untyped, uuid-field.
+
+- Screened locally, every conjunct dropped in turn against edges + probe (.scratch/.../accept/screen*.out). Killed:
+  memo-below-root (typed 170, 171, 199), scalar-any, plan-reserved-names, plan-unconcrete-completed. Survived: the
+  rest; rows 4 and 21 carried, the others equivalent (table below and docs/mechanisms/indexing-pipeline.md).
+
+
+## Moved 2026-12-21 (messages J1, H1; confirming jobs before the accept-set round)
+
+- J1 (design re-check at Xapiand:0b8a45b5e, by the lead's assignment): cause (1), platform order, not the memo
+  and not libm. Linux CI 50037384958: the memo and the walk with the memo forced off give byte-equal documents;
+  the 48 terms equal macOS's up to arrival order (GenerateTerms::geo's unordered_set). Fixed in the harness
+  (order-independent digests, b260c493b), goldens recorded again at the base (844e74, equal to the head's).
+  Identity 0b85dd, mutant 1c3a24, CI 50070791130 green on every row. Diagnostic removed.
+
+- H1 (design re-check, Xapiand:6462d18b6): mutant memo-under-root-key and edge 68 (root `_store: false` over name
+  and age, both fed by earlier edges so the base is deterministic) at Xapiand:9b198ca5a; golden from the base in
+  goldens r9 261216-233619-892cca (golden Xapiand:adbbf1df9). Local probe: the mutant survives, edges byte-equal,
+  because the feed cache replays name and age whole whatever the root keys (F-FC). Job 261217-005924-60e61d at the head: survived, as
+  the probe showed; per lead ruling 2 the mutant moves to feed-cache-root-keys' A1. H3 and H5 done (5d6b0355d, 151c18f01); H6 waits
+  for the A/B decision.
+## Confirming jobs (blocking findings)
+
+The suite job for every finding is build-test 261217-100550-83d00e (240/240 at ec25eba7a, counted at 68ceabce3).
+- Design K1 (field order): field-order 261217-100519-dcdb4c (killed, :490), identity 261217-103703-abdb21 on goldens
+  r11 261217-092053-4042d9.
+- Design J1 (Linux identity): identity abdb21; CI 50121848465 green on every Linux row (and 50855952491 at the head).
+- Design D1-D6, R1, G1: text and the architecture ruling (design re-checks closed D3 and G1; R1 by the lead's
+  `--confirm R1=`): suite 83d00e. H1 moved to feed-cache-root-keys (60e61d survived by F-FC).
+- Correctness F1 (O1 reverted, DUMP keeps `_version`) and F4 (moot with O1 reverted): suite 83d00e
+  (test_restore_stream passes).
+- Correctness F2 (`BUILD_TESTS=ON`, `--no-tests=error`): suite 83d00e ran 240 tests.
+- Correctness F3 (shard record version): replicas-record-only 261216-215410-358bfa (FAIL replicas.cc:59; its file
+  is unchanged since 11fdece9d); the replicas test passes in 83d00e.
+- Correctness F5 (stored forms): memo-stored-raw 261217-100527-00087e (non-canonical uuids, non-ISO dates, C-logs
+  epochs), uncompleted 261217-100538-5efbeb, wrong-prefix 261217-100533-7dfd78; repeat-stored-key retired as
+  unreachable (Rulings, a0ab10c91).
+

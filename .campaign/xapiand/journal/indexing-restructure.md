@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: waiting on jobs 261221-163841-49444e 261221-163844-9fa229 261221-163846-210d25 261221-163848-65fe9e 261221-163850-3fbe56 261221-163852-7208bb 261221-163854-da3440 261221-163857-e97610 261221-163859-c1c944 261221-163901-7be8cc 261221-163903-9bcc0b 261221-163905-f7ea70 261221-163908-d1e8b6 261221-163910-588bd4 261221-163912-8a5a1e 261221-163914-54ba37 261221-163922-b63049 261221-163927-51dd7e 261221-164057-8d3d17
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -10,12 +10,6 @@ blocked on <who>: <what>.
 ## Doing
 
 Session 13 (2026-12-21, the memo's accept set, architecture review third opening, Xapiand:74cbd983f; no src change):
-- probe2 ported (tests/test_indexing_restructure_probe.inc, `test_probe`): its 9 schemas' documents less R1's four
-  (typed 180, 189; fc-warm 2, 3); N1's document was not in probe2's last version. Plus the far sides: root-ignore,
-  root-namespace, root-script, field-script, field-namespace(-flat, -untyped), field-untyped, uuid-field.
-- Screened locally, every conjunct dropped in turn against edges + probe (.scratch/.../accept/screen*.out). Killed:
-  memo-below-root (typed 170, 171, 199), scalar-any, plan-reserved-names, plan-unconcrete-completed. Survived: the
-  rest; rows 4 and 21 carried, the others equivalent (table below and docs/mechanisms/indexing-pipeline.md).
 - r12 base arm failed at its restore (base d067cf4a6 tracks no harness file); arms script fixed; r13 queued.
 
 ## Next
@@ -27,48 +21,37 @@ Session 13 (2026-12-21, the memo's accept set, architecture review third opening
 ## Accept set (architecture review, third opening): one end per conjunct
 
 Mutants in tests/test_indexing_restructure_mutants.sh; reasons in docs/mechanisms/indexing-pipeline.md. Goldens:
-goldens r15 261221-162103-6b2a26 (base d067cf4a6, twice, equal; arms 261221-162102-4132d5). EQ, FW-*: Evidence.
+goldens r15 261221-162103-6b2a26 (base d067cf4a6, twice, equal; arms 261221-162102-4132d5).
 | # | Mutant | End | Job |
 |---|---|---|---|
-| 1 | entry-written | equivalent (no Schema reaches index written) | EQ |
-| 2 | usable-ignored | equivalent (covers 9-13 on these inputs) | EQ |
-| 3 | memo-after-root-write | equivalent (implied by 1, 4) | EQ |
+| 1 | entry-written | equivalent (no Schema reaches index written) | EQ 261221-163922-b63049 |
+| 2 | usable-ignored | equivalent (covers 9-13 on these inputs) | EQ 261221-163922-b63049 |
+| 3 | memo-after-root-write | equivalent (implied by 1, 4) | EQ 261221-163922-b63049 |
 | 4 | memo-under-root-key | carried: F-FC, feed-cache-root-keys | 261217-005924-60e61d (survived) |
-| 5 | memo-before-skips | equivalent (no planned field is skipped: probe root-ignore) | EQ |
-| 6 | guard-written (N2) | equivalent | EQ |
-| 7 | memo-below-root (G1) | killed: probe typed 170, 171, 199 | FW-G1 |
-| 8 | scalar-any | killed: edges, probe typed | FW-SA |
-| 9-13 | usable-unconcrete, -unrecursed, -namespace, -any-type, -scripted | equivalent | EQ |
-| 14 | plan-reserved-names | killed: every planned document | FW-RN |
-| 15 | plan-dotted-names | equivalent (no dotted schema key) | EQ |
-| 16 | plan-unfound | equivalent (iterates the root's keys) | EQ |
-| 17 | plan-unconcrete-completed | killed: edges, probe field-untyped | FW-UC |
-| 18-20 | plannable-unconcrete, -incomplete, -empty-type | equivalent (implied by 17, :138) | EQ |
+| 5 | memo-before-skips | equivalent (no planned field is skipped: probe root-ignore) | EQ 261221-163922-b63049 |
+| 6 | guard-written (N2) | equivalent | EQ 261221-163922-b63049 |
+| 7 | memo-below-root (G1) | killed: probe typed 170, 171, 199 | 261221-163844-9fa229 |
+| 8 | scalar-any | killed: edges, probe typed | 261221-163846-210d25 |
+| 9-13 | usable-unconcrete, -unrecursed, -namespace, -any-type, -scripted | equivalent | EQ 261221-163922-b63049 |
+| 14 | plan-reserved-names | killed: every planned document | 261221-163850-3fbe56 |
+| 15 | plan-dotted-names | equivalent (no dotted schema key) | EQ 261221-163922-b63049 |
+| 16 | plan-unfound | equivalent (iterates the root's keys) | EQ 261221-163922-b63049 |
+| 17 | plan-unconcrete-completed | killed: edges, probe field-untyped | 261221-163852-7208bb |
+| 18-20 | plannable-unconcrete, -incomplete, -empty-type | equivalent (implied by 17, :138) | EQ 261221-163922-b63049 |
 | 21 | plannable-object | carried: N1's hunt row | survived in the local screen |
-| 22-24 | plannable-foreign-type, -foreign-slot, -endpoint | equivalent (no foreign root field in process) | EQ |
-| 25-26 | plannable-namespace, -partial-paths | equivalent (probe field-namespace-flat) | EQ |
-| 27 | plannable-inside-namespace | equivalent (implied by 11) | EQ |
-| 28 | plannable-uuid-field | equivalent (probe uuid-field) | EQ |
-| 29 | plannable-scripted | equivalent (only the root's script runs) | EQ |
-| 30 | plan-written-kept | equivalent (implied by 17) | EQ |
-Also null-unstored (ruling item 4): FW-NU; U1's plan-feed-cached: FW-U1. Counts: killed 4, equivalent 24, carried 2.
+| 22-24 | plannable-foreign-type, -foreign-slot, -endpoint | equivalent (no foreign root field in process) | EQ 261221-163922-b63049 |
+| 25-26 | plannable-namespace, -partial-paths | equivalent (probe field-namespace-flat) | EQ 261221-163922-b63049 |
+| 27 | plannable-inside-namespace | equivalent (implied by 11) | EQ 261221-163922-b63049 |
+| 28 | plannable-uuid-field | equivalent (probe uuid-field) | EQ 261221-163922-b63049 |
+| 29 | plannable-scripted | equivalent (only the root's script runs) | EQ 261221-163922-b63049 |
+| 30 | plan-written-kept | equivalent (implied by 17) | EQ 261221-163922-b63049 |
+Also null-unstored (ruling item 4): 261221-163848-65fe9e; U1's plan-feed-cached: 261221-163854-da3440. Counts: killed 4, equivalent 24, carried 2.
 
 ## Confirming jobs (blocking findings)
 
-The suite job for every finding is build-test 261217-100550-83d00e (240/240 at ec25eba7a, counted at 68ceabce3).
-- Design K1 (field order): field-order 261217-100519-dcdb4c (killed, :490), identity 261217-103703-abdb21 on goldens
-  r11 261217-092053-4042d9.
-- Design J1 (Linux identity): identity abdb21; CI 50121848465 green on every Linux row (and 50855952491 at the head).
-- Design D1-D6, R1, G1: text and the architecture ruling (design re-checks closed D3 and G1; R1 by the lead's
-  `--confirm R1=`): suite 83d00e. H1 moved to feed-cache-root-keys (60e61d survived by F-FC).
-- Correctness F1 (O1 reverted, DUMP keeps `_version`) and F4 (moot with O1 reverted): suite 83d00e
-  (test_restore_stream passes).
-- Correctness F2 (`BUILD_TESTS=ON`, `--no-tests=error`): suite 83d00e ran 240 tests.
-- Correctness F3 (shard record version): replicas-record-only 261216-215410-358bfa (FAIL replicas.cc:59; its file
-  is unchanged since 11fdece9d); the replicas test passes in 83d00e.
-- Correctness F5 (stored forms): memo-stored-raw 261217-100527-00087e (non-canonical uuids, non-ISO dates, C-logs
-  epochs), uncompleted 261217-100538-5efbeb, wrong-prefix 261217-100533-7dfd78; repeat-stored-key retired as
-  unreachable (Rulings, a0ab10c91).
+Earlier rounds' findings (design K1, J1, D1-D6, R1, G1; correctness F1-F5): the jobs that confirmed them ran older
+code; their reruns at this head are in Evidence (field-order for K1, replicas-record-only for F3, memo-stored-raw,
+uncompleted and wrong-prefix for F5, the suite for the rest). G1: memo-below-root. U1: plan-feed-cached.
 
 ## Blocked on
 
@@ -106,18 +89,7 @@ change the specification still fills, or replays, the cache under that specifica
   bin/r14/base, not the slot; passed. r13's abort was the root-script corpus (find_docid_term asserts with no
   shard), not N1: the corpus is dropped (892c3dd6f); N1's documents are not in the harness.
 
-- J1 (design re-check at Xapiand:0b8a45b5e, by the lead's assignment): cause (1), platform order, not the memo
-  and not libm. Linux CI 50037384958: the memo and the walk with the memo forced off give byte-equal documents;
-  the 48 terms equal macOS's up to arrival order (GenerateTerms::geo's unordered_set). Fixed in the harness
-  (order-independent digests, b260c493b), goldens recorded again at the base (844e74, equal to the head's).
-  Identity 0b85dd, mutant 1c3a24, CI 50070791130 green on every row. Diagnostic removed.
-
-- H1 (design re-check, Xapiand:6462d18b6): mutant memo-under-root-key and edge 68 (root `_store: false` over name
-  and age, both fed by earlier edges so the base is deterministic) at Xapiand:9b198ca5a; golden from the base in
-  goldens r9 261216-233619-892cca (golden Xapiand:adbbf1df9). Local probe: the mutant survives, edges byte-equal,
-  because the feed cache replays name and age whole whatever the root keys (F-FC). Job 261217-005924-60e61d at the head: survived, as
-  the probe showed; per lead ruling 2 the mutant moves to feed-cache-root-keys' A1. H3 and H5 done (5d6b0355d, 151c18f01); H6 waits
-  for the A/B decision.
+- J1, H1: answered in earlier rounds (history file). Edge 68, H1's, left the goldens with U1's fix (R1).
 - msg-1 (lead, D203 file set, option (a)): done what can be done before cluster lands. Items 1 (dumps and exports
   inject `_version` last) and 3 (`refresh=false` on RESTORE) stay in this quest for when handler.* and
   search_views.cc come to it; item 2 is phase 4's S3. Their live-node test is written,
@@ -129,11 +101,15 @@ change the specification still fills, or replays, the cache under that specifica
 
 ## Evidence
 
+All at f48f78135 (code b0cff3a57), queued once.
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md (K1 its last blocking finding, fixed this round); allocation sites 261221-111721-ec2d8a (rerun of 261209-044306-ed4241 at 68ceabce3, passed: 465.3 / 505.3 per document), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e); suite 261217-100550-83d00e |
-| A2 | Identity 261217-103703-abdb21 (passed at 5c2da09bad49, goldens r11 261217-092053-4042d9 on arms 261217-092043-d8062d); build-test 261217-100550-83d00e (240/240); fails without: field-order 261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix 261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; at unchanged code since 11fdece9d: float-as-integer 261216-215405-7be331, replicas-record-only 261216-215410-358bfa, loop-serial 261216-215416-602516; CI 50121848465 (ec25eba7a, 6/6 green), 50855952491 (68ceabce3). CPU per 1k documents, Schema::index, e2 vs base 0.439 C-logs / 0.719 C-wiki (261217-003416-28ee0c, docs/perf/indexing-restructure.md): C-logs meets the half; C-wiki's half is phase 3's (lead ruling 2026-12-16). Earlier rounds' jobs: git history of this file. |
-| A3-A6 | Split to indexing-throughput (lead, 2026-12-21); no evidence in this quest |
+| A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md; allocation sites 261221-164057-8d3d17 (rerun of ec2d8a), listed in docs/perf/indexing-restructure.md; suite build-test 261221-163927-51dd7e |
+| A2 | Identity 261221-163841-49444e (edges, probe, C-logs, C-wiki against goldens r15 261221-162103-6b2a26 at the base); build-test 261221-163927-51dd7e; accept set: equivalent 261221-163922-b63049 (24 mutants), fails without memo-below-root 261221-163844-9fa229 (G1), scalar-any 261221-163846-210d25, null-unstored 261221-163848-65fe9e, plan-reserved-names 261221-163850-3fbe56, plan-unconcrete-completed 261221-163852-7208bb, plan-feed-cached 261221-163854-da3440 (U1); earlier findings: uncompleted 261221-163857-e97610, wrong-prefix 261221-163859-c1c944, float-as-integer 261221-163901-7be8cc, memo-stored-raw 261221-163903-9bcc0b, field-order 261221-163905-f7ea70, root-spc-unfed 261221-163908-d1e8b6, replicas-record-only 261221-163910-588bd4, shards-unchecked 261221-163912-8a5a1e, loop-serial 261221-163914-54ba37. CPU per 1k documents vs base: 261217-003416-28ee0c (docs/perf/indexing-restructure.md; C-wiki's half is phase 3's, lead ruling 2026-12-16). |
+| A3-A6 | Split to their phase's quest (lead ruling 2026-12-16); no evidence in this quest |
+
+G1's confirming job for `campaign accept indexing-restructure correctness --confirm G1=`: 261221-163844-9fa229.
+U1's: 261221-163854-da3440.
 
 ## Result
 
