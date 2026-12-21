@@ -12,7 +12,7 @@ Every query class of speed-floor's harness meets D198 against v1.0.0-alpha.11 (p
 - A1 Counts compute no scores: a count's path never scores a match (suspect `src/engine/strata/search.cc:714-715`, 28% of count-scan samples); identical counts on every harness query, and a test that fails if a count scores.
 - A2 Range counts and range searches decode only what the range needs (suspect `src/multivalue/range.cc:397-418`, 52% of count-scan samples); identical results.
 - A3 The per-request unpacker buffer is reused, not freed per request (`src/server/search_views.h:166`; 32% `madvise`, 20% free on sub-millisecond queries), if the profile still shows it after A1-A2.
-- A4 Before and after per class, on speed-floor's driver under `strict` (one `exclusive` run for the final table), five rounds, in `docs/perf/query-floor.md`, losses stated: every class at most 0.8x X at p50 and p99 on macOS.
+- A4 Before and after per class, on speed-floor's driver under `strict` (one `exclusive` run for the final table), five rounds, in `docs/perf/query-floor.md`, losses stated: every C-logs class at most 0.8x X at p50 and p99 on macOS except the agg cells; C-wiki and the C-logs agg cells measured and stated, their 0.8 carried by query-floor-wiki (D221).
 
 ## Contracts
 
@@ -21,6 +21,8 @@ No format, wire or API change; results stay identical.
 ## Decisions
 
 D198. Profile first, one change at a time, an A/A beside each A/B; stop at the margin or the third loser in a row and report.
+
+Lead, 2026-12-17 (converge): ruling: D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land.; the count resets after a design-lens APPROVE reviewed after it.
 
 ## May land early
 

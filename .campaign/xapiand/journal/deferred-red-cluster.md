@@ -1,6 +1,6 @@
 # deferred-red-cluster: journal
 
-State: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.
+State: ready for review (lead, 2026-12-21): master merged at c49552e83 (flake-hunt landed); A1 and build-test rerun at the head.
 Quest: .campaign/xapiand/quests/deferred-red-cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -86,7 +86,7 @@ Lead, file set (both outside the set; nothing else of round 1 waits on them):
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test 261216-162956-5a087b (passed at the head; e897b9 and 6fe7f8 failed on master flakes, hunt Xapiand:31c491812 and row 15; 98dd6f passed at 7c24507b1); spawn sites under Result; the root branch runs on FreeBSD after landing (A3) |
-| A2 | `ci:49899765073` (arm64 run, artifact (t1_census.log, thread_stacks.txt): offenders named above by file:line; fix blocked on the file set |
+| A2 | `src/cluster/node.cc`: "set_thread_name("CW")"; `src/cluster/control.cc`: "set_thread_name("CS")" (D217, Xapiand:0edd358ee; offenders named by arm64 run 49899765073) |
 | A3 | after landing |
 
 ## Result

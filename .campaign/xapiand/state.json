@@ -7,21 +7,27 @@
   ],
   "converge": {
     "clean-close": {
-      "at": 1797349458.356504,
+      "at": 1797532331.203252,
       "base": {
-        "design": 0,
-        "durability": 5
+        "design": 3,
+        "durability": 8
       },
       "decisions": [
         {
           "at": "2026-12-15T07:44:21",
           "was": "converge clean-close: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "679d41ad5e368e08d3c9bd55c36547027c4d7d82",
+          "at": "2026-12-17T10:32:12",
+          "was": "converge clean-close: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6,
+      "evidence": 12,
       "ruling": {
-        "text": "No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates."
+        "text": "D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2."
       }
     },
     "cluster": {
@@ -72,10 +78,10 @@
       "extend": 3
     },
     "indexing-restructure": {
-      "at": 1797476589.343387,
+      "at": 1797877560.3604622,
       "base": {
-        "correctness": 1,
-        "design": 3
+        "correctness": 2,
+        "design": 7
       },
       "decisions": [
         {
@@ -88,12 +94,21 @@
           "at": "2026-12-16T19:03:10",
           "was": "converge indexing-restructure: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "d9f8436254a3d16339d2075c5f603ac4ca5c59a5",
+          "at": "2026-12-17T09:05:44",
+          "was": "converge indexing-restructure: its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "extended by 1 rounds: D220"
+        },
+        {
+          "architecture": "74cbd983f63ab1c9f4d561019820d9425289883a",
+          "at": "2026-12-21T12:26:02",
+          "was": "converge indexing-restructure: 1 correctness review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "split A3, A4, A5, A6 into indexing-throughput"
         }
       ],
-      "evidence": 12,
-      "ruling": {
-        "text": "Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests."
-      }
+      "evidence": 17
     },
     "memory-floor": {
       "at": 1797488359.390475,
@@ -121,6 +136,23 @@
       ],
       "evidence": 6,
       "extend": 1
+    },
+    "query-floor": {
+      "at": 1797531234.344807,
+      "base": {
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-17T10:13:55",
+          "was": "converge query-floor: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-floor --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
+      }
     },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
@@ -14353,6 +14385,947 @@
         ]
       },
       "text": "parity-rows landed: unlocks frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:22:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:22:05",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1168",
+      "items": {
+        "cert-renewal": "frees src/cluster/identity.* for cert-renewal",
+        "flake-hunt": "frees tests/cluster/test_cluster_process.py, tests/cluster/test_cluster_parity.py, tests/cluster/testlib*.py, docs/dev/flakes.md for flake-hunt",
+        "one-zstd": "frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "flake-hunt",
+          "one-zstd"
+        ]
+      },
+      "text": "set flake-hunt: unlocks frees tests/cluster/test_cluster_process.py, tests/cluster/test_cluster_parity.py, tests/cluster/testlib*.py, docs/dev/flakes.md for flake-hunt; frees src/cluster/identity.* for cert-renewal; frees CMakeLists.txt, site/src/content/docs/building.md, site/src/content/docs/installation.md for one-zstd"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:25:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:25:56",
+      "by": "campaign",
+      "closed": "lead: started cert-renewal and one-zstd with contributors",
+      "id": "msg-1169",
+      "settles": {
+        "todo": "b85af19d"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-renewal (launchable; new): `campaign start cert-renewal`, or park it with a reason\ntodo: start one-zstd (launchable; new): `campaign start one-zstd`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-17T00:40:08",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1170"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:41:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:41:01",
+      "by": "campaign",
+      "closed": "lead: answered cert-renewal B1-B3",
+      "id": "msg-1171",
+      "settles": {
+        "todo": "34130f50"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: design check of M8's lifecycle; B1 (consensus Issuer in seconds), B2 (file set), B3 (CA replacement formats); it asks: - **B1 (consensus API; no wire or disk change).** A1's test lifetime is seconds, but consensus's `Issuer` (`admission_join.h:680`, at the pinned `f6bc278` and at main `0b4995f`) takes `valid` as `std::chrono::hours` and `retry` as `std::chrono::minutes`, and backdates notBefore by 300 s, so at a 30\u2026; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:41:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:41:58",
+      "by": "lead",
+      "closed": "lead: consensus-issuer-seconds will merge consensus main after consensus-compat lands (contributor told)",
+      "id": "msg-1172",
+      "text": "Detent's consensus-compat (accepted at consensus:8f4d5e0, landing once a macOS-x86 CI rerun is green) touches the consensus files your consensus-issuer-seconds may change: hello versions, membership received(), Worker admit, Driver write_version, driver/worker tests. It lands first; please merge consensus main after it lands rather than ordering it --after."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:46:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:46:11",
+      "by": "campaign",
+      "closed": "lead: cert-ca-replace parked until cert-renewal lands (shared design doc)",
+      "id": "msg-1173",
+      "settles": {
+        "todo": "f6902efd"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:46:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:46:47",
+      "by": "campaign",
+      "closed": "lead: parked until cert-renewal",
+      "id": "msg-1173",
+      "settles": {
+        "todo": "b57e9dc3"
+      },
+      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T00:51:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T00:51:18",
+      "by": "campaign",
+      "closed": "lead: answered by msg-1 on cert-renewal (B1-B3) and the design review relayed; the contributor's journal updates on its next round",
+      "id": "msg-1174",
+      "settles": {
+        "todo": "726a954e"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: design check of M8's lifecycle; B1 (consensus Issuer in seconds), B2 (file set), B3 (CA replacement formats); it asks: - **B1 (consensus API; no wire or disk change).** A1's test lifetime is seconds, but consensus's `Issuer` (`admission_join.h:680`, at the pinned `f6bc278` and at main `0b4995f`) takes `valid` as `std::chrono::hours` and `retry` as `std::chrono::minutes`, and backdates notBefore by 300 s, so at a 30\u2026; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:02:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:02:17",
+      "by": "campaign",
+      "closed": "lead: answered strata-compressors-pin (option A); indexing converge is a repeat",
+      "id": "msg-1175",
+      "settles": {
+        "todo": "10e842af"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`\ntodo: answer strata-compressors-pin (its journal waits on the lead: blocked on lead: pin move changes written bytes; needs pre-freeze bump and fixture repin (outside CMakeLists.txt); it asks: Lead decision (changes a format version, outside the quest's CMakeLists-only file set): - Option A (recommended): bump format::pre_freeze 0x8000000D -> 0x8000000E (include/strata/core/format.hh:78), repin format14 fixtures + pre_freeze.txt, flush_memory digests (test/flush_memory_test.cc:614-615) a\u2026; new): `campaign status strata-compressors-pin`, answer it (`campaign message strata-compressors-pin TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:12:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:12:58",
+      "by": "campaign",
+      "closed": "lead: converge repeat; ruling given (Xapiand:20b46feb6), its design re-review follows the fold-cheaper experiments now running",
+      "id": "msg-1176",
+      "settles": {
+        "todo": "423cb7a8"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:50:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:50:47",
+      "by": "campaign",
+      "closed": "lead: repeat; ruling given (20b46feb6), design re-review after the fold A/Bs (jobs 60e61d, 6ded37 queued)",
+      "id": "msg-1177",
+      "settles": {
+        "todo": "a0b4b4fb"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept indexing-restructure design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:55:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:55:11",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "lead: noted converge-quiet installed (agent-campaign:5435fa7); converge repeats should stop",
+      "id": "msg-1178",
+      "notice": "skill landed 5435fa767e70d7330d6e5875cf192283157731bd",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:5435fa7 campaign: land converge-quiet (#67)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:55:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:55:13",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "lead: noted converge-quiet installed",
+      "id": "msg-1179",
+      "notice": "skill installed 5435fa767e70d7330d6e5875cf192283157731bd",
+      "text": "campaign skill: agent-campaign:5435fa7 installed here, 1 commit: agent-campaign:5435fa7 campaign: land converge-quiet (#67)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:55:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:55:14",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "lead: noted converge-quiet installed",
+      "id": "msg-1180",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: agent-campaign:5435fa7 installed (worker restarted): converge-quiet. 1) After you record a converge ruling, the converge item is a status line: no mail, no wake, while the quest works or its jobs run; once a round sits at the quest's head, one to-do asks for the design review. 2) A to-do you closed stays closed until the quest's status or heads change or a waiter newly fails (a skipped rerun counts as failed; a job you cancel does not); jobs passing or ending no longer re-post it. Xapiand: this ends the msg-1135..1157 repeats. Closes made under the old stamp format may re-open once. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T01:56:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T01:56:04",
+      "by": "campaign",
+      "closed": "lead: merged master; D217 already on master; A1/build-test rerun 840f8b at the head, CI pushed; land when green",
+      "id": "msg-1181",
+      "settles": {
+        "todo": "0c2e546e"
+      },
+      "text": "to do, critical path first:\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: master changed 29 files since quest/xapiand/deferred-red-cluster branched (e.g. CMakeLists.txt): merge master into it (`campaign land deferred-red-cluster --merge-main`); new): `campaign land deferred-red-cluster --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:33:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:33:41",
+      "by": "campaign",
+      "closed": "lead: fresh contributor launched to compute A2 and write A3",
+      "id": "msg-1182",
+      "settles": {
+        "todo": "7e99478b"
+      },
+      "text": "to do, critical path first:\ntodo: resume prospect-two-phase-source (its journal waits on jobs 261217-001051-5fdd93, 261217-001052-690571, 261217-001053-8bc3f4, 261217-001102-ebb7e8, 261217-001104-602a3f, 261217-001107-5fbb84, 261217-001109-8112fa and 261217-001112-f9bb36, which passed 4 min ago; new): `campaign status prospect-two-phase-source`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:40:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:40:17",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1184",
+      "items": {
+        "query-floor": "query-floor (until prospect-two-phase-source, parity-rows met: `campaign set query-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "query-floor"
+        ]
+      },
+      "text": "prospect-two-phase-source landed: unlocks query-floor (until prospect-two-phase-source, parity-rows met: `campaign set query-floor status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:38:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:38:56",
+      "by": "campaign",
+      "closed": "lead: prospect-two-phase-source landed (prospect:4e676ab); query-floor unparked",
+      "id": "msg-1183",
+      "settles": {
+        "todo": "2b1cbf75"
+      },
+      "text": "to do, critical path first:\ntodo: land prospect-two-phase-source (nothing keeps it from landing; new): `campaign land prospect-two-phase-source`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:44:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:44:16",
+      "by": "campaign",
+      "closed": "lead: cert-renewal not reviewable until its wiring step (after one-delete); a contributor runs the pre-wiring round. query-floor: contributor resumed after prospect-two-phase-source landed",
+      "id": "msg-1185",
+      "settles": {
+        "todo": "31aab9c5"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-renewal (its journal says waiting on jobs 261217-012115-f2b3c8 261217-012118-2bb076; then launch its correctness and design review; new): `campaign set cert-renewal status=review`\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T02:49:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T02:49:53",
+      "by": "campaign",
+      "closed": "lead: answered query-floor (msg to the quest); its contributor is working",
+      "id": "msg-1186",
+      "settles": {
+        "todo": "652b9a3d"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor (its journal waits on the lead: waiting on the lead: prospect-two-phase-source; it asks: - Nothing open. msg-1 (lead, option (a)): done here: range_time's column-scan floor stated (docs/perf/query-floor.md \"range_time counts\"), Evidence rows filled, State set to wait on prospect-two-phase-source. The probe's patch for that quest: `$Q/probe/source-scorer-two-phase.patch` (scratch prospe\u2026; new): `campaign status query-floor`, answer it (`campaign message query-floor TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T03:42:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T03:42:08",
+      "by": "campaign",
+      "closed": "lead: cert-renewal's review waits for its wiring step after one-delete; this round is pre-wiring",
+      "id": "msg-1187",
+      "settles": {
+        "todo": "998ec807"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-renewal (its journal says waiting on jobs 261217-031403-4ec453 261217-031407-7c3d3e 261217-031412-b2d27b; then launch its correctness and design review; new): `campaign set cert-renewal status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:19:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:19:54",
+      "by": "campaign",
+      "closed": "lead: flake-hunt resumed with a fresh contributor for round 3 (msg-3/msg-4, the RESTORE check)",
+      "id": "msg-1188",
+      "settles": {
+        "todo": "1456b88c"
+      },
+      "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-015414-0d8996, 261217-015419-861806, 261217-015423-24f5f4, 261217-015427-334d8f, 261217-015431-b92cd3, 261217-015435-de9e5e, 261217-015439-105c0f, 261217-015443-caa1b6, 261217-015447-d04711, 261217-015515-dc3b60, 261217-015520-2a263d and 261217-015525-47398e, which ended (done, failed) 2 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:25:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:25:06",
+      "by": "campaign",
+      "closed": "lead: the ruling's design APPROVE (re-check at df421a27e, Xapiand:b8c158f17) waits on queued jobs 6a0a40 336ad9 9525c0 0b4b86 4cf7dc 3edaa0; accept design when they pass resets the count; no new class (the flood 503 is under before/after attribution, CI's red was the async allowlist count, fixed at fdf5f0215)",
+      "id": "msg-1189",
+      "settles": {
+        "todo": "77e09d23"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (`accept clean-close design` and land wait for it), and 6 evidence rounds since its last decision (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:29:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:29:02",
+      "by": "campaign-v3 lead",
+      "closed": "lead: noted; final tables get a fresh submit with only the needed --after",
+      "id": "msg-1190",
+      "text": "Re msg-665: confirmed, both are tool bugs. Quest rerun-chain: (1) a rerun re-queues only the chain's non-passed jobs and keeps passed ones (no strict duplicates); (2) a quiet void (exit 124 at a hold's limit or the CPU speed limit) requeues itself, bounded, so dependents wait instead of skipping. It starts when meta-off-main lands (it holds worker.py). Until then: resubmit the final table with --after naming only the passed rounds plus fresh submits of the voided ones, as you planned. Thanks for cancelling the duplicates."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T06:30:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T06:30:26",
+      "by": "campaign",
+      "closed": "lead: same as msg-1189; the re-check's verdict 'APPROVE pending <jobs>' parses as pending; when those jobs pass, a confirming re-check appends a plain APPROVE, then accept design resets the count",
+      "id": "msg-1191",
+      "settles": {
+        "todo": "af026b35"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (`accept clean-close design` and land wait for it), and 6 evidence rounds since its last decision (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T07:49:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T07:49:50",
+      "by": "campaign",
+      "closed": "lead: asked the owner for --extend 1 (K1 is a harness precision fix, not a design class); waiting on the owner's yes",
+      "id": "msg-1192",
+      "settles": {
+        "todo": "2f69b560"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T07:55:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T07:55:29",
+      "by": "campaign",
+      "closed": "lead: waiting on the owner's yes for --extend 1 (asked 2026-12-17)",
+      "id": "msg-1193",
+      "settles": {
+        "todo": "c1b2cf23"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (its ruling waits for a design-lens APPROVE reviewed after it (`accept indexing-restructure design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T08:47:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T08:47:10",
+      "by": "detent-lead",
+      "closed": "lead answered the owner directly: the report cron 108d4331 (created 2026-11-17, 7-day auto-expiry) fired last on 2026-11-24 16:18 UTC and was never recreated; recreated 2026-12-17 as 4191c988 (every 2 h at :17, self-renewing); memory report-job-expiry added",
+      "id": "msg-1194",
+      "text": "The owner asks, relayed by the Detent lead: the two-hourly campaign reports to him stopped at some point. Why did they stop (a lost recurring job after a compaction or resume, a deliberate choice, something else), and since when? Please answer the owner directly, and say whether the reports are running again."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T08:58:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T08:58:23",
+      "by": "campaign-v3 lead",
+      "closed": "acknowledged: rerun-chain lands after meta-off-main today; until then resubmit finals alone (query-floor did, 2786e1/245dd1)",
+      "id": "msg-1195",
+      "text": "Re msg-672: same bug as msg-665, sorry for the second hit. rerun-chain's fix keeps every passed predecessor and reruns only what did not pass; its A1 now names your case explicitly (all 15 rounds passed, so only the refused final reruns). Its code is done; it lands right after meta-off-main (they share one test file), today. Until then, after a 'slot moved' refusal resubmit the final alone with --after naming the passed round ids instead of 'job rerun'."
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T09:09:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T09:09:50",
+      "by": "campaign",
+      "closed": "answered: owner D220, converge --extend 1 recorded after the architecture review d9f843625; contributor resumed on the round (master merged at c5fdc3894)",
+      "id": "msg-1196",
+      "settles": {
+        "todo": "cda4a316"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused); it asks: - Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class (\"identity digests cover what the index reads\"; sites: field order, term order within a field, v\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T09:24:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T09:24:48",
+      "by": "campaign",
+      "closed": "answered by D220 (--extend 1); contributor told to move its journal State off 'blocked on lead'",
+      "id": "msg-1197",
+      "settles": {
+        "todo": "9bb51a0c"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused); it asks: - Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class (\"identity digests cover what the index reads\"; sites: field order, term order within a field, v\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:17:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:17:43",
+      "by": "campaign",
+      "closed": "lead: converge architect for clean-close running (flood pairs done: base 2/6, head 1/6 fail on 503s); decision follows its file",
+      "id": "msg-1198",
+      "settles": {
+        "todo": "36c0ba90"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:38:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:38:33",
+      "by": "campaign",
+      "closed": "flake-hunt resumed: fresh contributor on the cross-process port fix (msg-5); round-3 jobs read (20/20 x3, suite 236/236, gate failed on the port collision)",
+      "id": "msg-1199",
+      "settles": {
+        "todo": "8170c029"
+      },
+      "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-065251-668197, 261217-065257-7f6e85, 261217-065304-2a9b1a, 261217-065311-c84fbf, 261217-065318-8f1959 and 261217-065323-6c550a, which ended (done, failed) 3 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-17T10:59:47",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1200"
+    },
+    {
+      "at": "2026-12-17T11:25:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1201"
+    },
+    {
+      "at": "2026-12-17T11:59:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1202"
+    },
+    {
+      "at": "2026-12-17T12:20:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1203"
+    },
+    {
+      "at": "2026-12-17T12:53:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1204"
+    },
+    {
+      "at": "2026-12-17T13:25:09",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1205"
+    },
+    {
+      "at": "2026-12-17T13:57:14",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1206"
+    },
+    {
+      "at": "2026-12-17T14:28:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1207"
+    },
+    {
+      "at": "2026-12-17T15:01:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1208"
+    },
+    {
+      "at": "2026-12-17T15:33:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1209"
+    },
+    {
+      "at": "2026-12-17T16:05:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1210"
+    },
+    {
+      "at": "2026-12-17T16:37:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1211"
+    },
+    {
+      "at": "2026-12-17T17:10:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1212"
+    },
+    {
+      "at": "2026-12-17T17:42:21",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1213"
+    },
+    {
+      "at": "2026-12-17T18:14:38",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1214"
+    },
+    {
+      "at": "2026-12-17T18:47:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1215"
+    },
+    {
+      "at": "2026-12-17T19:19:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1216"
+    },
+    {
+      "at": "2026-12-17T19:52:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1217"
+    },
+    {
+      "at": "2026-12-17T20:24:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1218"
+    },
+    {
+      "at": "2026-12-17T20:57:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1219"
+    },
+    {
+      "at": "2026-12-17T21:29:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1220"
+    },
+    {
+      "at": "2026-12-17T22:02:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1221"
+    },
+    {
+      "at": "2026-12-17T22:34:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1222"
+    },
+    {
+      "at": "2026-12-17T23:07:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1223"
+    },
+    {
+      "at": "2026-12-17T23:39:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1224"
+    },
+    {
+      "at": "2026-12-18T00:12:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1225"
+    },
+    {
+      "at": "2026-12-18T00:44:46",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1226"
+    },
+    {
+      "at": "2026-12-18T01:17:12",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1227"
+    },
+    {
+      "at": "2026-12-18T01:49:46",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1228"
+    },
+    {
+      "at": "2026-12-18T02:22:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1229"
+    },
+    {
+      "at": "2026-12-18T02:54:43",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1230"
+    },
+    {
+      "at": "2026-12-18T03:27:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1231"
+    },
+    {
+      "at": "2026-12-18T03:59:49",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1232"
+    },
+    {
+      "at": "2026-12-18T04:32:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1233"
+    },
+    {
+      "at": "2026-12-18T05:04:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1234"
+    },
+    {
+      "at": "2026-12-18T05:37:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1235"
+    },
+    {
+      "at": "2026-12-18T06:09:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1236"
+    },
+    {
+      "at": "2026-12-18T06:42:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1237"
+    },
+    {
+      "at": "2026-12-18T07:14:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1238"
+    },
+    {
+      "at": "2026-12-18T07:47:23",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1239"
+    },
+    {
+      "at": "2026-12-18T08:19:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1240"
+    },
+    {
+      "at": "2026-12-18T08:52:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1241"
+    },
+    {
+      "at": "2026-12-18T09:24:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1242"
+    },
+    {
+      "at": "2026-12-18T09:57:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1243"
+    },
+    {
+      "at": "2026-12-18T10:29:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1244"
+    },
+    {
+      "at": "2026-12-18T11:02:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1245"
+    },
+    {
+      "at": "2026-12-18T11:35:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1246"
+    },
+    {
+      "at": "2026-12-18T22:02:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1247"
+    },
+    {
+      "at": "2026-12-19T01:18:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1248"
+    },
+    {
+      "at": "2026-12-19T03:20:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1249"
+    },
+    {
+      "at": "2026-12-19T05:05:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1250"
+    },
+    {
+      "at": "2026-12-19T05:22:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1251"
+    },
+    {
+      "at": "2026-12-19T08:25:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1252"
+    },
+    {
+      "at": "2026-12-19T11:04:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1253"
+    },
+    {
+      "at": "2026-12-19T12:29:49",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1254"
+    },
+    {
+      "at": "2026-12-20T00:42:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1255"
+    },
+    {
+      "at": "2026-12-20T01:43:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1256"
+    },
+    {
+      "at": "2026-12-20T03:45:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1257"
+    },
+    {
+      "at": "2026-12-20T04:47:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1258"
+    },
+    {
+      "at": "2026-12-20T05:47:22",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1259"
+    },
+    {
+      "at": "2026-12-20T08:00:05",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1260"
+    },
+    {
+      "at": "2026-12-20T10:52:33",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1261"
+    },
+    {
+      "at": "2026-12-20T12:54:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1262"
+    },
+    {
+      "at": "2026-12-21T02:08:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1263"
+    },
+    {
+      "at": "2026-12-21T04:10:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1264"
+    },
+    {
+      "at": "2026-12-21T06:12:16",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1265"
+    },
+    {
+      "at": "2026-12-21T07:14:05",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1266"
+    },
+    {
+      "at": "2026-12-21T08:55:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1267"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T11:07:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T11:07:14",
+      "by": "campaign",
+      "closed": "flake-hunt landed (Xapiand:315eea488); query-floor merged and regated (a01e65 passed 237/237, evidence reruns queued, CI rerunning at 692dcb57b); indexing-restructure resumed by a fresh contributor; deferred-red-cluster merged, gate 236a64 queued",
+      "id": "msg-1269",
+      "settles": {
+        "todo": "74cc0e5d"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason\ntodo: review query-floor (its journal says waiting on jobs 261217-101231-cb65fe; then launch its design review; required probes, the last round's Not run: design: - The gate 261217-101231-cb65fe (build-test at Xapiand:d74f662ca, same code as the head) was still running; not waited on, per the lead. - GitHub CI at Xapiand:8c7a39c1a (run 50123191338) was in progress. The previous run at Xapiand:e935f11ad failed one job, Unit tests under TSan, on test_node after 124.75 s (watchdog), which I did not root-cause; CI on several other quest branches failed the same day. The tool's landing check reads the new run. - No builds, timing or new probe jobs (the lead's scope); the p99 tail of N2 would need a profile or more rounds, which belong to query-floor-wiki A1.; listed 94 h): `campaign set query-floor status=review`\ntodo: finish deferred-red-cluster (nothing moved it for 103 h: ready for review (lead, 2026-12-17): master merged at 265091203; D217 named CW/CS and widened ALLOW on master (Xapiand:0edd358ee); A1 and build-test rerun at the head.; to land: master changed 5 files since quest/xapiand/deferred-red-cluster branched (e.g. docs/dev/flakes.md): merge master into it (`campaign land deferred-red-cluster --merge-main`); new): `campaign land deferred-red-cluster --merge-main`"
+    },
+    {
+      "at": "2026-12-21T10:56:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1268"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T11:13:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T11:13:02",
+      "by": "campaign",
+      "closed": "indexing-restructure resumed by a fresh contributor at 2026-12-21",
+      "id": "msg-1268",
+      "settles": {
+        "todo": "2e8efa90"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T12:10:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T12:10:47",
+      "by": "campaign",
+      "closed": "converge indexing-restructure: the fresh Fable architect (required for a repeat) is writing its third review; the ruling follows it",
+      "id": "msg-1270",
+      "settles": {
+        "todo": "3f21c46f"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (1 correctness review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
@@ -14695,16 +15668,15 @@
       "milestone": "",
       "needs": [],
       "provides": [],
-      "question": "When does the architecture and design book start: after the first release, or earlier?",
-      "reason": "owner 2026-10-27: later (replan-2026-11-20 section 4)",
+      "reason": "owner D219: starts after the first release",
       "repo": "../strata",
       "risk": "low",
       "status": "blocked",
       "title": "The Architecture and Design book",
       "until": [
-        "owner"
+        "release"
       ],
-      "updated": "2026-12-09T01:28:36"
+      "updated": "2026-12-17T05:22:53"
     },
     "arm64-ci-diagnostics": {
       "accepted": {},
@@ -16061,9 +17033,88 @@
       "title": "Instrument engine seam usage",
       "updated": "2026-11-08T13:25:15"
     },
-    "cert-renewal": {
+    "cert-ca-replace": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "cert-renewal"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/ca_replace.*",
+        "tests/cluster/test_ca_replace*",
+        "docs/mechanisms/ca-replace.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "parked": "2026-12-17T00:46:17",
+      "provides": [],
+      "reason": "its design extends cert-renewal's M8 section (docs/design/cluster-membership.md, which cert-renewal holds) and its files (rpc_methods, tokens, control, ca.pem) widen once renewal's lifecycle is reviewed and landed",
+      "repo": ".",
+      "risk": "high",
+      "status": "blocked",
+      "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
+      "until": [
+        "cert-renewal"
+      ],
+      "updated": "2026-12-17T00:46:17"
+    },
+    "cert-renewal": {
+      "accepted": {
+        "design": {
+          "at": "2026-12-17T02:42:27",
+          "base": "5379524f3c7e94e774a705039d6d07ff156e32cf",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:89be21146a8d28df808cc6cfea6a844460a7b364",
+            "docs/mechanisms/cert-renewal.md": "100644:0eb1f92469322ea498fa65f74b64c7c6e9f275ac",
+            "src/cluster/CMakeLists.txt": "100644:4698158c48e212842a52e9aed6891aed7cfb16af",
+            "src/cluster/cert_renewal.cc": "100644:4b8122075d22e57de2f4616d69d98f32d77edceb",
+            "src/cluster/cert_renewal.h": "100644:bf49984abc14d3df63241563ebf2d02b0cf3a8c7",
+            "src/cluster/identity.cc": "100644:888c047b354984b044c48775e4a99854d6cb9376",
+            "src/cluster/identity.h": "100644:b0d126eb049f06f8b85e2e8eb5eb79db1b0a43a8",
+            "src/cluster/joins.cc": "100644:8f0ab54e0de183d231fa25ec337634bc22e2b0e6",
+            "tests/cluster/CMakeLists.txt": "100644:eb3459d0ebab0f0659d1f4752f6a74c7b98fd1f3",
+            "tests/cluster/test_cert_renewal.cc": "100644:8c3ff11b51f91466e4d6e47c9cce6fcb5006956e",
+            "tests/cluster/test_cert_renewal.py": "100644:af3f516da718d531ae4eae923c616d8397e52cf8"
+          },
+          "by": "review",
+          "commit": "1f4846ed5f971534c541213d49472a845f3688fb",
+          "criteria": "5c06632230d248c6",
+          "diffs": {
+            "docs/design/cluster-membership.md": "9a44881135b07d10",
+            "docs/mechanisms/cert-renewal.md": "0d8bfded4677518c",
+            "src/cluster/CMakeLists.txt": "bc8f99aa1825f05a",
+            "src/cluster/cert_renewal.cc": "e5b701aead5d570c",
+            "src/cluster/cert_renewal.h": "4b605c4a12ba40bc",
+            "src/cluster/identity.cc": "d3155e0f3b9d317a",
+            "src/cluster/identity.h": "8f3e4806d2f60880",
+            "src/cluster/joins.cc": "be6ef34c3e6cf788",
+            "tests/cluster/CMakeLists.txt": "d70acb734605b6fe",
+            "tests/cluster/test_cert_renewal.cc": "baf278a37a49ecf7",
+            "tests/cluster/test_cert_renewal.py": "7e2daa72ea1c35fc"
+          },
+          "findings": {},
+          "note": "",
+          "review": "7e0b7673bd666a27ab0cce36e2329d7af26ffedc",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [
+        "one-delete",
+        "consensus-issuer-seconds"
+      ],
       "base": "5379524f3c7e94e774a705039d6d07ff156e32cf",
       "branch": "quest/xapiand/cert-renewal",
       "checks": [
@@ -16095,22 +17146,30 @@
         "tests/cluster/test_cert_renewal*",
         "tests/test_cert_renewal*",
         "docs/mechanisms/cert-renewal.md",
-        "docs/design/cluster-membership.md"
+        "docs/design/cluster-membership.md",
+        "src/cluster/CMakeLists.txt",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [
         "cluster"
       ],
+      "parked": "2026-12-17T03:44:06",
       "provides": [],
+      "reason": "wiring step (node.*, membership_node.*, membership_root.*) waits for one-delete; consensus repin (008482d) rides the next CMakeLists.txt pin commit; plan in the journal",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-17T00:26:13",
+      "until": [
+        "one-delete"
+      ],
+      "updated": "2026-12-17T03:44:06",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
@@ -16842,290 +17901,92 @@
     },
     "clean-close": {
       "accepted": {
-        "durability": {
-          "at": "2026-12-07T15:47:41",
-          "base": "f715c04ab22679c092118250117a11b798fc3609",
+        "design": {
+          "at": "2026-12-17T08:40:47",
+          "base": "64cfeb1e5c075c37e8a532abbd4b5a2ec73a9992",
           "blobs": {
-            "CMakeLists.txt": "100644:acdf2200dd3405a4c4a730e454f1e2094dfee4c0",
-            "README.md": "100644:9fc7aa228d80511af62c6fec4072830d6baca6c9",
-            "docs/design/cluster-membership.md": "100644:8e86f7b1cbbfafad8789dd2e93049107c8c10f8e",
-            "docs/design/cluster-membership/m7_admission.py": "100644:25bba457ac35e8761abde4d62ce5087d909346ae",
-            "docs/design/cluster-membership/m9_survivor.py": "100644:e48987f428b753b0943357b65d7f3e8e9cbf5d41",
-            "docs/design/cluster-release.md": "100644:c30fa9ec04b1209c5d44d478681171cdb42ac597",
-            "docs/design/name-index.md": "100644:2d62c515a7008016ac9e3835f50f16971033c790",
-            "docs/design/shard-group-host.md": "100644:3c091f03f80ad081c228c232a8fc026c2397daf5",
-            "docs/design/shard-group-host/join-leave.md": "100644:9e1b0a4b1ac0bc0644f1f27013db777667c74639",
-            "docs/design/shard-group-host/model.py": "100644:e593bc225dfbde4df8f1172b3a925c7050c04e94",
-            "docs/design/shard-group-host/reconcile.md": "100644:b1a6015c5ca7479e05a9f5ed5f5ffe1ee925832d",
-            "docs/design/shard-group-host/start-store.md": "100644:cd1e45ffbf50b2300a4ecaa768907503f464f0a3",
-            "docs/design/transport-security.md": "100644:0208294899d036d8fc5899e1d80800748d4dc999",
-            "docs/dev/testing.md": "100644:c994c2f1141113d00aa15ea6052f918d1ec0a445",
-            "docs/mechanisms/clean-close.md": "100644:98236a80726e5609d4cfdcd9493a0cee4d82d5b8",
-            "docs/mechanisms/cluster-membership.md": "100644:990a33197429272c5bdebdca10ea7bd318dc3ce0",
-            "docs/mechanisms/distributed-search.md": "100644:60b1dde4d93291794c6dc12ae5a615c0589699b1",
-            "docs/mechanisms/index-delete.md": "100644:01f32482d0ae931771e6c5c2fe40870d2171ad1c",
-            "docs/mechanisms/journal-durability.md": "100644:553d1bd55f93682c642e91f280283ca08f2738a6",
-            "docs/mechanisms/reader-views.md": "100644:8f0425eee365b7ae40db66b6fbfabb94132ffe48",
-            "docs/mechanisms/shard-groups.md": "100644:565325bda77250bf88544afad9005a8dd545e904",
-            "docs/mechanisms/shard-rpc.md": "100644:19e516a01402337995a75dfc69af51c9d7931c71",
-            "docs/mechanisms/wide-search.md": "100644:864c5f8efe766ac3df2e39b4322d150bf210c610",
-            "harness/async_allowlist.tsv": "100644:2fa4d7f754587a32323fc7ecee2ab1825b2b838f",
-            "harness/cluster/README.md": "100644:17a967559b1b5079f77cbf96b0533cd4b8d7fa47",
-            "harness/cluster/cluster.py": "100755:5ee8cc0b4a74cb36b226583385c818c7e02b9a24",
-            "harness/cluster/found_bench.cc": "100644:ec24449afcccb0cad886de6fbb6278cca7dafffb",
-            "harness/cluster/no_walk_check.py": "100644:b2a2b3ac2696dff1671012ced37f74a7a1d6f3e7",
-            "harness/cluster/replica_list_mutants.sh": "100644:db674b3b31e60b2062f58398e635619170a14b15",
-            "harness/cluster/start_store_bench.cc": "100644:b6f67e6196a32bf4b4e8dc3ab0c0b61a48d9b23e",
-            "harness/cluster/start_store_bench.sh": "100755:02bc85b1d5ec154863b3b942b775ca88084b176e",
-            "harness/run_all.sh": "100755:a0097b59d198a315122d159b0ae6d64da33380cd",
-            "site/src/content/docs/architecture/internals.md": "100644:59e2de6be9136f1e34e8f18defb7689c946dc286",
-            "site/src/content/docs/building.md": "100644:31a0415bd09fc655e805f2ae42c7b85b4f020b63",
-            "site/src/content/docs/changelog.md": "100644:fef1accee60a976a89d7bba9fb966e6fe7c0ca9f",
-            "site/src/content/docs/options.md": "100644:5475b86fd039d935d4dfc0a6a362c3faf66a64d5",
-            "site/src/content/docs/reference-guide/api.md": "100644:9f04f2a3dde16fe2d817c2ab79707f4e8a57ebad",
-            "site/src/content/docs/tests/coverage.md": "100644:c4bda4d41b3eb06a759464f9eda9d7f00812f32e",
-            "src/cluster/CMakeLists.txt": "100644:ca34a10a801078f8b7e73f6e580b94062341d115",
-            "src/cluster/control.cc": "100644:c3f84081e7eb21949b698e8d3a74ad93c588439b",
-            "src/cluster/control.h": "100644:3cff6e1fd2de88ccf6a2774a95ee0c896b79e87d",
-            "src/cluster/departure.cc": "100644:9c88c46bf9a3b24730a6312a00f4dd6dad45bc3b",
-            "src/cluster/departure.h": "100644:9aedf6deece81fbb0a861616fe427b06100c8da8",
-            "src/cluster/groups.cc": "100644:1ac1ec5dd8be8766597cbc4776957064736e626c",
-            "src/cluster/groups.h": "100644:b9e34ffc6e8ea2f786682d7d149ed4fdf37a391d",
-            "src/cluster/identity.cc": "100644:6d4836973f4ef75f2f4cb2725d570dea78c6b9d5",
-            "src/cluster/identity.h": "100644:cbbe6fa0ce19657dd4e19a2a324ec1e633cd4999",
-            "src/cluster/joins.cc": "100644:efcc70df631f25161f3f4a9c056b68fd95a2c19c",
-            "src/cluster/joins.h": "100644:869d05f26717376afa4f9b2a01275f98f849debb",
-            "src/cluster/membership_admission.cc": "100644:88ed83b7210bc8873c978fc4dac1ce7975c48c0b",
-            "src/cluster/membership_admission.h": "100644:ea5830d1ce6ef38ac8be6e884a7d8b28061da856",
-            "src/cluster/membership_liveness.cc": "100644:c8ad5e849243efd33933b75ca6616dc2b49b104b",
-            "src/cluster/membership_liveness.h": "100644:4e3d6e90f0c20de3716d344e32feb234e8c3404c",
-            "src/cluster/membership_node.cc": "100644:94042230b19d6bb5768a51bde3881344a74d429e",
-            "src/cluster/membership_node.h": "100644:fb862ecfac34a62b23e565a03531d477d4bb7f1d",
-            "src/cluster/membership_root.cc": "100644:0c4c562ffd4da47790113ba95678be6166526812",
-            "src/cluster/membership_root.h": "100644:f3baede4e9c9209138d047f21e7dc726844443ed",
-            "src/cluster/node.cc": "100644:ce394aaffbe3dc3c39dc936b4958d328d8388394",
-            "src/cluster/node.h": "100644:b24928e463d92abfef1d86c3df90fb79ad40b2db",
-            "src/cluster/reconcile.cc": "100644:58b8ffadf9e9838f59c58fa427a6eff42fbd5516",
-            "src/cluster/reconcile.h": "100644:8a7c7542f1e6311f769b0185de9e845d1129a23b",
-            "src/cluster/replica_calls.cc": "100644:ac842b636d5955484e04f57e0c09a011470dc8c5",
-            "src/cluster/replica_calls.h": "100644:30fa5d90faa09ef740bda9ec61daaa3bd4d8adfa",
-            "src/cluster/rpc.cc": "100644:38079c9b4f11b1da88e81bb07a08dc9659c158c3",
-            "src/cluster/rpc.h": "100644:bffc4de1e7b9503aea8c8559ca91c5f09b1b4cd6",
-            "src/cluster/rpc_methods.cc": "100644:bf7e74fdb8da00bc49c80da62cd8039e7ed4fe0c",
-            "src/cluster/rpc_methods.h": "100644:8d4f9b494a4b3a652a9097db6ee737e909d3990c",
-            "src/cluster/search.cc": "100644:0081fc55b77735ab1f68895de37d7c78384bd394",
-            "src/cluster/search.h": "100644:9778bda6208b4c02cb283f357814feb63fa47a8d",
-            "src/cluster/server.cc": "100644:edb360ed4edc32407a0762cafc3ffd82bfa76fb3",
-            "src/cluster/server.h": "100644:f444a39c67123b0e1c7d38a205ed5760b573b661",
-            "src/cluster/shard_map.cc": "100644:e15d4124366d7554bc7a05b0c30ec0e07e2166e9",
-            "src/cluster/shard_map.h": "100644:f0a9be2f045f02d91c48ccb5a8299466a4d0327a",
-            "src/cluster/shard_map_view.cc": "100644:72e3587df0f95db88f7bddb9371d4910063dd3c8",
-            "src/cluster/shard_map_view.h": "100644:8f4236ddd978f3bd33ff1b54dbd7b490093081d4",
-            "src/cluster/stored_groups.h": "100644:6500ec6b1775b6013414f90551b008b8a73f9eda",
-            "src/cluster/tokens.cc": "100644:8165f15d61d29f29a30b48b98cd23a160abea408",
-            "src/cluster/tokens.h": "100644:118ae8c0853fb689678db0b1ea379498308845de",
-            "src/cluster/write_route.cc": "100644:cde9897dd025d377f92b8e65806f1093b7a2b428",
-            "src/cluster/write_route.h": "100644:3881a7075242aaee4d1fccd5fea50d76a919454f",
-            "src/database/name_index.cc": "deleted",
-            "src/database/name_index.h": "deleted",
-            "src/database/pool.cc": "100644:0524b3ef83c99734e5459f74b6b7e675bb048bcb",
-            "src/database/pool.h": "100644:b6305dcf2f8b35df5aa8e977c92c4d85cce4aefd",
-            "src/database/replica_list.cc": "100644:884d78d7d181fe818d5528f67ee1a3a2efad0580",
-            "src/database/replica_list.h": "100644:ed3f1b3203820bd4d67aaec05cdabbe2ba9c4ff8",
-            "src/database/shard.cc": "100644:5c442c6f86fd671d5e2ce3db694a301bc91449e8",
-            "src/database/shard_group.cc": "100644:25273c40dd6067f8805311326f4dcdbc67ccb87e",
-            "src/database/shard_group.h": "100644:41e9ae7325d10b534bca9e657f4b2bf697cd44c4",
-            "src/engine/search.cc": "100644:93c14a00e2512711a2ebb93ae20346764761da43",
-            "src/engine/search.h": "100644:fbcf1b0eef1d7406a50c5b9569aa8c8f91a95bb1",
-            "src/engine/strata/search.cc": "100644:8e23e22869717754dcc84acbaa0370977951d5ed",
-            "src/engine/strata/search.h": "100644:87e27d1a434d944c12964a52dd2c6b4f0ea46746",
-            "src/index_pattern.cc": "100644:b635bb77e8f47ec786dd21db2e73dc39d114dc64",
-            "src/index_pattern.h": "100644:6966a0663a6c2ee6ad3342bc0cf12af65336806a",
-            "src/main.cc": "100644:cb6fc3d678967a8b1c7ff0f6cb14966813229989",
-            "src/manager.cc": "100644:35ae149005b96383edd0f162f3962f34c3289c14",
-            "src/manager.h": "100644:68fc14d7a73b055587721c241b6e7f721ad52023",
-            "src/opts.cc": "100644:b9e2358e85fb977f66a523a1a6b582069d42dffb",
-            "src/opts.h": "100644:28f523f8faceb1a94164b514fede58a1ec550b22",
-            "src/server/search_views.cc": "100644:bad7cc520370f81499e12adc2139fbb31059db90",
-            "src/tls.cc": "100644:21fb2779abcf18f89bdf574c80e72a55415d7b41",
-            "src/tls.h": "100644:d7c00ed3a95138adb160125fb9fc156ef1d0fca0",
-            "src/walk_gate.h": "deleted",
-            "tests/cluster/CMakeLists.txt": "100644:e4403b0e07dce0c552d6b0ce8f37926492c7220d",
-            "tests/cluster/fuzz_rpc_methods.cc": "100644:df37c004ef9d3d8a6806d28ad53a862b8d9b1f0b",
-            "tests/cluster/fuzz_rpc_seed.cc": "100644:d66362401c83ac17368dfe86267033b63b3e2951",
-            "tests/cluster/hosts.h": "100644:22f3bd4797c792990a3f983afc502c6da0d18ecc",
-            "tests/cluster/nested_patterns.h": "100644:c282cf146d2e7fcc9a7555e3ecf224dd9e69a4e9",
-            "tests/cluster/rpc_pair.h": "100644:6361b5fdcf49b5d71f7c0f5d7953af03d7c4602f",
-            "tests/cluster/rpc_samples.h": "100644:9440abe0205a46ca1bef8cc3ca460b19f11158ad",
-            "tests/cluster/test_cluster_node.cc": "100644:b6c1ed1461f3cbd50e2d1584cb62abe19ae6bc49",
-            "tests/cluster/test_cluster_process.py": "100755:c7ad68198a71ad01c938b180e7c33e413561abf7",
-            "tests/cluster/test_membership.cc": "100644:e4f0d5c9495beb2e3de1987abaf5e891e0197989",
-            "tests/cluster/test_node.cc": "100644:eb962a21a3e1f0be9babccac5d951985e4e8a1d2",
-            "tests/cluster/test_reconcile.cc": "100644:50c6537d4d3cf06aec457f44c5719bc4ae5e9e51",
-            "tests/cluster/test_route.cc": "100644:0c6d9d544a0aca28b87e67e7fc541872996aeaf4",
-            "tests/cluster/test_rpc.cc": "100644:12a5e38166fe164ab191da5974928fcbc477b088",
-            "tests/cluster/test_rpc_methods.cc": "100644:7f1c7ffcf41efb91727f701ce7b6102c2bcd83db",
-            "tests/cluster/test_search.cc": "100644:9cd36e71d0c5ceb838773889e591ea89260b7119",
-            "tests/cluster/test_shard_map.cc": "100644:c00027ff5ee573455feac63b93b482c7bb052e79",
-            "tests/cluster/tsan_suppressions.cc": "100644:e5fdc5fbaf3b72d05901426c11cdf5143d604760",
-            "tests/fuzz_index_expand.cc": "100644:21996e92a174c42f9a0e99add467bd9120cf507f",
-            "tests/name_index_mutants.sh": "deleted",
+            "docs/mechanisms/clean-close.md": "100644:4a284d9c722f0a25475edf7aaaf2960441606069",
+            "harness/async_allowlist.tsv": "100644:2d5ee61dfc6476c228625db4e6d78cf138d89a7a",
+            "src/cluster/groups.cc": "100644:2d5970723c0d5792789996b1ba4413aa0746b24b",
+            "src/cluster/groups.h": "100644:2ecab6105970c7630bed74cab9333f3f2c8cf109",
+            "src/database/pool.h": "100644:84a56d35e1d846b25b74b516002369b830579e88",
+            "src/database/shard.cc": "100644:807dfa5b6286377643d828ac05f40f54f0e904c7",
+            "src/main.cc": "100644:0b1a6df3b1bbb68b76c64cbcd68026e9d0378674",
+            "src/manager.cc": "100644:cba5d5fc4bfe34b78b681976c3a868aa608e4396",
+            "tests/test_clean_close_exit.py": "100755:5e86fb827128882feb29b231fa0ada6e4ab42ff1",
             "tests/test_clean_close_mutant.sh": "100755:a56f9263f61dc47ec30132078852174c9fa48d9c",
-            "tests/test_clean_close_t10.sh": "100644:9c5ccab710f66bc0fb0f8a0fee878a003ef5b0e1",
-            "tests/test_group_chunk_group.cc": "100644:246009aeab998149112159817cf76f7d9769ed53",
-            "tests/test_index_delete.cc": "100644:736923d8d5d20078a374438d2208dbab15a25c95",
-            "tests/test_index_delete_mutants.sh": "100755:e633cd40cc4a53a40037c6aef25fef472d46f5c6",
-            "tests/test_index_delete_node.cc": "100644:25fbce961f3fb474ad5b86eeed7c5f0b641e1c11",
-            "tests/test_index_pattern.cc": "100644:0a18c9f15a83e311dcbe67b236c51a205d7d3fe9",
-            "tests/test_node.cc": "100644:347456946b473a9e0dbf0cb470a817b4b6a5a5f2",
-            "tests/test_pool.cc": "100644:0e3625e391a3106d6cc66c3ae29d58266fd48f0c",
-            "tests/test_replica_list.cc": "100644:ade2d1269f3637eee0f91b0b121561bee90287ce",
-            "tests/test_shard_group.cc": "100644:811d62c419d150f989a692a4fb9b45cfe32fba54"
+            "tests/test_clean_close_status.cc": "100644:3dd2f3b48ace54cc88c545e3345f108d8012cf53",
+            "tests/test_clean_close_stop.py": "100755:8c9e4460ebd7d9f4bcad9bd4427f03546db9ac48",
+            "tests/test_clean_close_t10.sh": "100644:134c64aa211514f18d81539681bd8e0bc280a11b",
+            "tests/test_pool.cc": "100644:aa1cb4e5368d49cbe04b6319f378af4b2f7b6cc4"
           },
           "by": "review",
-          "commit": "7a88800e20cff4af3283b16147179f7cb6317e9a",
+          "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
           "criteria": "fa5805a95bd1b748",
           "diffs": {
-            "CMakeLists.txt": "ae588e9e072c9d45",
-            "README.md": "a6bf00b439a68668",
-            "docs/design/cluster-membership.md": "4a1870b1bac6952d",
-            "docs/design/cluster-membership/m7_admission.py": "c28ff78a7947abde",
-            "docs/design/cluster-membership/m9_survivor.py": "04dcb529d6a9745b",
-            "docs/design/cluster-release.md": "b7bc874f40025069",
-            "docs/design/name-index.md": "32b27cd351abc66b",
-            "docs/design/shard-group-host.md": "ffd1448ad9193bf6",
-            "docs/design/shard-group-host/join-leave.md": "ea9cf951ee432225",
-            "docs/design/shard-group-host/model.py": "9b1a41f487dc191a",
-            "docs/design/shard-group-host/reconcile.md": "bc85fc919e733329",
-            "docs/design/shard-group-host/start-store.md": "c37fe61eb6c8d74a",
-            "docs/design/transport-security.md": "55c700fafaa961f2",
-            "docs/dev/testing.md": "34482f935fbc29b7",
-            "docs/mechanisms/clean-close.md": "60bbf84971c60e5b",
-            "docs/mechanisms/cluster-membership.md": "d6babd26d3868684",
-            "docs/mechanisms/distributed-search.md": "6ef2b61596118b2e",
-            "docs/mechanisms/index-delete.md": "6b7f7672c71d7f3b",
-            "docs/mechanisms/journal-durability.md": "abcd9c6f444e063c",
-            "docs/mechanisms/reader-views.md": "36318b77072d7ec1",
-            "docs/mechanisms/shard-groups.md": "a0711b233cb35dd2",
-            "docs/mechanisms/shard-rpc.md": "e11124663ea4b696",
-            "docs/mechanisms/wide-search.md": "98519e8640798025",
-            "harness/async_allowlist.tsv": "e499509258b7d42f",
-            "harness/cluster/README.md": "d70f2c0c776679a4",
-            "harness/cluster/cluster.py": "c5fb674f1bbf7ef3",
-            "harness/cluster/found_bench.cc": "fb7a12a7f9ca362b",
-            "harness/cluster/no_walk_check.py": "c8acce93ca678a46",
-            "harness/cluster/replica_list_mutants.sh": "2b4a208ef7be0009",
-            "harness/cluster/start_store_bench.cc": "54dd1844088d3dd1",
-            "harness/cluster/start_store_bench.sh": "c40b5dfc933fb5f5",
-            "harness/run_all.sh": "5fe579100a3a403c",
-            "site/src/content/docs/architecture/internals.md": "3dd7f51b3f217b13",
-            "site/src/content/docs/building.md": "5e6ce488f6b3d373",
-            "site/src/content/docs/changelog.md": "e0848827da5e56c8",
-            "site/src/content/docs/options.md": "61dc6362c66f551f",
-            "site/src/content/docs/reference-guide/api.md": "aa22d3c5f550b7eb",
-            "site/src/content/docs/tests/coverage.md": "0e94b024220fe9a1",
-            "src/cluster/CMakeLists.txt": "76f136c283f5115d",
-            "src/cluster/control.cc": "b1567389e331ca0d",
-            "src/cluster/control.h": "dc38ed809b83b6c0",
-            "src/cluster/departure.cc": "fd2ebeff00c467e1",
-            "src/cluster/departure.h": "b5fa455866c2598c",
-            "src/cluster/groups.cc": "52c756bd7ded5f5b",
-            "src/cluster/groups.h": "41271417390cfa9d",
-            "src/cluster/identity.cc": "096cd666ca38b6be",
-            "src/cluster/identity.h": "c569a256e261ae13",
-            "src/cluster/joins.cc": "b57a69091100d861",
-            "src/cluster/joins.h": "ee9f10d0a6483dd4",
-            "src/cluster/membership_admission.cc": "d9adcdf431d92827",
-            "src/cluster/membership_admission.h": "f722bc6078b4c0a9",
-            "src/cluster/membership_liveness.cc": "3bcb7f5c7e9f6cee",
-            "src/cluster/membership_liveness.h": "71eed61ffbb8fece",
-            "src/cluster/membership_node.cc": "773f215d1c7d4c6a",
-            "src/cluster/membership_node.h": "b674ef89e190027e",
-            "src/cluster/membership_root.cc": "e4d2b4f7f733c4bb",
-            "src/cluster/membership_root.h": "4b85338607e034e8",
-            "src/cluster/node.cc": "3949ca76ff90dd3f",
-            "src/cluster/node.h": "5f8b5cc52e40f367",
-            "src/cluster/reconcile.cc": "169f809667ca9e51",
-            "src/cluster/reconcile.h": "b566f1ffbf3f41ca",
-            "src/cluster/replica_calls.cc": "2aa4542b321ebf91",
-            "src/cluster/replica_calls.h": "b9040d6b6836e53e",
-            "src/cluster/rpc.cc": "83ab7f00c5d63a30",
-            "src/cluster/rpc.h": "c95b3440f52b2f46",
-            "src/cluster/rpc_methods.cc": "5f6dc001e876c7b3",
-            "src/cluster/rpc_methods.h": "f62ce4c3eae4e8f8",
-            "src/cluster/search.cc": "347f3769fc09fa55",
-            "src/cluster/search.h": "737d9c7d8d6e598d",
-            "src/cluster/server.cc": "64adc4ec113ea074",
-            "src/cluster/server.h": "b9c31c662ed275ce",
-            "src/cluster/shard_map.cc": "1a2e218ae4a841e1",
-            "src/cluster/shard_map.h": "a15fdd2327b62157",
-            "src/cluster/shard_map_view.cc": "8a045545b2621e5c",
-            "src/cluster/shard_map_view.h": "629b9ef1e1080ee8",
-            "src/cluster/stored_groups.h": "1f8db12b4401b7c8",
-            "src/cluster/tokens.cc": "d593a4db0d0be04a",
-            "src/cluster/tokens.h": "0b06ac98a239ad06",
-            "src/cluster/write_route.cc": "cd847a5a194b137a",
-            "src/cluster/write_route.h": "8b467a699dc1e35f",
-            "src/database/name_index.cc": "bd69b51564b90053",
-            "src/database/name_index.h": "371bc9491a589c5d",
-            "src/database/pool.cc": "466be07b4cabd815",
-            "src/database/pool.h": "803c5d1d8c5034bc",
-            "src/database/replica_list.cc": "1c81514e5980fa6c",
-            "src/database/replica_list.h": "ace953874d02de69",
-            "src/database/shard.cc": "53a48f16d9ccb9cd",
-            "src/database/shard_group.cc": "82ed089299e85a87",
-            "src/database/shard_group.h": "94af6d9964abcabe",
-            "src/engine/search.cc": "2fa44e6c87602518",
-            "src/engine/search.h": "1d99265441e949b0",
-            "src/engine/strata/search.cc": "09be84f52785e039",
-            "src/engine/strata/search.h": "49eec9f8f89e1df2",
-            "src/index_pattern.cc": "4379965c22713933",
-            "src/index_pattern.h": "35f81e69e8e9a74d",
-            "src/main.cc": "193db422d303139f",
-            "src/manager.cc": "65703e39d30e220f",
-            "src/manager.h": "58d6ee3e2171a401",
-            "src/opts.cc": "16af4208c93b557d",
-            "src/opts.h": "95ddfd0c42cee711",
-            "src/server/search_views.cc": "b22c169ad0729eea",
-            "src/tls.cc": "e4610e3ca94fdd55",
-            "src/tls.h": "c480d4a9c68d3d83",
-            "src/walk_gate.h": "c7aba60544ece01d",
-            "tests/cluster/CMakeLists.txt": "8fecd242e1bc7309",
-            "tests/cluster/fuzz_rpc_methods.cc": "0cf1e5e0a0d96545",
-            "tests/cluster/fuzz_rpc_seed.cc": "3f854fbc4ab7b153",
-            "tests/cluster/hosts.h": "fb0c92530aba66d6",
-            "tests/cluster/nested_patterns.h": "f3f7fe61492b57d8",
-            "tests/cluster/rpc_pair.h": "445b1986b8633c0b",
-            "tests/cluster/rpc_samples.h": "6656cd819e62994f",
-            "tests/cluster/test_cluster_node.cc": "27907b2155dacb6f",
-            "tests/cluster/test_cluster_process.py": "20ae8c00cb3d47bf",
-            "tests/cluster/test_membership.cc": "f55042c881f94d4c",
-            "tests/cluster/test_node.cc": "adac616d8fbdf32a",
-            "tests/cluster/test_reconcile.cc": "965de8e5eec98f65",
-            "tests/cluster/test_route.cc": "3911e645570c89d2",
-            "tests/cluster/test_rpc.cc": "64e676489ec90c24",
-            "tests/cluster/test_rpc_methods.cc": "df19873f0b539399",
-            "tests/cluster/test_search.cc": "ccf8652512f02b65",
-            "tests/cluster/test_shard_map.cc": "d757e20c85ae83c3",
-            "tests/cluster/tsan_suppressions.cc": "7ccc2e365606f1ef",
-            "tests/fuzz_index_expand.cc": "e615bfaaf1afb353",
-            "tests/name_index_mutants.sh": "fff82bab4175c66c",
+            "docs/mechanisms/clean-close.md": "f5592b41a32cff4a",
+            "harness/async_allowlist.tsv": "6f87a5f15ca258f6",
+            "src/cluster/groups.cc": "71fddb85353ef7a8",
+            "src/cluster/groups.h": "d742dbf812e9a21b",
+            "src/database/pool.h": "bef144ec3e2dcba1",
+            "src/database/shard.cc": "acfeda7a917ab22e",
+            "src/main.cc": "d5b0ed0a84edee53",
+            "src/manager.cc": "728cbb464516edf9",
+            "tests/test_clean_close_exit.py": "6c6f3f4496eb7154",
             "tests/test_clean_close_mutant.sh": "acd713785dc3d167",
-            "tests/test_clean_close_t10.sh": "5a334717b29bb81f",
-            "tests/test_group_chunk_group.cc": "18fa4ca90f59259b",
-            "tests/test_index_delete.cc": "d2cc4d0f04f3c7b7",
-            "tests/test_index_delete_mutants.sh": "f17655e6414f1ffd",
-            "tests/test_index_delete_node.cc": "c11a989f8ea63ae8",
-            "tests/test_index_pattern.cc": "4b08900fdd07bbfc",
-            "tests/test_node.cc": "ec020c3e411c1362",
-            "tests/test_pool.cc": "3230e3f95d1960db",
-            "tests/test_replica_list.cc": "1e36deeafbb53feb",
-            "tests/test_shard_group.cc": "bb310f058948612b"
+            "tests/test_clean_close_status.cc": "b0f47edf7b7c0e49",
+            "tests/test_clean_close_stop.py": "9499e3587f32308b",
+            "tests/test_clean_close_t10.sh": "9aec9c5002f2fa0e",
+            "tests/test_pool.cc": "03e1b0e032a17061"
           },
           "findings": {},
           "note": "",
-          "review": "de2b68be897b0b36f00e746c0f05c4a772871658",
-          "reviewed": "7a88800e20cff4af3283b16147179f7cb6317e9a",
+          "review": "e7a64142f528f4363911ef8db5c9212d6d196086",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        },
+        "durability": {
+          "at": "2026-12-17T08:40:55",
+          "base": "64cfeb1e5c075c37e8a532abbd4b5a2ec73a9992",
+          "blobs": {
+            "docs/mechanisms/clean-close.md": "100644:4a284d9c722f0a25475edf7aaaf2960441606069",
+            "harness/async_allowlist.tsv": "100644:2d5ee61dfc6476c228625db4e6d78cf138d89a7a",
+            "src/cluster/groups.cc": "100644:2d5970723c0d5792789996b1ba4413aa0746b24b",
+            "src/cluster/groups.h": "100644:2ecab6105970c7630bed74cab9333f3f2c8cf109",
+            "src/database/pool.h": "100644:84a56d35e1d846b25b74b516002369b830579e88",
+            "src/database/shard.cc": "100644:807dfa5b6286377643d828ac05f40f54f0e904c7",
+            "src/main.cc": "100644:0b1a6df3b1bbb68b76c64cbcd68026e9d0378674",
+            "src/manager.cc": "100644:cba5d5fc4bfe34b78b681976c3a868aa608e4396",
+            "tests/test_clean_close_exit.py": "100755:5e86fb827128882feb29b231fa0ada6e4ab42ff1",
+            "tests/test_clean_close_mutant.sh": "100755:a56f9263f61dc47ec30132078852174c9fa48d9c",
+            "tests/test_clean_close_status.cc": "100644:3dd2f3b48ace54cc88c545e3345f108d8012cf53",
+            "tests/test_clean_close_stop.py": "100755:8c9e4460ebd7d9f4bcad9bd4427f03546db9ac48",
+            "tests/test_clean_close_t10.sh": "100644:134c64aa211514f18d81539681bd8e0bc280a11b",
+            "tests/test_pool.cc": "100644:aa1cb4e5368d49cbe04b6319f378af4b2f7b6cc4"
+          },
+          "by": "review",
+          "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
+          "criteria": "fa5805a95bd1b748",
+          "diffs": {
+            "docs/mechanisms/clean-close.md": "f5592b41a32cff4a",
+            "harness/async_allowlist.tsv": "6f87a5f15ca258f6",
+            "src/cluster/groups.cc": "71fddb85353ef7a8",
+            "src/cluster/groups.h": "d742dbf812e9a21b",
+            "src/database/pool.h": "bef144ec3e2dcba1",
+            "src/database/shard.cc": "acfeda7a917ab22e",
+            "src/main.cc": "d5b0ed0a84edee53",
+            "src/manager.cc": "728cbb464516edf9",
+            "tests/test_clean_close_exit.py": "6c6f3f4496eb7154",
+            "tests/test_clean_close_mutant.sh": "acd713785dc3d167",
+            "tests/test_clean_close_status.cc": "b0f47edf7b7c0e49",
+            "tests/test_clean_close_stop.py": "9499e3587f32308b",
+            "tests/test_clean_close_t10.sh": "9aec9c5002f2fa0e",
+            "tests/test_pool.cc": "03e1b0e032a17061"
+          },
+          "findings": {},
+          "note": "",
+          "review": "28cfce99734e6db8de6f3ab8f3db708aa38da111",
+          "reviewed": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
           "verdict": "APPROVE"
         }
       },
@@ -17153,12 +18014,28 @@
         "src/database/pool.h",
         "src/database/shard.cc",
         "tests/test_pool.cc",
-        "src/manager.cc"
+        "src/manager.cc",
+        "src/main.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
         "durability",
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:20:48",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-17T01:20:48",
+          "by": "lead",
+          "closed": "lead: plan (a) is quest root-close-deadline, after one-delete",
+          "id": "msg-11",
+          "text": "Lead, from flake-hunt (docs/dev/flakes.md on quest/xapiand/flake-hunt): a node's root close waits up to 60 s for a learner's install flight (src/cluster/membership_root.cc:1408), past the 35 s stop budget (src/manager.cc:401). Recommended (a): end that wait at the stop's deadline. Fold it into clean-close with a test, or answer why it is out of scope."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
@@ -17168,7 +18045,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-17T00:21:31",
+      "updated": "2026-12-17T10:32:12",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
@@ -21755,6 +22632,74 @@
       "title": "Node hello carries Limits and a wire version range; host transport reports PeerLimits",
       "updated": "2026-11-20T05:27:03"
     },
+    "consensus-issuer-seconds": {
+      "accepted": {},
+      "after": [],
+      "base": "0b4995ff9da17d2461f651eecd8f678913050792",
+      "branch": "quest/xapiand/consensus-issuer-seconds",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/admission_join.h",
+        "src/transport/admission_join*",
+        "test/transport/admission*",
+        "CHANGELOG.md",
+        "CMakeLists.txt"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T03:38:13",
+          "ci": {
+            "commit": "008482d1c6684584e5ecc98dd9845d830a40b3b0",
+            "runs": [
+              50024674297
+            ]
+          },
+          "commit": "008482d1c6684584e5ecc98dd9845d830a40b3b0",
+          "criteria": {
+            "A1": "261217-031731-9a5b79; fails without: 261217-010459-88abd2, 261217-014950-626141",
+            "A2": "261217-010505-3f4828 (passed at af5b53006fec; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at 008482d1c668"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "af5b53006fec9592b2f8f0e2d8738ad8c47a990a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-010505-3f4828",
+              "level": "light",
+              "seconds": 2089.9,
+              "state": "done",
+              "what": "consensus-issuer-seconds check build-test at af5b53006fec"
+            }
+          ],
+          "final": true,
+          "from": "8f4d5e08d7654d59467fa5b3ffc42a9d934c296c",
+          "reason": "",
+          "tested": "008482d1c6684584e5ecc98dd9845d830a40b3b0"
+        }
+      ],
+      "lenses": [],
+      "messages": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "low",
+      "status": "landed",
+      "title": "consensus's Issuer takes its lifetime and retry in seconds and backdates by min(300 s, valid/12)",
+      "updated": "2026-12-17T03:38:18",
+      "worktree": ""
+    },
     "consensus-join-token": {
       "accepted": {},
       "after": [],
@@ -23904,7 +24849,9 @@
     },
     "deferred-red-cluster": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "flake-hunt"
+      ],
       "base": "4f4a14ccf038e048b1fc74349a5a750361bca819",
       "branch": "quest/xapiand/deferred-red-cluster",
       "checks": [
@@ -23968,18 +24915,52 @@
           "recorded": "2026-12-16T17:14:58",
           "tested": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
           "unverified": []
+        },
+        {
+          "at": "2026-12-21T11:49:42",
+          "ci": {
+            "carried": true,
+            "commit": "265091203cf34bc4e2a85e0893e0aa7aebd8448b",
+            "runs": [
+              50025898707
+            ]
+          },
+          "commit": "dc48a0c4d600a42d0319665a85fcfb036ea328d7",
+          "criteria": {
+            "A1": "261221-111219-236a64",
+            "A2": "`src/cluster/node.cc`: \"set_thread_name(\"CW\")\"; `src/cluster/control.cc`: \"set_thread_name(\"CS\")\" (D217, Xapiand:0edd358ee; offenders named by arm64 run 49899765073)",
+            "A3": "CI green at 265091203cf3 (carried to 0549eeae67c7 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+              "commit": "c49552e83a1b565d7b74a7a801de0d9f4aac1406",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-111219-236a64",
+              "level": "light",
+              "seconds": 557.0,
+              "state": "done",
+              "what": "deferred-red-cluster check build-test at c49552e83a1b"
+            }
+          ],
+          "final": true,
+          "from": "bd9eb317ebd3043cfa6ca1e0e22fd87ee97927e1",
+          "reason": "",
+          "tested": "0549eeae67c7edc10e10d7c787746ba9a6ca6777"
         }
       ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-16T17:45:40",
-      "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
+      "updated": "2026-12-21T11:49:50",
+      "worktree": ""
     },
     "delete-intent-sync": {
       "accepted": {
@@ -27304,7 +28285,9 @@
         "src/database/schema/walk.h",
         "src/database/schema/walk.cc",
         "tests/test_feed_cache*.cc",
-        "tests/CMakeLists.txt"
+        "tests/CMakeLists.txt",
+        "tests/test_indexing_restructure_edges.golden.inc",
+        "tests/test_indexing_restructure_mutants.sh"
       ],
       "landed": [],
       "lenses": [],
@@ -27317,7 +28300,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-16T22:31:24"
+      "updated": "2026-12-21T11:20:09"
     },
     "field-check-at-map": {
       "accepted": {
@@ -27702,10 +28685,108 @@
         "tests/cluster/test_cluster_process.py",
         "tests/cluster/test_cluster_parity.py",
         "tests/cluster/testlib*.py",
-        "docs/dev/flakes.md"
+        "docs/dev/flakes.md",
+        "tests/test_query_dsl_date_http.py",
+        "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T11:03:06",
+          "ci": {
+            "commit": "3761a325c711e6bca3b4409721fc0e8c0909beab",
+            "runs": [
+              50130333857
+            ]
+          },
+          "commit": "315eea4881df4f588f6cdb1bf57732a859747973",
+          "criteria": {
+            "A1": "261217-104836-722eb5",
+            "A2": "261217-104810-374aa8, 261217-104818-f97d02, 261217-104827-cf4342; fails without: 261217-104823-85ad3c",
+            "A3": "261217-104830-1e7eb9, 261217-104810-374aa8, 261217-104827-cf4342",
+            "A4": "[artifact] docs/dev/flakes.md; hunt rows marked by the lead"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "3761a325c711e6bca3b4409721fc0e8c0909beab",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-104836-722eb5",
+              "level": "light",
+              "seconds": 509.2,
+              "state": "done",
+              "what": "flake-hunt check build-test at 3761a325c711"
+            }
+          ],
+          "final": true,
+          "from": "7831246a8b12ec0e86db57aa2bcd74c37325225f",
+          "reason": "",
+          "tested": "9c7545badf50cfb081bdfa1ee504e2e42e694425"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:20:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T01:20:53",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: B1 routed to clean-close (msg-11); B2: tests/test_query_dsl_date_http.py is now in your set (fix its port picker the same way); the two test_index_delete files are one-delete's (msg-3)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T03:05:16",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T03:05:16",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: two more master-code cluster failures from deferred-red-cluster's gates at 3c728f202 (spawn-only changes): cluster_parity_delete_down 'x5: solo deletes it too' (261217-024644-b1bd44, log ~/.scratch/campaign/jobs/261217-024644-b1bd44/a1/log:212) and cluster_process_placement 'implicit: the defaults placed ... shards []' (261217-015716-840f8b, log :41379); hunt rows filed. Check whether your parity-delete fix covers delete_down; add either to flakes.md with a cause or 'seen once' if it doesn't recur in your A3 runs. Your gate full-suite runs are the evidence."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T05:57:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T05:57:37",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead: full suite 1 of 3 (261217-015447-d04711 at 64b3fda94) failed only cluster_process_restore_deadline: 'the RESTORE reached the schema save, which waits for the root (503 after 3.6 s)'; node1 flapped up->suspect->down twice under host load ~33/16 before the RESTORE (log at ~/.scratch/campaign/jobs/261217-015447-d04711/a1/log:202-240). Same family as your rows (a timing assumption under load): root-cause it in this round or show it is the test's window, with a 20-round pass under load."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T05:59:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T05:59:21",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead: msg-3's check also fails in cluster_process_restore_twice ('the RESTORE reached the schema save, which waits for the root (503 after 0.5 s)', query-floor gate 261217-051018-8f59b7 at e935f11ad, log ~/.scratch/campaign/jobs/261217-051018-8f59b7/a1/log:330). One cause, both tests."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T08:00:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T08:00:06",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Gate 261217-065318-8f1959 at f362eb435 failed 3 of 236 under heavy load (it ran beside the three 20-round jobs). (1) cluster_process_name_recovery: the wiped founder rejoined as node 5 then exited on 'the cluster port 127.0.0.1:20933: bind: Address already in use' (log lines 1335-1345): its old port, free for ~60 s while it was down, was taken by another harness process. free_port's PORTS_HANDED is per process, so concurrent test_cluster_process.py runs (ctest -j and the load jobs) can hand out the same port in 20000..ephemeral_first(). Fix in this quest: a cross-process reservation (e.g. an flock'd file per port in a shared directory, held for the process's life, skipped by others), with a test that two harness processes never hand out one port. (2) test_loop_yield :855/:859 (hunt row 15) and (3) test_index_delete_http foreign-schema race ('did not open by the request's deadline') are known load flakes outside this quest: rerun the gate alone once the 20-round jobs end."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "parity-rows"
@@ -27713,10 +28794,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
-      "updated": "2026-12-17T00:22:10",
-      "worktree": "../Xapiand-wt/xapiand/flake-hunt"
+      "updated": "2026-12-21T11:03:22",
+      "worktree": ""
     },
     "flush-memory": {
       "accepted": {},
@@ -31973,7 +33054,80 @@
       "updated": "2026-11-24T02:59:59"
     },
     "indexing-restructure": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-21T12:28:04",
+          "base": "d067cf4a600d06244185ae83d0ba7feca825d3cd",
+          "blobs": {
+            "docs/design/indexing-pipeline.md": "100644:49c8d9d619b4b5d4d7a12b7731d3810ed92379fa",
+            "docs/mechanisms/indexing-pipeline.md": "100644:a0e2c9dab56bb9f9e6447775b8666cb6d424530d",
+            "docs/perf/indexing-restructure.md": "100644:23d2241b60be3b9248d691bb2342ba0d00928264",
+            "src/database/schema.h": "100644:9acb2b0702551b389ba33b26d5281c726b0874c7",
+            "src/database/schema/index.cc": "100644:ff5e67d8b63b1a507b89b946d9d789fa71a71c27",
+            "src/database/schema/plan.cc": "100644:5a726d2c4f8da75b3d901db9910d8bf2486ec732",
+            "src/database/schema/plan.h": "100644:2bdf698cb54dcc41d7868d8acee2e337325e3a12",
+            "src/database/schema/value.cc": "100644:93817cc9155a1d79dc23b17bafb3d88792aa9142",
+            "src/database/schema/walk.h": "100644:de03a0c2023ad18c4da3d077bcab0326ebcc1217",
+            "src/index_resolver_lru.cc": "100644:2247c69c3e828d828dd79c360df1a42d32179f3b",
+            "src/index_resolver_lru.h": "100644:2c28769f3c6c0bf0770eaa3c60ea2c25864bdbf8",
+            "src/serialize_exact.cc": "100644:acdacd33151aa838e9b0130ac078d7afd9381562",
+            "src/serialize_exact.h": "100644:4d33448a5d633080e645e6aec6fbf4d100295958",
+            "tests/test_indexing_restructure.cc": "100644:9a6e597e30f1f04818e0d4cdf2eee0a51556b827",
+            "tests/test_indexing_restructure.sh": "100755:1166638d8fe1ea834aee03a5456e7d0e04b45575",
+            "tests/test_indexing_restructure_arms.sh": "100644:ad4d504aa3ed077726af55db4d43e47ca29e2bef",
+            "tests/test_indexing_restructure_bench.sh": "100755:ea3de257b051e32e198fc97b3d67458c8043784f",
+            "tests/test_indexing_restructure_edges.golden.inc": "100644:e45a10dcd20b4c73a7b287a4baee5100e73b2a75",
+            "tests/test_indexing_restructure_edges.inc": "100644:2890e14f9b4bfaf54e5ab801a5e537f7172dbee3",
+            "tests/test_indexing_restructure_keys.cc": "100644:e264c862477623f8ef9df5aaf6777c6532b01af5",
+            "tests/test_indexing_restructure_live.py": "100755:82c3dd998a95fe123dc2af92af641611c8cf8c4d",
+            "tests/test_indexing_restructure_logs.golden.inc": "100644:7a4e6d7a2418350a98f9803cb900538c6adc0ced",
+            "tests/test_indexing_restructure_mutants.sh": "100755:938d989e6a84d3186f563eb22fa54a8d0e6cbfff",
+            "tests/test_indexing_restructure_profile.sh": "100644:dd6f5f4edcbc1228023e4ca545fe7bf41be3ad64",
+            "tests/test_indexing_restructure_replicas.cc": "100644:0cd689b6613c37cee796109656fe301adda4f8cc",
+            "tests/test_indexing_restructure_shards.cc": "100644:f5d94d37ca3726a75a48f6f65cb9368e083b7d88",
+            "tests/test_indexing_restructure_wiki.golden.inc": "100644:acb10a8a069a3541b76c3f48f8c758187799464a",
+            "tests/test_loop_yield.cc": "100644:a00a246831a20f1268be1abe7fb3c5f39e9e88ff"
+          },
+          "by": "review",
+          "commit": "c66550c3f1ba1cbd3bc5c3c57af3f51dd1441115",
+          "criteria": "1fde1a8303af28c3",
+          "diffs": {
+            "docs/design/indexing-pipeline.md": "061eca2c0d636a92",
+            "docs/mechanisms/indexing-pipeline.md": "a299ad5054963c0b",
+            "docs/perf/indexing-restructure.md": "f170953d57a22fed",
+            "src/database/schema.h": "eb2e534769f7ee15",
+            "src/database/schema/index.cc": "1b7634ceb7462a81",
+            "src/database/schema/plan.cc": "57ec8af2ca75c8f2",
+            "src/database/schema/plan.h": "0cd015e05576be6e",
+            "src/database/schema/value.cc": "0fa60a6063ba4d1a",
+            "src/database/schema/walk.h": "5ef03caee8dfe38d",
+            "src/index_resolver_lru.cc": "b546c57554a536ca",
+            "src/index_resolver_lru.h": "4929dd9119e43e19",
+            "src/serialize_exact.cc": "f6d978d65ffa5202",
+            "src/serialize_exact.h": "ae3dd852a78fd6e0",
+            "tests/test_indexing_restructure.cc": "5514fedae2460ff6",
+            "tests/test_indexing_restructure.sh": "21e2890ac4bdab96",
+            "tests/test_indexing_restructure_arms.sh": "40ab3ee92b11b9c5",
+            "tests/test_indexing_restructure_bench.sh": "174e7d5490c6ce3b",
+            "tests/test_indexing_restructure_edges.golden.inc": "f48da6c31d9c3a25",
+            "tests/test_indexing_restructure_edges.inc": "e470ff28eee377d1",
+            "tests/test_indexing_restructure_keys.cc": "100339f5caef5751",
+            "tests/test_indexing_restructure_live.py": "da63adb64f39ea05",
+            "tests/test_indexing_restructure_logs.golden.inc": "84c1e2eac5e04b84",
+            "tests/test_indexing_restructure_mutants.sh": "98ad0b0d70bd14ab",
+            "tests/test_indexing_restructure_profile.sh": "053e0538c5487d14",
+            "tests/test_indexing_restructure_replicas.cc": "b8403a1e1e2f220e",
+            "tests/test_indexing_restructure_shards.cc": "8a78c7556a00c3c9",
+            "tests/test_indexing_restructure_wiki.golden.inc": "f35553a5efa63057",
+            "tests/test_loop_yield.cc": "f1ca7fe1a006c60e"
+          },
+          "findings": {},
+          "note": "",
+          "review": "f5a66e1ea9c8cdb92fab1c0fcd1a85bee33370c1",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "cluster"
       ],
@@ -32071,8 +33225,62 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-16T19:03:10",
+      "updated": "2026-12-21T12:28:04",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
+    },
+    "indexing-throughput": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/schema.*",
+        "src/database/schema/dispatch.h",
+        "src/database/schema/feed.cc",
+        "src/database/schema/fields.cc",
+        "src/database/schema/handlers.h",
+        "src/database/schema/properties.cc",
+        "src/database/schema/reserved.h",
+        "src/database/schema/specification.cc",
+        "src/database/schema/types.cc",
+        "src/database/schema/update.cc",
+        "src/database/schema/value.cc",
+        "src/database/schema/walk.h",
+        "src/database/schema/**/*",
+        "src/multivalue/generate_terms.*",
+        "tests/test_indexing_restructure*",
+        "docs/design/indexing-pipeline.md",
+        "docs/perf/indexing-restructure.md",
+        "docs/mechanisms/indexing-pipeline.md",
+        "src/serialize_exact.h",
+        "src/serialize_exact.cc",
+        "src/engine/document.h",
+        "src/engine/document.cc",
+        "src/database/schema/plan.*",
+        "src/database/schema/index.cc",
+        "src/index_resolver_lru.*",
+        "tests/test_loop_yield.cc"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
+      "updated": "2026-12-21T12:26:02"
     },
     "install-own-files": {
       "accepted": {},
@@ -39632,9 +40840,11 @@
     "one-zstd": {
       "accepted": {},
       "after": [
-        "cluster",
-        "compressors-pins"
+        "strata-compressors-pin",
+        "query-floor"
       ],
+      "base": "dbe31b459c24dda12baf73938558789aee5d9385",
+      "branch": "quest/xapiand/one-zstd",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -39647,7 +40857,6 @@
         "compressors:pins"
       ],
       "files": [
-        "CMakeLists.txt",
         "contrib/homebrew/xapiand.rb",
         "Dockerfile",
         ".github/workflows/**",
@@ -39692,9 +40901,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-16T03:33:59"
+      "updated": "2026-12-21T12:53:40",
+      "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
       "accepted": {},
@@ -44468,18 +45678,56 @@
         "docs/perf/README.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/prospect-two-phase-source",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T02:36:51",
+          "ci": {
+            "commit": "7fbc1d427cd9a1bb87571fcdba4938b6b4a15ef0",
+            "runs": [
+              49987898882
+            ]
+          },
+          "commit": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194",
+          "criteria": {
+            "A1": "261216-215643-073807 (passed at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md); fails without: 261216-215646-e41b00",
+            "A2": "261217-001102-ebb7e8 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001104-602a3f (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001107-5fbb84 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001109-8112fa (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md), 261217-001112-f9bb36 (measured at 7fbc1d427cd9; ignores docs-only docs/perf/README.md, docs/perf/two-phase-source.md)",
+            "A3": "prospect docs/perf/two-phase-source.md (prospect:4e676ab) and its docs/perf/README.md row: \"Counts are 8-10% slower, and slower in every round: `status:200` under 6-24 h ... and `range_time` under 6-24 h (19 queries, 1.08x)\""
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "7fbc1d427cd9a1bb87571fcdba4938b6b4a15ef0",
+              "docs": [
+                "docs/perf/README.md",
+                "docs/perf/two-phase-source.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261216-215649-4dd529",
+              "level": "light",
+              "seconds": 1502.8,
+              "state": "done",
+              "what": "prospect-two-phase-source check build-test at 7fbc1d427cd9"
+            }
+          ],
+          "final": true,
+          "from": "e512c5dbbfcda97913f4f3c4a8a880d5ce49bc1d",
+          "reason": "",
+          "tested": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../prospect",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "prospect's source_scorer intersects in two phases: a conjunction's other legs lead, the column only confirms",
-      "updated": "2026-12-16T23:27:01",
-      "worktree": "../prospect-wt/xapiand/prospect-two-phase-source"
+      "updated": "2026-12-17T02:40:17",
+      "worktree": ""
     },
     "prospect-values-bytes": {
       "accepted": {},
@@ -44649,7 +45897,38 @@
       "worktree": ""
     },
     "query-floor": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-17T10:19:54",
+          "base": "876cbdb3e3036b87dd08637f748127f2aa757802",
+          "blobs": {
+            "CMakeLists.txt": "100644:0664a694b30720e3b0e46c1f22aa3c2bc4836a95",
+            "docs/perf/query-floor.md": "100644:2589eea018269a4dd93358f228944628b7791211",
+            "src/database/handler.cc": "100644:2c8e430da69df3baa37755d9ed48f32a919c98a2",
+            "src/database/utils.h": "100644:d37f1456361d7a88adb3c1281ef0984df683a269",
+            "src/server/search_views.cc": "100644:59064c380567cb7dbf66a25b8d648e0b253de8a5",
+            "src/server/search_views.h": "100644:b831caf4123b6a66080245b197dfb661bba50153",
+            "tests/test_query_floor_count.cc": "100644:165fa2a01efda4576a63c91a0f3b5373fb893dca"
+          },
+          "by": "review",
+          "commit": "8c7a39c1adeb0b6a3209d9824737603dd9b484bd",
+          "criteria": "2600342fe43a7337",
+          "diffs": {
+            "CMakeLists.txt": "5407a55061ee89fc",
+            "docs/perf/query-floor.md": "9de96b6991a40138",
+            "src/database/handler.cc": "e452f8803443d198",
+            "src/database/utils.h": "36eba84da22b23fb",
+            "src/server/search_views.cc": "41c37a55cc7d23db",
+            "src/server/search_views.h": "c06c7cbf78d147db",
+            "tests/test_query_floor_count.cc": "433a669bd3142d05"
+          },
+          "findings": {},
+          "note": "",
+          "review": "5d8d734d56bf12015e8d94ac1a0e007c4a665e1a",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
       "branch": "quest/xapiand/query-floor",
@@ -44670,7 +45949,8 @@
         "src/server/search_views.cc",
         "src/server/search_views.h",
         "src/database/handler.cc",
-        "src/database/utils.h"
+        "src/database/utils.h",
+        "CMakeLists.txt"
       ],
       "history": [
         {
@@ -44728,24 +46008,134 @@
           "later": [],
           "reason": "A2 range-source change measured (7-24% less p50 time, 5 strict rounds), identity job 261208-190748-0a3188 and mutant 261208-190800-b62a87; May land early allows each change with its identity test",
           "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
+        },
+        {
+          "at": "2026-12-21T12:52:58",
+          "ci": {
+            "commit": "692dcb57b0f76b835a9e4bf84607950bc3cabbd6",
+            "runs": [
+              50854681993
+            ]
+          },
+          "commit": "54f19f90e95e0c807c005377531f6fcd355ba02a",
+          "criteria": {
+            "A1": "261217-104133-a01e65 (passed at 8c7a39c1adeb; only 1 merge from main since, none touching its files), 261217-031238-c24cb3 (passed at e935f11adc54; 2 merges from main since, none touching its files; ignores docs-only docs/perf/query-floor.md); fails without: 261216-182942-ee370e, 261216-182945-6f1e41",
+            "A2": "261217-104133-a01e65 (passed at 8c7a39c1adeb; only 1 merge from main since, none touching its files), 261217-031238-df8b78 (passed at e935f11adc54; 2 merges from main since, none touching its files; ignores docs-only docs/perf/query-floor.md); fails without: 261208-190800-b62a87, 261216-182953-8da310",
+            "A3": "[decision] does not apply: profile 261221-121737-c77a30 (rerun of 261221-121737-c77a30; same binary S-444ba0a3d) puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md \"A3\"",
+            "A4": "final exclusive table: 261221-111019-7da631 (wiki), 261221-111019-dbfeb2 (logs), S-b8ba49455 against X; five strict rounds f2: 261221-124932-354da4, -062855-2c2c9a, -062855-53332a, -062856-87acb8, -062820-1cb4e3 (wiki), -062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f (logs); e5 ranges A/B reruns 261221-121740-c56df7, -062853-76458c, -062853-7f7391, -062854-88ce8f, -062854-428868; e6 C-wiki A/B 261221-111018-3cb477, -063018-9e4d23, -063019-373071, -063020-64d341, -063021-486bea; docs/perf/query-floor.md \"A4: the final table\". C-logs meets on every range/term_range/sort class; misses: C-wiki and/phrase (p50 1.09-1.15, p99 phrase 1.06-1.11), C-logs agg_histogram p50 0.898 and agg_stats p99 0.910 in the exclusive round (\"Blocked on\")"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "8c7a39c1adeb0b6a3209d9824737603dd9b484bd",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-104133-a01e65",
+              "level": "light",
+              "seconds": 958.3,
+              "state": "done",
+              "what": "query-floor check build-test at 8c7a39c1adeb"
+            }
+          ],
+          "final": true,
+          "from": "d626129b2cb48ad5a2c3689750f7f095bcc043a6",
+          "reason": "",
+          "tested": "36cd1a0cde9d73aaf3ad25fad2b13f58e8c8d3d4",
+          "waived": {
+            "261217-101231-cb65fe": "gate failed only on test_index_delete_http's foreign-schema race and cluster_parity_delete_writers under load 44 (hunt rows 698 and 2026-12-17), paths query-floor does not touch; rerun 261217-104133-a01e65 passed 237/237 at the same code"
+          }
         }
       ],
-      "lenses": [],
+      "lenses": [
+        "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-16T20:42:11",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-16T20:42:11",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: option (a). prospect-two-phase-source (repo ../prospect) lands the two-phase source_scorer with its identity test and measures A2 through your harness; after parity-rows lands, query-floor gets CMakeLists.txt and --after prospect-two-phase-source to bump the pin (63 commits: eef601d -> main). Meanwhile finish what does not wait on it (range_time's column-scan floor stated, Evidence rows), then State waiting on the lead."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T02:49:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T02:49:58",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: prospect-two-phase-source landed (prospect:4e676ab); CMakeLists.txt is in your set; proceed with the pin bump and e5 (the running contributor has the details). Set State off 'waiting on the lead'."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T08:54:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T08:54:37",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Your finals f03db1 and 94f663 exited 125 (slot moved: df8b78, your A2 identity at e7cc11, ran in slot xapiand-query-floor after the rounds). Do not use 'job rerun' on them: it re-queues all 15 passed after-rounds (tool bug, reported to campaign-v3; I cancelled the 16 it queued). Resubmit the two finals as fresh exclusive jobs without --after (the rounds are done), with whatever restores the slot's X at 89c45d first, and keep identity runs out of that slot while finals are pending."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T10:09:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T10:09:36",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead ruling D221 (Xapiand:876cbdb3e): option (b). A4 now asks 0.8 of every C-logs class except the agg cells, and states C-wiki and the agg cells; query-floor-wiki carries their 0.8 and the bump's +10-15% (its A1). Next: merge master (the quest file changed), state the C-wiki regression in docs/perf/query-floor.md with e6's numbers and point at query-floor-wiki, fill the Evidence rows (A1, A2 at the final head: rerun the count and identity tests there; A3 does not apply; A4 the finals 2786e1/245dd1 plus the strict rounds), queue the gate at the final head, then State ready for review."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-16T20:44:23",
       "provides": [],
-      "reason": "fixes 1-2 evidenced; term_range's fix is prospect-two-phase-source (option a); the pin bump needs CMakeLists.txt, which parity-rows holds",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "landed",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "until": [
-        "prospect-two-phase-source",
-        "parity-rows"
+      "updated": "2026-12-21T12:53:14",
+      "worktree": ""
+    },
+    "query-floor-wiki": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
       ],
-      "updated": "2026-12-16T20:44:23",
-      "worktree": "../Xapiand-wt/xapiand/query-floor"
+      "consumes": [],
+      "files": [
+        "docs/perf/query-floor-wiki.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "query-floor"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
+      "updated": "2026-12-17T10:08:47"
     },
     "queryparser-restructure": {
       "accepted": {},
@@ -45509,15 +46899,15 @@
       "milestone": "Recovery tooling",
       "needs": [],
       "provides": [],
-      "reason": "owner: after the engine is complete (D28) (replan-2026-11-20 section 4)",
+      "reason": "owner D28: after the engine is complete (the first release)",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "Recovery tooling, the strata command-line tool",
       "until": [
-        "owner"
+        "release"
       ],
-      "updated": "2026-11-20T18:28:38"
+      "updated": "2026-12-17T05:22:45"
     },
     "release": {
       "accepted": {},
@@ -45678,16 +47068,15 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "question": "the product name (Stratad 2.0 recommended, Xapiand 2.0 fallback; D201 held)",
-      "reason": "owner: the product name, after a trademark search (PLAN open question 1)",
+      "reason": "D201: Stratad 2.0 (trademark search in the quest); waits on its after-quests",
       "repo": ".",
       "risk": "critical",
       "status": "blocked",
       "title": "The rename and the first Xapian-free release",
       "until": [
-        "owner"
+        "cluster-gate"
       ],
-      "updated": "2026-12-14T13:23:54"
+      "updated": "2026-12-17T05:22:51"
     },
     "release-rows": {
       "accepted": {},
@@ -46699,6 +48088,37 @@
       "status": "landed",
       "title": "RocksDB fairness audit and mechanism spec",
       "updated": "2026-11-08T15:39:20"
+    },
+    "root-close-deadline": {
+      "accepted": {},
+      "after": [
+        "one-delete"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.*",
+        "tests/cluster/test_root_close*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A node's root close ends at the stop's deadline, never past the stop budget",
+      "updated": "2026-12-17T04:11:47"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
@@ -52330,6 +53750,100 @@
       "status": "landed",
       "title": "strata closes a group in the mode its caller names",
       "updated": "2026-12-07T09:26:00",
+      "worktree": ""
+    },
+    "strata-compressors-pin": {
+      "accepted": {},
+      "after": [],
+      "base": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+      "branch": "quest/xapiand/strata-compressors-pin",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "CMakeLists.txt",
+        "include/strata/core/format.hh",
+        "test/**",
+        "docs/status/**",
+        "docs/mechanisms/compatibility.md"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-17T04:02:30",
+          "ci": {
+            "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+            "runs": [
+              50023684809
+            ]
+          },
+          "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+          "criteria": {
+            "A1": "261217-014444-63fbe9",
+            "A2": "CI green at 30d373e5e581",
+            "A3": "lead, 2026-12-17, by hand: compressors' test_frames passed (exit 0) at compressors:4de3c20 with the pinned zstd 1.6.0 / LZ4 1.11.1, decoding the committed 1.5.7/1.10.0 frames; the run is the compressors-repository job of 01:44 today, listed in this quest's Evidence history above",
+            "A4": "261217-014455-c23916"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "30d373e5e581ac09e35b4b44ce2890c210a7b893",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-014444-63fbe9",
+              "level": "light",
+              "seconds": 568.2,
+              "state": "done",
+              "what": "strata-compressors-pin check build-test at 30d373e5e581"
+            }
+          ],
+          "final": true,
+          "from": "898efbf2d6a38c2155f820e2511d33010012b5fe",
+          "reason": "",
+          "tested": "30d373e5e581ac09e35b4b44ce2890c210a7b893"
+        }
+      ],
+      "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:51:39",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-17T01:51:39",
+          "by": "lead",
+          "closed": "lead: compatibility.md fixed on strata main after landing",
+          "id": "msg-2",
+          "text": "Lead: docs/mechanisms/compatibility.md is in your set now; update its :36 range to 0x8000000E in the next round (with any further digest A1 names)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:02:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "30d373e5e581",
+          "at": "2026-12-17T01:02:58",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: option A. Bump format::pre_freeze 0x8000000D -> 0x8000000E, repin the format14 fixtures, pre_freeze.txt and every digest the full suite names (strata:52ad52d4's recipe), and update docs/status pins notes if they list compressors. Your set now covers CMakeLists.txt, include/strata/core/format.hh, test/** and docs/status/**. A3 is compressors' test_frames run as a job at the pinned compressors (codec-level: old 1.5.7/1.10.0 frames decode); A4 records the bump (re-read the quest file)."
+        }
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "low",
+      "status": "landed",
+      "title": "strata builds compressors at its pinned zstd 1.6.0 and LZ4 1.11.1, installing nothing into a consumer",
+      "updated": "2026-12-17T04:02:40",
       "worktree": ""
     },
     "strata-engine-callbacks": {

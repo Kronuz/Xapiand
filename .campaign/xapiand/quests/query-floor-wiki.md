@@ -1,0 +1,32 @@
+# query-floor-wiki: C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost
+
+Risk: normal. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status query-floor-wiki`.
+
+## Outcome
+
+C-wiki's sub-millisecond classes (term, `and`, phrase; count and search) and the two C-logs agg cells meet 0.8x X at p50 and p99 on macOS, and the 10-15% fixed cost per term/conjunction query that the prospect 4e676ab bump (query-floor) added is located and taken back or justified. Split from query-floor by D221: query-floor's exclusive finals (261217-085509-2786e1 wiki, -085510-245dd1 logs) miss on C-wiki p50 and/count 1.146, and/search 1.093, phrase/count 1.145, phrase/search 1.141; p99 phrase/count 1.059, phrase/search 1.113; C-logs agg_histogram/search p50 0.898 and agg_stats/search p99 0.910 (both meet at the strict rounds' median).
+
+## Acceptance criteria
+
+- A1 The bump's fixed cost is located: a profile of C-wiki term/`and` counts at both arms (fix 2 444ba0a3d and the bump b8ba49455, or their successors on master) names the function and repository (prospect, termdict, automata or strata) that holds the +0.04-0.08 ms per query, with job ids, at p50 and at the p99 tail e6 shows (term/search 2.30x the base arm, and/count 1.53x, and/search 1.50x); the change that removes it, or the measured reason it stays, in `docs/perf/query-floor-wiki.md`.
+- A2 A sub-millisecond request-path profile on C-wiki names where S spends the time X does not (parse, plan, open, postings, response) per class, with the share each change targets.
+- A2b The C-logs agg cells (agg_histogram/search p50, agg_stats/search p99: 65-125 ms searches on the aggregation path, not a sub-ms fixed cost) are profiled on their own, with five strict rounds deciding a cell that straddles 0.8 (exclusive 0.898 and 0.910, strict median 0.765 and 0.737).
+- A3 Before and after per class, speed-floor's driver under `strict`, five rounds, one `exclusive` run for the final table, in `docs/perf/query-floor-wiki.md`, losses stated: every C-wiki class and the C-logs agg cells at most 0.8x X at p50 and p99 on macOS; results identical (an identity test per change).
+- A4 [artifact] Changes in other repositories (prospect, termdict, automata, strata) land there with their own tests, and this repository's pins move to them in one commit.
+
+## Contracts
+
+No format, wire or API change; results stay identical.
+
+## Decisions
+
+D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies: profile first, one change at a time, an A/A beside each A/B, stop at the margin or the third loser in a row and report.
+
+## May land early
+
+Each change with its identity test once it is measured.
+
+## Tasks
+
+One contributor: performance, strong tier, high effort. The file set widens to the measured site when the profile names it.
