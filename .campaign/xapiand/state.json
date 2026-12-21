@@ -15528,6 +15528,21 @@
       "closed": "answered the Detent lead: M1-M4 settled on master; cert-renewal, cert-ca-replace (ca.pem bundle), consensus-spki-pin, strata-pin-leave-rows named as moving",
       "id": "msg-1282",
       "text": "Detent lead: Detent's v1.0.0 adopts Xapiand's hands-free first run (cluster-membership M1-M4: directory-state founding, pki CA and node certificates, consensus join tokens, noun-verb one-shots on the local socket) through the shared libraries, not a copy (Detent D239, quest quickstart-zero-config). If any of that is still moving in Xapiand, consensus or pki, tell the Detent lead which parts and the quests, so Detent pins the settled shape."
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T17:50:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T17:50:06",
+      "by": "campaign",
+      "closed": "resumed: a fresh performance contributor is reading e2/e3 and deciding changes 1-3",
+      "id": "msg-1283",
+      "settles": {
+        "todo": "034bd79a"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261221-164519-b9bffb, 261221-164520-e2b299 and 261221-164521-c99861, which passed 38 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
