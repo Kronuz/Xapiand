@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: ready for review
+State: waiting on jobs 261221-142011-0d86c5 261221-142008-a0a699
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,7 +32,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing for this quest. Answered msg-2 (and msg-1): lead's ruling (msg after msg-2) keeps strata 85c64fb and
+Nothing for this quest. Answers: msg-1 and msg-2 are superseded by msg-3; msg-3 done: the lead's ruling keeps strata 85c64fb and
 consensus f6bc278; only :453 moved to compressors 4de3c20. Probe of the first plan (strata faf9d1ba),
 `ninja -k 0`: two errors, both src/cluster/membership_root.cc:724 and :740 (create_namespace needs a
 command_bound; delete_namespace needs drop_memberships and a command_bound: strata leave rows). Consensus
@@ -51,7 +51,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | job 261221-142011-0d86c5 (build xapiand + xapiand_codec_versions, cmake --install, harness/one_zstd_check.sh: no libzstd/liblz4 in otool -L/ldd, zstd 1.6.0 and LZ4 1.11.1, no zstd/lz4 file in the install) at 4bdd2a596633 |
+| A2 | job 261221-142008-a0a699 (suite) at 4bdd2a596633 |
+| A3 | CI on the pushed branch; bottles.yml dispatch is the lead's |
+| A4 | contrib/homebrew/xapiand.rb at a9ee01905: no `depends_on "zstd"` (the line is deleted; `grep zstd` is empty) |
+
+Files outside the brief's set, needed by the outcome: CMakeLists.txt, tests/codec_versions.cc,
+harness/one_zstd_check.sh, tests (LZ4_OBJ removal), cmake/generate_third_party_notices.py (zstd entry),
+site/.../architecture/dependencies.md. Not run: pins_check.py (fails on master's pins already: A1 fst,
+termdict, automata; A2 line 742; A3 on many).
 
 ## Result
 
