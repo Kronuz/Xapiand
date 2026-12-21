@@ -47868,17 +47868,12 @@
       "needs": [
         "cluster"
       ],
-      "parked": "2026-12-16T13:23:22",
       "provides": [],
-      "reason": "both write src/cluster/ (server, membership_node, shard_map); one writer per file set, and one-delete is first on the release path (D213)",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "until": [
-        "one-delete"
-      ],
-      "updated": "2026-12-16T13:23:22"
+      "updated": "2026-12-21T16:40:41"
     },
     "require-once": {
       "accepted": {},
