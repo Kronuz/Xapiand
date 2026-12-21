@@ -15445,6 +15445,21 @@
         "todo": "5ada2b48"
       },
       "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: identity break at the head (uuid-named fields after the first document; Blocked on U1); evidence round not queued; it asks: U1 (new, correctness, head regression; src is outside this round): the base probe golden (goldens r14b 261221-152925-d6ee23 on arms 261221-152255-df7de5, two runs equal; edges/logs/wiki equal the committed ones) differs from the head on uuid-field documents 2 and 3 only (terms; data equal). Cause:\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T16:20:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T16:20:16",
+      "by": "campaign",
+      "closed": "one-delete's jobs read (all passed); status=review, durability reviewer running",
+      "id": "msg-1278",
+      "settles": {
+        "todo": "2970ad61"
+      },
+      "text": "to do, critical path first:\ntodo: resume one-delete (its journal waits on jobs 261221-142824-507983, 261221-142828-1776eb, 261221-142831-0aa19f, 261221-142835-994b58, 261221-142839-fa31a1, 261221-142845-6299eb, 261221-142850-3a0f97, 261221-142852-1e268a, 261221-142855-358653, 261221-142857-b599f9 and 261221-142901-be95f5, which passed 9 min ago; new): `campaign status one-delete`, read them, or park it with a reason"
     }
   ],
   "pins": [
