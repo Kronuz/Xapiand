@@ -468,8 +468,8 @@ std::vector<Corpus> probe_corpora() {
 	add("kwid", probe_kwid_ndjson, nullptr);
 
 	// The accept set's far sides (docs/mechanisms/indexing-pipeline.md): a root `_ignore` naming a schema field, a
-	// namespace root, a root script, a field script, namespace fields with and without partial paths, a field the
-	// schema gives no type, a field named by a uuid. The scripts drop `_id`, so the object they return has one key and a fixed order.
+	// namespace root, a field script, namespace fields with and without partial paths, a field the schema gives no
+	// type, a field named by a uuid. A root script reads the stored document, which needs a shard: none here.
 	const auto rooted_with = [](const char* flag, MsgPack value) {
 		MsgPack rooted({{"k", typed("keyword")}, {"i", typed("integer")}});
 		rooted[flag] = std::move(value);
@@ -480,8 +480,6 @@ std::vector<Corpus> probe_corpora() {
 	add("root-ignore", probe_rooted_ndjson, &root_ignore);
 	const MsgPack root_namespace({{"_namespace", true}});
 	add("root-namespace", probe_accept_ndjson, &root_namespace);
-	const auto root_script = rooted_with("_script", MsgPack("_doc._id = nil"));
-	add("root-script", probe_one_key_ndjson, &root_script);
 	const auto field_script = with_f(MsgPack({{"_type", "keyword"}, {"_script", "_doc._id = nil"}}));
 	add("field-script", probe_field_ndjson, &field_script);
 	const auto field_namespace = with_f(MsgPack({{"_type", "keyword"}, {"_namespace", true}}));

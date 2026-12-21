@@ -87,7 +87,7 @@ the quest that unmasks it).
 | 10 | plan.cc:109 | the root recurses | `usable-unrecursed` | equivalent: row 5's recurse check returns first (probe root-norecurse) |
 | 11 | plan.cc:109 | the root is not a namespace | `usable-namespace` | equivalent: a namespace root plans no field (probe root-namespace) |
 | 12 | plan.cc:110 | the root's type is object | `usable-any-type` | equivalent by the run: no corpus root has another type |
-| 13 | plan.cc:112 | no root script | `usable-scripted` | equivalent by the run: probe root-script (a root script that returns the document) |
+| 13 | plan.cc:112 | no root script | `usable-scripted` | equivalent: no input in process; a root script reads the stored document (`call_script`, `find_docid_term`), which needs a shard |
 | 14 | plan.cc:123-124 | `_id`, `_version` or a valid name | `plan-reserved-names` | killed: feeding a reserved schema key throws, so every planned document fails (edges) |
 | 15 | plan.cc:124 | no dot in the name | `plan-dotted-names` | equivalent: a schema keeps no dotted key (a dotted key is written nested) |
 | 16 | plan.cc:131 | the field is found | `plan-unfound` | equivalent: the loop iterates the root's own keys |

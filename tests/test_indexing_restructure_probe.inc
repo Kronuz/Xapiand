@@ -205,12 +205,6 @@ constexpr std::string_view probe_accept_ndjson = R"NDJSON(
 {"_id": 3, "k": "c", "i": 3}
 )NDJSON";
 
-constexpr std::string_view probe_one_key_ndjson = R"NDJSON(
-{"_id": 1, "k": "a"}
-{"_id": 2, "k": "b"}
-{"_id": 3, "i": 3}
-)NDJSON";
-
 constexpr std::string_view probe_field_ndjson = R"NDJSON(
 {"_id": 1, "k": "a"}
 {"_id": 2, "k": "b", "f": "x"}
