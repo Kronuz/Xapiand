@@ -15460,6 +15460,21 @@
         "todo": "2970ad61"
       },
       "text": "to do, critical path first:\ntodo: resume one-delete (its journal waits on jobs 261221-142824-507983, 261221-142828-1776eb, 261221-142831-0aa19f, 261221-142835-994b58, 261221-142839-fa31a1, 261221-142845-6299eb, 261221-142850-3a0f97, 261221-142852-1e268a, 261221-142855-358653, 261221-142857-b599f9 and 261221-142901-be95f5, which passed 9 min ago; new): `campaign status one-delete`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T16:41:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T16:41:46",
+      "by": "campaign",
+      "closed": "cert-renewal parked behind strata-pin-leave-rows (one pin commit); arm64-flakes answered (option 1, pool.cc added); root-close-deadline started",
+      "id": "msg-1280",
+      "settles": {
+        "todo": "d95c2c7d"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: wiring step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus repin; it asks: - Nothing for this round. The wiring step needs `src/cluster/node.*`, `membership_node.*` and `membership_root.*` in the set (msg-2: the lead adds them when one-delete lands) and the consensus repin (consensus-issuer-seconds).; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason\ntodo: start root-close-deadline (launchable; new): `campaign start root-close-deadline`, or park it with a reason\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
     }
   ],
   "pins": [
