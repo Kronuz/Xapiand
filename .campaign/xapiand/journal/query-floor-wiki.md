@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working (A1 profile p1, job 261221-130004-163c61)
+State: working (change 1 measuring: e1, p3; A2 probes t1, p2)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,7 +12,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Setup: scratch `/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki` ($W): bin/ holds S-444ba0a3d
+- Setup: scratch `/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki` : bin/ holds S-444ba0a3d
   (fix 2), S-b8ba49455 (the bump) and X, copied from query-floor's scratch; q/ holds C-wiki's term+and (80) and phrase
   (26) subsets of `wiki.kept.jsonl`. `profwiki.sh OUT QUERIES ROLE BIN [RUNS]` loads C-wiki 50k and samples the server
   25 s over RUNS passes (speed-floor's driver Xapiand:37f4fec42, harness Xapiand:ec4e6d937, refs SF and CH, port 18997);
@@ -22,16 +22,31 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - The bump arm holds more than the pins: Xapiand:3ecd513b2 merged master (src: `_boost`, sort `icase`, id ranges in
   search_views.cc, cluster naming; url_parser def41f8 -> fcf2dc3) beside prospect eef601d -> 4e676ab, termdict
   d7f5954 -> 3f13708, automata a289a07.
-- p1 (261221-130004-163c61, strict): `sample` of term+and on base, new and X.
+- p1 (261221-130004-163c61, strict, done): A1 located. The bump's +0.065 ms per request is 70% `madvise` from
+  libmalloc's medium frees (401 -> 2,217 samples of 7,239 -> 9,821 busy), the rest mostly page faults at the next
+  touch (stored frame decode's string growth); prospect's own search_task grew +148 samples (6%). Medium frees per
+  request: Request's msgpack unpacker (64 KiB, only read by a msgpack RESTORE) and Shard::get's whole-frame decode
+  per hit (strata stored(ordinal), a fresh frame per call). docs/perf/query-floor-wiki.md "A1".
+- Change 1 (Xapiand:5d251519e, then Xapiand:4daea9e84): the Request's unpacker is made at its first use
+  (body_unpacker()). 5d251519e made it where dispatch picks STREAM_MSGPACK, which test_restore_stream bypasses (it sets
+  the mode itself); 4daea9e84 moved it to first use. e1 measures 5d251519e's binary: for searches its request path is
+  4daea9e84's (the two differ only on the msgpack RESTORE path).
+- Queued: build master f1fcdfa2a 261221-131019-28d2e0 -> build 5d251519e 261221-131046-34859a -> e1 rounds
+  261221-131047-a3a2ef, -131048-41f023, -131049-adf623, -131050-600309, -131051-b8e364 -> p3 261221-131058-e6f175
+  (profile of both). Beside: t1 261221-131036-a863f2 (client vs server time per class; resubmitted, the first
+  261221-130315-9b47d6 was cancelled as superseded), p2 261221-130148-dbb100 (C-logs agg profile, S and X).
 
 ## Next
 
-1. Read p1's profiles: diff the query thread's self time base vs new; name the function and repository (A1).
-2. Request-path shares S vs X per class (A2).
+1. e1: compare.py ab/e1 base new wiki; p3: madvise gone? Then change 2: reuse the stored frame buffer in
+   SegmentDocView::data() (or a strata quest for stored(ordinal)).
+2. t1: per class server (Response-Time) vs client time, S vs X (A2). p2: agg profile (A2b).
+3. Identity: test_restore_stream, _fuzz, _batch at 4daea9e84 as a job.
 
 ## Blocked on
 
-Nothing.
+- For the lead: the file set (docs/perf/query-floor-wiki.md) needs src/server/search_views.{h,cc} (change 1, the
+  measured site) and likely src/engine/strata/doc_view.cc (change 2).
 
 ## Evidence
 
@@ -44,7 +59,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 (rounds above), p3 261221-131058-e6f175 |
+| A2 | pending: t1 261221-131036-a863f2 |
+| A2b | pending: p2 261221-130148-dbb100 |
 
 ## Result
 
