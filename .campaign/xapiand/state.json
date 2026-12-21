@@ -40208,7 +40208,11 @@
         "tests/CMakeLists.txt",
         "src/database/pool.cc",
         "src/database/pool.h",
-        "src/manager.cc"
+        "src/manager.cc",
+        "tests/cluster/test_cluster_process.py",
+        "tests/test_pool.cc",
+        "src/cluster/membership_root.*",
+        "src/cluster/membership_node.*"
       ],
       "landed": [],
       "lenses": [
@@ -40224,7 +40228,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T13:44:31",
+      "updated": "2026-12-21T13:44:56",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
