@@ -15306,6 +15306,21 @@
         "todo": "2e8efa90"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T12:10:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T12:10:47",
+      "by": "campaign",
+      "closed": "converge indexing-restructure: the fresh Fable architect (required for a repeat) is writing its third review; the ruling follows it",
+      "id": "msg-1270",
+      "settles": {
+        "todo": "3f21c46f"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-restructure (1 correctness review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-restructure --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-restructure-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-restructure --ruling TEXT`"
     }
   ],
   "pins": [
