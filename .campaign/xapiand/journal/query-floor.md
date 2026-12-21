@@ -1,6 +1,6 @@
 # query-floor: journal
 
-State: waiting on CI 50854681993 at 692dcb57b (lead, 2026-12-21): master merged; evidence rerun at the merged head (83e631, 3cb477, 7da631, dbfeb2); gate a01e65 passed 237/237 (cb65fe and 8f59b7 failed on delete and restore_twice flakes outside this quest, the latter fixed by flake-hunt).
+State: ready to land (lead, 2026-12-21): CI 50854681993 green at 692dcb57b; A3/A4 jobs rerun without slot races (462930, 5a6eb2, 4b48e3); gate a01e65 passed 237/237 (cb65fe failed on delete flakes outside this quest, waived at landing).
 Quest: .campaign/xapiand/quests/query-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -66,7 +66,7 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
   (line 697; also failed parity-rows 261216-150603-4152de, deferred-red-cluster 261216-152750-e897b9 and
   261217-015716-840f8b, indexing-restructure 261216-215433-348bf5). 236/237 passed. Not this quest's; the gate
   reruns at the final head.
-- For the lead (tooling): the first e5/f2 rounds are "raced": the profile rerun 261221-111018-83e631 ran in the slot
+- For the lead (tooling): the first e5/f2 rounds are "raced": the profile rerun 261221-120745-462930 ran in the slot
   between their build and them, though every round runs a binary copied to `$Q/bin`. `campaign job rerun` of the
   two throttled rounds and the skipped final pair requeued every e5/f2 round with `after` the same old build, so the
   reruns may be marked raced again. e6 has no build dependency.
@@ -85,8 +85,8 @@ round; `compare.py EXPDIR A B` gives per class S/X per arm, B/A and the X-agains
 |---|---|
 | A1 | at Xapiand:e935f11ad: gate 261217-104133-a01e65 (236/237; cluster_process_restore_twice, master flake hunt.md:718), count test 261217-031238-c24cb3 (at e7cc11d2d); fails without: fix 2's mutant Xapiand:1ccf882fa 261216-182942-ee370e, fix 1's mutant Xapiand:deee07aa2 261216-182945-6f1e41; measured: fix 1 e3 (rounds 261216-172844-400140 .. -172850-a31827), fix 2 e4 (rounds 261216-183017-4b7827, -183020-68717e, -183024-7b220e, -183027-f97bee), docs/perf/query-floor.md |
 | A2 | at Xapiand:e935f11ad: gate 261217-104133-a01e65, identity 261217-031238-df8b78 (at e7cc11d2d); fails without: 261208-190800-b62a87 (at e29dcf133), 261216-182953-8da310 (mutant Xapiand:e91748830); measured win and floor: docs/perf/query-floor.md (rounds 261208-153055-0bdedc .. -153113-e7b4c2, profile 261208-182657-77a703) |
-| A3 | [decision] does not apply: profile 261221-111018-83e631 (rerun of 261216-183300-8d9170; same binary S-444ba0a3d) puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md "A3" |
-| A4 | final exclusive table: 261221-111019-7da631 (wiki), 261221-111019-dbfeb2 (logs), S-b8ba49455 against X; five strict rounds f2: 261217-062854-cc82bd, -062855-2c2c9a, -062855-53332a, -062856-87acb8, -062820-1cb4e3 (wiki), -062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f (logs); e5 ranges A/B reruns 261217-062853-7fec67, -062853-76458c, -062853-7f7391, -062854-88ce8f, -062854-428868; e6 C-wiki A/B 261221-111018-3cb477, -063018-9e4d23, -063019-373071, -063020-64d341, -063021-486bea; docs/perf/query-floor.md "A4: the final table". C-logs meets on every range/term_range/sort class; misses: C-wiki and/phrase (p50 1.09-1.15, p99 phrase 1.06-1.11), C-logs agg_histogram p50 0.898 and agg_stats p99 0.910 in the exclusive round ("Blocked on") |
+| A3 | [decision] does not apply: profile 261221-120745-462930 (rerun of 261216-183300-8d9170; same binary S-444ba0a3d) puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md "A3" |
+| A4 | final exclusive table: 261221-111019-7da631 (wiki), 261221-111019-dbfeb2 (logs), S-b8ba49455 against X; five strict rounds f2: 261221-120745-5a6eb2, -062855-2c2c9a, -062855-53332a, -062856-87acb8, -062820-1cb4e3 (wiki), -062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f (logs); e5 ranges A/B reruns 261221-120745-4b48e3, -062853-76458c, -062853-7f7391, -062854-88ce8f, -062854-428868; e6 C-wiki A/B 261221-111018-3cb477, -063018-9e4d23, -063019-373071, -063020-64d341, -063021-486bea; docs/perf/query-floor.md "A4: the final table". C-logs meets on every range/term_range/sort class; misses: C-wiki and/phrase (p50 1.09-1.15, p99 phrase 1.06-1.11), C-logs agg_histogram p50 0.898 and agg_stats p99 0.910 in the exclusive round ("Blocked on") |
 
 ## Result
 
