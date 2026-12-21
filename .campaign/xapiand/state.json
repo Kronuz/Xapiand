@@ -15385,6 +15385,21 @@
         ]
       },
       "text": "clean-close landed: unlocks arm64-flakes (until clean-close met: `campaign set arm64-flakes status=active`); one-delete (until parity-rows, clean-close met: `campaign set one-delete status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T13:46:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T13:46:37",
+      "by": "campaign",
+      "closed": "answered one-delete by msg-4 (file set widened, rulings given); round-4 contributor running",
+      "id": "msg-1274",
+      "settles": {
+        "todo": "761b6a37"
+      },
+      "text": "to do, critical path first:\ntodo: answer one-delete (its journal waits on the lead: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.; it asks: - blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands). root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no install ever runs and the case cannot hold one. Options: (a) recommended, the case r\u2026; new): `campaign status one-delete`, answer it (`campaign message one-delete TEXT`), or park it with a reason"
     }
   ],
   "pins": [
