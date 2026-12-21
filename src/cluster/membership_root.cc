@@ -1407,7 +1407,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	auto done = closed->get_future();
 	task::spawn(g->loop->scheduler(), g->close(), [closed](std::exception_ptr e) { e ? closed->set_exception(e) : closed->set_value(); });
 	if (!in_time(done)) {
-		g.release();  // its close goes on on the loop, which outlives the process; the next leader installs the learner
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the next leader installs the learner
 		return leave();
 	}
 	try {
@@ -1416,7 +1416,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	}
 	while (g->inflight.load()) {
 		if (past()) {
-			g.release();  // a step under way still uses it
+			static_cast<void>(g.release());  // a step under way still uses it
 			return leave();
 		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));

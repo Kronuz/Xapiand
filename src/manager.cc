@@ -1515,15 +1515,17 @@ XapiandManager::join()
 	// node's root closes here, so a drain's create or delete reads it as unknown (503); a closed cluster of one
 	// keeps its own root open until unbind (below), so a drain's write, create or delete completes there. The
 	// transport carries the shard groups until they close (Stop 3): a leader's install flight gets its answer. The
-	// root's close leaves the HTTP stop its two graces: one behind a learner's install flight that does not answer
-	// is left there, to the next leader, and the process exits without unbinding (below).
+	// root's close leaves the HTTP stop its two graces, and has the shortest grace at least: one behind a learner's
+	// install flight that does not answer is left there, to the next leader, and the process exits without
+	// unbinding (below).
 	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);
 	bool root_left = false;
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
 		cluster_server->set_searches(nullptr);
-		root_left = !cluster_server->quiesce(deadline - http_stop);
+		const auto root_by = std::min(deadline, std::max(deadline - http_stop, std::chrono::steady_clock::now() + SHUTDOWN_GRACE_MIN));
+		root_left = !cluster_server->quiesce(root_by);
 		if (root_left) {
 			L_WARNING("The cluster's root close did not end by the stop's deadline: left to the next root leader");
 		}
