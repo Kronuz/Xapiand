@@ -9,35 +9,49 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Session 12 (2026-12-21, D220 round closed; resumed after the quota stop of 2026-12-17):
-- Local, under quiet light, against the head's own record (two runs equal, .scratch/xapiand/indexing-restructure/k1/head):
-  field-order killed (edges 43/67, logs 200/200, wiki 50/50 chunks differ; the stored-record column equal in every
-  printed line; log k1/mut-field-order.log); root-spc-unfed killed (every document then writes the schema: logs
-  200000 schema changes; only `all` differs, through the new schema-bytes digest; log k1/mut-root-spc.log).
-- Arms r11 261217-092043-d8062d (base 6b89126fb with this harness, planned 0: the base walk), goldens r11
-  261217-092053-4042d9 (two runs agree), at ba64e041e: byte-equal to the head's own record; committed Xapiand:860619679.
-- Evidence at Xapiand:ec25eba7a (pushed): identity 261217-100515-7aef03; `--fails-without` field-order
-  261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix
-  261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; build-test 261217-100550-83d00e; CI on the pushed SHA.
-- K2 (note): the identity test does not pin the journal line's bytes: within-field term order reaches `serialize`
-  (document.cc:440-470), the log and the replicas' command bytes (command.h:88). S4 (one encode) needs its own check;
-  stated in the design's proof text.
-
-Session 10 (2026-12-17, J1): Linux identity red at edge 59 was GenerateTerms::geo's unordered_set order (libc++
-vs libstdc++), not the memo (diagnostic Xapiand:32eb8c0a4, CI 50037384958; dumps .scratch/xapiand/indexing-restructure/j1/).
-Harness made order-independent (Xapiand:b260c493b), goldens r10 at the base (844e74), identity 0b85dd, mutant 1c3a24,
-CI 50070791130 green. H4 and H6 left open (see Next 3).
-
-Session 9 (2026-12-16): e1 (stored_form, Xapiand:3ec543447) and e2 (root_spc, Xapiand:5d6b0355d) kept by their
-A/Bs; e2 vs base 0.439 / 0.719 (28ee0c), at the bound; H1 edge 68 and mutant memo-under-root-key (Xapiand:9b198ca5a),
-survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/indexing-restructure.md.
+Session 13 (2026-12-21, the memo's accept set, architecture review third opening, Xapiand:74cbd983f; no src change):
+- probe2 ported (tests/test_indexing_restructure_probe.inc, `test_probe`): its 9 schemas' documents less R1's four
+  (typed 180, 189; fc-warm 2, 3); N1's document was not in probe2's last version. Plus the far sides: root-ignore,
+  root-namespace, root-script, field-script, field-namespace(-flat, -untyped), field-untyped, uuid-field.
+- Screened locally, every conjunct dropped in turn against edges + probe (.scratch/.../accept/screen*.out). Killed:
+  memo-below-root (typed 170, 171, 199), scalar-any, plan-reserved-names, plan-unconcrete-completed. Survived: the
+  rest; rows 4 and 21 carried, the others equivalent (table below and docs/mechanisms/indexing-pipeline.md).
+- r12 base arm failed at its restore (base d067cf4a6 tracks no harness file); arms script fixed; r13 queued.
 
 ## Next
 
-1. Wait for CI 50855952491 at 68ceabce3 (green on every row, as 50121848465 was at ec25eba7a); then the lead's design re-check of K1 and
-   `campaign accept ... --confirm` per "Confirming jobs" below.
+1. Goldens r13 at the base (261221-150549-07579e, 261221-150554-8eea61): equal to the head's record, then commit
+   them, then evidence once: identity, `--fails-without` per killed row, one `--equivalent` job, the suite.
 2. Open nits for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness plan-walk
-   code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
+   code). H2 is feed-cache-root-keys'.
+
+## Accept set (architecture review, third opening): one end per conjunct
+
+Mutants in tests/test_indexing_restructure_mutants.sh; reasons in docs/mechanisms/indexing-pipeline.md.
+| # | Mutant | End | Job |
+|---|---|---|---|
+| 1 | entry-written | equivalent (no Schema reaches index written) | EQ |
+| 2 | usable-ignored | equivalent (covers 9-13 on these inputs) | EQ |
+| 3 | memo-after-root-write | equivalent (implied by 1, 4) | EQ |
+| 4 | memo-under-root-key | carried: F-FC, feed-cache-root-keys | 261217-005924-60e61d (survived) |
+| 5 | memo-before-skips | equivalent (no planned field is skipped: probe root-ignore) | EQ |
+| 6 | guard-written (N2) | equivalent | EQ |
+| 7 | memo-below-root (G1) | killed: probe typed 170, 171, 199 | FW-G1 |
+| 8 | scalar-any | killed: edges, probe typed | FW-SA |
+| 9-13 | usable-unconcrete, -unrecursed, -namespace, -any-type, -scripted | equivalent | EQ |
+| 14 | plan-reserved-names | killed: every planned document | FW-RN |
+| 15 | plan-dotted-names | equivalent (no dotted schema key) | EQ |
+| 16 | plan-unfound | equivalent (iterates the root's keys) | EQ |
+| 17 | plan-unconcrete-completed | killed: edges, probe field-untyped | FW-UC |
+| 18-20 | plannable-unconcrete, -incomplete, -empty-type | equivalent (implied by 17, :138) | EQ |
+| 21 | plannable-object | carried: N1's hunt row | survived in the local screen |
+| 22-24 | plannable-foreign-type, -foreign-slot, -endpoint | equivalent (no foreign root field in process) | EQ |
+| 25-26 | plannable-namespace, -partial-paths | equivalent (probe field-namespace-flat) | EQ |
+| 27 | plannable-inside-namespace | equivalent (implied by 11) | EQ |
+| 28 | plannable-uuid-field | equivalent (probe uuid-field) | EQ |
+| 29 | plannable-scripted | equivalent (only the root's script runs) | EQ |
+| 30 | plan-written-kept | equivalent (implied by 17) | EQ |
+Also null-unstored (ruling item 4): FW-NU. Counts: killed 4, equivalent 24, carried 2.
 
 ## Confirming jobs (blocking findings)
 
@@ -58,9 +72,7 @@ The suite job for every finding is build-test 261217-100550-83d00e (240/240 at e
 
 ## Blocked on
 
-- Lead: A3-A6 and A2's C-wiki half are split to their phases' quests by the ruling of 2026-12-16, but the quest
-  file still lists them, so `campaign` counts them without evidence. The quest file needs that split (or a partial
-  landing of phase 1) before it can land. Items 1 and 3 of D203 wait for cluster's landing (msg-1).
+Nothing.
 
 ## Messages
 
@@ -91,19 +103,7 @@ The suite job for every finding is build-test 261217-100550-83d00e (240/240 at e
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md (K1 its last blocking finding, fixed this round); allocation sites 261221-111721-ec2d8a (rerun of 261209-044306-ed4241 at 68ceabce3, passed: 465.3 / 505.3 per document), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e); suite 261217-100550-83d00e |
 | A2 | Identity 261217-103703-abdb21 (passed at 5c2da09bad49, goldens r11 261217-092053-4042d9 on arms 261217-092043-d8062d); build-test 261217-100550-83d00e (240/240); fails without: field-order 261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix 261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; at unchanged code since 11fdece9d: float-as-integer 261216-215405-7be331, replicas-record-only 261216-215410-358bfa, loop-serial 261216-215416-602516; CI 50121848465 (ec25eba7a, 6/6 green), 50855952491 (68ceabce3). CPU per 1k documents, Schema::index, e2 vs base 0.439 C-logs / 0.719 C-wiki (261217-003416-28ee0c, docs/perf/indexing-restructure.md): C-logs meets the half; C-wiki's half is phase 3's (lead ruling 2026-12-16). Earlier rounds' jobs: git history of this file. |
-| A3 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
-| A4 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
-| A5 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
-| A6 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
-
-Jobs examined: 261209-044306-ed4241 (mine, passed: allocation sites, C-logs 465/doc and C-wiki 505/doc, matching
-the profile's 466 and 505). speed-floor's engine-alone job 261208-182859-7ff98d failed to build (prospect_engine.cc
-against completion's new `PosixIO` constructor), so the profile's engine-alone row is still missing; the design
-does not depend on it.
-
-Pending or done for phase 1: 261209-051231-bdc732 (done: C-logs and C-wiki goldens at the base, two runs equal;
-its edges ran over zero documents, fixed by embedding the fixture), 261209-052138-049332 (base record and bench A
-binary, at Xapiand:6b89126fb).
+| A3-A6 | Split to indexing-throughput (lead, 2026-12-21); no evidence in this quest |
 
 ## Result
 
@@ -144,3 +144,7 @@ to ~0.155. After that, JC (41%/54% busy today) is the cap, so closing the 3-4x g
   (the restore indexer opens with autocommit disabled today, so item 3 must schedule it), as the design's O2 states.
 - The identity goldens become the base's records with `_version` erased (MsgPack erase keeps key order), recorded
   at the base with the head harness; the record test, not the identity test, proves O1 itself.
+- Accept-set round: goldens at the merge base d067cf4a6 (the reviewer's differential base; edges, logs and wiki
+  equal r11's at 6b89126fb). fc-cold stays in the probe (equal in both arms; its golden pins F-FC's `record {}`,
+  which feed-cache-root-keys re-records). Scripts in the probe drop `_id` so Lua's table order cannot reorder the
+  record. A foreign root field cannot be made in process, so rows 22-24 rest on their run and that reason.
