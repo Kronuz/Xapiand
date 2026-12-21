@@ -765,7 +765,6 @@ dispatch_request(Request& request)
 			request.mode = Request::Mode::STREAM_NDJSON;
 		} else if (request.ct_type == msgpack_type || request.ct_type == x_msgpack_type) {
 			request.mode = Request::Mode::STREAM_MSGPACK;
-			request.unpacker.emplace(make_msgpack_unpacker());
 		}
 	}
 
@@ -791,7 +790,7 @@ dispatch_request(Request& request)
 	bool streaming = request.http_req != nullptr && request.http_req->body_stream != nullptr;
 	if (request.has_content_length && request.content_length && !streaming) {
 		if (request.mode == Request::Mode::STREAM_MSGPACK) {
-			request.unpacker->reserve_buffer(request.content_length);
+			request.body_unpacker().reserve_buffer(request.content_length);
 		} else {
 			request.raw.reserve(request.content_length);
 		}
@@ -3866,9 +3865,10 @@ Request::append(const char* at, size_t length)
 			}
 
 			const auto feed = [this](const char* bytes, std::size_t size) {
-				unpacker->reserve_buffer(size);
-				memcpy(unpacker->buffer(), bytes, size);
-				unpacker->buffer_consumed(size);
+				auto& up = body_unpacker();
+				up.reserve_buffer(size);
+				memcpy(up.buffer(), bytes, size);
+				up.buffer_consumed(size);
 			};
 			if (head != nullptr) {
 				feed(head, array_header_size);
@@ -3989,6 +3989,16 @@ Request::read_chunk(std::string& chunk)
 		throw task::cancelled{};   // the request's token: the client went away or the service is stopping
 	}
 	THROW(ClientError, "The request body ended early");
+}
+
+
+msgpack::unpacker&
+Request::body_unpacker()
+{
+	if (!unpacker) {
+		unpacker.emplace(make_msgpack_unpacker());
+	}
+	return *unpacker;
 }
 
 
