@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: ready for review (round 4 at Xapiand:8cd01178b: msg-3, msg-4, the A3 gate and note, CI cause fixed)
+State: waiting on jobs 261221-142824-507983 261221-142828-1776eb 261221-142831-0aa19f 261221-142835-994b58 261221-142839-fa31a1 261221-142845-6299eb 261221-142850-3a0f97 261221-142852-1e268a 261221-142855-358653 261221-142857-b599f9 261221-142901-be95f5 (round 4, Xapiand:8cd01178b)
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,9 +34,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 1. Round 4 code at Xapiand:8cd01178b. Local (quiet light, build-ninja): test_index_delete 754 checks (gate: 274 files,
    0 names), shard_map read/attributes/drop, parity_placement, rpc_methods, test_pool first-pin and registration,
    replica_list, test_index_delete_http, node foreign_save and predrop, root_close_in_flight (14.9 s): each exit 0.
-   Then push, queue round 4's evidence (A1 models, A2/A3
-   suites, root_close fails-without, `campaign verify --for A4`, ^cluster_ ctest), State ready for review, then
-   waiting on jobs.
+   Evidence queued (Evidence, round 4); branch pushed.
 2. Review (durability lens; design and correctness as the lead rules). M2 (D2's cost on a closed node's PUT) not run.
 
 ## Blocked on
@@ -85,6 +83,14 @@ Review findings (reviews/one-delete-design.md), round 2:
   (old mutant not catchable, matches P4) (job a930ef).
 - N1 Op::drop + drop_index chain in the deleted table and grep gate. N2 leave_replica named as kept.
   N3 listen() crash rows in D8. N4 D8 fails-without reworded. N5 -> Q5 (owner). N6 one line in D7.
+
+Round 4 at Xapiand:90cffc1f9 (code Xapiand:8cd01178b): A1 models (`--inputs docs/design/one-delete/**`): M1
+261221-142850-3a0f97, F1 261221-142852-1e268a, F2 261221-142855-358653, F3 261221-142857-b599f9. A2/A3: node suite
+261221-142824-507983, test_index_delete with the A3 gate 261221-142828-1776eb, parity_parts 261221-142831-0aa19f,
+ctest test_index_delete_http + test_pool + test_replica_list 261221-142835-994b58. A4: ^cluster_ ctest
+261221-142839-fa31a1, cluster check (campaign verify) 261221-142901-be95f5, root_close_in_flight fails-without at
+mutant/one-delete/root-close-r4 (the restart removed) 261221-142845-6299eb. A2's earlier fails-withouts stand (X3
+65c267, D2 probe 22cecc, restart row ffaf7a, F1 830bd7, D8 34f58a). A5: branch pushed for CI.
 
 ## Messages
 
