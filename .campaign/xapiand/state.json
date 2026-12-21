@@ -46014,20 +46014,106 @@
           "later": [],
           "reason": "A2 range-source change measured (7-24% less p50 time, 5 strict rounds), identity job 261208-190748-0a3188 and mutant 261208-190800-b62a87; May land early allows each change with its identity test",
           "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
+        },
+        {
+          "at": "2026-12-21T12:52:58",
+          "ci": {
+            "commit": "692dcb57b0f76b835a9e4bf84607950bc3cabbd6",
+            "runs": [
+              50854681993
+            ]
+          },
+          "commit": "54f19f90e95e0c807c005377531f6fcd355ba02a",
+          "criteria": {
+            "A1": "261217-104133-a01e65 (passed at 8c7a39c1adeb; only 1 merge from main since, none touching its files), 261217-031238-c24cb3 (passed at e935f11adc54; 2 merges from main since, none touching its files; ignores docs-only docs/perf/query-floor.md); fails without: 261216-182942-ee370e, 261216-182945-6f1e41",
+            "A2": "261217-104133-a01e65 (passed at 8c7a39c1adeb; only 1 merge from main since, none touching its files), 261217-031238-df8b78 (passed at e935f11adc54; 2 merges from main since, none touching its files; ignores docs-only docs/perf/query-floor.md); fails without: 261208-190800-b62a87, 261216-182953-8da310",
+            "A3": "[decision] does not apply: profile 261221-121737-c77a30 (rerun of 261221-121737-c77a30; same binary S-444ba0a3d) puts the unpacker at 36 samples and `madvise` at 63 of 11,776 query-work samples (0.3%, 0.5%); docs/perf/query-floor.md \"A3\"",
+            "A4": "final exclusive table: 261221-111019-7da631 (wiki), 261221-111019-dbfeb2 (logs), S-b8ba49455 against X; five strict rounds f2: 261221-124932-354da4, -062855-2c2c9a, -062855-53332a, -062856-87acb8, -062820-1cb4e3 (wiki), -062854-0d5cd8, -062855-86de8f, -062855-0b81b3, -062410-ae0c95, -062856-e4210f (logs); e5 ranges A/B reruns 261221-121740-c56df7, -062853-76458c, -062853-7f7391, -062854-88ce8f, -062854-428868; e6 C-wiki A/B 261221-111018-3cb477, -063018-9e4d23, -063019-373071, -063020-64d341, -063021-486bea; docs/perf/query-floor.md \"A4: the final table\". C-logs meets on every range/term_range/sort class; misses: C-wiki and/phrase (p50 1.09-1.15, p99 phrase 1.06-1.11), C-logs agg_histogram p50 0.898 and agg_stats p99 0.910 in the exclusive round (\"Blocked on\")"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "8c7a39c1adeb0b6a3209d9824737603dd9b484bd",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-104133-a01e65",
+              "level": "light",
+              "seconds": 958.3,
+              "state": "done",
+              "what": "query-floor check build-test at 8c7a39c1adeb"
+            }
+          ],
+          "final": true,
+          "from": "d626129b2cb48ad5a2c3689750f7f095bcc043a6",
+          "reason": "",
+          "tested": "36cd1a0cde9d73aaf3ad25fad2b13f58e8c8d3d4",
+          "waived": {
+            "261217-101231-cb65fe": "gate failed only on test_index_delete_http's foreign-schema race and cluster_parity_delete_writers under load 44 (hunt rows 698 and 2026-12-17), paths query-floor does not touch; rerun 261217-104133-a01e65 passed 237/237 at the same code"
+          }
         }
       ],
       "lenses": [
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-16T20:42:11",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-16T20:42:11",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: option (a). prospect-two-phase-source (repo ../prospect) lands the two-phase source_scorer with its identity test and measures A2 through your harness; after parity-rows lands, query-floor gets CMakeLists.txt and --after prospect-two-phase-source to bump the pin (63 commits: eef601d -> main). Meanwhile finish what does not wait on it (range_time's column-scan floor stated, Evidence rows), then State waiting on the lead."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T02:49:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T02:49:58",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: prospect-two-phase-source landed (prospect:4e676ab); CMakeLists.txt is in your set; proceed with the pin bump and e5 (the running contributor has the details). Set State off 'waiting on the lead'."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T08:54:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T08:54:37",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Your finals f03db1 and 94f663 exited 125 (slot moved: df8b78, your A2 identity at e7cc11, ran in slot xapiand-query-floor after the rounds). Do not use 'job rerun' on them: it re-queues all 15 passed after-rounds (tool bug, reported to campaign-v3; I cancelled the 16 it queued). Resubmit the two finals as fresh exclusive jobs without --after (the rounds are done), with whatever restores the slot's X at 89c45d first, and keep identity runs out of that slot while finals are pending."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T10:09:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "54f19f90e95e",
+          "at": "2026-12-17T10:09:36",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead ruling D221 (Xapiand:876cbdb3e): option (b). A4 now asks 0.8 of every C-logs class except the agg cells, and states C-wiki and the agg cells; query-floor-wiki carries their 0.8 and the bump's +10-15% (its A1). Next: merge master (the quest file changed), state the C-wiki regression in docs/perf/query-floor.md with e6's numbers and point at query-floor-wiki, fill the Evidence rows (A1, A2 at the final head: rerun the count and identity tests there; A3 does not apply; A4 the finals 2786e1/245dd1 plus the strict rounds), queue the gate at the final head, then State ready for review."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-17T10:19:54",
-      "worktree": "../Xapiand-wt/xapiand/query-floor"
+      "updated": "2026-12-21T12:53:14",
+      "worktree": ""
     },
     "query-floor-wiki": {
       "accepted": {},
