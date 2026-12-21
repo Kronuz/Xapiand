@@ -15270,6 +15270,27 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1267"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T11:07:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T11:07:14",
+      "by": "campaign",
+      "closed": "flake-hunt landed (Xapiand:315eea488); query-floor merged and regated (a01e65 passed 237/237, evidence reruns queued, CI rerunning at 692dcb57b); indexing-restructure resumed by a fresh contributor; deferred-red-cluster merged, gate 236a64 queued",
+      "id": "msg-1269",
+      "settles": {
+        "todo": "74cc0e5d"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason\ntodo: review query-floor (its journal says waiting on jobs 261217-101231-cb65fe; then launch its design review; required probes, the last round's Not run: design: - The gate 261217-101231-cb65fe (build-test at Xapiand:d74f662ca, same code as the head) was still running; not waited on, per the lead. - GitHub CI at Xapiand:8c7a39c1a (run 50123191338) was in progress. The previous run at Xapiand:e935f11ad failed one job, Unit tests under TSan, on test_node after 124.75 s (watchdog), which I did not root-cause; CI on several other quest branches failed the same day. The tool's landing check reads the new run. - No builds, timing or new probe jobs (the lead's scope); the p99 tail of N2 would need a profile or more rounds, which belong to query-floor-wiki A1.; listed 94 h): `campaign set query-floor status=review`\ntodo: finish deferred-red-cluster (nothing moved it for 103 h: ready for review (lead, 2026-12-17): master merged at 265091203; D217 named CW/CS and widened ALLOW on master (Xapiand:0edd358ee); A1 and build-test rerun at the head.; to land: master changed 5 files since quest/xapiand/deferred-red-cluster branched (e.g. docs/dev/flakes.md): merge master into it (`campaign land deferred-red-cluster --merge-main`); new): `campaign land deferred-red-cluster --merge-main`"
+    },
+    {
+      "at": "2026-12-21T10:56:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1268"
     }
   ],
   "pins": [
