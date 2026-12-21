@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: waiting on jobs 261221-142824-507983 261221-142828-1776eb 261221-142831-0aa19f 261221-142835-994b58 261221-142839-fa31a1 261221-142845-6299eb 261221-142850-3a0f97 261221-142852-1e268a 261221-142855-358653 261221-142857-b599f9 261221-142901-be95f5 (round 4, Xapiand:8cd01178b)
+State: in review (lead, 2026-12-21): round 4 evidence at 90cffc1f9 all passed (507983, 1776eb, 0aa19f, 994b58, fa31a1, be95f5, models 3a0f97 1e268a 358653 b599f9; root_close mutant 6299eb failed as it must); durability review running at 8cd01178b.
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
