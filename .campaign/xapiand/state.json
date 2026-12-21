@@ -15348,6 +15348,21 @@
         ]
       },
       "text": "query-floor landed: unlocks query-floor-wiki; one-zstd (until strata-compressors-pin, query-floor met: `campaign set one-zstd status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T12:58:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T12:58:09",
+      "by": "campaign",
+      "closed": "answered one-zstd: move 453 in one-zstd (strata faf9d1ba, compressors 4de3c206, consensus 008482d); contributor running",
+      "id": "msg-1272",
+      "settles": {
+        "todo": "e3d8bac5"
+      },
+      "text": "to do, critical path first:\ntodo: answer one-zstd (its journal waits on the lead: blocked on lead: compressors pin below compressors:4de3c20 (prerequisite); it asks: Lead: the compressors pins are below compressors:4de3c20 (msg-1049's floor). 1. strata's compressors pin (strata CMakeLists.txt:20, compressors:5c54128) must move to compressors:4de3c20 (or later), then Xapiand's strata pin (CMakeLists.txt:764, strata:85c64fb) to that strata commit. 2. Xapiand's ow\u2026; new): `campaign status one-zstd`, answer it (`campaign message one-zstd TEXT`), or park it with a reason"
     }
   ],
   "pins": [
