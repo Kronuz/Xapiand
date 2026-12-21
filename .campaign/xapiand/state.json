@@ -33056,7 +33056,7 @@
     "indexing-restructure": {
       "accepted": {
         "design": {
-          "at": "2026-12-21T11:25:44",
+          "at": "2026-12-21T12:28:04",
           "base": "d067cf4a600d06244185ae83d0ba7feca825d3cd",
           "blobs": {
             "docs/design/indexing-pipeline.md": "100644:49c8d9d619b4b5d4d7a12b7731d3810ed92379fa",
@@ -33090,7 +33090,7 @@
           },
           "by": "review",
           "commit": "c66550c3f1ba1cbd3bc5c3c57af3f51dd1441115",
-          "criteria": "a981174aa99bbd11",
+          "criteria": "1fde1a8303af28c3",
           "diffs": {
             "docs/design/indexing-pipeline.md": "061eca2c0d636a92",
             "docs/mechanisms/indexing-pipeline.md": "a299ad5054963c0b",
@@ -33225,7 +33225,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-21T12:26:02",
+      "updated": "2026-12-21T12:28:04",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "indexing-throughput": {
