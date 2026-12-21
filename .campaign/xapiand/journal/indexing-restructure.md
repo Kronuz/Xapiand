@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261217-100515-7aef03 261217-100519-dcdb4c 261217-100523-fe8fbe 261217-100527-00087e 261217-100533-7dfd78 261217-100538-5efbeb 261217-100550-83d00e and CI at ec25eba7a4d6
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -8,6 +8,20 @@ and the first step under Next. State is one of: working, waiting on jobs <ids>, 
 blocked on <who>: <what>.
 
 ## Doing
+
+Session 12 (2026-12-21, D220 round closed; resumed after the quota stop of 2026-12-17):
+- The round's jobs read. Identity 261217-100515-7aef03 timed out (exit 124) at the 30-minute build deadline; its
+  rerun 261217-103703-abdb21 (with --build) passed at 5c2da09bad49. The five exit-1 jobs are `--fails-without`
+  mutants, each killed as it must, read in its log: field-order dcdb4c (FAIL test_indexing_restructure.cc:490
+  `differ == 0u`), root-spc-unfed fe8fbe (:490), memo-stored-raw 00087e (:490), wrong-prefix 7dfd78 (:490),
+  uncompleted 5efbeb (:455 `general_unchanged == 0u`). Build-test 83d00e passed, 240/240 at ec25eba7a.
+- CI 50121848465 at ec25eba7a: all six rows green (build+unit+smoke, ASan+UBSan unit, TSan unit, TSan, ASan+UBSan,
+  functional E2E).
+- Master merged (Xapiand:68ceabce3, clean; flake-hunt's tests/docs and campaign files only, no file of this
+  quest's), pushed; CI 50855952491 queued at 68ceabce3. `campaign brief` counts identity abdb21 and build-test
+  83d00e at the merged head (the merge touches none of their files).
+- A1's allocation-sites job rerun at the head: 261221-111721-ec2d8a (it measures speed-floor's build-S, the base
+  the design's counts describe).
 
 Session 11 (2026-12-17, D220's one round, converge architecture second section at Xapiand:d9f843625):
 - Master merged first (Xapiand:c5fdc3894, clean).
@@ -41,16 +55,33 @@ survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/inde
 
 ## Next
 
-1. D220 round: goldens r11 (4042d9) compared with the head's record and committed; then evidence once at that head:
-   identity (`--for A2`), build-test (`campaign verify --for A1`), and `--fails-without` for field-order,
-   root-spc-unfed, memo-stored-raw, wrong-prefix and uncompleted; push; CI at the full SHA green on every row, then
-   State "ready for review" naming the run.
+1. Wait for 261221-111721-ec2d8a (A1) and CI 50855952491 at 68ceabce3; then the lead's design re-check of K1 and
+   `campaign accept ... --confirm` per "Confirming jobs" below.
 2. Open nits for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness plan-walk
    code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
 
+## Confirming jobs (blocking findings)
+
+The suite job for every finding is build-test 261217-100550-83d00e (240/240 at ec25eba7a, counted at 68ceabce3).
+- Design K1 (field order): field-order 261217-100519-dcdb4c (killed, :490), identity 261217-103703-abdb21 on goldens
+  r11 261217-092053-4042d9.
+- Design J1 (Linux identity): identity abdb21; CI 50121848465 green on every Linux row (and 50855952491 at the head).
+- Design D1-D6, R1, G1: text and the architecture ruling (design re-checks closed D3 and G1; R1 by the lead's
+  `--confirm R1=`): suite 83d00e. H1 moved to feed-cache-root-keys (60e61d survived by F-FC).
+- Correctness F1 (O1 reverted, DUMP keeps `_version`) and F4 (moot with O1 reverted): suite 83d00e
+  (test_restore_stream passes).
+- Correctness F2 (`BUILD_TESTS=ON`, `--no-tests=error`): suite 83d00e ran 240 tests.
+- Correctness F3 (shard record version): replicas-record-only 261216-215410-358bfa (FAIL replicas.cc:59; its file
+  is unchanged since 11fdece9d); the replicas test passes in 83d00e.
+- Correctness F5 (stored forms): memo-stored-raw 261217-100527-00087e (non-canonical uuids, non-ISO dates, C-logs
+  epochs), uncompleted 261217-100538-5efbeb, wrong-prefix 261217-100533-7dfd78; repeat-stored-key retired as
+  unreachable (Rulings, a0ab10c91).
+
 ## Blocked on
 
-- Nothing (D220 granted the round). Items 1 and 3 of D203 wait for cluster's landing (msg-1).
+- Lead: A3-A6 and A2's C-wiki half are split to their phases' quests by the ruling of 2026-12-16, but the quest
+  file still lists them, so `campaign` counts them without evidence. The quest file needs that split (or a partial
+  landing of phase 1) before it can land. Items 1 and 3 of D203 wait for cluster's landing (msg-1).
 
 ## Messages
 
@@ -79,12 +110,12 @@ survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/inde
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/indexing-pipeline.md [artifact]; allocation sites from job 261209-044306-ed4241 (light, passed), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e) |
-| A2 | Session 10 (J1) at Xapiand:25c7dce20: identity 261217-060310-0b85dd (passed, 19 checks), mutant memo-stored-raw 261217-060314-1c3a24 (FAIL :485), goldens r10 261217-054502-844e74 on arms r10 261217-054502-da2144, CI 50070791130 (all rows green); diagnostic CI 50037384958 (memo on = off on Linux; terms equal across platforms up to order). Session 9 at Xapiand:38db7142f: identity 261217-005916-76ca72 (passed), mutant memo-stored-raw 261217-005930-6ded37 (FAIL :443), build-test 261217-005935-ade0dc (239/239); H1 record, survived (F-FC, not A2 evidence) 261217-005924-60e61d. Session 9 measurements: arms r9 261216-230521-0eb9e3, goldens r9 261216-230817-aa70d9, A/Bs 261216-230847-79cce3 261216-230849-ded80f 261216-230855-e27afe, A/A 261216-230851-3c2245, profile 261216-230820-3e8393; memo root-key mutant: equivalent by F-FC reading, moved to feed-cache-root-keys (lead ruling 2), job to follow at the edge-68 golden. Session 8 at Xapiand:11fdece9d, read: identity 261216-215354-ff06c0 passed; mutants (`--fails-without`), each with its FAIL line: uncompleted 261216-215356-ccd828 (:408), wrong-prefix 261216-215359-8f8fb1 (:443), memo-stored-raw 261216-215401-83d155 (:443), float-as-integer 261216-215405-7be331 (test_node.cc:4193), replicas-record-only 261216-215410-358bfa (replicas.cc:59), shards-unchecked 261216-215413-543f1d (SIGFPE), loop-serial 261216-215416-602516 (test_loop_yield.cc:745); replicas 261216-215419-c152c6, shards 261216-215423-d45b78, keys 261216-215426-d59387 passed; suite 261216-215433-348bf5 failed: test_loop_yield.cc:858 (the known flake) and cluster_process_schema_record "writes adding no field ask the root nothing", which fails the same way on other branches (parity-rows 261216-150603-4152de, deferred-red-cluster 261216-152750-e897b9, cluster 261215-050913-4b67cb): pre-existing, the lead's; profile 261216-215427-afe0b3. Read: arms r8 261216-193024-64d5d5, goldens r8 261216-193034-5d3fe4 (equal twice; logs, wiki equal the committed), A/B fold vs plan 261216-193036-dc3895 (Schema::index 1.559 / 1.192), A/A 261216-193037-b8a841, base vs fold 261216-193039-e40fad (0.536 / 0.800). At Xapiand:5b5bebe5f (session 6): identity 261214-225153-020e35; mutants (`--fails-without`) uncompleted 261214-225156-f501ff, wrong-prefix 261214-225159-88cace, float-as-integer 261214-225201-809109, uuid-stored-raw 261214-225204-a67c26, date-stored-raw 261214-225207-afdb3b, replicas-record-only 261214-225209-7843b6, shards-unchecked 261214-225212-a76467, loop-serial 261214-225214-d80a38; suite (BUILD_TESTS=ON, `--no-tests=error`) 261214-225217-8dfdf3; replicas test 261214-225329-285f7c, shards test 261214-225331-a66ebb, keys test 261214-225334-4bb22f. At Xapiand:4a28d19ef: replicas test 261214-201325-f67dd8, shards test 261214-201326-65d12b, keys test 261214-201234-6da965, suite 261214-201327-96c242 (104 of 104). Earlier: at Xapiand:a0ab10c91: identity 261214-201231-ccf158, keys test 261214-201234-6da965 (repeat-stored-key removed: its check was unreachable). At Xapiand:664df4978 (session 5): identity 261214-184349-f6899c; mutants (`--fails-without`) uncompleted 261214-184351-9f2576, wrong-prefix 261214-184353-867188, float-as-integer 261214-184355-eece3a, repeat-stored-key 261214-184357-5178fc, uuid-stored-raw 261214-184359-bc54ed, date-stored-raw 261214-184401-1a858e, replicas-record-only 261214-184403-287802, shards-unchecked 261214-184405-74551c; replicas test 261214-201325-f67dd8, shards test 261214-201326-65d12b; suite (BUILD_TESTS=ON, `--no-tests=error`, F2) 261214-201327-96c242. Failed to build at Xapiand:4713d8de9: 261214-175911-69e21d to 261214-175932-bdcd25. Read for F7: walk diff 261214-154911-091d47 (151 documents agree), ASan+UBSan 261214-154912-2ba014 (the zero-shard division, fixed). Superseded by the O1 revert: at Xapiand:e51139226: identity 261214-153851-73f2c6; mutants (`--fails-without`) uncompleted 261214-153853-1e721f, wrong-prefix 261214-153854-40a637, float-as-integer 261214-153855-0e8542, version-stored-general 261214-153857-1e0291, version-stored-plan 261214-153858-6df6ae; suite build-test 261214-153859-7ecf89. Read (session 4, probes): O1 record test 261214-142425-a350c8, arms r6 261214-142427-8389bb, goldens under O1 261214-142437-493a24, A/Bs 261214-142439-e45b1f (base vs 1g) and 261214-142441-21d51b (1g vs O1). Session 4 read: step 1g identity 261214-130310-5a2db0, arms r5 261214-130318-67d4c4, A/B 261214-130328-c49036 (kept), profile 261214-130335-3296ec. Session 3 read: step 1f A/B 261214-112339-e4d3da (reverted), arms r4 261214-112338-921f03, profile 261214-112340-ba70d9; mutants 261214-112334-879cfc (table-unfilled), 261214-112336-9d1f6c (float-as-integer), killed; step 1f identity 261214-083215-85082d and field table test 261214-083216-0be3b8; 1e identity 261214-071332-90ef1b, arms r3 261214-071340-241734, A/B 261214-071349-71964c (kept), profile 261214-071352-ec7247. Read in session 3: A/Bs 261214-005848-679be0, 261214-005849-24a288, 261214-005849-ff35f1 (rows written); 1e identity 261214-013516-17271e (passed); superseded: 261214-071338-9c8182 (mutant at the old copy), 261214-013522-5f0bcd (arms build failed), 261214-013530-30b24e and 261214-013531-a21b07 (skipped). Session 2: step 1e identity 261214-013516-17271e, mutant float-as-integer 261214-071338-9c8182, A/B 1b vs 1e 261214-013530-30b24e on arms 261214-013522-5f0bcd, profile 261214-013531-a21b07; 1d reverted by 261214-005902-58aa9f; A/Bs 261214-005848-679be0 (1 vs 1c), 261214-005849-24a288 (1c vs 1b), 261214-005849-ff35f1 (base vs 1b) on arms 261214-005848-d0014c; 261214-005902-58aa9f (1b vs 1d, 5 rounds); profile 261214-005903-740ea2. Session 1: identity at head 1b+fix 261209-063845-0ef8e6 and at step 1d 261209-064727-d92707; mutant values-unsorted 261209-064730-111ca9; A/Bs (CPU-s/1k, prepare and Schema::index) on arms 261209-063851-62e1b6 and 261209-064732-de27d7: step 1 vs 1c 261209-063909-aa35cf, 1c vs 1b 261209-063910-e9e764, base vs 1b 261209-063912-bc452d, 1b vs 1d 261209-064739-c755e6; profile 261209-064741-b77cf5; old-commit probes 261209-053151-72c889 (step 1: corpora identical), 261209-053155-9fb77b (1c: every planned document threw), 261209-053159-765e3b (queued). Void (every planned document threw): 261209-053157-243ca5, 261209-053201-9a58ec. Step 1: 261209-053152-a431fb (logs prepare 0.765, wiki 0.914; A/A 261209-052840-7dbc28) |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
-| A5 | <no evidence yet> |
-| A6 | <no evidence yet> |
+| A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md (K1 its last blocking finding, fixed this round); allocation sites 261221-111721-ec2d8a (rerun of 261209-044306-ed4241 at 68ceabce3), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e); suite 261217-100550-83d00e |
+| A2 | Identity 261217-103703-abdb21 (passed at 5c2da09bad49, goldens r11 261217-092053-4042d9 on arms 261217-092043-d8062d); build-test 261217-100550-83d00e (240/240); fails without: field-order 261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix 261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; at unchanged code since 11fdece9d: float-as-integer 261216-215405-7be331, replicas-record-only 261216-215410-358bfa, loop-serial 261216-215416-602516; CI 50121848465 (ec25eba7a, 6/6 green), 50855952491 (68ceabce3). CPU per 1k documents, Schema::index, e2 vs base 0.439 C-logs / 0.719 C-wiki (261217-003416-28ee0c, docs/perf/indexing-restructure.md): C-logs meets the half; C-wiki's half is phase 3's (lead ruling 2026-12-16). Earlier rounds' jobs: git history of this file. |
+| A3 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
+| A4 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
+| A5 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
+| A6 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
 
 Jobs examined: 261209-044306-ed4241 (mine, passed: allocation sites, C-logs 465/doc and C-wiki 505/doc, matching
 the profile's 466 and 505). speed-floor's engine-alone job 261208-182859-7ff98d failed to build (prospect_engine.cc
