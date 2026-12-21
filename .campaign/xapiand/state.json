@@ -40383,6 +40383,20 @@
         "design",
         "durability"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-21T13:57:14",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-21T13:57:14",
+          "by": "lead",
+          "closed": "the three tests were added to the file set; round 4 edited them (Xapiand:8cd01178b)",
+          "id": "msg-5",
+          "text": "Lead (2026-12-21): yes, edit them: the set now adds tests/cluster/test_shard_map.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_rpc_methods.cc."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "cluster"
@@ -40392,7 +40406,7 @@
       "risk": "high",
       "status": "review",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T16:39:18",
+      "updated": "2026-12-21T16:39:32",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
