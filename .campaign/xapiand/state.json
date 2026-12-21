@@ -40898,18 +40898,12 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-17T00:30:22",
       "provides": [],
-      "reason": "strata's compressors pin is below compressors:4de3c20; strata-compressors-pin moves it, then one-zstd moves Xapiand's :453 and :764 with the removals",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "until": [
-        "strata-compressors-pin",
-        "query-floor"
-      ],
-      "updated": "2026-12-17T02:41:08",
+      "updated": "2026-12-21T12:53:40",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
