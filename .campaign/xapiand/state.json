@@ -17252,8 +17252,7 @@
         "tests/test_cert_renewal*",
         "docs/mechanisms/cert-renewal.md",
         "docs/design/cluster-membership.md",
-        "src/cluster/CMakeLists.txt",
-        "tests/cluster/CMakeLists.txt"
+        "src/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -17274,7 +17273,7 @@
       "until": [
         "one-delete"
       ],
-      "updated": "2026-12-17T03:44:06",
+      "updated": "2026-12-21T14:23:20",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
