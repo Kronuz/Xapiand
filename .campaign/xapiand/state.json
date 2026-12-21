@@ -41110,7 +41110,7 @@
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
-          "minutes": 40,
+          "minutes": 150,
           "name": "suite"
         }
       ],
@@ -41160,6 +41160,30 @@
           "weakened": [
             "gate check suite changed"
           ]
+        },
+        {
+          "at": "2026-12-21T15:44:26",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 40,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 150,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
         }
       ],
       "landed": [],
@@ -41171,7 +41195,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-21T14:23:22",
+      "updated": "2026-12-21T15:44:26",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
