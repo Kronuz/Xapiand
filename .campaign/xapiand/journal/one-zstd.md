@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: waiting on jobs 261221-142011-0d86c5 261221-142008-a0a699
+State: waiting on jobs 261221-142011-0d86c5 261221-150415-8ccdfe
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,7 +52,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | job 261221-142011-0d86c5 (build xapiand + xapiand_codec_versions, cmake --install, harness/one_zstd_check.sh: no libzstd/liblz4 in otool -L/ldd, zstd 1.6.0 and LZ4 1.11.1, no zstd/lz4 file in the install) at 4bdd2a596633 |
-| A2 | job 261221-142008-a0a699 (suite) at 4bdd2a596633 |
+| A2 | job 261221-150415-8ccdfe (suite) at 4bdd2a596633 |
 | A3 | CI on the pushed branch; bottles.yml dispatch is the lead's |
 | A4 | contrib/homebrew/xapiand.rb at a9ee01905: no `depends_on "zstd"` (the line is deleted; `grep zstd` is empty) |
 
