@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: blocked on lead: strata faf9d1ba does not build against src/cluster/membership_root.cc (leave rows); head holds the rest
+State: ready for review
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,39 +24,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead rules on Blocked on (strata faf9d1ba does not build against src/cluster/membership_root.cc).
-2. Then: commit the pin commit, push, `campaign verify one-zstd --for A2`, job for A1
-   (`harness/one_zstd_check.sh`: otool -L/ldd, versions 1.6.0 and 1.11.1, install tree holds no zstd or lz4).
-   A4 needs only the journal row (contrib/homebrew/xapiand.rb has no depends_on "zstd"). A3's bottles.yml
-   dispatch is the lead's.
+1. When the jobs pass: fill the Evidence rows from `campaign brief`; the lead dispatches bottles.yml (A3).
+2. Later quests (not this one): strata pin past leave rows (needs membership_root.cc's
+   create/delete_namespace adoption, after one-delete); consensus 008482d (needs journal past a2f10bf:
+   `kronuz::journal::Unsupported`, `Format`, `judge`) with cert-renewal. Each moves its pin; this quest's
+   zstd/lz4 drop stands on strata 85c64fb because strata 85c64fb already forces COMPRESSORS_*_PINNED ON.
 
 ## Blocked on
 
-Lead: moving strata to faf9d1ba breaks Xapiand's build, a source change outside this quest.
-Probe at the working tree (pins: compressors 4de3c20, strata faf9d1ba, consensus f6bc278 as before;
-system zstd find and lz4 v1.8.1 dropped), `ninja -k 0` over xapiand: two errors, both in
-src/cluster/membership_root.cc, everything else compiles:
-- :724 `sp::create_namespace(v, path, shards, rf)` now needs a `command_bound` (the root group's
-  consensus command_bytes);
-- :740 `sp::delete_namespace(v, path)` now needs `drop_memberships at_drop` (each shard group's membership
-  at its drop) and a `command_bound`: strata's leave rows (strata:5429984e, strata-leave-rows landed
-  2026-12-08), which the cluster quest adopts in Xapiand (cluster.md "the leave-row steps wait for
-  strata-leave-rows' pin"; Xapiand's docs/design/shard-group-host/reconcile.md). Not a mechanical edit: a
-  correct at_drop needs the membership read before the drop.
-Step 3 (consensus 008482d) also breaks: its headers need a newer journal than Xapiand's pin a2f10bf
-(`kronuz::journal::Unsupported`, `Format`, `judge`; journal is declared at CMakeLists.txt:766, completion
-and reactor pins would move with it). Dropped from the commit as assigned; the cert-renewal quest must move
-journal (and completion, reactor: pins_check A3 lists them) with it.
-Options:
-1. The cluster quest adopts the leave rows at the strata pin move; this quest takes the pin commit after it
-   (or the cluster quest's pin commit carries compressors 4de3c20 and the zstd/lz4 drops from this branch).
-   Recommended: the leave-row call sites are its design (reconcile.md), and a stub here would be wrong data.
-2. This quest stays on strata 85c64fb: Xapiand moves :453 to 4de3c20 and sets COMPRESSORS_ZSTD_PINNED and
-   COMPRESSORS_LZ4_PINNED itself (strata faf9d1ba sets them in its CMakeLists.txt). It builds without the
-   leave rows, but strata 85c64fb's segment version (before strata:30d373e5's 0x8000000E bump) would write
-   zstd 1.6.0 / LZ4 1.11.1 bytes under the old version: a format claim for the lead, not for me.
-3. The lead cherry-picks strata:65388cb7 and 30d373e5 onto strata 85c64fb (a strata commit), and Xapiand
-   pins that.
+Nothing for this quest. Answered msg-2 (and msg-1): lead's ruling (msg after msg-2) keeps strata 85c64fb and
+consensus f6bc278; only :453 moved to compressors 4de3c20. Probe of the first plan (strata faf9d1ba),
+`ninja -k 0`: two errors, both src/cluster/membership_root.cc:724 and :740 (create_namespace needs a
+command_bound; delete_namespace needs drop_memberships and a command_bound: strata leave rows). Consensus
+008482d failed on journal API (above). With the ruling's pins the probe (cmake -G Ninja, RelWithDebInfo,
+ASSERTS on) builds xapiand and xapiand_codec_versions with no error, links no libzstd/liblz4, and reports
+zstd 1.6.0 and LZ4 1.11.1 (harness/one_zstd_check.sh, local, scratch build).
 
 ## Evidence
 
