@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: blocked on lead: compressors pin below compressors:4de3c20 (prerequisite)
+State: blocked on lead: strata faf9d1ba does not build against src/cluster/membership_root.cc (leave rows); head holds the rest
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,21 +24,39 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. After the lead moves the pins (see Blocked on): A1-A4 as assigned: drop find_library/find_path zstd and
-   Xapiand's lz4 v1.8.1 FetchContent, link zstd::libzstd, strip zstd/lz4 from formula, Dockerfile, CI
-   package lists, building/installation docs; jobs for A1 (otool -L + versions, no zstd files in the
-   install) and A2; bottles.yml dispatch command for the lead.
+1. Lead rules on Blocked on (strata faf9d1ba does not build against src/cluster/membership_root.cc).
+2. Then: commit the pin commit, push, `campaign verify one-zstd --for A2`, job for A1
+   (`harness/one_zstd_check.sh`: otool -L/ldd, versions 1.6.0 and 1.11.1, install tree holds no zstd or lz4).
+   A4 needs only the journal row (contrib/homebrew/xapiand.rb has no depends_on "zstd"). A3's bottles.yml
+   dispatch is the lead's.
 
 ## Blocked on
 
-Lead: the compressors pins are below compressors:4de3c20 (msg-1049's floor).
-1. strata's compressors pin (strata CMakeLists.txt:20, compressors:5c54128) must move to compressors:4de3c20
-   (or later), then Xapiand's strata pin (CMakeLists.txt:764, strata:85c64fb) to that strata commit.
-2. Xapiand's own compressors declaration (CMakeLists.txt:453, compressors:53a5d46) governs the build, so it
-   must also move to compressors:4de3c20; otherwise the strata move changes nothing in Xapiand.
-Recommendation: lead moves (1) on strata; this quest moves (2) in the same commit that drops the system
-zstd find and the lz4 v1.8.1 FetchContent, since edf675b's startup check fails on any leftover second
-copy, so the pin and the drop must land together. Say "move 453 in one-zstd" and I proceed.
+Lead: moving strata to faf9d1ba breaks Xapiand's build, a source change outside this quest.
+Probe at the working tree (pins: compressors 4de3c20, strata faf9d1ba, consensus f6bc278 as before;
+system zstd find and lz4 v1.8.1 dropped), `ninja -k 0` over xapiand: two errors, both in
+src/cluster/membership_root.cc, everything else compiles:
+- :724 `sp::create_namespace(v, path, shards, rf)` now needs a `command_bound` (the root group's
+  consensus command_bytes);
+- :740 `sp::delete_namespace(v, path)` now needs `drop_memberships at_drop` (each shard group's membership
+  at its drop) and a `command_bound`: strata's leave rows (strata:5429984e, strata-leave-rows landed
+  2026-12-08), which the cluster quest adopts in Xapiand (cluster.md "the leave-row steps wait for
+  strata-leave-rows' pin"; Xapiand's docs/design/shard-group-host/reconcile.md). Not a mechanical edit: a
+  correct at_drop needs the membership read before the drop.
+Step 3 (consensus 008482d) also breaks: its headers need a newer journal than Xapiand's pin a2f10bf
+(`kronuz::journal::Unsupported`, `Format`, `judge`; journal is declared at CMakeLists.txt:766, completion
+and reactor pins would move with it). Dropped from the commit as assigned; the cert-renewal quest must move
+journal (and completion, reactor: pins_check A3 lists them) with it.
+Options:
+1. The cluster quest adopts the leave rows at the strata pin move; this quest takes the pin commit after it
+   (or the cluster quest's pin commit carries compressors 4de3c20 and the zstd/lz4 drops from this branch).
+   Recommended: the leave-row call sites are its design (reconcile.md), and a stub here would be wrong data.
+2. This quest stays on strata 85c64fb: Xapiand moves :453 to 4de3c20 and sets COMPRESSORS_ZSTD_PINNED and
+   COMPRESSORS_LZ4_PINNED itself (strata faf9d1ba sets them in its CMakeLists.txt). It builds without the
+   leave rows, but strata 85c64fb's segment version (before strata:30d373e5's 0x8000000E bump) would write
+   zstd 1.6.0 / LZ4 1.11.1 bytes under the old version: a format claim for the lead, not for me.
+3. The lead cherry-picks strata:65388cb7 and 30d373e5 onto strata 85c64fb (a strata commit), and Xapiand
+   pins that.
 
 ## Evidence
 

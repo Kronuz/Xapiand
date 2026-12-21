@@ -39,6 +39,7 @@ BUNDLED = [
     ("cppcodec", "MIT", "cppcodec-src", "file", "LICENSE"),
     ("CLI11", "BSD-3-Clause", "cli11-src", "file", "LICENSE"),
     ("lz4 (lib/, with xxHash)", "BSD-2-Clause", "lz4-src", "file", "lib/LICENSE"),
+    ("zstd", "BSD-3-Clause", "zstd-src", "file", "LICENSE"),
     ("prometheus-cpp", "MIT", "prometheus_cpp-src", "file", "LICENSE"),
     ("Lua", "MIT", "lua-src", "lua", "lua.h"),
     ("libyaml", "MIT", "libyaml-src", "file", "License"),
