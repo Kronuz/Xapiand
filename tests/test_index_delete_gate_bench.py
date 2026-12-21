@@ -28,7 +28,10 @@ measurable when head-vs-base is within the A/A's difference.
 
 Usage: test_index_delete_gate_bench.py BASE HEAD [ROUNDS=6] [INDEXES=256] [CLIENTS=8] [SECONDS=10]
 """
-import http.client, json, multiprocessing, os, shutil, socket, statistics, subprocess, sys, tempfile, time
+import http.client, json, multiprocessing, os, shutil, statistics, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
+from test_cluster_process import free_port  # below the ephemeral range: no connect takes it first
 
 base, head = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 defaults = [6, 256, 8, 10]
@@ -50,9 +53,7 @@ def client(port, k, stop, body):
 
 def run(binary):
     work = tempfile.mkdtemp(prefix="gate-bench-")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    port = free_port()
     node = subprocess.Popen([binary, "--port", str(port), "--name", "gatebench", "-D", os.path.join(work, "data")],
                             stdout=open(os.path.join(work, "node.log"), "w"), stderr=subprocess.STDOUT)
     try:

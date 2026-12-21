@@ -1629,14 +1629,14 @@ DatabasePool::finish_tombstoned(const std::string& path, std::uint64_t group)
 	namespace fs = std::filesystem;
 	const auto at = fs::path(dropped_directory()) / strings::format("{:016x}", group);
 	if (!fs::exists(at) && fs::is_directory(fs::path(path) / "strata")) {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
 		if (!fs::is_directory(at.parent_path())) {
 			fs::create_directories(at.parent_path());
 			sync_directory(at.parent_path().parent_path());
 		}
 		move_files(path, group);
 	} else {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}", repr(path), group);
 	}
 	finish_moved(path, group);
 }

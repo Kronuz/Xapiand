@@ -27,6 +27,7 @@
 
 #include "cluster/groups.h"
 #include "cluster/shard_map.h"
+#include "cluster/tombstone.h"
 #include "bounds.h"   // for cluster::testing::Bounds
 #include "test_harness.h"
 
@@ -99,9 +100,19 @@ struct Root {
 	std::optional<sp::namespace_record> at(const std::string& path) {
 		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;
 	}
-	// What the leader runs for another node's ShardMap::drop (the placement RPC's drop): its own map hears nothing.
+	// What the leader runs for another node's delete (its tombstone, then the last ack's erase): its own map hears
+	// nothing.
 	bool drop(const std::string& path) {
-		return call<bool>([&](auto done) { records->drop_index(path, done); });
+		using Applied = membership::AttributesAnswer::Outcome;
+		const auto read = call<membership::RootRead>([&](auto done) { records->index_at(path, done); });
+		if (read.outcome != membership::RootRead::Outcome::present) {
+			return false;
+		}
+		const auto marked = call<membership::AttributesAnswer>([&](auto done) { records->replace_attributes(path, read.stamp(), cluster::tombstone({1}), done); });
+		if (marked.outcome != Applied::applied || !marked.current.record) {
+			return false;
+		}
+		return call<membership::AttributesAnswer>([&](auto done) { records->replace_attributes(path, marked.current.stamp(), cluster::tombstone({}), done); }).outcome == Applied::applied;
 	}
 };
 

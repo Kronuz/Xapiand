@@ -761,7 +761,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 		throw engine::Error(engine::errc::not_available, strings::format("The delete of index {} kept conflicting at the root: nothing is deleted", repr(path)));
 	}
 
-	// A node-local index (or a pool with no cluster server): no record, the delete by path.
+	// A node-local index (or a pool with no cluster server): no record, the delete by path, inline under its gate.
 	std::vector<std::string> keys;
 	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false);
 	for (const auto& endpoint : endpoints) {
@@ -770,13 +770,6 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 		}
 		keys.push_back(endpoint.path);
 	}
-	co_return co_await drop_here(pool, path, std::move(keys), std::move(cancel), bound);
-}
-
-
-task::task<bool>
-index_delete::drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound)
-{
 	auto gate = co_await pool.gates().remove(path);
 	// The intent names each key's live group, and only keys with one: a resume drops what was there when the delete
 	// began, never an index created after a failed finish released the gate. This delete's own work takes every key; a
@@ -877,7 +870,7 @@ index_delete::reconcile(DatabasePool& pool)
 task::task<void>
 index_delete::finish(DatabasePool& pool, IndexGates::hold gate, Intent intent)
 {
-	L_INFO("Finishing the delete of the index {}", repr(intent.path));
+	L_INFO("Resuming the delete of the index {}", repr(intent.path));
 	try {
 		co_await drop_intent(pool, intent, {}, cluster::unrequested, false);   // a resumed intent: no request waits on it
 	} catch (...) {

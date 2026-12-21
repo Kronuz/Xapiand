@@ -108,9 +108,9 @@ preferred leader first), `indexes(prefix)` the paths, and `up` comes from member
 ### The shard map from any node
 
 At the root leader `ShardMap` reads the records. Any other node asks the root leader membership knows by
-the `placement` method (record, paths, create); a node that does not lead answers `not_leader` naming the
+the `placement` method (record, paths, create, attributes, tombstones); a node that does not lead answers `not_leader` naming the
 leader it knows, and the asker follows that once. An ask that gets no answer is asked again, after a backoff
-from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the caller's bound passes (below; each ask at most 2 s): a read always, a write (create, drop, attributes) only when the root certainly did not take it
+from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the caller's bound passes (below; each ask at most 2 s): a read always, a write (create, attributes) only when the root certainly did not take it
 (not sent, not started, refused by a node that does not lead), never after a timeout. Only then does the read answer
 unknown: a leader killed or stalled mid-request is not "the root did not answer". Records heard this way are kept in an LRU of at most
 65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.

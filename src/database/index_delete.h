@@ -123,16 +123,13 @@ inline std::function<task::task<void>(std::string_view step)> step;
 // holder named leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to
 // leave (a relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and
 // touches nothing (N9). A root that does not answer raises not_available before anything is dropped; a record naming
-// no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path (drop_here);
-// a shard on another node raises ClientError.
+// no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
+// all here (a shard on another node raises ClientError), inline under its gate held to its end: its intent, its
+// shards, its settings documents, its caches, then the intent removed. Its first pin waits by `bound` or `cancel`,
+// and then nothing is dropped (not_available, or task::cancelled) and no intent is left; a failure past it keeps the
+// intent for the next start and raises internal. Its intent names each key's live group, so a resume never deletes
+// an index created after it.
 task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitBound bound, task::cancel_token cancel = {}, bool coordinator = true);
-
-// A node-local index's delete, its replicas `keys` all here (docs/mechanisms/index-delete.md), inline under its gate
-// held to its end: its intent, its shards, its settings documents, its caches, then the intent removed. The first
-// pin waits by `bound` or `cancel`, and then nothing is dropped (not_available, or task::cancelled) and no intent is
-// left. A failure past it keeps the intent for the next start and raises internal. Its intent names each key's live
-// group, so a resume never deletes an index created after it.
-task::task<bool> drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound);
 
 // A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
 // leave per path at a time.

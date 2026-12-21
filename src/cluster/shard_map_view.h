@@ -138,8 +138,6 @@ public:
 	virtual std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) = 0;
 	// Reads `index`'s record, never creating it.
 	virtual RecordRead read_index(const std::string& index, const WaitBound& bound) = 0;
-	// Deletes `index`'s record: true once none is left.
-	virtual bool drop_index(const std::string& index, const WaitBound& bound) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
 	// root did not answer by `deadline`.
 	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;

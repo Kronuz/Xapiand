@@ -35,10 +35,12 @@
 //   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
 // - T1 (shard-group-host D3, R6): a power cut at each marker and directory step of a create, a close and a drop
 //   keeps the marker durable with its directory chain before the group's row, and the tombstone past the files.
+// - A3's gate: no name of the second delete path (drop_here, the root's record drop, ...) is left in src/.
 
 #include "test_harness.h"
 
 #include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -374,7 +376,6 @@ struct RegisterRecords final : cluster::IndexRecords {
 		return std::vector<cluster::Founding>(1);
 	}
 	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
@@ -566,7 +567,6 @@ struct ReadRecords final : cluster::IndexRecords {
 		++reads;
 		return answer;
 	}
-	bool drop_index(const std::string&, const cluster::WaitBound&) override { return false; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::nullopt; }
 };
 
@@ -1640,10 +1640,6 @@ struct T1Records final : cluster::IndexRecords {
 		return std::vector<cluster::Founding>{f};
 	}
 	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-	bool drop_index(const std::string&, const cluster::WaitBound&) override {
-		erase();
-		return true;
-	}
 	// The record's erase, the last leave's ack: a create after it founds a new group.
 	void erase() {
 		if (recorded) {
@@ -1835,6 +1831,56 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 	clean();
 }
 
+fs::path test_binary;   // argv[0], absolute: Ninja names a source relative to the build directory, its parent's parent
+
+// A3's grep gate (docs/design/one-delete.md, "What is deleted"): no name of the second delete path is left in src/, and
+// none comes back. IndexShards::Outcome::closed stays until one-schema-home.
+void test_one_delete_path_is_left_in_src() {
+	struct Name { std::string_view text; bool word; };
+	static constexpr Name names[] = {
+		{"drop_here", false}, {"Finishing", false}, {"failed_past_drop", false}, {"created_again", false},
+		{"own_bit", false}, {"closing_bit", false}, {"Placements", false}, {"exclusive_for_test", false},
+		{"begin_holding", false}, {"finish_rest", false}, {"\"index.", false}, {"Outcome::closed", true},
+		{"Op::drop", true}, {"drop_index", true}, {"drop_record", true},
+	};
+	constexpr std::string_view kept = "IndexShards::Outcome::closed";
+	const fs::path source(__FILE__);
+	const auto file = source.is_absolute() ? source : (test_binary.parent_path().parent_path() / source).lexically_normal();
+	const auto src = file.parent_path().parent_path() / "src";
+	REQUIRE(fs::is_directory(src));
+	std::size_t files = 0;
+	std::vector<std::string> found;
+	for (const auto& entry : fs::recursive_directory_iterator(src)) {
+		if (!entry.is_regular_file()) {
+			continue;
+		}
+		++files;
+		std::ifstream in(entry.path(), std::ios::binary);
+		std::string line;
+		for (std::size_t number = 1; std::getline(in, line); ++number) {
+			for (const auto& name : names) {
+				for (auto at = line.find(name.text); at != std::string::npos; at = line.find(name.text, at + 1)) {
+					const auto end = at + name.text.size();
+					if (name.word && end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '_')) {
+						continue;
+					}
+					const auto prefix = kept.size() - name.text.size();
+					if (kept.ends_with(name.text) && at >= prefix && line.compare(at - prefix, kept.size(), kept) == 0) {
+						continue;
+					}
+					found.push_back(fs::relative(entry.path(), src).string() + ":" + std::to_string(number) + ": " + std::string(name.text));
+				}
+			}
+		}
+	}
+	for (const auto& f : found) {
+		std::fprintf(stderr, "  a second delete path's name in src/%s\n", f.c_str());
+	}
+	std::fprintf(stderr, "  %zu files in src/, %zu names of a second delete path\n", files, found.size());
+	CHECK_GT(files, 100u);
+	CHECK(found.empty());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1865,7 +1911,9 @@ int main(int argc, char** argv) {
 		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
 		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
 		{"test_a_cut_before_the_put_leaves_no_engine_directory", test_a_cut_before_the_put_leaves_no_engine_directory},
+		{"test_one_delete_path_is_left_in_src", test_one_delete_path_is_left_in_src},
 	};
+	test_binary = fs::absolute(argv[0]);
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

@@ -645,9 +645,6 @@ struct Server::Impl {
 			}
 			return out;
 		}
-		bool drop_index(const std::string& index, const WaitBound& bound) override {
-			return at_node(false, [&](ShardMap& m) { return m.drop_index(index, bound); });
-		}
 		void place_index(std::string index, std::size_t shards, std::uint32_t rf, const WaitBound& bound,
 						 std::function<void(Placement)> done) override {
 			// Called on a request's path, maybe a loop: a node starting or stopped answers unknown (503) at once.

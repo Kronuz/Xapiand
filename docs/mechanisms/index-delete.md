@@ -1,4 +1,4 @@
-> Status: CURRENT (quest index-delete). `DatabasePool::drop` in `src/database/pool.cc`,
+> Status: CURRENT (quests index-delete, one-delete). `DatabasePool::drop_local` in `src/database/pool.cc`,
 > `ShardGroups::delete_group` in `src/database/shard_group.cc`, `delete_database_view` in
 > `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`. Journal:
 > `docs/mechanisms/host-delete.md` (`Host::delete_group`).
@@ -6,10 +6,12 @@
 
 # Deleting an index (how it works)
 
-`DELETE /<index>/` deletes each of the index's shards with `DatabasePool::drop`, then the index's
-settings documents in `.xapiand/indexes`, and answers `204`. A missing index answers `404`. A later
-`PUT` at the same path creates a new index: a new uuid, so a new group, and nothing of the old one
-left to replay into it.
+`DELETE /<index>/` of a recorded index commits a tombstone on the index's root record and answers `204`; each
+holder then drops its replicas with `DatabasePool::drop_local`, deletes the index's settings documents in
+`.xapiand/indexes`, and acks. A cluster of one deletes the same way, through its own root, whether its cluster port
+is open or closed: there is one delete path for a recorded index. A node-local index (`.`-paths) has no record and
+is deleted whole on its node under its gate (below). A missing index answers `404`. A later `PUT` at the same path
+creates a new index: a new uuid, so a new group, and nothing of the old one left to replay into it.
 
 ## One shard's drop
 
@@ -33,8 +35,9 @@ hands it back once more; the drop's entry tells the two apart, since the open th
 
 ### In a cluster: a tombstone, then each holder's leave
 
-With a cluster port the delete is a committed intent (`index_delete::run`; its lifecycle table is in
-docs/design/shard-group-host/routed-write.md, "The cluster delete"):
+Every recorded index's delete is a committed intent (`index_delete::run`; its lifecycle table is in
+docs/design/shard-group-host/routed-write.md, "The cluster delete", and a cluster of one's in
+docs/design/one-delete.md):
 
 1. The node that receives the DELETE reads the record at the root's leader and replaces its attributes, at the
    stamp it read, with a tombstone naming every member of every shard (`src/cluster/tombstone.h`). That one root
@@ -51,20 +54,34 @@ docs/design/shard-group-host/routed-write.md, "The cluster delete"):
    one that meets the tombstone in a request leaves then. A start finishes a `leave.` intent's local steps only;
    the record is the root's. The start retries each second for 30 s while the root does not answer, and the
    cluster server's stop ends the retries at once (`Server::stopping()`, requested by the `Server::stop()` that
-   stops the node and its reachability probe); a cluster of one has no tombstone to leave, so its start ends at its first read.
+   stops the node and its reachability probe). A cluster of one is its tombstones' only holder: its start leaves
+   each one it finds, so a restart mid-delete completes it once.
 
-A second DELETE that finds the tombstone asks its holders again and answers `404`. Without a cluster port (a
-cluster of one whose port is closed) and for the node's own indexes (`.xapiand/...`) the delete runs whole on this
-node under its gate, as below, with an `index.` intent.
+A second DELETE that finds the tombstone asks its holders again and answers `404`. The node's own indexes
+(`.`-paths, `.xapiand/...` among them) and a pool with no cluster server have no record: their delete runs whole on
+this node under its gate, as below, with the same `leave.` intent a holder writes.
+
+### What a DELETE and a write answer
+
+| Case | Recorded index (any cluster, one node included) | Node-local index (`.`-path) |
+|---|---|---|
+| DELETE, the tombstone committed | `204`; each holder's leave runs inline (5 s each), a leave not done by then is logged and finished by the next request that meets the tombstone or the next start | (no tombstone) |
+| DELETE whose own drop is held past the request's budget | `204` after the leave ends: the tombstone decided it | `503` if the first pin did not return (nothing dropped); else the request waits for the drop |
+| DELETE whose drop fails past its first replica | `204`, the leave logged; the tombstone keeps the path fenced | `500`, the intent kept, the gate released |
+| DELETE, the root does not answer | `503`, nothing touched | (no root read) |
+| a write (PUT, POST, PATCH, document DELETE, COMMIT) while a leave is pending | `503` with Retry-After until the tombstone is gone (`pass_gates`) | waits at the gate |
+| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`) | waits at the gate (a save); `--restore` takes no gate |
 
 ### The root read's states
 
-Every root read through `cluster::Server` (`read`, `record`, and `shards` as an `IndexShards`) answers one of four
-states, and no caller infers one from another. Whether the root can be read is decided in one place, from one atomic
-state (shard-groups.md, "The root view"): `Server::Impl::root()` answers the open node, this node's own root, or
-unknown, with no lock; the node lives from the server's start to its `unbind`. The four reads,
-`tombstones`, the pool's `IndexRecords` (`record_index`, `read_index`, `drop_index`, `index_paths`, `place_index`) and
-`serving()` all go through it. Closed is the server's identity (node 1 with no `open` marker, `Server::closed`); its
+Every root read through `cluster::Server` (`read`, `record`, `replace_attributes`, `tombstones`) answers one of
+three states, and no caller infers one from another. Whether the root can be read is decided in one place, from one
+atomic state (shard-groups.md, "The root view"): `Server::Impl::root()` answers the open node, this node's own root
+(a cluster of one whose port is closed), or unknown, with no lock; the node lives from the server's start to its
+`unbind`. A closed node reads its own root as an open node reads the leader's: the same records, the same
+tombstones. These reads, the pool's `IndexRecords` (`record_index`, `read_index`, `index_paths`, `place_index`) and
+`serving()` all go through it; only `shards` answers a closed node's `IndexShards::Outcome::closed` (local settings,
+no fan-out) until the schema has one home. Closed is the server's identity (node 1 with no `open` marker, `Server::closed`); its
 own root is readable from the node's start until `Server::unbind`, after the HTTP drain, so a request admitted
 before the stop (a write, a create, a DELETE) completes there. An open node's root closes at `Server::quiesce`: its
 reads answer unknown from then on. A delete's or a start's leave that ends unanswered (engine::Error, which is no
@@ -75,10 +92,8 @@ std::exception) is logged and left to the next start or request: the DELETE whos
 | present | the root's record (from the cache for `record` and `shards`) | tombstone at its stamp | drops if named | a tombstone: deleted, or 503 for a write | the record's schema | the record's shards |
 | absent | no record at a root index (`shards`: or a tombstone) | 404, nothing touched | nothing | no tombstone | unknown | local settings (a create places it); no slot |
 | unknown | no leader, no answer, a corrupt record, or `root()` unknown: no node (starting), an open node quiesced, a closed node unbound | 503 before any step | 503 | a write: 503; a read goes on | unknown | 503; a failed slot naming the index |
-| closed | `root()` own: a cluster of one with its port closed, its own root open (until unbind, so through the stop's drain); no read made | the node's own delete by path, its record dropped at the own root | nothing (no tombstone) | no tombstone | the shards' metadata | local settings; no fan-out |
 
-`replace_attributes` answers `unknown` with no open running node. `tombstones` answers none when closed and nullopt
-when unknown. `cluster::open` (a search fans out) reads the identity too, so a stopped open node answers 503 rather
+`replace_attributes` answers `unknown` and `tombstones` nullopt when `root()` is unknown. `cluster::open` (a search fans out) reads the identity too, so a stopped open node answers 503 rather
 than its local shards. The pool's open of a shard reads the record itself (`IndexRecords::read_index`, whose unknown
 refuses with 503).
 
@@ -181,7 +196,7 @@ index under the delete.
 
 | Step of `run` | On disk after it | A start that finds it |
 |---|---|---|
-| write `index.<fnv64 of path>` (path, each shard key with its live group; sealed, synced) | the intent; the index whole | finishes it |
+| write `leave.<fnv64 of path>` (path, each shard key with its live group; sealed, synced) | the intent; the index whole | finishes it |
 | drop each shard (the pool's six steps; step `shard` after each) | the intent; some shards gone | finishes it: a dropped shard is not found |
 | delete the settings documents (any version) | the intent; no index, no settings | finishes it: all not found |
 | forget the caches (below) | (memory only) | (nothing) |
@@ -192,19 +207,18 @@ intent is written, under the gate (`DatabasePool::live_group`), one `<key>\t<gro
 key with no live group (an open in flight, a shard never created) is not named: the delete's own pin
 waits for that open and drops what it made, and a resume never touches the key. A resume drops a
 key's replica only when it holds the named group (`drop_local`'s `only_group`); a key holding
-another live group means the index was created again after the intent, so its record and settings
-documents stay (`created_again`) and only the intent goes. A leave's intent names the record's
-groups the same way.
+another live group means the index was created again after the intent, and it stays. A leave's intent
+names the record's groups the same way. No intent touches the root's record: a recorded index's record
+goes with its tombstone's last ack, never with a local step.
 
 | A kept intent's key, at the resume | The resume |
 |---|---|
 | holds the named group | drops it |
 | holds no live group | nothing: dropped already |
-| holds another live group | nothing; the record and the settings stay too (created again) |
-| named with no group (an intent written before groups were recorded) | drops whatever is there, record and settings included |
+| holds another live group | nothing: created again after the intent |
 
-An intent written before groups were recorded names keys alone: it is read safely and resumes as
-before, deleting whatever is at its path.
+A key line with no group, or an intent of another kind (the `index.` intents of earlier versions), is refused as a
+torn intent is (below): the group is what keeps a resume from deleting an index created after it.
 
 The intent is written as strata's files are, through completion's `PosixIO` with
 `posix_io_options()`, so it follows the flush mode (`--full-flush-ordering`, D177): its bytes go to
@@ -227,31 +241,33 @@ and the settings documents stay, and the index serves what is left. A torn inten
 mode on storage without a real barrier can leave the same state. The remedy is to delete the index
 again: every step takes "not found" as done.
 
-### The delete's outcome: bounded until the drop begins, then detached
+### A node-local delete: bounded until the drop begins, then inline
 
-A node's own delete (`index_delete::drop_here`: no cluster port, or a node-local index) waits by the
-request's bound only until its drop begins. Its first replica's pin (`DatabasePool::begin_drop`)
-ends by the request's deadline or cancel, and then nothing is dropped: the intent goes and the
-request answers 503. Once that pin returns, the index is handed back marked `dropping`, so its next
-open deletes it: the drop is decided. The rest (`finish_rest`: that drop to its end, each later
-replica, the record, the settings documents, the caches, the intent) is unrequested work. It runs
-detached on the control loop and holds the gate's exclusive hold, moved into it, so requests on the
-path wait at the gate until it ends. The request waits for it to its own deadline.
+A node-local index's delete (`index_delete::run` on a `.`-path, or with no cluster server) runs inline under its
+gate, held exclusive to its end. Its first replica's pin (`DatabasePool::begin_drop`) ends by the request's deadline
+or cancel, and then nothing is dropped: the intent goes and the request answers 503. Once that pin returns, the
+index is handed back marked `dropping`, so its next open deletes it: the drop is decided. The rest (that drop to its
+end, each later replica, the settings documents, the caches, the intent) is unrequested work the request waits for.
+A holder's leave runs the same steps under its own remove gate, released before it acks the tombstone.
 
-| State \ event | first pin fails (deadline, cancel, any error) | first pin returns (or no replica) | finish ends | finish fails | request's deadline or cancel | a create at the path | the next start |
-|---|---|---|---|---|---|---|---|
-| pinning (request holds the gate and its fresh intent) | intent removed, gate released: 503 (not_available), cancelled, else the error's answer (500) | begun | (none) | (none) | ends the pin (first column) | waits at the gate | (a crash) resumes the intent |
-| begun (finish detached, holds the gate) | (none) | (none) | gate released, intent removed: 204, or 404 when nothing was there | kept: caches forgotten, gate released; 504 when a wait went unanswered, else 500 | 504 (outcome unknown), or cancelled; the finish goes on | waits at the gate | (a crash) resumes the intent |
-| finished after the request answered | (none) | (none) | as above, no one waits | as above, logged | (none) | as above | as above |
-| kept (the intent on disk, the gate free) | (none) | (none) | (none) | (none) | (none) | a new index, a new group: no intent names it | resumes: drops the named groups only; a later group keeps its record and settings |
+| State \ event | first pin fails (deadline, cancel, any error) | first pin returns (or no replica) | the rest ends | the rest fails | a create at the path | the next start |
+|---|---|---|---|---|---|---|
+| pinning (the request holds the gate and its fresh intent) | intent removed, gate released: 503 (not_available), cancelled, else the error's answer (500) | begun | (none) | (none) | waits at the gate | (a crash) resumes the intent |
+| begun (the request holds the gate) | (none) | (none) | gate released, intent removed: 204, or 404 when nothing was there | intent kept, caches forgotten, gate released: 500 | waits at the gate | (a crash) resumes the intent |
+| kept (the intent on disk, the gate free) | (none) | (none) | (none) | (none) | a new index, a new group: no intent names it | resumes: drops the named groups only |
 
-A failure once the drop has begun never answers 503, which says nothing was deleted. A failure
-before it drops nothing and removes the intent the delete wrote, so only a drop that began leaves an
-intent past the gate. A retry
-finds the index deleted (404), or deletes what the failed finish left (204), as every step takes
-"not found" as done; the next start finishes a kept intent. Until then GET may answer the settings
-of an index with no data, and a write may create the index again: the kept intent never deletes it.
-A leave runs inline: it acks the tombstone after its drop.
+A failure once the drop has begun never answers 503, which says nothing was deleted. A failure before it drops
+nothing and removes the intent the delete wrote, so only a drop that began leaves an intent past the gate. A retry
+finds the index deleted (404), or deletes what the failed delete left (204), as every step takes "not found" as
+done; the next start finishes a kept intent.
+
+Node-local guarantees, as before this delete had one path: a write never lands between the delete's gate and its
+end (the gate), a crash at any step resumes the delete once at the next start (the intent, claimed before anything
+is served), and a resume never drops an index created after the intent (its groups). One residue stays, and only
+here: a delete that fails past its first drop keeps its intent and releases its gate, so a write acknowledged into
+a replica the failure left (same group) is dropped by the next start's resume. It needs an I/O fault on the node's
+own disk mid-delete of a `.`-path; a recorded index has no such window, since its tombstone fences every write
+until the leave ends (docs/design/one-delete.md, Q1).
 
 `set_journal` runs in the manager's constructor, before the control loop and the node exist, so it
 cannot run a delete (pins need the loop; the settings index needs the node). It claims each pending
@@ -282,4 +298,7 @@ to create it, for every other creator.
 - A gate wait is not cancellable: a write waits for a delete of its index to end.
 - An entered write (a foreign schema's save into an index before the request's own) may join a
   delete that awaits its index, so a steady stream of them delays that delete.
-- A restore from the command line (`--restore`) takes no gate.
+- A restore from the command line (`--restore`) takes no gate; into a tombstoned index it is refused by the
+  placement (`503`).
+- A node-local delete that fails past its first drop can lose a later write to the same group at the next start
+  (above).

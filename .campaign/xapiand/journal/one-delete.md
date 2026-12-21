@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.
+State: working: round 4 (msg-4 rulings: root_close_in_flight restart, drop_here, RootRead closed, N1; A3 gate and note; CI cause)
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,60 +9,40 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- T0 design accepted at Xapiand:a7cc23c41 (F1-F3 confirmed by jobs). D216 rulings: Q5 (a) (state the new codes in
-  index-delete.md), Q2 and Q1 and Q3 out of scope, Q4 file set extended (membership_root.*, membership_node.*,
-  tests/CMakeLists.txt still out: parity-rows holds them).
-- T1 round 1 (implementation), master merged at 70db06896:
-  - Step 1 (D1, D8): `Node::listen` opens the closed node's port in place; the swap, the tagged word,
-    `Placements`, `root_step`, `exclusive_for_test`, `placement_bound` deleted; the four swap tests replaced by
-    `test_the_first_token_under_load_loses_no_write` (50 rounds); shard-groups.md "The root view" rewritten.
-  - Step 2a (D10): `ShardMap::place` answers `Placement::Outcome::deleted` for a tombstoned record (503);
-    `test_a_foreign_save_into_a_tombstoned_index_is_refused` (open fixture now; closed fixture after step 2b).
-- T1 round 2 (step 2b) at Xapiand:5809a2908: D2 (own-root reads), D3 (one branch), D6 (drop_here node-local only,
-  inline), D7 (one intent kind, groups mandatory), D9 b, DatabasePool::drop/drop_record deleted; move_schemas skips a
-  concurrently deleted index and re-reads on conflict; allowlist rows 108-113 dropped (async_check --strict exit 0).
-  Tests: X3, D2 probe (restart), restart row (root read before any request; committed..acking), F1 on both
-  fixtures, predrop on a recorded and a `.` path, held-drop DELETE 204. Local (quiet light): node suite exit 0 (20
-  load rounds), parity_parts exit 0, test_index_delete exit 0.
-
-- T1 round 3 (fixes for msg-1, msg-2), master merged at 92c3712e8:
-  - msg-2: root_close_in_flight's install came from the swap (the closed node stopped at the first token, its close
-    cut the root log at a checkpoint, the open node started on it). With the port open in place the root log stays
-    whole, joiners catch up by appends and no install runs (the log: no "root install under way" in 4 attempts, ~193
-    slices each). The case's fix (node1 restarts after its first token: the stop's close cuts the log, as the swap
-    did) is parked on park/one-delete/root-close-restart (Xapiand:9fde79a09): the file left the set (lead's note).
-  - msg-1: the F1 test also asserts the 503 is the placement's ("Index ts is being deleted").
+- T1 round 2 (step 2b) at Xapiand:5809a2908 and round 3 at Xapiand:d7c06c1a3: see one-delete-history.md and the
+  Evidence below.
+- T1 round 4 (msg-3, msg-4; master merged at c36060ca8):
+  - root_close_in_flight: node1 restarts after its first token (option (a), the parked Xapiand:9fde79a09 hunk).
+  - drop_here inlined into `index_delete::run`'s node-local branch; test_pool's first-pin case calls
+    `DatabasePool::begin_drop` (the pin both the node-local delete and the leave start with).
+  - `RootRead::Outcome::closed` deleted. N1: `PlacementRequest::Op::drop` (wire op 3 left unused), its handler,
+    `ShardMap::drop`, `ShardMap::drop_index`, `IndexRecords::drop_index`, the server's override,
+    `RootRecords::drop_index`, `Group::drop_index`; every test fake's override. Tests that erased a record now erase
+    it as a delete does (its tombstone, then the last ack's empty one): test_shard_map read/attributes/drop,
+    parity_placement's `Root::drop`; test_rpc_methods' round trip uses `tombstones`.
+  - "Finishing ..." log lines read "Resuming ..." (the gate's `Finishing` name).
+  - A3 gate: `test_one_delete_path_is_left_in_src` in tests/test_index_delete.cc (greps src/ for the design's names,
+    IndexShards::Outcome::closed kept); docs/mechanisms/index-delete.md rewritten (one path, the answers table from
+    Q5 (a), node-local guarantees and the Q1 residue, intent table without `created_again`/groupless rows).
+  - CI cause at 59fb75f93 (run 49954310800, all three ctest jobs): (1) root_close_in_flight (fixed above);
+    (2) test_index_delete_http "foreign-schema writers racing a DELETE": writers saw 503 while the tombstone was up,
+    which is D10/Q5 (a)'s designed answer; the check now accepts 503 (and no other >= 300). Both are this branch's.
+  - msg-3: both index-delete Python tests take flake-hunt's `free_port` (tests/cluster/test_cluster_process.py).
 
 ## Next
 
-0. Round 3 (Xapiand:d7c06c1a3, master merged): node suite 261216-175128-0a724e, F1 fails-without at
-   mutant/one-delete/d10-r3 (Xapiand:d1781be92) 261216-175131-830bd7, test_index_delete 261216-175133-f173cf,
-   parity_parts 261216-175135-df6448, cluster check 261216-175141-e3afd6; probe 261216-175137-519d1c (the parked
-   root_close_in_flight change, 3 runs). The ^cluster_ suite is not resubmitted: it fails root_close_in_flight at this
-   branch until the case changes (Blocked on). Branch pushed. Then review.
-1. Round 1 jobs (step 1 + D10 at Xapiand:b82a15c82), results stand: node suite 261216-142856-a967d5, F1 fails-without
-   at mutant/one-delete/d10 261216-142904-ddc42a, D8 fails-without at mutant/one-delete/d8 261216-142911-34f58a
-   (plain build; if it passes, the D8 fails-without is CI's TSan/ASan), cluster check 261216-142916-ddc312 (done, 0).
-2. Round 2 (step 2b, code Xapiand:5809a2908, jobs at Xapiand:61e046c21): the eight jobs in State and Evidence, then
-   review. Branch pushed.
-3. Then: index-delete.md rewrite (Q5 codes, node-local guarantees, Q1), the A3 grep gate test
-   (tests/test_index_delete_gate.cc greps src/), M2. Last, after clean-close and parity-rows land: drop_here's
-   test_pool.cc caller, RootRead::Outcome::closed and the root's drop_index (membership_root.*).
+1. Local build and targeted runs (quiet light), then commit, push, queue round 4's evidence (A1 models, A2/A3
+   suites, root_close fails-without, `campaign verify --for A4`, ^cluster_ ctest), State ready for review, then
+   waiting on jobs.
+2. Review (durability lens; design and correctness as the lead rules). M2 (D2's cost on a closed node's PUT) not run.
 
 ## Blocked on
 
-- blocked on lead: tests/cluster/test_cluster_process.py (narrowed to parity-rows' until it lands).
-  root_close_in_flight assumes the first token cuts the root log; step 1 (D1, port in place) removed that cut, so no
-  install ever runs and the case cannot hold one. Options: (a) recommended, the case restarts node1 after its first
-  token (the stop's close checkpoints the root; ready as Xapiand:9fde79a09's hunk on park/one-delete/root-close-restart,
-  probe below); (b) Node::listen checkpoints the root at the first token, a source change in membership_root.*
-  (also out of the set) that keeps a behavior only this test reads. Until then A4's ^cluster_ suite fails this case
-  at this branch (261216-152807-375cec); the lead waives it or lands (a) first.
-
-- blocked on lead: test_pool.cc (lent to clean-close): `index_delete::drop_here`'s caller (:2054) keeps the name
-  until it lands; deleting drop_here (A3) waits for it.
-- blocked on lead: membership_root.* / membership_node.* (parity-rows): `RootRead::Outcome::closed` (membership_root.h:86)
-  and `RootRecords::drop_index` / `Group::drop_index` (N1) go once it lands.
+- Lead, file set: msg-4's "each with its test updated" touches tests outside the set: tests/cluster/test_shard_map.cc,
+  tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_rpc_methods.cc (they called the deleted
+  `ShardMap::drop`/`drop_index`, `RootRecords::drop_index`, `Op::drop`). Edited; recommend adding them to the set.
+- Lead, follow-up outside the set: `PlacementAnswer::done` (drop's answer, src/cluster/rpc_methods.cc encode/decode
+  "d") is now never set; its removal needs rpc_methods.cc.
 - `campaign brief` flags src/manager.cc outside the file set (the lead lent it: kept, as told).
 
 ## Evidence
@@ -118,6 +98,11 @@ Review findings (reviews/one-delete-design.md), round 2:
   product bug: the case's premise changed. Fix: node1 restarts after its first token (its close checkpoints the root);
   passes locally in 15 s, probe 261216-175137-519d1c. The file left the set (lead's note), so the change is parked on
   park/one-delete/root-close-restart and recorded under Blocked on.
+- msg-3: done: tests/test_index_delete_http.py and tests/test_index_delete_gate_bench.py import `free_port` from
+  tests/cluster/test_cluster_process.py (as test_query_dsl_date_http.py does); no tests/cluster/testlib exists.
+- msg-4: done: root_close_in_flight takes (a) (node1 restarts after its first token); drop_here and its test_pool
+  caller, `RootRead::Outcome::closed` and the drop_index pair (N1, with ShardMap::drop and Op::drop) deleted, tests
+  updated (three of them outside the set: Blocked on). Master merge c36060ca8 kept.
 
 ## Result
 
@@ -153,5 +138,15 @@ Design only (T0). Q-answers by id: no msg-N listed by `campaign brief` at start.
   (500, serves whole): A3's node-local row.
 - T1 D8 test: the cluster port is checked by `Server::port()` and a second token create (200, the open node mints),
   not a connect: the port binds the node's address, not 127.0.0.1.
+
+- T1 r4: the A3 gate is a case of tests/test_index_delete.cc (finds src/ from `__FILE__`), not a new test binary:
+  no CMakeLists.txt change (outside the set) and no extra link of the whole server for a grep.
+- T1 r4: `Op::drop`'s wire number 3 stays unused; `attributes` 4 and `tombstones` 5 keep theirs (formats open, but a
+  mixed-version cluster in tests keeps parsing).
+- T1 r4: test_pool's first-pin case moves to `begin_drop`: without a manager it cannot reach `index_delete::run`, and
+  the bound it checks is begin_drop's for the node-local delete and the leave alike.
+- T1 r4: test_index_delete_http's foreign-save race accepts 503 (the placement's refusal of a tombstoned index, the
+  answer Q5 (a) states); any other status >= 300 still fails it. No mutant: the change follows the designed answer.
+- T1 r4: the "Finishing the delete/deletion" log lines read "Resuming ...": the gate's name list includes `Finishing`.
 
 Session note: this contributor ran as a subagent, not a titled `xapiand · contributor one-delete` session.

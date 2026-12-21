@@ -66,7 +66,7 @@
 #include "database/shard.h"
 #include "cluster/groups.h"                 // for cluster::Groups
 #include "cluster/bounds.h"                 // for cluster::testing::Bounds
-#include "database/index_delete.h"         // for index_delete::drop_here, index_delete::intents
+#include "database/index_delete.h"         // for index_delete::intents
 #include "engine/strata/io_options.h"      // for engine::strata::posix_io_options
 #include "database/shard_group.h"
 #include "engine/strata/freshness.h"   // for engine::strata::Freshness
@@ -1859,14 +1859,13 @@ void chore_dropped_by_its_resume() {
 
 // A chore is over for its owner when its task resumes: the owner may drop the chores then, while the worker is still leaving.
 // Registration records the indexes the replica list holds live and the root lacks (L7), but for one whose delete a
-// start resumed (its gate held): that delete drops the record before the files, so recording it beside the delete would
-// outlive the index. An entry in flight registers nothing.
+// start resumed (its gate held): recording it beside the delete would outlive the index. An entry in flight registers
+// nothing.
 void test_registration_skips_an_index_being_deleted() {
 	struct Records final : cluster::IndexRecords {
 		std::set<std::string> paths;
 		std::optional<std::vector<cluster::Founding>> record_index(const std::string& index, const cluster::WaitBound&) override { paths.insert(index); return std::vector<cluster::Founding>(1); }
 		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-		bool drop_index(const std::string& index, const cluster::WaitBound&) override { paths.erase(index); return true; }
 		std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point) override {
 			std::vector<std::string> out;
 			for (const auto& p : paths) {
@@ -1913,7 +1912,6 @@ void test_an_open_founds_only_what_the_record_names() {
 		std::vector<cluster::Founding> five;
 		std::optional<std::vector<cluster::Founding>> record_index(const std::string&, const cluster::WaitBound&) override { ++recorded; return five; }
 		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return read; }
-		bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 	};
 	Watchdog watchdog("an open founds what the record names");
@@ -1972,7 +1970,6 @@ void test_a_create_pin_ends_by_its_deadline_while_the_open_is_held() {
 			return std::vector<cluster::Founding>(1);
 		}
 		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-		bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 		void elect() {
 			{
@@ -2012,9 +2009,9 @@ void test_a_create_pin_ends_by_its_deadline_while_the_open_is_held() {
 	std::filesystem::remove_all(path);
 }
 
-// D1, T1: a DELETE's first pin waits by the request's bound. The index's open is held (a create's, whose root record
-// waits): index_delete::drop_here with a 1 s bound answers not_available by it, drops nothing and leaves no intent; once
-// the root answers, the index opens whole.
+// D1, T1: a delete's first pin (begin_drop, under the node-local delete and the leave alike) waits by the request's
+// bound. The index's open is held (a create's, whose root record waits): begin_drop with a 1 s bound answers
+// not_available by it and drops nothing; once the root answers, the index opens whole.
 void test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing() {
 	struct Records final : cluster::IndexRecords {
 		std::mutex mutex;
@@ -2028,7 +2025,6 @@ void test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing() {
 			return std::vector<cluster::Founding>(1);
 		}
 		cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-		bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 		std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 		void elect() {
 			{
@@ -2052,7 +2048,7 @@ void test_a_delete_first_pin_ends_by_its_deadline_and_drops_nothing() {
 		CHECK(kind == engine::errc::not_available);
 		CHECK_EQ(records.asked.load(), 1);
 		const auto t0 = std::chrono::steady_clock::now();
-		const auto deleted = error_kind([&] { engine::sync_wait(index_delete::drop_here(pool, path, {path}, {}, cluster::testing::Bounds::until(t0 + 1s))); });
+		const auto deleted = error_kind([&] { engine::sync_wait(pool.begin_drop(Endpoint(path), cluster::testing::Bounds::until(t0 + 1s))); });
 		const auto took = std::chrono::steady_clock::now() - t0;
 		std::printf("delete's first pin: %s after %lld ms with the open held\n", deleted == engine::errc::not_available ? "not_available" : "another answer",
 					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
