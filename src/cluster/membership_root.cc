@@ -1358,40 +1358,71 @@ void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
 	});
 }
 
-void RootRecords::close() {
+bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	if (closed_.exchange(true)) {
-		return;
+		return !left_.load();
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
-		return;
+		return true;
 	}
+	const auto past = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+	const auto in_time = [deadline](auto& f) {
+		if (deadline == std::chrono::steady_clock::time_point::max()) {
+			f.wait();  // no deadline: no time arithmetic near the clock's end
+			return true;
+		}
+		return f.wait_until(deadline) == std::future_status::ready;
+	};
+	const auto leave = [this] {
+		left_ = true;
+		return false;
+	};
 	while (changing_.load()) {
+		if (past()) {
+			return leave();  // the join or drop under way keeps its group on the work thread
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));  // a join or drop under way ends first
 	}
-	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after.
-	std::promise<std::unique_ptr<Group>> quiet;
-	auto at_home = quiet.get_future();
-	asio::post(home_, [this, &quiet] {
+	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after. The
+	// promises are shared: a wait that ends at the deadline leaves them to a step that answers later.
+	auto quiet = std::make_shared<std::promise<std::unique_ptr<Group>>>();
+	auto at_home = quiet->get_future();
+	asio::post(home_, [this, quiet] {
 		*alive_ = false;
 		timer_.reset();
 		if (group_) {
 			group_->closed = true;
 		}
-		quiet.set_value(std::move(group_));
+		quiet->set_value(std::move(group_));
 	});
+	if (!in_time(at_home)) {
+		return leave();  // the home loop's step takes the group when it runs
+	}
 	auto g = at_home.get();
 	if (!g) {
-		return;
+		return true;
+	}
+	auto closed = std::make_shared<std::promise<void>>();
+	auto done = closed->get_future();
+	task::spawn(g->loop->scheduler(), g->close(), [closed](std::exception_ptr e) { e ? closed->set_exception(e) : closed->set_value(); });
+	if (!in_time(done)) {
+		g.release();  // its close goes on on the loop, which outlives the process; the next leader installs the learner
+		return leave();
 	}
 	try {
-		blocking(g->loop->scheduler(), g->close());
+		done.get();
 	} catch (const std::exception&) {
 	}
 	while (g->inflight.load()) {
+		if (past()) {
+			g.release();  // a step under way still uses it
+			return leave();
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	g->index->close();
+	return true;
 }
 
 void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {

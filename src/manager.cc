@@ -1514,12 +1514,19 @@ XapiandManager::join()
 	// The cluster side quiesces first: no keepalive or announcement goes out while the HTTP side drains. An open
 	// node's root closes here, so a drain's create or delete reads it as unknown (503); a closed cluster of one
 	// keeps its own root open until unbind (below), so a drain's write, create or delete completes there. The
-	// transport carries the shard groups until they close (Stop 3): a leader's install flight gets its answer.
+	// transport carries the shard groups until they close (Stop 3): a leader's install flight gets its answer. The
+	// root's close leaves the HTTP stop its two graces: one behind a learner's install flight that does not answer
+	// is left there, to the next leader, and the process exits without unbinding (below).
+	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);
+	bool root_left = false;
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
 		cluster_server->set_searches(nullptr);
-		cluster_server->quiesce();
+		root_left = !cluster_server->quiesce(deadline - http_stop);
+		if (root_left) {
+			L_WARNING("The cluster's root close did not end by the stop's deadline: left to the next root leader");
+		}
 	}
 
 	// The control loop has stopped (break_loop). The tasks that wait end now: the housekeeping, the shutdown
@@ -1540,7 +1547,6 @@ XapiandManager::join()
 	// loop holds, which only this thread resumes. The control is cleared when its scheduler closes (Stop 2).
 	// This drain leaves the HTTP stop its two graces: a detached task that cannot end (it waits for an index that a
 	// request or a held chore keeps) must not take the requests' time; Stop 2 drains what is left to the deadline.
-	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);
 	drain_control(_rx->tasks, "control", deadline - http_stop, false);
 
 	// This method should finish and wait for all objects and threads to finish
@@ -1639,8 +1645,13 @@ XapiandManager::join()
 
 	// The requests drained and the shard groups closed: a closed node's own root closes, then the cluster's
 	// transport drains and unbinds.
-	if (cluster_server && !abandoned_) {
-		cluster_server->unbind();
+	// A root close left running on the loops (above, or the closed node's here) keeps them: nothing is unbound or
+	// destroyed, as after an abandoned stop.
+	if (cluster_server && !abandoned_ && (root_left || !cluster_server->unbind(deadline))) {
+		if (!root_left) {
+			L_WARNING("The cluster's root close did not end by the stop's deadline: left to the next root leader");
+		}
+		abandoned_ = true;
 	}
 
 	////////////////////////////////////////////////////////////////////

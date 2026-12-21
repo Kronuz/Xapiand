@@ -750,22 +750,21 @@ void Server::stop() {
 	unbind();
 }
 
-void Server::quiesce() {
+bool Server::quiesce(std::chrono::steady_clock::time_point deadline) {
 	auto& i = *impl_;
 	i.stopped.request(task::cancel_reason::shutdown);
 	if (i.control)
 		i.control->stop();  // no route runs after: the socket's thread is joined, so no token create opens the port
 	i.unreadable(false);  // an open node's root reads answer unknown from here; the closed node's own root stays
-	if (i.cluster)
-		i.cluster->quiesce();
+	return !i.cluster || i.cluster->quiesce(deadline);
 }
 
-void Server::unbind() {
-	quiesce();
+bool Server::unbind(std::chrono::steady_clock::time_point deadline) {
+	if (!quiesce(deadline))
+		return false;
 	auto& i = *impl_;
 	i.unreadable(true);  // the closed node's drain ended: its own root closes in Node::unbind, read no more
-	if (i.cluster)
-		i.cluster->unbind();
+	return !i.cluster || i.cluster->unbind(deadline);
 }
 
 task::cancel_token Server::stopping() const noexcept { return impl_->stopped.token(); }

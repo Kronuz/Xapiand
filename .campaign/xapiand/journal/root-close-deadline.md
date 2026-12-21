@@ -12,15 +12,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- 2026-12-21 round 1 (plan (a), the quest's Decision): `RootRecords::close(deadline)` answers false when the
+  deadline comes first (a join under way, the home step, strata's close behind a learner's install flight, or a step
+  in flight): it leaves the Group on its loop (released, never destroyed) and the shared promises to the late steps.
+  `Node::quiesce/unbind(deadline)` and `Server::quiesce/unbind(deadline)` answer it; a left root makes unbind do
+  nothing. `XapiandManager::join` closes the root by `deadline - http_stop` (5 s of 35 s, the control drain's bound)
+  and on false logs `The cluster's root close did not end by the stop's deadline: left to the next root leader`,
+  skips unbind and exits as an abandoned stop (`_Exit(EX_TEMPFAIL)`). Test: tests/cluster/test_root_close.py
+  `held_learner` (A1, A2). Doc: docs/mechanisms/cluster-membership.md's `close()` row (A3).
 
 ## Next
 
-1. <step>
+1. Build in build/ (quiet light), run held_learner, commit, queue A1/A2 jobs and the mutant, TSan.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead: the tool's file set is still `src/cluster/membership_root.*,tests/cluster/test_root_close*`; the quest's
+Decision (2026-12-17) widens it to node.*, server.*, manager.cc and the membership doc, which this round changes:
+`campaign set root-close-deadline files=src/cluster/membership_root.*,src/cluster/node.*,src/cluster/server.*,src/manager.cc,docs/mechanisms/cluster-membership.md,tests/cluster/test_root_close*`.
+Also asked (not changed): tests/cluster/CMakeLists.txt to register `cluster_root_close_held_learner` with ctest (CI
+runs it), and test_cluster_process.py's `root_close_in_flight` moving into test_root_close.py beside held_learner,
+sharing its `held_install` (one hold helper, not two). Recommendation: both, in this quest.
 
 ## Evidence
 
