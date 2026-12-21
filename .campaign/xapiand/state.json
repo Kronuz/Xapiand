@@ -40378,7 +40378,48 @@
         "tests/cluster/test_cluster_parity_placement.cc",
         "tests/cluster/test_rpc_methods.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T16:39:59",
+          "ci": {
+            "commit": "2ca10273908ff03ec0c5206190bfa2e3784d7784",
+            "runs": [
+              50892077875
+            ]
+          },
+          "commit": "a7b3fd2e556550e76c9dab9be2112f3a14438621",
+          "criteria": {
+            "A1": "docs/design/one-delete.md; models at round 4 (code 8cd01178b, jobs at 90cffc1f9), each exit 0 RESULT: PASS: M1 261221-142850-3a0f97, F1 261221-142852-1e268a, F2 261221-142855-358653, F3 261221-142857-b599f9; design APPROVE accepted, durability APPROVE (reviews/one-delete-durability.md, Xapiand:36623f1c5)",
+            "A2": "261221-142824-507983, 261221-142828-1776eb, 261221-142831-0aa19f, 261221-142835-994b58; fails without: 261216-142911-34f58a, 261216-152731-65c267, 261216-152738-22cecc, 261216-152744-ffaf7a, 261216-175131-830bd7",
+            "A3": "261221-142824-507983, 261221-142828-1776eb, 261221-142835-994b58",
+            "A4": "261221-142901-be95f5 (the cluster check), 261221-142901-be95f5, 261221-142839-fa31a1; fails without: 261221-142845-6299eb",
+            "A5": "CI green at 2ca10273908f"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "2ca10273908ff03ec0c5206190bfa2e3784d7784",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "90cffc1f943600f40a402ec28450195d66aa53ac",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-142901-be95f5",
+              "level": "light",
+              "seconds": 1154.6,
+              "state": "done",
+              "what": "one-delete check cluster at 90cffc1f9436"
+            }
+          ],
+          "final": true,
+          "from": "e586a18e7fa70d3aa86c3302ba6f5cb9cb9685c1",
+          "reason": "",
+          "tested": "bd3e9bb43de323a20d22841b1077e3a82c2e6111"
+        }
+      ],
       "lenses": [
         "design",
         "durability"
@@ -40395,6 +40436,54 @@
           "closed": "the three tests were added to the file set; round 4 edited them (Xapiand:8cd01178b)",
           "id": "msg-5",
           "text": "Lead (2026-12-21): yes, edit them: the set now adds tests/cluster/test_shard_map.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_rpc_methods.cc."
+        },
+        {
+          "announced": {
+            "at": "2026-12-16T16:29:49",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a7b3fd2e5565",
+          "at": "2026-12-16T16:29:48",
+          "by": "kronuz",
+          "id": "msg-1",
+          "text": "lead: F1's fails-without 261216-142904-ddc42a FAILED (the test passed at mutant/one-delete/d10): without D10 the save still answers 503 (\"The root's record of 'ts' is not available\", another path), but ts's group grows 2 -> 3, which is F1's bug. The test must assert the group does not grow (or no shard is founded) after the refused save, so the mutant fails on that line; rerun the fails-without at the d10 mutant with the strengthened test."
+        },
+        {
+          "announced": {
+            "at": "2026-12-16T17:40:39",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a7b3fd2e5565",
+          "at": "2026-12-16T17:40:39",
+          "by": "kronuz",
+          "id": "msg-2",
+          "text": "lead: round 2's ^cluster_ suite 261216-152807-375cec failed cluster_process_root_close_in_flight: 'no install to node 3 in 193 slices' in every attempt, 'no round left in the budget after 4 rounds'. Master's gates at master code pass this case (235/235 today), and no other job log shows it, so treat it as this branch's until shown otherwise: likely step 1 (the closed node's port opened in place) changing when the root installs a snapshot to a joiner. Root-cause it with the case's log, fix, and give the fix a fails-without."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:20:49",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a7b3fd2e5565",
+          "at": "2026-12-17T01:20:49",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead, from flake-hunt: tests/test_index_delete_http.py and tests/test_index_delete_gate_bench.py pick ports from the ephemeral range; use flake-hunt's free_port (below the range, tests/cluster/testlib) once flake-hunt lands."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T13:44:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a7b3fd2e5565",
+          "at": "2026-12-21T13:44:58",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead (2026-12-21): clean-close and parity-rows landed. Its file set now adds src/database/pool.*, src/manager.cc, tests/cluster/test_cluster_process.py, tests/test_pool.cc, src/cluster/membership_root.*, src/cluster/membership_node.*. Rulings: root_close_in_flight takes option (a), restart node1 after its first token (park/one-delete/root-close-restart, Xapiand:9fde79a09); drop_here, RootRead::Outcome::closed and the drop_index pair go now. Master merged at c36060ca8."
         }
       ],
       "milestone": "first-release",
@@ -40404,9 +40493,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T16:39:32",
+      "updated": "2026-12-21T16:40:09",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
