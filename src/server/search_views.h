@@ -249,5 +249,9 @@ public:
 // The node's own routes name no index: GET /, HEAD /, GET /:info and the selectors of GET / (/.name).
 bool is_node_route(PathParser& path_parser);
 
+// Whether a search needs an aggregation spy: its body asks for aggregations (`_aggregations`, `_aggs`) or it
+// collapses (its total then counts groups, not matches). A spy makes the search visit and score every match.
+bool needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field);
+
 // What GET / answers: the node, its options and its state, reduced by the selector.
 MsgPack node_info(std::string_view selector);

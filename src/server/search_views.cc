@@ -2590,6 +2590,13 @@ add_shards(MsgPack& obj, const DatabaseHandler& db_handler)
 }
 
 
+bool
+needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field)
+{
+	return body.find(RESERVED_AGGS_AGGREGATIONS) != body.end() || body.find(RESERVED_AGGS_AGGS) != body.end() || !query_field.collapse.empty();
+}
+
+
 static task::task<void>
 search_view(Request& request)
 {
@@ -2635,7 +2642,11 @@ search_view(Request& request)
 				THROW(ClientError, "Invalid request body");
 			}
 
-			AggregationMatchSpy aggs(decoded_body, co_await db_handler.get_schema());
+			// Without a spy the exact total stands for its `_doc_count`.
+			std::optional<AggregationMatchSpy> aggs;
+			if (needs_aggregation_spy(decoded_body, query_field)) {
+				aggs.emplace(decoded_body, co_await db_handler.get_schema());
+			}
 
 			if (decoded_body.find(RESERVED_QUERYDSL_SELECTOR) != decoded_body.end()) {
 				auto selector_obj = decoded_body.at(RESERVED_QUERYDSL_SELECTOR);
@@ -2647,8 +2658,8 @@ search_view(Request& request)
 				}
 			}
 
-			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, &aggs, similar ? &*similar : nullptr);
-			aggregations = aggs.get_aggregation().at(RESERVED_AGGS_AGGREGATIONS);
+			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, aggs ? &*aggs : nullptr, similar ? &*similar : nullptr);
+			aggregations = aggs ? aggs->get_aggregation().at(RESERVED_AGGS_AGGREGATIONS) : MsgPack({ { RESERVED_AGGS_DOC_COUNT, static_cast<size_t>(std::get<0>(mset_tuple).estimated) } });
 		}
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) { throw; }
@@ -2777,6 +2788,7 @@ count_view(Request& request)
 	L_CALL("count_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	query_field.count = true;
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
