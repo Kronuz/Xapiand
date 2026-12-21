@@ -447,3 +447,78 @@ H1-H6, J2 and J3 are unchanged. J3's test passes in this head's TSan row, which 
 
 Not run: no build and no probes. K1 is read from the code and the dumps, not shown with a mutant. I did not rerun the
 A/B or review phases 3-4. This session is a subagent with no title of its own.
+
+## Re-check at Xapiand:9ecb60222
+
+Commit: 9ecb60222b01
+Verdict: APPROVE
+Date: 2026-12-21
+
+K1 is closed. The digest is now the architect's invariant: `StrataDocument::serialize()` up to term order inside a
+field, plus the bytes of the schema a document writes. The field-order mutant kills it on all three inputs with the
+stored-record column equal. The code at the head still has the ruled shape: one walk, with the plan read as its
+per-field memo, and no plan walk in src. Scope: K1's closure, the architect's sweep table and the round's diff
+(25c7dce20..9ecb60222). H2, H4, H6, K2 and A3-A6 are routed elsewhere and are not reopened here.
+
+### Evidence I relied on
+
+- Jobs at Xapiand:ec25eba7a. The mutants are field-order 261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe,
+  memo-stored-raw 261217-100527-00087e and wrong-prefix 261217-100533-7dfd78. Each fails at
+  test_indexing_restructure.cc:490 `differ == 0u`. Mutant uncompleted 261217-100538-5efbeb fails at :455-456.
+  Build-test 261217-100550-83d00e passed. Identity 261217-103703-abdb21 at Xapiand:5c2da09ba ran 19 checks, all OK.
+  I read every log's tail.
+- Base arm r11 261217-092043-d8062d (base 6b89126fb with this harness) and goldens r11 261217-092053-4042d9, at
+  Xapiand:ba64e041e. The goldens were recorded twice and the runs agree. All three files
+  (.scratch/xapiand/indexing-restructure/golden-r11/a/) are byte-equal to the goldens committed at 68ceabce3 (`cmp`).
+- CI 50121848465 at Xapiand:ec25eba7a is green on all six rows, Linux edge 59 included.
+- `git diff ec25eba7a 68ceabce3` touches no src file and no file in the quest's set. The merge brings only
+  flake-hunt's tests/cluster/*, tests/test_query_dsl_date_http.py, docs/dev/flakes.md and campaign files. So the jobs
+  and CI above stand for the head's code. `git diff 0b8a45b5e 68ceabce3` over src/database/schema*,
+  src/multivalue and src/engine is empty. That is the src read at 0b8a45b5e (Q1-Q3).
+
+### What I checked myself
+
+Reading, plus the `cmp` above. I ran no build and no probe job: the round's own jobs answer K1.
+
+- **The digest against the sweep table** (architecture review, second section 3). The round changes
+  tests/test_indexing_restructure.cc:186-236 and :279-283:
+  - Version and key are hashed. The key is folded into `all` at :270-271.
+  - The stored record is the `data` column.
+  - Values are hashed in slot order.
+  - Fields are iterated in arrival order over `native.fields()`, each with its name, kind and term count.
+  - Each field's terms are grouped by `term.field` and sorted by bytes inside the field. Their wdf and positions
+    are hashed. The `terms` digest walks the fields in the same arrival order.
+  - An error's text is hashed.
+  - The written schema's `serialize()` bytes are folded into `all` whenever `get_modified_schema()` returns one.
+
+  So each row's "After the round" holds. The only order the digest erases is a field's term order.
+- **The mutants hit the sites they name.** In field-order, `all` and `terms` differ and `data` is equal: edges
+  43/67, logs 200/200, wiki 50/50 chunks. That is exactly K1's property, which the sort at b260c493b hid. In
+  root-spc-unfed, only `all` differs, with 200000 schema changes on logs. That kill goes through the new
+  schema-bytes site, so that site is live. Its mechanism is coarse (every document rewrites the schema), but it is
+  a kill of e2.
+- **The goldens are the base's.** The arm runs base 6b89126fb with the new harness (planned 0, so it is the
+  base's walk). Two recordings agree. The committed files are those bytes.
+- **The proof text.** docs/design/indexing-pipeline.md:381-389 and docs/mechanisms/indexing-pipeline.md:70-77 state
+  the invariant in the architect's words: the one order erased, why (prospect writer.hh:184-191), that it is
+  platform-bound, and that the journal line is not pinned (K2, left to S4). The mutant list names field-order and
+  root-spc-unfed.
+- **The ruled design at the head.** `git grep` finds no `plan_walk`, `plan_covers`, `PlannedField` or `planned_`
+  in src. The memo is chosen once per document in `Schema::index` (index.cc:113-141): `get_plan()` runs only with
+  the schema unwritten, and `memo_` is set only when every root key became a field. It is read inside the one walk
+  at `index_new_object` (index.cc:593), and `index_memo` declines whenever `mut_schema` is set or the properties are
+  not the snapshot's (plan.cc:179). There is one walk and one schema writer, as read at 0b8a45b5e, with no src
+  change since.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| K1 | no | gap | this branch | **Closed.** The digest keeps field order and sorts terms only inside a field, and it folds in the written schema's bytes. Field-order is killed with the stored record equal, the goldens are the base's (r11, recorded twice and equal), and identity passes. | tests/test_indexing_restructure.cc:186-236, :279-283; dcdb4c; fe8fbe; 4042d9; abdb21; CI 50121848465 | | identity digests cover what the index reads | harness (b260c493b) |
+| L1 | no | gap | this branch | CI 50855952491 at the merged head 68ceabce3 was still queued when I read it. The merge adds no src and no quest file, and CI 50121848465 at the same src is green on all six rows. So this is not a doubt about the code. Landing still needs that run green. | `gh run list` at 68ceabce3; `git diff ec25eba7a 68ceabce3` | Confirm 50855952491 green on every row before `campaign land`. | CI green at the landed SHA | "" |
+
+H1-H6, J2, J3 and K2 are unchanged and routed as the architect ruled.
+
+Not run: no build and no probe job. I did not rerun identity or the mutants at the merged head, because no file
+they read changed. I did not review the A/B numbers, A1's allocation job 261221-111721-ec2d8a, the correctness
+lens, or phases 3-4. This session is a subagent with no title of its own.
