@@ -7,21 +7,27 @@
   ],
   "converge": {
     "clean-close": {
-      "at": 1797349458.356504,
+      "at": 1797532331.203252,
       "base": {
-        "design": 0,
-        "durability": 5
+        "design": 3,
+        "durability": 8
       },
       "decisions": [
         {
           "at": "2026-12-15T07:44:21",
           "was": "converge clean-close: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "679d41ad5e368e08d3c9bd55c36547027c4d7d82",
+          "at": "2026-12-17T10:32:12",
+          "was": "converge clean-close: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6,
+      "evidence": 12,
       "ruling": {
-        "text": "No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates."
+        "text": "D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2."
       }
     },
     "cluster": {
@@ -125,6 +131,23 @@
       ],
       "evidence": 6,
       "extend": 1
+    },
+    "query-floor": {
+      "at": 1797531234.344807,
+      "base": {
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-17T10:13:55",
+          "was": "converge query-floor: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-floor --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
+      }
     },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
@@ -14809,6 +14832,444 @@
         "todo": "9bb51a0c"
       },
       "text": "to do, critical path first:\ntodo: answer indexing-restructure (its journal waits on the lead: blocked on lead: converge (design re-check at Xapiand:25c7dce20, K1; `campaign brief`: 3 design rounds since the 2026-12-16 ruling, the last CHANGES, new rounds refused); it asks: - Lead: converge. `campaign brief` (session 11): 3 design review rounds since the 2026-12-16 ruling, the last CHANGES (K1), new rounds refused. Options: (a) `--ruling` that K1 is the harness's own class (\"identity digests cover what the index reads\"; sites: field order, term order within a field, v\u2026; new): `campaign status indexing-restructure`, answer it (`campaign message indexing-restructure TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:17:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:17:43",
+      "by": "campaign",
+      "closed": "lead: converge architect for clean-close running (flood pairs done: base 2/6, head 1/6 fail on 503s); decision follows its file",
+      "id": "msg-1198",
+      "settles": {
+        "todo": "36c0ba90"
+      },
+      "text": "to do, critical path first:\ntodo: converge clean-close (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-17T10:38:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-17T10:38:33",
+      "by": "campaign",
+      "closed": "flake-hunt resumed: fresh contributor on the cross-process port fix (msg-5); round-3 jobs read (20/20 x3, suite 236/236, gate failed on the port collision)",
+      "id": "msg-1199",
+      "settles": {
+        "todo": "8170c029"
+      },
+      "text": "to do, critical path first:\ntodo: resume flake-hunt (its journal waits on jobs 261217-065251-668197, 261217-065257-7f6e85, 261217-065304-2a9b1a, 261217-065311-c84fbf, 261217-065318-8f1959 and 261217-065323-6c550a, which ended (done, failed) 3 min ago; new): `campaign status flake-hunt`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-17T10:59:47",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1200"
+    },
+    {
+      "at": "2026-12-17T11:25:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1201"
+    },
+    {
+      "at": "2026-12-17T11:59:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1202"
+    },
+    {
+      "at": "2026-12-17T12:20:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1203"
+    },
+    {
+      "at": "2026-12-17T12:53:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1204"
+    },
+    {
+      "at": "2026-12-17T13:25:09",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1205"
+    },
+    {
+      "at": "2026-12-17T13:57:14",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1206"
+    },
+    {
+      "at": "2026-12-17T14:28:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1207"
+    },
+    {
+      "at": "2026-12-17T15:01:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1208"
+    },
+    {
+      "at": "2026-12-17T15:33:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1209"
+    },
+    {
+      "at": "2026-12-17T16:05:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1210"
+    },
+    {
+      "at": "2026-12-17T16:37:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1211"
+    },
+    {
+      "at": "2026-12-17T17:10:04",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1212"
+    },
+    {
+      "at": "2026-12-17T17:42:21",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1213"
+    },
+    {
+      "at": "2026-12-17T18:14:38",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1214"
+    },
+    {
+      "at": "2026-12-17T18:47:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1215"
+    },
+    {
+      "at": "2026-12-17T19:19:32",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1216"
+    },
+    {
+      "at": "2026-12-17T19:52:00",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1217"
+    },
+    {
+      "at": "2026-12-17T20:24:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1218"
+    },
+    {
+      "at": "2026-12-17T20:57:03",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1219"
+    },
+    {
+      "at": "2026-12-17T21:29:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1220"
+    },
+    {
+      "at": "2026-12-17T22:02:07",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1221"
+    },
+    {
+      "at": "2026-12-17T22:34:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1222"
+    },
+    {
+      "at": "2026-12-17T23:07:11",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1223"
+    },
+    {
+      "at": "2026-12-17T23:39:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1224"
+    },
+    {
+      "at": "2026-12-18T00:12:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1225"
+    },
+    {
+      "at": "2026-12-18T00:44:46",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1226"
+    },
+    {
+      "at": "2026-12-18T01:17:12",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1227"
+    },
+    {
+      "at": "2026-12-18T01:49:46",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1228"
+    },
+    {
+      "at": "2026-12-18T02:22:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1229"
+    },
+    {
+      "at": "2026-12-18T02:54:43",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1230"
+    },
+    {
+      "at": "2026-12-18T03:27:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1231"
+    },
+    {
+      "at": "2026-12-18T03:59:49",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1232"
+    },
+    {
+      "at": "2026-12-18T04:32:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1233"
+    },
+    {
+      "at": "2026-12-18T05:04:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1234"
+    },
+    {
+      "at": "2026-12-18T05:37:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1235"
+    },
+    {
+      "at": "2026-12-18T06:09:51",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1236"
+    },
+    {
+      "at": "2026-12-18T06:42:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1237"
+    },
+    {
+      "at": "2026-12-18T07:14:55",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1238"
+    },
+    {
+      "at": "2026-12-18T07:47:23",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1239"
+    },
+    {
+      "at": "2026-12-18T08:19:52",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1240"
+    },
+    {
+      "at": "2026-12-18T08:52:20",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1241"
+    },
+    {
+      "at": "2026-12-18T09:24:50",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1242"
+    },
+    {
+      "at": "2026-12-18T09:57:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1243"
+    },
+    {
+      "at": "2026-12-18T10:29:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1244"
+    },
+    {
+      "at": "2026-12-18T11:02:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1245"
+    },
+    {
+      "at": "2026-12-18T11:35:54",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1246"
+    },
+    {
+      "at": "2026-12-18T22:02:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1247"
+    },
+    {
+      "at": "2026-12-19T01:18:26",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1248"
+    },
+    {
+      "at": "2026-12-19T03:20:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1249"
+    },
+    {
+      "at": "2026-12-19T05:05:40",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1250"
+    },
+    {
+      "at": "2026-12-19T05:22:53",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1251"
+    },
+    {
+      "at": "2026-12-19T08:25:41",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1252"
+    },
+    {
+      "at": "2026-12-19T11:04:44",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1253"
+    },
+    {
+      "at": "2026-12-19T12:29:49",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1254"
+    },
+    {
+      "at": "2026-12-20T00:42:10",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1255"
+    },
+    {
+      "at": "2026-12-20T01:43:39",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1256"
+    },
+    {
+      "at": "2026-12-20T03:45:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1257"
+    },
+    {
+      "at": "2026-12-20T04:47:01",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1258"
+    },
+    {
+      "at": "2026-12-20T05:47:22",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1259"
+    },
+    {
+      "at": "2026-12-20T08:00:05",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1260"
+    },
+    {
+      "at": "2026-12-20T10:52:33",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1261"
+    },
+    {
+      "at": "2026-12-20T12:54:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1262"
+    },
+    {
+      "at": "2026-12-21T02:08:29",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1263"
+    },
+    {
+      "at": "2026-12-21T04:10:28",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1264"
+    },
+    {
+      "at": "2026-12-21T06:12:16",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1265"
+    },
+    {
+      "at": "2026-12-21T07:14:05",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1266"
+    },
+    {
+      "at": "2026-12-21T08:55:42",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1267"
     }
   ],
   "pins": [
@@ -17528,7 +17989,7 @@
       "scope": "finishing",
       "status": "review",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-17T08:40:55",
+      "updated": "2026-12-17T10:32:12",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
@@ -28136,8 +28597,104 @@
         "tests/test_query_dsl_date_http.py",
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T11:03:06",
+          "ci": {
+            "commit": "3761a325c711e6bca3b4409721fc0e8c0909beab",
+            "runs": [
+              50130333857
+            ]
+          },
+          "commit": "315eea4881df4f588f6cdb1bf57732a859747973",
+          "criteria": {
+            "A1": "261217-104836-722eb5",
+            "A2": "261217-104810-374aa8, 261217-104818-f97d02, 261217-104827-cf4342; fails without: 261217-104823-85ad3c",
+            "A3": "261217-104830-1e7eb9, 261217-104810-374aa8, 261217-104827-cf4342",
+            "A4": "[artifact] docs/dev/flakes.md; hunt rows marked by the lead"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "3761a325c711e6bca3b4409721fc0e8c0909beab",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261217-104836-722eb5",
+              "level": "light",
+              "seconds": 509.2,
+              "state": "done",
+              "what": "flake-hunt check build-test at 3761a325c711"
+            }
+          ],
+          "final": true,
+          "from": "7831246a8b12ec0e86db57aa2bcd74c37325225f",
+          "reason": "",
+          "tested": "9c7545badf50cfb081bdfa1ee504e2e42e694425"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T01:20:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T01:20:53",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: B1 routed to clean-close (msg-11); B2: tests/test_query_dsl_date_http.py is now in your set (fix its port picker the same way); the two test_index_delete files are one-delete's (msg-3)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T03:05:16",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T03:05:16",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: two more master-code cluster failures from deferred-red-cluster's gates at 3c728f202 (spawn-only changes): cluster_parity_delete_down 'x5: solo deletes it too' (261217-024644-b1bd44, log ~/.scratch/campaign/jobs/261217-024644-b1bd44/a1/log:212) and cluster_process_placement 'implicit: the defaults placed ... shards []' (261217-015716-840f8b, log :41379); hunt rows filed. Check whether your parity-delete fix covers delete_down; add either to flakes.md with a cause or 'seen once' if it doesn't recur in your A3 runs. Your gate full-suite runs are the evidence."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T05:57:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T05:57:37",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead: full suite 1 of 3 (261217-015447-d04711 at 64b3fda94) failed only cluster_process_restore_deadline: 'the RESTORE reached the schema save, which waits for the root (503 after 3.6 s)'; node1 flapped up->suspect->down twice under host load ~33/16 before the RESTORE (log at ~/.scratch/campaign/jobs/261217-015447-d04711/a1/log:202-240). Same family as your rows (a timing assumption under load): root-cause it in this round or show it is the test's window, with a 20-round pass under load."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T05:59:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T05:59:21",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead: msg-3's check also fails in cluster_process_restore_twice ('the RESTORE reached the schema save, which waits for the root (503 after 0.5 s)', query-floor gate 261217-051018-8f59b7 at e935f11ad, log ~/.scratch/campaign/jobs/261217-051018-8f59b7/a1/log:330). One cause, both tests."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T08:00:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "315eea4881df",
+          "at": "2026-12-17T08:00:06",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Gate 261217-065318-8f1959 at f362eb435 failed 3 of 236 under heavy load (it ran beside the three 20-round jobs). (1) cluster_process_name_recovery: the wiped founder rejoined as node 5 then exited on 'the cluster port 127.0.0.1:20933: bind: Address already in use' (log lines 1335-1345): its old port, free for ~60 s while it was down, was taken by another harness process. free_port's PORTS_HANDED is per process, so concurrent test_cluster_process.py runs (ctest -j and the load jobs) can hand out the same port in 20000..ephemeral_first(). Fix in this quest: a cross-process reservation (e.g. an flock'd file per port in a shared directory, held for the process's life, skipped by others), with a test that two harness processes never hand out one port. (2) test_loop_yield :855/:859 (hunt row 15) and (3) test_index_delete_http foreign-schema race ('did not open by the request's deadline') are known load flakes outside this quest: rerun the gate alone once the 20-round jobs end."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "parity-rows"
@@ -28145,10 +28702,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's suite passes under load: each flake in the hunt list has a named cause and a fix",
-      "updated": "2026-12-17T06:50:59",
-      "worktree": "../Xapiand-wt/xapiand/flake-hunt"
+      "updated": "2026-12-21T11:03:22",
+      "worktree": ""
     },
     "flush-memory": {
       "accepted": {},
@@ -45127,7 +45684,38 @@
       "worktree": ""
     },
     "query-floor": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-17T10:19:54",
+          "base": "876cbdb3e3036b87dd08637f748127f2aa757802",
+          "blobs": {
+            "CMakeLists.txt": "100644:0664a694b30720e3b0e46c1f22aa3c2bc4836a95",
+            "docs/perf/query-floor.md": "100644:2589eea018269a4dd93358f228944628b7791211",
+            "src/database/handler.cc": "100644:2c8e430da69df3baa37755d9ed48f32a919c98a2",
+            "src/database/utils.h": "100644:d37f1456361d7a88adb3c1281ef0984df683a269",
+            "src/server/search_views.cc": "100644:59064c380567cb7dbf66a25b8d648e0b253de8a5",
+            "src/server/search_views.h": "100644:b831caf4123b6a66080245b197dfb661bba50153",
+            "tests/test_query_floor_count.cc": "100644:165fa2a01efda4576a63c91a0f3b5373fb893dca"
+          },
+          "by": "review",
+          "commit": "8c7a39c1adeb0b6a3209d9824737603dd9b484bd",
+          "criteria": "2600342fe43a7337",
+          "diffs": {
+            "CMakeLists.txt": "5407a55061ee89fc",
+            "docs/perf/query-floor.md": "9de96b6991a40138",
+            "src/database/handler.cc": "e452f8803443d198",
+            "src/database/utils.h": "36eba84da22b23fb",
+            "src/server/search_views.cc": "41c37a55cc7d23db",
+            "src/server/search_views.h": "c06c7cbf78d147db",
+            "tests/test_query_floor_count.cc": "433a669bd3142d05"
+          },
+          "findings": {},
+          "note": "",
+          "review": "5d8d734d56bf12015e8d94ac1a0e007c4a665e1a",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5d300083341f2ee070b91dfeb7e4171a13a2df5c",
       "branch": "quest/xapiand/query-floor",
@@ -45209,7 +45797,9 @@
           "tested": "07c901e38dd2554313c1ce67df9e6a75511cbcfd"
         }
       ],
-      "lenses": [],
+      "lenses": [
+        "design"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -45217,7 +45807,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Queries meet D198's margin: counts without scores, range counts without whole value lists",
-      "updated": "2026-12-17T02:41:14",
+      "updated": "2026-12-17T10:19:54",
       "worktree": "../Xapiand-wt/xapiand/query-floor"
     },
     "query-floor-wiki": {

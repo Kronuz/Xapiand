@@ -9,8 +9,9 @@ C-wiki's sub-millisecond classes (term, `and`, phrase; count and search) and the
 
 ## Acceptance criteria
 
-- A1 The bump's fixed cost is located: a profile of C-wiki term/`and` counts at both arms (fix 2 444ba0a3d and the bump b8ba49455, or their successors on master) names the function and repository (prospect, termdict, automata or strata) that holds the +0.04-0.08 ms per query, with job ids; the change that removes it, or the measured reason it stays, in `docs/perf/query-floor-wiki.md`.
+- A1 The bump's fixed cost is located: a profile of C-wiki term/`and` counts at both arms (fix 2 444ba0a3d and the bump b8ba49455, or their successors on master) names the function and repository (prospect, termdict, automata or strata) that holds the +0.04-0.08 ms per query, with job ids, at p50 and at the p99 tail e6 shows (term/search 2.30x the base arm, and/count 1.53x, and/search 1.50x); the change that removes it, or the measured reason it stays, in `docs/perf/query-floor-wiki.md`.
 - A2 A sub-millisecond request-path profile on C-wiki names where S spends the time X does not (parse, plan, open, postings, response) per class, with the share each change targets.
+- A2b The C-logs agg cells (agg_histogram/search p50, agg_stats/search p99: 65-125 ms searches on the aggregation path, not a sub-ms fixed cost) are profiled on their own, with five strict rounds deciding a cell that straddles 0.8 (exclusive 0.898 and 0.910, strict median 0.765 and 0.737).
 - A3 Before and after per class, speed-floor's driver under `strict`, five rounds, one `exclusive` run for the final table, in `docs/perf/query-floor-wiki.md`, losses stated: every C-wiki class and the C-logs agg cells at most 0.8x X at p50 and p99 on macOS; results identical (an identity test per change).
 - A4 [artifact] Changes in other repositories (prospect, termdict, automata, strata) land there with their own tests, and this repository's pins move to them in one commit.
 
