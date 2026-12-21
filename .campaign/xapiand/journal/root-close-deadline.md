@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,10 +20,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   and on false logs `The cluster's root close did not end by the stop's deadline: left to the next root leader`,
   skips unbind and exits as an abandoned stop (`_Exit(EX_TEMPFAIL)`). Test: tests/cluster/test_root_close.py
   `held_learner` (A1, A2). Doc: docs/mechanisms/cluster-membership.md's `close()` row (A3).
+- Code at Xapiand:0b3098fa6 (floor: the close gets SHUTDOWN_GRACE_MIN at least, never past the deadline). Local
+  probes (build/, quiet light): held_learner OK, node1 exited 75 in 6.1 s with node3 stopped, then node3 a voter
+  after node1's restart; test_cluster_process.py root_close_in_flight OK, node1 exited 0 in 1.7 s.
 
 ## Next
 
-1. Build in build/ (quiet light), run held_learner, commit, queue A1/A2 jobs and the mutant, TSan.
+1. Queue A1/A2 (held_learner plain), A1 fails-without (refs/mutants/root-close-deadline: the deadline ignored),
+   TSan (held_learner and root_close_in_flight x3), `campaign verify --for A1`; cite their ids here.
+2. When they pass: Result; the lead rules on Blocked on (file set, ctest registration, the case's move).
 
 ## Blocked on
 
@@ -55,4 +60,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The close's bound at the open node's quiesce is the control drain's (`deadline - http_stop`, 5 s of 35 s), with
+  SHUTDOWN_GRACE_MIN (250 ms) at least: the HTTP stop keeps its two graces; a flight that answers in seconds still
+  ends the close cleanly (root_close_in_flight: 1.7 s, exit 0).
+- A left close exits as the abandoned stop already does (`_Exit(EX_TEMPFAIL)`, 75, no unbind, nothing destroyed):
+  the left group's coroutine still names the loops, Groups and RootRecords, so the one safe end is not to destroy
+  them, which is the abandoned path's contract (manager.cc: "its frame may not outlive"). The exit code 75 is
+  user-visible; before, this stop took the flight's 60 s and exited 0 (or was killed by the supervisor). The lead
+  may rule otherwise (exit 0 after a left root close needs the same no-teardown path with another code).
+- Every wait in close (a join under way, the home step, strata's close, a step in flight) takes the deadline; the
+  promises are shared so a step that answers after the return finds them alive.
+- held_learner duplicates test_cluster_process.py's hold steps (`held_install`): that file is outside the set
+  (Blocked on asks to move root_close_in_flight here, so one helper serves both).
