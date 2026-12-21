@@ -41125,7 +41125,14 @@
         "site/src/content/docs/installation.md",
         "README.md",
         "THIRD-PARTY-NOTICES",
-        "NOTICE"
+        "NOTICE",
+        "CMakeLists.txt",
+        "cmake/generate_third_party_notices.py",
+        "harness/one_zstd_check.sh",
+        "site/src/content/docs/architecture/dependencies.md",
+        "tests/bench_number_codec.cmake",
+        "tests/cluster/CMakeLists.txt",
+        "tests/codec_versions.cc"
       ],
       "history": [
         {
@@ -41164,7 +41171,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-21T12:53:40",
+      "updated": "2026-12-21T14:23:22",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
