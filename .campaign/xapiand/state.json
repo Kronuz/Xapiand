@@ -40232,7 +40232,10 @@
         "tests/cluster/test_cluster_process.py",
         "tests/test_pool.cc",
         "src/cluster/membership_root.*",
-        "src/cluster/membership_node.*"
+        "src/cluster/membership_node.*",
+        "tests/cluster/test_shard_map.cc",
+        "tests/cluster/test_cluster_parity_placement.cc",
+        "tests/cluster/test_rpc_methods.cc"
       ],
       "landed": [],
       "lenses": [
@@ -40248,7 +40251,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T13:44:56",
+      "updated": "2026-12-21T13:57:12",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
