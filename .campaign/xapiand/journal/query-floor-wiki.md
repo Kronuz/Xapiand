@@ -51,6 +51,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Answered (lead, 13:13, "stop cancelling jobs"): I ran no `campaign job cancel`; the tool cancelled them itself when
   my code commits moved the quest's head past the commit they were queued at (each job's state note: "query-floor-wiki's
   head moved to 5d251519e1e7" / "... to 4daea9e84364"). Every measurement now chains after its build with --after.
+- Answered (lead, correction): noted. The worker cancels queued jobs at a commit the branch moved past that no
+  Evidence row cites and nothing asks for; timing jobs now go at the commit I keep, cited in Evidence before the
+  branch moves.
 - For the lead: the file set (docs/perf/query-floor-wiki.md) needs src/server/search_views.{h,cc} (change 1, the
   measured site) and likely src/engine/strata/doc_view.cc (change 2).
 
@@ -65,7 +68,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a |
+| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb |
 | A2 | pending: t1 261221-131325-da7c4a |
 | A2b | pending: p2 261221-130148-dbb100 |
 
