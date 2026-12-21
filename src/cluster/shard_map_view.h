@@ -116,7 +116,8 @@ struct RecordRead {
 // shard has a quorum of founders; the root did not answer (nothing recorded); or a shard's founders did not answer by
 // the deadline (the record stays). `clamped` names the asked and placed copies when the create asked more than nodes.
 struct Placement {
-	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded };
+	// deleted: the record is a tombstone, its holders leaving; nothing writes it until the last ack erases it.
+	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded, deleted };
 	Outcome outcome = Outcome::unknown;
 	std::string reason;
 	std::string clamped;
@@ -137,8 +138,6 @@ public:
 	virtual std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) = 0;
 	// Reads `index`'s record, never creating it.
 	virtual RecordRead read_index(const std::string& index, const WaitBound& bound) = 0;
-	// Deletes `index`'s record: true once none is left.
-	virtual bool drop_index(const std::string& index, const WaitBound& bound) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
 	// root did not answer by `deadline`.
 	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;

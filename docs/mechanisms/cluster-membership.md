@@ -117,8 +117,8 @@ no proof of the cluster. Changes go to `on_standing`.
 `cluster::Node` (`src/cluster/node.*`) is what the server runs, on the loops of the manager's
 `Groups` (below): the transport on the cluster port with only its own pin (the cluster CA admits
 the rest), the shard RPC, `Membership`, and on the node holding the root, `RootRecords`. The
-`Groups` outlives it: a founder's first token replaces its closed Node with an open one
-(`Server::open_port`), and every group but the root stays open through the swap.
+`Groups` outlives it. A founder's closed Node serves no cluster port; its first token opens the port in place
+(`Server::open_port` calls `Node::listen`), and every group, the root included, runs on.
 
 | Step | `start()` | `stop()` |
 |---|---|---|
