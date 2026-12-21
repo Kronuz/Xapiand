@@ -17288,12 +17288,17 @@
       "needs": [
         "cluster"
       ],
+      "parked": "2026-12-21T16:42:15",
       "provides": [],
+      "reason": "its consensus repin (008482d) needs a newer journal and rides strata-pin-leave-rows' pin commit; node.*, membership_* come to it then",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-21T16:40:39",
+      "until": [
+        "strata-pin-leave-rows"
+      ],
+      "updated": "2026-12-21T16:42:15",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
