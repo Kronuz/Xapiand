@@ -179,6 +179,10 @@ mutants = {
     "plan-written-kept": ("src/database/schema/plan.cc",
         "\t\tmut_schema.reset();\n\t\tplan->fields.clear();\n",
         "\t\tmut_schema.reset();\n"),
+    # The plan build feeds through the feed cache (U1): the probe's uuid-field documents after the first must change.
+    "plan-feed-cached": ("src/database/schema/plan.cc",
+        "feed_subproperties(properties, name, false)",
+        "feed_subproperties(properties, name)"),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",

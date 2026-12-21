@@ -643,11 +643,11 @@ class Schema {
 
 
 	/*
-	 * Get the properties of meta name of schema.
+	 * Get the properties of meta name of schema; `cached` reads and fills the feed cache.
 	 */
 
 	template <typename T>
-	bool feed_subproperties(T& properties, std::string_view meta_name);
+	bool feed_subproperties(T& properties, std::string_view meta_name, bool cached = true);
 
 	/*
 	 * Main functions to index objects and arrays

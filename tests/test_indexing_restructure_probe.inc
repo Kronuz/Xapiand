@@ -1,7 +1,8 @@
 // The correctness review's differential (probe2, jobs 261221-113349-54c820, 261221-114640-801eb5,
 // 261221-120247-f9a00f), as corpora of the identity harness: their documents, one string per corpus.
-// Left out: R1's four documents (typed 180 and 189, fc-warm 2 and 3), feed-cache-root-keys' fails-without; N1's
-// (a scalar for an object field) asserts in both arms and was never in probe2's last version.
+// Left out: R1's F-FC documents (typed 180 and 189, fc-warm 2 and 3, fc-cold 3; the edges' 68),
+// feed-cache-root-keys' fails-without; N1's (a scalar for an object field) asserts in both arms and was never in
+// probe2's last version.
 
 constexpr std::string_view probe_typed_ndjson = R"NDJSON(
 {"_id": 1, "i": 1}
@@ -175,7 +176,6 @@ constexpr std::string_view probe_rooted_ndjson = R"NDJSON(
 
 constexpr std::string_view probe_fc_cold_ndjson = R"NDJSON(
 {"_id": 2, "_store": false, "k": "x", "i": 2}
-{"_id": 3, "i": 4, "k": "z"}
 )NDJSON";
 
 constexpr std::string_view probe_fc_warm_ndjson = R"NDJSON(

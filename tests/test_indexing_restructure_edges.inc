@@ -65,5 +65,4 @@ R"NDJSON(
 {"_id": 64, "lua": {"_script": "_doc.b = 2", "v": 1}}
 {"_id": 65, "lua": {"v": 2}}
 {"_id": 67, "name": "after a nested script", "age": 70}
-{"_id": 68, "_store": false, "name": "Ross", "age": 71}
 )NDJSON"

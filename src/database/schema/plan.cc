@@ -128,7 +128,8 @@ Schema::build_plan()
 			specification = root_spc;
 			restart_specification();
 			const MsgPack* properties = &root;
-			if (!feed_subproperties(properties, name)) {
+			// Fed fresh: only the walk fills the feed cache, under the path it takes.
+			if (!feed_subproperties(properties, name, false)) {
 				continue;
 			}
 			update_prefixes();

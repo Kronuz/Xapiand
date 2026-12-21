@@ -18,7 +18,10 @@ it as a memo.
 `index_item_value` updates the specification to before each `index_item`), the concrete type and the store flag.
 A field is planned only when the walk indexes it as one emission per partial specification with nothing written
 back to the schema: concrete and complete, not an object, foreign, namespace, partial-path, uuid-field or script
-field.
+field. The plan feeds each root field fresh (`feed_subproperties(..., false)`): it neither reads nor fills the
+feed cache, so the cache holds only what the walk fed under its own path. Fed by the plan, the `<uuid_field>` node
+would cache a specification without the walk's uuid detection, and later documents' uuid-named fields would index
+under `<uuid_field>.` instead of their own uuid's prefix (probe uuid-field, mutant `plan-feed-cached`).
 
 `Schema::index` starts a document on a schema it has not written from the plan's `root_spc`, the root's
 specification as the feed leaves it (built with the plan), so the root is fed once per snapshot, not per document.

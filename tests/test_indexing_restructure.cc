@@ -456,7 +456,7 @@ std::vector<Corpus> probe_corpora() {
 		add(name, probe_rooted_ndjson, &rooted);
 	}
 
-	// The feed cache under a root reserved key (F-FC), cold; warm keeps only its plain document.
+	// The feed cache under a root reserved key (F-FC): cold keeps its reserved-key document, warm its plain one.
 	const MsgPack fc_schema({{"k", typed("keyword")}, {"i", typed("integer")}});
 	add("fc-cold", probe_fc_cold_ndjson, &fc_schema);
 	add("fc-warm", probe_fc_warm_ndjson, &fc_schema);
