@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,6 +23,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Code at Xapiand:0b3098fa6 (floor: the close gets SHUTDOWN_GRACE_MIN at least, never past the deadline). Local
   probes (build/, quiet light): held_learner OK, node1 exited 75 in 6.1 s with node3 stopped, then node3 a voter
   after node1's restart; test_cluster_process.py root_close_in_flight OK, node1 exited 0 in 1.7 s.
+- Test at Xapiand:c7d65a89d: every attempt's node logs are checked for sanitizer reports (for the TSan job).
 
 ## Next
 
