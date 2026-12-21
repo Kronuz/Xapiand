@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: working: the memo's accept-set round (architecture review, third opening): screening 30 conjuncts; base goldens r12 queued (261221-130957-4a2c2e, 261221-131003-0cb741)
+State: blocked on lead: identity break at the head (uuid-named fields after the first document; Blocked on U1); evidence round not queued
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -20,10 +20,11 @@ Session 13 (2026-12-21, the memo's accept set, architecture review third opening
 
 ## Next
 
-1. Goldens r13 at the base (261221-150549-07579e, 261221-150554-8eea61): equal to the head's record, then commit
-   them, then evidence once: identity, `--fails-without` per killed row, one `--equivalent` job, the suite.
-2. Open nits for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness plan-walk
-   code). H2 is feed-cache-root-keys'.
+1. Lead rules U1 (Blocked on). Then: fix with a mutant and the uuid-field probe as its test, and queue the
+   round's evidence once: identity (`--for A2`), `--fails-without` for memo-below-root (G1), scalar-any,
+   null-unstored, plan-reserved-names, plan-unconcrete-completed and U1's mutant, one `--equivalent` job for the
+   24 equivalent rows, `campaign verify indexing-restructure --for A1`. Goldens are committed (6f573f195).
+2. Open nits for the lead: H4, H6. H2 is feed-cache-root-keys'.
 
 ## Accept set (architecture review, third opening): one end per conjunct
 
@@ -72,9 +73,30 @@ The suite job for every finding is build-test 261217-100550-83d00e (240/240 at e
 
 ## Blocked on
 
-Nothing.
+U1 (new, correctness, head regression; src is outside this round): the base probe golden (goldens r14b
+261221-152925-d6ee23 on arms 261221-152255-df7de5, two runs equal; edges/logs/wiki equal the committed ones)
+differs from the head on uuid-field documents 2 and 3 only (terms; data equal). Cause: build_plan
+(plan.cc:118-129) calls feed_subproperties for every valid root key, `<uuid_field>` included, without the walk's
+detect_dynamic, so the feed cache on that node holds a specification with no uuid path; later documents' uuid-named
+fields replay it and index under `<uuid_field>.` instead of their uuid prefix. Memo on or off gives the same terms
+(local dump), so it is the plan build, not the memo. Local check: build_plan skipping UUID_FIELD_NAME records a
+probe golden equal to the base's. Probe job at the head: 261221-155002-5310a6 (expected to fail on uuid-field).
+Class: the plan build caches a fed specification the walk would not cache (it feeds root keys outside the walk's
+path). Sites: `<uuid_field>` (detect_dynamic); a root key fed under the plan's root specification while the
+document's root keys change it (F-FC A1b, feed-cache-root-keys'); any other key the walk feeds after a rename.
+Options: (a) build_plan skips UUID_FIELD_NAME (one line; matches the base locally) plus a mutant and the
+uuid-field probe as its test; (b) build_plan feeds without touching the feed cache (a copy that never
+set_data), which also removes the plan's half of A1b. Recommend (b): it removes the class, not the site; the
+round after it reruns the accept-set evidence (table below, unchanged by either option).
 
 ## Messages
+
+- Lead (2026-12-21, slot moved on goldens r14): my local runs use the worktree's own `build` (BUILD default),
+  never the job slot (~/.scratch/campaign/jobs/slots/xapiand-indexing-restructure, ASSERTS on, LTO off). The
+  runner log names the goldens job itself as the writer ("stamped at none by outside-261221-152303-bd0249").
+  Resubmitted as goldens r14b 261221-152925-d6ee23 without a chain: it reads the arms job's binary from
+  bin/r14/base, not the slot; passed. r13's abort was the root-script corpus (find_docid_term asserts with no
+  shard), not N1: the corpus is dropped (892c3dd6f); N1's documents are not in the harness.
 
 - J1 (design re-check at Xapiand:0b8a45b5e, by the lead's assignment): cause (1), platform order, not the memo
   and not libm. Linux CI 50037384958: the memo and the walk with the memo forced off give byte-equal documents;
