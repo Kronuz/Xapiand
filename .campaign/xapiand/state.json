@@ -46392,7 +46392,11 @@
       ],
       "consumes": [],
       "files": [
-        "docs/perf/query-floor-wiki.md"
+        "docs/perf/query-floor-wiki.md",
+        "src/server/search_views.h",
+        "src/server/search_views.cc",
+        "src/engine/strata/doc_view.cc",
+        "src/aggregations/bucket_numeric.h"
       ],
       "landed": [],
       "lenses": [],
@@ -46405,7 +46409,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-21T12:55:16",
+      "updated": "2026-12-21T15:22:24",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
