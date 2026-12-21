@@ -47,6 +47,7 @@
 #include <iterator>
 #include <set>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
 #include <vector>
@@ -3945,6 +3946,331 @@ void test_an_index_older_than_its_journal_refuses() {
 	fs::remove_all(path);
 }
 
+
+// clean-close (docs/mechanisms/clean-close.md): a node whose indexes are on faultfs and whose journal host stops only
+// when asked, so a test reads what the shutdown's closes (Stop 3) write apart from what the host's stop commits.
+struct ClosingNode {
+	kronuz::faultlab::filesystem& fs;
+	std::string journal;
+	cluster::Groups host;
+	std::optional<DatabasePool> pool;
+
+	ClosingNode(kronuz::faultlab::filesystem& fs_, const std::string& journal_) : fs(fs_), journal(journal_), host(journal_, 1, engine::strata::posix_io_options()) {
+		pool.emplace(control_loop(), 64);   // above every test's index count: no close before the shutdown's
+		pool->set_groups(host);
+		pool->set_index_io([this](const std::string& path) -> std::unique_ptr<kronuz::journal::IO> {
+			std::filesystem::create_directories(path);
+			// One faultfs directory per index: each index holds its own owner lock there.
+			const auto name = std::filesystem::path(path).lexically_normal().filename().string();
+			try {
+				fs.make_directory(name);
+			} catch (const std::system_error&) {   // EEXIST: an earlier open made it
+			}
+			return std::make_unique<kronuz::faultlab::io>(fs, name);
+		});
+	}
+	~ClosingNode() {
+		if (pool) {
+			pool->finish();
+			(void)pool->join();
+		}
+	}
+
+	// What the shutdown's closes wrote: the indexes' syncs and mutations, and whether a journal file changed.
+	struct Written {
+		std::uint64_t syncs = 0, mutations = 0;
+		bool journal = false;
+	};
+	Written close_all() {
+		const auto syncs = fs.syncs(), mutations = fs.mutations();
+		const auto before = tree_of(journal);
+		pool->finish();
+		CHECK_TRUE(pool->join());
+		Written w{fs.syncs() - syncs, fs.mutations() - mutations, tree_of(journal) != before};
+		pool.reset();
+		return w;
+	}
+};
+
+// A1: a clean shard's close writes nothing, neither to its index nor to the journal; its table record is staged, and
+// the host's stop commits every staged one. Clean: written and committed in this host, reopened in a new host and
+// only read, and created and never written.
+void test_a_clean_close_writes_nothing() {
+	Watchdog watchdog("a clean close writes nothing", 120s);
+	kronuz::faultlab::filesystem fs;
+	const auto journal = fresh("clean_journal");
+	const auto written = fresh("clean_written");
+	const auto empty = fresh("clean_empty");
+	const auto nothing = [](const ClosingNode::Written& w) {
+		CHECK_EQ(w.syncs, 0u);
+		CHECK_EQ(w.mutations, 0u);
+		CHECK_FALSE(w.journal);
+	};
+	{
+		ClosingNode node(fs, journal);
+		{
+			Shard shard(pin(*node.pool, written, LOGGED), LOGGED);
+			engine::sync_wait(shard.add_document(make("Ka", "a")));
+			CHECK_TRUE(engine::sync_wait(shard.commit()));
+		}
+		{
+			Shard shard(pin(*node.pool, empty, LOGGED), LOGGED);
+		}
+		nothing(node.close_all());
+		CHECK_EQ(node.host.stop(), 2u);
+	}
+	for (int round = 0; round < 2; ++round) {   // a new host each round: each open elects, lazily
+		ClosingNode node(fs, journal);
+		{
+			Shard shard(pin(*node.pool, written, DB_OPEN), DB_OPEN);
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
+		}
+		{
+			Shard shard(pin(*node.pool, empty, DB_OPEN), DB_OPEN);
+		}
+		nothing(node.close_all());
+		CHECK_EQ(node.host.stop(), 2u);
+	}
+}
+
+// A1 at Stop 3's scale: 32 shards reopened in a new host and read close with no write, and one stop commits them all.
+void test_many_clean_closes_write_nothing() {
+	Watchdog watchdog("many clean closes write nothing", 300s);
+	constexpr int N = 32;
+	kronuz::faultlab::filesystem fs;
+	const auto journal = fresh("clean_many_journal");
+	std::vector<std::string> paths;
+	for (int i = 0; i < N; ++i) {
+		paths.push_back(fresh(("clean_many_" + std::to_string(i)).c_str()));
+	}
+	{
+		ClosingNode node(fs, journal);
+		for (int i = 0; i < N; i += 2) {   // half written, half never
+			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED);
+			engine::sync_wait(shard.add_document(make("Ka", "a")));
+			CHECK_TRUE(engine::sync_wait(shard.commit()));
+		}
+		for (int i = 1; i < N; i += 2) {
+			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED);
+		}
+		const auto w = node.close_all();
+		CHECK_EQ(w.syncs, 0u);
+		CHECK_FALSE(w.journal);
+		CHECK_EQ(node.host.stop(), std::size_t(N));
+	}
+	ClosingNode node(fs, journal);
+	for (int i = 0; i < N; ++i) {
+		Shard shard(pin(*node.pool, paths[i], DB_OPEN), DB_OPEN);
+		if (i % 2 == 0) {
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
+		}
+	}
+	const auto w = node.close_all();
+	CHECK_EQ(w.syncs, 0u);
+	CHECK_EQ(w.mutations, 0u);
+	CHECK_FALSE(w.journal);
+	CHECK_EQ(node.host.stop(), std::size_t(N));
+}
+
+// A2: each kind of state a close must not lose, written and not committed when the shutdown closes the shard.
+enum class Pending { add, replace, erase, metadata, ack_none };
+
+const char* pending_name(Pending kind) {
+	switch (kind) {
+		case Pending::add: return "add";
+		case Pending::replace: return "replace";
+		case Pending::erase: return "erase";
+		case Pending::metadata: return "metadata";   // a schema or a setting is a metadata write
+		case Pending::ack_none: return "ack_none";
+	}
+	return "?";
+}
+
+// In a child: dirty_close, then killed. Writes "<published> <failures>" to `result`: whether the close published a
+// bundle into the journal, and the child's failed checks.
+// Seeds two committed documents, writes `kind` without a commit, closes (Stop 3), then, with `stop_host`, stops the
+// host (its staged records committed). Returns whether the close published a bundle into the journal.
+bool dirty_close(cluster::Groups& host, const std::string& journal, const std::string& path, Pending kind, bool stop_host) {
+	auto pool = std::make_unique<DatabasePool>(control_loop(), 8);
+	pool->set_groups(host);
+	{
+		Shard shard(pin(*pool, path, LOGGED), LOGGED);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		engine::sync_wait(shard.add_document(make("Kb", "b")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+	}
+	{
+		auto entry = pin(*pool, path, LOGGED);
+		Shard shard = use(entry, kind == Pending::ack_none ? (LOGGED | DB_ACK_NONE) : LOGGED);
+		switch (kind) {
+			case Pending::add:
+			case Pending::ack_none:
+				engine::sync_wait(shard.add_document(make("Kc", "c")));
+				break;
+			case Pending::replace:
+				engine::sync_wait(shard.replace_document(1, make("Ka", "a2")));
+				break;
+			case Pending::erase:
+				engine::sync_wait(shard.delete_document(2));
+				break;
+			case Pending::metadata:
+				engine::sync_wait(shard.set_metadata("clean-close", "kept"));
+				break;
+		}
+	}
+	const auto before = tree_of(journal);
+	pool->finish();
+	CHECK_TRUE(pool->join());
+	const bool published = tree_of(journal) != before;
+	if (stop_host) {
+		pool.reset();
+		host.stop();
+	}
+	return published;
+}
+
+[[noreturn]] void dirty_close_then_kill(const std::string& journal, const std::string& path, Pending kind, bool stop_host, const std::string& result) {
+	::alarm(60);
+	const int inherited = testh::failures;   // the parent's, at the fork
+	cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+	const bool published = dirty_close(host, journal, path, kind, stop_host);
+	{
+		std::ofstream out(result);
+		out << int(published) << ' ' << testh::failures - inherited << '\n';
+	}
+	std::fflush(nullptr);
+	::raise(SIGKILL);   // right after the close (and the stop) returned: nothing else runs
+	std::abort();
+}
+
+// A2: every kind of uncommitted state makes the close commit (it publishes a bundle), and a kill -9 right after the
+// close returns, before or after the host's stop commits the staged table record, reopens with that state.
+// No Watchdog, and one dirty_close in the parent first: a child that initializes an objc class its multi-threaded
+// parent never did trips macOS's fork check. The child's alarm bounds it.
+void test_a_dirty_close_keeps_its_state_through_a_kill() {
+	{
+		const auto journal = fresh("dirty_warm_journal");
+		const auto path = fresh("dirty_warm_index");
+		{
+			cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+			CHECK_TRUE(dirty_close(host, journal, path, Pending::add, true));
+		}
+		std::filesystem::remove_all(journal);
+		std::filesystem::remove_all(path);
+	}
+	for (const auto kind : {Pending::add, Pending::replace, Pending::erase, Pending::metadata, Pending::ack_none}) {
+		for (const bool stop_host : {false, true}) {
+			const auto journal = fresh("dirty_journal");
+			const auto path = fresh("dirty_index");
+			const auto result = fresh("dirty_result");
+			std::fflush(nullptr);
+			const pid_t pid = ::fork();
+			if (pid == 0) {
+				dirty_close_then_kill(journal, path, kind, stop_host, result);
+			}
+			int status = 0;
+			::waitpid(pid, &status, 0);
+			std::fprintf(stderr, "  %s, %s\n", pending_name(kind), stop_host ? "host stopped" : "staged");
+			CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+			int published = -1, failures = -1;
+			{
+				std::ifstream in(result);
+				in >> published >> failures;
+			}
+			CHECK_EQ(published, 1);
+			CHECK_EQ(failures, 0);
+			{
+				cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+				DatabasePool pool(control_loop(), 8);
+				pool.set_groups(host);
+				auto entry = pin(pool, path, LOGGED);
+				Shard shard = use(entry, LOGGED);
+				switch (kind) {
+					case Pending::add:
+					case Pending::ack_none:
+						CHECK_EQ(engine::sync_wait(shard.get_view(3))->data(), "c");
+						CHECK_EQ(engine::sync_wait(shard.written_load()).first, 3u);
+						break;
+					case Pending::replace:
+						CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a2");
+						break;
+					case Pending::erase:
+						CHECK(error_kind([&] { (void)engine::sync_wait(shard.get_view(2)); }) == engine::errc::doc_not_found);
+						CHECK_EQ(engine::sync_wait(shard.written_load()).first, 1u);
+						break;
+					case Pending::metadata:
+						CHECK_EQ(engine::sync_wait(shard.get_metadata("clean-close")), "kept");
+						break;
+				}
+			}
+			std::filesystem::remove_all(journal);
+			std::filesystem::remove_all(path);
+			std::filesystem::remove(result);
+		}
+	}
+}
+
+// A2, the staged window (review F3): a shard closed by a finishing pool and reopened on the same host by another pool
+// before the host stopped withdraws its staged record; a write acknowledged after the reopen survives a kill -9,
+// with no close after it, and with that pool's close and the host's stop.
+void test_a_reopen_after_a_staged_close_keeps_its_write() {   // no Watchdog, as above
+	for (const bool closed_again : {false, true}) {
+		const auto journal = fresh("staged_journal");
+		const auto path = fresh("staged_index");
+		std::fflush(nullptr);
+		const pid_t pid = ::fork();
+		if (pid == 0) {
+			::alarm(60);
+			const int inherited = testh::failures;   // the parent's, at the fork
+			cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+			{
+				DatabasePool pool(control_loop(), 8);
+				pool.set_groups(host);
+				{
+					Shard shard(pin(pool, path, LOGGED), LOGGED);
+					engine::sync_wait(shard.add_document(make("Ka", "a")));
+					CHECK_TRUE(engine::sync_wait(shard.commit()));
+				}
+				pool.finish();
+				CHECK_TRUE(pool.join());   // its record staged
+			}
+			auto pool = std::make_unique<DatabasePool>(control_loop(), 8);
+			pool->set_groups(host);
+			{
+				Shard shard(pin(*pool, path, LOGGED), LOGGED);
+				engine::sync_wait(shard.add_document(make("Kc", "c")));   // acknowledged, not committed
+			}
+			if (closed_again) {
+				pool->finish();
+				CHECK_TRUE(pool->join());
+				pool.reset();
+				host.stop();
+			}
+			std::fflush(nullptr);
+			if (testh::failures != inherited) {
+				std::_Exit(1);
+			}
+			::raise(SIGKILL);
+			std::abort();
+		}
+		int status = 0;
+		::waitpid(pid, &status, 0);
+		std::fprintf(stderr, "  %s\n", closed_again ? "closed again, host stopped" : "killed with the reopened shard open");
+		CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+		{
+			cluster::Groups host(journal, 1, engine::strata::posix_io_options());
+			DatabasePool pool(control_loop(), 8);
+			pool.set_groups(host);
+			auto entry = pin(pool, path, LOGGED);
+			Shard shard = use(entry, LOGGED);
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
+			CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "c");
+		}
+		std::filesystem::remove_all(journal);
+		std::filesystem::remove_all(path);
+	}
+}
+
 int main(int argc, char** argv) {
 	struct Case { const char* name; void (*fn)(); };
 	const Case cases[] = {
@@ -4036,6 +4362,10 @@ int main(int argc, char** argv) {
 		{"test_overlapping_checkpoints_cut_the_log_count_once", test_overlapping_checkpoints_cut_the_log_count_once},
 		{"test_only_a_passing_refusal_is_busy", test_only_a_passing_refusal_is_busy},
 		{"test_an_index_older_than_its_journal_refuses", test_an_index_older_than_its_journal_refuses},
+		{"test_a_clean_close_writes_nothing", test_a_clean_close_writes_nothing},
+		{"test_many_clean_closes_write_nothing", test_many_clean_closes_write_nothing},
+		{"test_a_dirty_close_keeps_its_state_through_a_kill", test_a_dirty_close_keeps_its_state_through_a_kill},
+		{"test_a_reopen_after_a_staged_close_keeps_its_write", test_a_reopen_after_a_staged_close_keeps_its_write},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

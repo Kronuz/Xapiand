@@ -720,6 +720,24 @@ XapiandManager::host_address(const char *hostname)
 }
 
 
+// atom_sig holds the signal to handle, or a status (negative): the first status raised, which no later signal or
+// status replaces, so the process exits with it. Lock-free, so a signal handler may call it.
+static void
+store_sig(std::atomic_int& atom_sig, int sig) noexcept
+{
+	int held = atom_sig.load();
+	while (held >= 0 && !atom_sig.compare_exchange_weak(held, sig)) {}
+}
+
+
+namespace {
+
+// A stop asked while the cluster started (a SIGINT or SIGTERM) ended its start: run() goes to the join with no status.
+struct StoppedBeforeAdmission {};
+
+}  // namespace
+
+
 void
 XapiandManager::signal_sig(int sig)
 {
@@ -728,7 +746,7 @@ XapiandManager::signal_sig(int sig)
 	// byte to the self-pipe (both safe). Do NOT use reactor::Signal here: its send() calls
 	// asio::post (heap alloc + lock), which is unsafe in a signal handler. The reactor
 	// drains the pipe on the loop thread (arm_signal_reader) and runs signal_sig_impl.
-	atom_sig = sig;
+	store_sig(atom_sig, sig);
 	if (sig == SIGINT || sig == SIGTERM) {
 		shutdown_signals.fetch_add(1);
 	}
@@ -908,12 +926,12 @@ XapiandManager::shutdown_sig(int sig, bool async)
 
 	if (sig) {
 		if (sig < 0) {
-			// System Exit with error code (-sig)
-			atom_sig = sig;
+			// System Exit with error code (-sig); the first status raised is the one held
+			store_sig(atom_sig, sig);
 			if (is_running_loop()) {
 				break_loop();
 			} else {
-				throw SystemExit(-sig);
+				throw SystemExit(-atom_sig.load());
 			}
 			return;
 		}
@@ -924,7 +942,8 @@ XapiandManager::shutdown_sig(int sig, bool async)
 			if (now >= _shutdown_now + 200) {
 				if (now <= _shutdown_now + 1000) {
 					io::ignore_eintr().store(false);
-					atom_sig = sig = -EX_SOFTWARE;
+					store_sig(atom_sig, -EX_SOFTWARE);
+					sig = atom_sig.load();
 					if (is_running_loop()) {
 						L_WARNING("Trying breaking the loop.");
 						break_loop();
@@ -1113,30 +1132,28 @@ XapiandManager::run()
 		run_loop();
 		L_MANAGER("Manager loop ended!");
 
-		int sig = atom_sig;
-		if (sig < 0) {
-			throw SystemExit(-sig);
+		if (atom_sig.load() >= 0) {
+			shutdown_sig(0, false);   // a stop without a status: the shutdown's checks, from which the join counts
 		}
-
-		shutdown_sig(0, false);
-		join();
-		if (cluster_retired.load()) {
-			cluster::erase_retired(".", ".xapiand/cluster");
-			L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
-		}
-
+	} catch (const StoppedBeforeAdmission&) {
+		// The stop came first: the process exits as a stop does, unless a status is raised before it ends.
 	} catch (const SystemExit& exc) {
 		// A start that ends with its own status (a refused layout's 65, a cluster that cannot start's 78).
-		int sig = 0;
-		atom_sig.compare_exchange_strong(sig, -exc.code);
-		shutdown_sig(atom_sig.load(), false);
-		join();
+		store_sig(atom_sig, -exc.code);
 	} catch (...) {
 		L_EXC("Exception");
-		int sig = 0;
-		atom_sig.compare_exchange_strong(sig, -EX_SOFTWARE);
-		shutdown_sig(atom_sig.load(), false);
-		join();
+		store_sig(atom_sig, -EX_SOFTWARE);
+	}
+
+	// The one exit: every path joins here, on the main thread (exit() destroys its thread-locals before the atexit
+	// handlers run), then ends with the status held, the first one raised, which a status the join raises can be.
+	join();
+	if (cluster_retired.load()) {
+		cluster::erase_retired(".", ".xapiand/cluster");
+		L_WARNING("This node left its cluster: its data directory is emptied but for the retired marker");
+	}
+	if (const int sig = atom_sig.load(); sig < 0) {
+		throw SystemExit(-sig);
 	}
 }
 
@@ -1219,6 +1236,11 @@ XapiandManager::start_cluster()
 		Logging::join();
 		_Exit(EX_CONFIG);
 	} catch (const std::exception& exc) {
+		if (shutdown_signals.load() != 0 && atom_sig.load() >= 0) {
+			// A SIGINT or SIGTERM stopped the join or the admission wait (cluster::ServerOptions::stopping).
+			L(-LOG_NOTICE, NOTICE_COL, "cluster: stopped before admission");
+			throw StoppedBeforeAdmission{};
+		}
 		L_CRIT("{}", exc.what());
 		throw SystemExit(EX_CONFIG);
 	}
@@ -1605,10 +1627,6 @@ XapiandManager::join()
 			if (database_pool->join(std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), std::chrono::milliseconds(1), std::chrono::milliseconds(10)))) {
 				break;
 			}
-			int sig = atom_sig;
-			if (sig < 0) {
-				throw SystemExit(-sig);
-			}
 			if (insisted() || std::chrono::steady_clock::now() >= deadline) {
 				L_WARNING("Shutdown abandoned the indexes that are still in use{}:", insisted() ? " (stopped by a second signal)" : "");
 				for (const auto& line : database_pool->busy()) {
@@ -1654,6 +1672,16 @@ XapiandManager::join()
 	}
 	schema_records.reset();
 	cluster_server.reset();
+	if (cluster_groups) {
+		// Stop 3's closes staged their table records: they commit here, in one table commit.
+		L(-LOG_NOTICE, NOTICE_COL, "Stop 4: the journal host");
+		try {
+			const auto committed = cluster_groups->stop();
+			L_MANAGER("The journal host committed {} staged close{}", committed, committed == 1 ? "" : "s");
+		} catch (const std::exception& exc) {
+			L_WARNING("The indexes' staged closes did not commit ({}): their journals replay them at the next open", exc.what());
+		}
+	}
 	cluster_groups.reset();
 
 	schemas.reset();
