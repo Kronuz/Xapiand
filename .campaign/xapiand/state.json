@@ -28231,7 +28231,9 @@
         "src/database/schema/walk.h",
         "src/database/schema/walk.cc",
         "tests/test_feed_cache*.cc",
-        "tests/CMakeLists.txt"
+        "tests/CMakeLists.txt",
+        "tests/test_indexing_restructure_edges.golden.inc",
+        "tests/test_indexing_restructure_mutants.sh"
       ],
       "landed": [],
       "lenses": [],
@@ -28244,7 +28246,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-16T22:31:24"
+      "updated": "2026-12-21T11:20:09"
     },
     "field-check-at-map": {
       "accepted": {
