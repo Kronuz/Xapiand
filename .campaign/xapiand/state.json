@@ -48599,6 +48599,8 @@
       "after": [
         "one-delete"
       ],
+      "base": "b13f495531b89dfa202bc035acd246c23f8a7e45",
+      "branch": "quest/xapiand/root-close-deadline",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -48621,9 +48623,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-17T04:11:47"
+      "updated": "2026-12-21T16:42:21",
+      "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
