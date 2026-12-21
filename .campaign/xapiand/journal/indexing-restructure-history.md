@@ -197,3 +197,31 @@ Session 3 (2026-12-14, contributor taking over):
    R1 blocks (last round); its text fix is at indexing-pipeline.md:274 and :313, its seam test is phase 4's (lead
    ruling), so no job can confirm it before phase 4 (Blocked on). Then steps 2-7 (D6 (a)).
 5. Report to the lead: Kronuz/msgpack's `pack<MsgPack>` recursion (fixed at msgpack:32385e1, not landed).
+- The round's jobs read. Identity 261217-100515-7aef03 timed out (exit 124) at the 30-minute build deadline; its
+  rerun 261217-103703-abdb21 (with --build) passed at 5c2da09bad49. The five exit-1 jobs are `--fails-without`
+  mutants, each killed as it must, read in its log: field-order dcdb4c (FAIL test_indexing_restructure.cc:490
+  `differ == 0u`), root-spc-unfed fe8fbe (:490), memo-stored-raw 00087e (:490), wrong-prefix 7dfd78 (:490),
+  uncompleted 5efbeb (:455 `general_unchanged == 0u`). Build-test 83d00e passed, 240/240 at ec25eba7a.
+
+- CI 50121848465 at ec25eba7a: all six rows green (build+unit+smoke, ASan+UBSan unit, TSan unit, TSan, ASan+UBSan,
+  functional E2E).
+
+- Master merged (Xapiand:68ceabce3, clean; flake-hunt's tests/docs and campaign files only, no file of this
+  quest's), pushed; CI 50855952491 queued at 68ceabce3. `campaign brief` counts identity abdb21 and build-test
+  83d00e at the merged head (the merge touches none of their files).
+
+- A1's allocation-sites job rerun at the head: 261221-111721-ec2d8a (it measures speed-floor's build-S, the base
+  the design's counts describe): passed, C-logs 465.3 and C-wiki 505.3 allocations per document, equal to the
+  design's 465 and 505.
+
+Session 11 (2026-12-17, D220's one round, converge architecture second section at Xapiand:d9f843625):
+
+- Master merged first (Xapiand:c5fdc3894, clean).
+
+- K1 fix Xapiand:ba64e041e: `all` is StrataDocument::serialize() up to term order inside a field (fields in arrival
+  order with name, kind, term count; each field's terms sorted by bytes) plus the bytes of the schema the document
+  writes; `terms` per field in arrival order. Proof text restated: docs/design/indexing-pipeline.md (Proof per
+  phase, Identity) and docs/mechanisms/indexing-pipeline.md (Proof). Mutants added: `field-order` (the memo's
+  document declares its fields reversed, stored record rebuilt in order) and `root-spc-unfed` (e2: the root's
+  specification unfed instead of the plan's).
+
