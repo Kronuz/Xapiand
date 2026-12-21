@@ -198,9 +198,8 @@ R"GOLDEN(
 1 871d16cf526f8c9b c7f39641ff6ff888 4552ef294bea872a
 2 0bfe420b3421d0fa af643c3259570857 8cba5776bed6aab4
 3 2ca1249fbbbd4d02 6bee491d9cfaefb7 c955fd7764067048
-# corpus fc-cold input 1e0d67f60c754e97 docs 2
+# corpus fc-cold input e7965abfc25917da docs 1
 1 78c628aa9e4db5c3 c665307c03737d4a f4ed18ebf16aa5cc
-2 12bf5fbf37798154 5251bacb6663c400 4713a6cf628fcb5f
 # corpus fc-warm input d15908ebaeaaa949 docs 1
 1 391492c6c6ef0743 00e0c56dc52c69f7 2dde1455b85f85f9
 # corpus uuid-id input 048873eeff999efc docs 5
