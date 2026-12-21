@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: ready for review
+State: waiting on jobs 261221-170741-7b3a3a 261221-170743-48a570 261221-170745-44781d 261221-170747-1ac31d 261221-170823-b33c96 261221-170824-f904d7 261221-170827-cec848 261221-170827-d2c8eb 261221-170827-d1cedd
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -21,8 +21,10 @@ already a `strata::executor`).
 
 ## Next
 
-1. Read the jobs: A1 fails at base, A2 passes at head, A3 mutants fail. Fill the Evidence rows' results.
-2. If loop_yield's A1 passes here (x86_64 measures 0.14-0.17), say so: its cause rests on CI's 0.2007 and 0.202.
+1. Read the round-2 jobs at Xapiand:1c4fdbd2e (Evidence, "round 2"); fill the Evidence rows and the perf note's numbers
+   (Stop 3 before/after from 1ac31d and 44781d, closes at once from 7b3a3a and 48a570).
+2. A1 rows: the tool wants each A1 as a mutant at the head; the A3 reruns (cec848, d2c8eb, d1cedd) are those same
+   reproductions with each fix reverted at the head. Lead: rule whether they count for A1 or A1 reruns too.
 
 ## Findings so far
 
@@ -63,12 +65,18 @@ option 1, this round.)
 
 ## Evidence
 
+Round 2, at Xapiand:1c4fdbd2e (jobs queued 2026-12-21):
+
 | Criterion | Evidence |
 |---|---|
-| A1 | test_node 261201-042846-6621ce (done: failed 1 of 6, CI's :628 and :630), loop_yield: CI run 46605156092 (0.2007) and job 142118258427 (0.202) failed it; here 261201-042904-b47df8 passes at base, 0.109-0.143 in 16 of 16 (amended A1), t10 261201-050411-a2759e (done: failed 2 of 2, the 20 s wait) |
-| A2 | test_node 261201-042849-612a9f (done: 0 of 18), loop_yield 261201-042908-674498 (done: 0 of 48, allocations 0.114), t10 261201-050414-3269e2 FAILED 1 of 6 (exit 75 after 66.1 s): Stop 3's serial closes, a src cause; blocked |
-| A3 | test_node 261201-042853-1d8bbc (done: 3 of 3 failed), loop_yield 261201-042912-b536ae (done: failed, allocations 0.301), t10 261201-050417-7db826 (done: failed, the 20 s bound) |
+| A1 | t10's Stop 3 overrun: 261201-050414-3269e2 (failed 1 of 6, exit 75 after 66.1 s, the old head); test_node, loop_yield, t10 harness: round 1's at base Xapiand:1e7c6936a, see Next 2 |
+| A2 | lanes bound 261221-170741-7b3a3a (x3: most closes at once above the partitions); t10_lua_asan x6 261221-170745-44781d; test_node x18 261221-170823-b33c96; loop_yield x48 261221-170824-f904d7 |
+| A3 | lanes mutant (per_group 1) 261221-170743-48a570; test_node 261221-170827-cec848; loop_yield 261221-170827-d2c8eb; t10 20 s bound 261221-170827-d1cedd |
 | A4 | docs/perf/arm64-flakes.md |
+| probe | Stop 3 before/after: t10_lua_asan per_group 1 vs head interleaved x3, 261221-170747-1ac31d |
+
+Round 1 (superseded at the merged head): A1 6621ce, b47df8, a2759e; A2 612a9f, 674498, 3269e2 (failed); A3 1d8bbc,
+b536ae, 7db826.
 
 ## Result
 
@@ -83,3 +91,10 @@ StrataDocuments are destroyed on the loop, not in a chore; it is part of the loo
 - t10's stop bound is D16's own (45 s for requests in flight + the 35 s write bound) plus exit 0, not a clock guess.
 - gate7c_rows.sh prints a failed gating row's last 40 lines: CI keeps no row log.
 - The jobs' probes (armed autocommit, busy loops, slow-body PUT) are patched in by the job scripts, not committed.
+- The catalogs' lanes are per_group = the pool's threads, not ceil(threads / partitions): the pool's merge cap
+  (threads - reserve) bounds the total, and a partition with more slots than its share uses idle workers.
+- The lanes live in pool.cc (`PoolExecutor`, executor_ is already a `strata::executor`), so pool.h stays outside the
+  set; make_host downcasts executor_, which only the constructor sets.
+- Closes that block on a group's close (close_payload) can now hold every merge-class worker. Today CI's 4 partitions
+  over 3 merge-class workers already do, and the waits they make run on the loop or serve inline (WorkGroup::wait).
+
