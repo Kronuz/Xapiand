@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working (change 1 measuring: e1, p3; A2 probes t1, p2)
+State: waiting on jobs e2 261221-152053-c7d818 .. -152102-c8ce9b, e3 261221-152103-08de5f .. -152112-530712 (builds 261221-152049-c649c1, -152051-db7b07)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,16 +43,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   0.150 -> 0.151): the ~Request madvise delays the next request. docs "A2".
 - p2 (done): agg path is AggregationMatchSpy::see (62% of busy); per-document bucket key formatting (std::format of
   a long double in HistogramAggregation, src/aggregations/bucket_numeric.h:201) ~23%; ValuesHandler::values ~18%.
-- Prepared, uncommitted (commit only after e1's chain has run, so nothing queued is superseded): change 2 in
-  src/engine/strata/doc_view.cc, SegmentDocView::data() decodes into a thread_local stored_frame (cleared each read,
-  released past 1 MiB).
+- e1 (done) and p3 (done): change 1 removes ~unpacker's madvise (685 -> 0 samples, busy -9%, p99 and/count 1.66 ->
+  0.71 in p3), but e1's harness rounds read it 0.97-1.18x master at p50, inside X's A/A (0.90-1.12). The master
+  rebuild (same source as the bump) ran and/count at S/X 0.94 where the bump binary ran 1.13 in e6: suspect a
+  build-to-build spread as large as the "regression". docs "Change 1".
+- Change 2 (Xapiand:83c4af6df): SegmentDocView::data() decodes into a thread_local stored_frame. Change 3
+  (Xapiand:4f2474b18): HistogramAggregation formats a bucket's key once per run (A2b).
+- Queued: build c2 261221-152049-c649c1 -> build c3 261221-152051-db7b07 -> e2 (C-wiki, arms fix2, bump, master
+  rebuild, c1, c2 in the same rounds: the build-to-build A/A beside each change) 261221-152053-c7d818,
+  -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b -> e3 (C-logs agg subset, c2 vs c3)
+  261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712.
 
 ## Next
 
-1. e1: compare.py ab/e1 base new wiki; p3: madvise gone? Then change 2: reuse the stored frame buffer in
-   SegmentDocView::data() (or a strata quest for stored(ordinal)).
-2. t1: per class server (Response-Time) vs client time, S vs X (A2). p2: agg profile (A2b).
-3. Identity: test_restore_stream, _fuzz, _batch at 4daea9e84 as a job.
+1. e2: `python3 $Q/compare.py $Q/ab/e2 master bump wiki` (the build A/A), then master c1, c1 c2, fix2 bump.
+2. e3: compare.py ab/e3 c2 c3 logs (agg cells, A2b's five strict rounds).
+3. Identity jobs at the round's head: test_restore_stream(_fuzz, _batch) for c1, a get/search test for c2, the
+   aggregation tests for c3; then `campaign verify --for A1`.
 
 ## Blocked on
 
@@ -63,7 +70,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Evidence row cites and nothing asks for; timing jobs now go at the commit I keep, cited in Evidence before the
   branch moves.
 - For the lead: the file set (docs/perf/query-floor-wiki.md) needs src/server/search_views.{h,cc} (change 1, the
-  measured site) and likely src/engine/strata/doc_view.cc (change 2).
+  measured site) src/engine/strata/doc_view.cc (change 2) and src/aggregations/bucket_numeric.h (change 3).
 
 ## Evidence
 
@@ -76,9 +83,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb |
+| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818, -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b, builds 261221-152049-c649c1, -152051-db7b07 |
 | A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
-| A2b | profile p2 261221-130148-dbb100 (strict rounds to come) |
+| A2b | profile p2 261221-130148-dbb100; pending e3 261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712 |
 
 ## Result
 

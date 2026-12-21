@@ -99,3 +99,21 @@ p99, client / server:
   p99 stayed 0.150 -> 0.151. The teardown runs after the response is written and before the connection reads the
   next request, so a `madvise` in `~Request` (A1) delays the next request at the client and never shows in its
   `Response-Time`. Change 1 targets exactly that.
+
+## Change 1: the request's unpacker made at its first use (Xapiand:4daea9e84)
+
+`Request` now holds `std::optional<msgpack::unpacker>`, made by `body_unpacker()` where a streamed MessagePack body
+first needs it; no other request allocates the 64 KiB buffer.
+
+- Profile p3 (job 261221-131324-05532a): master rebuilt (Xapiand:f1fcdfa2a, the bump's source) against change 1
+  (Xapiand:6372bdf99), term and `and` as in p1. `madvise` under `~unpacker` 685 -> 0 samples, `madvise` in all 1,960
+  -> 787 (the rest under `Shard::get`'s frame decode, 943 -> 541), busy samples 8,835 -> 8,035 (-9%), latency pass
+  25.1 -> 23.8 s; in that run the p99 of and/count 1.66 -> 0.71 ms, and/search 2.70 -> 1.63, term/count 1.50 -> 0.92.
+- A/B e1, five strict rounds of the C-wiki kept set (jobs 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07,
+  -131321-21ff16, -131323-cc2e9e; builds 261221-131019-28d2e0, -131317-b7a3cb): change 1 over master, per class
+  medians 0.97-1.18 at p50 inside X's own A/A of 0.90-1.12, the rounds swinging S's and/count p50 from 0.308 to
+  0.408 ms. Per query (each query's median over rounds of new minus base) change 1 reads 0.01-0.11 ms slower on 20-38
+  of 40, which no removed allocation explains; rounds 1-3 carry it, round 4 has it the other way.
+- The master rebuild itself, the bump's exact source, ran C-wiki at S/X 0.94 on and/count p50 where the bump's own
+  binary ran 1.13 in e6: same code, another build, 17% apart. e2 puts both builds, fix 2, change 1 and change 2 in
+  the same rounds to measure that build-to-build spread before any of these differences is read as code.
