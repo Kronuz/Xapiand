@@ -15415,6 +15415,21 @@
         "todo": "e32fc696"
       },
       "text": "to do, critical path first:\ntodo: answer one-delete (its journal waits on the lead: blocked on lead (2026-12-16): round 3's jobs all passed (0a724e, 830bd7 fails-without, f173cf, df6448, e3afd6, probe 519d1c, models). Left: park/one-delete/root-close-restart and RootRead::Outcome::closed / the root's drop_index wait for parity-rows (tests/cluster/test_cluster_process.py, membership_root.*); drop_here's deletion waits for clean-close (tests/test_pool.cc, pool.*, manager.*). Review after those steps.; it asks: - Lead, file set: msg-4's \"each with its test updated\" touches tests outside the set: tests/cluster/test_shard_map.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_rpc_methods.cc (they called the deleted `ShardMap::drop`/`drop_index`, `RootRecords::drop_index`, `Op::drop`). Ed\u2026; new): `campaign status one-delete`, answer it (`campaign message one-delete TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T14:13:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T14:13:23",
+      "by": "campaign",
+      "closed": "answered one-zstd by message: compressors alone; strata pin moved to strata-pin-leave-rows",
+      "id": "msg-1276",
+      "settles": {
+        "todo": "5e95995c"
+      },
+      "text": "to do, critical path first:\ntodo: answer one-zstd (its journal waits on the lead: blocked on lead: strata faf9d1ba does not build against src/cluster/membership_root.cc (leave rows); head holds the rest; it asks: Lead: moving strata to faf9d1ba breaks Xapiand's build, a source change outside this quest. Probe at the working tree (pins: compressors 4de3c20, strata faf9d1ba, consensus f6bc278 as before; system zstd find and lz4 v1.8.1 dropped), `ninja -k 0` over xapiand: two errors, both in src/cluster/member\u2026; new): `campaign status one-zstd`, answer it (`campaign message one-zstd TEXT`), or park it with a reason"
     }
   ],
   "pins": [
