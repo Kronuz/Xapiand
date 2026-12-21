@@ -15925,18 +15925,13 @@
       "lenses": [],
       "milestone": "",
       "needs": [],
-      "parked": "2026-12-21T13:45:24",
       "provides": [],
-      "reason": "Stop 3's fix is in src/database/pool.cc, held by one-delete; option 1 recommended",
       "repo": ".",
       "risk": "low",
       "scope": "finishing",
-      "status": "blocked",
+      "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "until": [
-        "one-delete"
-      ],
-      "updated": "2026-12-21T13:45:24",
+      "updated": "2026-12-21T16:40:36",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
