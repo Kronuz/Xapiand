@@ -87,3 +87,95 @@ Not relied on: suite 261214-153859-7ecf89 (see F2).
 - Lua scripts (not exercised; F4 is by reading).
 - A live multi-node run of F3 (by reading; the chain is cited line by line).
 - CI at the head (run 49421464829 in progress); performance rows beyond the cumulative one.
+
+## Re-check at Xapiand:9ecb60222
+
+Commit: 9ecb60222b01
+Verdict: CHANGES
+Date: 2026-12-21
+
+Scope: the quest's whole src diff against its merge base (master Xapiand:d067cf4a6, 10 files): the fold (one walk,
+`IndexPlan` as its per-field memo, Xapiand:ce3e13430), e1 (Xapiand:3ec543447), e2 (Xapiand:5d6b0355d),
+`exact_unchanged`, F3's slot fallback and the zero-shard refusal. `git diff ce3e13430^..68ceabce3 -- src/` also holds
+master's cluster merges (handler.cc, cluster/*, query_dsl.cc and others); none is the quest's. The code is
+Xapiand:68ceabce3; 9ecb60222 adds the journal only. Not a session of its own (launched as a subagent).
+
+### Evidence I relied on
+
+- Identity 261217-103703-abdb21 (at 5c2da09bad49, src-equal to the head): edges 67, C-logs 200,000, C-wiki 50,000 against
+  goldens r11 recorded at the base (arms d8062d). It is a base-against-folded-head differential, but its edges send
+  only 12 documents through the memo whole (128 memo fields), and the corpora are flat (7 and 5 root scalars each).
+- Mutants killed for the right reason, each test or mutated line unchanged since: field-order dcdb4c, root-spc-unfed
+  fe8fbe, memo-stored-raw 00087e, wrong-prefix 7dfd78 (identity :490), uncompleted 5efbeb (:455-456), float-as-integer
+  7be331 (test_node.cc:4243), replicas-record-only 358bfa (replicas.cc:59, :60, :65), loop-serial 602516
+  (test_loop_yield.cc:745).
+- Build-test 261217-100550-83d00e: 240/240 at ec25eba7a. CI 50121848465 at ec25eba7a green on all six rows.
+  `git diff ec25eba7a 68ceabce3 -- src CMakeLists.txt` is empty. CI 50855952491 at 68ceabce3 was in progress at writing.
+
+### What I checked myself
+
+Read: plan.{h,cc}, index.cc, value.cc, walk.h, schema.h, serialize_exact.{h,cc}, index_resolver_lru.{cc,h} against
+master; index_subproperties, index_object, index_item_value, complete_specification, dispatch_process_*,
+get_partial_paths, MsgPack's copy and data slot (.deps msgpack.h:854, :3470).
+
+- Memo validity, by reading: the memo is read only at the snapshot's root (`parent_properties == schema.get()`), with
+  no schema written (`mut_schema`), for a plain scalar, under a root specification equal to the plan's (memo_ is set
+  only when `fields.size() == object.size()`: no root key was processed). Its emission equals the walk's: build_plan
+  feeds each field from `root_spc` with `restart_specification` and `feed_subproperties` as index_subproperties does;
+  complete_specification reads no item for a concrete field (types.cc:83-127); `emit` = a copy updated by one
+  partial index specification equals the walk's cumulative `update` (specification.cc:1320-1327 overwrites all five
+  fields). Store, duplicate error text and null handling match index_subproperties and index_object NIL.
+- Lifetimes, by reading: `memo_` points into the plan, which the local `plan` shared_ptr and the snapshot's slot keep
+  alive; it is reset on entry, after index_fields and in the catch, and index_memo is reachable only through
+  Schema::index. `by_name` views are built after the last push_back. `nil_version` is a static const NIL only copied
+  from. The snapshot's slot is atomic (msgpack.h:3470-3477) and a MsgPack copy builds a fresh body, so a written
+  schema never carries a stale plan (msgpack.h:854). No ASan run: no lifetime was in doubt.
+- e1: `stored_form` equals master's switch for every type (normalize_uuid(MsgPack) returns non-strings as given,
+  utils.cc:151-156). `exact_unchanged` equals the identity cases master's exact_number and Serialize::exact had.
+- Probes, scripts `.scratch/xapiand/review-indexing-restructure-correctness/{probe2.cc,recheck.sh}`:
+  - Differential base d067cf4a6 against the head, 209 documents on 11 schemas (every scalar type, D92 numbers, nested
+    keys equal to root fields, arrays and casts on planned fields, new fields before and after planned ones, dotted
+    keys, root reserved keys, persisted root `_store`/`_recurse`/`_strict`/`_index`/`_language`, a uuid `_id`, geo,
+    `array/keyword`, nulls, duplicates), 187 of them through the memo: 261221-120247-f9a00f. Four documents differ,
+    all in the stored record's keys, all after a root reserved key on a feed cache (R1). Earlier runs 54c820 and
+    801eb5 stopped on two master crashes (N1, and the zero-shard division at the base).
+  - Memo-guard mutants against the probe and the identity test: guard-root (no root check) killed by the probe (4
+    documents, e.g. `{"_id":170,"k":"a","o":{"k":5}}` gives "Format invalid for keyword type: 5"), survived by the
+    identity test (3295aa, "OK: 19 checks passed"): G1. guard-written survived both (3295aa): N2. scalar-any and
+    null-unstored killed by both (e99d69, identity :490).
+  - shards-unchecked at the head (its test changed one line since 624e54): killed, SIGFPE (f64a83).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| G1 | yes | gap | this branch | The memo's root-only condition has no test: removing `parent_properties != schema.get()` (plan.cc:182) sends nested keys equal to a planned root field through the root's entry, and the identity test still passes. No edge has a nested key equal to a planned root field. | job 261221-114641-3295aa (guard-root: probe killed, identity "OK: 19 checks passed") | An edge whose nested key equals a planned root field of another type (probe2.cc typed 170, 171), golden from the base; a `memo-below-root` mutant in tests/test_indexing_restructure_mutants.sh with `--fails-without` | A mutant per mechanism (A2): the memo's validity conditions (F5's class, H1) | "" (since the fold, ce3e13430) |
+| R1 | no | defect | main | The head's records differ from the base's after a document with a root reserved key, on a cold feed cache: build_plan feeds every root field first, so which cached specifications carry a document's root `_store: false` changes (typed 180 stores `i` at the head, not at the base; typed 189, after it, loses `i` at the base, not at the head; fc-warm 2-3 differ in `_version`). Root cause is F-FC on master: cold, a `_store: false` document makes the next plain document store nothing in both arms (fc-cold 2: `record {}`); warm, both arms ignore it alike. The corpora identity of A2 holds; "byte for byte" does not on these inputs. | job 261221-120247-f9a00f (walks.diff; fc-cold and fc-warm cases equal or differing as stated) | feed-cache-root-keys: take these documents as its fails-without (fc-cold 2 must store `i` and `k`); state the cold-cache exception in the identity claim (docs/design/indexing-pipeline.md, Proof) until it lands | Feed cache replays a specification fed under a document's root keys (F-FC, H2) | "" |
+| N1 | no | defect | main | A scalar for an object-typed field (`{"o":"scalar into object"}`, `o` an object) hits `assert(... != FieldType::object)` in index_item in both arms, aborting the process where asserts are live. Hunt candidate. | job 261221-113349-54c820 (base.err value.cc:223, head.err value.cc:224) | Throw a ClientError before index_item; a test | Walk type checks | "" |
+| N2 | no | nit | this branch | The `mut_schema` condition in index_memo looks equivalent: no mid-document write changes a planned root field's specification; dropping it changed no document in the probe (writes before and after planned fields, dotted keys) nor the identity test. Keep it as a stated guard or delete it. | job 261221-114641-3295aa (guard-written survived both) | None required | Memo validity | "" |
+| N3 | no | gap | this branch | CI 50855952491 at the merged head 68ceabce3 was in progress at writing; its src equals ec25eba7a's (CI 50121848465 green). | `gh run view 50855952491` | Read it green before accepting | Proof at the landing head | "" |
+
+Earlier findings, confirmed:
+
+- F1, F4: O1 is reverted: the quest's diff against master touches no handler.* or search_views.cc, so DUMP, the Lua old
+  document and the patch base keep `_version`; test_restore_stream passes in 83d00e.
+- F2: 83d00e ran 240 tests ("100% tests passed out of 240").
+- F3: settings_version (index_resolver_lru.cc:273-288) falls back to the version slot in both loads; replicas-record-only
+  358bfa fails at replicas.cc:59/60/65 without it; files unchanged since 11fdece9d.
+- F5: plan_covers and its repeated-key check are deleted with the fold; the memo's duplicate check gives the walk's
+  error (probe typed 142, 143, 199 equal in both arms). memo-stored-raw 00087e, uncompleted 5efbeb and wrong-prefix
+  7dfd78 kill their mutants at code unchanged since.
+- F6: the fallback is gone with the fold. F7: the zero-shard refusal throws instead of dividing by zero; the
+  shards test fails without it at the head (f64a83).
+
+Answer to the lead: the identity job and the eight mutants cover the memo's stored forms, emission prefixes,
+completion, field order, e2's root specification and scalars-only (scalar-any is killed by the identity test, e99d69).
+They do not cover the root-only condition (G1), documents with root reserved keys or nested keys equal to root
+fields (the edges have one planned document with a root reserved key, `_version`), or cold feed caches (R1).
+
+### Not run
+
+- ASan/UBSan and TSan locally (CI's rows at ec25eba7a; no lifetime in doubt by reading).
+- Concurrent indexing against one snapshot (the plan's build race is an atomic slot replace, by reading).
+- Lua scripts (usable plans exclude a root script; not exercised).
+- The probe on Linux.
