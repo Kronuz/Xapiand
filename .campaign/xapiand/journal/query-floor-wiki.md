@@ -38,6 +38,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261221-131317-b7a3cb -> e1 rounds 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16,
   -131323-cc2e9e -> p3 261221-131324-05532a; beside, no build: t1 261221-131325-da7c4a, p2 261221-130148-dbb100.
   Rule kept from here: no code commit while a probe or round of the quest is queued.
+- t1 (done): S's server time is 0.80-0.86x X on and/phrase, 0.22x on term; client minus server is 0.23-0.27 ms on
+  every arm and class; the bump's p99 tail is outside Response-Time (term/count client p99 0.485 -> 1.076, server
+  0.150 -> 0.151): the ~Request madvise delays the next request. docs "A2".
+- p2 (done): agg path is AggregationMatchSpy::see (62% of busy); per-document bucket key formatting (std::format of
+  a long double in HistogramAggregation, src/aggregations/bucket_numeric.h:201) ~23%; ValuesHandler::values ~18%.
+- Prepared, uncommitted (commit only after e1's chain has run, so nothing queued is superseded): change 2 in
+  src/engine/strata/doc_view.cc, SegmentDocView::data() decodes into a thread_local stored_frame (cleared each read,
+  released past 1 MiB).
 
 ## Next
 
@@ -69,8 +77,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb |
-| A2 | pending: t1 261221-131325-da7c4a |
-| A2b | pending: p2 261221-130148-dbb100 |
+| A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
+| A2b | profile p2 261221-130148-dbb100 (strict rounds to come) |
 
 ## Result
 
