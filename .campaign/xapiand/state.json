@@ -24895,18 +24895,52 @@
           "recorded": "2026-12-16T17:14:58",
           "tested": "0edd358ee1dad986a6679e9f7ba59a5aef93fc51",
           "unverified": []
+        },
+        {
+          "at": "2026-12-21T11:49:42",
+          "ci": {
+            "carried": true,
+            "commit": "265091203cf34bc4e2a85e0893e0aa7aebd8448b",
+            "runs": [
+              50025898707
+            ]
+          },
+          "commit": "dc48a0c4d600a42d0319665a85fcfb036ea328d7",
+          "criteria": {
+            "A1": "261221-111219-236a64",
+            "A2": "`src/cluster/node.cc`: \"set_thread_name(\"CW\")\"; `src/cluster/control.cc`: \"set_thread_name(\"CS\")\" (D217, Xapiand:0edd358ee; offenders named by arm64 run 49899765073)",
+            "A3": "CI green at 265091203cf3 (carried to 0549eeae67c7 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build-ninja -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build-ninja -j4 && ctest --test-dir build-ninja --output-on-failure --no-tests=error",
+              "commit": "c49552e83a1b565d7b74a7a801de0d9f4aac1406",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-111219-236a64",
+              "level": "light",
+              "seconds": 557.0,
+              "state": "done",
+              "what": "deferred-red-cluster check build-test at c49552e83a1b"
+            }
+          ],
+          "final": true,
+          "from": "bd9eb317ebd3043cfa6ca1e0e22fd87ee97927e1",
+          "reason": "",
+          "tested": "0549eeae67c7edc10e10d7c787746ba9a6ca6777"
         }
       ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's deferred checks green after cluster: FreeBSD as root, arm64 census",
-      "updated": "2026-12-17T03:05:07",
-      "worktree": "../Xapiand-wt/xapiand/deferred-red-cluster"
+      "updated": "2026-12-21T11:49:50",
+      "worktree": ""
     },
     "delete-intent-sync": {
       "accepted": {
