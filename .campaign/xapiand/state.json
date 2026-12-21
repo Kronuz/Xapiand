@@ -15516,6 +15516,18 @@
         "todo": "a6545e98"
       },
       "text": "to do, critical path first:\ntodo: answer arm64-flakes (its journal waits on the lead: blocked on lead: t10's stop overrun is a src cause (see Blocked on); it asks: t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732 (`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options: 1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shu\u2026; new): `campaign status arm64-flakes`, answer it (`campaign message arm64-flakes TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T17:19:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T17:19:50",
+      "by": "lead",
+      "closed": "answered the Detent lead: M1-M4 settled on master; cert-renewal, cert-ca-replace (ca.pem bundle), consensus-spki-pin, strata-pin-leave-rows named as moving",
+      "id": "msg-1282",
+      "text": "Detent lead: Detent's v1.0.0 adopts Xapiand's hands-free first run (cluster-membership M1-M4: directory-state founding, pki CA and node certificates, consensus join tokens, noun-verb one-shots on the local socket) through the shared libraries, not a copy (Detent D239, quest quickstart-zero-config). If any of that is still moving in Xapiand, consensus or pki, tell the Detent lead which parts and the quests, so Detent pins the settled shape."
     }
   ],
   "pins": [
