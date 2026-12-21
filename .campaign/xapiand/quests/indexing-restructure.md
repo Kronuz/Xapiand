@@ -35,6 +35,7 @@ Lead, 2026-12-16 (converge): ruling: Architecture review Xapiand:20b46feb6: no i
 Lead, 2026-12-17 (converge): extended by 1 rounds: D220.
 
 Lead, 2026-12-21 (converge): split A3, A4, A5, A6 into indexing-throughput.
+- Lead, 2026-12-21 (architecture review, third opening, Xapiand:74cbd983f): the memo's accept set is one class, closed once, with no src change. Sites: the 30 conjuncts in that review's table. Each gets one journal row and one end: killed (an edge with a base golden and a `--fails-without` mutant), equivalent (one job shows no output changes), or carried (row 4: feed-cache-root-keys; row 21: N1). probe2 joins the identity harness with base goldens, less F-FC's four documents and N1's. A2's "a mutant per mechanism" means these rows. A3-A6 moved to indexing-throughput.
 
 ## May land early
 
