@@ -15363,6 +15363,28 @@
         "todo": "e3d8bac5"
       },
       "text": "to do, critical path first:\ntodo: answer one-zstd (its journal waits on the lead: blocked on lead: compressors pin below compressors:4de3c20 (prerequisite); it asks: Lead: the compressors pins are below compressors:4de3c20 (msg-1049's floor). 1. strata's compressors pin (strata CMakeLists.txt:20, compressors:5c54128) must move to compressors:4de3c20 (or later), then Xapiand's strata pin (CMakeLists.txt:764, strata:85c64fb) to that strata commit. 2. Xapiand's ow\u2026; new): `campaign status one-zstd`, answer it (`campaign message one-zstd TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T13:42:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T13:42:10",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1273",
+      "items": {
+        "arm64-flakes": "arm64-flakes (until clean-close met: `campaign set arm64-flakes status=active`)",
+        "one-delete": "one-delete (until parity-rows, clean-close met: `campaign set one-delete status=active`)"
+      },
+      "settles": {
+        "start": [
+          "arm64-flakes",
+          "one-delete"
+        ]
+      },
+      "text": "clean-close landed: unlocks arm64-flakes (until clean-close met: `campaign set arm64-flakes status=active`); one-delete (until parity-rows, clean-close met: `campaign set one-delete status=active`)"
     }
   ],
   "pins": [
@@ -40194,18 +40216,12 @@
       "needs": [
         "cluster"
       ],
-      "parked": "2026-12-16T18:43:56",
       "provides": [],
-      "reason": "round 3 passed; the parked root_close_in_flight fix (a, park/one-delete/root-close-restart), RootRead::Outcome::closed and drop_here's deletion need files parity-rows and clean-close hold",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "until": [
-        "parity-rows",
-        "clean-close"
-      ],
-      "updated": "2026-12-17T00:21:52",
+      "updated": "2026-12-21T13:43:23",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
