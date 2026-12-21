@@ -6,7 +6,7 @@ Xapiand pins strata main (at or after strata:faf9d1ba, which carries the leave r
 
 ## Acceptance criteria
 
-- A1 Xapiand builds and its suite passes at the new strata pin (`campaign verify strata-pin-leave-rows`), CI green on every platform.
+- A1 Xapiand builds and its suite passes at the new strata, consensus and journal pins (`campaign verify strata-pin-leave-rows`), CI green on every platform.
 - A2 An index delete in a 3-node cluster records each shard group's membership at its drop: a test reads the leave rows after the delete and checks the members, values not counts, with a `--fails-without` mutant that passes an empty `at_drop`.
 - A3 A create or delete whose command exceeds `command_bound` is refused with a named error, not truncated: a test at the bound and one byte past it.
 - A4 [artifact] `docs/design/shard-group-host/reconcile.md` says how at_drop is read and what the leave-row steps still owe.
@@ -18,6 +18,8 @@ Consumes strata's namespace commands (create/delete_namespace, leave rows). Afte
 ## Decisions
 
 - Lead, 2026-12-21: opened from one-zstd's probe (strata faf9d1ba fails only at membership_root.cc:724 and :740). one-zstd keeps strata at 85c64fb and moves Xapiand's compressors declaration alone.
+
+- Lead, 2026-12-21: this pin commit also moves consensus to 008482d (or later on consensus main) with the journal, completion and reactor pins it needs (consensus 008482d needs a journal newer than a2f10bf), so strata, consensus and journal move once; cert-renewal builds on it. After root-close-deadline (membership_root.*) and one-zstd (CMakeLists.txt).
 
 ## May land early
 
