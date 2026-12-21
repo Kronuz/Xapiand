@@ -1,6 +1,6 @@
 # one-delete: journal
 
-State: working: round 4 (msg-4 rulings: root_close_in_flight restart, drop_here, RootRead closed, N1; A3 gate and note; CI cause)
+State: ready for review (round 4 at Xapiand:8cd01178b: msg-3, msg-4, the A3 gate and note, CI cause fixed)
 Quest: .campaign/xapiand/quests/one-delete.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -31,7 +31,10 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Local build and targeted runs (quiet light), then commit, push, queue round 4's evidence (A1 models, A2/A3
+1. Round 4 code at Xapiand:8cd01178b. Local (quiet light, build-ninja): test_index_delete 754 checks (gate: 274 files,
+   0 names), shard_map read/attributes/drop, parity_placement, rpc_methods, test_pool first-pin and registration,
+   replica_list, test_index_delete_http, node foreign_save and predrop, root_close_in_flight (14.9 s): each exit 0.
+   Then push, queue round 4's evidence (A1 models, A2/A3
    suites, root_close fails-without, `campaign verify --for A4`, ^cluster_ ctest), State ready for review, then
    waiting on jobs.
 2. Review (durability lens; design and correctness as the lead rules). M2 (D2's cost on a closed node's PUT) not run.
