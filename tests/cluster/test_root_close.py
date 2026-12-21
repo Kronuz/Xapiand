@@ -160,8 +160,22 @@ def test_held_learner(binary: str, root: Path) -> None:
             for n in nodes:
                 n.process.send_signal(signal.SIGCONT)
                 n.stop()
+            logs(at)
         return
     t.check(False, f"node1 stopped with a root install held in flight (one of {ATTEMPTS} attempts)")
+
+
+def logs(at: Path) -> None:
+    """Each node log of the attempt holds no sanitizer report (a node that exits by _Exit keeps TSan's exit code
+    from its status); every log's tail printed once a check failed."""
+    for log in sorted(at.glob("*.log")):
+        text = log.read_text(errors="replace")
+        reports = t.sanitizer_reports(text)
+        if not t.check(not reports, f"{log.name}: no sanitizer report ({len(reports)})"):
+            print(f"--- {log.name}: the first sanitizer report\n{reports[0]}")
+        if t.FAILURES:
+            print(f"--- {log.name} (last 40 lines)")
+            print("\n".join(text.splitlines()[-40:]))
 
 
 def main() -> int:
