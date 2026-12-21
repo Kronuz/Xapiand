@@ -27,8 +27,6 @@
 
 #pragma once
 
-#ifdef XAPIAND_TLS
-
 #include <cstddef>      // for std::size_t
 #include <memory>       // for std::shared_ptr
 #include <string>       // for std::string
@@ -49,4 +47,3 @@ void tls_setup(const std::string& cert, const std::string& key, std::size_t max_
 // Seconds until the certificate expires (negative once expired), for the daily check.
 long tls_seconds_to_expiry();
 
-#endif

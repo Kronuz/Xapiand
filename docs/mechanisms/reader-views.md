@@ -76,7 +76,7 @@ commit, a merge and the idle close go on, and the view stays readable until its 
   0.116 us at 256 (the architect's probe, x86_64, idle), about 0.08 us at 174, up to twice that when the scan also
   stamps the diagnostics. It does not grow with the other indexes or with the searches running on them.
 - **Indexes per search.** A search keeps the indexes of its current batch open until the batch ends, and the pool's
-  open-index budget is sized from the file-descriptor limit. A wide search walks its indexes in batches of at most
+  open-index budget is sized from the file-descriptor limit. A wide search reads its indexes in batches of at most
   `--concurrent-search-indexes` (`docs/mechanisms/wide-search.md`), so it holds one view and one open index per index of the
   batch, never one per index it names. `--max-search-indexes` (100,000) answers **400** for a runaway pattern. The
   per-index cap above stays a 503.

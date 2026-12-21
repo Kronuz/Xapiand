@@ -26,8 +26,6 @@
 
 #include "tls.h"
 
-#ifdef XAPIAND_TLS
-
 #include <stdexcept>          // for std::runtime_error
 #include <sys/resource.h>     // for getrlimit, RLIMIT_NOFILE
 #include <sys/stat.h>         // for stat
@@ -83,4 +81,3 @@ long tls_seconds_to_expiry() {
 	return long(days) * 86400 + seconds;
 }
 
-#endif

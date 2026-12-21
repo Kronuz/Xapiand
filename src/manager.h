@@ -35,7 +35,9 @@
 #include <string_view>                        // for std::string_view
 #include <vector>                             // for std::vector
 
+#include "atomic_shared_ptr.h"                // for atomic_shared_ptr
 #include "base_x.hh"                          // for Base62
+#include "cluster/deadline.h"                 // for cluster::WaitBound, cluster::unrequested
 #include "database/utils.h"                   // for UNKNOWN_REVISION
 #include "endpoint.h"                         // for Endpoint
 #include "enum.h"                             // for ENUM_CLASS
@@ -51,8 +53,11 @@
 class MsgPack;
 
 namespace http { class HttpAsioService; }
+namespace cluster { class Groups; class ReplicaCalls; class SearchParts; class Server; struct ServerMember; struct ShardReplicas; }
 namespace engine { class AsioHost; }
+class HttpRelay;
 class DatabasePool;
+class SchemaRecords;
 class SchemasLRU;
 class IndexResolverLRU;
 namespace control { class Tasks; }
@@ -117,13 +122,31 @@ public:
 	std::unique_ptr<http::HttpAsioService> http_service;
 	int http_port = 0;
 
+	// The journal host every consensus group runs on (docs/design/shard-group-host.md, D1): it outlives the
+	// cluster side, whose Node runs on its loops.
+	std::unique_ptr<cluster::Groups> cluster_groups;
+	// The cluster side: founded or joined (--token) before the node is set up, stopped first at the join.
+	std::unique_ptr<cluster::Server> cluster_server;
+	// D5's calls to this node's replicas, on the pool (docs/design/shard-group-host/join-leave.md).
+	std::unique_ptr<cluster::ReplicaCalls> replica_calls;
+	// D8's relayed requests, run through the search service on the HTTP reactors; set once those exist.
+	std::unique_ptr<HttpRelay> http_relay;
+	// The search parts other nodes ask of this one (cluster-release D10), on the HTTP reactors.
+	std::unique_ptr<cluster::SearchParts> search_parts;
+	std::atomic<bool> cluster_retired{false};  // M6: this node left; its data goes once the server stopped
+	// The directory as the cluster side last applied it, for `GET /`'s `nodes`; null with no cluster side.
+	atomic_shared_ptr<const std::vector<cluster::ServerMember>> cluster_nodes;
+
 	std::unique_ptr<SchemasLRU> schemas;
+	// The cluster's schemas, the root's index records (R-P2b); schemas read them while the cluster side lives.
+	std::unique_ptr<SchemaRecords> schema_records;
 	std::unique_ptr<DatabasePool> database_pool;
 	std::unique_ptr<IndexResolverLRU> index_settings_resolver;
 
 
 	std::atomic<State> state;
 	std::string node_name;
+	bool node_name_generated = false;  // drawn by name_generator at this start, so a join may draw another
 
 	// How long the shutdown waits for the writes that were admitted, before it reports what is unfinished and
 	// abandons it (docs/design/phase7c.md D16).
@@ -143,12 +166,17 @@ private:
 
 	std::shared_ptr<Logging> log;
 
+	void start_cluster();
+	task::task<void> register_indexes();
+
 	// The HTTP service whose stop() did not return within the bound: its thread still uses it, so it is kept.
 	std::unique_ptr<http::HttpAsioService> abandoned_http_;
 	bool abandoned_ = false;   // the stop gave up on the HTTP service or on the registry: the process exits without destroying them
 
 	std::atomic_llong _shutdown_asap;
 	std::atomic_llong _shutdown_now;
+	// When the stop was first asked (steady clock, ns; 0: not yet): its bound counts from here (join()).
+	std::atomic_llong _stop_asked{0};
 
 	std::chrono::steady_clock::time_point _process_start;
 
@@ -159,6 +187,7 @@ private:
 	std::atomic_llong _now;
 
 	void run_loop();
+	void stop_asked(std::chrono::steady_clock::time_point at);
 	void break_loop();
 	// Runs the control loop's thread until the tasks of `tasks` (and the registry's detached ones) have ended; the
 	// loop has stopped, so this thread drives it.
@@ -189,7 +218,8 @@ private:
 
 
 	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
-	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr);
+	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded, cluster::WaitBound bound);
+	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound);
 	void invalidate_settings_impl(const std::string& uri);
 
 	std::string server_metrics_impl();
@@ -254,8 +284,18 @@ public:
 
 	static task::task<IndexSettings> resolve_index_settings(std::string_view normalized_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
 
-	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr) {
-		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings);
+	// `creates`: the request creates the index when it is missing, so a cluster places it at the root first.
+	// `recorded`, when given: the root record's shards the endpoints came from (empty with no record, or no cluster).
+	// `bound`: the caller's (bound_of(request) on a request's path), which the root's reads and the placement share;
+	// none given, cluster::unrequested (request-deadline A6 makes it required).
+	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr, cluster::WaitBound bound = cluster::unrequested) {
+		return manager(true)->resolve_index_endpoints_impl(endpoint, writable, settings, creates, recorded, bound);
+	}
+
+	// This node's saved settings of `index` follow the root's record of it: `shards` shards of `copies` copies. The
+	// resolve's `bound` bounds its handler, which never waits on it (`.xapiand/indexes` is node-local).
+	static task::task<void> follow_record(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound) {
+		return manager(true)->follow_record_impl(index, shards, copies, bound);
 	}
 
 	// Schedules the debounced commit of a shard endpoint's pending writes on the control loop. False when the node

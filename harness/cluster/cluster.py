@@ -24,6 +24,8 @@
 Every node gets an HTTP port and a peer port from the OS, so concurrent runs never share one, and
 node i dials node j through the mesh's link (i, j) (faultlab/proxy.py), which partitions, resets and caps.
 The harness's process group owns every node: run.sh kills the group on exit and on timeout.
+The nodes form one cluster as an operator does (A7, A9): node 1 founds it, a token made on node 1
+joins each of the others through their seed, node 1's link.
 """
 
 from __future__ import annotations
@@ -33,9 +35,11 @@ import contextlib
 import http.client
 import json
 import os
+import re
 import shlex
 import signal
 import socket
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +47,7 @@ from typing import Any
 from faultlab.proxy import FaultLog, Mesh
 
 READY_SECONDS = 60.0
+JOIN_COMMAND = re.compile(r"XAPIAND_TOKEN=(\S+)")
 
 
 def free_port() -> int:
@@ -129,7 +134,8 @@ class Node:
 
 
 class Cluster:
-    """Starts, faults and stops the nodes. `node_args` applies to every node, `join_args` to all but node 1.
+    """Starts, faults and stops the nodes. `node_args` applies to every node, `join_args` to all but node 1,
+    after the formation's own: a cluster port and no multicast for every node, and a seed for all but node 1.
 
     Both are templates over {index} {name} {http} {peer} {data} {peers} {seed}: {peers} lists the
     link addresses this node dials the others by, and {seed} is its link to node 1.
@@ -150,6 +156,7 @@ class Cluster:
         self.join_args = join_args
         self.mesh = Mesh(log)
         self.nodes = {i: Node(i, f"node{i}", free_port(), free_port(), root / f"node{i}") for i in range(1, count + 1)}
+        self.token = ""  # node 1's join token, once made; a member ignores it at a restart
 
     def __len__(self) -> int:
         return len(self.nodes)
@@ -168,15 +175,34 @@ class Cluster:
             "peers": ",".join(self.mesh.address(node.index, j) for j in others),
             "seed": self.mesh.address(node.index, 1) if node.index != 1 else "",
         }
-        template = self.node_args + (" " + self.join_args if node.index != 1 else "")
+        formation = "--bind-address 127.0.0.1 --cluster-port {peer} --no-multicast"
+        if node.index != 1:
+            formation += " --seed {seed}"
+        template = " ".join((formation, self.node_args, self.join_args if node.index != 1 else ""))
         extra = [part.format_map(fields) for part in shlex.split(template)]
         return ["--port", str(node.http), "--name", node.name, "-D", str(node.data), *extra]
 
+    def make_token(self) -> str:
+        """`xapiand token create` on node 1 for the other nodes: it opens node 1's cluster port. Empty on failure."""
+        node = self.nodes[1]
+        uses = str(max(1, len(self.nodes) - 1))
+        argv = [str(self.binary), "token", "create", "--uses", uses, "--ttl", "1h", "-D", str(node.data)]
+        env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
+        r = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60, check=False)
+        with node.log.open("a") as log:
+            log.write(f"\n=== token create --uses {uses} --ttl 1h: exit {r.returncode}\n{r.stderr}")
+        m = JOIN_COMMAND.search(r.stdout)
+        return m.group(1) if r.returncode == 0 and m else ""
+
     async def start(self) -> list[str]:
-        """Launches node 1, waits for it, then the rest; returns the nodes that never answered."""
+        """Launches node 1, waits for it, makes the join token, then the rest; returns the nodes that never answered."""
         await self.mesh.start({i: node.peer for i, node in self.nodes.items()})
         missing: list[str] = []
         for i, node in self.nodes.items():
+            if i == 2:
+                self.token = await asyncio.to_thread(self.make_token)
+                if not self.token:
+                    return [n.name for n in list(self.nodes.values())[1:]] + missing
             await self.launch(node)
             if i == 1 and not await self.ready(node):
                 missing.append(node.name)
@@ -188,10 +214,18 @@ class Cluster:
     async def launch(self, node: Node) -> None:
         node.root.mkdir(parents=True, exist_ok=True)
         node.launches += 1
+        env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
+        if node.index != 1 and self.token:
+            env["XAPIAND_TOKEN"] = self.token
         with node.log.open("ab") as log:
             log.write(f"\n=== launch {node.launches}: {shlex.join(self.arguments(node))}\n".encode())
             node.process = await asyncio.create_subprocess_exec(
-                str(self.binary), *self.arguments(node), stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log
+                str(self.binary),
+                *self.arguments(node),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                env=env,
             )
         node.paused = False
 

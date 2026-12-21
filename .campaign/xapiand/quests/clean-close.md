@@ -26,8 +26,8 @@ cost applies to every catalog eviction, which matters at millions of indexes per
   mutant that treats any of those as clean fails a test.
 - A3 The stop is bounded by pending work: t10's node (about 70 indexes × 5 shards, all clean at
   the stop) stops gracefully with exit 0 in well under the 35 s bound, with the stop's phases
-  timed in the log before and after, at named commits. The arm64-flakes t10 job
-  (`harness/lua_bounds.py` with a 25 s PUT in flight) passes 6 of 6 at the head.
+  timed in the log before and after, at named commits: six `SCENARIO=stop` t10 runs at the head
+  (no flood) exit 0 inside the bound. t10 passing under the flood is arm64-flakes' A2 (D222).
 - A4 [artifact] docs/mechanisms/clean-close.md: what "clean" means (the predicate and why it is
   complete), what a close does in each case, and the stop's cost model.
 
@@ -62,6 +62,10 @@ any shard that is not clean.
   consensus lands. Option 2 is rejected (a per-create cost the many-indexes workload pays on every create);
   option 3 leaves F1's class open for t10's shape. The design re-check runs on Detent's answer.
 
+Lead, 2026-12-15 (converge): ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-17 (converge): ruling: D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
@@ -69,3 +73,14 @@ None.
 ## Tasks
 
 - T1 The predicate, the clean close, A1-A4 (files above; implementation, strong, high).
+
+- Lead (2026-12-07), on T1's files (journal Xapiand:0815dde68): option 3, built ahead. Every file T1 needs (the pins in
+  CMakeLists.txt, shard.cc's close_group, shard_group's commit_closes, pool.cc's Stop 3, tests/test_pool.cc) is
+  cluster's, and cluster is changing pool.cc, shard.cc and shard_group now; carving them out would stall D5. Cluster
+  moves the same pins anyway (strata 7c6f95e2 with completion 718aa37 and consensus 0951180), and master's next release
+  follows cluster-gate (D117), so no user waits on clean-close reaching master first. So clean-close merges cluster's
+  branch, builds T1 on it, merges cluster again before each evidence round, and lands right after cluster
+  (`after=cluster`); its file set gains those files then. Cluster's contributors keep Stop 3 and commit_closes' shape.
+- Lead: strata dropping RoleChanged (group.hh:87) is accepted and named for now: under the lazy NoOp a killed upload's
+  staging file lingers until the group's first write, a disk cost with no data at risk. The forward is a strata
+  follow-up after strata-refound-build releases group.hh (hunt.md).

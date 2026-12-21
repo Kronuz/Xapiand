@@ -57,3 +57,25 @@ When a query is executed, the result is a list of documents that match the
 query, best match first. With the `comments` query param (or `--comments`) each
 hit also carries `#weight`, `#rank` and `#percent`, which indicate how good a match
 for the query that particular document is.
+
+#### Boosting a term
+
+`_boost` is the within-query frequency of the terms an object makes: a whole number (the
+default is `1`) that raises the weight of a keyword, number or date term in the ranking. It
+sits beside `_value` or a cast, and a negative or non-integer boost answers `400`.
+
+```rest
+SEARCH /bank/
+
+{
+  "_query": {
+    "_or": [
+      {"favoriteFruit": {"_value": "banana", "_boost": 4}},
+      {"favoriteFruit": "apple"}
+    ]
+  }
+}
+```
+
+The words of a `text` field weigh by their frequency in the document and in the query
+string, not by `_boost`.
