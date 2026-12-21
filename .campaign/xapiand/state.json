@@ -40205,7 +40205,10 @@
         "docs/mechanisms/cluster-membership.md",
         "src/cluster/membership_root.*",
         "src/cluster/membership_node.*",
-        "tests/CMakeLists.txt"
+        "tests/CMakeLists.txt",
+        "src/database/pool.cc",
+        "src/database/pool.h",
+        "src/manager.cc"
       ],
       "landed": [],
       "lenses": [
@@ -40221,7 +40224,7 @@
       "risk": "high",
       "status": "active",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T13:43:23",
+      "updated": "2026-12-21T13:44:31",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
