@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs e2 261221-152053-c7d818 .. -152102-c8ce9b, e3 261221-152103-08de5f .. -152112-530712 (builds 261221-152049-c649c1, -152051-db7b07)
+State: waiting on jobs e2 round 1 261221-152053-c7d818 (done); e2 rounds 2-5 resubmitted as 261221-160233-e8ae70 (2a), -160248-d154cb (2b), -160250-0c4a4e (3a), -160252-510a9d (3b), -160254-b013c9 (4a), -160256-33466c (4b), -160259-368561 (5a), -160302-64e65c (5b); e3 -160304-a63854, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 (builds 261221-152049-c649c1, -152051-db7b07)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,6 +53,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   rebuild, c1, c2 in the same rounds: the build-to-build A/A beside each change) 261221-152053-c7d818,
   -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b -> e3 (C-logs agg subset, c2 vs c3)
   261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712.
+- e2 rounds 2-5 and e3 rounds 1-5 above were invalidated: round 2 (-152055-187cd2) ended exit 124 at ~280 s, not the
+  10 min cap: quiet's "met CPU speed limit 60%" note, so the rest skipped. Resubmitted (same binaries, commit
+  4f2474b18, refs SF/CH as before) as one --after chain after the done e2 round 1 -c7d818: each round K split into
+  `a` (fix2, bump, master) and `b` (c1, c2) jobs, same abround.sh and same ab/e2/<arm>/wiki/{S,X}/rK paths, so
+  compare.py reads them unchanged; e3 one job per round (abq.sh, c2 c3). Chain order: 2a 2b 3a 3b 4a 4b 5a 5b, e3 1-5.
+  Round 2's partial r2 files from -152055-187cd2 are overwritten by 2a/2b.
 
 ## Next
 
@@ -83,9 +89,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818, -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b, builds 261221-152049-c649c1, -152051-db7b07 |
+| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818 (done), 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, -160259-368561, -160302-64e65c, builds 261221-152049-c649c1, -152051-db7b07 |
 | A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
-| A2b | profile p2 261221-130148-dbb100; pending e3 261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712 |
+| A2b | profile p2 261221-130148-dbb100; pending e3 261221-160304-a63854, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |
 
 ## Result
 
