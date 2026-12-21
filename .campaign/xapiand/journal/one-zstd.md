@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: ready for review (lead, 2026-12-21): A1 0d86c5 passed; suite 8ccdfe passed at 4bdd2a596 (the first run timed out at 40 min, the check now allows 150); master merged at 116cffaa4; suite check and CI requeued at the merged head.
+State: waiting on CI (lead, 2026-12-21): A1 0d86c5, suite check 861861 at 815008b71, bottles 50915470813 green; CI 50906451260 at 116cffaa4 running its last job.
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,7 +53,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | job 261221-142011-0d86c5 (build xapiand + xapiand_codec_versions, cmake --install, harness/one_zstd_check.sh: no libzstd/liblz4 in otool -L/ldd, zstd 1.6.0 and LZ4 1.11.1, no zstd/lz4 file in the install) at 4bdd2a596633 |
 | A2 | job 261221-150415-8ccdfe (suite) at 4bdd2a596633 |
-| A3 | CI on the pushed branch; bottles.yml dispatch is the lead's |
+| A3 | CI run 50906451260 at 116cffaa4 (merge of master; journal-only commits since); bottles.yml dispatch publish=false, ref=116cffaa4, run 50915470813: success, all three bottles built (macos-15-intel, macos-15, macos-26) and merged locally, nothing published |
 | A4 | contrib/homebrew/xapiand.rb at a9ee01905: no `depends_on "zstd"` (the line is deleted; `grep zstd` is empty) |
 
 Files outside the brief's set, needed by the outcome: CMakeLists.txt, tests/codec_versions.cc,
