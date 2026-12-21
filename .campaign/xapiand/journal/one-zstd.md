@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: waiting on jobs 261221-142011-0d86c5 261221-150415-8ccdfe
+State: ready for review (lead, 2026-12-21): A1 0d86c5 passed; suite 8ccdfe passed at 4bdd2a596 (the first run timed out at 40 min, the check now allows 150); master merged at 116cffaa4; suite check and CI requeued at the merged head.
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
