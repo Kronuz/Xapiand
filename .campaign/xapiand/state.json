@@ -40293,9 +40293,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "one index-delete path: the own delete through the root's tombstone",
-      "updated": "2026-12-21T13:57:12",
+      "updated": "2026-12-21T16:12:15",
       "worktree": "../Xapiand-wt/xapiand/one-delete"
     },
     "one-draw-base-x": {
