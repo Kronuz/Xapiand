@@ -146,6 +146,7 @@ public:
 
 	std::atomic<State> state;
 	std::string node_name;
+	bool node_name_generated = false;  // drawn by name_generator at this start, so a join may draw another
 
 	// How long the shutdown waits for the writes that were admitted, before it reports what is unfinished and
 	// abandons it (docs/design/phase7c.md D16).

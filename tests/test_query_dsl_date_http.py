@@ -23,7 +23,7 @@
 
 Usage: test_query_dsl_date_http.py BINARY   (boots a node on a free port and a fresh data directory)
 """
-import http.client, json, os, shutil, socket, subprocess, sys, tempfile, time
+import http.client, json, os, shutil, subprocess, sys, tempfile, time
 
 binary = os.path.abspath(sys.argv[1])
 work = tempfile.mkdtemp(prefix="dsl-date-")
@@ -34,9 +34,10 @@ if os.geteuid() == 0:
     pw = pwd.getpwnam("nobody")
     os.chown(work, pw.pw_uid, pw.pw_gid)
     as_user = ["--uid", str(pw.pw_uid), "--gid", str(pw.pw_gid)]
-with socket.socket() as s:
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
+from test_cluster_process import free_port  # below the ephemeral range: no connect takes it first
+
+port = free_port()
 node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D", os.path.join(work, "data")] + as_user,
                         stdout=open(os.path.join(work, "node.log"), "w"), stderr=subprocess.STDOUT)
 failures = 0

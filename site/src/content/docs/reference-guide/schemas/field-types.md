@@ -44,7 +44,9 @@ in a document:
 ## Complex datatypes
 
 ### Object type
-* `object`
+* `object`: its fields are indexed under their dotted names (`obj.a`). `"_recurse": false` in the object
+  leaves its fields unindexed (the document still stores them), and an object inside it is as unindexed as the rest;
+  the object's siblings and parents are indexed as ever.
 
 ### Array type
 * `array`: written in front of another type, as in `array/integer`.

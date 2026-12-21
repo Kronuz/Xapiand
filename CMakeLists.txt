@@ -660,7 +660,7 @@ include_directories("${term_color_SOURCE_DIR}")
 # into XAPIAND_OBJ below, the logger way). Their headers go on the include path and
 # Xapiand's in-tree copies are dropped; they build on char-classify / split /
 # static-string / term-color (already on the path above) + repr.
-FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG def41f82ee053b04f7dd2279db60df047060d4d4)
+FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG fcf2dc3bbc8cadd5fc707edba727282c46d156a9)
 foreach(dep endian repr strings url_parser)
 	FetchContent_MakeAvailable(${dep})
 endforeach()
@@ -765,7 +765,9 @@ FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git 
 FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG f6bc2785c1a04bacb9a856ef65f79a0012dde6b4)  # consensus main: strata 7c6f95e2's pin; bulk loops (7731ae4), RFTHARD2
 FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG a2f10bfd152f569299509105a96814d8d7ca884d)  # journal main: consensus f6bc278's pin
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 9ca83cca400ee5318f74aa480b56a4b9d4ff48ec)  # completion main: consensus f6bc278's pin
-FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
+FetchContent_Declare(termdict GIT_REPOSITORY https://github.com/Kronuz/termdict.git GIT_TAG 3f13708090690371c959c09ffeb2c882c4c49a5f)  # termdict main: prospect 4e676ab's pin (cursor::seek(from, visit) for term expansion)
+FetchContent_Declare(automata GIT_REPOSITORY https://github.com/Kronuz/automata.git GIT_TAG a289a073d7dfae10ca6226abaa53e4ce459fedc5)  # automata main: prospect 4e676ab's pin
+FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG 4e676ab1ba337bc99c4b4a08037d633ffa4ae194)  # prospect main: two-phase source_scorer under a conjunction
 FetchContent_MakeAvailable(prospect)
 
 # strings: Xapiand files historically obtained log.h transitively through strings.hh

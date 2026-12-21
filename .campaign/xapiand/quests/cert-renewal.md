@@ -21,8 +21,6 @@ expire after 365 days and nothing renews them: `identity.cc:311`, `joins.cc:112`
   node restarted mid-renewal comes back with a valid one (kill at each renewal step).
 - A3 A removed node cannot renew: `node remove` then its renewal is refused, and S1's probe still
   closes it after 0 bytes.
-- A4 CA reissue: replacing the CA re-signs every live node without a cluster-wide outage; a node
-  down during the reissue rejoins with the token flow.
 - A5 [artifact] `docs/mechanisms/cert-renewal.md`: how renewal works, its lifecycle and its
   failure rows.
 
@@ -34,6 +32,8 @@ records. Changes the certificate's lifetime handling; no HTTP API change.
 ## Decisions
 
 - D195 (owner, 2026-12-08): its own quest, after cluster, required before the first release.
+
+- Lead, 2026-12-17 (B1-B3): B1 (a): consensus's `Issuer` takes seconds (quest consensus-issuer-seconds), then Xapiand repins consensus; until it lands, jobs build against it with FETCHCONTENT_SOURCE_DIR_CONSENSUS. B2: src/cluster/CMakeLists.txt and tests/cluster/CMakeLists.txt added; `src/cluster/node.*` is one-delete's (73 changed lines): renewal lives in cert_renewal.*, tested by constructing it directly, and the node.* wiring is the last step, after one-delete lands (ordered). B3 (a): A4 (CA replacement, wire and disk formats) is its own quest, cert-ca-replace, after this one; still in the first release (D195).
 
 ## May land early
 
