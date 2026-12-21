@@ -64,6 +64,51 @@ passes its live one and the memo passes the plan's. There is one implementation 
 Building is idempotent: two threads may build the same snapshot's plan, and the last one stored wins. A completion
 that would write the schema leaves no plan entries for the snapshot (checked after the build).
 
+## The accept set
+
+The memo takes a field only where the walk below it does one store step and one `index_item` per emission
+specification. Thirty conjuncts bound that set; each one dropped widens it. Each has one mutant in
+tests/test_indexing_restructure_mutants.sh and one end: killed (an input in the identity harness, golden from the
+base, fails the identity test under the mutant), equivalent (dropping it changes no digest of the harness; the
+conjunct that implies it or the reason no input reaches it is named), or carried (masked by a defect on main, with
+the quest that unmasks it).
+
+| # | Where | Conjunct | Mutant | End |
+|---|---|---|---|---|
+| 1 | index.cc:130 | the schema is unwritten at entry | `entry-written` | equivalent: no `Schema` reaches `index` with a written schema (a prepare takes a fresh one per try; DocIndexer stops a pull at the first change) |
+| 2 | index.cc:139 | `plan->usable` | `usable-ignored` | equivalent by the run, so rows 9-13 are too on these inputs: dropping all five changes no digest |
+| 3 | index.cc:139 | `!mut_schema` after the root keys | `memo-after-root-write` | equivalent: implied by rows 1 and 4 (only a processed root key writes) |
+| 4 | index.cc:139 | no root key was processed | `memo-under-root-key` | carried: the feed cache replays a specification fed under a document's root keys (F-FC); feed-cache-root-keys |
+| 5 | index.cc:582-593 | comments, unrecursed and ignored names return first | `memo-before-skips` | equivalent: no planned field reaches those returns. A comment name is never planned; an unrecursed root leaves no usable plan; the schema keeps no root `_ignore` beside a typed field it names (a write drops the named field's type, an update drops the `_ignore`; probe root-ignore) |
+| 6 | plan.cc:179 | `mut_schema` (N2) | `guard-written` | equivalent: writing a new root field leaves the planned fields' specifications as they are; the root's fields are read from the snapshot either way |
+| 7 | plan.cc:179 | only at the snapshot's root (G1) | `memo-below-root` | killed: probe typed 170, 171, 199 (a nested key equal to a planned root field of another type) |
+| 8 | plan.cc:182 | `plain_scalar(object)` | `scalar-any` | killed: probe typed (arrays and maps on planned fields) and the edges |
+| 9 | plan.cc:109 | the root is concrete | `usable-unconcrete` | equivalent by the run: no corpus root, written or dynamic, is unconcrete |
+| 10 | plan.cc:109 | the root recurses | `usable-unrecursed` | equivalent: row 5's recurse check returns first (probe root-norecurse) |
+| 11 | plan.cc:109 | the root is not a namespace | `usable-namespace` | equivalent: a namespace root plans no field (probe root-namespace) |
+| 12 | plan.cc:110 | the root's type is object | `usable-any-type` | equivalent by the run: no corpus root has another type |
+| 13 | plan.cc:112 | no root script | `usable-scripted` | equivalent by the run: probe root-script (a root script that returns the document) |
+| 14 | plan.cc:123-124 | `_id`, `_version` or a valid name | `plan-reserved-names` | killed: feeding a reserved schema key throws, so every planned document fails (edges) |
+| 15 | plan.cc:124 | no dot in the name | `plan-dotted-names` | equivalent: a schema keeps no dotted key (a dotted key is written nested) |
+| 16 | plan.cc:131 | the field is found | `plan-unfound` | equivalent: the loop iterates the root's own keys |
+| 17 | plan.cc:135 | concrete | `plan-unconcrete-completed` | killed: completing a field the schema gives no type, from no value, fails (edges, probe field-untyped) |
+| 18 | plan.cc:48 | concrete | `plannable-unconcrete` | equivalent: implied by row 17 |
+| 19 | plan.cc:48 | complete | `plannable-incomplete` | equivalent: implied by the completion at plan.cc:138; its narrowing mutant `uncompleted` fails coverage |
+| 20 | plan.cc:49 | type is not empty | `plannable-empty-type` | equivalent: implied by row 17 |
+| 21 | plan.cc:49 | type is not object | `plannable-object` | carried: a scalar for an object field asserts in both arms (N1); its hunt row |
+| 22 | plan.cc:49 | type is not foreign | `plannable-foreign-type` | equivalent: no root field becomes foreign in process (a schema write refuses a foreign field's properties; a document's `_endpoint` is refused) |
+| 23 | plan.cc:50 | the foreign slot is not foreign | `plannable-foreign-slot` | equivalent: as row 22 |
+| 24 | plan.cc:50 | no endpoint | `plannable-endpoint` | equivalent: as row 22 |
+| 25 | plan.cc:51 | not a namespace | `plannable-namespace` | equivalent by the run: probe field-namespace-flat (a typed namespace field, partial paths off, scalar values) and field-namespace |
+| 26 | plan.cc:51 | no partial paths | `plannable-partial-paths` | equivalent: implied by row 25; a write refuses partial paths without a namespace |
+| 27 | plan.cc:51 | not inside a namespace | `plannable-inside-namespace` | equivalent: implied by row 11; a namespace root's documents fail in both arms |
+| 28 | plan.cc:52 | not a uuid field | `plannable-uuid-field` | equivalent by the run: probe uuid-field (a root key that is a uuid, typed by an earlier document) |
+| 29 | plan.cc:54 | no script | `plannable-scripted` | equivalent: only the root's script runs (`call_script`, index.cc:324); probe field-script |
+| 30 | plan.cc:159-163 | a build that wrote the schema leaves no fields | `plan-written-kept` | equivalent: implied by row 17 (a concrete field's completion writes nothing) |
+
+A narrowing mutant needs no input of its own: the coverage check fails it. A later input that tells an
+equivalent row apart makes it a killed row.
+
 ## Proof
 
 `exact_unchanged` is proven with `Serialize::exact` by test_node's D92 table
@@ -73,5 +118,6 @@ with golden files captured from the walk at the branch base: its serialization u
 field (the one order the index erases; fields stay in arrival order) with the schema it writes, its terms, and its
 stored record. The journal line's bytes are not pinned. It asserts that every root field of each corpus document
 that leaves the schema unchanged takes the memo (`Schema::walk_counts`: fields taken and missed). Mutants (tests/test_indexing_restructure_mutants.sh):
-`uncompleted` fails the coverage assertion; `wrong-prefix`, `memo-stored-raw`, `field-order` and
-`root-spc-unfed` the identity.
+`uncompleted` fails the coverage assertion; `wrong-prefix`, `memo-stored-raw`, `field-order`,
+`root-spc-unfed`, `null-unstored` and the accept set's killed rows the identity. The probe corpora are the
+correctness review's base-against-head differential and the accept set's far sides, each on its own schema.

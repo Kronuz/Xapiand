@@ -467,9 +467,9 @@ std::vector<Corpus> probe_corpora() {
 
 	add("kwid", probe_kwid_ndjson, nullptr);
 
-	// The accept set's far sides (docs/mechanisms/indexing-pipeline.md): a root `_ignore` naming a planned field, a
-	// namespace root, a root script, a field script, a namespace field, a field the schema gives no type, a field
-	// named by a uuid. The scripts drop `_id`, so the object they return has one key and a fixed order.
+	// The accept set's far sides (docs/mechanisms/indexing-pipeline.md): a root `_ignore` naming a schema field, a
+	// namespace root, a root script, a field script, namespace fields with and without partial paths, a field the
+	// schema gives no type, a field named by a uuid. The scripts drop `_id`, so the object they return has one key and a fixed order.
 	const auto rooted_with = [](const char* flag, MsgPack value) {
 		MsgPack rooted({{"k", typed("keyword")}, {"i", typed("integer")}});
 		rooted[flag] = std::move(value);
@@ -486,6 +486,8 @@ std::vector<Corpus> probe_corpora() {
 	add("field-script", probe_field_ndjson, &field_script);
 	const auto field_namespace = with_f(MsgPack({{"_type", "keyword"}, {"_namespace", true}}));
 	add("field-namespace", probe_field_ndjson, &field_namespace);
+	const auto field_namespace_flat = with_f(MsgPack({{"_type", "keyword"}, {"_namespace", true}, {"_partial_paths", false}}));
+	add("field-namespace-flat", probe_field_ndjson, &field_namespace_flat);
 	const auto field_namespace_untyped = with_f(MsgPack({{"_namespace", true}}));
 	add("field-namespace-untyped", probe_field_ndjson, &field_namespace_untyped);
 	const auto field_untyped = with_f(MsgPack({{"_index", "none"}}));

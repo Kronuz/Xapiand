@@ -35,6 +35,11 @@ for arm in "$@"; do
 	cp "$(find "$B" -name xapiand_test_indexing_restructure -type f -perm -u+x | head -1)" "$OUT/$name/"
 	echo "arm $name: $(git rev-parse --short HEAD) built into $OUT/$name"
 	git checkout -q -- .
+	# the harness files the commit does not track would block the next checkout
+	for f in "$harness"/*; do
+		t=tests/${f##*/}
+		git ls-files --error-unmatch "$t" >/dev/null 2>&1 || rm -f "$t"
+	done
 done
 git checkout -q --detach "$start"
 rm -rf "$harness"
