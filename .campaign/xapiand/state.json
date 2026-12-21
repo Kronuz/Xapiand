@@ -18055,7 +18055,40 @@
         "src/main.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T13:42:00",
+          "ci": {
+            "carried": true,
+            "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
+            "runs": [
+              50075628456
+            ]
+          },
+          "commit": "7c132e2e96656a6e8fa709cc2fba14b9b429d53b",
+          "criteria": {
+            "A1": "261217-103801-bf41d0 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files); fails without: 261207-142529-df6732",
+            "A2": "261217-103801-bf41d0 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files); fails without: 261217-103916-9631e6",
+            "A3": "261217-103805-c68f52 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103810-0d0b77 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103829-b50567 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103833-b9e651 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103904-d3e151 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103908-a2d4a7 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files), 261217-103911-22f3f1 (passed at 26e6722f58b5; only 1 merge from main since, none touching its files); fails without: 261217-052133-9525c0, 261217-052136-0b4b86, 261217-052139-4cf7dc, 261217-052142-3edaa0",
+            "A4": "docs/mechanisms/clean-close.md at Xapiand:818fc71c9 (third re-check APPROVE); (e) \"Measured at the head\" adds A3's numbers"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "fdf5f02151ade960360ee5dc8754d71beed53ae9",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "154b38122ad0490a3c89484a18722469c57ab435",
+          "reason": "",
+          "tested": "7c132e2e96656a6e8fa709cc2fba14b9b429d53b",
+          "waived": {
+            "261217-103900-2e6b79": "run never reached SIGTERM: the design re-check's probe 261221-132814-bf96ec shows the only failure the t10 wrapper's grep hides is a setup PUT answering non-2xx (test_clean_close_stop.py:127-130, master code outside A3); 8 of 8 runs that reached the stop exit 0 inside the bound (reviews/clean-close-design.md, re-check of D222, APPROVE)"
+          }
+        }
+      ],
       "lenses": [
         "durability",
         "design"
@@ -18072,6 +18105,126 @@
           "closed": "lead: plan (a) is quest root-close-deadline, after one-delete",
           "id": "msg-11",
           "text": "Lead, from flake-hunt (docs/dev/flakes.md on quest/xapiand/flake-hunt): a node's root close waits up to 60 s for a learner's install flight (src/cluster/membership_root.cc:1408), past the 35 s stop budget (src/manager.cc:401). Recommended (a): end that wait at the stop's deadline. Fold it into clean-close with a test, or answer why it is out of scope."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T07:28:13",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-01T07:28:13",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead's ruling on Blocked on: option 1 with consensus accepting a NoOp-only tail is the fix; option 2 (journal's batched close for the stop) follows it; option 3 is rejected (it shapes Xapiand around strata and moves the cost to open, which the many-indexes workload pays on every eviction cycle). This crosses strata, consensus (Detent's) and journal, so design first, then one quest per repository. Your next step, inside your file set: write docs/mechanisms/clean-close.md as the design: (a) the exact predicate for 'nothing above P_b changes what a recovery rebuilds' and why it is complete (every entry kind, strata's uncommitted state, file-set changes); (b) the consensus rule change (closed_state with a NoOp-only tail: what a reopen and a recovery then do, why a NoOp-only tail is safe to leave unclosed, election cost per open with and without it); (c) journal's close_group batching for the stop; (d) every crash point and what an open finds; (e) the measured cost today per clean close (syncs, bundle, ms under ASan and release) and the expected t10 Stop 3 after (1) alone and after (1)+(2), from your probe 927204's numbers. Name each file each repository would change. Mark the journal 'ready for design review' when the note is pushed; the lead runs a design review (durability) and asks Detent's lead about the consensus rule meanwhile. Don't edit strata, consensus or journal."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T09:13:45",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-01T09:13:45",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead's ruling on Blocked on: the rebase (option 3) is dropped on your numbers, and 261201-090451-1583ab is cancelled (it couldn't move the ruling). Option 1 is not chosen: its NoOp tail blocks Host::park (Detent, msg-474), against the millions-of-idle-groups goal. The lead prefers option 2, a lazy election NoOp for a lone voter (no NoOp until the first proposal), with (c)'s batched table records, gated by (a)'s predicate. A group that's only read keeps base == applied, so closed_state(), close-into-table and park stay as today. Its consensus question, whether a lone voter can serve read-index reads before a current-term commit, is with Detent's lead. Blocked on Detent's answer."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T09:19:18",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-01T09:19:18",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Detent's verdict on option 2 (lead's msg-489): sound only under exact conditions. (1) Skip the NoOp only when lone_voter() and durable commit == last_index() at become_leader; otherwise (the D4/TimeoutNow path, a crash leaving commit < last, an uncommitted config in the tail) the NoOp stays. (2) admit_read admits a lazy lone voter only while no earlier-term entry sits above commit. ChangeMembership on a lazy leader appends the deferred NoOp first. leader_at_rest won't hold for a lone voter with learners until its first write. Ours: chunked-command retirement (shard_group.cc:247-255,451) waits for the first write, so staging files stay until then; say in the note whether that's acceptable or what retires them. It would be a consensus quest after consensus-timeoutnow-reservation, pending the owner's yes. Next, in your file set only: rewrite (b) of the note to this design (Detent's conditions and test list cited from msg-489), restate (e)'s expected stop (skipped-checkpoint runs: 0.7-2.1 s) and keep (c)'s batching. Then mark the journal ready for design review."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T09:33:26",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-01T09:33:26",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead on the durability review (CHANGES, reviews/clean-close-durability.md at Xapiand:bd2469859): F1 takes option 2, a lone voter defers its ballot persist to its first batch (asked of Detent's lead), so an open that is only read writes nothing and the close goes into the table unchanged; option 1 (a record format change) is the fallback if Detent says no. F2 and F3 are fixed in the note. This is fix round 1 of 2."
+        },
+        {
+          "announced": {
+            "at": "2026-12-01T09:36:52",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-01T09:36:52",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Lead, superseding msg-4's F1 choice (Detent's lead, lead msg-490): a deferred ballot is unsound at close (closed_state records durable_ = T-1; a reopen would resume leading a term it never won, the D4 case) and reuses terms (response tokens restart per Core). F1 takes option 1: the journal's table record carries consensus's closed hard state, recovery takes the later of it and the log's, and the journal close accepts batches above the base that hold only hard state superseded by the table record (refused today at journal.h:359, worker.h:692). Persist-before-act stays: one sync per open (the ballot), nothing per clean close; with the lazy NoOp a read-only open then close parks. Journal format change plus consensus (formats stay open before release). Answer by id."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T09:35:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-07T09:35:37",
+          "by": "lead",
+          "id": "msg-6",
+          "text": "Lead's ruling on T1's files (quest file's last Decision, Xapiand:519dfb37a): option 3, built ahead. Merge quest/xapiand/cluster into your branch, build T1 on it, merge cluster again before each evidence round; clean-close lands right after cluster (after=cluster) and its file set gains those files then. The RoleChanged gap is accepted and named (hunt row); the forward is a strata follow-up after strata-refound-build."
+        },
+        {
+          "announced": {
+            "at": "2026-12-07T22:24:14",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-07T22:24:14",
+          "by": "lead",
+          "id": "msg-7",
+          "text": "Stop pairs re-chained by the lead after the reboot: Release build 261207-222327-b57e53 (rerun of the interrupted 7a688b), then pairs 1-5 261207-222401-2fd30a, 222403-a5b645, 222404-84e0ab, 222406-e40b00, 222408-f70cc4 (all --after b57e53, slot xapiand-clean-close-stop). The earlier ids are cancelled."
+        },
+        {
+          "announced": {
+            "at": "2026-12-08T00:02:14",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-08T00:02:14",
+          "by": "lead",
+          "id": "msg-8",
+          "text": "t10 runs moved to exclusive by the lead: the strict runs 1 and 2 (0fa653, 824946) passed (failed 0 of 1) but were voided by the CPU speed limit (64%, 66%). New ids, --for A3, after c1c266 and ef53f7: runs 1-6 261208-000155-fbdb3f, 000157-05fa5a, 000159-dc404f, 000201-7be54e, 000202-6177a8, 000204-187461; before 261208-000206-27cd75. Cancelled: 697fd8, 7af2cb, ee10f8, 020e48, 7d1268, 757457. Both voided runs answered the in-flight PUT 24.1-24.2 s after SIGTERM: compare with the before run."
+        },
+        {
+          "announced": {
+            "at": "2026-12-08T02:01:37",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-08T02:01:37",
+          "by": "lead",
+          "id": "msg-9",
+          "text": "t10 runs resubmitted at light by the lead, as arm64-flakes defines t10 (its jobs ran light): all 8 strict/exclusive runs passed (failed 0 of 1) but every one was voided by the CPU speed limit (64-68%); the ASan t10 itself trips it on this Intel host, even alone. Phase timings come from the five Release stop pairs (2fd30a, a5b645, 84e0ab, e40b00, f70cc4). New ids, --for A3: 261208-020111-6ea45a, 020114-47d00d, 020116-aeb648, 020119-53fccd, 020122-b109c6, 020125-35f5f7; before 261208-020128-8b2f6a. Stop pairs: exit after the PUT answer 1.89-1.90 s before vs 2.00-2.02 s after, stop3+stop4 0.214 vs 0.153 s: find the ~0.17 s outside the timed phases."
+        },
+        {
+          "announced": {
+            "at": "2026-12-16T22:05:25",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "7c132e2e9665",
+          "at": "2026-12-16T22:05:25",
+          "by": "lead",
+          "id": "msg-10",
+          "text": "Lead: a pre-existing shutdown-order bug in your area (hunt row 2026-12-17): TSan heap-use-after-free in task::detail::transfer at exit. main.cc:1053 atexit(cleanup_manager) -> XapiandManager::join -> drain_control runs coroutines after exit() has run the main thread's TLS destructors, which freed task's thread_local trampoline (scheduler.hh:259/277). Seen in CI 49974934249 (cluster_process_three, used1 exit 66), 49919775644 (your aeb905d60) and 49931825137. Fix the order (join before exit's TLS teardown, e.g. main returns through cleanup rather than atexit), with a test that fails under TSan without it; fold into clean-close if it fits its criteria, else tell the lead."
         }
       ],
       "milestone": "first-release",
@@ -18080,9 +18233,9 @@
       "repo": ".",
       "risk": "high",
       "scope": "finishing",
-      "status": "review",
+      "status": "landed",
       "title": "A clean shard's close costs no commit",
-      "updated": "2026-12-21T13:41:02",
+      "updated": "2026-12-21T13:42:10",
       "worktree": "../Xapiand-wt/xapiand/clean-close"
     },
     "cli-restore-records": {
