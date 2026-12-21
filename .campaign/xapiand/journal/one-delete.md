@@ -50,7 +50,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/one-delete.md revision 2 at Xapiand:003d5e053; M1 jobs at Xapiand:4e6d1c0b9, each exit 0 RESULT: PASS: F1 261216-134103-c14ca2, F2 261216-134104-17b012, F3 261216-134105-a930ef; round 1 M1 261216-130257-ca48f1; design review CHANGES at 7db6cca1b, fixes awaiting confirmation |
+| A1 | docs/design/one-delete.md; models at round 4 (code 8cd01178b, jobs at 90cffc1f9), each exit 0 RESULT: PASS: M1 261221-142850-3a0f97, F1 261221-142852-1e268a, F2 261221-142855-358653, F3 261221-142857-b599f9; design APPROVE accepted, durability APPROVE (reviews/one-delete-durability.md, Xapiand:36623f1c5) |
 | A2 | round 1 (step 1, D10) at Xapiand:b82a15c82: node suite 261216-142856-a967d5; F1 fails-without at mutant/one-delete/d10 (Xapiand:2641c9bea) 261216-142904-ddc42a; D8 fails-without at mutant/one-delete/d8 (Xapiand:83852a7f2) 261216-142911-34f58a. Round 2 (step 2b) at Xapiand:61e046c21: node suite 261216-152715-ff37e3, test_index_delete 261216-152719-b970fe, parity_parts 261216-152724-e4bcfe; X3 fails-without at mutant/one-delete/d2 (Xapiand:b7749c605) 261216-152731-65c267; D2 probe fails-without at the same mutant 261216-152738-22cecc; restart row fails-without at mutant/one-delete/reconcile (Xapiand:5dec149d6) 261216-152744-ffaf7a |
 | A3 | round 2: node suite 261216-152715-ff37e3 (predrop on `.predrop`), test_index_delete 261216-152719-b970fe (one intent kind). The grep gate and drop_here's deletion wait (Blocked on) |
 | A4 | round 1: cluster check 261216-142916-ddc312 (exit 0). Round 2: cluster check 261216-152751-72774a, ^cluster_ ctest 261216-152807-375cec |
