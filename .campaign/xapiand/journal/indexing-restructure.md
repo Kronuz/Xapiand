@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs: CI 50855952491 at 68ceabce3 (queued on GitHub runners)
+State: working: the memo's accept-set round (architecture review, third opening): screening 30 conjuncts; base goldens r12 queued (261221-130957-4a2c2e, 261221-131003-0cb741)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
