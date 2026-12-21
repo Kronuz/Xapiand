@@ -13,3 +13,6 @@ Doing entries trimmed from the journal, oldest first.
   - Step 2a (D10): `ShardMap::place` answers `Placement::Outcome::deleted` for a tombstoned record (503);
     `test_a_foreign_save_into_a_tombstoned_index_is_refused` (open fixture now; closed fixture after step 2b).
 
+- T1 round 2 (step 2b) at Xapiand:5809a2908 and round 3 at Xapiand:d7c06c1a3: see one-delete-history.md and the
+  Evidence below.
+
