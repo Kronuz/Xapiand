@@ -1,25 +1,21 @@
 # arm64-flakes: journal
 
-State: blocked on lead: t10's stop overrun is a src cause (see Blocked on)
+State: implementing round 2 (msg-2: the catalogs' wide lanes)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
 
-msg (lead, t10 A2 3269e2 failed 1 of 6, exit 75 after 66.1 s): root-caused; the cause is in src (Blocked on).
-- Probe job 261201-064221-aa8d90 (25 s PUT in flight, 8 busy loops, node log with ms on a slow stop; cancelled
-  after 3 runs, log kept at .scratch/arm64-flakes/probe-aa8d90.log): stops of 55.6 s (exit 0), 28.7 s (0) and
-  66.3 s (75). In each the PUT answered 24.1 s after SIGTERM and Stops 1-2 took 0.1 s; Stop 3 (the indexes)
-  took 24.2 s in the 55.6 s stop and ran to join's 35 s deadline in the 66.3 s one, which abandoned slots
-  "(closing, 0 pins, in a transition)": 80 printed, about 70 indexes x 5 shards in all.
-- Mechanism: every slot's shutdown close is posted to its catalog's one executor group
-  (strata catalog.hh `post` -> `group_`), and the pool makes that executor with per_group = 1
-  (src/database/pool.cc:732), so each catalog partition closes its shards one at a time. Partitions =
-  min(work threads, 8, soft_open / 16): 8 here, 4 on CI's runner. Stop 3 = slots / partitions x one close's
-  latency (a commit with fsync, ASan), which load stretches: 70 one-doc indexes stop in 2.1 s idle, 5-12 s
-  beside 8-16 busy loops, 24 s+ under the job's load.
-- Forced, all exit 0 (ruled out): a request in flight is counted and waited for (25 s body: 27.7-31.6 s;
-  38 s: 41.0 s), one past the ~40 s immediate path is cut by Stop 1 (44 s body: 41.1 s), a Lua write admitted
-  at 40 s (46.9 s). Stops 1-2 are not where the time goes.
+Round 2 (msg-2, option 1): the catalogs get groups of their own width. pool.cc's `PoolExecutor` keeps the index
+background and the replica list on per_group 1 and gives the catalogs `lanes()`, a work_pool_executor with per_group
+= the pool's threads (the pool's merge cap, threads - reserve, bounds them all). Stop 3 is then slots x latency /
+workers. strata needs no change (its catalog_stress_test runs per_group 2-3, C21). pool.h is untouched (executor_ is
+already a `strata::executor`).
+- Expected gain is host-dependent: partitions = min(threads, 8, soft_open / 16), so at <= 8 threads (CI's 4-core
+  runner) partitions already equal the workers and merge-class work holds at most threads - 1: no change there. At
+  16 threads (this host) lanes go from 8 to 15.
+- Job scripts: .scratch/arm64-flakes/job-lanes-bound.sh (probe: 30 ms per close_payload, most closes at once must
+  exceed the partitions; MUTANT=1 per_group 1), job-lanes-t10.sh (t10 x RUNS with the 25 s PUT, stop phases, flood
+  answers; AB=1 interleaves a per_group-1 build).
 
 ## Next
 
@@ -54,13 +50,14 @@ msg (lead, t10 A2 3269e2 failed 1 of 6, exit 75 after 66.1 s): root-caused; the 
 
 ## Blocked on
 
-t10's stop overruns D16's 35 s in Stop 3 under load (src, not my file set). Files: src/database/pool.cc:732
-(`work_pool_executor(*work_pool_, 1)`) and strata's catalog.hh (`post` to one `group_` per catalog). Options:
-1. Shutdown closes run wider: a per_group above 1 for the catalog's group, or shutdown closes on groups of their
-   own, so Stop 3 is bounded by slots x latency / workers, not / partitions. Recommended; measure at the t10 load.
-2. Skip the commit in the close of a shard with nothing pending (many t10 shards hold no write).
-3. Leave it and accept exit 75 under load: rejected by the lead.
-Next once unblocked: rerun A2 (t10 x6 with the 25 s PUT) at a head with the fix.
+Nothing. (Round 1's block on Stop 3's serial closes: answered by msg-1, clean-close, landed Xapiand:6b02c9d01, and msg-2,
+option 1, this round.)
+
+## Messages
+
+- msg-1 (lead, clean-close fixes the stop's cost): done; clean-close landed and master is merged at Xapiand:d18fcb0f5.
+  The t10 harness fix stays as is (45 + 35 s, exit 0). A2's t10 job reruns at this round's head.
+- msg-2 (lead, option 1): taken; the change, its bound test and its mutant are this round (Doing).
 
 ## Evidence
 
