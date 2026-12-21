@@ -11,10 +11,6 @@ Indexing is Xapiand's specialty. On speed-floor's harness (C-logs, C-wiki), bulk
 
 - A1 [artifact] `docs/design/indexing-pipeline.md`: the pipeline from request body to strata, one mechanism per stage. It covers what Schema::index does per field and what it should do, allocation ownership (no per-document heap churn on the hot path), one encode, and a parallel write path per shard group (its ordering and durability against the group's turn and commit row). Each stage has its measured cost now and its target. Reviewed by the design lens before any phase in cluster's files starts.
 - A2 Schema indexing and term generation, phase 1 (schema files): `Schema::index` CPU per document falls by at least half on C-logs, measured in CPU-seconds per 1,000 documents (not share, which moves as other stages shrink), and C-wiki's phase-1 number is stated. C-wiki's half needs phase 3 and Kronuz/analysis's analysis-bulk-append (tokenizer and intern) and is carried by the phase-3 quest of the A3-A6 split (lead entry of 2026-12-16, D220). Documents, terms, values and stored data stay identical (an identity test over both corpora, byte for byte on the index, through the one walk and its per-field memo), with a mutant per mechanism.
-- A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
-- A4 One encode: each document is encoded once on its way to strata; output identical.
-- A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 ## Contracts
 
@@ -37,6 +33,8 @@ Lead, 2026-12-16 (architecture review, reviews/indexing-restructure-architecture
 Lead, 2026-12-16 (converge): ruling: Architecture review Xapiand:20b46feb6: no invariant fails at Xapiand:7943cc6da; the loop is process-caused plus one scope class (D6, G1). One walk the other way: today's walk stays the only walk and reads the plan as its per-field memo (folded into index_new_object); plan_walk, plan_covers and S2 steps 2-7 deleted. One strict A/B of the fold against 7943cc6da decides; a considerable gap goes to the owner. A3-A6 split to their phases' quests.; the count resets after a design-lens APPROVE reviewed after it.
 
 Lead, 2026-12-17 (converge): extended by 1 rounds: D220.
+
+Lead, 2026-12-21 (converge): split A3, A4, A5, A6 into indexing-throughput.
 
 ## May land early
 
