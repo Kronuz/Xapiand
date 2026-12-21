@@ -15,6 +15,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (CI green at the landed commit) when no job can show it.
 
 - A1 A document `{"_store": false, name, age, body}` after documents that cached name and age stores none of the three, and the plain document after it stores all three, in either order of arrival: a test in tests/test_feed_cache*.cc run by the suite, with a mutant (the cache replaying the whole specification again) failing it on a FAIL line.
+- A1b The first document after a schema change carries a root `_store: false`: it stores none of its fields that already exist in the schema (the plan build fills the feed cache for every existing root field before the root keys are processed, index.cc:129-131, plan.cc:126-129; indexing-restructure design re-check H2): a test case beside A1's, with A1's mutant killing it.
 - A2 Documents without root reserved keys index byte-identically to the base: indexing-restructure's identity test (C-logs, C-wiki, edges) at this quest's head.
 - A3 No indexing class slower than base beyond the A/A's spread (strict, 5 rounds, C-logs and C-wiki `Schema::index` CPU per document).
 

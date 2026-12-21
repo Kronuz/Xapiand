@@ -640,7 +640,8 @@ void test_root_grow_reopened() {
 // network, so its check must count the leaves still pending. 20 rounds of 5 leaves of recorded
 // nodes issued together at the root leader, 8 active nodes at rf 6: exactly 2 pass, 3 are refused
 // naming the index. Under load a root election may move the leadership (elections at 250-500 ms):
-// the old leader answers "did not commit it", and what it appended may still commit at the new one.
+// the old leader answers "did not commit it" or, once its root group closes, "the root is closed", and what it
+// appended may still commit at the new one.
 // That round does not count: the test follows the new leader, which must commit, and reads the fakes
 // still active there. A root that stops committing fails it.
 void test_departure_voters() {
@@ -743,7 +744,7 @@ void test_departure_voters() {
 			} else if (d.state == Departure::State::refused && names(d, "twitter (6 copies)") && names(d, "the 5 that would remain")) {
 				++named;
 			} else {
-				unanswered += d.state == Departure::State::refused && names(d, "did not commit");
+				unanswered += d.state == Departure::State::refused && (names(d, "did not commit") || names(d, "the root is closed"));
 				std::fprintf(stderr, "departure_voters: round %d node %llu: %s %s\n", round, static_cast<unsigned long long>(leaving[i]),
 							 rpc::name(d.state), d.reason.c_str());
 			}
