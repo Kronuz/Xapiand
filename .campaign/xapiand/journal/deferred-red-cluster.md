@@ -1,6 +1,6 @@
 # deferred-red-cluster: journal
 
-State: ready for review (lead, 2026-12-17): master merged at 265091203; D217 named CW/CS and widened ALLOW on master (Xapiand:0edd358ee); A1 and build-test rerun at the head.
+State: ready for review (lead, 2026-12-21): master merged at c49552e83 (flake-hunt landed); A1 and build-test rerun at the head.
 Quest: .campaign/xapiand/quests/deferred-red-cluster.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
