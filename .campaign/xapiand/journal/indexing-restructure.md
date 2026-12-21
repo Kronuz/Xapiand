@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261221-111721-ec2d8a and CI 50855952491 at 68ceabce3
+State: waiting on jobs: CI 50855952491 at 68ceabce3 (queued on GitHub runners)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -21,7 +21,8 @@ Session 12 (2026-12-21, D220 round closed; resumed after the quota stop of 2026-
   quest's), pushed; CI 50855952491 queued at 68ceabce3. `campaign brief` counts identity abdb21 and build-test
   83d00e at the merged head (the merge touches none of their files).
 - A1's allocation-sites job rerun at the head: 261221-111721-ec2d8a (it measures speed-floor's build-S, the base
-  the design's counts describe).
+  the design's counts describe): passed, C-logs 465.3 and C-wiki 505.3 allocations per document, equal to the
+  design's 465 and 505.
 
 Session 11 (2026-12-17, D220's one round, converge architecture second section at Xapiand:d9f843625):
 - Master merged first (Xapiand:c5fdc3894, clean).
@@ -55,7 +56,7 @@ survived by F-FC (60e61d), moved to feed-cache-root-keys. Rows in docs/perf/inde
 
 ## Next
 
-1. Wait for 261221-111721-ec2d8a (A1) and CI 50855952491 at 68ceabce3; then the lead's design re-check of K1 and
+1. Wait for CI 50855952491 at 68ceabce3 (green on every row, as 50121848465 was at ec25eba7a); then the lead's design re-check of K1 and
    `campaign accept ... --confirm` per "Confirming jobs" below.
 2. Open nits for the lead: H4 (one emission list when FieldPlan replaces the feed cache), H6 (harness plan-walk
    code, removed when the lead retires that arm). H2 is feed-cache-root-keys'.
@@ -110,7 +111,7 @@ The suite job for every finding is build-test 261217-100550-83d00e (240/240 at e
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md (K1 its last blocking finding, fixed this round); allocation sites 261221-111721-ec2d8a (rerun of 261209-044306-ed4241 at 68ceabce3), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e); suite 261217-100550-83d00e |
+| A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md (K1 its last blocking finding, fixed this round); allocation sites 261221-111721-ec2d8a (rerun of 261209-044306-ed4241 at 68ceabce3, passed: 465.3 / 505.3 per document), listed in docs/perf/indexing-restructure.md; stage costs from docs/perf/indexing-profile.md (Xapiand:dd7f6662e); suite 261217-100550-83d00e |
 | A2 | Identity 261217-103703-abdb21 (passed at 5c2da09bad49, goldens r11 261217-092053-4042d9 on arms 261217-092043-d8062d); build-test 261217-100550-83d00e (240/240); fails without: field-order 261217-100519-dcdb4c, root-spc-unfed 261217-100523-fe8fbe, memo-stored-raw 261217-100527-00087e, wrong-prefix 261217-100533-7dfd78, uncompleted 261217-100538-5efbeb; at unchanged code since 11fdece9d: float-as-integer 261216-215405-7be331, replicas-record-only 261216-215410-358bfa, loop-serial 261216-215416-602516; CI 50121848465 (ec25eba7a, 6/6 green), 50855952491 (68ceabce3). CPU per 1k documents, Schema::index, e2 vs base 0.439 C-logs / 0.719 C-wiki (261217-003416-28ee0c, docs/perf/indexing-restructure.md): C-logs meets the half; C-wiki's half is phase 3's (lead ruling 2026-12-16). Earlier rounds' jobs: git history of this file. |
 | A3 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
 | A4 | Split to its phase's quest (lead ruling 2026-12-16); no evidence in this quest |
