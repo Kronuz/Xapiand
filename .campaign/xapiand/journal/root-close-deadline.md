@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: ready for review
+State: waiting on jobs 261221-170714-ef8b95 261221-170717-d74d02 261221-170725-18b446 261221-170727-193548
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,9 +27,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Queue A1/A2 (held_learner plain), A1 fails-without (refs/mutants/root-close-deadline: the deadline ignored),
-   TSan (held_learner and root_close_in_flight x3), `campaign verify --for A1`; cite their ids here.
-2. When they pass: Result; the lead rules on Blocked on (file set, ctest registration, the case's move).
+1. When the four jobs end (Evidence): Result; a failure is investigated (at master first when it is not this
+   change's). The lead rules on Blocked on (file set, ctest registration, the case's move).
 
 ## Blocked on
 
@@ -49,9 +48,14 @@ or is a fails-without result that still holds; a proof job still running stays i
 `land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
 lists failed jobs no journal names), and answer each message by its id (msg-N).
 
+Round 1, code at Xapiand:0b3098fa6 (test c7d65a89d), jobs at 179a56c65; mutant Xapiand:0a8fccd1e
+(refs/mutants/root-close-deadline: `in_time` waits with no deadline).
+
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | held_learner plain 261221-170714-ef8b95; fails-without at the mutant 261221-170717-d74d02; TSan held_learner x3 + root_close_in_flight x3 261221-170725-18b446; build-test 261221-170727-193548 |
+| A2 | held_learner plain 261221-170714-ef8b95 (node3 a voter after node1's restart) |
+| A3 | docs/mechanisms/cluster-membership.md, the `close()` row (Xapiand:7537a14c4, 0b3098fa6) |
 
 ## Result
 
