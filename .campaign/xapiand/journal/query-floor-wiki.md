@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs e2 round 1 261221-152053-c7d818 (done); e2 rounds 2-5 resubmitted as 261221-160233-e8ae70 (2a), -160248-d154cb (2b), -160250-0c4a4e (3a), -160252-510a9d (3b), -160254-b013c9 (4a), -160256-33466c (4b), -160259-368561 (5a), -160302-64e65c (5b); e3 -160304-a63854, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 (builds 261221-152049-c649c1, -152051-db7b07)
+State: waiting on jobs (lead, 2026-12-21): e2 rounds 1-4 done (both halves); e2 5a 261221-164519-b9bffb, 5b 261221-164520-e2b299; e3 rounds 1-5 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b (resubmitted: 5a met the CPU speed limit 76% and the chain skipped).
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -91,7 +91,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818 (done), 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, -160259-368561, -160302-64e65c, builds 261221-152049-c649c1, -152051-db7b07 |
 | A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
-| A2b | profile p2 261221-130148-dbb100; pending e3 261221-160304-a63854, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |
+| A2b | profile p2 261221-130148-dbb100; pending e3 261221-164521-c99861, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |
 
 ## Result
 
