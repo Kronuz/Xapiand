@@ -56033,7 +56033,9 @@
     "strata-pin-leave-rows": {
       "accepted": {},
       "after": [
-        "one-delete"
+        "one-delete",
+        "one-zstd",
+        "root-close-deadline"
       ],
       "checks": [
         {
@@ -56061,7 +56063,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-21T14:13:26"
+      "updated": "2026-12-21T16:42:13"
     },
     "strata-pins-2026-11": {
       "accepted": {},
