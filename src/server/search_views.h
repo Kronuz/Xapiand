@@ -163,7 +163,9 @@ public:
 	std::deque<MsgPack> objects;
 	engine::Chores* parse_chores = nullptr;
 	bool body_ended = false;
-	msgpack::unpacker unpacker = make_msgpack_unpacker();  // msgpack unpacker, depth-limited
+	// A streamed MessagePack body's unpacker, depth-limited: made in STREAM_MSGPACK only, so no other request
+	// allocates (and frees) its 64 KiB buffer.
+	std::optional<msgpack::unpacker> unpacker;
 
 	// A streamed MessagePack body that is one non-empty top-level array streams as its elements: its header's
 	// bytes, then the elements it still declares (docs/perf/bulk-load-rss.md).

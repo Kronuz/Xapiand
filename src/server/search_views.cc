@@ -765,6 +765,7 @@ dispatch_request(Request& request)
 			request.mode = Request::Mode::STREAM_NDJSON;
 		} else if (request.ct_type == msgpack_type || request.ct_type == x_msgpack_type) {
 			request.mode = Request::Mode::STREAM_MSGPACK;
+			request.unpacker.emplace(make_msgpack_unpacker());
 		}
 	}
 
@@ -790,7 +791,7 @@ dispatch_request(Request& request)
 	bool streaming = request.http_req != nullptr && request.http_req->body_stream != nullptr;
 	if (request.has_content_length && request.content_length && !streaming) {
 		if (request.mode == Request::Mode::STREAM_MSGPACK) {
-			request.unpacker.reserve_buffer(request.content_length);
+			request.unpacker->reserve_buffer(request.content_length);
 		} else {
 			request.raw.reserve(request.content_length);
 		}
@@ -3856,7 +3857,7 @@ Request::append(const char* at, size_t length)
 					} else {
 						body_array = BodyArray::elements;
 						array_left = count;
-						unpacker = make_element_unpacker();
+						unpacker.emplace(make_element_unpacker());
 					}
 				}
 			}
@@ -3865,9 +3866,9 @@ Request::append(const char* at, size_t length)
 			}
 
 			const auto feed = [this](const char* bytes, std::size_t size) {
-				unpacker.reserve_buffer(size);
-				memcpy(unpacker.buffer(), bytes, size);
-				unpacker.buffer_consumed(size);
+				unpacker->reserve_buffer(size);
+				memcpy(unpacker->buffer(), bytes, size);
+				unpacker->buffer_consumed(size);
 			};
 			if (head != nullptr) {
 				feed(head, array_header_size);
@@ -3881,7 +3882,7 @@ Request::append(const char* at, size_t length)
 					std::vector<msgpack::object_handle> elements;
 					try {
 						msgpack::object_handle result;
-						while (array_left != 0 && unpacker.next(result)) {
+						while (array_left != 0 && unpacker->next(result)) {
 							--array_left;
 							elements.push_back(std::move(result));
 						}
@@ -3901,14 +3902,14 @@ Request::append(const char* at, size_t length)
 						signal_pending = true;
 						objects.emplace_back(std::as_const(chunk));
 					}
-					if (array_left == 0 && unpacker.nonparsed_size() != 0) {
+					if (array_left == 0 && unpacker->nonparsed_size() != 0) {
 						THROW(ClientError, "The request body holds more than its top-level array declares");
 					}
 				}
 			} else if (head != nullptr || length) {
 				try {
 					msgpack::object_handle result;
-					while (unpacker.next(result)) {
+					while (unpacker->next(result)) {
 						signal_pending = true;
 						objects.emplace_back(result.get());
 					}
