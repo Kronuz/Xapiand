@@ -86,7 +86,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   measured"). C-wiki head 138.4 / master 143.3 / X 133.5 MiB: head/X 1.037, misses by 5 MiB. C-logs head 108.0 /
   master 101.0 / X 133.5: head/X 0.809, head/master 1.069 (head above master in each paired round by 6.6-7.6 MiB;
   A3's driver saw C-logs peak_rss head/master 0.977). Next: an A/A (master as both S arms, abx shape) and C-logs
-  lite attribution at head and master, then option 2.
+  lite attribution at head and master, then option 2. Probes at Xapiand:2d19334b6 (code = bac9641ce), no --for:
+  261222-051232-319669 A/A (abx.sh, master as both S arms, C-logs 3 rounds), 261222-051235-b9a465 C-logs lite
+  attribution head then master (from 80 MiB, step 8, at most 4 snapshots; `.scratch/.../peak-l1/{head,master}`).
+- Option 2 (in the worktree): `Document::Native::held_bytes()` (the heap bytes a document holds, itself included),
+  `StrataDocument::held_bytes()` (capacities of its vectors and strings, map nodes), `Document::held_bytes()` (native
+  + field table); `pend` counts `sizeof(Admitted)` + the document's held bytes + its key + the body zone's first
+  chunk (`MSGPACK_ZONE_CHUNK_SIZE`); `DocIndexer::pending_held_bytes()`. Tests: test_memory_floor (held_bytes equals
+  live heap bytes, byte for byte), test_memory_floor_restore case 4 (300 objects under a 1 MiB bound: fewer pend,
+  each counts at least a zone chunk + a StrataDocument).
 
 ## Next
 
@@ -123,7 +131,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-043131-8c6742 (C-wiki: head 138.4, master 143.3, X 133.5 MiB, head/X 1.037: misses), 261222-043133-0644ee (C-logs: head 108.0, master 101.0, X 133.5, head/X 0.809, head/master 1.069); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
 | A3 | 261222-015706-0e7ab1 (C-wiki), 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add (C-logs rounds 1-3): every class meeting D198 at master meets it at head |
 
-Other jobs: fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
+Other jobs: probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
 must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (superseded, left to run). Earlier: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
