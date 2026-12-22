@@ -47,6 +47,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -82,6 +83,7 @@
 #include "index_path.h"
 #include "logger.h"
 #include "opts.h"
+#include "strata/core/executor.hh"
 #include "reactor.h"
 #include "task.hh"
 #include "xapiand_strings.hh"
@@ -92,6 +94,12 @@ struct PoolTestAccess {
 	static prospect::index& index(ShardEndpoint& entry) { return *entry.index_; }
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
 	static void wake(DatabasePool& pool, std::uint64_t group) { pool.wake(group); }
+	// The list's posted work (a found's promote, L3) runs behind `fn`.
+	static void post_list_work(DatabasePool& pool, std::function<void()> fn) {
+		pool.replica_work_->post([fn = std::move(fn)](const task::cancel_token&) { fn(); });
+	}
+	// Returns once none of the list's posted work is queued or running.
+	static void settle_list_work(DatabasePool& pool) { pool.replica_work_->wait(); }
 };
 
 namespace {
@@ -1694,14 +1702,43 @@ std::pair<std::uint64_t, std::size_t> found_at(DatabasePool& pool, const std::st
 	return {0, 0};
 }
 
+// Holds the pool's list work until released, at the latest when it goes: a found's promote (L3) runs only after it.
+struct ListGate final {
+	std::promise<void> open;
+	bool released = false;
+	explicit ListGate(DatabasePool& pool) {
+		PoolTestAccess::post_list_work(pool, [opened = open.get_future().share()] { opened.wait(); });
+	}
+	void release() {
+		if (!released) {
+			released = true;
+			open.set_value();
+		}
+	}
+	~ListGate() { release(); }
+	ListGate(const ListGate&) = delete;
+	ListGate& operator=(const ListGate&) = delete;
+};
+
 // L-T1 (start-store.md, L3, L4): after a start, the marker at `path` is listed, `live` for a live marker and `dropping`
-// for a tombstone the start could not finish; and the list holds no entry in flight a start would have settled.
-void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, const char* what, std::uint64_t at) {
+// for a tombstone the start could not finish; and the list holds no entry in flight a start would have settled. A
+// found's entry turns `live` by its promote, posted unwaited (L3): the check reads the list once that work ended,
+// `gate` released first.
+void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, const char* what, std::uint64_t at, ListGate* gate = nullptr) {
+	if (gate) {
+		gate->release();
+	}
+	PoolTestAccess::settle_list_work(pool);
 	std::optional<GroupMarker> marker;
 	if (auto marker_dir = cut.marker_io(path)) {
 		marker = read_marker(*marker_dir);
 	}
 	bool listed = true;
+	std::string entries;
+	const auto named = [](const ReplicaList::Entry& e) {
+		const char* state = e.state == ReplicaList::State::pending ? "pending" : e.state == ReplicaList::State::live ? "live" : "dropping";
+		return strings::format(" {:x}:{}", e.group, state);
+	};
 	if (marker) {
 		const auto entry = pool.replicas()->lookup(marker->group);
 		const auto state = marker->state == GroupMarker::State::live ? ReplicaList::State::live : ReplicaList::State::dropping;
@@ -1709,12 +1746,13 @@ void check_listed(DatabasePool& pool, PowerCut& cut, const std::string& path, co
 	}
 	bool settled = true;
 	pool.replicas()->for_each([&](const ReplicaList::Entry& e) {
+		entries += named(e);
 		settled = settled && e.state != ReplicaList::State::pending && (e.state != ReplicaList::State::live || (marker && marker->group == e.group));
 	});
 	CHECK_TRUE(listed);
 	CHECK_TRUE(settled);
 	if (!listed || !settled) {
-		std::fprintf(stderr, "  %s, cut at %llu: the marker (%s) and the list disagree after the start\n", what, static_cast<unsigned long long>(at), marker ? (marker->state == GroupMarker::State::live ? "live" : "a tombstone") : "none");
+		std::fprintf(stderr, "  %s, cut at %llu: the marker (%s) and the list disagree after the start; listed:%s\n", what, static_cast<unsigned long long>(at), marker ? (marker->state == GroupMarker::State::live ? "live" : "a tombstone") : "none", entries.empty() ? " none" : entries.c_str());
 	}
 }
 
@@ -1759,8 +1797,9 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 		cut.crash();
 		{
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
+			ListGate gate(node.pool);   // a found's promote runs after the check's settle, never before it by luck
 			const auto [group, docs] = found_at(node.pool, path, "create", at);
-			check_listed(node.pool, cut, path, "create", at);
+			check_listed(node.pool, cut, path, "create", at, &gate);
 			CHECK_EQ(group, 42u);
 			if (committed || !cut_off) {
 				CHECK_EQ(docs, 1u);
