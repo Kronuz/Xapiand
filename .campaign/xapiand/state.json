@@ -16137,6 +16137,21 @@
         "todo": "7dd9ec36"
       },
       "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-093941-5048ae, which passed 63 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T12:25:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T12:25:05",
+      "by": "campaign",
+      "closed": "jobs read; evidence table filled (Xapiand:f47a668b8), landing waits on CI",
+      "id": "msg-1321",
+      "settles": {
+        "todo": "61c59286"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (its journal waits on jobs 261222-113614-2a06cb, 261222-113617-218e45, 261222-113619-1e1b91 and 261222-113621-e8f1a5, which passed 8 min ago; new): `campaign status root-leave3-tsan`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -39454,6 +39469,34 @@
       "updated": "2026-12-21T23:25:10",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
+    "memory-floor-linux": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/memory-floor.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "memory-floor-wiki"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
+      "updated": "2026-12-22T12:31:27"
+    },
     "memory-floor-wiki": {
       "accepted": {},
       "after": [],
@@ -39486,9 +39529,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T04:35:15",
+      "updated": "2026-12-22T12:31:44",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
@@ -50466,9 +50509,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T05:51:17",
+      "updated": "2026-12-22T12:17:38",
       "worktree": "../Xapiand-wt/xapiand/root-leave3-tsan"
     },
     "scheduler-lazy-rearm": {
