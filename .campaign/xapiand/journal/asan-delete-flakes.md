@@ -33,8 +33,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Cause: the root grows 1 -> 3 voters one promotion at a time (strata `placement/repair.hh` step 2,
   "promote a learner ... else add one"), so it holds {node1, first joiner} while the second learner
   installs (slow under ASan, B45). The test kills node3 right after it joins; when node3 is that
-  first joiner (id 2 in run 50916740996), one voter of two is left: no root leader, so no member
-  logs "node 2 suspect -> down" (liveness runs only at the root leader, membership_node.h:248), the
+  first joiner (id 2 in run 50916740996), one voter of two is left: no root leader answers. The
+  down line comes only from a root leader's liveness table (membership_node.h:248), which a leader
+  without quorum keeps only until it steps down (the probe saw it logged here, CI did not), the
   wiped node3 is never refused (admission needs the leader) and `node remove 2` answers "no root
   leader answers": the four FAILs, then the 180 s ctest timeout. Rare: it needs node3 to join first
   (the first learner is the up node in no member with the fewest groups, ties to the lower id,
