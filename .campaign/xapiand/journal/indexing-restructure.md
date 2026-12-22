@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261221-163841-49444e 261221-163844-9fa229 261221-163846-210d25 261221-163848-65fe9e 261221-163850-3fbe56 261221-163852-7208bb 261221-163854-da3440 261221-163857-e97610 261221-163859-c1c944 261221-163901-7be8cc 261221-163903-9bcc0b 261221-163905-f7ea70 261221-163908-d1e8b6 261221-163910-588bd4 261221-163912-8a5a1e 261221-163914-54ba37 261221-163922-b63049 261221-163927-51dd7e 261221-164057-8d3d17
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -9,8 +9,9 @@ blocked on <who>: <what>.
 
 ## Doing
 
-Session 13 (2026-12-21, the memo's accept set, architecture review third opening, Xapiand:74cbd983f; no src change):
-- r12 base arm failed at its restore (base d067cf4a6 tracks no harness file); arms script fixed; r13 queued.
+Session 14 (2026-12-21, closing step at 4d74a1394, tests only): plan-unfound re-anchored to the head's
+`feed_subproperties(properties, name, false)` (its b63049 log: "does not apply"); the shards test forks each case,
+so shards-unchecked fails a CHECK (local: 4 FAIL lines, children ended on signals 8 and 11) instead of exit 136.
 
 ## Next
 
