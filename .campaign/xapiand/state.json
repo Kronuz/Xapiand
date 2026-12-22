@@ -39847,6 +39847,34 @@
       "updated": "2026-11-20T18:29:10",
       "worktree": ""
     },
+    "name-recovery-window": {
+      "accepted": {},
+      "after": [
+        "root-close-deadline"
+      ],
+      "checks": [
+        {
+          "cmd": "bash tests/run_suite.sh cluster_process_name_recovery",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "test_name_recovery waits for the root's third voter before a member dies",
+      "updated": "2026-12-21T23:21:35"
+    },
     "nan-range-bound": {
       "accepted": {},
       "after": [],
