@@ -1,24 +1,27 @@
 # feed-cache-root-keys: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/feed-cache-root-keys.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1: tests/test_feed_cache_root_keys.cc (A1 both orders, A1b, and the class sweep: an object's own
-  `_store`, a root `_index`) written first; show it fails at the base, then the fix (option (a)).
+- Round 1 code done at c01892134: test (c11ddf24b), fix, docs. Local: test 8 of 68 checks fail at c11ddf24b
+  (no fix), 68 pass with it; identity test passes at the fix (109 checks, goldens unchanged); the
+  memo-under-root-key mutant fails the new test (12 checks). Evidence queued as jobs (below).
 
 ## Next
 
-1. Commit the test, queue its fails-without job at that commit (`--for A1,A1b`).
-2. The fix: a `document_keys` specification flag set where a document's reserved keys are consumed
-   (dispatch.h `dispatch_process_properties`, `dispatch_write_properties`); `feed_subproperties` neither serves
-   nor fills the cache under it.
-3. Evidence: suite, identity test (A2), the `feed-cache-replay` mutant, A3 strict A/B with an A/A.
+1. Read the jobs; A3 bench binaries: .scratch/xapiand/feed-cache-root-keys/bin/{base,head} in the home.
 
 ## Blocked on
 
-Nothing yet.
+Lead, file set and criteria (no step stops on them):
+1. The fix needs files outside the quest's set: src/database/schema.h (the flag), src/database/schema/specification.cc
+   (its default), src/database/schema/dispatch.h (where it is set), and the notes docs/mechanisms/indexing-pipeline.md,
+   docs/design/indexing-pipeline.md. walk.h alone cannot tell a document-changed parent specification from the
+   schema's own without comparing whole specifications per field. Recommendation: extend the set to these five.
+2. `--for A1b` is refused: the tool parses no criterion A1b from the quest file (it lists A1-A3). A1b's cases
+   (test_root_store_first_after_schema_change, test_root_store_first_feed_on_snapshot) run in A1's jobs.
 
 ## Evidence
 
