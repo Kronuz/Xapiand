@@ -39469,6 +39469,34 @@
       "updated": "2026-12-21T23:25:10",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
+    "memory-floor-linux": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/memory-floor.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "memory-floor-wiki"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
+      "updated": "2026-12-22T12:31:27"
+    },
     "memory-floor-wiki": {
       "accepted": {},
       "after": [],
