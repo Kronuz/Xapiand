@@ -19,8 +19,11 @@ DELETE /i/k                  key                         erase_by_key(key, expec
 A new document takes the docid after the shard's last, whatever its id: docids are in append order and never derive
 from an id (`docs/design/one-id.md`). An id goes to one of 1,024 buckets (`id_bucket`: an integer k from 1 to
 2^63 - 1 to `(k - 1) % 1024`, any other key by its hash) and the bucket to shard `bucket % n` (`bucket_shard`). A
-new numeric id goes to the least used shard, which issues the smallest id of a bucket it owns above its counter and
-every other shard's (`least_used_shard` passes the largest as a floor). The counter, `_id_high` in the shard's
+new numeric id goes where an explicit id would: `new_id_shard` takes the largest of every shard's counter as a floor,
+and the shard of the first id above it whose shard is active, which issues the smallest id of a bucket it owns above
+that floor and its own counter. In a RESTORE or bulk the DocIndexer raises the floor to the largest explicit
+numeric id after the object among the writes it holds (`id_floor`), so a new id never takes one of them; an explicit
+id in a later window, past the pending bound, is not seen. The counter, `_id_high` in the shard's
 metadata, is the largest numeric id the shard holds or issued; every numeric write raises it, the commit persists it
 and the WAL's replay raises it again. A write or delete of an existing id
 looks its docid up in the shard its id routes to and, on a miss, in the others, as their writes left them (`placement.md`), before the write's turn, but only

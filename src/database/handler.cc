@@ -2117,30 +2117,30 @@ DatabaseHandler::delete_document_term(const std::string& term, engine::rev docum
 
 
 task::task<std::pair<size_t, std::uint64_t>>
-DatabaseHandler::least_used_shard()
+DatabaseHandler::new_id_shard(std::uint64_t floor)
 {
 	if (routed_shard) {
-		co_return std::make_pair(*routed_shard, std::uint64_t{0});   // its own counter suffices: buckets are per shard
+		co_return std::make_pair(*routed_shard, floor);   // its counter and the floor suffice: buckets are per shard
 	}
-	size_t shard_num = 0;
-	std::uint64_t id_high = 0;
-	auto min_doccount = std::numeric_limits<engine::doccount>::max();
-	for (size_t n = 0; n < endpoints.size(); ++n) {
+	const size_t n_shards = endpoints.size();
+	std::vector<bool> active(n_shards, false);
+	for (size_t n = 0; n < n_shards; ++n) {
 		lock_shard lk_shard(endpoints[n], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		auto node = lk_shard->node();
 		if (node && node->is_active()) {
 			try {
-				const auto [doccount, high] = co_await lk_shard->written_load();
-				id_high = std::max(id_high, high);
-				if (min_doccount > doccount) {
-					min_doccount = doccount;
-					shard_num = n;
-				}
+				floor = std::max(floor, (co_await lk_shard->written_load()).second);
+				active[n] = true;
 			} catch (...) {}
 		}
 	}
-	co_return std::make_pair(shard_num, id_high);
+	for (std::uint64_t id = floor + 1, last = floor + ID_BUCKETS; id <= last && id <= MAX_NUMERIC_ID; ++id) {
+		if (const auto shard = bucket_shard(static_cast<std::size_t>((id - 1) % ID_BUCKETS), n_shards); active[shard]) {
+			co_return std::make_pair(shard, floor);
+		}
+	}
+	co_return std::make_pair(size_t{0}, floor);   // none active, or no id left: the shard's write fails it
 }
 
 
@@ -2161,28 +2161,6 @@ uploaded_into(const DatabaseHandler::UploadedBlob* upload, size_t shard_num)
 }
 
 }  // namespace
-
-
-task::task<engine::WriteResult>
-DatabaseHandler::add_document(engine::Document&& doc, bool commit, bool version)
-{
-	L_CALL("DatabaseHandler::add_document(<doc>, {}, {})", commit, version);
-
-	assert(!endpoints.empty());
-
-	size_t n_shards = endpoints.size();
-
-	const size_t shard_num = n_shards > 1 ? (co_await least_used_shard()).first : 0;
-
-	auto& endpoint = endpoints[shard_num];
-	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
-	co_await lk_shard.pin();
-	auto info = co_await lk_shard->add_document(std::move(doc), commit, version);
-	if (info.did != 0) {   // none before an ack=none write applies
-		info.did = (info.did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
-	}
-	co_return info;
-}
 
 
 task::task<engine::WriteResult>
@@ -2207,21 +2185,24 @@ DatabaseHandler::replace_document(engine::docid did, engine::Document&& doc, boo
 
 
 task::task<engine::WriteResult>
-DatabaseHandler::replace_document_term(const std::string& term, engine::Document&& doc, bool commit, bool version, const UploadedBlob* upload)
+DatabaseHandler::replace_document_term(const std::string& term, engine::Document&& doc, bool commit, bool version, const UploadedBlob* upload, std::uint64_t id_floor)
 {
-	L_CALL("DatabaseHandler::replace_document_term({}, <doc>, {}, {})", repr(term), commit, version);
+	L_CALL("DatabaseHandler::replace_document_term({}, <doc>, {}, {}, {})", repr(term), commit, version, id_floor);
 
 	assert(!endpoints.empty());
 
 	size_t n_shards = endpoints.size();
 
 	size_t shard_num = 0;
-	if (n_shards > 1) {
+	if (n_shards == 1) {
+		if (term == NEW_NUMERIC_KEY && id_floor != 0) {
+			doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(id_floor));
+		}
+	} else {
 		std::uint64_t floor = 0;
 		if (term == NEW_NUMERIC_KEY) {
-			// A new numeric id goes to the least used of the active shards, which issues it from a bucket it owns
-			// above every shard's counter.
-			std::tie(shard_num, floor) = co_await least_used_shard();
+			// A new numeric id goes to its bucket's shard, which issues it above the floor and its counter.
+			std::tie(shard_num, floor) = co_await new_id_shard(id_floor);
 		} else {
 			try {
 				// A document that exists (in any shard) is replaced where it is.
@@ -2854,6 +2835,7 @@ struct DocIndexer::Admitted {
 	std::exception_ptr error;                      // the prepare's failure: the object's result
 	std::shared_ptr<const MsgPack> changed;        // the schema its prepare left, when it changed the schema
 	int offers = 0;                                // its schema changes refused so far
+	std::uint64_t id_floor = 0;                    // a new numeric id's: the largest explicit numeric id after it
 
 	// The prepared document's key: empty with no prepare (none yet, or a failed one) or one that left nothing.
 	const std::string& term() const noexcept {
@@ -3164,7 +3146,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			std::exception_ptr error;
 			engine::WriteResult info;
 			try {
-				info = co_await db_handler.replace_document_term(term_id, std::move(doc), false, false);
+				info = co_await db_handler.replace_document_term(term_id, std::move(doc), false, false, nullptr, one.id_floor);
 			} catch (...) {
 				error = std::current_exception();
 			}
@@ -3318,7 +3300,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 				write.doc = std::move(std::get<1>(*one.prepared));
 			} else {
 				write.doc = std::move(std::get<1>(*one.prepared));
-				if (n_shards > 1) {
+				if (term == NEW_NUMERIC_KEY) {   // of an index of one shard: the others' take the serial path
+					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(one.id_floor));
+				} else if (n_shards > 1) {
 					// A new one goes to the shard its id's bucket names.
 					shard = id_shard(term, n_shards);
 					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(shard) + serialize_length(n_shards));
@@ -3430,8 +3414,21 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	};
 
 	// The writes of [from, to): in parallel by shard on a reactor, split at each new numeric id of a sharded index
-	// (its shard is the least used, which the earlier writes change), which takes the serial path after a join.
+	// (its shard is its id's bucket's above every counter, which the earlier writes raise), which takes the serial
+	// path after a join. A new numeric id goes above every explicit numeric id after it in the range, whose objects
+	// are not written yet.
 	const auto apply_range = [&](std::vector<Admitted>& objs, std::size_t from, std::size_t to) -> task::task<void> {
+		std::uint64_t later = 0;
+		for (auto j = to; j-- > from;) {
+			auto& one = objs[j];
+			if (const auto& term = one.term(); !one.error && !term.empty()) {
+				if (term == NEW_NUMERIC_KEY) {
+					one.id_floor = later;
+				} else {
+					later = std::max(later, numeric_id(term));
+				}
+			}
+		}
 		if (!parallel) {
 			co_await apply_serial(objs, from, to);
 			co_return;

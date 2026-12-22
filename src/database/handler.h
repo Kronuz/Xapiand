@@ -235,9 +235,9 @@ private:
 	// in the others, from the published views or (written) as the writes left them.
 	task::task<engine::docid> find_docid_term(const std::string& term, bool written);
 
-	// The active shard with the fewest documents as the writes left them, where a new numeric id goes, and the largest
-	// of the shards' id counters, which the new id goes above; the routed_shard, if any, with no floor.
-	task::task<std::pair<size_t, std::uint64_t>> least_used_shard();
+	// Where a new numeric id goes, as an explicit id does: the shard its bucket names, for the first id above `floor`
+	// and every shard's counter whose shard is active; and that raised floor. The routed_shard, if any, with `floor`.
+	task::task<std::pair<size_t, std::uint64_t>> new_id_shard(std::uint64_t floor);
 
 	// Pins the indexes [begin, end) of the endpoints and searches them: one batch of a wide search.
 	task::task<engine::BatchResult> search_batch(size_t begin, size_t end, const engine::SearchRequest& request);
@@ -351,10 +351,10 @@ public:
 	task::task<void> delete_document(std::string_view document_id, engine::rev document_ver, bool commit = false);
 	task::task<void> delete_document_term(const std::string& term, engine::rev document_ver, bool commit = false);
 
-	task::task<engine::WriteResult> add_document(engine::Document&& doc, bool commit = false, bool version = true);
 	// `upload`, if any, is the streamed blob the document names: the document must go to its shard.
 	task::task<engine::WriteResult> replace_document(engine::docid did, engine::Document&& doc, bool commit = false, bool version = true, bool must_exist = false, const UploadedBlob* upload = nullptr);
-	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit = false, bool version = true, const UploadedBlob* upload = nullptr);
+	// A new numeric id (NEW_NUMERIC_KEY) goes above `id_floor`: the largest explicit numeric id written after it.
+	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit = false, bool version = true, const UploadedBlob* upload = nullptr, std::uint64_t id_floor = 0);
 
 	task::task<MsgPack> get_document_info(std::string_view document_id, bool raw_data, bool human);
 

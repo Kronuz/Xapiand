@@ -2612,19 +2612,13 @@ static void test_document_ids_are_themselves() {
 		create_index("ids_kw" + at, shards);
 		ids_round_trip("/ids_kw" + at + "/", {"a", "0", "00", "-1"}, quoted, false);   // a first: the ids are keywords
 
-		// A new id is issued above every numeric id the shards hold: one shard issues the next after it; more shards
-		// put it in the least used one, which issues it from a bucket it owns.
+		// A new id is issued above every numeric id the shards hold, the next after it, in the shard its bucket names.
 		const auto seq = "/ids_seq" + at + "/";
 		create_index("ids_seq" + at, shards);
 		CHECK_EQ(call("PUT", seq + "2?commit", R"({"n":"2"})").status, 204);
 		const auto posted = call("POST", seq + "?commit&echo", R"({"n":"new"})");
 		CHECK(success(posted));
-		if (shards == 1) {
-			CHECK_EQ(text_of(posted, "_id"), "3");
-		} else {
-			CHECK(field_of(posted, "_id").is_integer());
-			CHECK_NE(text_of(posted, "_id"), "2");
-		}
+		CHECK_EQ(text_of(posted, "_id"), "3");
 		CHECK_EQ(text_of(call("GET", seq + "2"), "n"), "2");
 		CHECK_EQ(version_of(call("GET", seq + "2")), 1);
 
@@ -3122,8 +3116,8 @@ static void test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document
 	CHECK_EQ(version_of(got), 2);
 }
 
-// New numeric ids in a burst, none committed, spread over the 5 shards: the least used shard counts the documents
-// each shard holds buffered, not only those it flushed (with the flushed ones alone, every one went to shard 0).
+// New numeric ids in a burst, none committed, spread over the 5 shards: each goes to its bucket's shard above every
+// counter, which counts the ids each shard holds buffered, not only those it flushed.
 static void test_new_numeric_ids_spread_over_the_shards_while_buffered() {
 	Watchdog watchdog("new numeric ids spread over the shards while buffered", 120s);
 	constexpr int shards = 5;
@@ -3317,8 +3311,8 @@ static void test_far_ids_keep_the_docids_dense() {
 }
 
 // New numeric ids keep their stride and never collide with explicit ones: one shard numbers 1, 2, then above an
-// explicit 10, and above every id after a reopen (the counter persists with the commit); over 3 shards, a shard
-// that takes every new id issues only ids of the buckets it owns (stride 3 below 1024), above the others' ids.
+// explicit 10, and above every id after a reopen (the counter persists with the commit); over 3 shards, each new id
+// is the next above every shard's ids, in the shard its bucket names, as an explicit id of it would be.
 static void test_new_numeric_ids_keep_their_stride_across_a_reopen() {
 	Watchdog watchdog("new numeric ids keep their stride across a reopen", 240s);
 	{
@@ -3355,15 +3349,15 @@ static void test_new_numeric_ids_keep_their_stride_across_a_reopen() {
 		const auto endpoints = endpoints_of(index);
 		std::vector<std::uint64_t> got;
 		for (int i = 0; i < 3; ++i) {
-			got.push_back(post(path, "new"));   // shard 0 is the least used for all three
+			got.push_back(post(path, "new"));   // each in its bucket's shard, whatever the shards hold
 		}
-		CHECK_TRUE((got == std::vector<std::uint64_t>{10, 13, 16}));   // above 9, buckets 9, 12 and 15
-		for (const auto id : got) {
-			CHECK_EQ(holder_of(endpoints, numeric_key(id)), 0u);
+		CHECK_TRUE((got == std::vector<std::uint64_t>{10, 11, 12}));   // above 9, buckets 9, 10 and 11
+		for (std::size_t i = 0; i < got.size(); ++i) {
+			CHECK_EQ(holder_of(endpoints, numeric_key(got[i])), i);
 		}
 		reopen_index(index);
 		const auto after = post(path, "after");
-		CHECK_EQ(after, 19u);   // shard 0 again (three each, the first is taken), above 16: bucket 18
+		CHECK_EQ(after, 13u);   // above 12, the reopened counters': bucket 12, shard 0
 		CHECK_EQ(holder_of(endpoints, numeric_key(after)), 0u);
 		CHECK_EQ(field_of(call("SEARCH", path + "?volatile", R"({"_limit":1})"), "total").as_u64(), 10u);
 	}

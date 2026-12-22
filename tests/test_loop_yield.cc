@@ -831,10 +831,10 @@ static void test_a_sharded_restore_matches_its_serial_model() {
 }
 
 
-// Objects with no id in a numeric-id index of 5 shards each take the least used shard, which the writes before them
-// change: they take the serial path after the writes before them, and get the ids the same RESTORE gets with every
-// write on the serial path. One object per request is no model here: the least used shard counts a document replaced
-// while still buffered twice, so those ids depend on when the buffer flushes.
+// Objects with no id in a numeric-id index of 5 shards each take the shard of their id's bucket above every counter,
+// which the writes before them raise: they take the serial path after the writes before them, and get the ids the
+// same RESTORE gets with every write on the serial path, whenever the buffers flush. One object per request is no
+// model here: a new id goes above the explicit ids after it in its RESTORE, which a request of its own does not hold.
 static void test_new_numeric_ids_match_their_serial_model() {
 	create_index("num_par", 5);
 	create_index("num_seq", 5);
@@ -864,8 +864,8 @@ static void test_new_numeric_ids_match_their_serial_model() {
 
 
 // An object with no id, followed in its RESTORE by explicit ids 2 to n + 1 of an n-shard index whose highest id is 1:
-// every shard's next new id is one of those, so whichever shard takes it, on either path, its new id is none of
-// them and every object is a document of its own.
+// every shard's next new id is one of those, so on either path its new id goes above them, n + 2 in its bucket's
+// shard, and every object is a document of its own.
 static void test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore() {
 	for (const int shards : {1, 5}) {
 		for (const bool serial : {false, true}) {
@@ -887,6 +887,7 @@ static void test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restor
 			CHECK_EQ(items.size(), static_cast<std::size_t>(shards + 1));
 			const auto new_id = items.empty() ? std::string() : field_of(json_of(items[0]), "id").to_string();
 			std::fprintf(stderr, "  %d shards, %s: the object with no id got %s\n", shards, serial ? "serial" : "parallel", new_id.c_str());
+			CHECK_EQ(new_id, std::to_string(shards + 2));
 			std::string found, got;
 			CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
 			CHECK_EQ(field_of(json_of(found), "total").to_string(), std::to_string(shards + 2));
