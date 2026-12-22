@@ -1,8 +1,8 @@
 #!/bin/sh
 # Applies one mutant of the field plan or its memo to the checkout, builds and runs the test that must FAIL: the
 # identity test, test_node's D92 table for a mutant of Serialize::exact's identity cases, the replicas test for a
-# settings record's version (index_resolver_lru.cc), the shards test for a new id's placement, or test_loop_yield's
-# restore case for the loop's per-object bound.
+# settings record's version (index_resolver_lru.cc), the shards test for a new id's placement, test_loop_yield's
+# restore case for the loop's per-object bound, or test_feed_cache_root_keys for the feed cache.
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 #   test_indexing_restructure_mutants.sh --equivalent NAME...
 #                                                 each mutant in turn; every one must leave the identity test passing
@@ -183,6 +183,10 @@ mutants = {
     "plan-feed-cached": ("src/database/schema/plan.cc",
         "feed_subproperties(properties, name, false)",
         "feed_subproperties(properties, name)"),
+    # The feed cache serves a field fed under a document's reserved keys (F-FC); test_feed_cache_root_keys must fail.
+    "feed-cache-replay": ("src/database/schema/walk.h",
+        "\tcached = cached && !specification.flags.document_keys;\n",
+        ""),
     # A shard settings record without `_version` keeps no version (review F3); the replicas test must fail.
     "replicas-record-only": ("src/index_resolver_lru.cc",
         "\tshard.version = settings_version(endpoint, obj, version_ser);\n",
@@ -221,6 +225,10 @@ elif [ "$name" = loop-serial ]; then
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_loop_yield
 	(cd "$B" && "$(find . -name xapiand_test_loop_yield -type f -perm -u+x | head -1)" test_a_restore_prepares_and_writes_its_objects_off_its_loop)
+elif [ "$name" = feed-cache-replay ]; then
+	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
+	cmake --build "$B" --target xapiand_test_feed_cache_root_keys
+	"$(find "$B" -name xapiand_test_feed_cache_root_keys -type f -perm -u+x | head -1)"
 elif [ "$path" = src/index_resolver_lru.cc ] || [ "$name" = shards-unchecked ]; then
 	if [ "$name" = shards-unchecked ]; then t=shards; else t=replicas; fi
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
