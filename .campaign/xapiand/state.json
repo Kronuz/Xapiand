@@ -48712,9 +48712,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T17:10:52",
+      "updated": "2026-12-21T18:35:38",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
