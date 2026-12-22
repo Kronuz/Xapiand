@@ -2,6 +2,8 @@
 
 > Status: CURRENT (2026-12-16). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
 > dry run measured, and A2's first two fixes (sites 1 and 4) measured against it; the other sites are proposals.
+> Re-measured after indexing-restructure (2026-12-21, quest `memory-floor-wiki`): C-wiki at 1.13 of X, the cause in
+> `handler.cc`'s pending bound and `prepared` copy; see "At master after indexing-restructure".
 
 ## What ran
 
@@ -269,6 +271,60 @@ set. C-wiki's remaining 17% (S/X 1.17, 87bb4e) scales with the number of documen
 2, 3 and the term table. The lead's ruling (quest Decisions, 2026-12-16) gives that to indexing-restructure's phase 4,
 which bounds prepared bytes per write; quest `memory-floor-wiki` (A2 and A3, split off 2026-12-16) measures C-wiki
 again on it.
+
+## At master after indexing-restructure (quest `memory-floor-wiki`)
+
+Measured at Xapiand:abfd7c7ea (`src/` equal to master Xapiand:4ea4527c7, indexing-restructure landed), Release with
+LTO as before, against the same X binary, with the harness copied to the home's `.scratch/xapiand/memory-floor-wiki/`
+(`sx.sh`, `run.sh`, `capture.py`, `lite.sh`, `sites.py`).
+
+### S against X
+
+Plain load, S and X in one strict job, S first in odd rounds (jobs 261221-235900-8701e5 C-wiki, 261221-235901-2101d1
+C-logs; footprint peak in MiB; docs/s compares arms within a job only):
+
+| Corpus | S | X | S/X (medians) | docs/s S, X (medians) |
+|---|---|---|---|---|
+| C-logs 200,000 | 98.8, 95.6, 97.6 | 140.3, 139.3, 138.1 | 0.70 | 13,248, 7,568 |
+| C-wiki 50,000 | 148.2, 140.0, 152.6, 156.5, 151.5 | 134.5, 139.7, 135.6, 133.6, 126.7 | 1.13 | 6,752, 2,302 |
+
+C-wiki still misses, by 13% (17 MiB at the medians). S peaks at 2.0 s, the start's spike; X at 4.1-4.8 s. An earlier
+run of the same rows (261221-233258-a93591: S median 151.7, X 134.9, S/X 1.125) met the host's CPU speed limit and
+counts only as agreement.
+
+### What the spike holds
+
+Lite snapshots of C-wiki (job 261221-235858-1de0e0, from 110 MiB footprint up; live MB by `sites.py`), the second at
+4.83 s: 160.4 MB live, 4,000 parsed objects (12,000 bodies at three per object), 3,715 of them prepared:
+
+| Site | MB | Per object |
+|---|---|---|
+| A msgpack zone per parsed object (`Request::append`, site 3) | 35.5 | 8.9 KiB |
+| The admitted object's default `prepared` tuple (`take_one`, site 2): its MsgPack's zone, which receives a copy of the prepared body | 35.5 | 8.9 KiB |
+| StrataDocument: terms and their bytes (`intern`), positions (`push_position`), fields and values | 39.1 | 10.5 KiB |
+| msgpack's per-map key index (`_init_map` from `document_id_of`, site 5) | 9.2 | 2.3 KiB |
+| The stored data (`finish_prepared`) | 4.4 | 1.2 KiB |
+| `engine::Document`'s field table | 2.0 | 0.5 KiB |
+| Thread stacks | 10.7 | - |
+
+The first snapshot (1.82 s, 147.4 MB live) has the same shape. Two findings decide the fix:
+
+1. **The pending bound never binds on this load.** `pend` (`src/database/handler.cc:3478-3485`) counts a prepared
+   object's stored data, 1.2 KiB here, against `PENDING_BYTES` (4 MiB, `:2977`) per child. A 1,000-document request
+   holds 1.2 MB of data, so each request keeps its whole batch pending until its close, and four requests hold 4,000
+   objects of about 40 KiB each: a pending object holds 33 times the bytes the bound counts. Indexing-restructure
+   kept this bound, so the peak still scales with requests x batch size (site 6).
+2. **Site 2 is a copy, not only an empty zone.** `MsgPack::operator=(MsgPack&&)` into a MsgPack that has a body
+   assigns the value into that body's zone (Kronuz/msgpack at the pin 1e9aaaf, `msgpack.h:930` and `_assignment` at
+   `:805`): `one.prepared = prepare_plain(...)` copies the prepared body into the default tuple's 8 KiB zone and frees
+   the original. The object then holds that zone and its parse zone (site 3) for as long as it is pending.
+
+StrataDocument's 10.5 KiB per article is within the quest's files, but no change there reaches 17 MiB: sizing its
+vectors exactly once the document is built would save the doubling slack and the hash table, about 3 KiB per
+document (11 MiB at the spike), and needs the handler to say when the document is built. The levers that reach the
+target are in `handler.cc`: a pending object's held bytes in the bound (fix 6), or an `Admitted::prepared` the prepare
+constructs (moved in, not copied) and the parsed body freed once prepared (fixes 2 and 3 at their call site, one
+8.9 KiB zone per object, about 35 MiB at the spike, if the prepared body does not point into the parse zone).
 
 ## Files the fix needs
 
