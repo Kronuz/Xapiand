@@ -30431,6 +30431,8 @@
     "gen-cache-erase": {
       "accepted": {},
       "after": [],
+      "base": "89a8195f8baa28f581ebd2259345392d0233fcfc",
+      "branch": "quest/xapiand/gen-cache-erase",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -30449,6 +30451,7 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/gen-cache-erase",
       "landed": [],
       "lenses": [
         "correctness"
@@ -30460,9 +30463,10 @@
       ],
       "repo": "../generation-cache",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
-      "updated": "2026-12-21T22:44:22"
+      "updated": "2026-12-21T22:44:53",
+      "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
     },
     "geo-correctness": {
       "accepted": {
