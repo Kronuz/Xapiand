@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs 261222-082535-853f56
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -91,7 +91,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-071547-c26eba failed 2 of 246 (test_pool, cluster_root_close_held_learner: Blocked on 1, 2) |
+| A1 | suite 261222-082535-853f56 at Xapiand:4d7a876ee (pending; held_learner expected to fail, pre-existing on master per 8bd6fe). Earlier 261222-071547-c26eba failed 2 of 246 |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
