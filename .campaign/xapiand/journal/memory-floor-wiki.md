@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-010727-e7a0fd 261222-010732-5d23bd 261222-010759-e0bf87 261222-010803-b9745b 261222-010807-54b702 261222-010812-1c4611 261222-010816-311492 261222-010820-fb587c 261222-010823-9c65ae 261222-010833-b48b8f
+State: ready for review
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,6 +44,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   A3 strict, ref M = abfd7c7ea built in the slot's build-master: 54b702 C-wiki rounds 1-3 x 10 runs, 1c4611 / 311492 /
   fb587c C-logs rounds 1 / 2 / 3 x 5 runs (strict jobs cap at 10 minutes: one round per job); attribution 9c65ae
   (lite, C-wiki, no --for); gate b48b8f (campaign verify).
+- Results at 417c9252a: test e7a0fd passed, mutant 5d23bd failed as it must (300 of 300 bodies held, exit 8).
+  C-wiki e0bf87: S 140.5, 142.4, 144.6 vs X 132.8, 133.5, 142.0 MiB, S/X 1.067 (before 1.126): 9 MiB, not the ~40
+  expected. C-logs b9745b: S 107.6, 106.0, 106.8 vs X 146.8, 143.6, 143.3, 0.744 (before 0.701 at 97.6 vs 139.3: a
+  cross-job comparison; the next rows put master in the same job). Cause of the shortfall: a body under the buffered
+  cap arrives whole (`Request::feed_whole_body`) and parses into one batch, so a 1,000-doc request is one run, and
+  freeing bodies at the run's end leaves them all alive while it prepares.
+- Step 3, fix 1b, Xapiand:bac9641ce: the chores of a run's next round free the bodies pended before it
+  (`Round::free_next/free_to`, `DocIndexerStats::freed_in_rounds`); test case 3 (300 objects, one per chore: 285 of
+  300 freed by later rounds, bound `objects - pool threads`) passes in build-dev. Mutants (never land), branches in
+  the scratch worktree `.scratch/xapiand/memory-floor-wiki/mutant`: Xapiand:4510dd881 (pend keeps the body),
+  Xapiand:f6106b6d5 (no round frees). The A3 jobs queued at 417c9252a (54b702, 1c4611, 311492, fb587c) and lite
+  9c65ae measure fix 1a and are superseded by the ones below; the lead's rule here is never to cancel, so they stay:
+  lead, cancel them if the machine is short. A2 now uses `abx.sh` (head, master abfd7c7ea and X in one job, order
+  rotating by round; `abx_summary.py`).
 
 ## Next
 
