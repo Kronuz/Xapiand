@@ -30,6 +30,7 @@ Blocked on and the lead decides.
 ## Decisions
 
 - Lead, 2026-12-21: from hunt row 15 (HIGH, data loss).
+- Lead, 2026-12-22 (round 1 diagnosis): option 1. A new numeric id goes above the batch's later explicit numeric ids the indexer holds (a suffix max over the range as an extra floor) and to its own bucket's shard, the placement explicit ids already have, instead of the least-used shard: one placement for every numeric id, independent of flush timing. Ids keep range and type. Option 4 (the whole-stream guarantee past the pending window) is a follow-up hunt row. The fix is in src/database/handler.{cc,h} (DocIndexer, handler.h:515, handler.cc:3001-3725), held by memory-floor-wiki: this quest waits for it to land.
 
 ## May land early
 
