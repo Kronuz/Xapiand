@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready to land (lead): correctness accepted at 606989dc3 (F1 958caf, mutant 4f5283 fails; suite 7e74ae); waiting on CI at 606989dc3
+State: ready for review: CI's close hang fixed at Xapiand:b42eb1fe1 (catalog transitions blocked every merge-capable worker of the pool their seals' builds need: src/database/pool.cc:741 lanes_ on work_pool_, strata group.hh:1457 seal_built)
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,7 +48,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Targeted job 261222-093941-5048ae (test_pool, cluster_root_close_*, cluster_server_root*, close_home_late, closed_unbind) at Xapiand:1be3f95fa's code; then the lead's re-check.
+1. CI on the branch at b42eb1fe1 (test_index_delete, test_coverage_database, cluster_process_placement/restore_twice); jobs below.
+
+## CI close hang (CI run 51152306896 at bb2eb35f4)
+
+- Cause: CI's runners have 4 cores, so the pool's WorkPool has 4 workers and 3 take merge or flush turns
+  (`reserve` 1). The catalogs' transitions ran on that pool (`PoolExecutor::lanes_`, src/database/pool.cc:741,
+  merge class), and at the pin a close blocks its transition's worker in `group::close_blocking`
+  (shard.cc:496 -> strata group.hh:514/909) until `checkpoint_held`'s `seal_built` (group.hh:1457) sees the
+  seal's segment builds end; those builds are flush-class work on the same pool (strata index_merge.hh:117,
+  `open_for(work_kind::flush)`, strata d556ffd5/0928fa8b). Closes >= merge-capable workers hold every one, so no
+  build runs: each close is "closing, in a transition" until the pool's 30 s patience aborts. strata's rule
+  (group-catalog.md "The lanes": a blocking hook's work must run elsewhere) is what the host broke.
+- Repro on macOS (16 cores): the test pool at N workers (probe env, not committed): rebuild case hangs at 4, 5,
+  6 workers (5 closes), passes at 7, 8, 16. lldb stacks: W01-W03 in close_blocking, W00 (reserve) parked.
+- Fix: the transitions run on a WorkPool of their own (`transition_pool_`, as wide as the work pool, no reserve);
+  builds and merges keep the work pool. New test_pool case `test_closes_past_the_workers_end` (2 workers,
+  3 closes with a write to seal, in a child with a 60 s alarm): without the fix SIGABRT at patience (local, 23.5 s);
+  with it it passes. Local with the fix: test_pool and test_index_delete pass (ctest); the rebuild case passes at
+  1, 2 and 4 workers (probe patch .scratch/strata-pin-leave-rows/ci-close/probe-threads.patch).
+- Mutant: mutant/strata-pin-leave-rows-shared-lanes (Xapiand:ccba9de3c) reverts pool.* only.
+- The other CI failures (test_coverage_database's silent exit, cluster_process_placement "node3 stops",
+  cluster_process_restore_twice) are the same class by reading (a node's Stop 3 closes on a 4-core pool); CI
+  at b42eb1fe1 decides.
+- File set: src/database/pool.* added by the lead (message after the cause).
 
 ## Blocked on
 
