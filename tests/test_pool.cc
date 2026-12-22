@@ -3510,6 +3510,53 @@ void test_a_full_log_waiter_fails_when_its_group_closes() {
 	std::filesystem::remove_all(path);
 }
 
+// A pool's end closes more groups than its workers, each with a write to seal: a close blocks its transition's
+// thread until the seal's segment builds end, which the workers run, so no transition takes a worker (PoolExecutor).
+// Two workers keep one free of merge and flush turns: on them, one close would hold the only one the builds take.
+void test_closes_past_the_workers_end() {
+	const auto journal = fresh("journal_closes");
+	std::vector<std::string> paths;
+	for (const char* name : {"group_closes_a", "group_closes_b", "group_closes_c"}) {
+		paths.push_back(fresh(name));
+	}
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid == 0) {
+		::alarm(60);
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		{
+			DatabasePool pool(control_loop(), 8, 2);
+			A::patience(pool, 20s);
+			pool.set_groups(journal_host);
+			for (const auto& path : paths) {
+				Shard shard(pin(pool, path), WRITE);
+				engine::sync_wait(shard.add_document(make("Kc", "sealed by the close")));
+			}
+		}
+		std::fflush(nullptr);
+		std::_Exit(0);
+	}
+	int status = 0;
+	::waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	if (!WIFEXITED(status)) {
+		std::fprintf(stderr, "  the pool's end did not finish: signal %d\n", WIFSIGNALED(status) ? WTERMSIG(status) : 0);
+	}
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8, 2);
+		pool.set_groups(journal_host);
+		for (const auto& path : paths) {
+			Shard shard(pin(pool, path), WRITE);
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "sealed by the close");
+		}
+	}
+	std::filesystem::remove_all(journal);
+	for (const auto& path : paths) {
+		std::filesystem::remove_all(path);
+	}
+}
+
 // Uploads at once into one shard, each five times the log's bound (shrunk to 4 MiB), all stream through: a chunk
 // refused for a full log the others keep refilling waits for a checkpoint that frees it (t2_stored_asan's par3).
 void test_concurrent_uploads_into_one_shard_all_stream() {
@@ -4400,6 +4447,7 @@ int main(int argc, char** argv) {
 		{"test_a_groups_catalog_commit_schedules_commit_group", test_a_groups_catalog_commit_schedules_commit_group},
 		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
 		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},
+		{"test_closes_past_the_workers_end", test_closes_past_the_workers_end},
 		{"test_a_log_past_its_bound_checkpoints_instead_of_refusing", test_a_log_past_its_bound_checkpoints_instead_of_refusing},
 		{"test_a_checkpoint_holds_the_turn", test_a_checkpoint_holds_the_turn},
 		{"test_an_index_inside_the_journal_is_refused", test_an_index_inside_the_journal_is_refused},

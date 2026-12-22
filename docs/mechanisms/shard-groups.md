@@ -54,8 +54,11 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
 
 A group closes, then is forgotten: strata's close checkpoints until one covers the commit index, and one consensus
 refuses past a leader's install flight (`Busy`) ends them, the row closing uncovered and the reopen replaying the
-log (strata f7b035b4), so a close never waits on a peer. The root's `Group::close` and the shard's `close_group`
-close first, then forget. At the process stop `XapiandManager::join` keeps that order for every group:
+log (strata f7b035b4), so a close never waits on a peer. A shard's close blocks its catalog transition's thread until
+the close's seal, whose segment builds the pool's workers run, has committed; so the transitions run on threads of
+their own (`PoolExecutor` in src/database/pool.cc), and closes past the workers' count still end
+(`test_closes_past_the_workers_end`). The root's `Group::close` and the shard's `close_group` close first, then
+forget. At the process stop `XapiandManager::join` keeps that order for every group:
 `cluster::Server::quiesce` stops membership and the seeds and closes an open node's root (its root reads answer
 unknown after), the HTTP side drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only
 then `Server::unbind` closes a closed cluster of one's own root, which served the drain's writes, creates and
