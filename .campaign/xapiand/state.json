@@ -41144,12 +41144,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-22T01:22:20",
       "provides": [],
+      "reason": "option 1 ruled; its fix is in src/database/handler.cc, which memory-floor-wiki holds",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T00:41:29",
+      "until": [
+        "memory-floor-wiki"
+      ],
+      "updated": "2026-12-22T01:22:20",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
