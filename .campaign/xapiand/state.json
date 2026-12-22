@@ -33526,6 +33526,107 @@
     },
     "indexing-restructure": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-21T21:34:41",
+          "base": "1bd8666d53b2a7048098206cc7391e36914fc5a6",
+          "blobs": {
+            "docs/design/indexing-pipeline.md": "100644:8ce4fcef43ff5ade37dba13afabddea7d1690a47",
+            "docs/mechanisms/indexing-pipeline.md": "100644:d3e84d678a4e76c419ca80dda871d9bde46877b3",
+            "docs/perf/indexing-restructure.md": "100644:23d2241b60be3b9248d691bb2342ba0d00928264",
+            "src/database/schema.h": "100644:0451167e7b86bf68021ac0055993c1f5121a9afe",
+            "src/database/schema/index.cc": "100644:ff5e67d8b63b1a507b89b946d9d789fa71a71c27",
+            "src/database/schema/plan.cc": "100644:dd7042967c2202d3209751cc6ed4eb55ad079965",
+            "src/database/schema/plan.h": "100644:2bdf698cb54dcc41d7868d8acee2e337325e3a12",
+            "src/database/schema/value.cc": "100644:93817cc9155a1d79dc23b17bafb3d88792aa9142",
+            "src/database/schema/walk.h": "100644:430c644d992145e3ad6185b02994cac8aaecfca4",
+            "src/index_resolver_lru.cc": "100644:2247c69c3e828d828dd79c360df1a42d32179f3b",
+            "src/index_resolver_lru.h": "100644:2c28769f3c6c0bf0770eaa3c60ea2c25864bdbf8",
+            "src/serialize_exact.cc": "100644:acdacd33151aa838e9b0130ac078d7afd9381562",
+            "src/serialize_exact.h": "100644:4d33448a5d633080e645e6aec6fbf4d100295958",
+            "tests/test_indexing_restructure.cc": "100644:9fd1c0b96d5711ccffa2fc7fc4daec7a897be180",
+            "tests/test_indexing_restructure.sh": "100755:1166638d8fe1ea834aee03a5456e7d0e04b45575",
+            "tests/test_indexing_restructure_arms.sh": "100644:2eae25e5c17d0bce15dfdbd7839db59f69fdbe18",
+            "tests/test_indexing_restructure_bench.sh": "100755:ea3de257b051e32e198fc97b3d67458c8043784f",
+            "tests/test_indexing_restructure_edges.golden.inc": "100644:03247748223bd133a5d0984d22a6ef128741ce45",
+            "tests/test_indexing_restructure_edges.inc": "100644:bdc793e5ed57647b6a53d7f7a05f61e9fa9f4e0e",
+            "tests/test_indexing_restructure_keys.cc": "100644:e264c862477623f8ef9df5aaf6777c6532b01af5",
+            "tests/test_indexing_restructure_live.py": "100755:82c3dd998a95fe123dc2af92af641611c8cf8c4d",
+            "tests/test_indexing_restructure_logs.golden.inc": "100644:7a4e6d7a2418350a98f9803cb900538c6adc0ced",
+            "tests/test_indexing_restructure_mutants.sh": "100755:9568f967a34fabe1e1c93e4af8859aefd2d2165a",
+            "tests/test_indexing_restructure_probe.golden.inc": "100644:c3a47c769b02ff82fa0258fcf124cbd4e5639eff",
+            "tests/test_indexing_restructure_probe.inc": "100644:20b7d8839b488b83b5fb7bc213350f36bc548e53",
+            "tests/test_indexing_restructure_profile.sh": "100644:dd6f5f4edcbc1228023e4ca545fe7bf41be3ad64",
+            "tests/test_indexing_restructure_replicas.cc": "100644:0cd689b6613c37cee796109656fe301adda4f8cc",
+            "tests/test_indexing_restructure_shards.cc": "100644:8e6b6d09d3b200dd9a8563b7b761edfc8eb9ee21",
+            "tests/test_indexing_restructure_wiki.golden.inc": "100644:acb10a8a069a3541b76c3f48f8c758187799464a",
+            "tests/test_loop_yield.cc": "100644:a00a246831a20f1268be1abe7fb3c5f39e9e88ff"
+          },
+          "by": "review",
+          "commit": "1dc02279854d43effaa0b95feca99dec3ae937f1",
+          "criteria": "1fde1a8303af28c3",
+          "diffs": {
+            "docs/design/indexing-pipeline.md": "d88928f1317ac7ac",
+            "docs/mechanisms/indexing-pipeline.md": "da58ab7eea5944f0",
+            "docs/perf/indexing-restructure.md": "f170953d57a22fed",
+            "src/database/schema.h": "d74815bdecc6e90e",
+            "src/database/schema/index.cc": "1b7634ceb7462a81",
+            "src/database/schema/plan.cc": "602d242c284f2aa8",
+            "src/database/schema/plan.h": "0cd015e05576be6e",
+            "src/database/schema/value.cc": "0fa60a6063ba4d1a",
+            "src/database/schema/walk.h": "6ec48ae2a8f45d9c",
+            "src/index_resolver_lru.cc": "b546c57554a536ca",
+            "src/index_resolver_lru.h": "4929dd9119e43e19",
+            "src/serialize_exact.cc": "f6d978d65ffa5202",
+            "src/serialize_exact.h": "ae3dd852a78fd6e0",
+            "tests/test_indexing_restructure.cc": "9fb6ad6958721cff",
+            "tests/test_indexing_restructure.sh": "21e2890ac4bdab96",
+            "tests/test_indexing_restructure_arms.sh": "288b230e87ae6f34",
+            "tests/test_indexing_restructure_bench.sh": "174e7d5490c6ce3b",
+            "tests/test_indexing_restructure_edges.golden.inc": "13d228f20f9904fe",
+            "tests/test_indexing_restructure_edges.inc": "d41adce6afb6aa89",
+            "tests/test_indexing_restructure_keys.cc": "100339f5caef5751",
+            "tests/test_indexing_restructure_live.py": "da63adb64f39ea05",
+            "tests/test_indexing_restructure_logs.golden.inc": "84c1e2eac5e04b84",
+            "tests/test_indexing_restructure_mutants.sh": "95b5764857362945",
+            "tests/test_indexing_restructure_probe.golden.inc": "4b802c06ab6c39ce",
+            "tests/test_indexing_restructure_probe.inc": "d4d86d2e9709e408",
+            "tests/test_indexing_restructure_profile.sh": "053e0538c5487d14",
+            "tests/test_indexing_restructure_replicas.cc": "b8403a1e1e2f220e",
+            "tests/test_indexing_restructure_shards.cc": "1be07d36ee8c7a81",
+            "tests/test_indexing_restructure_wiki.golden.inc": "f35553a5efa63057",
+            "tests/test_loop_yield.cc": "f1ca7fe1a006c60e"
+          },
+          "findings": {
+            "G1": {
+              "jobs": [
+                {
+                  "cmd": "sh tests/test_indexing_restructure_mutants.sh memo-below-root",
+                  "commit": "e5da0332b75ee848ca8c4895826e60ccfa3a1752",
+                  "exit": 1,
+                  "host": "kronuz",
+                  "job": "261221-211331-330188",
+                  "level": "light",
+                  "seconds": 108.0,
+                  "state": "done",
+                  "what": "G1 confirm: memo-below-root mutant at the merged head (the mutant script changed since 9fa229)"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "tests/test_indexing_restructure_probe.golden.inc",
+              "tests/test_indexing_restructure_probe.inc"
+            ],
+            "reason": "the two files the review never saw are test inputs only: the probe corpora (tests/test_indexing_restructure_probe.inc) and their goldens recorded at the base (.golden.inc), regression cases for the findings and the accept-set mutants; they add no mechanism"
+          },
+          "note": "",
+          "review": "0d40e2efd86c8ca333ee2eccc96436f85650cb64",
+          "reviewed": "9ecb60222b014be86b61f81f5ff0189521001666",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-21T12:28:04",
           "base": "d067cf4a600d06244185ae83d0ba7feca825d3cd",
@@ -33696,7 +33797,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-21T12:28:04",
+      "updated": "2026-12-21T21:34:41",
       "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
     },
     "indexing-throughput": {
