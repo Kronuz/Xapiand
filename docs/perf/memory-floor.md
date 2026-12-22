@@ -460,6 +460,45 @@ its 172 extra flushes (its prepares are heavier, and a flush overlaps the next r
 mid-request left a larger index at the measurement (C-wiki 220-223 against 191 MB in 4 of its 6 such runs, C-logs
 235 against 218 once at 8 MiB), none that flushed once per request: A3's C-wiki disk_bytes 1.150 is the same split.
 
+Pipelining the flush (its apply running beside the next rounds) recovers none of it (job 261222-093337-16c6be, C-logs,
+3 rounds, docs/s: master 14,928, 14,222, 14,455; serial 4 MiB 13,785, 13,463, 12,887; pipelined 4 MiB 13,319, 13,637,
+12,343; none 15,081, 14,746, 14,753): the take's wait is not the cost.
+
+### What a flush costs, profiled
+
+macOS `sample` of the server for each whole load (the speed-floor harness's `--profile`, 1 ms), the probe build at
+4 MiB and unbounded, C-logs, 2 rounds (job 261222-101755-1d25d9; `prof.sh` and `sample_diff.py` in the quest's
+scratch). 4 MiB flushed 1,183 times against 400 and ran 10,801 and 10,210 docs/s against 11,959 and 11,128 (the
+sampler slows both); it spent 3,153 more samples (ms on CPU, waits excluded) than unbounded, 4.0 ms per extra
+flush. By function, samples at 4 MiB and unbounded:
+
+| Where | 4 MiB | none | Extra | Share of the extra |
+|---|---|---|---|---|
+| strata's background merges (`merge_layout` under `basic_index::schedule`) | 5,204 | 3,625 | 1,579 | 50% |
+| key lookups across segments (`lookup_key`, `keys::reader::may_hold`) | 332 | 109 | 223 | 7% |
+| `nanov2_malloc_type` and `_platform_memcmp`, self | 6,010 | 5,298 | 712 | 23% |
+| syncs (`fsync`, `fcntl`) | 759 | 666 | 93 | 3% |
+| proposals (`propose_entry`) and appends (`Journal::start_append`) | 87 | 112 | -25 | none |
+
+The fixed cost is not a sync, a proposal or an allocation of the flush: it is the strata index's merge work and its
+key lookups, which grow with the segments the writes land in. The index writes its buffer at the group's checkpoints
+(`basic_index::commit` under `checkpoint_work`: 1,636 against 1,747 samples, the same bytes), and more, smaller
+writes leave more segments to merge and to look keys up in. Nothing in `DocIndexer::take` pays it, so no change in
+the quest's files removes it at 4 MiB: the bound is 8 MiB, two flushes per C-logs request.
+
+## Fix 2 at 8 MiB
+
+Xapiand:062c21e26 sets `PENDING_BYTES` to 8 MiB per child; `test_memory_floor_restore` case 5 checks the default
+bound holds within a batch of 8 MiB before it writes (job 261222-101349-03e5a8; at 4 MiB, mutant Xapiand:ff04657fe,
+it fails: 261222-101351-66e1cc). Footprint (A2, `abx.sh`, master Xapiand:47526bacf, 3 rounds; peak MiB):
+
+| Corpus | head | master | X | head/X | head/master | docs/s head/master |
+|---|---|---|---|---|---|---|
+| C-wiki 50,000 (261222-101354-8839d0) | 109.0, 116.8, 115.9: 115.9 | 143.9, 152.7, 143.8: 143.9 | 134.6, 127.9, 126.6: 127.9 | 0.906 | 0.805 | 1.008 |
+| C-logs 200,000 (261222-101356-8e326e) | pending | | | | | |
+
+Speed-floor's classes (A3, 261222-101358-8d9456 C-wiki, 261222-101400-5991b0, -8a4040, -9aefb1 C-logs): pending.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,

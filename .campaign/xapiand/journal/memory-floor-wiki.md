@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-101256-0cc15a 261222-101349-03e5a8 261222-101351-66e1cc 261222-101354-8839d0 261222-101356-8e326e 261222-101358-8d9456 261222-101400-5991b0 261222-101402-8a4040 261222-101405-9aefb1 261222-101413-9a4e44
+State: waiting on jobs 261222-101356-8e326e 261222-101358-8d9456 261222-101400-5991b0 261222-101402-8a4040 261222-101405-9aefb1 261222-101413-9a4e44 (the 8 MiB round)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,11 +69,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   8839d0 C-wiki, 8e326e C-logs (`abx/b3-*`); A3 8d9456 C-wiki rounds 1-3 x 10, 5991b0 / 8a4040 / 9aefb1 C-logs
   rounds 1 / 2 / 3 x 5 (`a3/b3-*`); suite 9a4e44.
 
+- Profile done. 0cc15a failed (its own wrapper sampled the `--version` run only; superseded). 1d25d9 (harness
+  `--profile 40`, exit 0): 4 MiB 1,183 flushes vs 400, +3,153 CPU samples (4.0 ms per extra flush); strata merges
+  (`merge_layout` under `basic_index::schedule`) 5,204 vs 3,625 = 50% of the extra, `lookup_key`/`may_hold` 7%,
+  syncs 3%, proposals/appends none. Not a cost of the flush in DocIndexer: no 4 MiB fix in the set; 8 MiB is the
+  head. Perf note "What a flush costs, profiled", "Fix 2 at 8 MiB". 8 MiB: test 03e5a8 passed, mutant 66e1cc
+  exit 8 (at 4 MiB at most 4,041,864 bytes held: `most >= bound - bound / 8` fails); C-wiki footprint
+  8839d0 head 115.9 / master 143.9 / X 127.9 (0.906).
+
 ## Next
 
-1. Profile 0cc15a: diff 4 MiB against unbounded by function; a per-flush cost a flush need not pay is removed at
-   4 MiB and measured with bound2.sh's sweep; then A2/A3 at that code.
-2. Else the 8 MiB jobs decide: A2 footprint both corpora, A3 every D198 class.
+1. When 8e326e and the A3 jobs end: fill the perf note's "Fix 2 at 8 MiB" C-logs row and A3 line, the Evidence
+   table, State "ready for review". A3 lost verdict at 8 MiB: report to the lead (no bound value left in the set).
+2. Open (strata's, outside the set): segments per checkpoint grow with the flush count; fewer segments or cheaper
+   merges would let the bound go back to 4 MiB.
 3. Linux memory.peak: pending (lead); no VM started here.
 
 ## Pipeline lifecycle (the flush of `DocIndexer::take`'s pending writes)
@@ -125,10 +134,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | at 7b894bae8 (code 7ceaf7f21): 261222-052527-ceef20 (test, passed), 261222-052534-fa7fbe (C-wiki head/X 0.829), 261222-052537-c1767a (C-logs head/X 0.660); fails without: 261222-052530-e5c583; Linux: pending (lead) |
-| A3 | at 7b894bae8: 261222-052540-dcb1f3 (C-wiki, no verdict lost), 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675 (C-logs: p99 agg_terms/search lost, docs/s 0.923): not met; blocked on the lead's ruling |
+| A2 | at aa42f704a (code 062c21e26): 261222-101349-03e5a8 (test, passed); fails without: 261222-101351-66e1cc (mutant ff04657fe, 4 MiB); 261222-101354-8839d0 (C-wiki head/X 0.906), 261222-101356-8e326e (C-logs, running); Linux: pending (lead) |
+| A3 | at aa42f704a: 261222-101358-8d9456 (C-wiki), 261222-101400-5991b0, 261222-101402-8a4040, 261222-101405-9aefb1 (C-logs rounds 1-3): queued |
 
-Other jobs: probes 261222-082853-3bc990, 261222-082854-04b0be (bound sweep), 261222-085432-edc790, 261222-085433-03be71 (footprint at 8 and 16 MiB); gate 261222-052554-dacf41 (failed: pre-existing test_index_delete_http race), attribution 261222-052552-77c418 (option 2); fix 1b test 261222-015654-9c5e21, mutants 261222-015657-e6c439, 261222-015659-508652 (passed, superseded by option 2's code); probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
+Other jobs: profile 261222-101755-1d25d9 (done), 261222-101256-0cc15a (failed: its sampler caught `--version` only); suite 261222-101413-9a4e44 (queued); option 2 at 7b894bae8: A2 test 261222-052527-ceef20, mutant 261222-052530-e5c583, footprint 261222-052534-fa7fbe, 261222-052537-c1767a, A3 261222-052540-dcb1f3, 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675 (superseded by 8 MiB); probes 261222-082853-3bc990, 261222-082854-04b0be (bound sweep), 261222-085432-edc790, 261222-085433-03be71 (footprint at 8 and 16 MiB); gate 261222-052554-dacf41 (failed: pre-existing test_index_delete_http race), attribution 261222-052552-77c418 (option 2); fix 1b test 261222-015654-9c5e21, mutants 261222-015657-e6c439, 261222-015659-508652 (passed, superseded by option 2's code); probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
 must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (superseded, left to run). Earlier: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
@@ -152,4 +161,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - A3 compares head with master (abfd7c7ea) in the same jobs, each against the same X run, so a class's change is
   attributed to fix 1 or to master; C-logs at 5 latency runs (not the driver's 10) to fit one round in a 10-minute
   strict job.
+- No 4 MiB fix: the profile puts the per-flush cost in strata's merges and key lookups, outside the file set
+  (strata, src/database/shard.cc); the lead's fallback, 8 MiB, is the head.
 - Session: a subagent of the lead, not a titled session of its own.
