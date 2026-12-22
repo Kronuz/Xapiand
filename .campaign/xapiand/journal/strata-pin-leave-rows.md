@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs 261222-085831-e83f40
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -104,7 +104,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-082535-853f56 at Xapiand:ba81e4023 failed: test_pool passes; held_learner (exit 0 in 1.2 s, probe fe7089) and test_loop_yield :858/:862 (object 31 gets _id 132 in parallel, 133 serial; attribution 01b004 at master d003e5f46, 8251dc at head). Earlier 261222-071547-c26eba failed 2 of 246 |
+| A1 | suite 261222-085831-e83f40 at Xapiand:6261fbd5c's code (pending). Earlier: suite 261222-082535-853f56 at Xapiand:ba81e4023 failed: test_pool passes; held_learner (exit 0 in 1.2 s, probe fe7089) and test_loop_yield :858/:862 (object 31 gets _id 132 in parallel, 133 serial; attribution 01b004 at master d003e5f46, 8251dc at head). Earlier 261222-071547-c26eba failed 2 of 246 |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
