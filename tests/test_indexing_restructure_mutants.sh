@@ -132,8 +132,8 @@ mutants = {
         "|| is_valid(name);"),
     # 16: a field the feed does not find is planned.
     "plan-unfound": ("src/database/schema/plan.cc",
-        "\t\t\tif (!feed_subproperties(properties, name)) {\n\t\t\t\tcontinue;\n\t\t\t}\n",
-        "\t\t\tfeed_subproperties(properties, name);\n"),
+        "\t\t\tif (!feed_subproperties(properties, name, false)) {\n\t\t\t\tcontinue;\n\t\t\t}\n",
+        "\t\t\tfeed_subproperties(properties, name, false);\n"),
     # 17: a root field with no type is completed.
     "plan-unconcrete-completed": ("src/database/schema/plan.cc",
         "\t\t\tif (!specification.flags.concrete) {\n\t\t\t\tcontinue;\n\t\t\t}\n\t\t\tcomplete_specification",
