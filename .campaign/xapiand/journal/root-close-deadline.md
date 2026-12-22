@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: ready for review (fix round 1: code Xapiand:7c53e8805, tests 8e4504029 and 7a2bf7c18)
+State: waiting on jobs 261221-193322-3b1c3f 261221-193326-b152cd 261221-193330-44d40c 261221-193335-c8f3b3 261221-193338-d81e68 261221-193349-71413d 261221-193352-b5807e
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -72,14 +72,28 @@ or is a fails-without result that still holds; a proof job still running stays i
 `land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
 lists failed jobs no journal names), and answer each message by its id (msg-N).
 
-Round 1, code at Xapiand:0b3098fa6 (test c7d65a89d), jobs at 179a56c65; mutant Xapiand:0a8fccd1e
-(refs/mutants/root-close-deadline: `in_time` waits with no deadline).
+Fix round 1, code at Xapiand:7c53e8805 (tests 8e4504029, 7a2bf7c18), jobs at 72415125a. Mutants:
+refs/mutants/root-close-deadline-f1 Xapiand:bc31d1b3a (the home step's promise owns the group again) and
+refs/mutants/root-close-deadline-f2 Xapiand:bf55528c9 (the closed node's root close gets `now` as its deadline).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | held_learner plain 261221-170714-ef8b95; fails-without at the mutant 261221-170717-d74d02; TSan held_learner x3 + root_close_in_flight x3 261221-170725-18b446; build-test 261221-170727-193548 |
-| A2 | held_learner plain 261221-170714-ef8b95 (node3 a voter after node1's restart) |
-| A3 | `docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 0b3098fa6) |
+| A1 | process cases 261221-193322-3b1c3f; close cases 261221-193326-b152cd; fails-without F1 261221-193330-44d40c, F2 261221-193335-c8f3b3; TSan (held_learner x3, root_close_in_flight x3, close cases) 261221-193338-d81e68; build-test 261221-193349-71413d |
+| A2 | held_learner (node3 a voter, tokens kept) 261221-193322-3b1c3f |
+| A3 | `docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 7c53e8805) |
+
+Findings: F1 close_home_late (b152cd, 44d40c); F2 closed_unbind (b152cd, c8f3b3); F3 and N3 held_learner (3b1c3f);
+N4 root_close_in_flight x3 under TSan (d81e68). Reviewer's probe rerun at the fix 261221-193352-b5807e (copy in
+.scratch/xapiand/root-close-deadline-mutants/probe, its case-table insertion moved past this round's entries):
+its close_home_late must pass (fds unchanged); its close_expired_idle keeps failing CHECK(closed) by design, the
+F2 ruling (close(past) on an idle root leaves; no caller passes one now), and must pass its "never destroyed" check.
+Round 1's jobs (ef8b95, d74d02, 18b446, 193548) ran 0b3098fa6; superseded by these. Probe 261221-184722-c34de7
+(failed: the review's F1, F2). CI run 50921659942 at 5f1e922b6: async_check (Blocked on 1) and test_index_delete
+under ASan (Rulings).
+
+msg-1 (lead): held_install is one helper (the harness, both cases use it) and root_close_in_flight starts a round
+over on a left close (N4); the case's move into test_root_close.py waits with F4 (Blocked on 2: the ctest name).
+msg-1286 (mine to the lead): answered, test_cluster_node.cc added; the allowlist row after arm64-flakes lands.
 
 ## Result
 
