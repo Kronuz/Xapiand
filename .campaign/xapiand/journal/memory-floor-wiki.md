@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-043131-8c6742 261222-043133-0644ee
+State: working
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,6 +82,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   about 38.6 MB), data maps (`_init_map` 9.6 + hash 1.9) and `engine::Document` 2.0: about 22 KiB per object at
   some 4,000 pending, against the 1.2 KiB of data the bound counts. That is option 2's lever.
 
+- Step 5 (fresh contributor, 2026-12-22): 8c6742 / 0644ee passed (rows in docs/perf/memory-floor.md "Fix 1b,
+  measured"). C-wiki head 138.4 / master 143.3 / X 133.5 MiB: head/X 1.037, misses by 5 MiB. C-logs head 108.0 /
+  master 101.0 / X 133.5: head/X 0.809, head/master 1.069 (head above master in each paired round by 6.6-7.6 MiB;
+  A3's driver saw C-logs peak_rss head/master 0.977). Next: an A/A (master as both S arms, abx shape) and C-logs
+  lite attribution at head and master, then option 2.
+
 ## Next
 
 1. When 8c6742 / 0644ee end: fill A2's rows and the perf note's fix-1b section (A3 and the attribution above). If
@@ -114,7 +120,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending: 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-043131-8c6742 (C-wiki head/master/X), 261222-043133-0644ee (C-logs head/master/X); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
+| A2 | 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-043131-8c6742 (C-wiki: head 138.4, master 143.3, X 133.5 MiB, head/X 1.037: misses), 261222-043133-0644ee (C-logs: head 108.0, master 101.0, X 133.5, head/X 0.809, head/master 1.069); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
 | A3 | 261222-015706-0e7ab1 (C-wiki), 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add (C-logs rounds 1-3): every class meeting D198 at master meets it at head |
 
 Other jobs: fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it

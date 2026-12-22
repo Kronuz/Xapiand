@@ -353,7 +353,30 @@ bound they never reach and none holds its parsed object (`DocIndexer::pending_bo
 prepared one per chore has all but its last round's bodies freed by later rounds
 (`DocIndexerStats::freed_in_rounds`).
 
-Measured in the jobs the quest journal names (S against X, macOS footprint; speed-floor's classes).
+### Fix 1b, measured
+
+Xapiand:bac9641ce (head), master Xapiand:abfd7c7ea and X in one strict job per corpus, one run of each per round in
+an order rotating by round (`abx.sh`; jobs 261222-043131-8c6742 C-wiki, 261222-043133-0644ee C-logs; footprint peak
+in MiB, docs/s within the job only):
+
+| Corpus | head | master | X | head/X | head/master | docs/s head/master |
+|---|---|---|---|---|---|---|
+| C-wiki 50,000 | 138.4, 137.9, 138.8: 138.4 | 143.3, 138.6, 149.5: 143.3 | 133.5, 126.1, 140.2: 133.5 | 1.037 | 0.966 | 1.018 |
+| C-logs 200,000 | 108.0, 104.3, 111.5: 108.0 | 101.0, 96.7, 104.9: 101.0 | 133.1, 133.5, 142.5: 133.5 | 0.809 | 1.069 | 1.023 |
+
+C-wiki still misses X, by 5 MiB (3.7%), and master/X here is 1.073 (8701e5 had 1.126 with master in its own job).
+C-logs meets X, but head sits above master in every round, by 7.0, 7.6 and 6.6 MiB: the next section looks at it.
+
+Speed-floor's classes (A3, jobs 261222-015706-0e7ab1 C-wiki, 261222-015709-7ae7ab, -1cbbd7, -6c9add C-logs rounds
+1-3; head and master as S against one X run per round): every class that meets D198 at master meets it at head on
+both corpora, and the classes that miss at head miss at master too (C-wiki p50 `and`, p50 and p99 `phrase`, peak_rss
+on both). head/master: C-wiki docs/s 1.008, peak_rss 0.895; C-logs docs/s 1.028, peak_rss 0.977.
+
+What the C-wiki spike holds at fix 1b (lite, job 261222-015715-ff02e5, snapshot at a 134.0 MiB footprint, 140.4 MB
+live; master's 1de0e0 had 160.4): the parse zone is gone. Per pending object there remain the prepared body's zone
+(35.5 MB in 12,000 blocks, `Schema::index`), StrataDocument (about 38.6 MB: `intern` 23.9, `add_posting` 9.3,
+integer terms 3.4, fields 1.3, values 0.7), the data maps (`_init_map` 9.6, hash 1.9) and `engine::Document` (2.0):
+about 22 KiB an object at some 4,000 pending, against the 1.2 KiB of data the pending bound counts.
 
 ## Files the fix needs
 
