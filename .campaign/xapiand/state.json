@@ -47590,6 +47590,8 @@
       "after": [
         "root-close-deadline"
       ],
+      "base": "135fde2fd608e8f937785a16675e6fdec288d236",
+      "branch": "quest/xapiand/records-view",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -47613,9 +47615,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-21T21:48:02"
+      "updated": "2026-12-21T21:48:33",
+      "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
       "accepted": {},
