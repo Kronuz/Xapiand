@@ -122,6 +122,23 @@
       ],
       "evidence": 6
     },
+    "memory-floor-wiki": {
+      "at": 1797966496.3973,
+      "base": {
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-22T13:08:17",
+          "was": "converge memory-floor-wiki: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge memory-floor-wiki --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's."
+      }
+    },
     "parity-rows": {
       "at": 1797490291.1135979,
       "base": {
@@ -16092,6 +16109,98 @@
         "todo": "a722a353"
       },
       "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T09:25:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T09:25:24",
+      "by": "campaign",
+      "closed": "answered by the quest file's Decision Xapiand:6d4ff19ee (option 1, pipelined flush, probe first, 8 MiB fallback); a fresh contributor is on it",
+      "id": "msg-1318",
+      "settles": {
+        "todo": "67c90a1f"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on); it asks: Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X 0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99 `agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T09:30:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T09:30:49",
+      "by": "campaign",
+      "closed": "answered by Decision Xapiand:6d4ff19ee; the contributor is told to replace the journal's blocked State",
+      "id": "msg-1319",
+      "settles": {
+        "todo": "ab5b029a"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on); it asks: Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X 0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99 `agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T10:45:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T10:45:26",
+      "by": "campaign",
+      "closed": "5048ae read (passed); parked until root-leave3-tsan lands for F1's test file",
+      "id": "msg-1320",
+      "settles": {
+        "todo": "7dd9ec36"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-093941-5048ae, which passed 63 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T12:25:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T12:25:05",
+      "by": "campaign",
+      "closed": "jobs read; evidence table filled (Xapiand:f47a668b8), landing waits on CI",
+      "id": "msg-1321",
+      "settles": {
+        "todo": "61c59286"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (its journal waits on jobs 261222-113614-2a06cb, 261222-113617-218e45, 261222-113619-1e1b91 and 261222-113621-e8f1a5, which passed 8 min ago; new): `campaign status root-leave3-tsan`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T13:23:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T13:23:55",
+      "by": "lead",
+      "closed": "recorded in consensus-founding-adopt's Decisions (callers of publish catch std::system_error only)",
+      "id": "msg-1322",
+      "text": "Lead of detent: hunt-publish-empty-list (consensus:7c51134, landing after CI) makes consensus transport publish refuse an empty list and bad or repeated names with std::system_error (EINVAL) before any write; before it, an empty list crashed and a bad name threw std::invalid_argument. consensus-founding-adopt's callers of publish should catch system_error only."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T13:41:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T13:41:51",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1323",
+      "items": {
+        "strata-pin-leave-rows": "strata-pin-leave-rows (until root-leave3-tsan met: `campaign set strata-pin-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "strata-pin-leave-rows"
+        ]
+      },
+      "text": "root-leave3-tsan landed: unlocks strata-pin-leave-rows (until root-leave3-tsan met: `campaign set strata-pin-leave-rows status=active`)"
     }
   ],
   "pins": [
@@ -39409,8 +39518,119 @@
       "updated": "2026-12-21T23:25:10",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
-    "memory-floor-wiki": {
+    "memory-floor-linux": {
       "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/memory-floor.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "memory-floor-wiki"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
+      "updated": "2026-12-22T12:31:27"
+    },
+    "memory-floor-wiki": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T13:13:20",
+          "base": "47526bacf11f2726d82958ff017ee67030e8448b",
+          "blobs": {
+            "docs/perf/memory-floor.md": "100644:1cdad13f6efd62e75d4db789a66cfbec79f1443f",
+            "src/database/handler.cc": "100644:642ea494f6eb6050959223a6d3f87ec26c0ad0e9",
+            "src/database/handler.h": "100644:1733b830e67071b51a886eacff33e3d48f1abd73",
+            "src/engine/document.h": "100644:8e3e829979cdb7a9d523e6f67ba9598793e00f85",
+            "src/engine/strata/document.cc": "100644:2fec7be9ed8b63a900b8186a3d4490b77a27f93c",
+            "src/engine/strata/document.h": "100644:90d43dfa7788f2ee54188a94cb6239b378cc2bc1",
+            "tests/test_memory_floor.cc": "100644:47f0804e36fe3475eea74b284a89230530b0d344",
+            "tests/test_memory_floor_restore.cc": "100644:8021687d4a982031e32ee856d12212a2606433a2"
+          },
+          "by": "review",
+          "commit": "75f155258c1607e125244765beacea28bbd900f5",
+          "criteria": "8d3701584a2aebe2",
+          "diffs": {
+            "docs/perf/memory-floor.md": "173dcff7f6fdc5ed",
+            "src/database/handler.cc": "a38a0fe8a254f87d",
+            "src/database/handler.h": "a100d4ca2e993e7b",
+            "src/engine/document.h": "1113d6d958a1868d",
+            "src/engine/strata/document.cc": "f4089ed91a1179a3",
+            "src/engine/strata/document.h": "5faa29968eef590e",
+            "tests/test_memory_floor.cc": "26a6cf50aaa8e078",
+            "tests/test_memory_floor_restore.cc": "b766ae887dc100b9"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'ctest --test-dir build -R ^test_memory_floor_restore$ --output-on-failure --no-tests=error'",
+                  "commit": "ec54e9deae35c5120c84d877b4edb9c007b2743e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-130734-55b2bc",
+                  "level": "light",
+                  "seconds": 33.1,
+                  "state": "done",
+                  "what": "sh -c 'ctest --test-dir build -R ^test_memory_floor_restore$ at ec54e9deae35"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "99e15f0d73815246707acb40b306638f08fd9d69",
+          "reviewed": "062c21e261fc6423b5509252a37345897da4c558",
+          "verdict": "CHANGES"
+        },
+        "design": {
+          "at": "2026-12-22T13:20:37",
+          "base": "47526bacf11f2726d82958ff017ee67030e8448b",
+          "blobs": {
+            "docs/perf/memory-floor.md": "100644:1cdad13f6efd62e75d4db789a66cfbec79f1443f",
+            "src/database/handler.cc": "100644:642ea494f6eb6050959223a6d3f87ec26c0ad0e9",
+            "src/database/handler.h": "100644:1733b830e67071b51a886eacff33e3d48f1abd73",
+            "src/engine/document.h": "100644:8e3e829979cdb7a9d523e6f67ba9598793e00f85",
+            "src/engine/strata/document.cc": "100644:2fec7be9ed8b63a900b8186a3d4490b77a27f93c",
+            "src/engine/strata/document.h": "100644:90d43dfa7788f2ee54188a94cb6239b378cc2bc1",
+            "tests/test_memory_floor.cc": "100644:47f0804e36fe3475eea74b284a89230530b0d344",
+            "tests/test_memory_floor_restore.cc": "100644:8021687d4a982031e32ee856d12212a2606433a2"
+          },
+          "by": "review",
+          "commit": "75f155258c1607e125244765beacea28bbd900f5",
+          "criteria": "8d3701584a2aebe2",
+          "diffs": {
+            "docs/perf/memory-floor.md": "173dcff7f6fdc5ed",
+            "src/database/handler.cc": "a38a0fe8a254f87d",
+            "src/database/handler.h": "a100d4ca2e993e7b",
+            "src/engine/document.h": "1113d6d958a1868d",
+            "src/engine/strata/document.cc": "f4089ed91a1179a3",
+            "src/engine/strata/document.h": "5faa29968eef590e",
+            "tests/test_memory_floor.cc": "26a6cf50aaa8e078",
+            "tests/test_memory_floor_restore.cc": "b766ae887dc100b9"
+          },
+          "findings": {},
+          "note": "",
+          "review": "d99c18eaff3115076151552bf43e5ec427b91a1a",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "4ea4527c7edec38668486fd88a475ac7fcb401b8",
       "branch": "quest/xapiand/memory-floor-wiki",
@@ -39433,7 +39653,10 @@
         "src/engine/document.h"
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "design",
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -39441,9 +39664,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T04:35:15",
+      "updated": "2026-12-22T13:20:37",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
@@ -50412,8 +50635,42 @@
       "files": [
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T13:41:40",
+          "ci": {
+            "commit": "4bd2e796e19bffa9ca030ddbf955694d507c1b65",
+            "runs": [
+              51125303629
+            ]
+          },
+          "commit": "2e1af00048e922f0233c93a243ad5c312eda73b6",
+          "criteria": {
+            "A1": "lead (manual, 2026-12-22): the A1 stress probe (TSan, 4 processes x 10 rounds, paused 0.3-0.6 s every 2-4 s; it exits 0 only when it reproduces) at master f6c91e7cf reproduced the refusal 7 of 40 (\"unavailable: ...\"; job id ending 1e1b91); rerun at head b5348ef64: 0 of 40, every round ok (id ending 9b6c67). Cause in Doing: tests/cluster/test_cluster_node.cc:787-814 asks the leave before every node names one leader and takes an unavailable answer as final (src/cluster/departure.cc:134-137, membership_root.cc:838-840)",
+            "A2": "261222-113614-2a06cb; fails without: 261222-113617-218e45",
+            "A3": "CI green at 4bd2e796e19b"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "55ea7c0ee371ef4703936ede83eca8606ee724f4",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-113621-e8f1a5",
+              "level": "light",
+              "seconds": 715.4,
+              "state": "done",
+              "what": "root-leave3-tsan check build-test at 55ea7c0ee371"
+            }
+          ],
+          "final": true,
+          "from": "3c2963b5e56d7fefd68a9d206e05b9e729155504",
+          "reason": "",
+          "tested": "534c212213c7bb59f2285b47eaebf8ccb13d40e2"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "root-close-deadline"
@@ -50421,10 +50678,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T05:51:17",
-      "worktree": "../Xapiand-wt/xapiand/root-leave3-tsan"
+      "updated": "2026-12-22T13:41:51",
+      "worktree": ""
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
@@ -57864,7 +58121,11 @@
         "src/database/shard.h",
         "tests/test_pool.cc",
         "tests/cluster/test_root_close.py",
-        "docs/mechanisms/journal-durability.md"
+        "docs/mechanisms/journal-durability.md",
+        "docs/mechanisms/cluster-membership.md",
+        "docs/mechanisms/shard-groups.md",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -57877,7 +58138,7 @@
       "risk": "high",
       "status": "active",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T08:59:51",
+      "updated": "2026-12-22T13:42:25",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
