@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: waiting on jobs 261221-193322-3b1c3f 261221-193326-b152cd 261221-193330-44d40c 261221-193335-c8f3b3 261221-193338-d81e68 261221-195603-6f6ed7 (suite rerun by the lead: 71413d failed only cluster_node_leader_none, test_node.cc:336, a leader-change bound under load 50+, a test this round does not touch) 261221-193352-b5807e
+State: in review (lead, 2026-12-21): fix round 1 jobs passed at Xapiand:1c9f2a659: 3b1c3f, b152cd, 44d40c and c8f3b3 (mutants failed, as they should), d81e68 TSan, 6f6ed7 suite; the reviewer probe rerun 261221-193352-b5807e no longer compiles (records_fds moved into test_cluster_node.cc) and close_home_late replaces it; a scoped re-check of F1-F3 runs; F4 waits on one-zstd (tests/cluster/CMakeLists.txt)
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
