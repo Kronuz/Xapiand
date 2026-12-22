@@ -15779,6 +15779,28 @@
         "todo": "97c57f91"
       },
       "text": "to do, critical path first:\ntodo: answer asan-delete-flakes (its journal waits on the lead: blocked on lead: A3's one-line edit to tests/cluster/test_cluster_process.py (root-close-deadline's file); A1, A2 ready for review; it asks: - lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:; new): `campaign status asan-delete-flakes`, answer it (`campaign message asan-delete-flakes TEXT`), or park it with a reason\ntodo: resume memory-floor (its journal waits on jobs 261221-220039-19e341, which passed 67 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:25:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:25:10",
+      "by": "campaign",
+      "closed": "speed-floor still needs query-floor (parked on records-view); memory-floor-wiki started",
+      "id": "msg-1298",
+      "items": {
+        "memory-floor-wiki": "frees docs/perf/memory-floor.md, tests/test_memory_floor*.cc, src/engine/strata/document.cc, src/engine/strata/document.h for memory-floor-wiki",
+        "speed-floor": "speed-floor (until memory-floor, query-floor met: `campaign set speed-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "memory-floor-wiki",
+          "speed-floor"
+        ]
+      },
+      "text": "memory-floor landed: unlocks speed-floor (until memory-floor, query-floor met: `campaign set speed-floor status=active`); frees docs/perf/memory-floor.md, tests/test_memory_floor*.cc, src/engine/strata/document.cc, src/engine/strata/document.h for memory-floor-wiki"
     }
   ],
   "pins": [
