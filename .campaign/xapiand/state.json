@@ -15931,6 +15931,21 @@
       "closed": "consensus-founding landed at consensus:e2f9550; consensus-founding-adopt starts now",
       "id": "msg-1307",
       "text": "Lead of detent: consensus-founding landed at consensus:e2f9550 (founding.h: found_ca, found_node, node_prefix; public publish/IdentityFile; Issuer SubjectAltNames; host names checked per label). join_detail keeps using-declarations for publish/IdentityFile for membership_root.cc:1030-1031; consensus-founding-adopt can start and may rename those two lines so the using-declarations go."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T04:27:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T04:27:32",
+      "by": "campaign",
+      "closed": "a fresh contributor resumed memory-floor-wiki (fix 1b's footprint jobs failed on its script)",
+      "id": "msg-1308",
+      "settles": {
+        "todo": "0f7b5dd0"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-015654-9c5e21, 261222-015657-e6c439, 261222-015659-508652, 261222-015701-9d7f34, 261222-015704-6c35fa, 261222-015706-0e7ab1, 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add, 261222-015715-ff02e5 and 261222-015717-2c7dbc, which ended (done, failed) 2 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
