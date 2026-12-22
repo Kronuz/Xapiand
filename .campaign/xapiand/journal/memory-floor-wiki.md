@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: blocked on lead: the fix is in src/database/handler.cc, outside the file set
+State: ready for review
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,6 +28,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   request keeps its whole batch pending until close; and `one.prepared = prepare_plain(...)` copies into the default
   MsgPack's zone (msgpack `_assignment`). Written up in docs/perf/memory-floor.md "At master after
   indexing-restructure".
+
+- 2026-12-22 Step 2, fix 1 (lead extended the file set to handler.cc/h, option 1 first). Checked first: the prepared
+  body does not point into the parse zone (`Schema::index` builds `data_obj` fresh; every stored value is assigned
+  through msgpack's `object_with_zone<msgpack::object>`, a deep copy into the destination zone, `.deps` msgpack 1e9aaaf
+  `msgpack/object.hpp:269`; term and document are owned). Xapiand:c6d0e3343: `Admitted::prepared` an optional the
+  prepare emplaces (no default zone, no copy); `Admitted::obj` an optional `pend` leaves empty: the body stays in the
+  run (freed in the run's chore at each chunk's end) or the loop-prepared update. Test
+  `tests/test_memory_floor_restore.cc` (300 plain, 300 updates pending: `pending_bodies()` 0) passes in build-dev
+  (Debug); at mutant Xapiand:c3aea8a0e (branch memory-floor-wiki-mutant-pend, never land: pend moves the whole
+  Admitted) it fails 300 of 300 both cases. A3 harness: `.scratch/.../a3.sh`, `a3_compare.py` (head and master as S
+  against one X run per round, D198 table per arm, head/master per metric).
 
 ## Next
 
