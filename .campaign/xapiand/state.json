@@ -30830,11 +30830,48 @@
         "CHANGELOG.md",
         "AGENTS.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/gen-cache-erase",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-22T02:31:36",
+          "ci": {
+            "carried": true,
+            "commit": "93f7f631fb02176282d6804f8a90b5f39dfbfb6d",
+            "runs": [
+              50996760634
+            ]
+          },
+          "commit": "cb1210226e8b53ce602456aa1b3f66fc7eb36aad",
+          "criteria": {
+            "A1": "261222-010721-d3e956 (passed at 93f7f631fb02; only 1 merge from main since, none touching its files); fails without: 261221-231328-01be2a, 261221-231334-32097f, 261221-231340-16c6d2, 261221-231346-99dee9, 261221-231358-6f6dd6, 261221-231411-28b926, 261222-005537-5cc9bc, 261222-005757-dc0edf, 261222-005816-4709c1",
+            "A2": "261222-010721-d3e956 (passed at 93f7f631fb02; only 1 merge from main since, none touching its files); fails without: 261222-005518-7336d8, 261222-005537-5cc9bc, 261222-005558-27f6ae, 261222-005617-763a19, 261222-005637-c12815, 261222-005656-266164, 261222-005716-f811b3, 261222-005735-c2938e",
+            "A3": "261222-010728-6a9d10 (passed at 93f7f631fb02; only 1 merge from main since, none touching its files), 261222-010721-d3e956 (passed at 93f7f631fb02; only 1 merge from main since, none touching its files)",
+            "A4": "261222-014519-ecca09",
+            "A5": "[artifact] README.md, CHANGELOG.md 2026-12-21, docs/API.md \"Thread safety\" and \"Exception safety\", ARCHITECTURE.md \"Dropping values after the lock\", AGENTS.md at generation-cache:491ed83; [artifact] README.md (Highlights, quick start, testing), CHANGELOG.md 2026-12-21, docs/API.md \"Generations and stripes\", ARCHITECTURE.md \"Forgetting one key\" at generation-cache:368da27"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "93f7f631fb02176282d6804f8a90b5f39dfbfb6d",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-010721-d3e956",
+              "level": "light",
+              "seconds": 10.2,
+              "state": "done",
+              "what": "gen-cache-erase check build-test at 93f7f631fb02"
+            }
+          ],
+          "final": true,
+          "from": "7dd0c854f913068baf485d9ebc4c573e8adb815b",
+          "reason": "",
+          "tested": "cb1210226e8b53ce602456aa1b3f66fc7eb36aad"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -30842,10 +30879,10 @@
       ],
       "repo": "../generation-cache",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
-      "updated": "2026-12-22T01:44:26",
-      "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
+      "updated": "2026-12-22T02:31:37",
+      "worktree": ""
     },
     "geo-correctness": {
       "accepted": {
