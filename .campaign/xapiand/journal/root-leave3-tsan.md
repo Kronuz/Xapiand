@@ -1,6 +1,6 @@
 # root-leave3-tsan: journal
 
-State: ready for review
+State: waiting on jobs 261222-113614-2a06cb 261222-113617-218e45 261222-113619-1e1b91 261222-113621-e8f1a5
 Quest: .campaign/xapiand/quests/root-leave3-tsan.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,11 +22,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Submit A1 (master, paused processes), A2 (20 rounds at head beside 4 hogs and pauses; the same at master as fails-without), campaign verify.
+1. Read A2 261222-113614-2a06cb (20 rounds at head, 4 hogs + pauses), A2 fails-without 261222-113617-218e45 (same at master), A1 261222-113619-1e1b91 (master, x4 x10 with pauses), build-test 261222-113621-e8f1a5; paste `campaign brief`'s table.
 
 ## Blocked on
 
-Nothing.
+Nothing. Note for the lead: probe 261222-071026-ca8124 exit 0 means it reproduced (7 of 40 refused), not "no refusal"; its command exits 0 only when a round failed.
 
 ## Evidence
 
@@ -49,4 +49,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The test, not the product: an `unavailable:` refusal is transient and decides nothing; departure_voters already follows such a leadership move. The leaver is the leader every node names (keeps "the leader's too"), not a fixed node 1.
+- A2's stress adds SIGSTOP pauses (0.3-0.6 s every 2-4 s) beside the 4 busy processes: 4 hogs on this 16-core host never reproduced it (0 of 30, 0 of 60 with 24 hogs), pauses do (7 of 40), as a descheduled CI runner does.
+- The probe ref probe/root-leave3-tsan-why (2534ab579) is local only; delete it when the quest lands.
