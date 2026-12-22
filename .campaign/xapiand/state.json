@@ -15734,6 +15734,21 @@
         ]
       },
       "text": "set asan-delete-flakes: unlocks frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T22:58:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T22:58:56",
+      "by": "campaign",
+      "closed": "asan-delete-flakes: two of its jobs were refused (slot built at another commit); its contributor resubmits them in own slots before review",
+      "id": "msg-1296",
+      "settles": {
+        "todo": "e56fd7e5"
+      },
+      "text": "to do, critical path first:\ntodo: review asan-delete-flakes (its journal says waiting on jobs 261221-221109-5fbbce 261221-221456-1e464f 261221-221502-f2c54c 261221-221506-6383a5 261221-221519-0e48ba 261221-221521-41fade; then launch its correctness review; new): `campaign set asan-delete-flakes status=review`"
     }
   ],
   "pins": [
