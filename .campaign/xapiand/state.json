@@ -16034,6 +16034,38 @@
       "updated": "2026-12-21T18:35:05",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
+    "asan-delete-flakes": {
+      "accepted": {},
+      "after": [
+        "arm64-flakes"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_index_delete.cc",
+        "src/database/replica_list.*",
+        "tests/cluster/test_cluster_process.py"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Master's ASan flakes: the power-cut marker test and name recovery",
+      "updated": "2026-12-21T18:59:23"
+    },
     "automata": {
       "accepted": {
         "correctness": {
