@@ -16231,6 +16231,21 @@
         "todo": "4781ea99"
       },
       "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (the journal State is 'ready to land (lead): correctness accepted at 606989dc3 (F1 958caf, mutant 4f5283 fails; suite 7e74ae); waiting on CI at 606989dc3': set State ready for review at bb2eb35f48f0; new): `campaign status strata-pin-leave-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:27:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:27:50",
+      "by": "campaign",
+      "closed": "numeric-id-collision resumed: active with handler.{cc,h}, a contributor builds option 1; memory-floor-linux: started next",
+      "id": "msg-1327",
+      "settles": {
+        "todo": "8bcde03c"
+      },
+      "text": "to do, critical path first:\ntodo: answer numeric-id-collision (its journal waits on the lead: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled; it asks: Lead ruled option 1 (quest Decisions); option 4 became a hunt row. Waits for memory-floor-wiki to land, which holds src/database/handler.{cc,h}. The options as written for the ruling:; new): `campaign status numeric-id-collision`, answer it (`campaign message numeric-id-collision TEXT`), or park it with a reason\ntodo: start memory-floor-linux (launchable; new): `campaign start memory-floor-linux`, or park it with a reason"
     }
   ],
   "pins": [
