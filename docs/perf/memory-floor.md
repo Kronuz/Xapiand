@@ -500,7 +500,16 @@ it fails: 261222-101351-66e1cc). Footprint (A2, `abx.sh`, master Xapiand:47526ba
 Both corpora meet X, C-wiki by 12.0 MiB (at 4 MiB: 22.5). C-logs keeps 4.4% of its indexing rate below master's
 (13,968 against 14,617 docs/s; 7.9% at 4 MiB), the strata merge cost of its second flush per request.
 
-Speed-floor's classes (A3, 261222-101358-8d9456 C-wiki, 261222-101400-5991b0, -8a4040, -9aefb1 C-logs): pending.
+Speed-floor's classes (A3, jobs 261222-101358-8d9456 C-wiki rounds 1-3 x 10 runs, 261222-101400-5991b0, -8a4040,
+-9aefb1 C-logs rounds 1-3 x 5; head and master as S against one X run per round), head against master:
+
+| Corpus | docs/s | peak_rss | disk_bytes | Verdicts, head against master |
+|---|---|---|---|---|
+| C-wiki | 1.016 (0.965-1.059) | 0.784 | 0.998 (0.998-1.146) | none lost; peak_rss meets at head (S/X 0.938) and misses at master (1.207); `and` and `phrase` miss at both |
+| C-logs | 1.010 (0.953-1.108) | 0.941 | 1.000 (1.000-1.077) | none lost; p99 `agg_terms`/search meets at both (head S/X 0.634, head/master 0.921); peak_rss misses at both (1.080, 1.149) |
+
+Every class keeps its verdict at 8 MiB. C-wiki's disk_bytes is back at master's (1.150 at 4 MiB). The A2 job's C-logs
+docs/s 0.956 and A3's 1.010 bracket master: the second flush per request costs at most 4%.
 
 ## Files the fix needs
 
