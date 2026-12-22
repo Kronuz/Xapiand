@@ -1,6 +1,6 @@
 # one-zstd: journal
 
-State: waiting on the owner (lead, 2026-12-21): every gate met at f9bdb51c4 (master merged) but CI 50906451260's ASan unit job, red twice only on test_index_delete's power-cut flake, which also fails under ASan on root-close-deadline (50921659942) and indexing-restructure (50015689754): quest asan-delete-flakes. Landing with --no-ci was denied by the permission system; it waits for the owner's yes (or for asan-delete-flakes).
+State: waiting on CI at abbc47a03 (lead, 2026-12-22: asan-delete-flakes landed the power-cut flake's fix at Xapiand:3b8d62d07; master merged; the owner's --no-ci question is withdrawn)
 Quest: .campaign/xapiand/quests/one-zstd.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
