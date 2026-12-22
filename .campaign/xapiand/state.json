@@ -122,6 +122,23 @@
       ],
       "evidence": 6
     },
+    "memory-floor-wiki": {
+      "at": 1797966496.3973,
+      "base": {
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-22T13:08:17",
+          "was": "converge memory-floor-wiki: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge memory-floor-wiki --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's."
+      }
+    },
     "parity-rows": {
       "at": 1797490291.1135979,
       "base": {
@@ -39521,7 +39538,9 @@
         "src/engine/document.h"
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "design"
+      ],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -39531,7 +39550,7 @@
       "risk": "normal",
       "status": "review",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T12:31:44",
+      "updated": "2026-12-22T13:08:17",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
