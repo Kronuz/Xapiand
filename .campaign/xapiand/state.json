@@ -15980,7 +15980,8 @@
         "harness/lua_bounds.py",
         "harness/gate7c_rows.sh",
         "docs/perf/arm64-flakes.md",
-        "src/database/pool.cc"
+        "src/database/pool.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [
         {
@@ -16015,7 +16016,7 @@
       "scope": "finishing",
       "status": "active",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-21T16:42:18",
+      "updated": "2026-12-21T18:35:05",
       "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
     },
     "automata": {
