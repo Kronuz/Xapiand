@@ -29172,10 +29172,44 @@
         "docs/design/indexing-pipeline.md",
         "docs/mechanisms/indexing-pipeline.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T00:43:21",
+          "ci": {
+            "commit": "fa594d7710a8836317e3a91886662d2bf8cbf064",
+            "runs": [
+              50974973045
+            ]
+          },
+          "commit": "5e00a884abb62de1955b37a2c08653c219223f1f",
+          "criteria": {
+            "A1": "261221-224612-84a066 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files), 261221-224618-37a193 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files); fails without: 261221-224606-296a06, 261221-224608-2f6987",
+            "A2": "261221-224614-b97ad8 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files)",
+            "A3": "261221-231333-dff4c5 (measured at 1bd9eacd9edb; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "fa594d7710a8836317e3a91886662d2bf8cbf064",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-224618-37a193",
+              "level": "light",
+              "seconds": 1722.3,
+              "state": "done",
+              "what": "feed-cache-root-keys check build-test at fa594d7710a8"
+            }
+          ],
+          "final": true,
+          "from": "8f3bbd48f6ceefcad49dd097b6444c4097f77aa1",
+          "reason": "",
+          "tested": "5e00a884abb62de1955b37a2c08653c219223f1f"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -29183,10 +29217,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-22T00:42:39",
-      "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
+      "updated": "2026-12-22T00:43:47",
+      "worktree": ""
     },
     "field-check-at-map": {
       "accepted": {
