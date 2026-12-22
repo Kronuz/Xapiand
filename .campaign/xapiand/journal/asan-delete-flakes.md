@@ -1,6 +1,6 @@
 # asan-delete-flakes: journal
 
-State: ready for review
+State: waiting on jobs 261221-221109-5fbbce 261221-221456-1e464f 261221-221502-f2c54c 261221-221506-6383a5 261221-221519-0e48ba 261221-221521-41fade
 Quest: .campaign/xapiand/quests/asan-delete-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -51,10 +51,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: see jobs below |
-| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant job below. |
-| A3 | diagnosed (Blocked on); 10-round job pending |
+| A1 | 261221-221456-1e464f (50 rounds at the head, pending); 261221-221502-f2c54c (fails-without at mutant 8f000906bc3c, pending) |
+| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant: 261221-221502-f2c54c (pending). |
+| A3 | diagnosed (Blocked on); 261221-221519-0e48ba (10 rounds at the head, without the held edit, pending) |
 | A4 | CI on push |
+
+Other jobs: 261221-221109-5fbbce (the ASan+UBSan build, slot xapiand-asan-delete-flakes);
+261221-221506-6383a5 (probe: master's test, 50 rounds, the flake's rate here); 261221-221521-41fade
+(probe: a kill inside the root's two-voter window leaves no leader; three voters do).
 
 ## Result
 
