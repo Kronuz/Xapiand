@@ -15573,6 +15573,18 @@
         "todo": "47f3048c"
       },
       "text": "to do, critical path first:\ntodo: resume one-zstd (its jobs ended: waiting on CI (lead, 2026-12-21): A1 0d86c5, suite check 861861 at 815008b71, bottles 50915470813 green; CI 50906451260 at 116cffaa4 running its last job.; new): `campaign status one-zstd`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T19:00:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T19:00:26",
+      "by": "root-close-deadline contributor",
+      "closed": "test_cluster_node.cc added; allowlist row after arm64-flakes lands",
+      "id": "msg-1286",
+      "text": "root-close-deadline fix round 1 needs two files outside its set: (1) tests/cluster/test_cluster_node.cc for F1/F2's in-suite C++ cases (close_home_late, close_expired_idle beside the Standin cases; held only by planned quests), registered later with F4 in tests/cluster/CMakeLists.txt after one-zstd; (2) harness/async_allowlist.tsv row 89 (arm64-flakes' set): CI's async_check --strict fails at 5f1e922b6 because close(deadline)'s future waits (membership_root.cc .wait/.wait_until and a 4th std::promise) exceed the row's anchor/count. Proposed: campaign set root-close-deadline files=+tests/cluster/test_cluster_node.cc,harness/async_allowlist.tsv (or arm64-flakes takes the row edit; exact row in my journal's Blocked on). I proceed with the code and journal meanwhile."
     }
   ],
   "pins": [
