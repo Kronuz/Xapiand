@@ -5,18 +5,19 @@
 (src/cluster/membership_root.cc RootRecords::close, docs/mechanisms/cluster-membership.md).
 
 held_learner  the learner stays stopped (SIGSTOP) through the leader's SIGTERM: the leader's root close ends at the
-              stop's deadline and the process exits within the stop budget (35 s, src/manager.cc), logging the close
-              it left (A1); the learner resumed and the leader restarted, the learner becomes a voter (A2)
+              stop's deadline and the process exits 75 (an abandoned stop's code) within the stop budget (35 s,
+              src/manager.cc), logging the close it left (A1); the learner resumed and the leader restarted, the
+              learner becomes a voter (A2) and the root keeps the tokens committed before the stop
 
   test_root_close.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]
 
-The harness is test_cluster_process.py's: its processes, checks, rounds and logs.
+The harness is test_cluster_process.py's: its processes, checks, rounds, logs and the held install flight
+(held_install), which its root_close_in_flight case shares.
 """
 
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import signal
 import sys
@@ -34,102 +35,35 @@ import spawn_user
 
 ATTEMPTS = 12
 STOP_BUDGET = 35.0  # default_shutdown_write_bound (src/manager.cc): DB_TIMEOUT 30 s plus the 5 s reserve
-LEFT = "The cluster's root close did not end by the stop's deadline: left to the next root leader"
-
-JOINED = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
-ADMITTED = re.compile(r"cluster: admitted node \d+ \(admission")
-REPORT = re.compile(r"cluster: (?:no root install under way|root install under way to node ([\d, ]+))")
+EX_TEMPFAIL = 75  # an abandoned stop's exit (src/manager.cc), a left root close's too
 
 
-def installing(text: str) -> list[str]:
-    """The nodes a leader's latest install report names."""
-    last = None
-    for last in REPORT.finditer(text):
-        pass
-    return last.group(1).split(", ") if last and last.group(1) else []
-
-
-def held_install(binary: str, at: Path, attempt: int) -> tuple[list[t.Process], int, str] | None:
-    """Node1 founds, restarts after its first token (its stop's checkpoint cuts the root log, so a joiner's replica
-    installs a checkpoint), and node2 and node3 join. Node3 is stopped as soon as it is admitted, then runs in slices
-    of a few ms, each followed by 0.3 s stopped, until node1's latest report names it, and still does 0.5 s later:
-    an install flight to node3 that cannot end while it is stopped. The processes, node1's cluster port and node3's
-    id; None, the processes stopped, when no flight was held."""
-    port1 = t.free_port()
-    one = t.Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
-    nodes = [one]
-    try:
-        if not t.check(one.ready(), "node1 founds and answers GET /"):
-            return None
-        token = one.create("--ttl", "never")
-        if not t.check(one.stop() == 0, "node1 stops after its first token"):  # its checkpoint cuts the root log
-            return None
-        one = t.Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
-        nodes[0] = one
-        if not t.check(one.ready(), "node1 restarts with its port open"):
-            return None
-        for name in ("node2", "node3"):
-            args = ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
-            nodes.append(t.Process(binary, at, name, args, token=token))
-        last = nodes[-1]
-
-        def stopped_at_admission() -> bool:
-            if not ADMITTED.search(last.text()):
-                return False
-            last.process.send_signal(signal.SIGSTOP)
-            return True
-
-        if not t.until(stopped_at_admission, 60.0, 0.002):
-            print(f"held_learner: attempt {attempt}: node3 not admitted in 60 s")
-            return None
-        m = JOINED.search(last.text())
-        node3 = m.group(1) if m else ""
-
-        def named() -> bool:
-            return node3 != "" and node3 in installing(one.text())
-
-        slices, step, ends = 0, 0.001, time.monotonic() + 60.0
-        while not named() and time.monotonic() < ends:
-            last.process.send_signal(signal.SIGCONT)
-            time.sleep(step)
-            last.process.send_signal(signal.SIGSTOP)
-            slices += 1
-            step = min(step * 1.5, 0.004)
-            t.until(named, 0.3, 0.01)
-        if not named():
-            print(f"held_learner: attempt {attempt}: no install to node {node3 or '?'} in {slices} slices")
-            return None
-        time.sleep(0.5)
-        if not named():
-            print(f"held_learner: attempt {attempt}: the install ended: no flight to hold")
-            return None
-        print(f"held_learner: attempt {attempt}: node3 (node {node3}) held after {slices} slices")
-        held, nodes = nodes, []
-        return held, port1, node3
-    finally:
-        for n in nodes:  # a round that held nothing
-            n.process.send_signal(signal.SIGCONT)
-            n.stop()
+def token_ids(nodes: list[t.Process]) -> list[str]:
+    """The ids `token list` names at the root leader."""
+    r = t.at_leader(nodes, "list")
+    return [line.split("\t")[0] for line in r.stdout.splitlines()[1:]] if r.returncode == 0 else []
 
 
 def test_held_learner(binary: str, root: Path) -> None:
     """A1: the root leader's SIGTERM with node3's install flight held, node3 stopped throughout: node1's root close,
-    its checkpoint refused behind the flight, ends at the stop's deadline and node1 exits within the stop budget,
+    its checkpoint refused behind the flight, ends at the stop's deadline and node1 exits 75 within the stop budget,
     never at the flight's 60 s timeout, naming the close it left. A2: node3 resumed and node1 restarted from its
-    state, the root grows to three voters, node3 among them: its install completed under the next leader."""
+    state, the root grows to three voters, node3 among them: its install completed under the next leader; the
+    tokens the root committed before the stop are all there."""
     budget = time.monotonic() + 150.0  # an attempt that holds ends within about 100 s
     for attempt in range(ATTEMPTS):
         if time.monotonic() > budget:
             print(f"held_learner: no attempt left in the budget after {attempt}")
             break
         at = root / f"try{attempt}"
-        got = held_install(binary, at, attempt)
+        got = t.held_install(binary, at, "held_learner", attempt)
         if got is None:
             continue
-        nodes, port1, _ = got
+        nodes, port1 = got
         one, _, three = nodes
         try:
             one.create("--ttl", "never")  # a root write after the flight's bundle: the close's checkpoint is past it
+            tokens = token_ids(nodes)
             began = time.monotonic()
             one.process.send_signal(signal.SIGTERM)
             code = one.exited(STOP_BUDGET + 10.0)
@@ -138,10 +72,10 @@ def test_held_learner(binary: str, root: Path) -> None:
             if code is None:
                 t.hung(one, f"still running {STOP_BUDGET + 10.0:g} s after SIGTERM")
             t.check(
-                code is not None and took < STOP_BUDGET,
-                f"node1 exits within the {STOP_BUDGET:g} s stop budget ({code} in {took:.1f} s)",
+                code == EX_TEMPFAIL and took < STOP_BUDGET,
+                f"node1 exits {EX_TEMPFAIL} within the {STOP_BUDGET:g} s stop budget ({code} in {took:.1f} s)",
             )
-            t.check(LEFT in one.text(), "node1 logs the root close it left at the deadline")
+            t.check(t.ROOT_CLOSE_LEFT in one.text(), "node1 logs the root close it left at the deadline")
             # A2: node3 resumes, node1 restarts from its state; a leader is elected and installs node3.
             three.process.send_signal(signal.SIGCONT)
             if one.process.poll() is None:
@@ -156,6 +90,11 @@ def test_held_learner(binary: str, root: Path) -> None:
             )
             roles = t.root_roles(three.http) or {}
             t.check(roles.get("node3") == "voter", f"node3 is a root voter ({roles})")
+            after = token_ids(nodes)
+            t.check(
+                len(tokens) == 2 and after == tokens,
+                f"the root keeps what it committed before the stop ({tokens}, then {after})",
+            )
         finally:
             for n in nodes:
                 n.process.send_signal(signal.SIGCONT)

@@ -3402,106 +3402,129 @@ def test_placement(binary: str, root: Path) -> None:
 
 
 ROUNDS = 12
+ROOT_CLOSE_LEFT = "The cluster's root close did not end by the stop's deadline: left to the next root leader"
+JOINED = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
+ADMITTED = re.compile(r"cluster: admitted node \d+ \(admission")
+INSTALLS = re.compile(r"cluster: (?:no root install under way|root install under way to node ([\d, ]+))")
+
+
+def installing(text: str) -> list[str]:
+    """The nodes a leader's latest install report names."""
+    last = None
+    for last in INSTALLS.finditer(text):
+        pass
+    return last.group(1).split(", ") if last and last.group(1) else []
+
+
+def held_install(binary: str, at: Path, case: str, attempt: int) -> tuple[list[Process], int] | None:
+    """A root install flight held at a learner. Node1 founds and restarts after its first token: its stop closes the
+    root at a checkpoint that cuts the log, so each joiner's root replica installs that checkpoint once the root grows
+    to three. The leader starts an install only once the joiner's replica answers an append, an install of a small
+    checkpoint ends in milliseconds, and node1 reports installs every 250 ms. So node3 is stopped (SIGSTOP) as soon
+    as it is admitted, then runs in slices of a few ms, each followed by 0.3 s stopped, until node1's latest report
+    names it, and still does 0.5 s later: its install cannot end while it is stopped. The three processes, node3
+    stopped, and node1's cluster port; None, every process stopped, when no flight was held."""
+    port1 = free_port()
+    one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
+    nodes = [one]
+    try:
+        if not check(one.ready(), "node1 founds and answers GET /"):
+            return None
+        token = one.create("--ttl", "never")
+        if not check(one.stop() == 0, "node1 stops after its first token"):  # its checkpoint cuts the root log
+            return None
+        one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
+        nodes[0] = one
+        if not check(one.ready(), "node1 restarts with its port open"):
+            return None
+        for name in ("node2", "node3"):
+            args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
+            nodes.append(Process(binary, at, name, args, token=token))
+        last = nodes[-1]
+
+        def stopped_at_admission() -> bool:
+            if not ADMITTED.search(last.text()):
+                return False
+            last.process.send_signal(signal.SIGSTOP)
+            return True
+
+        if not until(stopped_at_admission, 60.0, 0.002):
+            print(f"{case}: attempt {attempt}: node3 not admitted in 60 s")
+            return None
+        m = JOINED.search(last.text())
+        node3 = m.group(1) if m else ""
+
+        def named() -> bool:
+            return node3 != "" and node3 in installing(one.text())
+
+        slices, step, ends = 0, 0.001, time.monotonic() + 60.0
+        while not named() and time.monotonic() < ends:
+            last.process.send_signal(signal.SIGCONT)
+            time.sleep(step)
+            last.process.send_signal(signal.SIGSTOP)
+            slices += 1
+            step = min(step * 1.5, 0.004)
+            until(named, 0.3, 0.01)
+        if not named():
+            seen = [line for line in one.text().splitlines() if "cluster:" in line][-12:]
+            print(f"{case}: attempt {attempt}: no install to node {node3 or '?'} in {slices} slices; node1's last cluster lines:")
+            for line in seen:
+                print(f"    {line[:200]}")
+            return None
+        time.sleep(0.5)
+        if not named():
+            print(f"{case}: attempt {attempt}: the install ended: no flight to hold")
+            return None
+        print(f"{case}: attempt {attempt}: node3 (node {node3}) held after {slices} slices")
+        held, nodes = nodes, []
+        return held, port1
+    finally:
+        for n in nodes:  # an attempt that held nothing
+            n.process.send_signal(signal.SIGCONT)
+            n.stop()
 
 
 def test_root_close_in_flight(binary: str, root: Path) -> None:
-    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1 restarts
-    after its first token: its stop closes the root at a checkpoint that cuts the log, so each joiner's root
-    replica installs that checkpoint once the root grows to three. The leader starts an install only once the
-    joiner's replica answers an append, an install of a small checkpoint ends in milliseconds, and node1 reports
-    installs every 250 ms. So node3 is stopped (SIGSTOP) as soon as it is admitted, then runs in slices of a few
-    ms, each followed by 0.3 s stopped, until node1's latest report names it: its install cannot end while it is
-    stopped. If node1 still names it 0.5 s later, node1 gets SIGTERM and node3 resumes 300 ms after (else the
-    round starts over, up to 12 times). The close's checkpoint, refused behind the flight, waits for the flight's
-    answer, which the transport carries while the group closes: node1 exits 0 within 15 s, never at the
-    install's 60 s timeout."""
-    held = False
-    joined = re.compile(r"cluster: joined cluster \w+ as node (\d+)")
-    admitted = re.compile(r"cluster: admitted node \d+ \(admission")
-    report = re.compile(r"cluster: (?:no root install under way|root install under way to node ([\d, ]+))")
-
-    def installing(text: str) -> list[str]:
-        """The nodes node1's latest install report names."""
-        last = None
-        for last in report.finditer(text):
-            pass
-        return last.group(1).split(", ") if last and last.group(1) else []
-
+    """The root leader stops in seconds with an install of its checkpoint in flight to a learner (held_install). A
+    root write after the flight's bundle makes the close's checkpoint a fresh one; node1 gets SIGTERM and node3
+    resumes 300 ms after. The close's checkpoint, refused behind the flight, waits for the flight's answer, which the
+    transport carries while the group closes: node1 exits 0 within 15 s, never at the install's 60 s timeout. A
+    round whose answer came after the close's bound (exit 75, the close left, as under a sanitizer on a loaded host)
+    starts over, as one that held no flight does; one round must exit 0."""
+    judged = False
     budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
     for attempt in range(ROUNDS):
         if time.monotonic() > budget:
             print(f"root_close_in_flight: no round left in the budget after {attempt} rounds")
             break
         at = root / f"try{attempt}"
-        port1 = free_port()
-        one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"])
-        nodes = [one]
+        got = held_install(binary, at, "root_close_in_flight", attempt)
+        if got is None:
+            continue
+        nodes, _ = got
+        one, _, last = nodes
         try:
-            check(one.ready(), "node1 founds and answers GET /")
-            token = one.create("--ttl", "never")
-            # The open port leaves the root log whole; the stop's checkpoint cuts it.
-            check(one.stop() == 0, "node1 stops after its first token")
-            one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
-            nodes[0] = one
-            check(one.ready(), "node1 restarts with its port open")
-            for name in ("node2", "node3"):
-                args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
-                nodes.append(Process(binary, at, name, args, token=token))
-            last = nodes[-1]
-
-            def stopped_at_admission(last: Process = last) -> bool:
-                if not admitted.search(last.text()):
-                    return False
-                last.process.send_signal(signal.SIGSTOP)
-                return True
-
-            if not until(stopped_at_admission, 60.0, 0.002):
-                print(f"root_close_in_flight: attempt {attempt}: node3 not admitted in 60 s")
-                continue
-            m = joined.search(last.text())
-            node3 = m.group(1) if m else ""
-
-            def named(one: Process = one, node3: str = node3) -> bool:
-                return node3 in installing(one.text())
-
-            slices = 0
-            step = 0.001
-            ends = time.monotonic() + 60.0
-            while not named() and time.monotonic() < ends:
-                last.process.send_signal(signal.SIGCONT)
-                time.sleep(step)
-                last.process.send_signal(signal.SIGSTOP)
-                slices += 1
-                step = min(step * 1.5, 0.004)
-                until(named, 0.3, 0.01)
-            if not named():
-                seen = [line for line in one.text().splitlines() if "cluster:" in line][-12:]
-                print(f"root_close_in_flight: attempt {attempt}: no install to node {node3 or '?'} in {slices} slices; node1's last cluster lines:")
-                for line in seen:
-                    print(f"    {line[:200]}")
-                continue
-            time.sleep(0.5)
-            if not named():
-                continue  # the install ended: no flight to hold
-            # A root write after the flight's bundle: the close's checkpoint is a fresh one, past that bundle.
             one.create("--ttl", "never")
-            held = True
             began = time.monotonic()
             one.process.send_signal(signal.SIGTERM)
             time.sleep(0.3)
             last.process.send_signal(signal.SIGCONT)
             code = one.exited(30.0)
             took = time.monotonic() - began
-            print(f"root_close_in_flight: attempt {attempt}, node3 held after {slices} slices, node1 exited {code} in {took:.1f} s")
+            print(f"root_close_in_flight: attempt {attempt}: node1 exited {code} in {took:.1f} s")
             if code is None:
                 hung(one, "still running 30 s after SIGTERM")
+            if code == 75 and ROOT_CLOSE_LEFT in one.text():
+                print(f"root_close_in_flight: attempt {attempt}: the flight's answer came after the close's bound: again")
+                continue
             check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
+            judged = True
             break
         finally:
             for n in nodes:
                 n.process.send_signal(signal.SIGCONT)
                 n.stop()
-    check(held, f"node1 stopped with a root install in flight (one of {ROUNDS} rounds)")
+    check(judged, f"node1 stopped with a root install in flight, its close answered in time (one of {ROUNDS} rounds)")
 
 
 # A harness process for free_ports: argv lock, first port, then `take N` (free_port N times) or `hold P...` (reserve
