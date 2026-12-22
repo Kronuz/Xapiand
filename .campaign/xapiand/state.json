@@ -16345,7 +16345,26 @@
       "worktree": ""
     },
     "asan-delete-flakes": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-21T23:28:49",
+          "base": "5adac0252a4d003bd7aba1390c7002c46eae2c4f",
+          "blobs": {
+            "tests/test_index_delete.cc": "100644:62e91188fae742096b780d7ec2747178e93026f6"
+          },
+          "by": "review",
+          "commit": "1144029583aa51448f768048ead0dbceaf3cf634",
+          "criteria": "aabfa3fa52e96287",
+          "diffs": {
+            "tests/test_index_delete.cc": "ec462179cfaf6597"
+          },
+          "findings": {},
+          "note": "",
+          "review": "98738ebcc4d1e7bf2c1decc9bf1d6bcc639a5507",
+          "reviewed": "dbb87fa12f419ea29af8489c3f0945e465f0bde5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "arm64-flakes"
       ],
@@ -16376,7 +16395,7 @@
       "risk": "high",
       "status": "review",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T23:22:00",
+      "updated": "2026-12-21T23:28:49",
       "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
     },
     "automata": {
