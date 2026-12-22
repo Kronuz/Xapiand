@@ -1,6 +1,6 @@
 # leader-none-bound: journal
 
-State: waiting on jobs 261222-011922-721c86 261222-011928-e8d8c9 261222-011933-0b9bea 261222-011953-96eb3e 261222-011957-8dd8e6
+State: ready for review (lead, 2026-12-22): 721c86 test, e8d8c9 mutant (exit 8), 0b9bea 20 rounds beside 8 busy processes and 8dd8e6 build-test passed; TSan 96eb3e built no xapiand binary, so every process, parity and search case died at exec (its 63 node/server cases passed, 0 TSan reports); its rerun 261222-025459-e0d897 runs the cluster unit suites it builds
 Quest: .campaign/xapiand/quests/leader-none-bound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
