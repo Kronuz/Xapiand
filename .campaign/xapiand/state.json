@@ -30555,7 +30555,8 @@
         "docs/**",
         "README.md",
         "ARCHITECTURE.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "AGENTS.md"
       ],
       "journal": "../Xapiand-wt/xapiand/gen-cache-erase",
       "landed": [],
@@ -30571,7 +30572,7 @@
       "risk": "high",
       "status": "review",
       "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
-      "updated": "2026-12-22T00:00:06",
+      "updated": "2026-12-22T00:01:51",
       "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
     },
     "geo-correctness": {
