@@ -121,3 +121,53 @@ Not run:
   probed.
 - ASan of close_home_late and closed_unbind: the TSan run (d81e68) and the descriptor counts are all I have.
 - held_learner and root_close_in_flight under load (N4).
+
+## Re-check (F4)
+
+Commit: 8ee57d3dc465
+Verdict: APPROVE
+Date: 2026-12-22
+
+Scope: `git diff 1c9f2a659 8ee57d3dc -- harness/async_allowlist.tsv tests/cluster/CMakeLists.txt
+tests/cluster/test_cluster_process.py tests/cluster/test_root_close.py`. The quest's own commits in that range are
+Xapiand:aaafffbaa (the allowlist row) and Xapiand:1c69b4453 (registrations and the move). The rest of the diff came
+from master: the `LZ4_OBJ` removals (Xapiand:a9ee01905, one-zstd) and the `pool.cc sleep_until` allowlist row. The final
+merge Xapiand:8ee57d3dc changes only tests/cluster/test_node.cc against 1c69b4453, and none of these files. I wrote no
+probe; reading the code and the jobs below settle all three questions.
+
+Evidence I relied on:
+
+- 261222-024758-d076b5 (build and full ctest at 1c69b4453, exit 0): 246 of 246 passed, including
+  `cluster_server_close_home_late` (0.53 s), `cluster_server_closed_unbind` (0.35 s), `cluster_root_close_in_flight`
+  (16.35 s) and `cluster_root_close_held_learner` (86.43 s, inside its TIMEOUT 300).
+- CI run 51014070540 at 1c69b4453: success (build, unit, sanitizers; ci.yml runs `async_check`).
+
+### Status of the findings
+
+| ID | Status | Evidence | Class | Regression |
+|---|---|---|---|---|
+| F4 | closed | tests/cluster/CMakeLists.txt:78 adds `close_home_late closed_unbind` to the cluster_server foreach (TIMEOUT 120, SKIP_RETURN_CODE 77). Both names are in test_cluster_node.cc's case table (test_cluster_node.cc:2063, defined at 1901 and 1932), and `close_expired_idle` appears nowhere, so neither test passes vacuously (N5 closed). tests/cluster/CMakeLists.txt:111-114 registers `cluster_root_close_held_learner` and `cluster_root_close_in_flight` through test_root_close.py, with TIMEOUT 300, SKIP_RETURN_CODE 77 and CLUSTER_TEST_SERVER. Both names are keys of its `cases` dict. `root_close_in_flight` is gone from the cluster_process foreach, together with its TIMEOUT override. | a fix's test runs in the suite | close_home_late, closed_unbind, held_learner, in_flight |
+| N5 | closed | As F4: the registration names the existing cases. | a fix's test runs in the suite | closed_unbind |
+
+On question 2 (the move): test_root_close.py's `test_in_flight` matches the removed `test_root_close_in_flight` line
+for line. The differences are the `t.` prefix on `ROUNDS`, `held_install`, `hung`, `ROOT_CLOSE_LEFT` and `check`, and
+the label `in_flight` in its messages and in `held_install`'s `case` argument, which held_install uses only in its
+prints. All five names are defined at module level in test_cluster_process.py: `ROUNDS` and `ROOT_CLOSE_LEFT` at
+3402-3403, `held_install` at 3417, `hung` at 145 and `check` at 173. `signal` and `time` are imported by
+test_root_close.py at 24 and 27. `ROUNDS` is never reassigned. `t.check` and `t.hung` write to `t.FAILURES` and
+`t.HUNG`, which `t.run_case` and `t.rounds` read, so the failure accounting is unchanged. One thing is added:
+test_root_close.py's harness, the same `t.run_case` and `t.rounds` path. `git grep root_close_in_flight` at 8ee57d3dc,
+outside .campaign/, returns nothing: the docstring entry, the function and the `cases` key are all removed from
+test_cluster_process.py.
+
+On question 3 (the allowlist): harness/async_allowlist.tsv:90 is the journal's row (Blocked on 1), and it matches the
+same text once whitespace is normalized. Its count is 5. async_check strips comments before it matches (async_check.py:69,
+128), so the `<future>` include comment at membership_root.cc:29 is not a hit. The `wait` rule's hits in
+membership_root.cc are `std::promise` at 60, 1177 and 1394, `f.wait()` at 1376 and `f.wait_until(deadline)` at 1379.
+That is 5, all covered by the anchor, and the file has no other `wait`-rule hit (no `std::future`, `.join()`,
+`condition_variable` or `drain(`). The note's "close() for its home step and the group's close up to its deadline"
+fits 1376-1394. CI's strict check passed at 1c69b4453, and the merge after it does not touch the file.
+
+New findings: none.
+
+Not run: nothing new. N2 (main) and N4 (in_flight under load) stay as recorded above.

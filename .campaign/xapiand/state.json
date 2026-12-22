@@ -15961,6 +15961,152 @@
         "todo": "5315279a"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-043131-8c6742 and 261222-043133-0644ee, which passed 2 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T05:45:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T05:45:43",
+      "by": "campaign",
+      "closed": "master merged at 8ee57d3dc; accepted at 1c9f2a659; a scoped re-check of F4's registrations runs",
+      "id": "msg-1310",
+      "settles": {
+        "todo": "9cbe1e3b"
+      },
+      "text": "to do, critical path first:\ntodo: finish root-close-deadline (nothing moved it for 3 h: ready for review (lead, 2026-12-22): F4 and msg-1's move done by the lead after one-zstd landed: tests/cluster/CMakeLists.txt registers cluster_server_close_home_late, cluster_server_closed_unbind, cluster_root_close_held_learner and cluster_root_close_in_flight (test_root_close.py, TIMEOUT 300); root_close_in_flight moved from test_cluster_process.py into test_root_close.py as in_flight; jobs below; to land: master changed 3 files since quest/xapiand/root-close-deadline branched (e.g. src/cluster/membership_node.cc): merge master into it (`campaign land root-close-deadline --merge-main`); new): `campaign land root-close-deadline --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T05:50:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T05:50:56",
+      "by": "campaign",
+      "closed": "started strata-pin-leave-rows, name-recovery-window, root-leave3-tsan; records-view re-parked after strata-pin-leave-rows (same files)",
+      "id": "msg-1312",
+      "settles": {
+        "todo": "a4bf3078"
+      },
+      "text": "to do, critical path first:\ntodo: start strata-pin-leave-rows (launchable; new): `campaign start strata-pin-leave-rows`, or park it with a reason\ntodo: unpark records-view (until root-close-deadline met; new): `campaign set records-view status=active`, or park it again with a reason\ntodo: start name-recovery-window (launchable; new): `campaign start name-recovery-window`, or park it with a reason\ntodo: start root-leave3-tsan (launchable; new): `campaign start root-leave3-tsan`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T07:04:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T07:04:36",
+      "by": "campaign",
+      "closed": "name-recovery-window landed at Xapiand:5721f7aa6; strata-pin-leave-rows' contributor is waiting on its own breakage-scan build under quiet light",
+      "id": "msg-1313",
+      "settles": {
+        "todo": "e17ad05e"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (nothing moved it for 63 min: working; new): `campaign status strata-pin-leave-rows`, or park it with a reason\ntodo: land name-recovery-window (nothing keeps it from landing; new): `campaign land name-recovery-window`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T05:49:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T05:49:38",
+      "by": "campaign",
+      "closed": "acted on: root-leave3-tsan and strata-pin-leave-rows started, name-recovery-window landed, records-view re-parked after strata-pin-leave-rows",
+      "id": "msg-1311",
+      "items": {
+        "name-recovery-window": "frees tests/cluster/test_cluster_process.py for name-recovery-window",
+        "records-view": "records-view (until root-close-deadline met: `campaign set records-view status=active`)",
+        "root-leave3-tsan": "root-leave3-tsan",
+        "strata-pin-leave-rows": "frees src/cluster/membership_root.* for strata-pin-leave-rows"
+      },
+      "settles": {
+        "start": [
+          "name-recovery-window",
+          "records-view",
+          "root-leave3-tsan",
+          "strata-pin-leave-rows"
+        ]
+      },
+      "text": "root-close-deadline landed: unlocks root-leave3-tsan; records-view (until root-close-deadline met: `campaign set records-view status=active`); frees tests/cluster/test_cluster_process.py for name-recovery-window; frees src/cluster/membership_root.* for strata-pin-leave-rows"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:06:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:06:51",
+      "by": "campaign",
+      "closed": "root-leave3-tsan's contributor resumed by message after its probe ca8124 ended",
+      "id": "msg-1314",
+      "settles": {
+        "todo": "b65f19d7"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (nothing moved it for 2 h: working; new): `campaign status root-leave3-tsan`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:12:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:12:04",
+      "by": "campaign",
+      "closed": "not yet: suite c26eba failed 2 of 246 at the new strata pin (test_pool vol- freeing, cluster_root_close_held_learner exits 0); its contributor is on it",
+      "id": "msg-1315",
+      "settles": {
+        "todo": "7259e5c3"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-pin-leave-rows (its journal says waiting on jobs 261222-071547-c26eba; then launch its correctness review; new): `campaign set strata-pin-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:17:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:17:15",
+      "by": "campaign",
+      "closed": "strata-pin-leave-rows answered (fix 1 accepted; diagnosis 2 refuted at master by 8bd6fe, the lead probes held_learner at 1c69b4453, 8ee57d3dc and master); memory-floor-wiki resumed by a fresh contributor",
+      "id": "msg-1316",
+      "settles": {
+        "todo": "3dcaec08"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-052527-ceef20, 261222-052530-e5c583, 261222-052534-fa7fbe, 261222-052537-c1767a, 261222-052540-dcb1f3, 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675, 261222-052552-77c418 and 261222-052554-dacf41, which ended (done, failed) 1 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:22:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:22:56",
+      "by": "campaign",
+      "closed": "answered: the lead widened the set (Xapiand:523bdead0) and told the fresh contributor to apply fix 1 only; diagnosis 2 is refuted at master by 8bd6fe and is the lead's",
+      "id": "msg-1317",
+      "settles": {
+        "todo": "a722a353"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T09:25:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T09:25:24",
+      "by": "campaign",
+      "closed": "answered by the quest file's Decision Xapiand:6d4ff19ee (option 1, pipelined flush, probe first, 8 MiB fallback); a fresh contributor is on it",
+      "id": "msg-1318",
+      "settles": {
+        "todo": "67c90a1f"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on); it asks: Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X 0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99 `agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -40493,6 +40639,8 @@
       "after": [
         "root-close-deadline"
       ],
+      "base": "e97c83ce5703b72d13c62f0fab62c52a9bb939f1",
+      "branch": "quest/xapiand/name-recovery-window",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -40533,16 +40681,50 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T07:05:26",
+          "ci": {
+            "commit": "1d51cb30933636e786dfd294154b2f46bfa0eb9b",
+            "runs": [
+              51050410348
+            ]
+          },
+          "commit": "5721f7aa6ec62f45f6bbd81887814034809c81ee",
+          "criteria": {
+            "A1": "261222-055203-6349a9",
+            "A2": "CI green at 1d51cb309336"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "1d51cb30933636e786dfd294154b2f46bfa0eb9b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-055206-c5d607",
+              "level": "light",
+              "seconds": 1726.2,
+              "state": "done",
+              "what": "name-recovery-window check build-test at 1d51cb309336"
+            }
+          ],
+          "final": true,
+          "from": "9e86125a174b5477291266f6062f42af2edceee5",
+          "reason": "",
+          "tested": "1d51cb30933636e786dfd294154b2f46bfa0eb9b"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "landed",
       "title": "test_name_recovery waits for the root's third voter before a member dies",
-      "updated": "2026-12-21T23:22:17"
+      "updated": "2026-12-22T07:08:33",
+      "worktree": ""
     },
     "nan-range-bound": {
       "accepted": {},
@@ -48670,15 +48852,15 @@
       "needs": [],
       "parked": "2026-12-22T02:33:47",
       "provides": [],
-      "reason": "design accepted; implementation needs src/cluster/membership_root.* and node.* (held by root-close-deadline) and CMakeLists.txt for the generation-cache pin (held by one-zstd); starts when root-close-deadline lands",
+      "reason": "implementation needs src/cluster/membership_root.* and CMakeLists.txt (the generation-cache pin), both held by strata-pin-leave-rows; strata-pin-leave-rows goes first because it also unblocks consensus-founding-adopt and cert-renewal",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
       "until": [
-        "root-close-deadline"
+        "strata-pin-leave-rows"
       ],
-      "updated": "2026-12-22T02:33:47",
+      "updated": "2026-12-22T05:51:29",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
@@ -50084,7 +50266,50 @@
       "updated": "2026-11-08T15:39:20"
     },
     "root-close-deadline": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T05:49:09",
+          "base": "ac16a313c73a7bfbfedd4ec7981146b542908d8e",
+          "blobs": {
+            "docs/mechanisms/cluster-membership.md": "100644:bf0bfc1c7599ca82af48f4735960bef8229f1ed4",
+            "harness/async_allowlist.tsv": "100644:735ad5b1355d8aee3ef8f01b242e40b02d6904d7",
+            "src/cluster/membership_root.cc": "100644:1bed3aa4706b27fdc582d52bf08eac2329ad82ff",
+            "src/cluster/membership_root.h": "100644:dcefe50755d81960796b98c9c5d1911be3a62144",
+            "src/cluster/node.cc": "100644:b9464562435bc29ae33e97a5d9c9664a55927c6f",
+            "src/cluster/node.h": "100644:113bc924ffa1d842670e08f04b2cb3a84a880bd4",
+            "src/cluster/server.cc": "100644:a8067cf67458d1deb04ead6af89c80f033c0b7ef",
+            "src/cluster/server.h": "100644:1c5c2c3dff30a8468c4b67770a979d7fbe45af60",
+            "src/manager.cc": "100644:ab3fddbf2ab740bfdd9d0193f5117d52bdd5199d",
+            "tests/cluster/CMakeLists.txt": "100644:a11f889d3e592ebdd6583ac1689d6558618ecc25",
+            "tests/cluster/test_cluster_node.cc": "100644:71d236f8e059be6438fe7f2e9c2c5e29e6b8e242",
+            "tests/cluster/test_cluster_process.py": "100755:75b4595f98e0f1ca2e037cb494a6d8bc8bf16496",
+            "tests/cluster/test_root_close.py": "100755:e4dd2404cb2f5851295a4c9a74a82c891d4ee4a2"
+          },
+          "by": "review",
+          "commit": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6",
+          "criteria": "6df3eca5f6a3736e",
+          "diffs": {
+            "docs/mechanisms/cluster-membership.md": "ae3f909f05804a45",
+            "harness/async_allowlist.tsv": "ae05a0fcc3afe6ee",
+            "src/cluster/membership_root.cc": "e86436be7b8c14b6",
+            "src/cluster/membership_root.h": "51fd712a40fd3133",
+            "src/cluster/node.cc": "a46a6e32d668a994",
+            "src/cluster/node.h": "a01498f09fa60e4d",
+            "src/cluster/server.cc": "0a87b3bf1fba167f",
+            "src/cluster/server.h": "6493c76de045a338",
+            "src/manager.cc": "ea1976d6872cf256",
+            "tests/cluster/CMakeLists.txt": "1a236a688815caac",
+            "tests/cluster/test_cluster_node.cc": "d93f08aaa005ba6c",
+            "tests/cluster/test_cluster_process.py": "899ca1e3e39c62c5",
+            "tests/cluster/test_root_close.py": "46c14dda0873a5c4"
+          },
+          "findings": {},
+          "note": "",
+          "review": "81e681ec0e7fd95f158b5e40939c5e8c436cfed6",
+          "reviewed": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "one-delete"
       ],
@@ -50111,7 +50336,41 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T05:49:27",
+          "ci": {
+            "carried": true,
+            "commit": "1c69b44535f01e71916f01152b03117b4a1ec825",
+            "runs": [
+              51014070540
+            ]
+          },
+          "commit": "ca9035c1e189e4bde27fb94b42bd00b8c4c291df",
+          "criteria": {
+            "A1": "261222-024758-d076b5 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files), 261222-024747-9824a8 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files), 261222-024749-ca9702 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files); fails without: 261221-193330-44d40c, 261221-193335-c8f3b3",
+            "A2": "261222-024747-9824a8 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files)",
+            "A3": "`docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 7c53e8805)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "1c69b44535f01e71916f01152b03117b4a1ec825",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-024758-d076b5",
+              "level": "light",
+              "seconds": 2542.2,
+              "state": "done",
+              "what": "root-close-deadline check build-test at 1c69b44535f0"
+            }
+          ],
+          "final": true,
+          "from": "f179e4467c53bd12dee03c87a214a50de0638f8e",
+          "reason": "",
+          "tested": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -50127,6 +50386,18 @@
           "closed": "done: the allowlist row landed with arm64-flakes (harness/async_allowlist.tsv row 89), async_check --strict 0 unclassified",
           "id": "msg-2",
           "text": "Lead (2026-12-21), re msg-1286: tests/cluster/test_cluster_node.cc is in your set now. harness/async_allowlist.tsv stays arm64-flakes' until it lands (close to landing); it then moves to your set, and you commit your row edit (keep the exact row in Blocked on meanwhile). CI's async_check stays red on your branch until then; that does not block your evidence jobs."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T17:10:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "ca9035c1e189",
+          "at": "2026-12-21T17:10:54",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead (2026-12-21): the set now holds node.*, server.*, src/manager.cc, docs/mechanisms/cluster-membership.md and tests/cluster/test_cluster_process.py; move root_close_in_flight into test_root_close.py with one shared hold helper. tests/cluster/CMakeLists.txt is one-zstd's until it lands (CI's last job is running); the held_learner registration follows in the next round. Ruling: a close left at the deadline exits 75 (abandoned stop), not 0; the review judges it against the journal's durability."
         }
       ],
       "milestone": "first-release",
@@ -50134,14 +50405,16 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-22T02:48:02",
-      "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
+      "updated": "2026-12-22T05:50:35",
+      "worktree": ""
     },
     "root-leave3-tsan": {
       "accepted": {},
       "after": [],
+      "base": "2074dc2713fe599650678fa125c3b85a33ce1fb5",
+      "branch": "quest/xapiand/root-leave3-tsan",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -50163,9 +50436,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T00:36:25"
+      "updated": "2026-12-22T05:51:17",
+      "worktree": "../Xapiand-wt/xapiand/root-leave3-tsan"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
@@ -57585,6 +57859,8 @@
         "one-zstd",
         "root-close-deadline"
       ],
+      "base": "2710aadf27f854004262e5755af0a3ef05cf907a",
+      "branch": "quest/xapiand/strata-pin-leave-rows",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -57598,7 +57874,14 @@
         "CMakeLists.txt",
         "src/cluster/membership_root.*",
         "tests/cluster/test_membership_root*",
-        "docs/design/shard-group-host/reconcile.md"
+        "docs/design/shard-group-host/reconcile.md",
+        "src/database/shard.cc",
+        "src/database/shard.h",
+        "tests/test_pool.cc",
+        "tests/cluster/test_root_close.py",
+        "docs/mechanisms/journal-durability.md",
+        "docs/mechanisms/cluster-membership.md",
+        "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
       "lenses": [
@@ -57609,9 +57892,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-21T16:42:13"
+      "updated": "2026-12-22T09:26:52",
+      "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
       "accepted": {},
