@@ -48,66 +48,21 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. The A1 suite at Xapiand:6261fbd5c's code (test_pool and held_learner follow strata 74963c89
-   and f7b035b4); test_loop_yield may flake (Doing).
-2. A2, A3, A4 and the consensus 008482d move: blocked on the lead (below, 3 and 4).
+1. The A1 suite 261222-085831-e83f40; if a later code commit supersedes it, `campaign verify
+   strata-pin-leave-rows --for A1` at the head.
 
 ## Blocked on
 
-The lead, three things (3, 4, and test_loop_yield's flake in Doing: outside the set). Answered and moved out: the two suite failures (lead's Decision
-2026-12-22; see Doing).
-
-One doc line outside the set: docs/mechanisms/journal-durability.md:395 says the aborted upload's
-volume "is unlinked by it" (the covering checkpoint); it now goes at the next write's checkpoint.
-
-**3. Consensus 008482d.** The quest's Decision moves consensus to 008482d here; it needs
-src/cluster/groups.cc (the `FetchFile` reader, one line, above), outside the set. The branch now pins
-strata's own consensus f6bc278 and journal 811d0ce, which build and pass. Options: (1) add
-src/cluster/groups.cc to the set and move to 008482d here (one more build and suite); (2) land as
-is and let consensus-founding-adopt take consensus 008482d or e2f9550 with the groups.cc fix
-(cert-renewal then waits for that quest). Recommendation: (2), it lands the pin now.
-
-**4. A2-A4.** They A2, A3 and A4 cannot be met inside the file set, and A2 needs an at_drop source the
-quest does not name.
-
-1. **No `delete_namespace` call is left in membership_root.cc.** one-delete (Xapiand:8cd01178b)
-   removed `RootRecords::drop_index`; the only record erase is `prepare_erase_at`, the last
-   holder's ack (its empty tombstone), at the root leader, after every holder dropped its replicas.
-   The probe's ":740" was that removed call. Nothing at the root, or in the last holder, still holds
-   each shard group's membership at that point: the record names nodes, not member incarnations
-   (`sp::shard` has one group incarnation; rows need each member's), and the replicas are gone.
-2. **Where at_drop can come from** (each needs files outside the set):
-   - (a) D7 as designed (shard-group-host.md D7; strata's `entry::membership`, already at
-     be39b21b): a `drop` entry through each shard group, whose apply records the membership in
-     force; the delete carries those to the erase. Files: src/database/shard_group.*, pool.*,
-     index_delete.cc, src/cluster/tombstone.h or server.*/shard_map.*. It is the cluster quest's
-     step 4.
-   - (b) The coordinator reads each group's committed membership (`members` RPC) after the
-     tombstone commits and before it nudges the holders, and the tombstone's attributes carry them
-     to the last ack's erase. Files: index_delete.cc, tombstone.h. Misses a member a repair adds
-     between the read and the drops; every ack rewrites the larger attributes under the 64 KiB
-     command bound.
-   - (c) Rows from the record's members: refused by strata's D2 (its T4 mutant) and impossible
-     without member incarnations.
-3. **A3's "named error" and A2/A3's tests.** `RootRecords::create_index` answers
-   `optional<namespace_record>`: a refused create (path past `max_leave_path`) and an unavailable
-   root are both nullopt. A named refusal changes that answer, so its callers (server.*,
-   shard_map.*) change. `tests/cluster/test_membership_root*` matches no file; a new test needs
-   tests/cluster/CMakeLists.txt, and a 3-node delete lives in test_cluster_node.cc.
-
-Recommendation: split. This quest lands the pin and `create_namespace`'s bound (A1); A2, A3's
-delete half and A4 go to the cluster quest's step 4 with (a), whose file set they need. If the
-rows must come sooner, (b) with its file set added here. A3's create half (the named refusal) needs
-server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
+Nothing. Answered by the lead (Xapiand:bda6b7337, the quest's Decisions): consensus stays at
+strata's own f6bc278 / journal 811d0ce (008482d is consensus-founding-adopt's, with the groups.cc
+`FetchFile` fix); A2-A4 moved to the cluster quest's step 4 (D7 drop entry); test_loop_yield is a
+hunt row; journal-durability.md:395 fixed here (Xapiand:651cd4b8c).
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-085831-e83f40 at Xapiand:6261fbd5c's code (pending). Earlier: suite 261222-082535-853f56 at Xapiand:ba81e4023 failed: test_pool passes; held_learner (exit 0 in 1.2 s, probe fe7089) and test_loop_yield :858/:862 (object 31 gets _id 132 in parallel, 133 serial; attribution 01b004 at master d003e5f46, 8251dc at head). Earlier 261222-071547-c26eba failed 2 of 246 |
-| A2 | blocked (above) |
-| A3 | blocked (above) |
-| A4 | blocked (above) |
+| A1 | suite 261222-085831-e83f40 at Xapiand:0a62eaaa6 (pending). Earlier: 853f56 (test_pool passes; held_learner before its edit; test_loop_yield flake, 01b004 and 649edf pass 3 of 3), c26eba (2 of 246) |
 
 ## Result
 
