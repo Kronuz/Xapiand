@@ -125,8 +125,8 @@ void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) 
 	indexer.emplace(endpoints, cluster::unrequested, DB_FLAGS, false, false, query_field, engine::inline_chores());
 }
 
-// Object `i`: a few fields and a short text, an update of its id when `update`.
-MsgPack object_of(int i, bool update) {
+// Object `i`: a few fields and a text of `words` words (60 by default), an update of its id when `update`.
+MsgPack object_of(int i, bool update, int words = 60, std::size_t* text_bytes = nullptr) {
 	auto obj = MsgPack::MAP();
 	obj["_id"] = "m" + std::to_string(i);
 	if (update) {
@@ -135,8 +135,11 @@ MsgPack object_of(int i, bool update) {
 	obj["n"] = i;
 	obj["title"] = "title " + std::to_string(i);
 	std::string text;
-	for (int w = 0; w < 60; ++w) {
+	for (int w = 0; w < words; ++w) {
 		text += "word" + std::to_string((i * 131 + w * 7) % 997) + " ";
+	}
+	if (text_bytes) {
+		*text_bytes = text.size();
 	}
 	obj["text"] = text;
 	return obj;
@@ -284,6 +287,49 @@ void test_the_default_bound_holds_8_mib_per_child() {
 	CHECK_EQ(indexer->indexed(), std::size_t{objects});
 }
 
+// Under a bound that is never reached, `objects` writes of texts of `words` words pend: the count holds, per write, at
+// least its document (which keeps the text it stores) and the first chunk of its prepared body's zone. Returns it.
+std::size_t held_by_pending_writes(const std::string& index, int words, int count, std::size_t& text_bytes) {
+	const auto objects = static_cast<std::size_t>(count);
+	{
+		std::optional<DocIndexer> warm;   // the schema exists after it
+		open_indexer(warm, index);
+		std::vector<MsgPack> batch;
+		batch.push_back(object_of(0, false, words));
+		engine::sync_wait(warm->index(batch));
+		engine::sync_wait(warm->commit());
+	}
+	DocIndexer::seams.pending_bytes = std::size_t{1} << 40;
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, index);
+	std::vector<MsgPack> batch;
+	for (int i = 1; i <= count; ++i) {
+		batch.push_back(object_of(i, false, words, &text_bytes));
+	}
+	engine::sync_wait(indexer->index(batch));
+	const auto held = indexer->pending_held_bytes();
+	const auto least = (MSGPACK_ZONE_CHUNK_SIZE + sizeof(engine::strata::StrataDocument) + text_bytes) * objects;
+	std::fprintf(stderr, "  %zu objects of %zu text bytes: %zu pending, holding %zu bytes (at least %zu)\n", objects, text_bytes, indexer->pending(), held, least);
+	CHECK_EQ(indexer->pending(), objects);
+	CHECK_LE(least, held);
+	engine::sync_wait(indexer->commit());
+	DocIndexer::seams.pending_bytes = 0;
+	CHECK_EQ(indexer->indexed(), objects);
+	return held;
+}
+
+// The count's value follows the documents' content: 40 writes of a short text and 40 of a text ten times longer hold
+// at least their documents' stored text, and the longer ones hold more by at least the text they add each.
+void test_the_pending_count_holds_the_documents_bytes() {
+	constexpr int objects = 40;
+	std::size_t short_text = 0;
+	std::size_t long_text = 0;
+	const auto short_held = held_by_pending_writes("floor_short", 20, objects, short_text);
+	const auto long_held = held_by_pending_writes("floor_long", 200, objects, long_text);
+	CHECK_LT(short_text, long_text);
+	CHECK_LE(short_held + static_cast<std::size_t>(objects) * (long_text - short_text), long_held);
+}
+
 void test_pending_plain_objects_hold_no_parsed_object() {
 	pending_writes_hold_no_parsed_object(false);
 }
@@ -305,6 +351,7 @@ int main() {
 	test_a_runs_rounds_free_the_bodies_pended_before_them();
 	test_the_pending_bound_counts_what_a_write_holds();
 	test_the_default_bound_holds_8_mib_per_child();
+	test_the_pending_count_holds_the_documents_bytes();
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
 		return 1;
