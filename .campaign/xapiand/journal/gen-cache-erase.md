@@ -44,6 +44,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 1. Jobs at generation-cache:491ed83 (pushed): build-test, TSan, mutants m13-m22, reviewer probe.
 2. Lead: `campaign accept gen-cache-erase correctness --confirm F1=261222-005426-1cc277` once they pass.
+3. Lead: `campaign brief` counts A4's 261221-231452-fabe6e as "ran other code" at 491ed83 (the header
+   changed, though not `get` or construction: R9). Not rerun per the assignment; queue the A/B at
+   491ed83 if the gate needs it. Round 1's A1 mutants m1-m9 still count; m10-m12 are stale (code
+   changed) and replaced by m13-m20.
 
 ## Blocked on
 
