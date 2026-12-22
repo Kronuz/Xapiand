@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-071547-c26eba
+State: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,21 +24,59 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. `campaign verify --for A1` at Xapiand:860448105; push the branch for CI.
+1. The lead widens the set for the two suite failures (Blocked on, 1 and 2); then the edits, a
+   local run of both tests, and a new verify.
 2. A2, A3, A4, and the consensus 008482d move: blocked on the lead (below).
 
 ## Blocked on
 
-The lead, two things.
+The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.
 
-**Consensus 008482d.** The quest's Decision moves consensus to 008482d here; it needs
+**1. test_pool, tests/test_pool.cc:3328 and :3362: the aborted upload's `vol-` file stays.**
+Cause: strata:74963c89 ("Unlink a retired set file only past a journal flush"):
+`unlink_through` (strata include/strata/group/group.hh:2008-2011) stops at `journal_settled_`, the
+last bundle published before commit_at's journal flush, so a retired file goes one checkpoint
+after the one covering its retire (strata's message: "a retired file goes one checkpoint later,
+with no flush added"). A durability fix, not a strata bug. Xapiand's code must follow, not only the
+test: `ShardEndpoint::commit_group` (src/database/shard.cc:659-676) clears `modified` once a
+checkpoint covers the free (`freed_covered_ = freed`), so no second checkpoint ever runs on an idle
+shard and the volume stays until the next write. Edit (src/database/shard.cc and shard.h, add
+`std::uint64_t freed_checkpointed_ = 0;` beside `freed_covered_`):
+```cpp
+	freed_covered_ = freed_checkpointed_;  // strata unlinks a retired file one checkpoint past the one covering it
+	freed_checkpointed_ = freed;
+	modified.store(applied_.load() != covers || freed_covered_ != freed_checkpointed_);
+```
+The catalog chore's check (shard.cc:576, `freed_ != freed_covered_`) keeps meaning "a freed file
+waits". The tests then hold as written if a second commit runs: add
+`CHECK_TRUE(engine::sync_wait(shard.commit()));` after the existing commit at :3327 and :3361,
+with "the second checkpoint unlinks it: the first one's journal flush settled the bundle that
+retired it". Unverified: whether strata's checkpoint at an unchanged applied index publishes and
+settles (group.hh checkpoint_held); a local run decides. Files: src/database/shard.cc, shard.h,
+tests/test_pool.cc.
+
+**2. cluster_root_close_held_learner: node1 exits 0 in 1.2 s, not 75 at the deadline.** Cause:
+strata:f7b035b4 ("Join closes and never wait on a peer while closing"): a closing group's
+checkpoint answers Busy at once instead of waiting for an install flight's release, and
+`close()` (group.hh:443-505) ends its checkpoints on Busy and closes the row uncovered, the reopen
+replaying the log. A strata improvement: the held flight no longer holds the close. The test's A1
+half is stale; its A2 half passes (node3 promoted, tokens ['1', '2'] kept). Edit
+(tests/cluster/test_root_close.py, held_learner): the check becomes `code == 0 and took < 5.0`,
+"node1 exits 0 at once: a closing root never waits on the held flight (strata f7b035b4)", the
+ROOT_CLOSE_LEFT check becomes `not in`, and the module and function docstrings say so.
+RootRecords::close's deadline (root-close-deadline) still bounds a close; this case no longer
+reaches it. Files: tests/cluster/test_root_close.py.
+
+Attribution probe: 261222-081438-8bd6fe runs both tests at master (b56e706c) and should pass.
+
+**3. Consensus 008482d.** The quest's Decision moves consensus to 008482d here; it needs
 src/cluster/groups.cc (the `FetchFile` reader, one line, above), outside the set. The branch now pins
 strata's own consensus f6bc278 and journal 811d0ce, which build and pass. Options: (1) add
 src/cluster/groups.cc to the set and move to 008482d here (one more build and suite); (2) land as
 is and let consensus-founding-adopt take consensus 008482d or e2f9550 with the groups.cc fix
 (cert-renewal then waits for that quest). Recommendation: (2), it lands the pin now.
 
-**A2-A4.** They A2, A3 and A4 cannot be met inside the file set, and A2 needs an at_drop source the
+**4. A2-A4.** They A2, A3 and A4 cannot be met inside the file set, and A2 needs an at_drop source the
 quest does not name.
 
 1. **No `delete_namespace` call is left in membership_root.cc.** one-delete (Xapiand:8cd01178b)
@@ -75,7 +113,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-071547-c26eba (running, at Xapiand:860448105) |
+| A1 | suite 261222-071547-c26eba failed 2 of 246 (test_pool, cluster_root_close_held_learner: Blocked on 1, 2) |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
