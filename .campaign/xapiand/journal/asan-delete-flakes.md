@@ -58,12 +58,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261221-221456-1e464f passed (0 of 50 rounds failed beside 4 busy processes, at f601f3555); 261221-225854-d99909 fails-without held (mutant 8f000906bc3c: 3 of 3 rounds failed, FAIL test_index_delete.cc:1749-1750 at create cuts 0-9, each "listed: 2a:pending") |
-| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant: 261221-225854-d99909 (held): the failure line now prints group 0x2a (42) `pending`, the cause named, at every create cut that founds anew (0-9; CI's 0, 1, 2, 4, 5, 9 among them). |
+| A1 | 261221-233013-9a79ea (lead: the 50 rounds rerun at the merged head, tagged A1,A2); 261221-221456-1e464f passed (0 of 50 rounds failed beside 4 busy processes, at f601f3555); 261221-225854-d99909 fails-without held (mutant 8f000906bc3c: 3 of 3 rounds failed, FAIL test_index_delete.cc:1749-1750 at create cuts 0-9, each "listed: 2a:pending") |
+| A2 | 261221-233013-9a79ea (passing run tagged A2) and 261221-225854-d99909 (fails-without); cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant: 261221-225854-d99909 (held): the failure line now prints group 0x2a (42) `pending`, the cause named, at every create cut that founds anew (0-9; CI's 0, 1, 2, 4, 5, 9 among them). |
 | A3 | diagnosed (Blocked on); 261221-221519-0e48ba passed (10 rounds beside 4 busy processes, about 24 s each, at the head without the held edit: the window is rare here); cause shown by probe 261221-225900-662ccc (passed: window voters {node1, node2}, node2 killed, no root leader answers; three voters, one does; its first run 261221-221521-41fade: window voters {node1, node2}, node2 killed, no root leader answers; with three voters one does) |
 | A4 | CI on push |
 
-Other jobs: 261221-221109-5fbbce (the ASan+UBSan build, passed in 32 min); 261221-221502-f2c54c and
+Other jobs: 261221-233011-dad5d6 (build-test at the merged head); 261221-221521-41fade is waived at landing (its own too-strict check). 261221-221109-5fbbce (the ASan+UBSan build, passed in 32 min); 261221-221502-f2c54c and
 261221-221506-6383a5 did not run (exit 125: the slot's build stamped at another commit), resubmitted
 with `--build` as 261221-225854-d99909 and 261221-225858-2fc544 (probe: master's test, 50 rounds,
 the flake's rate here: 25 of 50 rounds failed at master's bd2c3a9f7, each "create, cut at 6", against
