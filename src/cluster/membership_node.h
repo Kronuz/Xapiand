@@ -236,6 +236,7 @@ class Membership {
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
 	NodeId root_seen_ = 0;  // the root replica's leader last adopted: a new one is adopted once
+	bool leader_heard_ = false;  // leader_ answered this node as the leader since it was adopted
 	unsigned hurry_ = 0;    // keepalives left this tick to send at once, whichever transition asks
 	NodeId asked_ = 0;      // the member `nobody`'s tick asked last
 	bool seed_turn_ = false;  // `nobody`'s next tick dials a seed, not a member
