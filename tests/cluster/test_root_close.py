@@ -7,10 +7,11 @@
 held_learner  the learner stays stopped (SIGSTOP) through the leader's SIGTERM: the leader exits 0 at once and
               leaves no close, its root close never waiting on the held flight (strata f7b035b4: a closing group's
               checkpoint answers Busy, the close ends uncovered and the reopen replays the log) (A1); the
-              learner resumed and the leader restarted, the
-              learner becomes a voter (A2) and the root keeps the tokens committed before the stop
-in_flight     the root leader stops within 15 s while an install of its checkpoint to a learner is in flight: the
-              close waits for the install's answer, which the transport carries through it
+              learner resumed and the leader restarted, the learner becomes a voter (A2) and the root keeps the
+              tokens committed before the stop
+in_flight     the root leader stops within 15 s while an install of its checkpoint to a learner is in flight and the
+              learner resumes during the close: its late answer neither holds nor breaks the stop, and no close
+              is left
 
   test_root_close.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]
 
@@ -38,7 +39,6 @@ import spawn_user
 
 ATTEMPTS = 12
 STOP_BUDGET = 35.0  # default_shutdown_write_bound (src/manager.cc): DB_TIMEOUT 30 s plus the 5 s reserve
-EX_TEMPFAIL = 75  # an abandoned stop's exit (src/manager.cc), a left root close's too
 
 
 def token_ids(nodes: list[t.Process]) -> list[str]:
@@ -110,10 +110,9 @@ def test_held_learner(binary: str, root: Path) -> None:
 def test_in_flight(binary: str, root: Path) -> None:
     """The root leader stops in seconds with an install of its checkpoint in flight to a learner (held_install). A
     root write after the flight's bundle makes the close's checkpoint a fresh one; node1 gets SIGTERM and node3
-    resumes 300 ms after. The close's checkpoint, refused behind the flight, waits for the flight's answer, which the
-    transport carries while the group closes: node1 exits 0 within 15 s, never at the install's 60 s timeout. A
-    round whose answer came after the close's bound (exit 75, the close left, as under a sanitizer on a loaded host)
-    starts over, as one that held no flight does; one round must exit 0."""
+    resumes 300 ms after, so the flight's answer reaches a closing or closed group. The close's checkpoint, refused
+    Busy behind the flight, ends the close uncovered (strata f7b035b4): node1 exits 0 within 15 s and leaves no
+    close, whatever the answer's timing. A round that held no flight starts over; one round must be judged."""
     judged = False
     budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
     for attempt in range(t.ROUNDS):
@@ -137,10 +136,8 @@ def test_in_flight(binary: str, root: Path) -> None:
             print(f"in_flight: attempt {attempt}: node1 exited {code} in {took:.1f} s")
             if code is None:
                 t.hung(one, "still running 30 s after SIGTERM")
-            if code == EX_TEMPFAIL and t.ROOT_CLOSE_LEFT in one.text():
-                print(f"in_flight: attempt {attempt}: the flight's answer came after the close's bound: again")
-                continue
             t.check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
+            t.check(t.ROOT_CLOSE_LEFT not in one.text(), "node1 leaves no root close")
             judged = True
             break
         finally:

@@ -1,0 +1,12 @@
+--- a/src/cluster/membership_root.cc
++++ b/src/cluster/membership_root.cc
+@@ -1414,7 +1414,8 @@
+ 		return true;
+ 	}
+ 	auto done = spawned(g->loop->scheduler(), g->close());
+-	if (!in_time(done)) {
++	done.wait();
++	if (false) {
+ 		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the journal holds what it committed
+ 		return leave();
+ 	}

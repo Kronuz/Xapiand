@@ -3298,7 +3298,7 @@ std::size_t files_named(const std::string& dir, const std::string& prefix) {
 
 // An upload whose client left is aborted: the abort's apply marks the shard as owing a checkpoint, even on a shard
 // clean before it. strata unlinks the retired volume at the next checkpoint past a journal flush, the next write's.
-void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
+void test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint() {
 	Watchdog watchdog("an aborted upload frees its volume", 60s);
 	const auto journal = fresh("journal_leaver");
 	const auto path = fresh("group_leaver");
@@ -3330,6 +3330,52 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
+// An idle shard keeps an aborted upload's retired volume past its covering checkpoint; the group's reopen by another
+// pool on the same host removes it (strata's recovery unlinks what the bundle omits), and the shard reads back.
+void test_an_idle_shards_retired_volume_goes_at_its_reopen() {
+	Watchdog watchdog("an idle shard's retired volume goes at its reopen", 90s);
+	const auto journal = fresh("journal_idle_reopen");
+	const auto path = fresh("group_idle_reopen");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		std::size_t before = 0;
+		{
+			DatabasePool pool(control_loop(), 8);
+			pool.set_groups(journal_host);
+			{
+				Shard shard(pin(pool, path), WRITE);
+				engine::sync_wait(shard.add_document(make("Ka", "a")));
+				CHECK_TRUE(engine::sync_wait(shard.commit()));
+				before = files_named(path, "vol-");
+				auto* group = shard.group();
+				REQUIRE(group != nullptr);
+				ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
+				Leaver body(1 << 20, 3);
+				try {
+					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+				} catch (const std::runtime_error&) {
+				}
+				CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
+				CHECK_TRUE(engine::sync_wait(shard.commit()));
+				CHECK_FALSE(shard.endpoint().is_modified());
+				CHECK_EQ(files_named(path, "vol-"), before + 1);   // the covering checkpoint keeps it
+			}
+			pool.finish();
+			CHECK_TRUE(pool.join());
+			CHECK_EQ(files_named(path, "vol-"), before + 1);   // the close keeps it too
+		}
+		{
+			DatabasePool pool(control_loop(), 8);
+			pool.set_groups(journal_host);
+			Shard shard(pin(pool, path), WRITE);
+			CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
+			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
+		}
 	}
 	std::filesystem::remove_all(journal);
 	std::filesystem::remove_all(path);
@@ -4348,8 +4394,9 @@ int main(int argc, char** argv) {
 		{"test_a_commit_is_the_groups_checkpoint", test_a_commit_is_the_groups_checkpoint},
 		{"test_the_id_counter_is_in_the_log", test_the_id_counter_is_in_the_log},
 		{"test_a_reopen_aborts_an_upload_left_open", test_a_reopen_aborts_an_upload_left_open},
-		{"test_an_aborted_upload_frees_its_volume_at_the_next_commit", test_an_aborted_upload_frees_its_volume_at_the_next_commit},
+		{"test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint", test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint},
 		{"test_the_catalogs_commit_keeps_a_freed_volume_owed", test_the_catalogs_commit_keeps_a_freed_volume_owed},
+		{"test_an_idle_shards_retired_volume_goes_at_its_reopen", test_an_idle_shards_retired_volume_goes_at_its_reopen},
 		{"test_a_groups_catalog_commit_schedules_commit_group", test_a_groups_catalog_commit_schedules_commit_group},
 		{"test_concurrent_uploads_into_one_shard_all_stream", test_concurrent_uploads_into_one_shard_all_stream},
 		{"test_a_full_log_waiter_fails_when_its_group_closes", test_a_full_log_waiter_fails_when_its_group_closes},

@@ -392,9 +392,10 @@ landing meanwhile marks it again, and set again on a failure.
   400), `test_a_restore_at_ack_none_reports_no_versions`. `tests/test_pool.cc`
   (`test_a_lone_voter_reads_its_writes`): a get and a search right after each write see it.
 - `tests/test_pool.cc`: `test_a_refresh_in_flight_leaves_the_shard_dirty` (a read's refresh, above),
-  `test_an_aborted_upload_frees_its_volume_at_the_next_commit` (an abort owes a checkpoint, and its volume goes
-  at the next write's checkpoint: strata unlinks a retired file past a journal flush, and an idle
-  checkpoint publishes no bundle), `test_the_catalogs_commit_keeps_a_freed_volume_owed` (the catalog's engine commit
+  `test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint` (an abort owes a checkpoint, and its
+  volume goes at the next write's checkpoint: strata unlinks a retired file past a journal flush, and an idle
+  checkpoint publishes no bundle), `test_an_idle_shards_retired_volume_goes_at_its_reopen` (an idle shard's
+  volume goes at the group's reopen, whose recovery unlinks what the bundle omits), `test_the_catalogs_commit_keeps_a_freed_volume_owed` (the catalog's engine commit
   keeps the mark), `test_concurrent_uploads_into_one_shard_all_stream` (a writer refused for a full
   log waits on a checkpoint, above), `test_a_full_log_waiter_fails_when_its_group_closes` (a close wakes it with 503), `test_a_log_past_its_bound_checkpoints_instead_of_refusing` (1.5 times the bound at each
   level, a RESTORE slice and a 2.5-times upload with no commit, all read back),

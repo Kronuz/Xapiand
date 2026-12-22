@@ -574,8 +574,9 @@ struct RootRecords::Group {
 	}
 
 	// It closes at a checkpoint, then the transport stops carrying it; `erase` then deletes its
-	// journal rows, so another incarnation can open here later. The transport carries the close: a
-	// checkpoint refused behind a learner's install flight waits for that flight's answer.
+	// journal rows, so another incarnation can open here later. A closing group never waits on a
+	// peer: a checkpoint refused behind a learner's install flight (Busy) closes the row uncovered,
+	// and the reopen replays the log.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		std::exception_ptr failed;
@@ -1414,7 +1415,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	}
 	auto done = spawned(g->loop->scheduler(), g->close());
 	if (!in_time(done)) {
-		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the next leader installs the learner
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the journal holds what it committed
 		return leave();
 	}
 	try {
