@@ -5,32 +5,28 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+tests/cluster/test_cluster_process.py's test_name_recovery no longer kills a node while the root
+has only two voters. The root grows 1 -> 3 voters one promotion at a time (strata
+`placement/repair.hh` step 2); killing node3 while it is one of two voters leaves no root leader,
+so `node remove` is refused and the test runs into ctest's 180 s timeout (asan-delete-flakes A3,
+probe job 261221-225900-662ccc; journal on quest/xapiand/asan-delete-flakes).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
-
-## Contracts
-
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+- A1 One wait before `wipe(three, id3)` (tests/cluster/test_cluster_process.py:1165):
+  `check(root_grown([one, two, three], 3, 120.0), "the root grows to three voters before a member dies")`;
+  cluster_process_name_recovery passes 10 rounds in a row under ASan beside 4 busy processes (a
+  job), and the build-test check passes.
+- A2 [ci] CI green on every platform at the landed commit.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-21: split from asan-delete-flakes because root-close-deadline holds the file.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: the lead or one economical contributor.
