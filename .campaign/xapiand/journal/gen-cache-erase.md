@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: ready for review
+State: waiting on jobs 261221-231310-b0d727 261221-231315-95ba16 261221-231328-01be2a 261221-231334-32097f 261221-231340-16c6d2 261221-231346-99dee9 261221-231352-1124c6 261221-231358-6f6dd6 261221-231404-ba86be 261221-231411-28b926 261221-231418-516e36 261221-231424-5fa108 261221-231431-a8a332 261221-231439-bf602a 261221-231452-fabe6e
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,7 +48,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | build-test 261221-231310-b0d727 (test.cc erase/stripe cases, differential.cc model runs, exception_safety.cc erase sweep); fails-without at mutants: m1 261221-231328-01be2a, m2 261221-231334-32097f, m3 261221-231340-16c6d2, m4 261221-231346-99dee9, m5 261221-231352-1124c6, m6 261221-231358-6f6dd6, m7 (differential) 261221-231404-ba86be, m8 261221-231411-28b926, m9 (exception_safety) 261221-231418-516e36 |
+| A2 | build-test 261221-231310-b0d727 (test.cc dropped_values_destroyed_after_release); fails-without: m10 erase 261221-231424-5fa108, m11 clear 261221-231431-a8a332, m12 overwrite 261221-231439-bf602a |
+| A3 | TSan build, all tests incl. test.cc erase_clear_race: 261221-231315-95ba16 |
+| A4 | strict A/B, 5 rounds with A/A, main generation-cache:89a8195 vs head generation-cache:368da27: 261221-231452-fabe6e (numbers to docs/perf/README.md when done) |
+| A5 | [artifact] README.md (Highlights, quick start, testing), CHANGELOG.md 2026-12-21, docs/API.md "Generations and stripes", ARCHITECTURE.md "Forgetting one key" at generation-cache:368da27 |
+
+Mutant commits: refs/mutants/gen-cache-erase/<name> in generation-cache, parent 368da27, one line of
+generation_cache.hh each (generator ~/.scratch/xapiand/gen-cache-erase/mkmutants.sh, mutants.py).
 
 ## Result
 
