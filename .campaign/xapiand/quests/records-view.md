@@ -1,0 +1,56 @@
+# records-view: Root records read on the requester's thread: one view any thread reads, no home-loop hop
+
+Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status records-view`.
+
+## Outcome
+
+A request reads its index's root record (pass_gates' tombstone check, the schema's record through
+ClusterSchemas::read) on its own thread from one view of the root's records, on every node, a
+closed cluster of one included, without posting to the ShardMap's home loop. The view never serves
+a record the root has replaced, tombstoned or erased once that change is applied on this node, and
+a change of root leader clears it. Found by query-floor-wiki (docs/perf/query-floor-wiki.md, "A2 per
+class" and "Site R, option 2", jobs 261221-192302-b820a3 and 261221-204415-72355f..e9da99): the two
+reads cost 14-35% of the server's busy samples, 0.076-0.091 ms per request, since one-delete
+(Xapiand:5809a2908) made a closed node read its own root; an upper-bound memo moved every C-wiki
+class's p50 to 0.58-0.80 of the head's, identity unchanged.
+
+## Acceptance criteria
+
+- A1 [artifact] A design, `docs/design/records-view.md`: the view's writers and readers, how a
+  reader sees one consistent record (publication, lifetime, reclamation), and what clears or
+  replaces an entry on an apply, a keepalive, a schema change, a delete's tombstone and erase, a
+  root leader change and a close, as a lifecycle table (state, writer, readers, transition); the
+  open question whether `cs::Driver` reports its role change answered from the code. Accepted by
+  the design review before any code.
+- A2 No read serves a stale record: tests in tests/cluster/test_shard_map.cc for each transition
+  of A1's table (a replaced schema, a tombstone, an erase, a leader change, a close), each with a
+  mutant killed (`--fails-without`), plus the suite.
+- A3 TSan clean on the view's tests and the cluster suite, readers on several threads against an
+  applying root.
+- A4 A request reads the records on its own thread: server wakes per request back to 1-4 on a
+  closed cluster of one (t3's measure), and C-wiki and C-logs p50 per class against X, before and
+  after at named commits, five strict rounds, identity unchanged, in docs/perf/query-floor-wiki.md.
+
+## Contracts
+
+Consumes the root's records and RootRead (membership_root, shard_map); changes no wire or disk
+format. `Server::record`, `Server::read` and ShardMap's read API keep their signatures.
+
+## Decisions
+
+- Lead, 2026-12-21: option 2 of query-floor-wiki's site R (a records view any thread reads), not
+  a per-request memo or a carried read: it removes both hops on every node, closed or clustered.
+  One-delete's removal of the `closed` answer stays: a closed node's delete goes through its own
+  root's tombstone (one-delete D2), so the fix is a cheap local read, not the old shortcut.
+- The design starts now on docs only; the code's files (src/cluster/shard_map.*,
+  src/cluster/membership_root.*, src/cluster/node.cc, src/cluster/server.cc,
+  tests/cluster/test_shard_map.cc) join the set after root-close-deadline lands, which holds them.
+
+## May land early
+
+None: concurrency, reviewed whole.
+
+## Tasks
+
+None: one contributor (design, strong, high), then implementation (strong, high).
