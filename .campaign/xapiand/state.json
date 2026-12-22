@@ -50027,9 +50027,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-22T02:47:59",
+      "updated": "2026-12-22T02:48:02",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "root-leave3-tsan": {
