@@ -58095,7 +58095,94 @@
       "worktree": "../Xapiand-wt/xapiand/strata-pin-catalog"
     },
     "strata-pin-leave-rows": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T14:37:27",
+          "base": "8cc4d995e4017c8fe684ddb383c884df93ecb4e7",
+          "blobs": {
+            ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch": "100644:802b899a438c5ba3fa2ad3b16b8a19c8555134ef",
+            ".scratch/strata-pin-leave-rows/close-loop-late.patch": "100644:939cbc248078c6ff80fe7db36d576b06506aa155",
+            "CMakeLists.txt": "100644:e50493225596ad5e8f48c4c9e5ae13826dd10e05",
+            "docs/mechanisms/cluster-membership.md": "100644:aca1d1527115ae52ef72f5776f30fb74b19ad11e",
+            "docs/mechanisms/journal-durability.md": "100644:c35a5b28a944188a6c5aceb88d73b0aa1ca08e8b",
+            "docs/mechanisms/shard-groups.md": "100644:6a7a69c51b540f851d21e7e20e095d28722ea58f",
+            "src/cluster/membership_root.cc": "100644:6b7b6998aa83c4082c4b58d93214554f9a57df97",
+            "src/database/shard.cc": "100644:ee5bd368ebab58054a94d8dff2c93cb93fa07ea0",
+            "tests/cluster/CMakeLists.txt": "100644:da120d0e12154410749326de0848a8617942dd0e",
+            "tests/cluster/test_cluster_node.cc": "100644:b43b7224c7fe9a85a499a2039d1853c8c83dd30e",
+            "tests/cluster/test_root_close.py": "100755:0606361726993ac35a68ae2469d228a36e9ac0f1",
+            "tests/test_pool.cc": "100644:baae19d0cf08cd6c304bcf981dc233ed6342b547"
+          },
+          "by": "review",
+          "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+          "criteria": "56bde4ca7ed24f84",
+          "diffs": {
+            "": "036507a3e332fda1",
+            ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch": "bd6911ecaef5ee21",
+            ".scratch/strata-pin-leave-rows/close-loop-late.patch": "255480ed1129a0e6",
+            "CMakeLists.txt": "b0da717877d7594b",
+            "docs/mechanisms/cluster-membership.md": "9cb4fb0a40c047ec",
+            "docs/mechanisms/journal-durability.md": "07e65ed78289b495",
+            "docs/mechanisms/shard-groups.md": "21df751d33f7f9b4",
+            "src/cluster/membership_root.cc": "a147b711fe4e2154",
+            "src/database/shard.cc": "00c573018f52502d",
+            "tests/cluster/CMakeLists.txt": "9bb2c3f9b0be4265",
+            "tests/cluster/test_cluster_node.cc": "18701f423d6b700b",
+            "tests/cluster/test_root_close.py": "68f45de890c07915",
+            "tests/test_pool.cc": "56da3d09f1bb955e"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'ctest --test-dir build -R '\"'\"'^cluster_server_(close_loop_late|close_home_late)$'\"'\"' --output-on-failure'",
+                  "commit": "bb2eb35f48f098e4455f178667daba7cda9a122c",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-134322-958caf",
+                  "level": "light",
+                  "seconds": 3.1,
+                  "state": "done",
+                  "what": "review F1: close_loop_late at the head"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                  "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-134349-7e74ae",
+                  "level": "light",
+                  "seconds": 1484.6,
+                  "state": "done",
+                  "what": "strata-pin-leave-rows check suite at 606989dc3b64"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch",
+              ".scratch/strata-pin-leave-rows/close-loop-late.patch",
+              "src/database/shard.cc",
+              "tests/cluster/CMakeLists.txt",
+              "tests/cluster/test_cluster_node.cc"
+            ],
+            "reason": "F1's regression test (tests/cluster/test_cluster_node.cc close_loop_late and its CMake entry; mutant f4c4443ad fails it, 4 FAIL lines in 261222-134323-4f5283), the scratch patches that test came from, and F2/N-note comment fixes in src/database/shard.cc (comments only): no mechanism added"
+          },
+          "note": "",
+          "review": "f886c46f80059497e96487eae030324974892bbf",
+          "reviewed": "2909252ee52851aa3f4b3a25eb8a1ab26706f2c0",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "one-delete",
         "one-zstd",
@@ -58138,7 +58225,7 @@
       "risk": "high",
       "status": "active",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T13:42:25",
+      "updated": "2026-12-22T14:37:27",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
