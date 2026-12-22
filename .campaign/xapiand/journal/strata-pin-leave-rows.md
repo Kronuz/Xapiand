@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,20 +9,36 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Pins moved (Xapiand:de759f536): strata be39b21b (main, after faf9d1ba: leave rows 5429984e,
-  compressors 4de3c20), consensus 008482d (the quest's Decision), journal 9e507b4, completion
-  c4d6fab, reactor f377566, faultlab b07c702 (all consensus 008482d's pins), task 477a7d3 (unchanged:
-  every one of them pins it). `create_namespace` takes `ROOT_COMMAND`, the root group's
-  `command_bytes` (64 KiB), one constant for both. Local build of the cluster targets running.
+- Pins moved (Xapiand:de759f536): strata be39b21b, consensus 008482d with its journal 9e507b4,
+  completion c4d6fab, reactor f377566, faultlab b07c702. `create_namespace` takes `ROOT_COMMAND`,
+  the root group's `command_bytes` (64 KiB), one constant for both.
+- Local full build at that set (`ninja -k 0`): one compile error only, src/cluster/groups.cc:285:
+  consensus:775a356 makes the transport's `FetchReader` answer `optional<FetchFile>`; the reader
+  returns `optional<string>`. The fix is `cs::transport::in_memory(...)` on the serve's bytes, in a
+  file outside the set.
+- Repinned (Xapiand:860448105) to strata be39b21b's own set: consensus f6bc278 (unchanged),
+  journal 811d0ce, completion 9289796, faultlab 1704d84; reactor 886131b and task 477a7d3 unchanged.
+  This is the prompt's "what that strata commit builds with". Full build clean (438 steps); targeted
+  tests pass locally: cluster_server_{root,root_leave3,placement,paths,placed}, test_index_delete*,
+  cluster_route_attributes_deadline (9/9).
 
 ## Next
 
-1. Build passes: `campaign verify --for A1` at the pin commit.
-2. A2, A3, A4: blocked on the lead (below).
+1. `campaign verify --for A1` at Xapiand:860448105; push the branch for CI.
+2. A2, A3, A4, and the consensus 008482d move: blocked on the lead (below).
 
 ## Blocked on
 
-The lead: A2, A3 and A4 cannot be met inside the file set, and A2 needs an at_drop source the
+The lead, two things.
+
+**Consensus 008482d.** The quest's Decision moves consensus to 008482d here; it needs
+src/cluster/groups.cc (the `FetchFile` reader, one line, above), outside the set. The branch now pins
+strata's own consensus f6bc278 and journal 811d0ce, which build and pass. Options: (1) add
+src/cluster/groups.cc to the set and move to 008482d here (one more build and suite); (2) land as
+is and let consensus-founding-adopt take consensus 008482d or e2f9550 with the groups.cc fix
+(cert-renewal then waits for that quest). Recommendation: (2), it lands the pin now.
+
+**A2-A4.** They A2, A3 and A4 cannot be met inside the file set, and A2 needs an at_drop source the
 quest does not name.
 
 1. **No `delete_namespace` call is left in membership_root.cc.** one-delete (Xapiand:8cd01178b)
@@ -59,7 +75,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending: verify after the local build> |
+| A1 | <pending: verify at Xapiand:860448105> |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
@@ -72,11 +88,13 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 - strata at be39b21b, main's head, not faf9d1ba: the one commit between is strata's CI (TSan in
   two shards), no source change.
-- consensus at 008482d, not main's e2f9550: e2f9550 adds the founding API (7f580f5), which is
-  consensus-founding-adopt's. **For consensus-founding-adopt:** consensus 008482d and e2f9550 pin
-  the same journal (9e507b4), completion (c4d6fab), reactor (f377566), faultlab (b07c702) and task
-  (477a7d3), so that quest moves consensus alone. strata main's own journal pin (811d0ce) is older;
-  Xapiand's 9e507b4 wins as its declaration comes first.
+- consensus and journal at strata be39b21b's own pins (f6bc278, 811d0ce), as the prompt says,
+  not the quest's 008482d: that one needs groups.cc (Blocked on). **For consensus-founding-adopt:**
+  consensus 008482d and e2f9550 pin the same journal (9e507b4), completion (c4d6fab), reactor
+  (f377566), faultlab (b07c702) and task (477a7d3). strata main's journal pin, 811d0ce, is not
+  9e507b4 (an ancestor of it), so that quest moves journal, completion, faultlab and reactor with
+  consensus, and fixes groups.cc's `FetchFile` reader (consensus:775a356); the full build at that
+  set showed no other compile error.
 - Xapiand's varint (4dd60a8, older than strata's efed272) and prospect's task (53a6799) stay as
   they were: neither moved between strata 85c64fb and be39b21b.
 - docs/mechanisms/clean-close.md still names consensus f6bc278 and journal a2f10bf as the commits
