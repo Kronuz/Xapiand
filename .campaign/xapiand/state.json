@@ -40508,6 +40508,8 @@
       "after": [
         "root-close-deadline"
       ],
+      "base": "e97c83ce5703b72d13c62f0fab62c52a9bb939f1",
+      "branch": "quest/xapiand/name-recovery-window",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -40555,9 +40557,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "test_name_recovery waits for the root's third voter before a member dies",
-      "updated": "2026-12-21T23:22:17"
+      "updated": "2026-12-22T05:51:12",
+      "worktree": "../Xapiand-wt/xapiand/name-recovery-window"
     },
     "nan-range-bound": {
       "accepted": {},
