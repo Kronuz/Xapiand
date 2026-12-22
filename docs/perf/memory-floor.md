@@ -378,6 +378,25 @@ live; master's 1de0e0 had 160.4): the parse zone is gone. Per pending object the
 integer terms 3.4, fields 1.3, values 0.7), the data maps (`_init_map` 9.6, hash 1.9) and `engine::Document` (2.0):
 about 22 KiB an object at some 4,000 pending, against the 1.2 KiB of data the pending bound counts.
 
+## Fix 2: the pending bound counts what a write holds
+
+`pend` counted a write's stored data against `PENDING_BYTES` (4 MiB per child), about 1.2 KiB a C-wiki object and
+0.2 KiB a C-logs line, while a pending write holds some 22 KiB on C-wiki: a 1,000-document request never reached the
+bound and kept its whole batch pending until its close. Xapiand:e919e09bc counts what the write holds:
+
+1. `Document::Native::held_bytes()`, the heap bytes the engine's document holds, itself included. StrataDocument
+   sums its vectors' and strings' capacities and its values' map nodes; `tests/test_memory_floor.cc` checks it
+   against the live heap bytes of a built log line, byte for byte (1,856 bytes).
+2. `Document::held_bytes()` adds its field table.
+3. `pend` adds the `Admitted` itself, the key and the first chunk of the prepared body's msgpack zone
+   (`MSGPACK_ZONE_CHUNK_SIZE`, which every zone mallocs when made). Not counted: the zone's later chunks and the key
+   index of the body's maps (`_init_map`, about 2.9 KiB an object on C-wiki), which msgpack does not expose.
+
+The bound stays `PENDING_BYTES` per child: a document holds a few times its serialized bytes, so a bound's worth of
+pending writes still makes a log entry's worth or more of batch commands per shard. `test_memory_floor_restore`
+case 4 indexes 300 objects (160 KiB of data) under a 1 MiB bound: 62 stay pending, holding 1,044,112 bytes, at
+least 8,440 each; the data count would have left all 300 pending.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
