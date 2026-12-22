@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,53 +21,31 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   This is the prompt's "what that strata commit builds with". Full build clean (438 steps); targeted
   tests pass locally: cluster_server_{root,root_leave3,placement,paths,placed}, test_index_delete*,
   cluster_route_attributes_deadline (9/9).
+- test_pool (Xapiand:4d7a876ee): the journal's "second idle commit unlinks" was wrong. Probe:
+  two `checkpoint(*group)` calls at the unchanged position leave the volume (1, before 0): strata's
+  `checkpoint_work` makes no fresh bundle at `b.position <= published_`, and `journal_settled_`
+  moves only when a commit moves the head (`commit_at` -> `settle_journal`). What unlinks it is the
+  next head-moving checkpoint: the next write's commit. So shard.cc/shard.h stay as they are (an
+  idle commit_group could not unlink, only spin), and both cases check the volume stays after the
+  covering commit and goes after one more write and commit. Local: 4 volume cases, 34 checks pass.
+- cluster_root_close_held_learner: diagnosis 2 (strata f7b035b4) refuted by the lead's probe
+  261222-081438-8bd6fe at master b56e706c7 (strata 85c64fb): it fails the same way there, while
+  test_pool passes. Pre-existing on master; the lead bisects it. No edit to test_root_close.py.
+- Merged master (Xapiand:92ccbd124).
 
 ## Next
 
-1. The lead widens the set for the two suite failures (Blocked on, 1 and 2); then the edits, a
-   local run of both tests, and a new verify.
-2. A2, A3, A4, and the consensus 008482d move: blocked on the lead (below).
+1. The A1 suite at Xapiand:4d7a876ee (verify below); held_learner is expected to fail there and on
+   master (8bd6fe), the lead's bisect.
+2. A2, A3, A4 and the consensus 008482d move: blocked on the lead (below, 3 and 4).
 
 ## Blocked on
 
-The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.
+The lead, two things (3, 4). Answered and moved out: the two suite failures (lead's Decision
+2026-12-22; see Doing).
 
-**1. test_pool, tests/test_pool.cc:3328 and :3362: the aborted upload's `vol-` file stays.**
-Cause: strata:74963c89 ("Unlink a retired set file only past a journal flush"):
-`unlink_through` (strata include/strata/group/group.hh:2008-2011) stops at `journal_settled_`, the
-last bundle published before commit_at's journal flush, so a retired file goes one checkpoint
-after the one covering its retire (strata's message: "a retired file goes one checkpoint later,
-with no flush added"). A durability fix, not a strata bug. Xapiand's code must follow, not only the
-test: `ShardEndpoint::commit_group` (src/database/shard.cc:659-676) clears `modified` once a
-checkpoint covers the free (`freed_covered_ = freed`), so no second checkpoint ever runs on an idle
-shard and the volume stays until the next write. Edit (src/database/shard.cc and shard.h, add
-`std::uint64_t freed_checkpointed_ = 0;` beside `freed_covered_`):
-```cpp
-	freed_covered_ = freed_checkpointed_;  // strata unlinks a retired file one checkpoint past the one covering it
-	freed_checkpointed_ = freed;
-	modified.store(applied_.load() != covers || freed_covered_ != freed_checkpointed_);
-```
-The catalog chore's check (shard.cc:576, `freed_ != freed_covered_`) keeps meaning "a freed file
-waits". The tests then hold as written if a second commit runs: add
-`CHECK_TRUE(engine::sync_wait(shard.commit()));` after the existing commit at :3327 and :3361,
-with "the second checkpoint unlinks it: the first one's journal flush settled the bundle that
-retired it". Unverified: whether strata's checkpoint at an unchanged applied index publishes and
-settles (group.hh checkpoint_held); a local run decides. Files: src/database/shard.cc, shard.h,
-tests/test_pool.cc.
-
-**2. cluster_root_close_held_learner: node1 exits 0 in 1.2 s, not 75 at the deadline.** Cause:
-strata:f7b035b4 ("Join closes and never wait on a peer while closing"): a closing group's
-checkpoint answers Busy at once instead of waiting for an install flight's release, and
-`close()` (group.hh:443-505) ends its checkpoints on Busy and closes the row uncovered, the reopen
-replaying the log. A strata improvement: the held flight no longer holds the close. The test's A1
-half is stale; its A2 half passes (node3 promoted, tokens ['1', '2'] kept). Edit
-(tests/cluster/test_root_close.py, held_learner): the check becomes `code == 0 and took < 5.0`,
-"node1 exits 0 at once: a closing root never waits on the held flight (strata f7b035b4)", the
-ROOT_CLOSE_LEFT check becomes `not in`, and the module and function docstrings say so.
-RootRecords::close's deadline (root-close-deadline) still bounds a close; this case no longer
-reaches it. Files: tests/cluster/test_root_close.py.
-
-Attribution probe: 261222-081438-8bd6fe runs both tests at master (b56e706c) and should pass.
+One doc line outside the set: docs/mechanisms/journal-durability.md:395 says the aborted upload's
+volume "is unlinked by it" (the covering checkpoint); it now goes at the next write's checkpoint.
 
 **3. Consensus 008482d.** The quest's Decision moves consensus to 008482d here; it needs
 src/cluster/groups.cc (the `FetchFile` reader, one line, above), outside the set. The branch now pins
@@ -124,6 +102,9 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 ## Rulings I made
 
+- test_pool follows strata 74963c89 in the tests only: an idle shard keeps an aborted upload's
+  volume until its next head-moving checkpoint (strata's "no flush added"). Forcing it sooner needs
+  a journal flush strata deliberately omits; commit_group re-checkpointing could not do it.
 - strata at be39b21b, main's head, not faf9d1ba: the one commit between is strata's CI (TSan in
   two shards), no source change.
 - consensus and journal at strata be39b21b's own pins (f6bc278, 811d0ce), as the prompt says,
