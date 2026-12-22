@@ -15878,6 +15878,12 @@
         "todo": "041c4751"
       },
       "text": "to do, critical path first:\ntodo: answer leader-none-bound (its journal waits on the lead: blocked on lead: the cause is in product code (src/cluster/membership_node.cc), not the test's bound; it asks: Lead: the members' oscillation below is product behavior (src/cluster/membership_node.cc), outside this quest's file set. No bound derived from the timers covers it, so a test-only change would be a widened guess.; new): `campaign status leader-none-bound`, answer it (`campaign message leader-none-bound TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-22T00:58:35",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1304"
     }
   ],
   "pins": [
@@ -16461,19 +16467,58 @@
         "src/database/replica_list.cc",
         "src/database/replica_list.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T01:14:11",
+          "ci": {
+            "carried": true,
+            "commit": "5cb2fc84ac08bb2ab0d6feb56ff931fe780a049b",
+            "runs": [
+              50981480966
+            ]
+          },
+          "commit": "198c05d68c9c77eaa7fa601adb9e7f49d72d3d32",
+          "criteria": {
+            "A1": "261221-221456-1e464f (passed at 1144029583aa; only 2 merges from main since, none touching its files), 261221-233013-9a79ea (passed at daea635edc91; only 1 merge from main since, none touching its files); fails without: 261221-225854-d99909",
+            "A2": "261221-233013-9a79ea (passed at daea635edc91; only 1 merge from main since, none touching its files); fails without: 261221-225854-d99909",
+            "A3": "261221-221519-0e48ba (passed at 1144029583aa; only 2 merges from main since, none touching its files)",
+            "A4": "CI green at 5cb2fc84ac08 (carried to 198c05d68c9c across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "5cb2fc84ac08bb2ab0d6feb56ff931fe780a049b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-233011-dad5d6",
+              "level": "light",
+              "seconds": 782.5,
+              "state": "done",
+              "what": "asan-delete-flakes check build-test at 5cb2fc84ac08"
+            }
+          ],
+          "final": true,
+          "from": "bbcd78c3c8290b8bdcf523c592a64fad3dd0a094",
+          "reason": "",
+          "tested": "198c05d68c9c77eaa7fa601adb9e7f49d72d3d32",
+          "waived": {
+            "261221-221521-41fade": "probe's own too-strict check of the down line (journal); its rerun 261221-225900-662ccc passed and confirms A3's cause"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T23:28:49",
-      "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
+      "updated": "2026-12-22T01:16:52",
+      "worktree": ""
     },
     "automata": {
       "accepted": {
