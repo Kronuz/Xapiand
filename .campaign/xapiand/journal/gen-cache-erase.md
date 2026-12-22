@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: waiting on jobs 261222-005426-1cc277 261222-005458-e4ff1e 261222-005518-7336d8 261222-005537-5cc9bc 261222-005558-27f6ae 261222-005617-763a19 261222-005637-c12815 261222-005656-266164 261222-005716-f811b3 261222-005735-c2938e 261222-005757-dc0edf 261222-005816-4709c1 261222-005832-31f6b2
+State: ready for review (fix round 1 at generation-cache:93f7f63: the lead fixed test/first_insert.cc, which build-test 261222-005426-1cc277 failed to compile; TSan and A4 rerun at the head)
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
