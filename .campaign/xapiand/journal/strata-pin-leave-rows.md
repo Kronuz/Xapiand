@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-085831-e83f40
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,8 +48,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. The A1 suite 261222-085831-e83f40; if a later code commit supersedes it, `campaign verify
-   strata-pin-leave-rows --for A1` at the head.
+1. The lead: correctness review and CI at the head; nothing owed by the contributor.
 
 ## Blocked on
 
@@ -62,7 +61,7 @@ hunt row; journal-durability.md:395 fixed here (Xapiand:651cd4b8c).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-085831-e83f40 at Xapiand:0a62eaaa6 (pending). Earlier: 853f56 (test_pool passes; held_learner before its edit; test_loop_yield flake, 01b004 and 649edf pass 3 of 3), c26eba (2 of 246) |
+| A1 | 261222-085831-e83f40 passed, 246 of 246 (at b2b3a4032b9d; docs-only journal-durability.md since). CI at Xapiand:29341d7e4 running. Earlier: 853f56 (test_pool passes; held_learner before its edit; test_loop_yield flake, 01b004 and 649edf pass 3 of 3), c26eba (2 of 246) |
 
 ## Result
 
