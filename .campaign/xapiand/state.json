@@ -41559,12 +41559,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-21T20:05:34",
       "provides": [],
+      "question": "Land one-zstd with --no-ci past its ASan unit job, red only on master's test_index_delete power-cut flake (quest asan-delete-flakes), or hold it until that flake is fixed?",
+      "reason": "the --no-ci landing needs the owner's yes; the permission system denied the lead's",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-21T15:44:26",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-21T20:05:34",
       "worktree": "../Xapiand-wt/xapiand/one-zstd"
     },
     "open-files-floor": {
