@@ -15630,6 +15630,21 @@
         "todo": "2e46644d"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261221-204357-52a89d, 261221-204408-8aaad5, 261221-204411-3c61c6, 261221-204413-578a5a, 261221-204415-72355f, 261221-204417-be0fc2, 261221-204420-48ceb5, 261221-204422-8e5e03 and 261221-204424-e9da99, which passed 2 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:46:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:46:30",
+      "by": "campaign",
+      "closed": "memory-floor active with a contributor; feed-cache-root-keys started with a contributor; indexing-throughput next, after these three launches settle",
+      "id": "msg-1291",
+      "settles": {
+        "todo": "f30b5695"
+      },
+      "text": "to do, critical path first:\ntodo: unpark memory-floor (until indexing-restructure, flake-hunt met; new): `campaign set memory-floor status=active`, or park it again with a reason\ntodo: start feed-cache-root-keys (launchable; new): `campaign start feed-cache-root-keys`, or park it with a reason\ntodo: start indexing-throughput (launchable; new): `campaign start indexing-throughput`, or park it with a reason"
     }
   ],
   "pins": [
