@@ -4,9 +4,10 @@
 """A root leader's stop with an install of its checkpoint in flight to a learner that never answers
 (src/cluster/membership_root.cc RootRecords::close, docs/mechanisms/cluster-membership.md).
 
-held_learner  the learner stays stopped (SIGSTOP) through the leader's SIGTERM: the leader's root close ends at the
-              stop's deadline and the process exits 75 (an abandoned stop's code) within the stop budget (35 s,
-              src/manager.cc), logging the close it left (A1); the learner resumed and the leader restarted, the
+held_learner  the learner stays stopped (SIGSTOP) through the leader's SIGTERM: the leader exits 0 at once and
+              leaves no close, its root close never waiting on the held flight (strata f7b035b4: a closing group's
+              checkpoint answers Busy, the close ends uncovered and the reopen replays the log) (A1); the
+              learner resumed and the leader restarted, the
               learner becomes a voter (A2) and the root keeps the tokens committed before the stop
 in_flight     the root leader stops within 15 s while an install of its checkpoint to a learner is in flight: the
               close waits for the install's answer, which the transport carries through it
@@ -48,8 +49,8 @@ def token_ids(nodes: list[t.Process]) -> list[str]:
 
 def test_held_learner(binary: str, root: Path) -> None:
     """A1: the root leader's SIGTERM with node3's install flight held, node3 stopped throughout: node1's root close,
-    its checkpoint refused behind the flight, ends at the stop's deadline and node1 exits 75 within the stop budget,
-    never at the flight's 60 s timeout, naming the close it left. A2: node3 resumed and node1 restarted from its
+    its checkpoint refused Busy behind the flight, ends at once and node1 exits 0 within 5 s, leaving no close: a
+    closing root never waits on the held flight (strata f7b035b4). A2: node3 resumed and node1 restarted from its
     state, the root grows to three voters, node3 among them: its install completed under the next leader; the
     tokens the root committed before the stop are all there."""
     budget = time.monotonic() + 150.0  # an attempt that holds ends within about 100 s
@@ -74,10 +75,10 @@ def test_held_learner(binary: str, root: Path) -> None:
             if code is None:
                 t.hung(one, f"still running {STOP_BUDGET + 10.0:g} s after SIGTERM")
             t.check(
-                code == EX_TEMPFAIL and took < STOP_BUDGET,
-                f"node1 exits {EX_TEMPFAIL} within the {STOP_BUDGET:g} s stop budget ({code} in {took:.1f} s)",
+                code == 0 and took < 5.0,
+                f"node1 exits 0 at once: a closing root never waits on the held flight ({code} in {took:.1f} s)",
             )
-            t.check(t.ROOT_CLOSE_LEFT in one.text(), "node1 logs the root close it left at the deadline")
+            t.check(t.ROOT_CLOSE_LEFT not in one.text(), "node1 leaves no root close")
             # A2: node3 resumes, node1 restarts from its state; a leader is elected and installs node3.
             three.process.send_signal(signal.SIGCONT)
             if one.process.poll() is None:
@@ -136,7 +137,7 @@ def test_in_flight(binary: str, root: Path) -> None:
             print(f"in_flight: attempt {attempt}: node1 exited {code} in {took:.1f} s")
             if code is None:
                 t.hung(one, "still running 30 s after SIGTERM")
-            if code == 75 and t.ROOT_CLOSE_LEFT in one.text():
+            if code == EX_TEMPFAIL and t.ROOT_CLOSE_LEFT in one.text():
                 print(f"in_flight: attempt {attempt}: the flight's answer came after the close's bound: again")
                 continue
             t.check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
