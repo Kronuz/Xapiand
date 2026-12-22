@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs 261222-071547-c26eba
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -75,7 +75,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending: verify at Xapiand:860448105> |
+| A1 | suite 261222-071547-c26eba (running, at Xapiand:860448105) |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
