@@ -15684,6 +15684,36 @@
         "todo": "2dfe858a"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor (the journal State is \"ready to land A1 (lead, 2026-12-17): gate f179cb passed at 40bcd1e22; CI 49977371659's two failures (leader_restart, three under TSan) are master flakes, rerun.\": set State ready for review at abeb8d0cc6b2; new): `campaign status memory-floor`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:59:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:59:06",
+      "by": "campaign",
+      "closed": "arm64-flakes landed at c5584d517",
+      "id": "msg-1293",
+      "settles": {
+        "todo": "f1e26ff2"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-flakes (its journal waits on jobs 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67, 261221-214001-e7dcf3 and 261221-214003-6003d1, which passed 4 min ago; new): `campaign status arm64-flakes`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:59:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:59:29",
+      "by": "campaign",
+      "closed": "landed at aa7eec2b4",
+      "id": "msg-1294",
+      "settles": {
+        "todo": "20860976"
+      },
+      "text": "to do, critical path first:\ntodo: land arm64-flakes (nothing keeps it from landing; new): `campaign land arm64-flakes`"
     }
   ],
   "pins": [
@@ -16146,19 +16176,86 @@
           "from": "b55212b3bee8025237374e4415e0419ff4b2b8f2",
           "reason": "May land early: loop_yield's fix (b5c9021c1) with its jobs (A1: CI runs 46605156092 and job 142118258427 failed it at base; A2 261201-042908-674498 0 of 48; A3 mutant 261201-042912-b536ae failed as required); master merged; CI 47862865757 green. test_node's fix moves to cluster (it holds tests/test_node.cc), ported at Xapiand:93d871e81",
           "tested": "0583df9e108de29ca26e40e9257f7db5353bdc90"
+        },
+        {
+          "at": "2026-12-21T21:58:46",
+          "ci": {
+            "carried": true,
+            "commit": "6f300e6a6d89560e5601e849cf2d4ad9786911ec",
+            "runs": [
+              50936489705
+            ]
+          },
+          "commit": "c5584d5174a8c8d808a865c2da1bb9ac4baa5ad7",
+          "criteria": {
+            "A1": "261221-214001-e7dcf3 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-214003-6003d1 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files); fails without: 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67",
+            "A2": "261221-202711-2699b4 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-202715-900401 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files)",
+            "A3": "261221-211138-370ff9 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-211140-d4a5c6 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files); fails without: 261221-170827-d2c8eb, 261221-202749-a67dc4, 261221-202752-d2672c, 261221-202755-f992f0, 261221-202759-91b154, 261221-211131-be3a05, 261221-211133-2a0e18, 261221-211134-e72729, 261221-211136-7e7322",
+            "A4": "docs/perf/arm64-flakes.md"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "6f300e6a6d89560e5601e849cf2d4ad9786911ec",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "375dda16f20b9c112ff04840d9904c1e7ed81789",
+          "reason": "",
+          "tested": "c5584d5174a8c8d808a865c2da1bb9ac4baa5ad7"
         }
       ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-01T07:06:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-01T07:06:36",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead's answer on t10's stop overrun: the cause is fixed in its own quest, clean-close (high risk, durability): a clean shard's close does no commit and no fsync, instead of widening the catalog executor (your option 2 generalized; option 1 parallelizes work that need not happen, revisited only with numbers). arm64-flakes is now after=clean-close. Its t10 harness fix stays as is (45+35 s, exit 0 required); A2's t10 job reruns at your head after clean-close lands and master is merged. Your test_node and loop_yield evidence is complete. Status: blocked until clean-close lands."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T16:42:20",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-21T16:42:20",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead (2026-12-21): one-delete landed; src/database/pool.cc is in your set. Take option 1: shutdown closes run wider than one slot per catalog group (pool.cc:732's per_group), measured at the t10 load, with a fails-without for the bound. strata's catalog.hh stays as is; if option 1 needs a strata change, name it under Blocked on."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T17:09:24",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-21T17:09:24",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead (2026-12-21), A1 ruling: yes. A1's 'fails at base' is met by each reproduction run at the head with its fix reverted (the A3 reruns cec848, d2c8eb, d1cedd and the per_group-1 mutant 48a570), provided each job's log shows the flake's FAIL line; cite them in A1's row as the reverted-fix reproductions."
+        }
+      ],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
       "scope": "finishing",
-      "status": "active",
+      "status": "landed",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-21T18:35:05",
-      "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
+      "updated": "2026-12-21T22:00:10",
+      "worktree": ""
     },
     "asan-delete-flakes": {
       "accepted": {},
@@ -49105,7 +49202,8 @@
         "src/manager.cc",
         "docs/mechanisms/cluster-membership.md",
         "tests/cluster/test_cluster_process.py",
-        "tests/cluster/test_cluster_node.cc"
+        "tests/cluster/test_cluster_node.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -49118,7 +49216,7 @@
       "risk": "high",
       "status": "review",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T20:59:57",
+      "updated": "2026-12-21T22:00:20",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
