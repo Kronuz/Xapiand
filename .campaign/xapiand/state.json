@@ -50001,7 +50001,8 @@
         "docs/mechanisms/cluster-membership.md",
         "tests/cluster/test_cluster_process.py",
         "tests/cluster/test_cluster_node.cc",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -50014,7 +50015,7 @@
       "risk": "high",
       "status": "active",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-22T02:44:07",
+      "updated": "2026-12-22T02:45:05",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "root-leave3-tsan": {
