@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261221-180543-cc2c90 261221-180626-1fd96f 261221-180632-b4392a 261221-180638-ce5d28 261221-180648-31a283 261221-192302-b820a3 (p4 rerun, after t2 rerun 261221-192302-8b17c5; the first was refused, exit 125, the suite job built in its slot between)
+State: working
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -78,6 +78,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   request, a timer arm that writes the reactor's interrupter), loop 7%, resolve 6%, view 5%, response 4%, malloc 4%,
   query parse 4%, body parse 3%, timing 2%, metrics 2%. No single site above a third; search_views.cc's own share
   (resolve, view, response, body) is about 18%.
+- Changes 1-3 landed on master as an increment (Xapiand:aaf866f6a, merge Xapiand:b7fccd214); merged master into the
+  branch (Xapiand:ac72505b2: .campaign files only, src equal to the head binary's, bin/xapiand-S-e9b56bd9e).
+- Done: identity 261221-180626-1fd96f, 261221-180632-b4392a, suite 261221-180638-ce5d28, t2 rerun
+  261221-192302-8b17c5 (31a283 also exit 0; t2/ holds the rerun's files), p4 rerun 261221-192302-b820a3. The first
+  p4, 261221-180650-9a556b, ended exit 125 (the slot moved under it: the suite built between) and is superseded by
+  b820a3; it is no evidence.
+- A2 table (docs "A2 per class", phases2.py over p4; callers.py and incl.py for the sites): S's largest cost X lacks,
+  in every class, is two root-record reads per request (pass_gates' tombstone check, then the schema's record
+  through ClusterSchemas::read), each a post to ShardMap's home loop and back: 14-35% of S's busy samples, 0.076-0.091
+  ms per request under `sample`. Next: http_lib's 64 KiB body scratch freed per request (0-9%), Endpoint/resolve
+  (7-12%). The engine is already 0.37-0.51x X's on `and`. t2 (unsampled): S's server CPU 0.86-0.93x X on `and` and
+  phrase/count, 1.07x on phrase/search; the client's own CPU is half of every client p50.
 
 ## Next
 

@@ -1,4 +1,5 @@
-> Status: WORKING (2026-12-21) quest `query-floor-wiki`: A1 located (madvise on medium frees); change 1 measuring.
+> Status: WORKING (2026-12-21) quest `query-floor-wiki`: changes 1-3 landed; A2's per-class table names the root-record
+> read as S's largest cost X lacks; a probe measures what removing it buys.
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -99,6 +100,77 @@ p99, client / server:
   p99 stayed 0.150 -> 0.151. The teardown runs after the response is written and before the connection reads the
   next request, so a `madvise` in `~Request` (A1) delays the next request at the client and never shows in its
   `Response-Time`. Change 1 targets exactly that.
+
+## A2 per class: where S's server time goes that X's does not
+
+Probe t2 (job 261221-192302-8b17c5, strict, the rerun of 261221-180648-31a283; `reqcpu.py`): each arm loads C-wiki
+50k, then runs each class of the kept set as one block, 20 times per query at concurrency 1, and reads the server's
+CPU and wakeups (`proc_pid_rusage`) around the block. Per request, change 2 (= the head on these classes, change 3
+touches only histograms) against X:
+
+| Class | client p50 ms | client CPU ms | Response-Time p50 ms | server CPU ms | server wakeups |
+|---|---|---|---|---|---|
+| floor | 0.202 / 0.287 | 0.124 / 0.159 | 0.069 / 0.096 | 0.110 / 0.151 | 1.14 / 1.14 |
+| and/count | 0.321 / 0.325 | 0.165 / 0.163 | 0.139 / 0.141 | 0.206 / 0.239 | 1.70 / 1.92 |
+| and/search | 0.581 / 0.582 | 0.195 / 0.191 | 0.317 / 0.328 | 0.418 / 0.470 | 1.68 / 1.71 |
+| phrase/count | 0.343 / 0.401 | 0.170 / 0.200 | 0.151 / 0.160 | 0.221 / 0.244 | 1.63 / 1.53 |
+| phrase/search | 0.394 / 0.390 | 0.173 / 0.175 | 0.173 / 0.192 | 0.299 / 0.279 | 1.48 / 1.87 |
+
+S's server already spends 0.86-0.93x X's CPU on `and` and phrase/count (1.07x on phrase/search), and the Python
+client's own CPU, 0.17-0.20 ms, is half of every client p50 in both arms. For `and`/count to meet 0.8x X at the
+client (0.260 ms) with that client cost fixed, S's server share must fall by about 0.06 ms a request, 30% of its CPU.
+
+Profile p4 (job 261221-192302-b820a3, strict; `profclass.py`): per class, the class's requests loop at concurrency 1
+while macOS `sample` takes the server for 8 s at 1 ms, and the server's CPU per request is read in the same window.
+`phases2.py` buckets each busy sample by the first phase that matches its stack and scales the shares by that CPU.
+S's ms / X's ms per request (S's share of its busy samples):
+
+| Phase | floor | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|
+| http: socket io and HTTP parse | 0.033 / 0.024 (15%) | 0.055 / 0.044 (18%) | 0.060 / 0.067 (11%) | 0.061 / 0.042 (20%) | 0.069 / 0.050 (16%) |
+| parse/plan: request body, query | 0.004 / 0.004 (2%) | 0.011 / 0.026 (4%) | 0.019 / 0.019 (3%) | 0.014 / 0.022 (4%) | 0.008 / 0.026 (2%) |
+| open: cluster root-record reads | 0.076 / - (35%) | 0.091 / - (29%) | 0.078 / - (14%) | 0.077 / - (25%) | 0.091 / - (22%) |
+| open: resolve, schema, pool | 0.025 / 0.023 (12%) | 0.038 / 0.016 (12%) | 0.036 / 0.026 (7%) | 0.031 / 0.016 (10%) | 0.033 / 0.032 (8%) |
+| postings: engine (X: all of `get_mset`) | 0.001 / 0.022 (0%) | 0.046 / 0.090 (15%) | 0.064 / 0.173 (12%) | 0.038 / 0.048 (12%) | 0.054 / 0.048 (13%) |
+| response: stored fetch, build, metrics, log | 0.007 / 0.006 (3%) | 0.014 / 0.006 (4%) | 0.093 / 0.079 (17%) | 0.015 / 0.005 (5%) | 0.045 / 0.022 (11%) |
+| response: http_lib's medium frees | 0.000 / - (0%) | 0.000 / - (0%) | 0.040 / - (7%) | 0.029 / - (9%) | 0.020 / - (5%) |
+| loop: interrupter wakes, clocks, scheduler | 0.040 / 0.027 (18%) | 0.042 / 0.042 (14%) | 0.053 / 0.068 (10%) | 0.036 / 0.044 (12%) | 0.049 / 0.066 (12%) |
+| other: madvise elsewhere, malloc, unwind, view code | 0.032 / 0.046 (15%) | 0.014 / 0.022 (5%) | 0.101 / 0.074 (19%) | 0.008 / 0.020 (3%) | 0.048 / 0.037 (11%) |
+| server CPU per request (under `sample`) | 0.218 / 0.152 | 0.312 / 0.247 | 0.543 / 0.505 | 0.309 / 0.197 | 0.417 / 0.281 |
+
+- Under `sample` S's server CPU reads 0.312 ms on `and`/count against t2's unsampled 0.206 (X: 0.247 against 0.239):
+  the sampler suspends every thread 1,000 times a second and costs S more, whose requests wake more threads (below).
+  The shares are p4's; the absolute cost of a site is what removing it measures.
+- The one site X has no counterpart for, in every class: two root-record reads per request, 14-35% of S's busy
+  samples, 0.076-0.091 ms per request in p4. `pass_gates` (src/server/search_views.cc) reads the index's record for
+  its tombstone, then `SchemasLRU::_update` (src/database/schemas_lru.cc, through `ClusterSchemas::read` in
+  src/manager.cc) reads it again for the schema; each `cluster::Server::record` -> `ShardMap::stamped`
+  (src/cluster/shard_map.cc) posts to the ShardMap's home loop (a kqueue interrupter `write` and that thread's wake),
+  which on the root's leader skips the cache, reads the root records with a 100 ms retry timer armed, and posts the
+  answer back (a second interrupter write and wake). Of `and`/count's 2,485 busy samples: the home thread 439, the
+  posts' interrupter writes 210, the reactors' interrupter reads 52. A floor request (a GET of a missing id) pays
+  the same 0.076 ms, so the cost is per request, not per query.
+- http_lib's body scratch (http_asio.h, `serve_connection_body`): a 64 KiB buffer made at a request body's first
+  read and freed at the next idle wait, so every POSTed search allocates and frees a medium block; with the response
+  writer's body, 5-9% of the search and phrase classes, 0% on `and`/count in this run: whether a medium free calls
+  `madvise` is libmalloc's process-wide decision, as in A1.
+- Smaller sites, each under the harness's resolution: resolve, schema and pool +0.002-0.022 ms over X (Endpoint
+  parses in `pass_gates` and the resolve), metrics and the access log +0.005-0.014 ms, the reactor's other
+  interrupter wakes (`reactor::LagProbe`'s timer arm, DatabasePool::pin's deadline) +0.007-0.011 ms.
+- Where S is already cheaper: the engine (prospect, termdict, strata) is 0.51x X's `get_mset` on `and`/count and
+  0.37x on `and`/search (X's figure holds its parse, plan and open too); phrase/search is the exception at 1.14x.
+  Request-body parse is 0.24-0.27x X's, 0.92x on `and`/search.
+
+Candidate changes and the share of S's busy samples each targets (p4):
+
+| Change | Repository | floor | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|---|
+| R: answer a request's root-record reads without the home-loop hop | Xapiand (src/cluster, src/manager.cc, src/database/schemas_lru.cc) | 35% | 29% | 14% | 25% | 22% |
+| H: keep http_lib's body scratch across a connection's requests | http | 0% | 0% | 7% | 9% | 5% |
+| E: Endpoint parses and resolve | Xapiand (search_views.cc, src/endpoint.cc) | 12% | 12% | 7% | 10% | 8% |
+
+R is the next site: the largest share in every class, and the only one big enough to move a sub-millisecond class
+past the harness's 10% resolution at the client.
 
 ## Change 1: the request's unpacker made at its first use (Xapiand:4daea9e84)
 
