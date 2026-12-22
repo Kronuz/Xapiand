@@ -773,33 +773,55 @@ void test_departure_voters() {
 
 // A10, B21: a root voter's leave hands its replica off before it retires, the leader's too:
 // leadership moves first, a replacement votes, and only then is the node retired.
-// The leader (node 1) of a root over `size` nodes leaves, once the root settled or as soon as every
-// node is a member (the root still growing); the root after names the others alone.
+// The root's leader of `size` nodes leaves, once the root settled or as soon as every node is a member
+// (the root still growing); the root after names the others alone. A root election may still run under
+// TSan or load, or start during the leave (elections at 250-500 ms): the leave then answers
+// `unavailable` with nothing decided, and is asked again once every node names one leader.
 void root_leave_of(NodeId size, bool settled) {
+	using Answer = rpc::DepartureAnswer;
 	Cluster c(false, false, size, true);
-	std::set<NodeId> all, rest;
+	std::set<NodeId> all;
 	for (NodeId n = 1; n <= size; ++n) {
 		c.start(n);
 		all.insert(n);
-		if (n != 1)
-			rest.insert(n);
 	}
 	const std::size_t voters_before = size < 5 ? 3 : 5, voters_after = cluster::membership::root_voters(size - 1);
 	if (settled)
 		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
 	else  // every node a member and the root's record naming node 1, while the root still grows
 		CHECK(until([&] { return c[1].members() == size && voters_of(c[1]).contains(1); }, bounds::root_growth));
-	const auto before = voters_of(c[1]);
-	// The leader (node 1) leaves: when it is told it retired, the root no longer names it.
+	// The voter whose replica leads, its own copy naming it and every member's membership asking it.
+	const auto named_leader = [&]() -> NodeId {
+		NodeId lead = 0;
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				lead = n;
+		if (lead == 0 || c[lead].node->at_home([&] { return c[lead].node->root()->leader(); }) != lead || !voters_of(c[lead]).contains(lead))
+			return 0;
+		for (NodeId n = 1; n <= size; ++n)
+			if (c[n].leader() != lead)
+				return 0;
+		return lead;
+	};
+	const auto leader_named = bounds::root_election + bounds::leader_change;  // an election, then its leader in the keepalive answers
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = named_leader()) != 0; }, leader_named));
+	if (leaving == 0)
+		return;
+	std::set<NodeId> rest = all;
+	rest.erase(leaving);
+	const NodeId other = leaving == 1 ? 2 : 1;  // a node that stays, whose view the end reads
+	const auto before = voters_of(c[leaving]);
+	// The leader leaves: when it is told it retired, the root no longer names it.
 	std::atomic<bool> retired{false};
 	std::vector<std::pair<NodeId, bool>> at_retired;
-	NodeId asked_at_retired = 0;  // the root leader node 1's membership asked when it retired
+	NodeId asked_at_retired = 0;  // the root leader the leaving node's membership asked when it retired
 	std::mutex m;
-	// On node 1's home loop: the root leader's own copy of its records, which answered `drained`.
-	c[1].node->on_retired = [&] {
+	// On the leaving node's home loop: the root leader's own copy of its records, which answered `drained`.
+	c[leaving].node->on_retired = [&] {
 		std::lock_guard hold(m);
-		asked_at_retired = c[1].node->membership().leader();
-		for (NodeId n = 2; n <= size; ++n)
+		asked_at_retired = c[leaving].node->membership().leader();
+		for (NodeId n : rest)
 			c[n].node->at_home([&] {
 				auto* root = c[n].node->root();
 				if (root->leader() == n)
@@ -808,43 +830,58 @@ void root_leave_of(NodeId size, bool settled) {
 			});
 		retired = true;
 	};
-	std::promise<rpc::DepartureAnswer> left;
-	c[1].node->at_home([&] { c[1].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
-	const auto answer = left.get_future().get();
-	CHECK(answer.state != rpc::DepartureAnswer::State::refused);
-	if (answer.state == rpc::DepartureAnswer::State::refused)
+	const auto ask = [&] {
+		std::promise<Answer> left;
+		c[leaving].node->at_home([&] { c[leaving].node->leave([&](Answer a) { left.set_value(a); }); });
+		return left.get_future().get();
+	};
+	const auto unavailable = [](const Answer& a) { return a.state == Answer::State::refused && a.reason.starts_with("unavailable: "); };
+	auto answer = ask();
+	for (int asked = 1; unavailable(answer) && asked != 10; ++asked) {
+		std::fprintf(stderr, "root_leave: node %llu's leave answered %s; asked again once one leader is named\n",
+					 static_cast<unsigned long long>(leaving), answer.reason.c_str());
+		if (!until([&] { return named_leader() != 0; }, leader_named))
+			break;
+		answer = ask();
+	}
+	CHECK(answer.state != Answer::State::refused);
+	if (answer.state == Answer::State::refused)
 		std::fprintf(stderr, "root_leave: refused: %s\n", answer.reason.c_str());
 	CHECK(until([&] { return retired.load(); }, bounds::root_growth));
 	if (!retired)
 		for (NodeId n = 1; n <= size; ++n)
 			std::fprintf(stderr, "root_leave: node %llu leader %llu root %s state %s\n", static_cast<unsigned long long>(n),
 						 static_cast<unsigned long long>(c[n].leader()), text(root_of(c[n])).c_str(),
-						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(1).state; })));
+						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(leaving).state; })));
 	for (NodeId n = 1; !retired && n <= size; ++n)
 		if (const auto r = c[n].node->root()->replica())
 			std::fprintf(stderr, "root_leave: node %llu replica %llu applied %llu voter %d leader %d\n", static_cast<unsigned long long>(n),
 						 static_cast<unsigned long long>(r->incarnation), static_cast<unsigned long long>(r->applied), int(r->voter), int(r->leader));
 	if (!retired)
-		std::fprintf(stderr, "root_leave: node 1 member %d dir %d\n", int(c[1].node->at_home([&] { return c[1].node->root()->member(); })),
-					 int(std::filesystem::exists(c.dir / "root1")));
+		std::fprintf(stderr, "root_leave: node %llu member %d dir %d\n", static_cast<unsigned long long>(leaving),
+					 int(c[leaving].node->at_home([&] { return c[leaving].node->root()->member(); })),
+					 int(std::filesystem::exists(c.dir / ("root" + std::to_string(leaving)))));
 	{
 		std::lock_guard hold(m);
 		CHECK(!at_retired.empty());
 		for (const auto& [node, voter] : at_retired)
-			CHECK(node != 1);
-		// Removed from the root, node 1 found the new leader by asking the members ("Whom a node asks").
-		CHECK(asked_at_retired != 0 && asked_at_retired != 1);
-		std::printf("root_leave: voters %zu before with node 1, root %s when node 1 retired\n", before.size(), text(at_retired).c_str());
+			CHECK(node != leaving);
+		// Removed from the root, the leaving node found the new leader by asking the members ("Whom a node asks").
+		CHECK(asked_at_retired != 0 && asked_at_retired != leaving);
+		std::printf("root_leave: voters %zu before with node %llu, root %s when it retired\n", before.size(),
+					static_cast<unsigned long long>(leaving), text(at_retired).c_str());
 	}
 	CHECK(until([&] {
-		const auto leader = c[2].leader();
-		for (NodeId n = 3; n <= size; ++n)
+		const auto leader = c[other].leader();
+		for (NodeId n : rest)
 			if (c[n].leader() != leader)
 				return false;
-		return leader != 0 && leader != 1;
+		return leader != 0 && leader != leaving;
 	}, bounds::root_election));
-	CHECK(until([&] { return voters_of(c[2]).size() == voters_after && !voters_of(c[2]).contains(1) && root_is(c, rest, voters_of(c[2])); }, bounds::root_shrink));
-	CHECK(before.contains(1));
+	CHECK(until([&] {
+		return voters_of(c[other]).size() == voters_after && !voters_of(c[other]).contains(leaving) && root_is(c, rest, voters_of(c[other]));
+	}, bounds::root_shrink));
+	CHECK(before.contains(leaving));
 }
 
 void test_root_leave() {

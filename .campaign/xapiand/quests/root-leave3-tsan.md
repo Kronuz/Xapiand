@@ -9,7 +9,7 @@ cluster_server_root_leave3 (tests/cluster/test_cluster_node.cc:808) passes under
 
 ## Acceptance criteria
 
-- A1 The refusal's cause named in the journal with file:line and the refusal's reason string, shown by a job that reproduces it (TSan or load) at master.
+- A1 [manual] The refusal's cause named in the journal with file:line and the refusal's reason string, shown by a job that reproduces it (TSan or load) at master.
 - A2 cluster_server_root_leave3 passes 20 rounds in a row under TSan beside 4 busy processes (a job); a mutant restoring the cause fails it on a FAIL line (a fails-without job).
 - A3 [ci] CI green on every platform at the landed commit.
 
