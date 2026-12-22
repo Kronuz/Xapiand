@@ -23298,6 +23298,41 @@
       "updated": "2026-11-18T23:27:23",
       "worktree": ""
     },
+    "consensus-founding-adopt": {
+      "accepted": {},
+      "after": [
+        "detent:consensus-founding"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [
+        "consensus:founding"
+      ],
+      "files": [
+        "src/cluster/identity.cc",
+        "src/cluster/identity.h",
+        "CMakeLists.txt",
+        "docs/mechanisms/cluster-identity.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "security"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
+      "updated": "2026-12-22T00:35:10"
+    },
     "consensus-group-last": {
       "accepted": {},
       "after": [],
