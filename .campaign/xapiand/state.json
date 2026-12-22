@@ -39283,7 +39283,8 @@
         "src/engine/strata/document.cc",
         "src/engine/strata/document.h",
         "src/database/handler.cc",
-        "src/database/handler.h"
+        "src/database/handler.h",
+        "src/engine/document.h"
       ],
       "landed": [],
       "lenses": [],
@@ -39296,7 +39297,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T00:26:48",
+      "updated": "2026-12-22T04:35:15",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
