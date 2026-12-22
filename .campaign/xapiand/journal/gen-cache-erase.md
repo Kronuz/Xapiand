@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: waiting on jobs 261221-231310-b0d727 261221-231315-95ba16 261221-231328-01be2a 261221-231334-32097f 261221-231340-16c6d2 261221-231346-99dee9 261221-231352-1124c6 261221-231358-6f6dd6 261221-231404-ba86be 261221-231411-28b926 261221-231418-516e36 261221-231424-5fa108 261221-231431-a8a332 261221-231439-bf602a 261221-231452-fabe6e
+State: ready for review
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,11 +23,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   shift, m6 stamp check strict, m7 shift test home==gap, m8 future token accepted, m9 shift
   throw keeps the run, m10/m11 erase/clear destroy under the lock, m12 overwrite assigns under
   the lock.
+- 2026-12-21: all 15 jobs passed (mutants each failed their test with the intended FAIL line).
+  A/B table committed to docs/perf/README.md at generation-cache:507bd18 (docs only).
 
 ## Next
 
-1. Submit round 1 evidence (build-test, TSan, 12 mutants, strict A/B), cite the ids, then wait.
-2. When the A/B passes: its table into docs/perf/README.md, then State ready for review again.
+1. Lead: correctness review of generation-cache:507bd18.
 
 ## Blocked on
 
@@ -51,7 +52,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | build-test 261221-231310-b0d727 (test.cc erase/stripe cases, differential.cc model runs, exception_safety.cc erase sweep); fails-without at mutants: m1 261221-231328-01be2a, m2 261221-231334-32097f, m3 261221-231340-16c6d2, m4 261221-231346-99dee9, m5 261221-231352-1124c6, m6 261221-231358-6f6dd6, m7 (differential) 261221-231404-ba86be, m8 261221-231411-28b926, m9 (exception_safety) 261221-231418-516e36 |
 | A2 | build-test 261221-231310-b0d727 (test.cc dropped_values_destroyed_after_release); fails-without: m10 erase 261221-231424-5fa108, m11 clear 261221-231431-a8a332, m12 overwrite 261221-231439-bf602a |
 | A3 | TSan build, all tests incl. test.cc erase_clear_race: 261221-231315-95ba16 |
-| A4 | strict A/B, 5 rounds with A/A, main generation-cache:89a8195 vs head generation-cache:368da27: 261221-231452-fabe6e (numbers to docs/perf/README.md when done) |
+| A4 | strict A/B, 5 rounds with A/A, main generation-cache:89a8195 vs head generation-cache:368da27: 261221-231452-fabe6e passed: every get cell within the A/A band; construct+destroy +4.1 ns (19%, outside its 16.4% band) for the 512 B of stamps; docs/perf/README.md |
 | A5 | [artifact] README.md (Highlights, quick start, testing), CHANGELOG.md 2026-12-21, docs/API.md "Generations and stripes", ARCHITECTURE.md "Forgetting one key" at generation-cache:368da27 |
 
 Mutant commits: refs/mutants/gen-cache-erase/<name> in generation-cache, parent 368da27, one line of
@@ -59,9 +60,13 @@ generation_cache.hh each (generator ~/.scratch/xapiand/gen-cache-erase/mkmutants
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+generation-cache `Cache` gains `erase(key)`, `stripe(key)` and `stripes` (64, or 1 for an ordered
+Key). One clock orders invalidations; each stripe keeps the clock of its last one; `try_insert`
+commits iff `stamp[stripe(key)] <= g <= clock`. Erased, cleared and overwritten values are destroyed
+after the lock. Hit path unchanged within the A/A band (261221-231452-fabe6e, docs/perf/README.md);
+construction +4.1 ns, sizeof(Cache) +512 B. Docs: docs/API.md "Generations and stripes",
+ARCHITECTURE.md "Forgetting one key" and "Dropping values after the lock", CHANGELOG 2026-12-21.
+Open: AGENTS.md (outside the set) still describes the pre-erase invariants.
 
 ## Rulings I made
 
