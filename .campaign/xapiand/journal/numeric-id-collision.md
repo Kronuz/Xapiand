@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled
+State: ready for review
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,6 +9,26 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+- 2026-12-22 round 1 (option 1, master merged at Xapiand:e086b6bba), fix Xapiand:d805a9cbe; mutant
+  Xapiand:3ad1e741f (refs/mutants/numeric-id-collision: handler.{cc,h} back at e086b6bba, tests kept).
+  Local at the fix: the A2 test 36 checks (ids 3 and 7 on all four paths), lone write 22, serial
+  model 13, sharded model 549; test_node ids_are_themselves 456, spread 44 (4 per shard), stride 71.
+  The change: DocIndexer's apply_range gives each
+  new numeric id `id_floor`, the largest explicit numeric id after it in the range (a suffix max, one
+  pass); `DatabaseHandler::replace_document_term(..., id_floor)` passes it in DB_SLOT_SHARDS (1 shard
+  too, which carried none) and places the id with `new_id_shard(floor)`: the shard of the first id
+  above the floor and every counter whose shard is active, the bucket placement explicit ids have.
+  The 1-shard parallel path (apply_shards) puts the floor in the slot itself. `least_used_shard` and
+  the uncalled `DatabaseHandler::add_document` are gone. A2's test now also checks the id: n + 2.
+  Sent msg-1328 to the lead: tests/test_node.cc (stride_s3 expects least-used ids 10,13,16) and
+  docs/mechanisms/{placement,document-ids-and-versions}.md are outside the file set; the lead added
+  them (msg-2). Updated: test_node.cc's test_document_ids_are_themselves (a POST after PUT 2 is 3 on
+  every shard count), stride_s3 (10,11,12 in shards 0,1,2, then 13 in shard 0 after the reopen) and
+  the spread test's comment; both docs describe bucket placement and `id_floor`.
+- Visible id change (user-visible, ruled by option 1): new numeric ids no longer stride per shard by
+  load. Over 3 shards holding 2,3,5,6,8,9, three POSTs gave 10,13,16 (all in least-used shard 0)
+  and now give 10,11,12 (shards 0,1,2: consecutive across buckets); a RESTORE's id-less object goes
+  above the explicit numeric ids after it in the pending window. Range and type unchanged.
 - 2026-12-22 round 0: wrote the deterministic tests in tests/test_loop_yield.cc (Xapiand:afc4c0ab9):
   `test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore` (fails at master, all
   four placements) and `test_a_lone_new_numeric_id_takes_no_written_id` (passes at master). Local
@@ -21,10 +41,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. After memory-floor-wiki lands (it holds src/database/handler.{cc,h}): a fresh contributor merges
-   main and implements option 1 in handler.{cc,h}; no handler code before then (lead, msg below).
-2. Then: the test at the fix (`--for A1,A2`), its mutant (`--fails-without --for A2`), A3's 20
-   rounds beside 8 busy and TSan, `campaign verify numeric-id-collision`.
+1. Lead: correctness review of round 1 (fix at Xapiand:d805a9cbe) once its jobs pass.
+2. Follow-ups, not built: option 4 (the whole-stream guarantee past the pending window, hunt row);
+   a counter-only Shard read for new_id_shard (R4).
 
 ## Mechanism (A1)
 
@@ -101,6 +120,11 @@ None yet.
 
 ## Messages
 
+- msg-2 (lead, file set): tests/test_node.cc and docs/mechanisms/{placement,document-ids-and-versions}.md
+  added; done: expectations and wording moved to bucket placement, add_document and
+  least_used_shard removed, the visible id change recorded under Doing.
+- msg-1: my own request, sent to the quest by mistake; resent to the lead as msg-1328 (file set:
+  tests/test_node.cc, docs/mechanisms/placement.md, docs/mechanisms/document-ids-and-versions.md).
 - Lead ruling (2026-12-22, coordinator message): option 1; quest parked until memory-floor-wiki
   lands; option 4 a hunt row. Done: test and probe committed, State set, pushed, no handler.cc code.
 
@@ -112,5 +136,9 @@ None yet.
 - R2 The A2 test is placement-free: explicit ids 2..n+1 after an id-less object with highest id 1
   cover every shard's next id, so whichever shard the placement picks, at master a document is
   lost; it runs 1 and 5 shards, parallel and serial path (`seams.serial`).
+- R4 `least_used_shard` and `DatabaseHandler::add_document` (no caller on any path) are removed:
+  one placement for every numeric id, no second placement left behind. `Shard::written_load`'s
+  doccount is now unread (only its id counter is used); a counter-only read in src/database/shard.*
+  (outside the set) would drop a written_count per shard per new id: follow-up, not built.
 - R3 Built locally with the worktree's own `.deps` (sources cloned from leader-none-bound's; the
   home's `.deps` lacks datetime_math.cc and faultlab). `.deps/` and `build/` are untracked.
