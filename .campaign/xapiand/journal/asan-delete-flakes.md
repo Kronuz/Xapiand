@@ -36,7 +36,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   first joiner (id 2 in run 50916740996), one voter of two is left: no root leader, so no member
   logs "node 2 suspect -> down" (liveness runs only at the root leader, membership_node.h:248), the
   wiped node3 is never refused (admission needs the leader) and `node remove 2` answers "no root
-  leader answers": the four FAILs, then the 180 s ctest timeout. The second wipe already waits for
+  leader answers": the four FAILs, then the 180 s ctest timeout. Rare: it needs node3 to join first
+  (the first learner is the up node in no member with the fewest groups, ties to the lower id,
+  repair.hh:323-328) and the kill inside the window. The second wipe already waits for
   `root_grown(..., 3, ...)` (line 1172); the edit makes the first one symmetric. Recommendation: the
   lead folds it into root-close-deadline, or lets this quest's file set take that file for one line.
 
