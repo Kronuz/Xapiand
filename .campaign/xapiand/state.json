@@ -16268,6 +16268,18 @@
         ]
       },
       "text": "memory-floor-wiki landed: unlocks memory-floor-linux; numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:35:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:35:46",
+      "by": "lead",
+      "closed": "recorded in consensus-founding-adopt's Decisions (rides its pin move; no caller change)",
+      "id": "msg-1329",
+      "text": "consensus:bc89f1a landed (Detent hunt-hello-refusal), hello behavior for every consumer: (1) Connection::read_hello and Peers judge a hello's 8-byte magic as soon as it arrives, so a later major's shorter hello is refused by name at once instead of waiting out the handshake deadline; (2) on disjoint wire ranges the Links acceptor now replies one refusing DTHL0003 (flag bit 0, reason 0, its own range) before closing, so the dialer raises WireVersionRefused and counts version_refused too (D247). Admitted connections' hello bytes are unchanged. hello.md documents both."
     }
   ],
   "pins": [
