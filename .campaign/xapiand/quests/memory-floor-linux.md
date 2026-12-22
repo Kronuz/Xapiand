@@ -5,16 +5,11 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+memory-floor-wiki's A2 on Linux: cgroup v2 `memory.peak` of S (master, with the 8 MiB bound) and X on C-wiki and C-logs, 3 rounds each, in a local qemu VM booted from a copy of an existing base image (D105: never Detent's or strata's running VMs), under a host hold.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/perf/memory-floor.md`: "memory.peak" a Linux table, S and X per corpus and round, with the VM's kernel, vCPUs and memory, and S no worse than X on both corpora; a miss is stated with its numbers and goes to the lead.
 
 ## Contracts
 
