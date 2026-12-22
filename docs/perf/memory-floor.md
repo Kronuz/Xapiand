@@ -495,7 +495,10 @@ it fails: 261222-101351-66e1cc). Footprint (A2, `abx.sh`, master Xapiand:47526ba
 | Corpus | head | master | X | head/X | head/master | docs/s head/master |
 |---|---|---|---|---|---|---|
 | C-wiki 50,000 (261222-101354-8839d0) | 109.0, 116.8, 115.9: 115.9 | 143.9, 152.7, 143.8: 143.9 | 134.6, 127.9, 126.6: 127.9 | 0.906 | 0.805 | 1.008 |
-| C-logs 200,000 (261222-101356-8e326e) | pending | | | | | |
+| C-logs 200,000 (261222-101356-8e326e) | 103.6, 104.8, 104.2: 104.2 | 100.7, 107.3, 106.3: 106.3 | 139.1, 136.3, 130.6: 136.3 | 0.764 | 0.980 | 0.956 |
+
+Both corpora meet X, C-wiki by 12.0 MiB (at 4 MiB: 22.5). C-logs keeps 4.4% of its indexing rate below master's
+(13,968 against 14,617 docs/s; 7.9% at 4 MiB), the strata merge cost of its second flush per request.
 
 Speed-floor's classes (A3, 261222-101358-8d9456 C-wiki, 261222-101400-5991b0, -8a4040, -9aefb1 C-logs): pending.
 
