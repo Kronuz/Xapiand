@@ -15843,6 +15843,41 @@
       "closed": "planned as quest consensus-founding-adopt (high, security lens) after detent:consensus-founding: Xapiand calls founding.h, deletes identity.cc's copies, bumps the consensus pin; fields equal before and after",
       "id": "msg-1302",
       "text": "Detent's quickstart-zero-config design landed (Detent:62d011b4, docs/design/quickstart-zero-config.md, Changes row C2 and 'Shared with Xapiand'). Detent quest consensus-founding moves found_ca, found_node, the SPIFFE prefix builder and publish from Xapiand src/cluster/identity.cc:232-273,357-389 into consensus include/consensus/transport/founding.h (public), and Issuer gains optional DNS/IP SANs. C2 is yours: once consensus-founding lands, Xapiand calls those and bumps its consensus pin; its founding tests stay unchanged and the CA's and leaf's fields are equal before and after. Please plan it as a quest after detent:consensus-founding; Detent's release (D239) waits on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:41:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:41:19",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1303",
+      "items": {
+        "numeric-id-collision": "frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
+      },
+      "settles": {
+        "start": [
+          "numeric-id-collision"
+        ]
+      },
+      "text": "set numeric-id-collision: unlocks frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:57:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:57:02",
+      "by": "campaign",
+      "closed": "option 1 ruled; membership_node.* and the mechanism doc added; risk high with a correctness review",
+      "id": "msg-1304",
+      "settles": {
+        "todo": "041c4751"
+      },
+      "text": "to do, critical path first:\ntodo: answer leader-none-bound (its journal waits on the lead: blocked on lead: the cause is in product code (src/cluster/membership_node.cc), not the test's bound; it asks: Lead: the members' oscillation below is product behavior (src/cluster/membership_node.cc), outside this quest's file set. No bound derived from the timers covers it, so a test-only change would be a widened guess.; new): `campaign status leader-none-bound`, answer it (`campaign message leader-none-bound TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -29093,7 +29128,40 @@
       "worktree": "../faultlab-wt/xapiand/faultlab-strata-gaps"
     },
     "feed-cache-root-keys": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T00:42:39",
+          "base": "69a21deb63b2d2eb832e5adb173efd244bbabc5d",
+          "blobs": {
+            "docs/design/indexing-pipeline.md": "100644:fecd070d3eed7adf42e5d4b1dafa5cb912ee8614",
+            "docs/mechanisms/indexing-pipeline.md": "100644:38c48385608a7b3e7fdf1442cf4f3e54565ca59d",
+            "src/database/schema.h": "100644:08373648044ec5bb2d3339db4777d03691471472",
+            "src/database/schema/dispatch.h": "100644:d91cb19ebc22022a6436ece51694bf33377ea6bc",
+            "src/database/schema/specification.cc": "100644:7843c4cd275e843713cf4f24cb77b77ec8561a67",
+            "src/database/schema/walk.h": "100644:d3c8102ca8c05244decdaea581d63642cebb5ed2",
+            "tests/test_feed_cache_root_keys.cc": "100644:15be006e416f3a5444e97d1bf6fa0e775cf10ed9",
+            "tests/test_indexing_restructure_mutants.sh": "100755:81b7ff62b2cde2c32842fd8f3079ee81a8686a3b"
+          },
+          "by": "review",
+          "commit": "1bd9eacd9edb8d33011e51556d57ec75decc3a28",
+          "criteria": "6b32aa3cedcc8eb6",
+          "diffs": {
+            "docs/design/indexing-pipeline.md": "19e3a99f391f9840",
+            "docs/mechanisms/indexing-pipeline.md": "d0fb3b2944ae98e1",
+            "src/database/schema.h": "52615d9202247b45",
+            "src/database/schema/dispatch.h": "07e22fc9226c1dda",
+            "src/database/schema/specification.cc": "c2b436bcb85b02ee",
+            "src/database/schema/walk.h": "48f64d4da8337f08",
+            "tests/test_feed_cache_root_keys.cc": "5685a42bab470903",
+            "tests/test_indexing_restructure_mutants.sh": "082a6ba456421d17"
+          },
+          "findings": {},
+          "note": "",
+          "review": "51859e71627527b589ae4f332584b9b0b8b4b8d4",
+          "reviewed": "c01892134228c74a585fd36a62b968512e4ee939",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "6a64ad4af129f8e7e0fc0130938f1621f10301fe",
       "branch": "quest/xapiand/feed-cache-root-keys",
@@ -29119,8 +29187,44 @@
         "docs/design/indexing-pipeline.md",
         "docs/mechanisms/indexing-pipeline.md"
       ],
-      "landed": [],
-      "lenses": [],
+      "landed": [
+        {
+          "at": "2026-12-22T00:43:21",
+          "ci": {
+            "commit": "fa594d7710a8836317e3a91886662d2bf8cbf064",
+            "runs": [
+              50974973045
+            ]
+          },
+          "commit": "5e00a884abb62de1955b37a2c08653c219223f1f",
+          "criteria": {
+            "A1": "261221-224612-84a066 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files), 261221-224618-37a193 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files); fails without: 261221-224606-296a06, 261221-224608-2f6987",
+            "A2": "261221-224614-b97ad8 (passed at 1bd9eacd9edb; only 1 merge from main since, none touching its files)",
+            "A3": "261221-231333-dff4c5 (measured at 1bd9eacd9edb; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "fa594d7710a8836317e3a91886662d2bf8cbf064",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-224618-37a193",
+              "level": "light",
+              "seconds": 1722.3,
+              "state": "done",
+              "what": "feed-cache-root-keys check build-test at fa594d7710a8"
+            }
+          ],
+          "final": true,
+          "from": "8f3bbd48f6ceefcad49dd097b6444c4097f77aa1",
+          "reason": "",
+          "tested": "5e00a884abb62de1955b37a2c08653c219223f1f"
+        }
+      ],
+      "lenses": [
+        "correctness"
+      ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -29128,10 +29232,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-22T00:27:23",
-      "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
+      "updated": "2026-12-22T00:43:47",
+      "worktree": ""
     },
     "field-check-at-map": {
       "accepted": {
@@ -36342,6 +36446,8 @@
     "leader-none-bound": {
       "accepted": {},
       "after": [],
+      "base": "02e9c45c7cdb458c9ab62fa4526b84b1ce28569e",
+      "branch": "quest/xapiand/leader-none-bound",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -36352,18 +36458,41 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/test_node.cc"
+        "tests/cluster/test_node.cc",
+        "src/cluster/membership_node.cc",
+        "src/cluster/membership_node.h"
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T00:57:55",
+          "lenses": [
+            [],
+            [
+              "correctness"
+            ]
+          ],
+          "reason": "",
+          "risk": [
+            "normal",
+            "high"
+          ],
+          "voided": [],
+          "weakened": []
+        }
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
-      "risk": "normal",
-      "status": "planned",
+      "risk": "high",
+      "status": "active",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T00:35:15"
+      "updated": "2026-12-22T00:57:55",
+      "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
     },
     "lib-doc-nits": {
       "accepted": {},
@@ -40943,6 +41072,40 @@
       "title": "consensus admits a node's address and pin into a running transport",
       "updated": "2026-11-22T22:53:03",
       "worktree": ""
+    },
+    "numeric-id-collision": {
+      "accepted": {},
+      "after": [],
+      "base": "7b22cae68dcd9cde4205ff7f4c6f20b6d8258f57",
+      "branch": "quest/xapiand/numeric-id-collision",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/doc_indexer.cc",
+        "src/database/doc_indexer.h",
+        "tests/test_loop_yield.cc",
+        "tests/test_restore_batch.cc"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "active",
+      "title": "A new numeric id never collides with an explicit _id in the same batch",
+      "updated": "2026-12-22T00:41:29",
+      "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
       "accepted": {},
@@ -49623,13 +49786,15 @@
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
-      "needs": [],
+      "needs": [
+        "root-close-deadline"
+      ],
       "provides": [],
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T00:35:12"
+      "updated": "2026-12-22T00:36:25"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},

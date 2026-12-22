@@ -337,6 +337,7 @@ struct required_spc_t {
 		bool has_partial_paths:1;    // Either RESERVED_PARTIAL_PATHS is in the schema or the user sent it
 
 		bool static_foreign:1;      // RESERVED_FOREIGN is from the schema
+		bool document_keys:1;       // A document's reserved key changed this specification or an ancestor's
 
 		flags_t();
 	};
