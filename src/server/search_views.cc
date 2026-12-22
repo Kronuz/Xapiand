@@ -280,6 +280,22 @@ bool is_range(std::string_view str) {
 }
 
 
+// The id range a path ends in (`2..4`, `a..z`), or empty. The path parser reads the last `.` as a selector's, so
+// it hands the range over split in two (`2.` and `4`): the range is the two joined again.
+std::string_view range_id(PathParser& path_parser) {
+	const auto id = path_parser.get_id();
+	if (id.empty()) {
+		return {};
+	}
+	std::string_view joined = id;
+	const auto slc = path_parser.get_slc();
+	if (!slc.empty() && id.back() == '.' && slc.data() == id.data() + id.size() + 1) {
+		joined = std::string_view(id.data(), id.size() + 1 + slc.size());
+	}
+	return is_range(joined) ? joined : std::string_view();
+}
+
+
 bool can_preview(const ct_type_t& ct_type) {
 	#define CONTENT_TYPE_OPTIONS() \
 		OPTION("application/eps") \
@@ -595,10 +611,10 @@ method_name(enum http_method method)
 // (neither) -- plus GET's two sub-forms (a range id is a search; ":metrics" at the
 // root is the metrics endpoint).
 static std::string_view
-route_key(enum http_method method, std::string_view id, std::string_view cmd, bool has_pth)
+route_key(enum http_method method, std::string_view id, std::string_view cmd, bool has_pth, bool range)
 {
 	if (!id.empty()) {
-		if (method == HTTP_GET && is_range(id)) { return K_SEARCH; }
+		if (method == HTTP_GET && range) { return K_SEARCH; }
 		return K_DOC;
 	}
 	if (!cmd.empty()) {
@@ -756,7 +772,7 @@ dispatch_request(Request& request)
 	// the same status prepare()'s switch produced for every unmatched method/URL shape.
 	{
 		http::Params params;
-		auto key = route_key(request.method, id, cmd, has_pth);
+		auto key = route_key(request.method, id, cmd, has_pth, !range_id(request.path_parser).empty());
 		if (const view_function* view = search_routes().find(method_token(request.method), key, params)) {
 			request.view = *view;
 		} else {
@@ -774,7 +790,7 @@ dispatch_request(Request& request)
 	bool streaming = request.http_req != nullptr && request.http_req->body_stream != nullptr;
 	if (request.has_content_length && request.content_length && !streaming) {
 		if (request.mode == Request::Mode::STREAM_MSGPACK) {
-			request.unpacker.reserve_buffer(request.content_length);
+			request.body_unpacker().reserve_buffer(request.content_length);
 		} else {
 			request.raw.reserve(request.content_length);
 		}
@@ -2574,6 +2590,13 @@ add_shards(MsgPack& obj, const DatabaseHandler& db_handler)
 }
 
 
+bool
+needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field)
+{
+	return body.find(RESERVED_AGGS_AGGREGATIONS) != body.end() || body.find(RESERVED_AGGS_AGGS) != body.end() || !query_field.collapse.empty();
+}
+
+
 static task::task<void>
 search_view(Request& request)
 {
@@ -2585,7 +2608,12 @@ search_view(Request& request)
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
-	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+	// A GET of an id range (`/index/2..4`) searches the ids in it; the range's tail is no selector.
+	const auto range = request.method == HTTP_GET ? range_id(request.path_parser) : std::string_view();
+	if (!range.empty()) {
+		query_field.query.emplace_back(strings::format("{}:{}", ID_FIELD_NAME, range));
+	}
+	auto selector = !query_field.selector.empty() ? query_field.selector : range.empty() ? request.path_parser.get_slc() : std::string_view();
 
 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
 	MsgPack aggregations;
@@ -2614,7 +2642,11 @@ search_view(Request& request)
 				THROW(ClientError, "Invalid request body");
 			}
 
-			AggregationMatchSpy aggs(decoded_body, co_await db_handler.get_schema());
+			// Without a spy the exact total stands for its `_doc_count`.
+			std::optional<AggregationMatchSpy> aggs;
+			if (needs_aggregation_spy(decoded_body, query_field)) {
+				aggs.emplace(decoded_body, co_await db_handler.get_schema());
+			}
 
 			if (decoded_body.find(RESERVED_QUERYDSL_SELECTOR) != decoded_body.end()) {
 				auto selector_obj = decoded_body.at(RESERVED_QUERYDSL_SELECTOR);
@@ -2626,8 +2658,8 @@ search_view(Request& request)
 				}
 			}
 
-			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, &aggs, similar ? &*similar : nullptr);
-			aggregations = aggs.get_aggregation().at(RESERVED_AGGS_AGGREGATIONS);
+			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, aggs ? &*aggs : nullptr, similar ? &*similar : nullptr);
+			aggregations = aggs ? aggs->get_aggregation().at(RESERVED_AGGS_AGGREGATIONS) : MsgPack({ { RESERVED_AGGS_DOC_COUNT, static_cast<size_t>(std::get<0>(mset_tuple).estimated) } });
 		}
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) { throw; }
@@ -2756,6 +2788,7 @@ count_view(Request& request)
 	L_CALL("count_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	query_field.count = true;
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
@@ -3823,7 +3856,7 @@ Request::append(const char* at, size_t length)
 					} else {
 						body_array = BodyArray::elements;
 						array_left = count;
-						unpacker = make_element_unpacker();
+						unpacker.emplace(make_element_unpacker());
 					}
 				}
 			}
@@ -3832,9 +3865,10 @@ Request::append(const char* at, size_t length)
 			}
 
 			const auto feed = [this](const char* bytes, std::size_t size) {
-				unpacker.reserve_buffer(size);
-				memcpy(unpacker.buffer(), bytes, size);
-				unpacker.buffer_consumed(size);
+				auto& up = body_unpacker();
+				up.reserve_buffer(size);
+				memcpy(up.buffer(), bytes, size);
+				up.buffer_consumed(size);
 			};
 			if (head != nullptr) {
 				feed(head, array_header_size);
@@ -3848,7 +3882,7 @@ Request::append(const char* at, size_t length)
 					std::vector<msgpack::object_handle> elements;
 					try {
 						msgpack::object_handle result;
-						while (array_left != 0 && unpacker.next(result)) {
+						while (array_left != 0 && unpacker->next(result)) {
 							--array_left;
 							elements.push_back(std::move(result));
 						}
@@ -3868,14 +3902,14 @@ Request::append(const char* at, size_t length)
 						signal_pending = true;
 						objects.emplace_back(std::as_const(chunk));
 					}
-					if (array_left == 0 && unpacker.nonparsed_size() != 0) {
+					if (array_left == 0 && unpacker->nonparsed_size() != 0) {
 						THROW(ClientError, "The request body holds more than its top-level array declares");
 					}
 				}
 			} else if (head != nullptr || length) {
 				try {
 					msgpack::object_handle result;
-					while (unpacker.next(result)) {
+					while (unpacker->next(result)) {
 						signal_pending = true;
 						objects.emplace_back(result.get());
 					}
@@ -3955,6 +3989,16 @@ Request::read_chunk(std::string& chunk)
 		throw task::cancelled{};   // the request's token: the client went away or the service is stopping
 	}
 	THROW(ClientError, "The request body ended early");
+}
+
+
+msgpack::unpacker&
+Request::body_unpacker()
+{
+	if (!unpacker) {
+		unpacker.emplace(make_msgpack_unpacker());
+	}
+	return *unpacker;
 }
 
 

@@ -254,18 +254,13 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)});
 			});
 			break;
-		case rpc::PlacementRequest::Op::drop:
-			root->drop_index(std::move(request.path), [root, done = std::move(done)](bool dropped) {
-				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, {}, dropped});
-			});
-			break;
 	}
 }
 
 
 namespace {
 
-// Whether a failed ask of the root leader is asked again: a read always; a write (create, drop, attributes) only when
+// Whether a failed ask of the root leader is asked again: a read always; a write (create, attributes) only when
 // the root certainly did not take it (not sent, not started, refused by a node that does not lead), never after a
 // timeout, whose outcome is unknown.
 bool
@@ -601,21 +596,6 @@ ShardMap::create(std::string index, std::size_t shards, std::uint32_t rf, WaitBo
 }
 
 
-task::task<bool>
-ShardMap::drop(std::string index, WaitBound bound) const
-{
-	const auto* self = this;
-	co_return co_await task::await_asio<void(bool)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), bound, done = std::move(done)]() mutable {
-			self->lookup({rpc::PlacementRequest::Op::drop, index, 0, 0}, bound, [self, index, done = std::move(done)](Answer a) mutable {
-				self->forget(index);
-				done(a && a->done);
-			});
-		});
-	});
-}
-
-
 task::task<std::optional<std::vector<std::string>>>
 ShardMap::tombstones(NodeId node, WaitBound bound) const
 {
@@ -672,23 +652,9 @@ ShardMap::read_index(const std::string& index, const WaitBound& bound)
 		case Outcome::absent:
 			return {RecordRead::Outcome::absent, r.index, {}};
 		case Outcome::unknown:
-		case Outcome::closed:
 			break;
 	}
 	return {};
-}
-
-
-bool
-ShardMap::drop_index(const std::string& index, const WaitBound& bound)
-{
-	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0}, bound.deadline());
-	asio::post(home_, [this, alive = alive_, index] {
-		if (*alive) {
-			forget(index);
-		}
-	});
-	return a && a->done;
 }
 
 
@@ -787,6 +753,11 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 			   [this, index, shards, rf, nodes, local, bound, deadline, done = std::move(done)](Answer a) mutable {
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
+					   if (tombstoned(read.record->attributes)) {
+						   // A writer that skips the view's gate (a foreign schema's save, --restore) passes the tombstone here.
+						   done({Placement::Outcome::deleted, "Index " + index + " is being deleted: its holders have not dropped their replicas yet"});
+						   return;
+					   }
 					   if (owed_.contains(index)) {
 						   found_all(std::move(index), *read.record, read.index, local, bound, deadline, std::move(done));
 						   return;

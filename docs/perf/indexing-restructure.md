@@ -1,0 +1,295 @@
+# Indexing restructure: measurements
+
+> Status: CURRENT (2026-12-17). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
+> base, the two steps that made it cheaper, the step rows that led there, and the baseline allocation sites.
+
+## Phase 1, S2: the one walk, the plan as its memo
+
+The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds
+the plan into it as a per-field memo (Xapiand:ce3e13430); the plan walk of the step rows below (Xapiand:7943cc6da) is
+deleted. The same bench as the step rows: 5 rounds, strict holds, macOS arm64, arms r8 (261216-193024-64d5d5, each
+built with the head harness). CPU-seconds per 1,000 documents, medians; both arms index the same documents with 0
+errors and take 199,999 of C-logs' and 49,999 of C-wiki's documents whole.
+
+| Comparison | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|
+| A/A: plan walk against itself | 261216-193037-b8a841 | 1.008 | 1.001 | 1.002 | 1.002 |
+| fold (B) against the plan walk (A) | 261216-193036-dc3895 | 1.336 | **1.559** | 1.139 | **1.192** |
+| fold (B) against the base (A) | 261216-193039-e40fad | 0.650 | **0.536** | 0.862 | **0.800** |
+
+Medians, `Schema::index`: base 0.02907 / 0.03930, plan walk 0.01023 / 0.02653, fold 0.01595 / 0.03144 (C-logs /
+C-wiki). The A/As inside each run: 0.967 and 1.028 for the decision A/B, 0.999 and 0.954 for the base A/B; the
+A/A run's halves 1.037 and 1.120 (one slow A round on C-wiki).
+
+The architecture review bounded the fold at no worse than 0.47 of the base on C-logs and 0.82 on C-wiki. It reads
+0.536 and 0.800: C-wiki is inside its bound, C-logs is 14% above it and above A2's half (0.5). Against the plan walk
+the fold costs 56% more `Schema::index` CPU on C-logs and 19% more on C-wiki; the prepare 34% and 14%. The bound
+counted only the stored object packed once (1c) and the decision on raw keys (1b); the fold also keeps every root
+cost the plan walk skipped per document: `default_spc`'s copy, the root's feed and `dispatch_process_properties`,
+the `Fields` list of name strings, the id and version holders, and the stored object's tree of inserts.
+The profile of the fold (261216-215427-afe0b3, .scratch/xapiand/indexing-restructure/profile-r8/, inclusive samples
+in 20 s) names the split. C-logs: `Schema::index` 7,793; `index_new_object` 6,123, of which `index_item` (terms and
+values, as in the plan walk) 3,534. The rest of the field step is the stored object's tree: `MsgPack::insert` 1,023,
+`MsgPack::_init_map` 1,263 and `Schema::stored_value` 640, which returns a copy of every value whose stored form
+is the value itself (the plan walk packed it in place). Outside the fields, 1,664 samples (21%) are the root's
+work per document, `dispatch_process_concrete_properties` 342 of them. C-wiki: `Schema::index` 8,563, `index_item`
+6,908 (`GenerateTerms::text` 6,204): the field and root work is a small part there, which is why its gap is smaller.
+So C-logs' gap is the stored tree (about a third of `Schema::index`) and the root (about a fifth), the costs the
+plan walk skipped whole-document; none of it is in the shared emitters.
+
+## Phase 1, S2: the one walk made cheaper
+
+The lead's ruling on the fold's gap: make the one walk cheaper on C-logs, not two walks. Targets from profile
+afe0b3: the stored tree and the root's work per document. Same bench, 5 rounds, strict holds, arms r9
+(261216-230521-0eb9e3 for fold, e1, e2; base from 261217-001649-d3b917), all built with the head harness.
+
+| Step | Commit | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|---|
+| e1: the stored form built in place (vs fold) | Xapiand:3ec543447 | 261216-233610-b9db8f | 0.908 | **0.851** | 0.969 | 0.945 |
+| e2: the root from the plan's fed specification (vs e1) | Xapiand:5d6b0355d | 261216-233612-2129f6 | 0.952 | **0.925** | 0.946 | 0.931 |
+| A/A: e2 against itself | - | 261216-233614-2a57ac | 0.981 | 0.982 | 1.002 | 1.002 |
+| e2 against the base | Xapiand:5d6b0355d | 261217-003416-28ee0c | 0.580 | **0.439** | 0.805 | **0.719** |
+| e2 against the base, first run (A/A 1.146 / 0.990: noisy) | Xapiand:5d6b0355d | 261217-001649-4bade9 | 0.624 | 0.476 | 0.779 | 0.695 |
+
+Against the base, e2 reads 0.439 on C-logs (A/A 1.031) and 0.719 on C-wiki (A/A 1.094): inside the review's
+bounds (0.47 and 0.82) and A2's half on C-logs. The first base run read 0.476 with its A runs' halves 15% apart, so
+it was run again; the step rows chain to 0.536 x 0.851 x 0.925 = 0.422. Medians, `Schema::index`: base 0.02934 /
+0.03966, e2 0.01288 / 0.02852. Against the deleted plan walk (r8's median 0.01023 on C-logs, another arms set) the
+one walk still costs about 26% more on C-logs; the experiments stopped at the bound, with the stored tree's growth
+and the uuid normalization the next costs named below.
+
+e1: `stored_value` returned a `MsgPack` copy of every stored value (a body, a zone and its chunk), and the memo
+inserted an undefined entry and assigned the copy over it. `stored_form` names only the forms that differ (a uuid
+string normalized, a date's ISO 8601 text), and the memo emplaces the value or that string into the stored object.
+C-logs' `Schema::index` falls 15% (A/A 1.018), C-wiki's 5.5% (A/A 1.016); kept. e2: the plan keeps the root's
+specification as the feed leaves it, so a document on an unwritten schema copies it instead of copying
+`default_spc` and feeding the root's properties again, and an absent `_version` points at one shared nil. C-logs
+falls 7.5% more (A/A 1.013), C-wiki 6.9% (A/A 0.954); kept.
+
+Profile of e2 (261216-233616-172a78, .scratch/xapiand/indexing-restructure/profile-r9/,
+20 s): C-logs `Schema::index` 7,107 samples, `index_item` 3,932 (55%). The stored tree is still the largest cost
+outside the emitters: the memo's emplaces 1,216 (17%), nearly all `MsgPack::_init_map`'s two bodies and hash node
+per entry and the map's growth (4, 6, 9, 13 entries: three reallocations, each re-finding every key);
+`stored_form` 319, of which `normalize_uuid` 253. The root: `dispatch_process_concrete_properties` 377, two hash
+lookups per document key (MsgPack's iterator reads the key and the value each through `at(key)`, msgpack.h:552-582),
+a library cost.
+
+## Phase 1, S2: CPU per document, step by step
+
+The identity harness's bench (tests/test_indexing_restructure_bench.sh): one thread runs a RESTORE's prepare of
+every document of C-logs (200,000) and C-wiki (50,000) on the corpora's explicit schemas, A and B binaries
+alternating, 3 rounds, the second (warm) pass of each kept; medians. CPU-seconds per 1,000 documents of the whole
+prepare and of `Schema::index` alone. Strict holds, macOS arm64. The arms are built by
+tests/test_indexing_restructure_arms.sh with the same harness; the bench fails when the arms' error counts differ.
+
+A/A (the base against itself, 261209-052840-7dbc28): B/A 0.98-1.01, the A runs' halves 0.97-1.00. A step is kept
+when its B/A against its predecessor is below that band on both corpora's prepare, or on one with the other
+inside it.
+
+| Step | Commit | Job | logs prepare | logs Schema::index | wiki prepare | wiki Schema::index |
+|---|---|---|---|---|---|---|
+| base | Xapiand:6b89126fb | - | 0.0403 | 0.0288 | 0.0609 | 0.0403 |
+| 1: the field plan, root scalar fields (vs base) | Xapiand:5a56d8657 | 261209-053152-a431fb | 0.765 | 0.689 | 0.914 | 0.874 |
+| 1c: the stored object packed once, packing fixed (vs 1) | Xapiand:db98b58b0 + c7df11189 | 261214-005848-679be0 | 0.888 | 0.867 | 0.957 | 0.954 |
+| 1b: plan coverage on the raw keys (vs 1c) | Xapiand:554bbae40 | 261214-005849-24a288 | 0.955 | 0.927 | 0.918 | 0.903 |
+| 1 + 1c + 1b (vs base) | Xapiand:554bbae40 | 261214-005849-ff35f1 | 0.658 | 0.559 | 0.812 | 0.760 |
+| 1d: flat document values (vs 1b), **reverted** | Xapiand:549b98e37 | 261214-005902-58aa9f | 0.994 | 0.985 | 1.028 | 1.018 |
+| 1e: scalars read in place (vs 1b, 1d reverted) | Xapiand:a0d88027d | 261214-071349-71964c | 0.784 | 0.685 | 0.963 | 0.928 |
+| 1f: planned documents reserve their engine fields (vs 1e), **reverted** | Xapiand:4bda3e434 | 261214-112339-e4d3da | 1.052 | 1.025 | 1.018 | 1.000 |
+| 1g: the stored date read in place (vs 1e, 1f reverted) | Xapiand:b61e1d3a5 | 261214-130328-c49036 | 0.960 | 0.950 | 0.989 | 0.992 |
+| 1 to 1g (vs base) | Xapiand:b61e1d3a5 | 261214-142439-e45b1f | 0.513 | 0.375 | 0.783 | 0.705 |
+| O1: the record without `_version` (vs 1g) | Xapiand:e6471ddd0 | 261214-142441-21d51b | - | 1.001 | - | 0.989 |
+
+Base row: CPU-s/1k, the A medians of 261209-053152-a431fb; the step rows are B/A against the row named.
+
+The 1c, 1b and cumulative rows are 3-round runs on arms 261214-005848-d0014c (1c with the packing fix as a patch),
+each with its own A/A: 1.020-1.035 for 1c, 0.920-0.955 for 1b, 0.894-0.948 for the cumulative row. 1c is below
+its band on both corpora. 1b is inside its wide band on C-logs and below it on C-wiki, so it stays by the rule.
+The cumulative gain stands well outside any band: `Schema::index` 0.559 on C-logs and 0.760 on C-wiki.
+
+Step 1e is a 5-round run on arms 261214-071340-241734 (A/A 1.040-1.043 on C-logs, 1.007-1.008 on C-wiki): C-logs
+`Schema::index` falls by 31%, C-wiki's by 7%, both outside their bands, so it stays. Its profile
+(261214-071352-ec7247, .scratch/xapiand/indexing-restructure/profile-r4/) puts `MsgPack` construction and release
+at 10.9% of `Schema::index` on C-logs (37.2% before) and 2.5% on C-wiki (12.3%); `engine::Document::field` at 11.3%
+and 1.8%, a quarter of it allocation; the engine document's terms and values at 29.7% and 41.7%.
+
+Step 1f's loss: a 5-round run on arms 261214-112338-921f03 (A/A 0.993-0.996 on C-logs, 0.952-0.953 on C-wiki) is
+2.5-5% slower on C-logs and inside the band on C-wiki, so it was reverted. Its profile (261214-112340-ba70d9,
+profile-r5/) shows the allocation gone from `engine::Document::field` (11.3% of `Schema::index` on C-logs at 1e,
+6.5% at 1f), but a reserved table hashes every name from the first field on, where 1e compares the first 16
+linearly: the hash is a quarter of what remains. What is left is the lookup by name per term, which only
+precomputed field references would remove.
+
+Step 1g is a 5-round run on arms 261214-130318-67d4c4 (A/A 1.029 / 1.025 on C-logs, 0.956 / 0.954 on C-wiki):
+C-logs `Schema::index` falls by 5% and its prepare by 4%, both below the band; C-wiki is inside it, so it stays.
+Its identity run (261214-130310-5a2db0) passed. Its profile (261214-130335-3296ec, profile-r6/) shows the copy
+gone: `Schema::stored_datetime` holds 78 C-logs samples in 20 s, against 272 at 1e (profile-r4), and none of them
+is `MsgPack::Body`'s copy or release, which were 71% of it; what remains is the parser and the ISO formatter.
+
+The cumulative row (5 rounds, arms r6 261214-142427-8389bb, A/A within 1.2%): phase 1 so far cuts `Schema::index`
+by 62.5% on C-logs and 29.5% on C-wiki, the prepare by 48.7% and 21.7%. C-logs meets A2's half; C-wiki's remaining
+cost is term generation, phase 3's with analysis-bulk-append.
+
+O1 (D203) shows no measurable gain in `Schema::index`: 1.001 on C-logs and 0.989 on C-wiki, inside A/As of 1.017 and
+1.029. The walk still walks `_version` for its schema; only the stored null goes. Its gain is in the turn and on JC
+(E5's `_version` find and E8's record rewrite), which phase 4's S3 removes in shard.cc and shard_group.cc. Its
+identity goldens were re-recorded at the base with `_version` erased (261214-142437-493a24, two runs equal): every
+terms digest is unchanged, and only the stored records differ.
+
+Step 1d's loss: inside the band on C-logs and 2-3% slower on C-wiki (the run's own A/A 0.997-1.008; C-wiki B was
+slower in 4 of 5 rounds), so it was reverted (Xapiand:597992a6c). Its first, 3-round run (261209-064739-c755e6)
+read 0.968 / 0.952 on C-logs with an A/A of 1.071 from one slow A round, and does not count. A flat value list
+over a byte arena, as the design has it, is not this step's per-value `std::string`; it waits for a profile that
+shows the values' `std::set` nodes.
+
+Steps 1c (Xapiand:db98b58b0, the stored object packed once) and 1b (Xapiand:6c8c405fe, coverage on the raw keys)
+were benched at their commits (261209-053157-243ca5, 261209-053201-9a58ec) and read as a prepare regression on
+C-logs (B/A 1.25 and 1.20) with `Schema::index` at 0. Those runs are void: every planned document threw
+(261209-053155-9fb77b: 199,999 of 200,000 C-logs and 49,999 of 50,000 C-wiki documents), because `pk.pack(MsgPack)`
+resolves Kronuz/msgpack's `pack<MsgPack>` adaptor back to itself and packs nothing, so `MsgPack::unserialize`
+fails. The harness's timer skipped throws; it now counts them, and the bench compares the arms' errors.
+
+
+## Allocation sites, baseline
+
+Job 261209-044306-ed4241 (light; counts, not timings): the indexing profile's Release binary (build-S, master's
+src/ at Xapiand:8ee236019) under its load (4x1000 RESTORE bulks, `--processors 4 --shards 1`), with
+harness/bench/count_interpose.c changed to take the main executable's image (`MH_EXECUTE` among
+`_dyld_image_count()`) instead of image 0. Sites are the first return address in the executable, symbolized
+with `atos`; the 60 largest by calls per document. Grouped in docs/design/indexing-pipeline.md.
+
+### C-logs
+
+```text
+image 0x10def1000 docs 200000 allocations 93081995 per_doc 465.4
+
+# by site: calls/doc bytes/doc site
+   32.01       7171 MsgPack::_init_map(unsigned long) + 1188
+   32.01       2561 MsgPack::_init_map(unsigned long) + 1455
+   32.01       7171 MsgPack::_init_map(unsigned long) + 830
+   24.00        960 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 1938
+   23.00       1603 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+   20.03     164241 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 58
+   20.03       1602 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 20
+   14.19         57 prospect::inverted_plugin::merge(strata::merge_context const&, span<prospect::inverted_plugin::reader const* const, 1844
+   14.00        112 vector<bool, allocator<bool>>::vector(vector<bool, allocator<bool>> const&) + 68
+   13.02        625 MsgPack::Body::Body<msgpack::v1::object>(msgpack::v1::object&&) + 80
+   12.03        596 <deduplicated_symbol> + 51
+    9.97       5647 basic_string<char, char_traits<char>, allocator<char>>::__init_copy_ctor_external(char const*, unsigned long) + 74
+    7.64         31 engine::strata::StrataDocument::positions_into(engine::strata::DocTerm const&, vector<unsigned int, allocator<unsigned i
+    7.00         28 specification_t::specification_t(specification_t const&) + 229
+    7.00         28 specification_t::specification_t(specification_t const&) + 354
+    7.00        448 engine::strata::StrataDocument::add_value(unsigned int, basic_string<char, char_traits<char>, allocator<char>>) + 132
+    7.00        448 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5565
+    6.00        336 pair<__tree_iterator<basic_string<char, char_traits<char>, allocator<char>>, __tree_node<basic_string<char, char_traits<
+    6.00        288 void vector<unsigned long long, allocator<unsigned long long>>::__assign_with_size<unsigned long long*, unsigned long lo
+    6.00       1344 Schema::index_item(engine::Document&, MsgPack const&, unsigned long) + 200
+    6.00         96 Schema::get_partial_paths() + 4585
+    6.00        528 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 382
+    6.00        288 Schema::get_partial_paths() + 4194
+    6.00        192 pair<basic_string<char, char_traits<char>, allocator<char>>, bool>* vector<pair<basic_string<char, char_traits<char>, al
+    6.00        288 pair<__hash_iterator<__hash_node<__hash_value_type<unsigned int, set<basic_string<char, char_traits<char>, allocator<cha
+    6.00        252 engine::strata::StrataDocument::field_of(engine::Field const&) + 1099
+    6.00        864 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    6.00       2016 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 6450
+    5.00        704 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 2732
+    4.01       3388 basic_string<char, char_traits<char>, allocator<char>>::__shrink_or_extend(unsigned long) + 69
+    4.01        795 vector<unsigned int, allocator<unsigned int>>::assign(unsigned long, unsigned int const&) + 165
+    4.00        192 MsgPack::Body::Body<MsgPack const&>(MsgPack const&) + 94
+    4.00        480 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    3.00        432 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    3.00        252 basic_string<char, char_traits<char>, allocator<char>>& basic_string<char, char_traits<char>, allocator<char>>::__assign
+    3.00        144 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 750
+    3.00        432 Data::parse() + 788
+    2.14        103 strata::merge_plan strata::detail::merge_layout<prospect::inverted_plugin, strata::keys_plugin, strata::stored_plugin, p
+    2.00       1027 basic_string<char, char_traits<char>, allocator<char>>::__assign_external(char const*, unsigned long) + 207
+    2.00        285 vector<unsigned int, allocator<unsigned int>>::__append(unsigned long) + 154
+    2.00         80 pair<__hash_iterator<__hash_node<basic_string<char, char_traits<char>, allocator<char>>, void*>*>, bool> __hash_table<ba
+    2.00        448 Serialize::exact(basic_string_view<char, char_traits<char>>, FieldType, MsgPack const&) + 96
+    2.00        300 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 161
+    2.00        448 (anonymous namespace)::exact_number(FieldType, MsgPack const&) + 345
+    2.00      16385 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 47
+    2.00         52 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 570
+    2.00        288 Data::set_obj(MsgPack const&, bool) + 240
+    2.00         16 Data::flush() + 291
+    2.00        307 Data::flush() + 2223
+    2.00        304 Data::flush() + 2101
+    2.00      12288 engine::strata::StrataDocument::intern(unsigned long, basic_string_view<char, char_traits<char>>) + 806
+    2.00        184 engine::strata::StrataDocument::group(engine::strata::StrataDocument::Grouped&) const + 308
+    2.00         52 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5920
+    1.37       1419 engine::strata::StrataDocument::serialize() const + 2177
+    1.01        366 CommandWrite* vector<CommandWrite, allocator<CommandWrite>>::__emplace_back_slow_path<CommandWrite>(CommandWrite&&) + 13
+    1.00         48 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 405
+    1.00       2819 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 194
+    1.00          1 <deduplicated_symbol> + 63
+    1.00       1025 <deduplicated_symbol> + 110
+    1.00         48 MsgPack::Body::Body<basic_string<char, char_traits<char>, allocator<char>>>(basic_string<char, char_traits<char>, alloca
+```
+
+### C-wiki
+
+```text
+image 0x106e03000 docs 50000 allocations 25267005 per_doc 505.3
+
+# by site: calls/doc bytes/doc site
+   85.05        776 engine::strata::StrataDocument::positions_into(engine::strata::DocTerm const&, vector<unsigned int, allocator<unsigned i
+   53.19        435 prospect::inverted_plugin::merge(strata::merge_context const&, span<prospect::inverted_plugin::reader const* const, 1844
+   23.03       5159 MsgPack::_init_map(unsigned long) + 1188
+   23.03       5159 MsgPack::_init_map(unsigned long) + 830
+   23.03       1842 MsgPack::_init_map(unsigned long) + 1455
+   21.23      17660 basic_string<char, char_traits<char>, allocator<char>>::__init_copy_ctor_external(char const*, unsigned long) + 74
+   16.05       1284 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 20
+   16.05     131577 shared_ptr<msgpack::v1::zone> make_shared<msgpack::v1::zone, 0>() + 58
+   10.03        482 MsgPack::Body::Body<msgpack::v1::object>(msgpack::v1::object&&) + 80
+   10.01         80 vector<bool, allocator<bool>>::vector(vector<bool, allocator<bool>> const&) + 68
+    9.31         91 prospect::positions_reader::read(prospect::postings_iterator&) + 755
+    9.04        405 <deduplicated_symbol> + 51
+    9.00        950 basic_string<char, char_traits<char>, allocator<char>>& basic_string<char, char_traits<char>, allocator<char>>::__assign
+    8.95        358 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 1938
+    7.94       5027 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    7.36        273 prospect::positions_reader::read(prospect::postings_iterator&) + 1890
+    6.66       3818 vector<unsigned int, allocator<unsigned int>>::assign(unsigned long, unsigned int const&) + 165
+    5.01       2561 basic_string<char, char_traits<char>, allocator<char>>::__assign_external(char const*, unsigned long) + 207
+    5.00         20 specification_t::specification_t(specification_t const&) + 354
+    5.00         20 specification_t::specification_t(specification_t const&) + 229
+    4.02       4536 basic_string<char, char_traits<char>, allocator<char>>::__shrink_or_extend(unsigned long) + 69
+    4.00        192 MsgPack::Body::Body<MsgPack const&>(MsgPack const&) + 94
+    4.00        128 pair<basic_string<char, char_traits<char>, allocator<char>>, bool>* vector<pair<basic_string<char, char_traits<char>, al
+    4.00        352 Schema::index_item_value(engine::Document&, MsgPack*&, MsgPack const&, unsigned long) + 382
+    4.00        192 Schema::get_partial_paths() + 4194
+    4.00        896 Schema::index_item(engine::Document&, MsgPack const&, unsigned long) + 200
+    4.00         64 Schema::get_partial_paths() + 4585
+    4.00         60 engine::strata::StrataDocument::field_of(engine::Field const&) + 1099
+    4.00        480 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 6450
+    3.94       1157 MsgPack::str() const + 97
+    3.29       3339 void rapidjson::GenericReader<rapidjson::UTF8<char>, rapidjson::UTF8<char>, rapidjson::CrtAllocator>::ParseString<432u, 
+    3.08        197 engine::strata::StrataDocument::add_value(unsigned int, basic_string<char, char_traits<char>, allocator<char>>) + 132
+    3.07        197 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5565
+    3.00        144 engine::Document::field(basic_string_view<char, char_traits<char>>, engine::FieldKind) + 2732
+    3.00        432 Data::parse() + 788
+    3.00        224 engine::strata::append_write(strata::basic_transaction<strata::layout<prospect::inverted_plugin, strata::keys_plugin, st
+    2.95         98 prospect::format::competitive(vector<prospect::format::impact, allocator<prospect::format::impact>> const&) + 331
+    2.13        119 pair<__tree_iterator<basic_string<char, char_traits<char>, allocator<char>>, __tree_node<basic_string<char, char_traits<
+    2.13        102 pair<__hash_iterator<__hash_node<__hash_value_type<unsigned int, set<basic_string<char, char_traits<char>, allocator<cha
+    2.01        937 vector<unsigned int, allocator<unsigned int>>::__append(unsigned long) + 154
+    2.00        448 Serialize::exact(basic_string_view<char, char_traits<char>>, FieldType, MsgPack const&) + 96
+    2.00         96 void vector<unsigned long long, allocator<unsigned long long>>::__assign_with_size<unsigned long long*, unsigned long lo
+    2.00      16389 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 47
+    2.00       2293 basic_string<char, char_traits<char>, allocator<char>> MsgPack::serialize<msgpack::v1::sbuffer>() const + 161
+    2.00        288 Data::set_obj(MsgPack const&, bool) + 240
+    2.00       1717 Data::flush() + 2223
+    2.00         16 Data::flush() + 291
+    2.00       1709 Data::flush() + 2101
+    2.00      12292 engine::strata::StrataDocument::intern(unsigned long, basic_string_view<char, char_traits<char>>) + 806
+    2.00         80 pair<__hash_iterator<__hash_node<basic_string<char, char_traits<char>, allocator<char>>, void*>*>, bool> __hash_table<ba
+    2.00        288 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    2.00         64 engine::strata::StrataDocument::group(engine::strata::StrataDocument::Grouped&) const + 308
+    1.07         53 strata::group::group<ShardApplication>::apply_entry(kronuz::consensus::Entry const&) + 5408
+    1.02        473 CommandWrite* vector<CommandWrite, allocator<CommandWrite>>::__emplace_back_slow_path<CommandWrite>(CommandWrite&&) + 13
+    1.00        144 void vector<basic_string<char, char_traits<char>, allocator<char>>, allocator<basic_string<char, char_traits<char>, allo
+    1.00         48 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 405
+    1.00       2819 MsgPack::Body::Body(MsgPack::Body::unpack_tag, char const*, unsigned long, unsigned long&) + 194
+    1.00       1025 <deduplicated_symbol> + 110
+    1.00          1 <deduplicated_symbol> + 63
+    1.00          8 deque<pair<basic_string<char, char_traits<char>, allocator<char>>, MsgPack const*>, allocator<pair<basic_string<char, ch
+```

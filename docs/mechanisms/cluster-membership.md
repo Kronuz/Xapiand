@@ -117,8 +117,8 @@ no proof of the cluster. Changes go to `on_standing`.
 `cluster::Node` (`src/cluster/node.*`) is what the server runs, on the loops of the manager's
 `Groups` (below): the transport on the cluster port with only its own pin (the cluster CA admits
 the rest), the shard RPC, `Membership`, and on the node holding the root, `RootRecords`. The
-`Groups` outlives it: a founder's first token replaces its closed Node with an open one
-(`Server::open_port`), and every group but the root stays open through the swap.
+`Groups` outlives it. A founder's closed Node serves no cluster port; its first token opens the port in place
+(`Server::open_port` calls `Node::listen`), and every group, the root included, runs on.
 
 | Step | `start()` | `stop()` |
 |---|---|---|
@@ -146,6 +146,12 @@ socket `control.sock`. `resolve_identity` (`src/cluster/identity.h`) reads it by
 | a key and no certificate | refused: `token` | joins with the saved key: the same node |
 | an identity of the token's cluster | runs | runs, ignoring the token |
 | an identity of another cluster | runs | refused: `cluster`, naming both ids |
+
+A node's name is its own in the cluster (v0.4.0's rule, compared without case; a retired node's name is free, so a wiped node gets its name back through `xapiand node remove ID`). The root
+refuses a join whose `--name` another live node holds, as `refused: name` before the token is spent, so the same token joins
+a node under a free name. A node started without `--name` draws a generated name, and a join the cluster refuses for it draws
+another (up to 16 times, `ServerOptions::rename`); a given name ends the start as `cluster: refused: name (...)`, exit 78, and
+the directory keeps no name (`.xapiand/node` is removed) for the next start's `--name`.
 
 A join refusal ends the start (`EX_CONFIG`) as `the token is refused: <name>`, the name one of
 `malformed`, `version`, `token`, `expired`, `revoked`, `used`, `ca` (the member's CA is not the

@@ -249,3 +249,195 @@ No blocking finding.
 - A3 (t10 timings, jobs 261207-142625-ebf329 and the strict parts) is not this lens and was still queued.
 - No TSan or multi-loop run of `Groups::stop`. Production and every test use one loop (manager.cc:381).
 - consensus's recovery of hard state T after a table close is consensus's (third re-check). I did not rerun it.
+
+## Re-check at Xapiand:4581f347a
+
+Commit: Xapiand:4581f347a
+Verdict: APPROVE pending 261217-040503-a02171 261217-040655-270888 261217-040658-bb4304 261217-040505-f8a269 261217-040508-3881bc
+Date: 2026-12-17
+
+Scope: the diff since the accepted 7a88800e2. The quest's net diff against the master it merged is
+`git diff 64cfeb1e5 4581f347a`. Its source delta since 7a88800e2 is only msg-10's fix, Xapiand:e013363a1 in
+src/manager.cc: run()'s catches join on the main thread through `join_with_status`, and the Stop 3
+`throw SystemExit(-sig)` is gone. Comparing the quest's source diff at 7a88800e2 (against cluster 3fa467bb2) with
+the one at the head (against 64cfeb1e5) shows no other line. The changes listed for groups.{h,cc}, pool.h, shard.cc,
+test_pool.cc and the t10 and stop scripts came from master's merges:
+
+- groups.cc: `leader_gone` and BlockingAllowed. `Groups::stop` (groups.cc:417-470) is byte-identical to the
+  reviewed version.
+- pool.cc: the delete path now finishes a begun drop detached. The finishing pin still opens nothing new
+  (pool.cc:2054-2064). `finish()` still stores `finished_` before `join` begins the shutdown (pool.cc:2194, 2205).
+- The strata pin moved 7c6f95e2 → 85c64fba. Its three commits touch placement and root records only, so the clean
+  predicate and `close(mode)` are unchanged. journal a2f10bf and consensus f6bc278 are unchanged.
+
+### Evidence I relied on
+
+- The fourth re-check's jobs, for the code that did not change: 47097e, 33761d, df6732, 2dfa52, and my P1/P2.
+- The head's round, all queued at this writing, which the verdict is pending on: A1/A2 plain 261217-040503-a02171
+  (whole build) and 261217-040655-270888; A2's fails-without 261217-040658-bb4304; msg-10's exit test 261217-040505-f8a269
+  and its fails-without at the mutant Xapiand:513e7787c, 261217-040508-3881bc. I read the mutant: it reverts only the two
+  catches (`git diff 4581f347a 513e7787c -- src`).
+- CI at 4581f347a (run 50048633808, queued). Its TSan unit tests are msg-10's check and a landing gate.
+
+### What I checked myself
+
+No probe was run. Reading settled each question below, and the jobs that would show the rest are queued.
+
+- Q1, a clean shard skipped wrongly. Nothing on that path changed. The mode is decided only at shard.cc:496 and
+  committed only at groups.cc:438-446, and the predicate is strata's, unchanged at 85c64fba. F1-F3 and Q1-Q4 of the
+  fourth re-check hold.
+- Q2, an exception in run() or join().
+  - `join_with_status` runs inside the catch handler. If its `join()` throws, the exception leaves run(), and
+    main's atexit join re-enters (D2 in the design review).
+  - What decides durability is where the join stops. Every non-abandoned join resets `database_pool`
+    (manager.cc:1656), so a later join returns at once (1491).
+  - An abandoned join `_Exit`s before Stop 4 (1637-1643). Its staged records stay uncommitted, the table entries
+    stay open and the log replays. That is the (d) row the A2 kill -9 cases check.
+  - A failed `commit_closes` is caught and logged (1667-1672) after the loops are torn down, and its groups
+    replay. The control tasks the drains resume catch their own exceptions (control_plane.h:89-92), so a task's
+    failure does not escape `run_control`.
+  - No path commits a table record for a shard whose bundle is not durable: the bundle is synced inside the close,
+    before the record is staged.
+- Q3, the removed Stop 3 throw. On master, a status stop threw out of Stop 3 after its first 10 ms slice. The
+  atexit handler then re-ran the join, threw again and `_Exit`ed, so Stop 3's closes were abandoned and Stop 4 never
+  ran. Nothing was lost then, because the logs replayed. Now a status stop waits for Stop 3 like a graceful stop does,
+  until the deadline or a second signal, and Stop 4 commits the staged closes. That is strictly more durable work
+  before the exit, and an abandoned status stop still exits 75 having closed nothing it could lose. One side effect
+  is the exit status, not durability: a status raised during a normal stop's join is no longer read (design D1).
+- Q4, every close before main returns, and no coroutine after the thread-locals are destroyed.
+  - Normal stop: run() joins (1135), then server() resets the manager on the main thread (main.cc:844).
+  - Status stop: `join_with_status` joins before run() throws (1099-1101). main returns the status. Then
+    `cleanup_manager`'s join returns at 1491 and `_Exit(-sig)` skips the static destructors (main.cc:940-943). So no
+    coroutine resumes after the thread-locals are destroyed.
+  - The one exception: a signal that lands between the end of Stop 3's wait and the exit overwrites `atom_sig`
+    (manager.cc:731), and `_manager`'s static destructor then runs `~XapiandManager` in msg-10's order. Its join is
+    a no-op and the scheduler's roots were already destroyed (1602-1603), so by reading it destroys frames but
+    resumes none. Not run under TSan (design D2, a hunt row).
+  - dump and restore join explicitly (main.cc:873-880, 911-918).
+- Q5, a signal mid-join. A SIGTERM or SIGINT increments `shutdown_signals`. `insisted()` then ends Stop 1's wait
+  (1551-1553) or Stop 3's (1619), and the process `_Exit`s 75 before Stop 4, which loses nothing, as in Q2. On the
+  status path, `join_with_status` captured the status before the join (1095), so an overwrite by the signal does not
+  change the status run() throws. A signal during Stop 4 is not polled. The table commit is one bounded commit, and
+  the signal only overwrites `atom_sig` (Q4's exception). The signal reader is cancelled at the join's start (1525),
+  so a mid-join signal runs no handler code on the loop.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| N12 | no | nit | this branch | Holds unchanged. "a loop's Driver did not stop" (groups.cc:430-432) throws after `stopped_` is set and before any teardown. Stop 4 logs it as "staged closes did not commit", the loops are not joined, and `~Groups` returns at once. No data is at stake: the records replay. | groups.cc:417-432; manager.cc:1667-1672 | As in the fourth re-check. | Stop 4's failure handling | "" |
+| N13 | no | gap | this branch | Holds. With master's detached drop finish (ef06dedf2), a drop that finishes after `finish()` stages its close. `finish_dropped` keeps the moved files and warns (pool.cc:1608-1618), Stop 4 closes the group, and the next start finishes the drop (pool.cc:1512). Only disk is held, until the next start. | pool.cc:1576-1618, 1512 | As in the fourth re-check: name it in (c), or have a drop close with `Close::now`. | a drop's close in a finishing pool | "" |
+| N15 | no | gap | this branch | A status raised during a normal stop's join no longer reaches the exit code. The join closes everything first, so no data is at stake; this is an exit-status matter only. | design review D1 | See design D1. | a status stop ends with its status | msg-10 (e013363a1) |
+
+N8-N11 and N14 hold as written, since the code they cite did not change. No finding blocks.
+
+### Not run
+
+- No TSan or ASan run of the exit order. CI's TSan unit tests at 4581f347a are queued, and the exit test's jobs are
+  plain builds.
+- No power-cut (faultfs) model of Stop 4's commit, as in the fourth re-check.
+- The A3 t10 jobs at the head are not this lens.
+
+## Re-check at Xapiand:df421a27e
+
+Commit: Xapiand:df421a27e
+Verdict: APPROVE pending 261217-052059-22660a 261217-052114-1e5975 261217-052127-6a0a40 261217-052130-336ad9 261217-052136-0b4b86 261217-052139-4cf7dc 261217-052142-3edaa0
+Date: 2026-12-17
+
+Scope: the diff since 4581f347a (24c0e926d, df421a27e). Its source changes are only src/manager.cc (store_sig,
+run()'s one exit, the admission rule) and src/main.cc (ManagerScope, cleanup_manager, sig_handler). The close path,
+which is shard.cc's mode, `Groups::stop` and the pool's finish, did not change, and neither did the pins. F1-F3 and
+Q1-Q4 of the fourth re-check, and N8-N14, hold as written.
+
+### Evidence I relied on
+
+- The round-3 jobs at the code df421a27e, all queued. The verdict is pending on them.
+  - A1 and A2: plain 22660a, which builds the whole tree, and A2's fails-without 1e5975. They replace the cancelled
+    a02171 and bb4304 that the last verdict was pending on.
+  - The exit test: 6a0a40, and its D2 fails-without 0b4b86.
+  - The status test: 336ad9, and its fails-without 4cf7dc and 3edaa0.
+- CI 50062442070 at the pushed head is in progress, and it is a landing gate. Its TSan unit tests include the status
+  test.
+
+### What I checked myself
+
+I ran no probe; reading settled each question.
+
+- **A status raised mid-join.** It is stored before anything else happens and read after the join (manager.cc:1150,
+  1155). The join it lands in runs its whole course: Stop 3's closes to the deadline, then Stop 4's table commit. A
+  status no longer shortens a stop. N15 is closed.
+- **A signal over a status.** A later SIGUSR1/SIGINFO, SIGTERM or status leaves the held status in place
+  (store_sig). A second SIGINT or SIGTERM during the join is an insistence. It abandons Stop 1 or Stop 3 and the
+  process `_Exit`s 75 before Stop 4 (1648-1654). That loses nothing: a staged close's record stays uncommitted, the
+  table entry stays open, and the log replays. That is (d)'s row, which A2's kill -9 cases check. The exit code
+  there is 75 rather than the held status (design D4).
+- **dump and restore teardown.** ManagerScope now holds both, and it destroys the static itself. Before this change
+  they reset only a local copy (main.cc at 4581f347a), so the static lived until exit.
+  - Success path: each still joins explicitly before its fd closes (887, 920), so restore's writes close and Stop 4
+    commits before the command returns.
+  - Failure path: `db_handler` unwinds first, then the catch closes the fd and rethrows. ManagerScope's join then
+    closes what was opened, as the old catch did.
+  - A restore cut short leaves the documents it acknowledged in the journal, as before.
+- **An exception in ManagerScope's destructor.** None escapes. A throw from the join is caught and logged
+  (main.cc:828-833). `reset()` then runs `~XapiandManager`, whose own join and its exceptions are caught (577-590).
+  - A join that threw partway is run again from the top. Its Stop 3 then still closes, and acknowledged writes are
+    in the journal either way.
+  - What is lost is the held status (design D5), not data.
+- **No coroutine after the thread-locals are destroyed.** Every path that returns through main destroys the manager
+  inside server(), dump or restore, on the main thread. cleanup_manager does not join and only `_Exit`s a live
+  manager, so neither atexit nor `_manager`'s static destructor resumes a task. That covers the late-signal case
+  from the last round, the old D2: a signal can no longer turn the exit into a static destruction, because the
+  static is already null. The one exit() left mid-run is sig_handler's (main.cc:244, 260). It runs only when the
+  manager is gone or deinited, so its join has already ended (design D6, master's).
+- **A retired node's data.** `erase_retired` now also runs after a status stop's join (1151-1154). It runs only
+  after a join that completed: an abandoned join `_Exit`s before it, and a join that throws skips it. So nothing it
+  erases is still open. Erasing is what retirement means, whatever the exit status.
+- **Stopped before admission.** No group opens before admission (server.cc:296-305: "groups open only once
+  admitted"). The join that follows closes nothing of an index. Stop 4 commits an empty table, and the term case
+  checks that Stops 2-4 are logged once each.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| N12 | no | nit | this branch | Holds unchanged. | groups.cc:417-432 | As before. | Stop 4's failure handling | "" |
+| N13 | no | gap | this branch | Holds unchanged. | pool.cc:1576-1618, 1512 | As before. | a drop's close in a finishing pool | "" |
+| N15 | no | gap | this branch | Closed. A status raised during a normal stop's join is the exit (design D1 closed). The join it lands in closes everything first. | manager.cc:1147-1157; status test 336ad9, 4cf7dc | - | a status stop ends with its status | msg-10 (e013363a1) |
+
+No finding blocks. On this lens, design D4-D6 are exit-status matters only. In each, every close either completes
+or is left to the journal's replay.
+
+### Not run
+
+- No local TSan or ASan run of the exit order. CI's TSan unit tests at the pushed head are the gate.
+- No power-cut (faultfs) model of Stop 4's commit, as in the earlier rounds.
+- A3's t10 jobs at the head are not this lens.
+
+## Confirmation at Xapiand:fdf5f0215
+
+Commit: Xapiand:fdf5f0215
+Verdict: APPROVE
+Date: 2026-12-17
+
+Every job the last verdict was pending on has ended as expected. I read each record's exit file and log under
+~/.scratch/campaign/jobs/<id>/a1. The passing jobs ran at b66b808cf, whose diff from df421a27e is the journal alone.
+1e5975 ran tests/test_clean_close_mutant.sh at the same commit: it builds a patched copy of the pinned strata
+("MUTANT: every group is clean") and does not touch .deps. Each source mutant is one commit whose parent is
+df421a27e.
+
+| Job | Commit | Expected | Seen |
+|---|---|---|---|
+| 261217-052059-22660a | b66b808cf | A1/A2's four test_pool cases pass | exit 0; ok for each of the four (18, 41, 49 and 6 checks) |
+| 261217-052114-1e5975 | b66b808cf + strata mutant | A2 fails | exit 1; FAIL at test_pool.cc:4156 (`dirty_close(...)`) and at :4180 (`published == 1`) for all ten kind/stop cases; "11 of 49 checks FAILED" |
+| 261217-052127-6a0a40 | b66b808cf | the exit test passes | exit 0; ok for port (69), term (0), name (78), dump (70) |
+| 261217-052130-336ad9 | b66b808cf | the status test passes | exit 0; "OK: 10 checks passed" |
+| 261217-052136-0b4b86 | 319f3a7aa (clean-close-d2) | the manager is alive at exit | exit 1; "FAIL: port/name/dump: the manager is alive at exit" |
+| 261217-052139-4cf7dc | 94307623c (clean-close-d1-exit) | the status is lost | exit 1; FAIL test_clean_close_status.cc:139 |
+| 261217-052142-3edaa0 | 2079bd1b8 (clean-close-store) | the status is replaced | exit 1; FAIL at :127, :129 and :139 |
+
+The diff from df421a27e to fdf5f0215 does not touch the close path or the exit order. src, docs, tests/test_pool.cc,
+the mutant script and the exit and status tests are byte-identical. The only changes outside the journal are A3's
+t10 harness prints (tests/test_clean_close_t10.sh) and the async allowlist's src/main.cc row, which goes from 25 to
+26 for cleanup_manager's at-exit stderr note (main.cc:943). That is a lint count, not behavior. CI run 50075628456 at
+fdf5f0215 is green in all six jobs (ASan+UBSan, TSan and their unit runs included). N15 stays closed, and N8-N14 hold
+as written. No new finding.

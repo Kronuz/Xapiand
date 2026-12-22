@@ -640,7 +640,8 @@ void test_root_grow_reopened() {
 // network, so its check must count the leaves still pending. 20 rounds of 5 leaves of recorded
 // nodes issued together at the root leader, 8 active nodes at rf 6: exactly 2 pass, 3 are refused
 // naming the index. Under load a root election may move the leadership (elections at 250-500 ms):
-// the old leader answers "did not commit it", and what it appended may still commit at the new one.
+// the old leader answers "did not commit it" or, once its root group closes, "the root is closed", and what it
+// appended may still commit at the new one.
 // That round does not count: the test follows the new leader, which must commit, and reads the fakes
 // still active there. A root that stops committing fails it.
 void test_departure_voters() {
@@ -743,7 +744,7 @@ void test_departure_voters() {
 			} else if (d.state == Departure::State::refused && names(d, "twitter (6 copies)") && names(d, "the 5 that would remain")) {
 				++named;
 			} else {
-				unanswered += d.state == Departure::State::refused && names(d, "did not commit");
+				unanswered += d.state == Departure::State::refused && (names(d, "did not commit") || names(d, "the root is closed"));
 				std::fprintf(stderr, "departure_voters: round %d node %llu: %s %s\n", round, static_cast<unsigned long long>(leaving[i]),
 							 rpc::name(d.state), d.reason.c_str());
 			}
@@ -1437,6 +1438,21 @@ void test_join() {
 	std::filesystem::remove(dir / "three" / "node.pem");
 	const auto again = cluster::join_cluster(dir / "three", once, seeds, "three", 10s);
 	CHECK_EQ(again.node, 3u);
+
+	// A name another node holds is refused whatever its case (node 2 is `two`); a generated one is drawn again.
+	const auto named_taken = [&](const char* directory, const char* name) {
+		try {
+			cluster::join_cluster(dir / directory, token, seeds, name, 5s);
+		} catch (const ct::JoinRefused& e) {
+			return std::string(ct::join_fault_name(e.fault)) + ":" + e.reason;
+		}
+		return std::string("joined");
+	};
+	CHECK_EQ(named_taken("twin", "TWO"), std::string("refused:name"));
+	std::string named;
+	const auto drawn = cluster::join_cluster(dir / "renamed", token, seeds, "Two", 10s, {}, [] { return std::string("fresh"); }, &named);
+	CHECK_EQ(named, std::string("fresh"));
+	CHECK_EQ(drawn.node, 4u);
 
 	// Node 2 restarts from its saved identity: the same node, no token, up with node 1 again.
 	two.node.reset();

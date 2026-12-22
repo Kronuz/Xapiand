@@ -18,6 +18,8 @@ leave          node leave on the founder, the root's leader, once the root grew 
                restarted directory is never admitted; the last node's leave is refused `root` (A12)
 founder_emptied five nodes restart with the founder's directory emptied: four serve from their state,
                it joins as node 6; the CA key is on root members alone (A10)
+name_recovery  a wiped member and a wiped founder started under their old `--name` are refused (exit 78); `node remove`
+               of the old record frees the name and the wiped directory joins under it (R68)
 leader_changes 20 rounds each killing the root leader's host: a hot copy started at once exits
                `duplicate` within 3 s and is never admitted; the killed host is admitted again (A11;
                red, not registered: B29)
@@ -43,20 +45,28 @@ ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads a
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
 root_close_in_flight  the root leader stops within 15 s while an install of its checkpoint to a learner is in
                flight: the close waits for the install's answer, which the transport carries through it
+free_ports     two harness processes at once never hand out one port: free_port's reservation holds across
+               processes for each one's life, and ends with it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
 
-  test_cluster_process.py XAPIAND_BINARY CASE
+  test_cluster_process.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]
+
+ROUNDS runs the case that many times in a row, beside HOGS busy processes, to its first failure.
 """
 
 from __future__ import annotations
 
+import errno
+import fcntl
 import json
 import mmap
 import os
+import random
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -68,6 +78,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -110,7 +121,10 @@ def threads_of(pid: int, why: str, where: Path) -> str:
         if shutil.which("sample") is None:
             return f"pid {pid} ({why}): no /proc threads and no `sample` here"
         report = where / f"sample.{pid}.{time.monotonic_ns()}.txt"  # macOS; stdout is empty if the process ends mid-sample
-        r = subprocess.run(["sample", str(pid), "1", "-file", str(report)], capture_output=True, text=True, timeout=60, check=False)
+        try:
+            r = subprocess.run(["sample", str(pid), "1", "-file", str(report)], capture_output=True, text=True, timeout=60, check=False)
+        except subprocess.TimeoutExpired:  # a loaded host: the stop goes on (kill, logs) without the stacks
+            return f"pid {pid} ({why}): `sample` did not end in 60 s"
         text = report.read_text(errors="replace") if report.exists() else f"(no report: {r.stderr.strip()})"
         return f"pid {pid} ({why}): `sample`, {report}\n{text}"
     before = ticks()
@@ -165,10 +179,88 @@ def check(ok: bool, what: str) -> bool:
     return ok
 
 
+def ephemeral_first() -> int:
+    """The lowest port the kernel gives a bind to port 0 or a connect (Linux, then macOS and FreeBSD)."""
+    try:
+        return int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        r = subprocess.run(["sysctl", "-n", "net.inet.ip.portrange.first"], capture_output=True, text=True, timeout=10, check=False)
+        return int(r.stdout.strip())
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 32768
+
+
+PORTS_FROM, PORTS_TO = 20000, ephemeral_first()
+PORTS_HANDED: set[int] = set()
+PORTS_KEPT = {18762, 18763}  # other services' fixed ports on the shared host
+# One byte per port, locked by the harness process that handed it out: the host's ports are one space, so the file is
+# the system temp directory's, never $TMPDIR's.
+PORTS_LOCK = Path("/tmp/xapiand-test-ports.lock")
+PORTS_FD: list[int] = []  # PORTS_LOCK opened, at the first reservation
+
+
+def ports_lock() -> int:
+    """PORTS_LOCK's descriptor, read-write: created mode 0666, so a harness of another user (root's `nobody`) locks it
+    too, and opened without O_CREAT when it exists (Linux's protected_regular refuses that on another user's file)."""
+    while not PORTS_FD:
+        try:
+            PORTS_FD.append(os.open(PORTS_LOCK, os.O_RDWR))
+        except FileNotFoundError:
+            try:
+                fd = os.open(PORTS_LOCK, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o666)
+            except FileExistsError:
+                continue
+            os.fchmod(fd, 0o666)  # past the umask
+            PORTS_FD.append(fd)
+    return PORTS_FD[0]
+
+
+def reserve(port: int) -> bool:
+    """Whether this process now holds `port` against every other harness process on the host: PORTS_LOCK's byte at
+    offset `port`, locked until the process ends (a POSIX record lock ends with its process, however it ends)."""
+    try:
+        fcntl.lockf(ports_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, port, os.SEEK_SET)
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EAGAIN):
+            return False
+        raise
+    return True
+
+
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+    """A port below the kernel's ephemeral range, unused now and never handed out by any harness process on the host
+    while the one holding it lives: a node's own bind to port 0, or any connect, takes ports from that range only, and
+    a port free while its node is down (a restart, a wiped rejoin) stays reserved to the process that runs it."""
+    if PORTS_TO - PORTS_FROM < 1000:  # an ephemeral range reaching this low: the kernel's pick, as before
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+    while True:
+        port = random.randrange(PORTS_FROM, PORTS_TO)
+        if port in PORTS_HANDED or port in PORTS_KEPT:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        if not reserve(port):
+            continue
+        PORTS_HANDED.add(port)
+        return port
+
+
+# A killed node's down, by the leader's line stamp: silent for down_after (3) keepalive intervals (500 ms,
+# src/cluster/membership_liveness.h), judged at the leader's next sweep (250 ms, src/cluster/membership_node.h).
+DOWN_WITHIN = 3 * 0.5 + 0.25
+
+
+def stamp_of(text: str) -> float:
+    """A log line's `YYYYMMDDHHMMSS.uuuuuu` stamp (local time, taken when the line is logged) as epoch seconds."""
+    whole, _, fraction = text.partition(".")
+    return time.mktime(time.strptime(whole, "%Y%m%d%H%M%S")) + float(f"0.{fraction or 0}")
 
 
 def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool:
@@ -207,6 +299,8 @@ class Process:
             "127.0.0.1",
             "-D",
             str(self.data),
+            "--log",
+            "microseconds",  # each line stamped when logged, to the microsecond (stamp_of)
             *args,
             *os.environ.get("CLUSTER_PROCESS_ARGS", "").split(),  # a probe's extra flags (-vvv)
         ]
@@ -292,6 +386,20 @@ def at_leader(nodes: list[Process], *args: str, seconds: float = 10.0) -> subpro
         if r is None or time.monotonic() >= deadline:
             return r if r is not None else subprocess.CompletedProcess(args, 1, "", "no node runs")
         time.sleep(0.2)
+
+
+def revoke_at_leader(nodes: list[Process], token: str, seconds: float = 15.0) -> tuple[bool, list[str]]:
+    """Revokes `token` at the root leader, resent while refused: a revoke whose commit fails while the root's leader
+    changes answers 404 `no token` (src/cluster/server.cc, the DELETE route), and a resend is safe (`revoke_token`,
+    src/cluster/tokens.cc, answers true for a revoked token). True once one answers 0; every answer, in order."""
+    deadline = time.monotonic() + seconds
+    answers: list[str] = []
+    while True:
+        r = at_leader(nodes, "revoke", token)
+        answers.append(f"exit {r.returncode}: {(r.stderr or r.stdout).strip()}")
+        if r.returncode == 0 or time.monotonic() >= deadline:
+            return r.returncode == 0, answers
+        time.sleep(0.5)
 
 
 def create_at_leader(nodes: list[Process], *args: str) -> str:
@@ -617,10 +725,10 @@ def test_three(binary: str, root: Path) -> None:
         revoked = create_at_leader(nodes)
         made.append(revoked)
         r = at_leader(nodes, "list")
-        check(
-            at_leader(nodes, "revoke", r.stdout.splitlines()[-1].split("\t")[0]).returncode == 0,
-            "the second token is revoked",
-        )
+        ids = [line.split("\t")[0] for line in r.stdout.splitlines()[1:]]
+        check(r.returncode == 0 and len(ids) == 2, f"token list at the root leader names two tokens (exit {r.returncode}: {r.stderr.strip()}; {ids})")
+        ok, answers = revoke_at_leader(nodes, ids[-1] if ids else "0")
+        check(ok, f"the second token is revoked ({'; then '.join(answers)})")
         check(nodes[1].stop() == 0, "node2 stops")
         nodes[1] = Process(
             binary,
@@ -696,36 +804,35 @@ def test_three(binary: str, root: Path) -> None:
         check(one.ready(), "node1 restarts")
         check(waiter.ready(40.0), "the waiting joiner joins once node1 answers")
 
-        # A killed node other than the root leader is logged down by the leader within 2 s (a
-        # killed leader waits for an election, whose table counts silence from then).
+        # A killed node other than the root leader is logged down by the leader at its first sweep past
+        # DOWN_WITHIN's silence (a killed leader waits for an election, whose table counts silence from then).
         def node_of(p: Process) -> int:
             found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
             return int(found.group(1)) if found else 1 if p is one else 0
 
-        r = at_leader(nodes, "list")
-        refusal = next(
-            (
-                m
-                for q in nodes
-                if q.process.poll() is None
-                for m in [re.search(r"node (\d+) leads", q.token("list").stderr)]
-                if m
-            ),
-            None,
-        )
-        leader = int(refusal.group(1)) if refusal else 0
-        check(r.returncode == 0 and leader != 0, f"the root leader is known (node {leader})")
+        lead = root_leader(nodes)
+        leader = node_of(lead) if lead is not None else 0
+        check(leader != 0, f"the root leader is known (node {leader}, the one whose `token list` answers)")
         victim = next(p for p in nodes[1:3] if node_of(p) != leader)
         vid = node_of(victim)
         alive = [p for p in nodes if p is not victim and p.process.poll() is None]
         marks = [len(p.text()) for p in alive]
-        killed = time.monotonic()
+        killed = time.time()
         victim.process.kill()
         victim.process.wait()
-        down = re.compile(rf"cluster: node {vid} suspect -> down")
-        logged = until(lambda: any(down.search(p.text()[m:]) for p, m in zip(alive, marks)), 5.0, 0.02)
-        took = time.monotonic() - killed
-        check(logged and took <= 2.0, f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill")
+        down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
+        found: list[float] = []
+
+        def logged() -> bool:
+            found[:] = [stamp_of(m.group(1)) for p, m0 in zip(alive, marks) for m in [down.search(p.text()[m0:])] if m]
+            return bool(found)
+
+        took = min(found) - killed if until(logged, 10.0, 0.05) else float("inf")
+        check(
+            took <= DOWN_WITHIN,
+            f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp"
+            f" (at most {DOWN_WITHIN * 1000:.0f} ms)",
+        )
     finally:
         for node in nodes:
             killed_here = node.process.poll() == -signal.SIGKILL
@@ -971,7 +1078,8 @@ def test_founder_emptied(binary: str, root: Path) -> None:
         nodes.clear()
         others = [f"127.0.0.1:{ports[f'node{i}']}" for i in range(2, 6)]
         rest = [start(p.name, token, [seed1], http=p.http) for p in old[1:]]
-        one = start("node1", token, others, http=old[0].http)
+        ports["node1b"] = ports["node1"]  # the root still holds node 1 and its name: same address, new name
+        one = start("node1b", token, others, http=old[0].http)
         admitted = re.compile(r"cluster: admitted node (\d+)")
         for p in rest:
             check(p.ready(30.0), f"{p.name} restarts from its state and answers GET /")
@@ -993,6 +1101,86 @@ def test_founder_emptied(binary: str, root: Path) -> None:
             node.stop()
         for log in root.glob("*.log"):
             secret_free(log.read_text(errors="replace"), made, f"{log.name}")
+
+
+def test_name_recovery(binary: str, root: Path) -> None:
+    """R68: a name stays taken while its node is not retired. A wiped member (node3), then the wiped
+    founder (node1), started under their old `--name` exit 78 naming `node remove`; `node remove ID`
+    at a live node retires the old record, and the wiped directory joins under the same name."""
+    ports = {n: free_port() for n in ("node1", "node2", "node3")}
+    nodes: list[Process] = []
+
+    def start(name: str, token: str | None, seeds: list[str], http: int | None = None) -> Process:
+        args = ["--cluster-port", str(ports[name]), "--no-multicast"]
+        for s in seeds:
+            args += ["--seed", s]
+        p = Process(binary, root, name, args, token=token, http=http)
+        nodes.append(p)
+        return p
+
+    def joined_as(p: Process) -> int:
+        found = re.findall(r"joined cluster [0-9a-f]{32} as node (\d+)", p.text())
+        return int(found[-1]) if found else 0
+
+    def refused(p: Process, what: str) -> None:
+        code = p.exited(60.0)
+        if code is None:
+            p.stop()
+        nodes.remove(p)
+        check(code == 78, f"{what} under its own name is refused, exit 78 ({code})")
+        check("xapiand node remove" in p.text(), f"{what}: the refusal names `xapiand node remove`")
+
+    def remove(at: Process, node: int, what: str) -> None:
+        r = at.call("node", "remove", str(node))
+        for _ in range(60):
+            if r.returncode == 0:
+                break
+            time.sleep(0.5)
+            r = at.call("node", "remove", str(node))
+        check(r.returncode == 0 and f"node {node} retired" in r.stdout + r.stderr, f"node remove {node} retires {what}: {(r.stdout + r.stderr).strip()}")
+
+    def wipe(dead: Process, number: int) -> None:
+        others = [n for n in nodes if n is not dead]
+        at = {n.name: len(n.text()) for n in others}
+        dead.process.kill()
+        dead.process.wait()
+        # One member logs the down (the one whose probe finds it), not each.
+        check(
+            until(lambda: any(f"node {number} suspect -> down" in n.text()[at[n.name]:] for n in others), 30.0),
+            f"a member sees node {number} down",
+        )
+        shutil.rmtree(dead.data)
+        nodes.remove(dead)
+
+    seed1 = f"127.0.0.1:{ports['node1']}"
+    try:
+        one = start("node1", None, [])
+        check(one.ready(), "node1 founds")
+        token = one.create("--ttl", "never")
+        two = start("node2", token, [seed1])
+        three = start("node3", token, [seed1])
+        check(two.ready() and three.ready(), "node2 and node3 join")
+        id3 = joined_as(three)
+        check(id3 > 1, f"node3 joined as a member ({id3})")
+
+        wipe(three, id3)
+        refused(start("node3", token, [seed1], http=three.http), "the wiped member node3")
+        remove(one, id3, "the dead node3")
+        back = start("node3", token, [seed1], http=three.http)
+        check(back.ready(60.0), "after node remove, the wiped node3 joins under its own name")
+        check(joined_as(back) not in (0, id3), f"it joined as a new node ({joined_as(back)}, not {id3})")
+
+        check(root_grown([one, two, back], 3, 120.0), "the root grows to three voters")
+        seeds = [f"127.0.0.1:{ports['node2']}"]
+        wipe(one, 1)
+        refused(start("node1", token, seeds, http=one.http), "the wiped founder node1")
+        remove(two, 1, "the dead founder")
+        founder = start("node1", token, seeds, http=one.http)
+        check(founder.ready(60.0), "after node remove 1, the wiped founder joins under its own name")
+        check(joined_as(founder) not in (0, 1), f"it joined as a new node ({joined_as(founder)}, not 1)")
+    finally:
+        for node in nodes:
+            node.stop()
 
 
 def root_leader(nodes: list[Process], seconds: float = 15.0) -> Process | None:
@@ -1835,13 +2023,10 @@ def test_routing(binary: str, root: Path) -> None:
             check(node.ready(), f"{node.name} joins")
         check(root_grown(nodes, 3, 60.0), "the root has three voters")
 
-        status, retry, body = http_put(
-            one.http, "/routed/", '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
-        )
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /routed/ answers {status} ({body[:200]})",
-        )
+        # A 503 may come before the create (the root's record unanswered under load): sent again until it lands.
+        settings = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
+        status, body = landed(lambda: http_put(one.http, "/routed/", settings), 30.0)
+        check(status in (200, 201, 204), f"PUT /routed/ answers {status} ({body[:200]})")
         held: dict[str, Marker] = {}
 
         def three() -> bool:
@@ -2195,6 +2380,10 @@ def shard_reads(p: Process) -> int:
     return int(float(m.group(1))) if m else -1
 
 
+WINDOWS = 3  # schema_record's windows of writes adding no field (row 2)
+STOPS = 3  # leaderless_save's stops: each a fresh chance for the holder's cache to outlive a late root change
+
+
 def root_asks(nodes: list[Process]) -> int:
     """The placement RPCs every node's shard map asked the root's leader (`xapiand_cluster_root_asks_total`)."""
     total = 0
@@ -2353,20 +2542,28 @@ def test_schema_record(binary: str, root: Path) -> None:
             check(until(winner, 10.0, 0.25), f"{p.name} reads the winner's type for c ({won}, {seen[0]})")
 
         # Row 2: a write adding no field asks the root nothing (each node read the record once; the cache answers).
+        # A root change the load causes (a root leader moved: drops `lead` and `floor`; a path's record rewritten)
+        # empties a cache, and its next write asks once: a window of three writes with no change asks nothing,
+        # and one of WINDOWS shows it, where a cache that never answers asks in every window.
         for p in nodes:
             check(post(p, '{"a": "warm"}'), f"a write at {p.name} lands")
-        time.sleep(1.5)  # past a keepalive: no path named since
-        before = root_asks(nodes)
-        each = [root_asks([p]) for p in nodes]
-        drops = [cache_drops(p) for p in nodes]
-        for p in nodes:
-            check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
-        after = root_asks(nodes)
-        moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
-        dropped = {p.name: cache_drops(p) for p, d in zip(nodes, drops) if cache_drops(p) != d}
+        windows: list[str] = []
+        for _ in range(WINDOWS):
+            time.sleep(1.5)  # past a keepalive: no path named since
+            before = root_asks(nodes)
+            each = [root_asks([p]) for p in nodes]
+            drops = [cache_drops(p) for p in nodes]
+            for p in nodes:
+                check(post(p, '{"a": "same"}'), f"a write adding no field at {p.name} lands")
+            after = root_asks(nodes)
+            moved = {p.name: root_asks([p]) - e for p, e in zip(nodes, each) if root_asks([p]) != e}
+            dropped = {p.name: cache_drops(p) for p, d in zip(nodes, drops) if cache_drops(p) != d}
+            windows.append(f"{before} -> {after}; asks {moved}; drops {dropped}")
+            if before >= 0 and after == before:
+                break
         check(
             before >= 0 and after == before,
-            f"writes adding no field ask the root nothing ({before} -> {after}; asks {moved}; drops {dropped})",
+            f"writes adding no field ask the root nothing, in one of {WINDOWS} windows ({'; then '.join(windows)})",
         )
     finally:
         for p in nodes:
@@ -2454,23 +2651,46 @@ def leaderless_save(binary: str, root: Path, label: str, method: str, body: str,
         holder = next(p for p in nodes if p.name == name)
         status, text = put(holder, index, '{"_schema":{"w":{"_type":"integer"}}}')
         check(200 <= status < 300, f"a schema PUT at {name}, {index}'s holder, lands ({status} {text[:160]})")
-        time.sleep(1.5)  # past the keepalive naming the change, which made the holder forget the index
-        # A PUT with no schema places and reads the record again: the holder's cache keeps both.
-        status, text = put(holder, index, "{}")
-        check(200 <= status < 300, f"a PUT with no schema at {name} lands ({status} {text[:160]})")
+        # The method reaches the save only through the holder's cached record: with no root leader, a miss answers
+        # 503 before it (pass_gates). A root change the holder hears after the warm (the keepalive naming the schema
+        # change, a leader moved) empties the cache, so it is checked once the others stop, at most STOPS stops.
+        probe: list[str] = [""]
 
-        stopped = [p for p in nodes if p is not holder]
-        for p in stopped:
-            p.process.send_signal(signal.SIGSTOP)
-        # Until the holder knows the root has no leader: then the save asks again until its deadline (an ask to a
-        # silent leader ends at its 2 s, never asked twice).
+        def cached() -> bool:
+            # A PUT with no schema places and reads the record; once the cache keeps both it asks the root nothing.
+            before = root_asks([holder])
+            status, _, text = http_put(holder.http, f"/{index}/", "{}", timeout=10.0)
+            asked = root_asks([holder]) - before
+            probe[0] = f"{status}, {asked} asks: {text[:120]}"
+            return 200 <= status < 300 and asked == 0
+
         view: list[object] = [None]
 
         def leaderless() -> bool:
             view[0] = nodes_view(holder.http)
             return isinstance(view[0], tuple) and not view[0][1]
 
-        check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
+        stopped = [p for p in nodes if p is not holder]
+        stops: list[str] = []
+        held = False
+        for _ in range(STOPS):
+            check(until(cached, 20.0, 0.25), f"a PUT with no schema at {name} lands from its cache ({probe[0]})")
+            for p in stopped:
+                p.process.send_signal(signal.SIGSTOP)
+            # Until the holder knows the root has no leader: then the save asks again until its deadline (an ask to
+            # a silent leader ends at its 2 s, never asked twice).
+            check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
+            held = cached()
+            stops.append(f"{probe[0][:60]}; whole drops {cache_drops(holder)}")  # names what emptied the cache
+            if held:
+                break
+            for p in stopped:
+                p.process.send_signal(signal.SIGCONT)
+            root_leader(nodes)
+        if not check(
+            held, f"{name}'s cache keeps {index}'s record with no root leader, in one of {STOPS} stops ({stops})"
+        ):
+            return
         start = time.monotonic()
         try:
             status, _, text = http_put(holder.http, f"/{index}/", body, timeout=40.0, method=method)
@@ -2758,8 +2978,19 @@ def multishard_index(nodes: list[Process], cluster: bytes, index: str, settings:
         check(not misses, f"{index}: {p.name} reads every document back by id ({len(misses)} missed: {misses[:3]})")
         ok, said = reads_value(p, f"/{index}/d1", "y", 1)
         check(ok, f"{index}: {p.name} reads d1's update ({said})")
-        status, body = http_get(p.http, f"/{index}/d2")
-        check(status == 404, f"{index}: {p.name} answers d2 404 after its delete ({status} {body[:120]})")
+        # A GET is a prefix read (docs/design/cluster-release.md D4) at the hinted leader when up, else at the first
+        # replica up: a follower answers d2 until it applies the delete, so the 404 is awaited as every read above.
+        seen: list[str] = []
+
+        def gone(p: Process = p, seen: list[str] = seen) -> bool:
+            try:
+                status, body = http_get(p.http, f"/{index}/d2", timeout=10.0)
+            except TimeoutError:
+                status, body = 0, "timeout"
+            seen.append(f"{status} {body[:60]}" if status != 404 else "404")
+            return status == 404
+
+        check(until(gone, 10.0, 0.25), f"{index}: {p.name} answers d2 404 after its delete ({len(seen)} reads: {seen[:2]} .. {seen[-1:]})")
 
 
 def test_multishard(binary: str, root: Path) -> None:
@@ -3100,29 +3331,20 @@ def test_placement(binary: str, root: Path) -> None:
             until(done, 15.0, 0.25)
             return why[0]
 
-        # Explicit settings: 5 shards at 1 replica, each a group on 2 of the 3 nodes. A shard none of node1's is
-        # refused there with 503 until writes route (R-P1), so either answer is the create's.
+        # Explicit settings: 5 shards at 1 replica, each a group on 2 of the 3 nodes. A 503 may come before the
+        # create (the root's record unanswered under load), so each PUT is sent again until it lands (landed).
         explicit = '{"_settings":{"number_of_shards":5,"number_of_replicas":1}}'
-        status, retry, body = http_put(one.http, "/explicit/", explicit)
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /explicit/ answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/explicit/", explicit), 30.0)
+        check(status in (200, 201, 204), f"PUT /explicit/ answers {status} ({body[:200]})")
         why = settled("explicit", 5, 2)
         check(why == "", f"explicit: every shard of 5 a root group on 2 nodes, the cluster's id: {why}")
-        status, retry, body = http_put(one.http, "/explicit/doc", '{"x": 1}')
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /explicit/doc answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/explicit/doc", '{"x": 1}'), 30.0)
+        check(status in (200, 201, 204), f"PUT /explicit/doc answers {status} ({body[:200]})")
         check(settled("explicit", 5, 2) == "", "explicit: a write keeps the settings' placement, not the defaults")
 
         # Implicit: the first write's defaults, 5 shards at 0 replicas: each shard on one node.
-        status, retry, body = http_put(one.http, "/implicit/doc", '{"x": 1}')
-        check(
-            status in (200, 201, 204) or (status == 503 and retry != ""),
-            f"PUT /implicit/doc answers {status} ({body[:200]})",
-        )
+        status, body = landed(lambda: http_put(one.http, "/implicit/doc", '{"x": 1}'), 30.0)
+        check(status in (200, 201, 204), f"PUT /implicit/doc answers {status} ({body[:200]})")
         why = settled("implicit", 5, 1)
         check(why == "", f"implicit: the defaults placed, every shard a root group on 1 node: {why}")
 
@@ -3183,8 +3405,8 @@ ROUNDS = 12
 
 
 def test_root_close_in_flight(binary: str, root: Path) -> None:
-    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1's first
-    token cuts its root log (the closed node stops, the open one starts on its checkpoint), so each joiner's root
+    """The root leader stops in seconds with an install of its checkpoint in flight to a learner. Node1 restarts
+    after its first token: its stop closes the root at a checkpoint that cuts the log, so each joiner's root
     replica installs that checkpoint once the root grows to three. The leader starts an install only once the
     joiner's replica answers an append, an install of a small checkpoint ends in milliseconds, and node1 reports
     installs every 250 ms. So node3 is stopped (SIGSTOP) as soon as it is admitted, then runs in slices of a few
@@ -3217,6 +3439,11 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
         try:
             check(one.ready(), "node1 founds and answers GET /")
             token = one.create("--ttl", "never")
+            # The open port leaves the root log whole; the stop's checkpoint cuts it.
+            check(one.stop() == 0, "node1 stops after its first token")
+            one = Process(binary, at, "node1", ["--cluster-port", str(port1), "--no-multicast"], http=one.http)
+            nodes[0] = one
+            check(one.ready(), "node1 restarts with its port open")
             for name in ("node2", "node3"):
                 args = ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast"]
                 nodes.append(Process(binary, at, name, args, token=token))
@@ -3277,6 +3504,72 @@ def test_root_close_in_flight(binary: str, root: Path) -> None:
     check(held, f"node1 stopped with a root install in flight (one of {ROUNDS} rounds)")
 
 
+# A harness process for free_ports: argv lock, first port, then `take N` (free_port N times) or `hold P...` (reserve
+# each P); it prints what it got and keeps it until its stdin closes.
+PORTS_CHILD = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import test_cluster_process as t
+t.PORTS_LOCK, t.PORTS_FROM, t.PORTS_TO = Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[3]) + 1000
+if sys.argv[4] == "take":
+    got = [t.free_port() for _ in range(int(sys.argv[5]))]
+else:
+    got = [p for p in map(int, sys.argv[5:]) if t.reserve(p)]
+print(" ".join(map(str, got)), flush=True)
+sys.stdin.read()
+"""
+
+
+def test_free_ports(binary: str, root: Path) -> None:
+    """Two harness processes at once never hand out one port: each takes 300 of the same 1000 through free_port, the
+    second while the first lives; a third reserves none of the first's ports while it lives, and every one once it ended.
+    A lock file of the case's own keeps other harness runs on the host out of the count."""
+    lock, first = root / "ports.lock", PORTS_FROM
+    children: list[subprocess.Popen[str]] = []
+
+    def run(*args: str) -> list[int]:
+        p = subprocess.Popen(
+            [sys.executable, "-c", PORTS_CHILD, str(Path(__file__).resolve().parent), str(lock), str(first), *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        children.append(p)
+        assert p.stdout is not None
+        if not select.select([p.stdout], [], [], 60.0)[0]:
+            check(False, f"a harness process answers within 60 s ({args[0]})")
+            return []
+        return [int(w) for w in p.stdout.readline().split()]
+
+    def end(p: subprocess.Popen[str]) -> None:
+        assert p.stdin is not None
+        p.stdin.close()
+        p.wait(timeout=10.0)
+
+    try:
+        a = run("take", "300")
+        check(len(set(a)) == 300, f"the first process takes 300 ports ({len(set(a))})")
+        b = run("take", "300")
+        both = sorted(set(a) & set(b))
+        check(
+            len(set(b)) == 300 and not both,
+            f"the second, while the first lives, takes 300 others ({len(set(b))}, {len(both)} shared: {both[:10]})",
+        )
+        c = run("hold", *map(str, a))
+        check(not c, f"a third reserves none of the first's ports while it lives ({len(c)}: {c[:10]})")
+        end(children[0])
+        d = run("hold", *map(str, a))
+        check(
+            sorted(d) == sorted(a),
+            f"once the first ended, every one of its ports is free to reserve ({len(d)} of {len(a)})",
+        )
+    finally:
+        for p in children:
+            p.kill()
+            p.wait()
+
+
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
     cases: dict[str, Callable[[str, Path], None]] = {
@@ -3289,6 +3582,7 @@ def main() -> int:
         "admission": test_admission,
         "peers": test_peers,
         "founder_emptied": test_founder_emptied,
+        "name_recovery": test_name_recovery,
         "leader_changes": test_leader_changes,
         "leader_restart": lambda binary, root: test_leader_changes(binary, root, rounds=3, copies_too=False),
         "leave": test_leave,
@@ -3310,14 +3604,47 @@ def main() -> int:
         "restore_twice": test_restore_twice,
         "grown_schema": test_grown_schema,
         "root_close_in_flight": test_root_close_in_flight,
+        "free_ports": test_free_ports,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
-    root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+
+    def once() -> int:
+        root = Path(tempfile.mkdtemp(prefix=f"cluster_process.{case}.", dir=os.getcwd()))
+        try:
+            return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+        finally:
+            if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
+                shutil.rmtree(root, ignore_errors=True)
+
+    return rounds(once, sys.argv[3:])
+
+
+def rounds(once: Callable[[], int], extra: list[str]) -> int:
+    """`once` once, or ROUNDS times in a row beside HOGS busy processes, stopping at the first failure: a flake's
+    proof under load (docs/dev/flakes.md)."""
+    if not extra:
+        return once()
+    count, hogs = int(extra[0]), int(extra[1]) if len(extra) > 1 else 0
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(hogs)]
     try:
-        return spawn_user.as_node_user(root, partial(run_case, cases[case], binary, case, root))
+        for k in range(1, count + 1):
+            FAILURES.clear()
+            HUNG.clear()
+            began = time.monotonic()
+            try:
+                code = once()
+            except Exception:  # noqa: BLE001 -- a round that raises fails as one that checks
+                traceback.print_exc()
+                code = 1
+            print(f"round {k} of {count}: {'passed' if code == 0 else 'FAILED'} in {time.monotonic() - began:.1f} s", flush=True)
+            if code != 0:
+                return code
+        print(f"{count} rounds passed beside {hogs} busy processes")
+        return 0
     finally:
-        if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
-            shutil.rmtree(root, ignore_errors=True)
+        for b in busy:
+            b.kill()
+            b.wait()
 
 
 def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:

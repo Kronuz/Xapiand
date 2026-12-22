@@ -35,10 +35,12 @@
 //   --full-flush-ordering), and a start refuses one that is not whole, at every truncation and every flipped byte.
 // - T1 (shard-group-host D3, R6): a power cut at each marker and directory step of a create, a close and a drop
 //   keeps the marker durable with its directory chain before the group's row, and the tombstone past the files.
+// - A3's gate: no name of the second delete path (drop_here, the root's record drop, ...) is left in src/.
 
 #include "test_harness.h"
 
 #include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -66,6 +68,7 @@
 
 #include "database/flags.h"
 #include "database/index_delete.h"
+#include "crc32c/crc32c.hh"
 #include "database/pool.h"
 #include "database/replica_list.h"
 #include "database/shard.h"
@@ -81,6 +84,7 @@
 #include "opts.h"
 #include "reactor.h"
 #include "task.hh"
+#include "xapiand_strings.hh"
 
 using namespace std::chrono_literals;
 
@@ -151,7 +155,7 @@ Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
 }
 
 void drop(DatabasePool& pool, const std::string& path) {
-	engine::sync_wait(pool.drop(Endpoint(path), cluster::unrequested));
+	engine::sync_wait(pool.drop_local(Endpoint(path), cluster::unrequested));
 }
 
 template <typename F>
@@ -372,7 +376,6 @@ struct RegisterRecords final : cluster::IndexRecords {
 		return std::vector<cluster::Founding>(1);
 	}
 	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
@@ -564,7 +567,6 @@ struct ReadRecords final : cluster::IndexRecords {
 		++reads;
 		return answer;
 	}
-	bool drop_index(const std::string&, const cluster::WaitBound&) override { return false; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::nullopt; }
 };
 
@@ -1268,7 +1270,7 @@ void test_the_intent_syncs_under_the_flush_mode() {
 			std::lock_guard<std::mutex> lk(sync_records_mtx);
 			sync_records.clear();
 		}
-		const auto file = index_delete::write_intent(dropped, {"intent/sync", {"intent/sync/.__0", "intent/sync/.__1"}, {}});
+		const auto file = index_delete::write_intent(dropped, {"intent/sync", {"intent/sync/.__0", "intent/sync/.__1"}, {1, 2}});
 #ifdef __APPLE__
 		const int flush = full ? F_FULLFSYNC : F_BARRIERFSYNC;
 		const int other = full ? F_BARRIERFSYNC : F_FULLFSYNC;
@@ -1301,10 +1303,14 @@ void test_the_intent_syncs_under_the_flush_mode() {
 std::atomic<std::size_t> torn_warnings{0};
 std::mutex last_torn_warning_mtx;
 std::string last_torn_warning;
+std::atomic<std::size_t> other_kind_warnings{0};   // intents of a kind this version does not run
 
 class TornWarnings : public Logger {
 public:
 	void log(int priority, std::string_view str, bool, bool) override {
+		if (priority == LOG_WARNING && str.find("a kind this version does not run") != std::string_view::npos) {
+			other_kind_warnings.fetch_add(1);
+		}
 		if (priority == LOG_WARNING && str.find("is not whole") != std::string_view::npos) {
 			{
 				std::lock_guard<std::mutex> lk(last_torn_warning_mtx);
@@ -1334,7 +1340,7 @@ void put_bytes(const std::string& file, std::string_view bytes) {
 void test_a_torn_intent_is_refused() {
 	const std::string dropped = "index_delete_torn.deleted";
 	fs::remove_all(dropped);
-	const index_delete::Intent written{"torn/index", {"torn/index/.__0", "torn/index/.__1"}, {}};
+	const index_delete::Intent written{"torn/index", {"torn/index/.__0", "torn/index/.__1"}, {0x11, 0x22}};
 	const auto file = index_delete::write_intent(dropped, written);
 	std::string bytes;
 	{
@@ -1388,22 +1394,36 @@ void test_a_torn_intent_is_refused() {
 	fs::remove_all(dropped);
 }
 
-// A leave intent reads back with each key's group (0: any), so a start's finish drops only the deleted groups.
-void test_a_leave_intent_keeps_its_groups() {
+// An intent reads back with each key's group, so a start's finish drops only the deleted groups. A sealed intent
+// whose key names no group, and an intent of another kind (an `index.` one, D7), are refused with a warning, left.
+void test_an_intent_needs_its_groups() {
 	const std::string dropped = "index_delete_groups.deleted";
 	fs::remove_all(dropped);
-	index_delete::Intent written{"grouped/index", {"grouped/index/.__0", "grouped/index/.__1"}, {0x1a2b3c4d5e6f7081, 0}};
-	written.leave = true;
+	index_delete::Intent written{"grouped/index", {"grouped/index/.__0", "grouped/index/.__1"}, {0x1a2b3c4d5e6f7081, 0x2a}};
 	const auto file = index_delete::write_intent(dropped, written);
-	const auto found = index_delete::intents(dropped);
+	auto found = index_delete::intents(dropped);
 	CHECK_EQ(found.size(), 1u);
 	if (found.size() == 1) {
 		CHECK_EQ(found[0].path, written.path);
 		CHECK(found[0].keys == written.keys);
 		CHECK(found[0].groups == written.groups);
-		CHECK_TRUE(found[0].leave);
 		CHECK_EQ(found[0].file, file);
 	}
+	const auto torn_before = torn_warnings.load();
+	const std::string body = "grouped/index\ngrouped/index/.__0\n";
+	put_bytes(file, body + strings::format("crc32c {:08x}\n", kronuz::crc32c::crc32c(body)));
+	CHECK_TRUE(index_delete::intents(dropped).empty());   // sealed, but its key names no group
+	CHECK_TRUE(eventually([&] { return torn_warnings.load() - torn_before >= 1u; }));   // the log is asynchronous
+	CHECK_EQ(torn_warnings.load() - torn_before, 1u);
+	fs::remove(file);
+	const auto other_before = other_kind_warnings.load();
+	const auto kept = index_delete::write_intent(dropped, written);
+	const auto other = (fs::path(dropped) / ("index" + fs::path(kept).filename().string().substr(5))).string();
+	fs::rename(kept, other);
+	CHECK_TRUE(index_delete::intents(dropped).empty());
+	CHECK_TRUE(eventually([&] { return other_kind_warnings.load() - other_before >= 1u; }));
+	CHECK_EQ(other_kind_warnings.load() - other_before, 1u);
+	CHECK_TRUE(fs::exists(other));   // left as it is
 	fs::remove_all(dropped);
 }
 
@@ -1429,7 +1449,7 @@ void test_a_start_resumes_no_delete_from_a_torn_intent() {
 		fill(node.pool, path);
 		CHECK_EQ(doc_count(node.pool, path), 5u);
 	}
-	const auto file = index_delete::write_intent(journal + ".deleted", {path, {path}, {}});
+	const auto file = index_delete::write_intent(journal + ".deleted", {path, {path}, {1}});
 	std::string bytes;
 	{
 		std::ifstream in(file, std::ios::binary);
@@ -1620,12 +1640,12 @@ struct T1Records final : cluster::IndexRecords {
 		return std::vector<cluster::Founding>{f};
 	}
 	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-	bool drop_index(const std::string&, const cluster::WaitBound&) override {
+	// The record's erase, the last leave's ack: a create after it founds a new group.
+	void erase() {
 		if (recorded) {
 			recorded = false;
 			++group;
 		}
-		return true;
 	}
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
@@ -1640,6 +1660,24 @@ void attach(DatabasePool& pool, PowerCut& cut, T1Records& records) {
 		[&cut](const std::string& p) { cut.sync(p); },
 		[&cut](const std::string& from, const std::string& to) { cut.move(from, to); },
 	};
+}
+
+// A delete's local steps at this holder, then its record's erase (the leave's ack): a replica that is not here still
+// erases it, and raises not_found after.
+void drop_whole(DatabasePool& pool, T1Records& records, const std::string& path) {
+	std::exception_ptr missing;
+	try {
+		drop(pool, path);
+	} catch (const engine::Error& error) {
+		if (error.kind != engine::errc::not_found) {
+			throw;
+		}
+		missing = std::current_exception();
+	}
+	records.erase();
+	if (missing) {
+		std::rethrow_exception(missing);
+	}
 }
 
 // The marker's group of the index at `path` and its documents, created if missing; 0 groups when the create fails.
@@ -1747,7 +1785,7 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 			Server node(journal, [&](DatabasePool& p) { attach(p, cut, records); });
 			cut.fs->power_off_after(at);
 			try {
-				drop(node.pool, path);
+				drop_whole(node.pool, records, path);
 			} catch (const engine::Error&) {
 			} catch (const std::exception&) {
 			}
@@ -1773,9 +1811,9 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 			}
 			CHECK_EQ(whole, live);
 			if (whole) {
-				drop(node.pool, path);   // the client's retry
+				drop_whole(node.pool, records, path);   // the client's retry
 			} else {
-				CHECK(error_kind([&] { drop(node.pool, path); }) == engine::errc::not_found);   // a retry finds it done
+				CHECK(error_kind([&] { drop_whole(node.pool, records, path); }) == engine::errc::not_found);   // a retry finds it done
 			}
 			CHECK_TRUE(dropped_empty(journal));
 			CHECK_FALSE(node.pool.groups()->holds(42));
@@ -1791,6 +1829,56 @@ void test_a_power_cut_at_each_marker_step_keeps_the_marker_first() {
 	}
 	std::fprintf(stderr, "  %llu power cuts\n", static_cast<unsigned long long>(points));
 	clean();
+}
+
+fs::path test_binary;   // argv[0], absolute: Ninja names a source relative to the build directory, its parent's parent
+
+// A3's grep gate (docs/design/one-delete.md, "What is deleted"): no name of the second delete path is left in src/, and
+// none comes back. IndexShards::Outcome::closed stays until one-schema-home.
+void test_one_delete_path_is_left_in_src() {
+	struct Name { std::string_view text; bool word; };
+	static constexpr Name names[] = {
+		{"drop_here", false}, {"Finishing", false}, {"failed_past_drop", false}, {"created_again", false},
+		{"own_bit", false}, {"closing_bit", false}, {"Placements", false}, {"exclusive_for_test", false},
+		{"begin_holding", false}, {"finish_rest", false}, {"\"index.", false}, {"Outcome::closed", true},
+		{"Op::drop", true}, {"drop_index", true}, {"drop_record", true},
+	};
+	constexpr std::string_view kept = "IndexShards::Outcome::closed";
+	const fs::path source(__FILE__);
+	const auto file = source.is_absolute() ? source : (test_binary.parent_path().parent_path() / source).lexically_normal();
+	const auto src = file.parent_path().parent_path() / "src";
+	REQUIRE(fs::is_directory(src));
+	std::size_t files = 0;
+	std::vector<std::string> found;
+	for (const auto& entry : fs::recursive_directory_iterator(src)) {
+		if (!entry.is_regular_file()) {
+			continue;
+		}
+		++files;
+		std::ifstream in(entry.path(), std::ios::binary);
+		std::string line;
+		for (std::size_t number = 1; std::getline(in, line); ++number) {
+			for (const auto& name : names) {
+				for (auto at = line.find(name.text); at != std::string::npos; at = line.find(name.text, at + 1)) {
+					const auto end = at + name.text.size();
+					if (name.word && end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '_')) {
+						continue;
+					}
+					const auto prefix = kept.size() - name.text.size();
+					if (kept.ends_with(name.text) && at >= prefix && line.compare(at - prefix, kept.size(), kept) == 0) {
+						continue;
+					}
+					found.push_back(fs::relative(entry.path(), src).string() + ":" + std::to_string(number) + ": " + std::string(name.text));
+				}
+			}
+		}
+	}
+	for (const auto& f : found) {
+		std::fprintf(stderr, "  a second delete path's name in src/%s\n", f.c_str());
+	}
+	std::fprintf(stderr, "  %zu files in src/, %zu names of a second delete path\n", files, found.size());
+	CHECK_GT(files, 100u);
+	CHECK(found.empty());
 }
 
 }  // namespace
@@ -1811,7 +1899,7 @@ int main(int argc, char** argv) {
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
-		{"test_a_leave_intent_keeps_its_groups", test_a_leave_intent_keeps_its_groups},
+		{"test_an_intent_needs_its_groups", test_an_intent_needs_its_groups},
 		{"test_a_start_resumes_no_delete_from_a_torn_intent", test_a_start_resumes_no_delete_from_a_torn_intent},
 		{"test_a_power_cut_at_each_marker_step_keeps_the_marker_first", test_a_power_cut_at_each_marker_step_keeps_the_marker_first},
 		{"test_a_start_keeps_going_past_an_index_removed_by_hand", test_a_start_keeps_going_past_an_index_removed_by_hand},
@@ -1823,7 +1911,9 @@ int main(int argc, char** argv) {
 		{"test_a_marker_no_entry_names_is_replaced", test_a_marker_no_entry_names_is_replaced},
 		{"test_a_start_writes_a_lost_marker_again_from_its_entry", test_a_start_writes_a_lost_marker_again_from_its_entry},
 		{"test_a_cut_before_the_put_leaves_no_engine_directory", test_a_cut_before_the_put_leaves_no_engine_directory},
+		{"test_one_delete_path_is_left_in_src", test_one_delete_path_is_left_in_src},
 	};
+	test_binary = fs::absolute(argv[0]);
 	Logging::add_handler(std::make_unique<TornWarnings>());
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
