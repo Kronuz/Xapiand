@@ -396,3 +396,240 @@ Splits and notes:
 Not shown: the e2 mutant and whether today's edges kill it; whether a schema's bytes are equal on Linux; that
 prospect's segment bytes are independent of term order inside a field beyond the key sort at writer.hh:191 (read,
 not run); the merged head's build. This session is a subagent with no title of its own.
+
+## Third review: the item opened again at Xapiand:6aaf28571 (G1)
+
+Commit: Xapiand:c66550c3f1ba1cbd3bc5c3c57af3f51dd1441115
+Verdict: keep the memo's shape and its src; close its accept-set class once with a table of its 30 conjuncts, each killed, shown equivalent by a run, or carried by a named quest; port the reviewer's differential into the identity harness; spend this converge choice on the split of A3-A6 so phase 1 lands whole; the one-memo shape (node key, one validity condition) is feed-cache-root-keys' and after
+Date: 2026-12-21
+
+Read: `campaign brief` and `status`, the quest file (A2 as restated at Xapiand:c7bc978d6), the journal at
+Xapiand:c66550c3f, the seven design rounds (the last APPROVE, Xapiand:d034dbd72), both correctness rounds (the last
+CHANGES, Xapiand:6aaf28571 and Xapiand:35d883b34), the two reviews above, PLAN.md D220, feed-cache-root-keys' quest
+file and state, the reviewer's probe2.cc and recheck.sh, the logs and outputs of jobs 3295aa, e99d69, f9a00f, 54c820,
+801eb5 and 60e61d, and the code at Xapiand:68ceabce3: plan.{h,cc}, index.cc, walk.h, dispatch.h, types.cc, the
+identity harness and its mutant script. The lead's proposed ruling, as given to me: "every validity condition the
+per-field memo checks before reuse needs an edge and a --fails-without mutant; F5, H1, G1 are instances; one sweep
+with a lifecycle table in the journal; the reviewer's base-vs-head differential joins the harness as a test; no src
+change". No build and no job: every claim is read from code or from a job's log.
+
+### 1. The blocking rows
+
+Rounds since the last decision (`--extend 1`, D220, Xapiand:aa0c95f57). The tables above hold the seven before.
+
+| Round | Introduced by the previous fix | Same class, new site | New | Proof gap | Already on main |
+|---|---|---|---|---|---|
+| design 7, Xapiand:9ecb60222 (12-21): APPROVE, K1 closed | 0 | 0 | 0 | 0 | 0 |
+| correctness 2, Xapiand:9ecb60222 (12-21): CHANGES | 0 | 1: G1, the root-only conjunct of plan.cc:179 has no killing input in the suite (F5's class, H1) | 0 | the same row | 2, not blocking: R1 (F-FC), N1 (an assert on a scalar for an object field) |
+
+One blocking row. Its class, over the quest's whole history:
+
+| Instance | Lens and round | The site it named | A document the head indexes wrongly | How it closed |
+|---|---|---|---|---|
+| F5 | correctness 1 (12-14) | the plan walk's accept set: `plan_covers`' repeated key, `stored_differs`' uuid and date | none (differential 091d47, 151 documents agree) | three edges and three mutants; one survived as unreachable and its check was deleted; the fold deleted the rest |
+| H1 | design 4 (12-17) | index.cc:139, `fields.size() == object.size()` | none | edge 68 and a mutant (Xapiand:9b198ca5a, tests only); it survives by F-FC (60e61d) and was moved to feed-cache-root-keys |
+| G1 | correctness 2 (12-21) | plan.cc:179, `parent_properties != schema.get()` | none (differential f9a00f: 205 of 209 documents agree, 187 through the memo; the four are R1) | open: the probe kills the mutant (66 lines, typed#135 and #136), the identity test does not ("OK: 19 checks passed", 3295aa) |
+
+Three instances, no defect, no src line changed in answer to any. The unit got finer each time: F5 asked for a mutant
+per step (1b, 1c, 1g), H1 for one per validity condition, G1 for one per conjunct of a condition.
+
+### 2. The invariant the current shape cannot hold
+
+In src, none. The guard is present and right at every site a review named, and the memo's own invariant, "a memo entry
+is used only where the walk below it would do the same", holds on every document any probe has produced.
+
+What does not hold is in the proof: **every conjunct that bounds the memo's accept set has, in the suite, an input on
+its far side.** The accept set is bounded by 30 conjuncts in five places (section 3's table). The suite's fixture is
+67 hand-written edges on one schema history, 12 of them through the memo whole ("planned 12, memo fields 128", the
+identity log of 3295aa), and two flat corpora. Each review brings a wider sample than the suite (151 documents, then
+209 on 11 schemas) and reads A2's "a mutant per mechanism" one level finer.
+
+Why each fix moved it: each added the edge and the mutant for the one site its finding named.
+
+- F5: three edges and three mutants, for two predicates of the plan walk.
+- H1: one edge and one mutant, for the fourth conjunct of index.cc:139.
+- G1 asks for two edges and one mutant, for the third conjunct of plan.cc:179. The second conjunct of that same line
+  is N2. The 22 conjuncts that decide what enters the plan (plan.cc:48-56, :109-114, :123-135, :159) have never had a
+  widening mutant run. A fourth round has them to name, with the same Class.
+
+Is the memo's shape wrong? Three properties of it feed the class. None is a defect, and none is cured by a new shape
+inside this quest:
+
+1. **The accept set is a negative list.** `plannable` (plan.cc:44-57) excludes what the walk treats specially
+   (namespaces, partial paths, uuid fields, foreign fields, scripts, objects), and `plain_scalar` (plan.cc:61-75) what
+   it recurses into. Any fast path beside a general walk carries this list. A different key does not shorten it.
+2. **Several conjuncts are implied by another.** By reading: index.cc:139's `!mut_schema` by :130 and the fourth
+   conjunct (a root key that is not processed only appends to `fields`, dispatch.h:81-100); plan.cc:48's `concrete`
+   and `complete` by :135 and :138 (types.cc:127); `inside_namespace` by the root's own check at :109; plan.cc:159 by
+   :135 (complete_specification writes the schema only for a field with no type, types.cc:83-107). By a run:
+   plan.cc:179's `mut_schema` (guard-written, 3295aa: equal bytes, 537 memo fields against 526). They err to the safe
+   side: a conjunct only narrows the memo, and what it costs shows in the memo counters.
+3. **There are two memos of one thing, with different validity.** The feed cache is keyed by the field's node and
+   replays its specification whatever the document's root keys (walk.h:229-236): it has no validity condition, which
+   is F-FC. `FieldPlan` is keyed by the root's field name and has the right one (index.cc:139). So the memo's root-key
+   conjunct cannot be killed while the walk it is compared with is wrong the same way (60e61d), and the head differs
+   from the base on four documents: `build_plan` feeds every root field clean (plan.cc:131 into walk.h:256) before a
+   document's root keys are processed (index.cc:131, then :138), where the base fed a field on its first touch, under
+   that document's keys.
+
+Against the lead's proposed ruling: it names the right class and the right cost (no src change), and as worded it
+does not end the loop, for three reasons.
+
+- **It cannot be met.** "Every validity condition needs an edge and a --fails-without mutant" with "no src change":
+  guard-written has no killing input in 210 probe documents and the identity test (N2, 3295aa); the root-key mutant
+  is masked by F-FC (60e61d); the implied conjuncts of point 2 have none by construction. A ruling with one allowed
+  end turns each of these into a dispute.
+- **"Checks before reuse" leaves out 22 of the 30.** A mutant that widens `plannable` or `usable` is the same class,
+  an accept-set site with no killing input, and the next round's finding.
+- **It names no unit.** The unit is the conjunct; nothing finer exists, so the refinement of section 1 stops there.
+
+### 3. The design that ends it
+
+Deletion first, against the 30 conjuncts:
+
+| Option | Removes | Costs | Taken |
+|---|---|---|---|
+| Delete the memo | all 30 | `Schema::index` back from 0.439 of the base on C-logs to 1.0 (28ee0c); A2 | no |
+| Ask the memo from `Schema::index`'s root loop, not from `index_new_object` | rows 6 and 7 | a src change in the walk, its A/B, a correctness read; rows 8-30 stay | no |
+| Key the memo by node: `FieldPlan` in the field's data slot, replacing `FedSpecification` | row 7 by construction; row 4 becomes the one condition both memos share; nested fields get the memo | it is F-FC's fix plus H4's increment, and it changes bytes on documents with root keys, so the base's goldens cannot prove it | the right end shape, after phase 1: feed-cache-root-keys, then H4 |
+| No src change; the class closed by a table | none | one tests-and-docs round | chosen |
+
+**The class, in one line:** the memo takes a field only where the walk below it does one store step and one
+`index_item` per emission specification. **Its sites** are the conjuncts below, each a way to widen the accept set.
+"By reading" is my expectation, not a result; the round's runs decide.
+
+| # | Where | Conjunct | At Xapiand:68ceabce3 |
+|---|---|---|---|
+| 1 | index.cc:130 | the schema is unwritten at entry, else no plan is read | to run; by reading rows 3, 6 and 7 also stop the memo there |
+| 2 | index.cc:139 | `plan->usable` | rows 9-13 |
+| 3 | index.cc:139 | `!mut_schema` after the root keys | to run; by reading implied by 1 and 4 |
+| 4 | index.cc:139 | `fields.size() == object.size()`: no root key was processed | carried: mutant `memo-under-root-key` and edge 68 exist; survives by F-FC (60e61d); feed-cache-root-keys A1 |
+| 5 | index.cc:582-593 | comments, unrecursed and ignored names return before the memo is asked | to run (a root `_ignore` naming a planned field) |
+| 6 | plan.cc:179 | `mut_schema`: nothing written yet in this document | equivalent by a run (guard-written, 3295aa); the root's fields are read from the snapshot either way (index.cc:601, :629, :851) |
+| 7 | plan.cc:179 | `parent_properties != schema.get()`: only at the snapshot's root | **G1**, to kill: guard-root, probe killed, identity survived (3295aa) |
+| 8 | plan.cc:182, :61-75 | `plain_scalar(object)` | killed by the identity test at :490 (scalar-any, e99d69); not in the mutant script |
+| 9 | plan.cc:109 | the root is concrete | to run |
+| 10 | plan.cc:109 | the root recurses | to run; by reading shadowed by row 5 (index.cc:586) |
+| 11 | plan.cc:109 | the root is not a namespace | to run (a schema with a namespace root) |
+| 12 | plan.cc:110 | the root's type is object | to run |
+| 13 | plan.cc:112 | no root script (XAPIAND_LUA) | to run in a Lua build |
+| 14 | plan.cc:123-124 | the name is `_id`, `_version` or valid | to run |
+| 15 | plan.cc:124 | no dot in the name | to run |
+| 16 | plan.cc:131 | the field is found | by reading always true: the loop iterates the root's own keys (:121) |
+| 17 | plan.cc:135 | concrete | to run (a root field the schema gives no type) |
+| 18 | plan.cc:48 | concrete | by reading implied by 17 |
+| 19 | plan.cc:48 | complete | by reading implied by :138; its narrowing mutant `uncompleted` is killed by coverage (:455, 5efbeb) |
+| 20 | plan.cc:49 | type is not empty | by reading implied by 17 |
+| 21 | plan.cc:49 | type is not object | no base output to compare: a scalar for an object field asserts in both arms (N1, 54c820, value.cc:223); carried by N1's hunt row |
+| 22 | plan.cc:49 | type is not foreign | to run |
+| 23 | plan.cc:50 | the foreign slot is not foreign | to run |
+| 24 | plan.cc:50 | no endpoint | to run |
+| 25 | plan.cc:51 | not a namespace | to run (a namespace field with a scalar type and value) |
+| 26 | plan.cc:51 | no partial paths | to run |
+| 27 | plan.cc:51 | not inside a namespace | by reading implied by 11 |
+| 28 | plan.cc:52 | not a uuid field | to run |
+| 29 | plan.cc:54 | no script (XAPIAND_LUA) | as 13 |
+| 30 | plan.cc:159-163 | a build that wrote the schema leaves no fields | by reading implied by 17 |
+
+**Each row ends one of three ways**, recorded in the journal with its job:
+
+- **Killed:** an input on its far side in the suite, with the base's golden, and a `--fails-without` mutant, run once.
+- **Equivalent:** dropping it changes no output of the identity test and the ported differential, shown by a job, with
+  the conjunct that implies it. It stays as it is. A later probe that tells it apart makes it a killed row: its edge
+  and its mutant, confirmed by their job.
+- **Carried:** masked by a defect on main, with the quest or hunt row that kills it (row 4, row 21).
+
+A narrowing mutant needs nothing new: the coverage checks kill it (tests/test_indexing_restructure.cc:455).
+
+The round, tests and docs only:
+
+1. The journal gets the table, one row per site.
+2. Under `quiet light`, each conjunct not yet killed is dropped in turn and the identity test run (the shape of
+   recheck.sh's `mutants` mode). A survivor with a far-side input gets its edge; one with none is equivalent.
+3. The reviewer's differential joins the harness: probe2.cc's schemas and documents as corpora of
+   tests/test_indexing_restructure.cc (a `Corpus` already carries its schema, :322-327, :424), goldens recorded at the
+   base by the existing record path. Left out: the four documents of R1 (typed#145, typed#154, fc-warm#2 and #3),
+   which go to feed-cache-root-keys, and N1's.
+4. The mutant script gains `memo-below-root` (G1), scalar-any and null-unstored (killed in e99d69, not rerunnable
+   from the script today), and one per newly killed row.
+5. docs/design/indexing-pipeline.md's Proof states the cold-cache exception (R1's fix) and where the table is;
+   docs/mechanisms/indexing-pipeline.md names the accept set.
+6. Evidence once at the round's head: build-test, identity, a `--fails-without` job per killed row, one job for the
+   equivalent rows, CI green on six rows.
+7. `campaign accept indexing-restructure correctness --confirm G1=<the memo-below-root job>`, with `--fix-scope` for
+   the new fixture files. No review round: src is byte-equal to what both lenses read, and a finding's named test
+   passing is its confirmation (references/review.md, "How a review runs", 2).
+
+The converge decision's three questions:
+
+1. Is the class this quest's? Yes: the memo is. Row 4 and R1 are F-FC's, on main; row 21 is N1's, on main.
+2. Does an existing mechanism already hold the invariant? In src, the guards. In the proof, the identity harness with
+   the base's goldens: it lacks inputs, not machinery.
+3. What does reverting the introducing change cost? The class came with the fast path itself; reverting the fold
+   costs A2.
+
+The choice: **`--split`, not `--ruling`.** A ruling is "the design that ends the class" and holds the landing for a
+design-lens APPROVE after it, an eighth design round over a change with no design in it. It also leaves A3-A6 in the
+quest for the third time, so phase 1 could land only as `--upto` with the quest still open on its file set. The split
+is one choice, needs no review, and "the rest may land". The class text goes into the quest file as the lead's entry,
+citing this review:
+
+> The memo's accept set is one class, closed once, with no src change. Its sites are the 30 conjuncts in the
+> architecture review's table (index.cc:130, :139, :582-593; plan.cc:48-56, :109-135, :159, :179-182). The journal
+> gives each one row and one end: killed (an edge with the base's golden and a --fails-without mutant), equivalent
+> (one job shows no output changes; it stays), or carried (row 4: feed-cache-root-keys; row 21: N1). The reviewer's
+> probe2 joins the identity harness with base goldens, less F-FC's four documents and N1's. A2's "a mutant per
+> mechanism" means these rows.
+
+If the lead rules instead, the same text is the `--ruling`, and the design re-check is scoped to the table.
+
+### 4. What lands now and what splits
+
+Lands today, at the current code: nothing. Correctness is CHANGES on G1, and CI 50855952491 at Xapiand:68ceabce3 has
+four of six rows green and two still running as I write.
+
+Lands after the one round: phase 1 whole, by a plain `campaign land` once A3-A6 are split. That is the one walk with
+its memo, e1, e2, `exact_unchanged`, the slot fallback, the zero-shard refusal, the harness with the ported
+differential, the design, the mechanism note and the perf rows, at the src both lenses read. A1 and A2 as restated at
+Xapiand:c7bc978d6 are the quest. `--upto` is needed only if A3-A6 stay.
+
+One thing lands with it that the record does not say yet. Between this landing and feed-cache-root-keys', an inherited
+root key in a document (`_store: false`) reaches no root field the schema already has. At the base it reached the
+fields the feed cache had not seen, and then leaked into later documents. In f9a00f, typed#145 and typed#154 differ
+between base and head, and fc-cold#2 is `record {}` in both. The head is the base's warm-cache behavior, always. The
+correctness review files this as R1, "Introduced main"; the design review's H2 says "this branch", and both are true
+of different documents. hunt.md:725 says "in base and head alike", which holds for fc-cold only. The lead's options:
+land and state it in the landing's reason (recommended: the base's behavior depends on arrival order and drops stored
+fields of later plain documents, and the fix is the next quest in the same release), or hold phase 1 behind
+feed-cache-root-keys, which cannot start until this quest's walk lands.
+
+Splits:
+
+- **A3-A6** to a new quest, by this converge choice. It carries D203's items 1 and 3 with
+  tests/test_indexing_restructure_live.py (journal, msg-1), K2 for S4's proof, and A2's C-wiki half. The tool copies
+  this quest's file set to it (quests.py, `cmd_converge`): re-map it to its phases' files before it starts, or it
+  holds the schema walk against feed-cache-root-keys.
+- **feed-cache-root-keys** owns H2, R1's four documents as its fails-without, and row 4's mutant; its file set already
+  holds the edges' golden and the mutant script. Its fix gives both memos one validity condition: have it name that
+  predicate once, so index.cc:139 and walk.h:229 read the same one. That is where the conditions get fewer.
+- **Hunt rows:** N1, which makes row 21 killable once the walk throws; and the implied conjuncts (rows 3, 6, 16, 18,
+  19, 20, 27, 30, as their runs confirm): deleting them is a src change for whoever next owns plan.cc, H4's
+  increment at the latest.
+- H4 and H6 stay as the second review left them.
+
+### 5. Process causes
+
+| Cause | Evidence | The change that stops it |
+|---|---|---|
+| A2's "a mutant per mechanism" names no unit | F5 read it per step, H1 per condition, G1 per conjunct | The lead's entry names the unit: the table's rows. A criterion that asks for mutants lists what counts as one |
+| The class crossed lenses, and the tool compares a Class only within one | F5 on correctness, H1 on design, G1 on correctness; H1 closed by moving one mutant (lead ruling 2) with no site list | When a finding's mutant survives or is moved, the journal lists the class's other sites in that same round; the third-round sweep counts instances across lenses |
+| The reviewer's differential sat in .scratch for five days | the first review lists it as the fold's proof; the second finds "no job"; its first run on 12-21 found G1 and R1 | A reviewer's probe that passes is ported into the suite in the round that answers the review; this round does it |
+| The split was ruled twice and has no command outside a converge choice | status: "2 of 6 criteria", A3-A6 "names no job"; the second review's last row | This decision is the split. For campaign-v3 to triage, as before: a split outside a converge item |
+| A re-check began before CI at its head had ended | N3; 50855952491 still running; the second review's first row again | The same change: a re-check starts at a head whose CI is green on every row. Harmless here only because src equals Xapiand:ec25eba7a's |
+| One difference was filed under two origins | R1 "Introduced main", H2 "this branch", hunt.md:725 "in base and head alike" | A finding that mixes main's defect with the branch's change is two rows, and the branch's row says what the landing changes for a user |
+| A proposed ruling allowed one end per site | guard-written and the root-key mutant cannot be killed at this src | A class ruling names every allowed end (killed, equivalent by a run, carried) before the sweep starts |
+
+Not shown: the ends of the rows marked "to run" (the "by reading" entries are expectations); whether probe2's
+documents give the same goldens on Linux (the probe ran on macOS only); whether a `Schema` reaches `index` with
+`mut_schema` already set in production (row 1); the two CI rows still running. This session is a subagent with no
+title of its own.

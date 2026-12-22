@@ -29,7 +29,8 @@
 //   leave    a leaving node takes no shard of a later index; its earlier shard stays recorded
 //   restart  the map reads the same after the root group closes and reopens; nested paths by prefix
 //   install  what each node opens of a shard's group: founders with the voters, a joiner, none
-//   drop     an index's record deleted, its loads given back; a drop of none is done; the map forgets it
+//   drop     an index's record erased as a delete erases it (its tombstone, then the last ack's empty one); a path
+//            already erased is done, a path no record can have is refused; nested records stay
 //   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
@@ -45,6 +46,7 @@
 
 #include "cluster/groups.h"
 #include "cluster/shard_map.h"
+#include "cluster/tombstone.h"
 #include "index_pattern.h"
 #include "nested_patterns.h"
 #include "test_harness.h"
@@ -347,6 +349,23 @@ void test_restart() {
 	std::printf("restart: %zu indexes read back equal\n", paths.size());
 }
 
+// A delete's two root writes at `path` through `map`: the tombstone naming node 1, then its last ack's empty
+// tombstone, the record's erase at the stamp it read. True once no record is there.
+bool erase(Root& root, const cluster::ShardMap& map, const std::string& path) {
+	using Applied = membership::AttributesAnswer::Outcome;
+	const auto deadline = [] { return cluster::rpc::Clock::now() + std::chrono::seconds(6); };
+	const auto read = root.await(map.stamped(path, deadline()));
+	if (read.outcome != membership::RootRead::Outcome::present) {
+		return read.outcome == membership::RootRead::Outcome::absent;
+	}
+	const auto marked = root.await(map.replace_attributes(path, read.stamp(), cluster::tombstone({1}), deadline()));
+	if (marked.outcome != Applied::applied || !marked.current.record) {
+		return false;
+	}
+	return root.await(map.replace_attributes(path, marked.current.stamp(), cluster::tombstone({}), deadline())).outcome == Applied::applied &&
+		root.await(map.read(path, cluster::unrequested)).outcome == membership::RootRead::Outcome::absent;
+}
+
 // The record read at the root leader (shard-group-host R1): present or absent at a root index that
 // moves with each commit; a path no record can have, and a node that holds no root and knows no
 // leader, read unknown, never absent.
@@ -362,7 +381,7 @@ void test_read() {
 	const auto a = root.await(map.read("a", cluster::unrequested));
 	CHECK(a.outcome == Outcome::present && a.record == created);
 	CHECK_GT(a.index, missing.index);
-	CHECK(root.await(map.drop("a", cluster::unrequested)));
+	CHECK(erase(root, map, "a"));
 	const auto gone = root.await(map.read("a", cluster::unrequested));
 	CHECK(gone.outcome == Outcome::absent && !gone.record);
 	CHECK_GT(gone.index, a.index);
@@ -405,7 +424,7 @@ void test_attributes() {
 	CHECK_EQ(now.record->attributes, std::string("A"));
 
 	// Another incarnation: dropped and created again, with no attributes and another group.
-	CHECK(root.await(map.drop("s", cluster::unrequested)));
+	CHECK(erase(root, map, "s"));
 	REQUIRE(root.create("s", 2, 1));
 	const auto again = root.await(map.stamped("s", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
 	REQUIRE(again.outcome == membership::RootRead::Outcome::present);
@@ -494,16 +513,16 @@ void test_drop() {
 	CHECK(map.record_index("twitter/user", cluster::unrequested));
 	CHECK(map.record_index("twitter", cluster::unrequested));  // a create of a recorded index finds it
 	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter", "twitter/user"}));
-	CHECK(map.drop_index("twitter", cluster::unrequested));
+	CHECK(erase(root, map, "twitter"));
 	CHECK(!root.at("twitter").has_value());
 	CHECK(map.index_paths("", 0, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));  // the nested index stays
-	CHECK(map.drop_index("twitter", cluster::unrequested));  // none left: done
-	CHECK(!map.drop_index("/bad", cluster::unrequested));
+	CHECK(erase(root, map, "twitter"));  // none left: done
+	CHECK(!erase(root, map, "/bad"));
 	CHECK(map.index_paths("twitter", 1, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"twitter/user"}));
 	CHECK(map.record_index("a", cluster::unrequested));
 	CHECK(map.record_index("b", cluster::unrequested));
 	CHECK(map.index_paths("", 2, cluster::rpc::Clock::now() + std::chrono::seconds(6)) == (std::vector<std::string>{"a", "b"}));  // the first `limit` of them
-	std::printf("drop: records deleted, nested ones kept\n");
+	std::printf("drop: records erased through their tombstones, nested ones kept\n");
 }
 
 // A3's parity: master's walk fixture recorded at the root as the pool records it, and every pattern set expanded over

@@ -1629,14 +1629,14 @@ DatabasePool::finish_tombstoned(const std::string& path, std::uint64_t group)
 	namespace fs = std::filesystem;
 	const auto at = fs::path(dropped_directory()) / strings::format("{:016x}", group);
 	if (!fs::exists(at) && fs::is_directory(fs::path(path) / "strata")) {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
 		if (!fs::is_directory(at.parent_path())) {
 			fs::create_directories(at.parent_path());
 			sync_directory(at.parent_path().parent_path());
 		}
 		move_files(path, group);
 	} else {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}", repr(path), group);
 	}
 	finish_moved(path, group);
 }
@@ -1743,42 +1743,6 @@ DatabasePool::wake_index(std::string path)
 		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), exc.what());
 	} catch (const engine::Error& error) {   // no std::exception: a detached task lets nothing escape
 		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), error.description());
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel)
-{
-	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
-
-	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
-	try {
-		co_await drop_local(endpoint, bound, std::move(cancel));
-	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::not_found) {
-			throw;
-		}
-		missing = std::current_exception();
-	}
-	co_await drop_record(std::string(unsharded_path(endpoint.path).first), bound);
-	if (missing) {
-		std::rethrow_exception(missing);
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
-{
-	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
-	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
-		bool dropped = false;
-		IndexChores chores(*work_pool_);
-		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index, bound); });
-		if (!dropped) {
-			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
-		}
 	}
 }
 
@@ -1987,7 +1951,7 @@ DatabasePool::register_indexes()
 			continue;
 		}
 		if (gates_.deleting(index)) {
-			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
+			continue;   // a start's pending delete drops its files; recording it again would outlive them
 		}
 		if (!records->record_index(index, cluster::unrequested)) {
 			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.

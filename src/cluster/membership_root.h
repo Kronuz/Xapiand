@@ -80,10 +80,9 @@ struct RootSnapshot {
 
 // A root read that tells absent from unknown (shard-group-host R1, D8): the record present or absent
 // at root index `index`, or unknown (no leader, past its deadline, a corrupt record, no running node), which changes
-// nothing. closed: no read was made, this node is its own root (a cluster of one with its port closed); only
-// cluster::Server's reads answer it.
+// nothing.
 struct RootRead {
-	enum class Outcome : std::uint8_t { unknown = 0, present, absent, closed };
+	enum class Outcome : std::uint8_t { unknown = 0, present, absent };
 	Outcome outcome = Outcome::unknown;
 	std::uint64_t index = 0;                                // present, absent: the root index read at; 0 from a cache
 	std::optional<strata::placement::namespace_record> record;  // present's
@@ -208,8 +207,6 @@ class RootRecords final : public Root {
 	// The paths whose tombstone (a delete dropping its replicas, src/cluster/tombstone.h) names `node` among the
 	// holders that have not acked; nullopt when this node does not lead or cannot read.
 	void tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done);
-	// Deletes the record at `path` (strata::placement's delete_namespace): true once none is there.
-	void drop_index(std::string path, std::function<void(bool)> done);
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
 	// false when it did not commit.
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);

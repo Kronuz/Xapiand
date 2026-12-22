@@ -26,13 +26,14 @@ deletable (204, then 404); its nested index stays; a new index at its path, in t
 Usage: test_index_delete_http.py BINARY   (boots a node on a free port and a fresh data directory in the default
 temporary directory; as root, the node runs as nobody)
 """
-import http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import http.client, json, os, shutil, subprocess, sys, tempfile, threading, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
+from test_cluster_process import free_port  # below the ephemeral range: no connect takes it first
 
 binary = os.path.abspath(sys.argv[1])
 work = tempfile.mkdtemp(prefix="index-delete-")
-with socket.socket() as s:
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
+port = free_port()
 args = [binary, "--port", str(port), "--name", "indexdelete", "-D", os.path.join(work, "data")]
 if os.geteuid() == 0:
     # xapiand refuses to run as root without --uid: it runs as nobody, in a directory nobody owns.
@@ -143,7 +144,8 @@ try:
     check("the new index holds only its document", status == 200 and json.loads(data)["total"] == 1, (status, data[:160]))
 
     # Writers whose schema lives in another user index (`_foreign`) save it there while that index is DELETEd: each
-    # save holds its gate, so the index is whole after the 204, shard files only with its settings document.
+    # save holds its gate, so the index is whole after the 204, shard files only with its settings document. A save
+    # that meets the delete's tombstone answers 503 (the placement refuses a deleted index), never a 5xx of another kind.
     def foreign_race(i):
         fs, fa = "fs%d" % i, "fa%d" % i
         call("PUT", "/%s/" % fa, json.dumps({"_schema": {"_type": "foreign/object", "_foreign": "%s/schema1" % fs}}))
@@ -168,7 +170,7 @@ try:
         return deleted, bool(shards), settings, sorted(set(statuses))
 
     races = [foreign_race(i) for i in range(10)]
-    broken = [r for r in races if r[0] != 204 or r[1] != (r[2] == 200) or any(st >= 300 for st in r[3])]
+    broken = [r for r in races if r[0] != 204 or r[1] != (r[2] == 200) or any(st >= 300 and st != 503 for st in r[3])]
     check("foreign-schema writers racing a DELETE leave the index whole (10 races)", not broken, broken or races[:2])
 finally:
     node.kill()
