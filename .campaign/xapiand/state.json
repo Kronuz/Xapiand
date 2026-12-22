@@ -38631,6 +38631,36 @@
           "later": [],
           "reason": "A2's two document fixes measured (peak 29% smaller on C-logs, 16% on C-wiki, docs/s within noise; job 261208-212522-3b5ded), fails-without 3c0baf and fd5465, build-test 49ad0f; May land early allows A1's attribution and each fix with its evidence",
           "tested": "255eab75074821fdf66be423d294ae21813b284d"
+        },
+        {
+          "at": "2026-12-21T23:24:45",
+          "ci_skipped": "docs-only branch (docs/perf/memory-floor.md); CI 50968200902 failed only TSan on master flakes test_loop_yield :858 (hunt row 15) and cluster_server_root_leave3 :808 (new hunt row); no code differs from master",
+          "commit": "a48ba690de072826f5b0cd56afa17fe69700deed",
+          "criteria": {
+            "A1": "261221-220039-19e341"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "93fe82efee5d71baab9afaa15ef8a69a86023ea5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-220039-19e341",
+              "level": "light",
+              "seconds": 1001.1,
+              "state": "done",
+              "what": "memory-floor check build-test at 93fe82efee5d"
+            }
+          ],
+          "final": true,
+          "from": "b7f389a7110bd75a8aa683a37d5f69672f8463c9",
+          "reason": "",
+          "tested": "fb46006c8638d32c7cb6ca82bf2c39bc4568d526",
+          "waived": {
+            "261216-203900-70a250": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)",
+            "261216-221419-630c9b": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)",
+            "261216-224645-da9769": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)"
+          }
         }
       ],
       "lenses": [],
@@ -38646,6 +38676,18 @@
           "closed": "acted on: A2's document fixes measured and evidenced",
           "id": "msg-1",
           "text": "Lead: widened to src/engine/strata/document.* and src/engine/document.* (Xapiand:6e8c8db69); handler.cc and search_views.cc follow once cluster lands. Outcome restated to the whole-load baseline (S/X 1.05-1.08 logs, 1.32-1.44 wiki). A fresh contributor runs A2's document fixes."
+        },
+        {
+          "announced": {
+            "at": "2026-12-16T16:36:56",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a48ba690de07",
+          "at": "2026-12-16T16:36:56",
+          "by": "kronuz",
+          "id": "msg-2",
+          "text": "lead: ruling (a): the C-wiki residual that scales with documents prepared at once goes to indexing-restructure phase 4 (one prepare mechanism; quest file Decisions). Carry on with c3's evidence and A3; C-wiki's S/X is measured again after phase 4."
         }
       ],
       "milestone": "first-release",
@@ -38653,9 +38695,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-21T21:46:22",
+      "updated": "2026-12-21T23:25:10",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "memory-floor-wiki": {
