@@ -48454,12 +48454,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-22T02:33:47",
       "provides": [],
+      "reason": "design accepted; implementation needs src/cluster/membership_root.* and node.* (held by root-close-deadline) and CMakeLists.txt for the generation-cache pin (held by one-zstd); starts when root-close-deadline lands",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-21T22:44:49",
+      "until": [
+        "root-close-deadline"
+      ],
+      "updated": "2026-12-22T02:33:47",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
