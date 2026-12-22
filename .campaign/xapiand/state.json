@@ -66377,6 +66377,19 @@
           "unverified": [
             "build-test: no job"
           ]
+        },
+        {
+          "at": "2026-11-21T04:40:26",
+          "commit": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "evidence": [],
+          "final": false,
+          "on": "xapiand",
+          "reason": "recorded after the fact: v1.0.0-alpha.11 was tagged and shipped from the xapiand branch at Xapiand:cfc2a5b80 (owner approved the tag, D195); the branch's CI and release workflows ran before the tag; this records it",
+          "recorded": "2026-12-22T16:44:06",
+          "tested": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "unverified": [
+            "build-test: no job"
+          ]
         }
       ],
       "lenses": [],
@@ -66391,7 +66404,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-09T04:20:44",
+      "updated": "2026-12-22T16:44:06",
       "worktree": "../Xapiand-wt/xapiand/xapiand-final-release"
     },
     "xapiand-on-strata": {
