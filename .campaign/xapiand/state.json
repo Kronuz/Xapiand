@@ -30746,7 +30746,68 @@
       "updated": "2026-11-08T13:25:33"
     },
     "gen-cache-erase": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T01:44:26",
+          "base": "89a8195f8baa28f581ebd2259345392d0233fcfc",
+          "blobs": {
+            "AGENTS.md": "100644:c949729ff1f14f05857a8a28997e65a04709140b",
+            "ARCHITECTURE.md": "100644:3dc90939556895b43e0ac0603aa166f207ee9582",
+            "CHANGELOG.md": "100644:295c80e237d82386bfe742a8078aa4b7349c93ec",
+            "README.md": "100644:d79ed4c5ee0069bfb5f5f4262e6d4becba10787e",
+            "bench/ab.py": "100644:c04404faa38835206ba1297db519b262a2483799",
+            "bench/bench.cc": "100644:aed92a3b3b7d8b59a3dd7620c97fa5161f1c6361",
+            "docs/API.md": "100644:cd8123c702208c59b736dce0fd9bb4a52146277c",
+            "docs/perf/README.md": "100644:4cbc74d029541d9419541a8a23e4a1da48a0cf1c",
+            "generation_cache.hh": "100644:9f841751c30de5b02bfff8c75b5fda0f1f9b5bf7",
+            "test/differential.cc": "100644:fe875267c2326fe0a3a61b2d1b4f29062ff8443a",
+            "test/exception_safety.cc": "100644:be2796ce602b891b35a4eef86a8eabd83100bff4",
+            "test/first_insert.cc": "100644:34dd7abadb90a27d3106a450dbc0bbffe79e9903",
+            "test/test.cc": "100644:7ad386526aff090e6ec2d0e0f01cf7d92b64a22e"
+          },
+          "by": "review",
+          "commit": "93f7f631fb02176282d6804f8a90b5f39dfbfb6d",
+          "criteria": "3c250fcd1e1cc415",
+          "diffs": {
+            "AGENTS.md": "aa029e9a3138964f",
+            "ARCHITECTURE.md": "d3f49f5d1e69ee73",
+            "CHANGELOG.md": "430492fe2a0d7b72",
+            "README.md": "177e1c37fe0ff0cc",
+            "bench/ab.py": "bfcf7ae3fe9b7021",
+            "bench/bench.cc": "5684574430a531f1",
+            "docs/API.md": "999c2dac4b018fdc",
+            "docs/perf/README.md": "c50f3267c91ac0a6",
+            "generation_cache.hh": "7b3316edf801b878",
+            "test/differential.cc": "8cd35e40ea137f05",
+            "test/exception_safety.cc": "a8329d90873458b2",
+            "test/first_insert.cc": "fd20e2cd24759483",
+            "test/test.cc": "d58e6c00dc8a23bf"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                  "commit": "93f7f631fb02176282d6804f8a90b5f39dfbfb6d",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-010721-d3e956",
+                  "level": "light",
+                  "seconds": 10.2,
+                  "state": "done",
+                  "what": "gen-cache-erase check build-test at 93f7f631fb02"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "ce66349c23f215533f7ef98605af5c1abdf2d84a",
+          "reviewed": "507bd18bf8643dddaf06ea0b7209a6d051cd2494",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "89a8195f8baa28f581ebd2259345392d0233fcfc",
       "branch": "quest/xapiand/gen-cache-erase",
@@ -30783,7 +30844,7 @@
       "risk": "high",
       "status": "review",
       "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
-      "updated": "2026-12-22T00:01:51",
+      "updated": "2026-12-22T01:44:26",
       "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
     },
     "geo-correctness": {
