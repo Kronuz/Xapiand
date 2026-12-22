@@ -41,6 +41,9 @@
 //   joincap    the join pool (M4, A14): 8 joiners from one address and the 9th refused, none
 //              evicted; 64 at once and the 65th refused; an address past 10 a second delayed;
 //              idle slots freed 10 s after their accept
+//   close_home_late  a root close whose home step is still queued at its deadline is left: the group
+//              stays whole on its loop once the step runs (RootRecords::close)
+//   closed_unbind  a closed node's stop closes its own root at unbind, whatever time the stop has left
 //   xapiand_cluster_test_server [case]
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
@@ -62,6 +65,7 @@
 #endif
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
+#include <climits>    // for PATH_MAX
 #include <cmath>      // for std::floor
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit, std::malloc, std::free
@@ -73,8 +77,10 @@
 #include <mutex>      // for std::mutex
 #include <new>        // for std::align_val_t, std::nothrow_t, std::bad_alloc
 #include <random>     // for std::random_device
+#include <fcntl.h>     // for fcntl, F_GETPATH
 #include <sys/stat.h>  // for stat
-#include <unistd.h>   // for getpid, geteuid
+#include <sys/wait.h>  // for waitpid
+#include <unistd.h>   // for getpid, geteuid, fork, readlink
 
 #include <arpa/inet.h>   // for inet_pton
 #include <netinet/in.h>  // for sockaddr_in
@@ -767,33 +773,55 @@ void test_departure_voters() {
 
 // A10, B21: a root voter's leave hands its replica off before it retires, the leader's too:
 // leadership moves first, a replacement votes, and only then is the node retired.
-// The leader (node 1) of a root over `size` nodes leaves, once the root settled or as soon as every
-// node is a member (the root still growing); the root after names the others alone.
+// The root's leader of `size` nodes leaves, once the root settled or as soon as every node is a member
+// (the root still growing); the root after names the others alone. A root election may still run under
+// TSan or load, or start during the leave (elections at 250-500 ms): the leave then answers
+// `unavailable` with nothing decided, and is asked again once every node names one leader.
 void root_leave_of(NodeId size, bool settled) {
+	using Answer = rpc::DepartureAnswer;
 	Cluster c(false, false, size, true);
-	std::set<NodeId> all, rest;
+	std::set<NodeId> all;
 	for (NodeId n = 1; n <= size; ++n) {
 		c.start(n);
 		all.insert(n);
-		if (n != 1)
-			rest.insert(n);
 	}
 	const std::size_t voters_before = size < 5 ? 3 : 5, voters_after = cluster::membership::root_voters(size - 1);
 	if (settled)
 		CHECK(until([&] { return voters_of(c[1]).size() == voters_before && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
 	else  // every node a member and the root's record naming node 1, while the root still grows
 		CHECK(until([&] { return c[1].members() == size && voters_of(c[1]).contains(1); }, bounds::root_growth));
-	const auto before = voters_of(c[1]);
-	// The leader (node 1) leaves: when it is told it retired, the root no longer names it.
+	// The voter whose replica leads, its own copy naming it and every member's membership asking it.
+	const auto named_leader = [&]() -> NodeId {
+		NodeId lead = 0;
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				lead = n;
+		if (lead == 0 || c[lead].node->at_home([&] { return c[lead].node->root()->leader(); }) != lead || !voters_of(c[lead]).contains(lead))
+			return 0;
+		for (NodeId n = 1; n <= size; ++n)
+			if (c[n].leader() != lead)
+				return 0;
+		return lead;
+	};
+	const auto leader_named = bounds::root_election + bounds::leader_change;  // an election, then its leader in the keepalive answers
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = named_leader()) != 0; }, leader_named));
+	if (leaving == 0)
+		return;
+	std::set<NodeId> rest = all;
+	rest.erase(leaving);
+	const NodeId other = leaving == 1 ? 2 : 1;  // a node that stays, whose view the end reads
+	const auto before = voters_of(c[leaving]);
+	// The leader leaves: when it is told it retired, the root no longer names it.
 	std::atomic<bool> retired{false};
 	std::vector<std::pair<NodeId, bool>> at_retired;
-	NodeId asked_at_retired = 0;  // the root leader node 1's membership asked when it retired
+	NodeId asked_at_retired = 0;  // the root leader the leaving node's membership asked when it retired
 	std::mutex m;
-	// On node 1's home loop: the root leader's own copy of its records, which answered `drained`.
-	c[1].node->on_retired = [&] {
+	// On the leaving node's home loop: the root leader's own copy of its records, which answered `drained`.
+	c[leaving].node->on_retired = [&] {
 		std::lock_guard hold(m);
-		asked_at_retired = c[1].node->membership().leader();
-		for (NodeId n = 2; n <= size; ++n)
+		asked_at_retired = c[leaving].node->membership().leader();
+		for (NodeId n : rest)
 			c[n].node->at_home([&] {
 				auto* root = c[n].node->root();
 				if (root->leader() == n)
@@ -802,43 +830,58 @@ void root_leave_of(NodeId size, bool settled) {
 			});
 		retired = true;
 	};
-	std::promise<rpc::DepartureAnswer> left;
-	c[1].node->at_home([&] { c[1].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
-	const auto answer = left.get_future().get();
-	CHECK(answer.state != rpc::DepartureAnswer::State::refused);
-	if (answer.state == rpc::DepartureAnswer::State::refused)
+	const auto ask = [&] {
+		std::promise<Answer> left;
+		c[leaving].node->at_home([&] { c[leaving].node->leave([&](Answer a) { left.set_value(a); }); });
+		return left.get_future().get();
+	};
+	const auto unavailable = [](const Answer& a) { return a.state == Answer::State::refused && a.reason.starts_with("unavailable: "); };
+	auto answer = ask();
+	for (int asked = 1; unavailable(answer) && asked != 10; ++asked) {
+		std::fprintf(stderr, "root_leave: node %llu's leave answered %s; asked again once one leader is named\n",
+					 static_cast<unsigned long long>(leaving), answer.reason.c_str());
+		if (!until([&] { return named_leader() != 0; }, leader_named))
+			break;
+		answer = ask();
+	}
+	CHECK(answer.state != Answer::State::refused);
+	if (answer.state == Answer::State::refused)
 		std::fprintf(stderr, "root_leave: refused: %s\n", answer.reason.c_str());
 	CHECK(until([&] { return retired.load(); }, bounds::root_growth));
 	if (!retired)
 		for (NodeId n = 1; n <= size; ++n)
 			std::fprintf(stderr, "root_leave: node %llu leader %llu root %s state %s\n", static_cast<unsigned long long>(n),
 						 static_cast<unsigned long long>(c[n].leader()), text(root_of(c[n])).c_str(),
-						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(1).state; })));
+						 rpc::name(c[n].node->at_home([&] { return c[n].node->root()->departure(leaving).state; })));
 	for (NodeId n = 1; !retired && n <= size; ++n)
 		if (const auto r = c[n].node->root()->replica())
 			std::fprintf(stderr, "root_leave: node %llu replica %llu applied %llu voter %d leader %d\n", static_cast<unsigned long long>(n),
 						 static_cast<unsigned long long>(r->incarnation), static_cast<unsigned long long>(r->applied), int(r->voter), int(r->leader));
 	if (!retired)
-		std::fprintf(stderr, "root_leave: node 1 member %d dir %d\n", int(c[1].node->at_home([&] { return c[1].node->root()->member(); })),
-					 int(std::filesystem::exists(c.dir / "root1")));
+		std::fprintf(stderr, "root_leave: node %llu member %d dir %d\n", static_cast<unsigned long long>(leaving),
+					 int(c[leaving].node->at_home([&] { return c[leaving].node->root()->member(); })),
+					 int(std::filesystem::exists(c.dir / ("root" + std::to_string(leaving)))));
 	{
 		std::lock_guard hold(m);
 		CHECK(!at_retired.empty());
 		for (const auto& [node, voter] : at_retired)
-			CHECK(node != 1);
-		// Removed from the root, node 1 found the new leader by asking the members ("Whom a node asks").
-		CHECK(asked_at_retired != 0 && asked_at_retired != 1);
-		std::printf("root_leave: voters %zu before with node 1, root %s when node 1 retired\n", before.size(), text(at_retired).c_str());
+			CHECK(node != leaving);
+		// Removed from the root, the leaving node found the new leader by asking the members ("Whom a node asks").
+		CHECK(asked_at_retired != 0 && asked_at_retired != leaving);
+		std::printf("root_leave: voters %zu before with node %llu, root %s when it retired\n", before.size(),
+					static_cast<unsigned long long>(leaving), text(at_retired).c_str());
 	}
 	CHECK(until([&] {
-		const auto leader = c[2].leader();
-		for (NodeId n = 3; n <= size; ++n)
+		const auto leader = c[other].leader();
+		for (NodeId n : rest)
 			if (c[n].leader() != leader)
 				return false;
-		return leader != 0 && leader != 1;
+		return leader != 0 && leader != leaving;
 	}, bounds::root_election));
-	CHECK(until([&] { return voters_of(c[2]).size() == voters_after && !voters_of(c[2]).contains(1) && root_is(c, rest, voters_of(c[2])); }, bounds::root_shrink));
-	CHECK(before.contains(1));
+	CHECK(until([&] {
+		return voters_of(c[other]).size() == voters_after && !voters_of(c[other]).contains(leaving) && root_is(c, rest, voters_of(c[other]));
+	}, bounds::root_shrink));
+	CHECK(before.contains(leaving));
 }
 
 void test_root_leave() {
@@ -1816,6 +1859,128 @@ void test_state_files() {
 	std::filesystem::remove_all(dir);
 }
 
+// The descriptors open on `root`/records: the root group's PosixIO holds one for as long as the group
+// lives; -1 where the platform names no descriptor's path.
+int records_fds(const std::string& root) {
+	int n = 0;
+	char buf[PATH_MAX + 1];
+	for (int fd = 0; fd < 4096; ++fd) {
+#ifdef __APPLE__
+		if (::fcntl(fd, F_GETPATH, buf) == -1)
+			continue;
+#else
+		const auto l = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buf, PATH_MAX);
+		if (l < 0)
+			continue;
+		buf[l] = 0;
+#endif
+		const std::string p(buf);
+		if (p.size() >= root.size() + 8 && p.compare(0, root.size(), root) == 0 && p.compare(p.size() - 8, 8, "/records") == 0)
+			++n;
+	}
+	return n != 0 ? n : -1;
+}
+
+// Runs `body` in a child process that ends as a left stop ends the process (_Exit): a left close's group must
+// outlive the process, so nothing of the root is destroyed. The child's checks fail the case; its 77 skips it.
+template <class Body> void in_child(Body body) {
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid == 0) {
+		body();
+		std::fflush(nullptr);
+		std::_Exit(testh::failures ? 1 : 0);
+	}
+	int status = 0;
+	CHECK(pid > 0 && ::waitpid(pid, &status, 0) == pid);
+	if (WIFEXITED(status) && WEXITSTATUS(status) == 77)
+		std::exit(77);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+// Skips the case (77) where descriptors name no path.
+void need_fds(const char* name, const std::string& root) {
+	if (records_fds(root) != -1)
+		return;
+	std::printf("%s: skipped: no descriptor names its path here\n", name);
+	std::fflush(nullptr);
+	std::_Exit(77);
+}
+
+// Runs `body` in a child (in_child) over a lone-voter root, opened and written once.
+void left_close_case(const char* name, void (*body)(Standin&, const std::string& root)) {
+	in_child([&] {
+		const auto dir = std::filesystem::current_path() / (std::string(name) + "." + std::to_string(::getpid()));
+		std::filesystem::remove_all(dir);
+		std::filesystem::create_directories(dir);
+		const auto root = std::filesystem::canonical(dir).string();
+		auto* groups = new cluster::Groups(dir / "groups");
+		auto* s = new Standin(*groups, dir / "root", 7);
+		CHECK(s->records && s->write("a"));
+		if (!s->records)
+			return;
+		need_fds(name, root);
+		body(*s, root);
+	});
+}
+
+// Runs a step on the home loop and waits for it: every step posted before it has run.
+void home_drained(Standin& s) {
+	std::promise<void> ran;
+	auto f = ran.get_future();
+	asio::post(s.home, [&ran] { ran.set_value(); });
+	f.wait();
+}
+
+// F1 (root-close-deadline): a close whose home step is still queued at its deadline is left: it answers
+// false, and again at a second call, and once the home step runs the group is whole on its loop.
+void test_close_home_late() {
+	left_close_case("close_home_late", [](Standin& s, const std::string& root) {
+		const int before = records_fds(root);
+		std::promise<void> go;
+		auto held = go.get_future().share();
+		asio::post(s.home, [held] { held.wait(); });
+		const auto t0 = std::chrono::steady_clock::now();
+		const bool closed = s.records->close(t0 + 200ms);
+		const auto took = std::chrono::steady_clock::now() - t0;
+		go.set_value();
+		home_drained(s);
+		const int after = records_fds(root);
+		std::printf("close_home_late: close answered %d in %lld ms; records fds %d before, %d after the home step ran\n", int(closed),
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), before, after);
+		CHECK(!closed);
+		CHECK(took >= 200ms && took < 2s);  // its deadline, then left
+		CHECK(!s.records->close());  // a second close answers the first one's leave
+		CHECK_EQ(after, before);  // left on its loop, never destroyed
+	});
+}
+
+// F2 (root-close-deadline): a closed node's stop closes its own root at unbind with no deadline, so a stop whose
+// deadline is spent by then still closes it: quiesce and unbind answer true and the root's group is gone.
+void test_closed_unbind() {
+	in_child([] {
+		Cluster c(false, false, 1);
+		auto closed = c.options(1);
+		closed.closed = true;
+		c[1].begin(std::move(closed), c.journal(1));
+		auto& node = *c[1].node;
+		CHECK(until([&] { auto r = node.root()->replica(); return r && r->leader; }, bounds::root_election));
+		const auto root = std::filesystem::canonical(c.dir / "root1").string();
+		need_fds("closed_unbind", root);
+		const int before = records_fds(root);
+		const auto t0 = std::chrono::steady_clock::now();
+		const bool quiesced = node.quiesce(t0);  // a spent deadline: the closed node's root is not closed here
+		const bool unbound = node.unbind();
+		const auto took = std::chrono::steady_clock::now() - t0;
+		const int after = records_fds(root);
+		std::printf("closed_unbind: quiesce %d, unbind %d in %lld ms; records fds %d before, %d after\n", int(quiesced), int(unbound),
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), before, after);
+		CHECK(quiesced);
+		CHECK(unbound);
+		CHECK_EQ(after, -1);  // closed: no descriptor left on its records
+	});
+}
+
 void test_resolve() {
 	namespace ct = kronuz::consensus::transport;
 	const auto dir = std::filesystem::current_path() / ("test_resolve." + std::to_string(::getpid()));
@@ -1932,7 +2097,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

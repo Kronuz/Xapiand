@@ -96,6 +96,9 @@ public:
 		virtual std::string serialize() const = 0;
 		// Calls the sink for each term, in the order the terms first arrived.
 		virtual void terms(const TermSink& sink) const = 0;
+		// The heap bytes the document holds, itself included (a Document owns it through a pointer): its storage's
+		// capacity, the stored data included.
+		virtual std::size_t held_bytes() const noexcept = 0;
 
 #ifdef ENGINE_CENSUS
 		// Calls visit(field name + term, wdf, positions) for each term in that order; the number of values set.
@@ -163,6 +166,20 @@ public:
 	// Calls the sink for each term, in the order the terms first arrived.
 	void terms(const TermSink& sink) const {
 		native_->terms(sink);
+	}
+
+	// The heap bytes the document holds, its engine's form and its field table: what a pending write holds of it.
+	std::size_t held_bytes() const noexcept {
+		auto bytes = native_->held_bytes() + fields_.capacity() * sizeof(Field) + table_.capacity() * sizeof(std::uint32_t);
+		for (const auto& field : fields_) {
+			bytes += heap_bytes(field.name);
+		}
+		return bytes;
+	}
+
+	// The bytes a string holds past its own object: none while it is short enough to live inside it.
+	static std::size_t heap_bytes(const std::string& s) noexcept {
+		return s.capacity() > std::string().capacity() ? s.capacity() + 1 : 0;
 	}
 
 	// The engine's own form of the document, for the engine that made it.

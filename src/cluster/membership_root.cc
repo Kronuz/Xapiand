@@ -54,19 +54,23 @@ namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
-// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
-template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
-	std::promise<T> p;
-	auto f = p.get_future();
+// Runs `work` on `on`: the future answers its end, rethrowing its error. The promise is shared, so a
+// waiter that stops waiting leaves it to the work's end.
+template <class T> auto spawned(task::scheduler_ref on, task::task<T> work) {
+	auto p = std::make_shared<std::promise<T>>();
+	auto f = p->get_future();
 	if constexpr (std::is_void_v<T>) {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e) { e ? p.set_exception(e) : p.set_value(); });
+		task::spawn(on, std::move(work), [p](std::exception_ptr e) { e ? p->set_exception(e) : p->set_value(); });
 	} else {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e, std::optional<T> v) {
-			e ? p.set_exception(e) : p.set_value(std::move(*v));
+		task::spawn(on, std::move(work), [p](std::exception_ptr e, std::optional<T> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
 		});
 	}
-	return f.get();
+	return f;
 }
+
+// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
+template <class T> T blocking(task::scheduler_ref on, task::task<T> work) { return spawned(on, std::move(work)).get(); }
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
@@ -1358,40 +1362,70 @@ void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
 	});
 }
 
-void RootRecords::close() {
+bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	if (closed_.exchange(true)) {
-		return;
+		return !left_.load();
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
-		return;
+		return true;
 	}
+	const auto past = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+	const auto in_time = [deadline](auto& f) {
+		if (deadline == std::chrono::steady_clock::time_point::max()) {
+			f.wait();  // no deadline: no time arithmetic near the clock's end
+			return true;
+		}
+		return f.wait_until(deadline) == std::future_status::ready;
+	};
+	const auto leave = [this] {
+		left_ = true;
+		return false;
+	};
 	while (changing_.load()) {
+		if (past()) {
+			return leave();  // the join or drop under way keeps its group on the work thread
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));  // a join or drop under way ends first
 	}
-	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after.
-	std::promise<std::unique_ptr<Group>> quiet;
-	auto at_home = quiet.get_future();
-	asio::post(home_, [this, &quiet] {
+	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after. The
+	// promises are shared: a wait that ends at the deadline leaves them to a step that answers later. The
+	// home step hands the group over unowned, so one it hands to a waiter that left stays on its loop.
+	auto quiet = std::make_shared<std::promise<Group*>>();
+	auto at_home = quiet->get_future();
+	asio::post(home_, [this, quiet] {
 		*alive_ = false;
 		timer_.reset();
 		if (group_) {
 			group_->closed = true;
 		}
-		quiet.set_value(std::move(group_));
+		quiet->set_value(group_.release());
 	});
-	auto g = at_home.get();
+	if (!in_time(at_home)) {
+		return leave();  // the home loop's step takes the group when it runs, and leaves it on its loop
+	}
+	std::unique_ptr<Group> g(at_home.get());
 	if (!g) {
-		return;
+		return true;
+	}
+	auto done = spawned(g->loop->scheduler(), g->close());
+	if (!in_time(done)) {
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the next leader installs the learner
+		return leave();
 	}
 	try {
-		blocking(g->loop->scheduler(), g->close());
+		done.get();
 	} catch (const std::exception&) {
 	}
 	while (g->inflight.load()) {
+		if (past()) {
+			static_cast<void>(g.release());  // a step under way still uses it
+			return leave();
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	g->index->close();
+	return true;
 }
 
 void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {

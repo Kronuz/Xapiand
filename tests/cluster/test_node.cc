@@ -328,7 +328,8 @@ void test_down() {
 	CHECK(c[1].home([&] { return c[1].membership->liveness()->state(2); }) == membership::Liveness::up);
 }
 
-// "Whom a node asks": a leader that answers naming none is left, not asked forever, and followed back.
+// "Whom a node asks": a leader that answers naming none is left, not asked forever, and followed back;
+// a leader learned by redirect is asked, never named in an answer before it answers itself.
 void test_leader_none() {
 	Three c;
 	CHECK(until([&] { return c.formed(); }, bounds::formation));
@@ -336,6 +337,19 @@ void test_leader_none() {
 	CHECK(until([&] { return c[2].leader() == 0 && c[3].leader() == 0; }, bounds::leader_change));
 	c[1].home([&] { c[1].root->lead(1); });
 	CHECK(until([&] { return c[2].leader() == 1 && c[3].leader() == 1; }, bounds::leader_change));
+	// Node 1 names node 3, whose membership stopped: a keepalive to it waits out its deadline unanswered.
+	// Node 2 asks node 3 on node 1's redirect and, asked meanwhile, names none: an echo would name 3.
+	c[3].home([&] { c[3].membership->stop(); });
+	c[1].home([&] { c[1].root->lead(3); });
+	for (int probe = 0; probe < 5; ++probe) {
+		CHECK(until([&] { return c[2].leader() == 3; }, bounds::leader_change));
+		const auto a = c[1].ask(2);
+		CHECK(a && a->leader == 0);
+	}
+	c[1].home([&] { c[1].root->lead(1); });
+	CHECK(until([&] { return c[2].leader() == 1; }, bounds::leader_change));
+	const auto a = c[3].ask(2);
+	CHECK(a && a->leader == 1);  // heard answer as the leader: named again
 }
 
 // Two nodes whose stale views name each other: the redirects are hurried asks, at most two a tick

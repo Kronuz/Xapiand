@@ -135,9 +135,11 @@ class Server {
 	// The process stop's halves (docs/mechanisms/shard-groups.md, "The process stop"): quiesce() stops membership and
 	// closes an open node's root (its root reads answer unknown after); the transport still carries the shard groups
 	// the pool hosts, so their closes end, until unbind() closes a closed node's own root (open for the drain until
-	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent.
-	void quiesce();
-	void unbind();
+	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent. Each answers
+	// false when the open node's root close was left at quiesce's `deadline` (Node::quiesce): the server must
+	// outlive the process.
+	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
+	bool unbind();
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 

@@ -150,11 +150,12 @@ These come from outside the Kronuz libraries, also through `FetchContent`.
 | [Asio](https://github.com/chriskohlhoff/asio) | 1.36.0 | Networking and the event loops, standalone (no Boost) |
 | [CLI11](https://github.com/CLIUtils/CLI11) | 2.4.2 | Command-line option parsing |
 | [cppcodec](https://github.com/tplgy/cppcodec) | 0.2 | Base-N codecs |
-| [LZ4](https://github.com/lz4/lz4) | 1.8.1 | LZ4 compression |
+| [LZ4](https://github.com/lz4/lz4) | 1.11.1 | LZ4 compression, the pinned static release `compressors` builds |
+| [zstd](https://github.com/facebook/zstd) | 1.6.0 | Zstandard compression, the pinned static release `compressors` builds |
 | [prometheus-cpp](https://github.com/jupp0r/prometheus-cpp) | 1.2.4 | The `/:metrics` exposition (core only) |
 | [RapidJSON](https://github.com/Tencent/rapidjson) | a pinned commit | JSON parsing and writing |
 | [libyaml](https://github.com/yaml/libyaml) | 0.2.5 | YAML bodies |
 | [Lua](https://www.lua.org/) | 5.4.7 | Document scripts, through the C API, with a patch that meters their work |
 
-The system provides the rest: zstd, libuuid, zlib, the threads library and, with
+The system provides the rest: libuuid, zlib, the threads library and, with
 HTTPS on (the default), OpenSSL 3.
