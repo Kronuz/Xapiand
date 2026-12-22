@@ -15816,6 +15816,21 @@
         "todo": "59814e15"
       },
       "text": "to do, critical path first:\ntodo: unpark speed-floor (until memory-floor, query-floor met; new): `campaign set speed-floor status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:29:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:29:37",
+      "by": "campaign",
+      "closed": "answered: handler.cc and handler.h added to the file set; option 1 first, option 2 as fallback; a fresh contributor is on it, Linux memory.peak is the lead's to arrange",
+      "id": "msg-1301",
+      "settles": {
+        "todo": "6e7ee6ea"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: the fix is in src/database/handler.cc, outside the file set; it asks: Lead: the 17 MiB C-wiki gap is in `src/database/handler.cc`, outside the file set (document.cc/h, tests, the note). Inside it, StrataDocument exact sizing saves about 11 MiB at best and needs a \"built\" call from the handler anyway. Options (numbers from 1de0e0's snapshot, 4,000 pending objects): 1.\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
