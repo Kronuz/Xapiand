@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: ready for review
+State: waiting on jobs 261221-201008-d1c6e5 261221-201010-e1c115 261221-201025-b44f38
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
@@ -36,7 +36,7 @@ goldens r15 261221-162103-6b2a26 (base d067cf4a6, twice, equal; arms 261221-1621
 | 9-13 | usable-unconcrete, -unrecursed, -namespace, -any-type, -scripted | equivalent | EQ 261221-163922-b63049 |
 | 14 | plan-reserved-names | killed: every planned document | 261221-163850-3fbe56 |
 | 15 | plan-dotted-names | equivalent (no dotted schema key) | EQ 261221-163922-b63049 |
-| 16 | plan-unfound | equivalent (iterates the root's keys) | EQ 261221-163922-b63049 |
+| 16 | plan-unfound | equivalent (iterates the root's keys) | EQ 261221-201008-d1c6e5 (re-anchored at 4d74a1394; b63049's run did not apply) |
 | 17 | plan-unconcrete-completed | killed: edges, probe field-untyped | 261221-163852-7208bb |
 | 18-20 | plannable-unconcrete, -incomplete, -empty-type | equivalent (implied by 17, :138) | EQ 261221-163922-b63049 |
 | 21 | plannable-object | carried: N1's hunt row | survived in the local screen |
@@ -102,11 +102,11 @@ change the specification still fills, or replays, the cache under that specifica
 
 ## Evidence
 
-All at f48f78135 (code b0cff3a57), queued once.
+At f48f78135 (code b0cff3a57), queued once; the two rows rerun at 6d9b88e3e (tests-only commit 4d74a1394).
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md; allocation sites 261221-164057-8d3d17 (rerun of ec2d8a), listed in docs/perf/indexing-restructure.md; suite build-test 261221-163927-51dd7e |
-| A2 | Identity 261221-163841-49444e (edges, probe, C-logs, C-wiki against goldens r15 261221-162103-6b2a26 at the base); build-test 261221-163927-51dd7e; accept set: equivalent 261221-163922-b63049 (24 mutants), fails without memo-below-root 261221-163844-9fa229 (G1), scalar-any 261221-163846-210d25, null-unstored 261221-163848-65fe9e, plan-reserved-names 261221-163850-3fbe56, plan-unconcrete-completed 261221-163852-7208bb, plan-feed-cached 261221-163854-da3440 (U1); earlier findings: uncompleted 261221-163857-e97610, wrong-prefix 261221-163859-c1c944, float-as-integer 261221-163901-7be8cc, memo-stored-raw 261221-163903-9bcc0b, field-order 261221-163905-f7ea70, root-spc-unfed 261221-163908-d1e8b6, replicas-record-only 261221-163910-588bd4, shards-unchecked 261221-163912-8a5a1e, loop-serial 261221-163914-54ba37. CPU per 1k documents vs base: 261217-003416-28ee0c (docs/perf/indexing-restructure.md; C-wiki's half is phase 3's, lead ruling 2026-12-16). |
+| A2 | Identity 261221-163841-49444e (edges, probe, C-logs, C-wiki against goldens r15 261221-162103-6b2a26 at the base); build-test 261221-163927-51dd7e; accept set: equivalent 261221-163922-b63049 (24 mutants; 23 equivalent, plan-unfound did not apply) and plan-unfound 261221-201008-d1c6e5, fails without memo-below-root 261221-163844-9fa229 (G1), scalar-any 261221-163846-210d25, null-unstored 261221-163848-65fe9e, plan-reserved-names 261221-163850-3fbe56, plan-unconcrete-completed 261221-163852-7208bb, plan-feed-cached 261221-163854-da3440 (U1); earlier findings: uncompleted 261221-163857-e97610, wrong-prefix 261221-163859-c1c944, float-as-integer 261221-163901-7be8cc, memo-stored-raw 261221-163903-9bcc0b, field-order 261221-163905-f7ea70, root-spc-unfed 261221-163908-d1e8b6, replicas-record-only 261221-163910-588bd4, shards-unchecked 261221-201010-e1c115 (forked cases, a FAIL line; 8a5a1e died on SIGFPE) with the shards test at the head 261221-201025-b44f38, loop-serial 261221-163914-54ba37. CPU per 1k documents vs base: 261217-003416-28ee0c (docs/perf/indexing-restructure.md; C-wiki's half is phase 3's, lead ruling 2026-12-16). |
 | A3-A6 | Split to their phase's quest (lead ruling 2026-12-16); no evidence in this quest |
 
 G1's confirming job for `campaign accept indexing-restructure correctness --confirm G1=`: 261221-163844-9fa229.
