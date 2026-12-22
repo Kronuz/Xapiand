@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: waiting on jobs (lead, 2026-12-21: the six slot jobs were refused, exit 125, building directories the slot guard could not see; resubmitted with --build steps, comments stripped, chained after f904d7) 261221-180026-b3af4a 261221-180037-a3a40a 261221-180038-182269 261221-180040-012ca6 261221-170823-b33c96 261221-170824-f904d7 261221-170827-cec848 261221-170827-d2c8eb 261221-180041-eba01f
+State: waiting on jobs (lead, 2026-12-21: the shared slot refused every build-step resubmit, exit 125, campaign-v3 msg-677/678; the five run in fresh slots: release 261221-180155-f5ad3d then 261221-180157-efa407; asan 261221-180158-9cd239, 261221-180200-1ac591, 261221-180201-502e31; f904d7, b33c96, cec848, d2c8eb passed or failed as named)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -70,10 +70,10 @@ Round 2, at Xapiand:1c4fdbd2e (jobs queued 2026-12-21):
 | Criterion | Evidence |
 |---|---|
 | A1 | t10's Stop 3 overrun: 261201-050414-3269e2 (failed 1 of 6, exit 75 after 66.1 s, the old head); test_node, loop_yield, t10 harness: round 1's at base Xapiand:1e7c6936a, see Next 2 |
-| A2 | lanes bound 261221-180026-b3af4a (x3: most closes at once above the partitions); t10_lua_asan x6 261221-180038-182269; test_node x18 261221-170823-b33c96; loop_yield x48 261221-170824-f904d7 |
-| A3 | lanes mutant (per_group 1) 261221-180037-a3a40a; test_node 261221-170827-cec848; loop_yield 261221-170827-d2c8eb; t10 20 s bound 261221-180041-eba01f |
+| A2 | lanes bound 261221-180155-f5ad3d (x3: most closes at once above the partitions); t10_lua_asan x6 261221-180158-9cd239; test_node x18 261221-170823-b33c96; loop_yield x48 261221-170824-f904d7 |
+| A3 | lanes mutant (per_group 1) 261221-180157-efa407; test_node 261221-170827-cec848; loop_yield 261221-170827-d2c8eb; t10 20 s bound 261221-180201-502e31 |
 | A4 | docs/perf/arm64-flakes.md |
-| probe | Stop 3 before/after: t10_lua_asan per_group 1 vs head interleaved x3, 261221-180040-012ca6 |
+| probe | Stop 3 before/after: t10_lua_asan per_group 1 vs head interleaved x3, 261221-180200-1ac591 |
 
 Round 1 (superseded at the merged head): A1 6621ce, b47df8, a2759e; A2 612a9f, 674498, 3269e2 (failed); A3 1d8bbc,
 b536ae, 7db826.
