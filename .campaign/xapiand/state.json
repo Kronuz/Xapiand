@@ -36667,9 +36667,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T00:57:55",
+      "updated": "2026-12-22T02:55:13",
       "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
     },
     "lib-doc-nits": {
