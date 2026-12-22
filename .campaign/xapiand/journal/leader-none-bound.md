@@ -1,6 +1,6 @@
 # leader-none-bound: journal
 
-State: ready for review
+State: waiting on jobs 261222-011922-721c86 261222-011928-e8d8c9 261222-011933-0b9bea 261222-011953-96eb3e 261222-011957-8dd8e6
 Quest: .campaign/xapiand/quests/leader-none-bound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,7 +14,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Targeted run of cluster_node_* and cluster_server_* at the fix, then the evidence round.
+1. Jobs at c2071d5ff (fix a9b173abd): read each result; a failure gets one hypothesis, then a fix round.
 
 ## Blocked on
 
@@ -83,8 +83,8 @@ Four swapped ticks past node 1's tick exceed the 2.5 s bound: the failure of job
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: mechanism and bound above; jobs below |
-| A2 | pending |
+| A1 | mechanism and bound above (file:line); 261222-011922-721c86 (cluster_node_leader_none at the fix, `--for A1,A2`); TSan, cluster tests, own slot and build: 261222-011953-96eb3e; build-test (`campaign verify`): 261222-011957-8dd8e6 |
+| A2 | 261222-011933-0b9bea (leader_none 20 rounds beside 8 busy loops); mutant 261222-011928-e8d8c9 (`--fails-without`, 322899745 on mutant/leader-none-bound/echo: serve() names `leader_` again) |
 | A3 | pending: CI at the pushed head |
 
 Iteration (not evidence): the new phase of test_leader_none at master's membership code failed 5 of
