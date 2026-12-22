@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261222-015654-9c5e21 261222-015657-e6c439 261222-015659-508652 261222-015701-9d7f34 261222-015704-6c35fa 261222-015706-0e7ab1 261222-015709-7ae7ab 261222-015711-1cbbd7 261222-015714-6c9add 261222-015715-ff02e5 261222-015717-2c7dbc
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -58,6 +58,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   9c65ae measure fix 1a and are superseded by the ones below; the lead's rule here is never to cancel, so they stay:
   lead, cancel them if the machine is short. A2 now uses `abx.sh` (head, master abfd7c7ea and X in one job, order
   rotating by round; `abx_summary.py`).
+- Jobs at Xapiand:724bde5b5 (code = bac9641ce): test 9c5e21; mutants e6c439 (4510dd881), 508652 (f6106b6d5);
+  A2 footprint 9d7f34 C-wiki, 6c35fa C-logs (abx, 3 rounds); A3 0e7ab1 C-wiki rounds 1-3 x 10 runs, 7ae7ab /
+  1cbbd7 / 6c9add C-logs rounds 1 / 2 / 3 x 5 runs; lite ff02e5 (no --for); gate 2c7dbc. The tool cancelled lite
+  9c65ae and gate b48b8f at the move; 54b702 (running), 1c4611, 311492, fb587c stay at 417c9252a.
 
 ## Next
 
@@ -91,10 +95,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending: 261222-010727-e7a0fd (test), 261222-010732-5d23bd (mutant), 261222-010759-e0bf87 (C-wiki), 261222-010803-b9745b (C-logs); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
-| A3 | pending: 261222-010807-54b702 (C-wiki), 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (C-logs rounds 1-3) |
+| A2 | pending: 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-015701-9d7f34 (C-wiki head/master/X), 261222-015704-6c35fa (C-logs head/master/X); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
+| A3 | pending: 261222-015706-0e7ab1 (C-wiki), 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add (C-logs rounds 1-3) |
 
-Other jobs: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
+Other jobs: fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
+must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
+261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (superseded, left to run). Earlier: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
 
 ## Result
