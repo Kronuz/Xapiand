@@ -15630,6 +15630,110 @@
         "todo": "2e46644d"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261221-204357-52a89d, 261221-204408-8aaad5, 261221-204411-3c61c6, 261221-204413-578a5a, 261221-204415-72355f, 261221-204417-be0fc2, 261221-204420-48ceb5, 261221-204422-8e5e03 and 261221-204424-e9da99, which passed 2 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:46:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:46:30",
+      "by": "campaign",
+      "closed": "memory-floor active with a contributor; feed-cache-root-keys started with a contributor; indexing-throughput next, after these three launches settle",
+      "id": "msg-1291",
+      "settles": {
+        "todo": "f30b5695"
+      },
+      "text": "to do, critical path first:\ntodo: unpark memory-floor (until indexing-restructure, flake-hunt met; new): `campaign set memory-floor status=active`, or park it again with a reason\ntodo: start feed-cache-root-keys (launchable; new): `campaign start feed-cache-root-keys`, or park it with a reason\ntodo: start indexing-throughput (launchable; new): `campaign start indexing-throughput`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:45:44",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:45:44",
+      "by": "campaign",
+      "closed": "feed-cache-root-keys started, memory-floor active, both with contributors",
+      "id": "msg-1290",
+      "items": {
+        "feed-cache-root-keys": "feed-cache-root-keys",
+        "indexing-throughput": "frees src/database/schema.*, src/database/schema/dispatch.h, src/database/schema/feed.cc, src/database/schema/fields.cc, src/database/schema/handlers.h, src/database/schema/properties.cc, src/database/schema/reserved.h, src/database/schema/specification.cc, src/database/schema/types.cc, src/database/schema/update.cc, src/database/schema/value.cc, src/database/schema/walk.h, src/database/schema/**/*, src/multivalue/generate_terms.*, tests/test_indexing_restructure*, docs/design/indexing-pipeline.md, docs/perf/indexing-restructure.md, docs/mechanisms/indexing-pipeline.md, src/serialize_exact.h, src/serialize_exact.cc, src/engine/document.h, src/engine/document.cc, src/database/schema/plan.*, src/database/schema/index.cc, src/index_resolver_lru.*, tests/test_loop_yield.cc for indexing-throughput",
+        "memory-floor": "memory-floor (until indexing-restructure, flake-hunt met: `campaign set memory-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "feed-cache-root-keys",
+          "indexing-throughput",
+          "memory-floor"
+        ]
+      },
+      "text": "indexing-restructure landed: unlocks feed-cache-root-keys; memory-floor (until indexing-restructure, flake-hunt met: `campaign set memory-floor status=active`); frees src/database/schema.*, src/database/schema/dispatch.h, src/database/schema/feed.cc, src/database/schema/fields.cc, src/database/schema/handlers.h, src/database/schema/properties.cc, src/database/schema/reserved.h, src/database/schema/specification.cc, src/database/schema/types.cc, src/database/schema/update.cc, src/database/schema/value.cc, src/database/schema/walk.h, src/database/schema/**/*, src/multivalue/generate_terms.*, tests/test_indexing_restructure*, docs/design/indexing-pipeline.md, docs/perf/indexing-restructure.md, docs/mechanisms/indexing-pipeline.md, src/serialize_exact.h, src/serialize_exact.cc, src/engine/document.h, src/engine/document.cc, src/database/schema/plan.*, src/database/schema/index.cc, src/index_resolver_lru.*, tests/test_loop_yield.cc for indexing-throughput"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:52:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:52:14",
+      "by": "campaign",
+      "closed": "memory-floor has a contributor merging master and redoing A1's evidence; it sets State when done",
+      "id": "msg-1292",
+      "settles": {
+        "todo": "2dfe858a"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor (the journal State is \"ready to land A1 (lead, 2026-12-17): gate f179cb passed at 40bcd1e22; CI 49977371659's two failures (leader_restart, three under TSan) are master flakes, rerun.\": set State ready for review at abeb8d0cc6b2; new): `campaign status memory-floor`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:59:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:59:06",
+      "by": "campaign",
+      "closed": "arm64-flakes landed at c5584d517",
+      "id": "msg-1293",
+      "settles": {
+        "todo": "f1e26ff2"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-flakes (its journal waits on jobs 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67, 261221-214001-e7dcf3 and 261221-214003-6003d1, which passed 4 min ago; new): `campaign status arm64-flakes`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:59:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:59:29",
+      "by": "campaign",
+      "closed": "landed at aa7eec2b4",
+      "id": "msg-1294",
+      "settles": {
+        "todo": "20860976"
+      },
+      "text": "to do, critical path first:\ntodo: land arm64-flakes (nothing keeps it from landing; new): `campaign land arm64-flakes`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T22:01:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T22:01:17",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1295",
+      "items": {
+        "asan-delete-flakes": "frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
+      },
+      "settles": {
+        "start": [
+          "asan-delete-flakes"
+        ]
+      },
+      "text": "set asan-delete-flakes: unlocks frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
     }
   ],
   "pins": [
@@ -16092,25 +16196,94 @@
           "from": "b55212b3bee8025237374e4415e0419ff4b2b8f2",
           "reason": "May land early: loop_yield's fix (b5c9021c1) with its jobs (A1: CI runs 46605156092 and job 142118258427 failed it at base; A2 261201-042908-674498 0 of 48; A3 mutant 261201-042912-b536ae failed as required); master merged; CI 47862865757 green. test_node's fix moves to cluster (it holds tests/test_node.cc), ported at Xapiand:93d871e81",
           "tested": "0583df9e108de29ca26e40e9257f7db5353bdc90"
+        },
+        {
+          "at": "2026-12-21T21:58:46",
+          "ci": {
+            "carried": true,
+            "commit": "6f300e6a6d89560e5601e849cf2d4ad9786911ec",
+            "runs": [
+              50936489705
+            ]
+          },
+          "commit": "c5584d5174a8c8d808a865c2da1bb9ac4baa5ad7",
+          "criteria": {
+            "A1": "261221-214001-e7dcf3 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-214003-6003d1 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files); fails without: 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67",
+            "A2": "261221-202711-2699b4 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-202715-900401 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files)",
+            "A3": "261221-211138-370ff9 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files), 261221-211140-d4a5c6 (passed at 8910a4ee11df; only 2 merges from main since, none touching its files); fails without: 261221-170827-d2c8eb, 261221-202749-a67dc4, 261221-202752-d2672c, 261221-202755-f992f0, 261221-202759-91b154, 261221-211131-be3a05, 261221-211133-2a0e18, 261221-211134-e72729, 261221-211136-7e7322",
+            "A4": "docs/perf/arm64-flakes.md"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "6f300e6a6d89560e5601e849cf2d4ad9786911ec",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "375dda16f20b9c112ff04840d9904c1e7ed81789",
+          "reason": "",
+          "tested": "c5584d5174a8c8d808a865c2da1bb9ac4baa5ad7"
         }
       ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-01T07:06:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-01T07:06:36",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead's answer on t10's stop overrun: the cause is fixed in its own quest, clean-close (high risk, durability): a clean shard's close does no commit and no fsync, instead of widening the catalog executor (your option 2 generalized; option 1 parallelizes work that need not happen, revisited only with numbers). arm64-flakes is now after=clean-close. Its t10 harness fix stays as is (45+35 s, exit 0 required); A2's t10 job reruns at your head after clean-close lands and master is merged. Your test_node and loop_yield evidence is complete. Status: blocked until clean-close lands."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T16:42:20",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-21T16:42:20",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead (2026-12-21): one-delete landed; src/database/pool.cc is in your set. Take option 1: shutdown closes run wider than one slot per catalog group (pool.cc:732's per_group), measured at the t10 load, with a fails-without for the bound. strata's catalog.hh stays as is; if option 1 needs a strata change, name it under Blocked on."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T17:09:24",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "c5584d5174a8",
+          "at": "2026-12-21T17:09:24",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead (2026-12-21), A1 ruling: yes. A1's 'fails at base' is met by each reproduction run at the head with its fix reverted (the A3 reruns cec848, d2c8eb, d1cedd and the per_group-1 mutant 48a570), provided each job's log shows the flake's FAIL line; cite them in A1's row as the reverted-fix reproductions."
+        }
+      ],
       "milestone": "",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
       "scope": "finishing",
-      "status": "active",
+      "status": "landed",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-21T18:35:05",
-      "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
+      "updated": "2026-12-21T22:00:10",
+      "worktree": ""
     },
     "asan-delete-flakes": {
       "accepted": {},
       "after": [
         "arm64-flakes"
       ],
+      "base": "5adac0252a4d003bd7aba1390c7002c46eae2c4f",
+      "branch": "quest/xapiand/asan-delete-flakes",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -16122,8 +16295,8 @@
       "consumes": [],
       "files": [
         "tests/test_index_delete.cc",
-        "src/database/replica_list.*",
-        "tests/cluster/test_cluster_process.py"
+        "src/database/replica_list.cc",
+        "src/database/replica_list.h"
       ],
       "landed": [],
       "lenses": [
@@ -16134,9 +16307,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T18:59:23"
+      "updated": "2026-12-21T22:01:33",
+      "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
     },
     "automata": {
       "accepted": {
@@ -47032,12 +47206,17 @@
       "needs": [
         "query-floor"
       ],
+      "parked": "2026-12-21T21:48:36",
       "provides": [],
+      "reason": "site R (two root-record reads per request, 14-35% of busy samples) is quest records-view; the next sites (H http_lib buffer, E endpoint resolve) and the final A3 table come after it",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-21T20:30:56",
+      "until": [
+        "records-view"
+      ],
+      "updated": "2026-12-21T21:48:36",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
@@ -47590,6 +47769,8 @@
       "after": [
         "root-close-deadline"
       ],
+      "base": "135fde2fd608e8f937785a16675e6fdec288d236",
+      "branch": "quest/xapiand/records-view",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -47613,9 +47794,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-21T21:48:02"
+      "updated": "2026-12-21T22:13:06",
+      "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
       "accepted": {},
@@ -49043,7 +49225,8 @@
         "src/manager.cc",
         "docs/mechanisms/cluster-membership.md",
         "tests/cluster/test_cluster_process.py",
-        "tests/cluster/test_cluster_node.cc"
+        "tests/cluster/test_cluster_node.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -49056,7 +49239,7 @@
       "risk": "high",
       "status": "review",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T20:59:57",
+      "updated": "2026-12-21T22:00:20",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
