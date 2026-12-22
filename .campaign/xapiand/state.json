@@ -16181,6 +16181,26 @@
       "closed": "recorded in consensus-founding-adopt's Decisions (callers of publish catch std::system_error only)",
       "id": "msg-1322",
       "text": "Lead of detent: hunt-publish-empty-list (consensus:7c51134, landing after CI) makes consensus transport publish refuse an empty list and bad or repeated names with std::system_error (EINVAL) before any write; before it, an empty list crashed and a bad name threw std::invalid_argument. consensus-founding-adopt's callers of publish should catch system_error only."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T13:41:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T13:41:51",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1323",
+      "items": {
+        "strata-pin-leave-rows": "strata-pin-leave-rows (until root-leave3-tsan met: `campaign set strata-pin-leave-rows status=active`)"
+      },
+      "settles": {
+        "start": [
+          "strata-pin-leave-rows"
+        ]
+      },
+      "text": "root-leave3-tsan landed: unlocks strata-pin-leave-rows (until root-leave3-tsan met: `campaign set strata-pin-leave-rows status=active`)"
     }
   ],
   "pins": [
@@ -58103,7 +58123,9 @@
         "tests/cluster/test_root_close.py",
         "docs/mechanisms/journal-durability.md",
         "docs/mechanisms/cluster-membership.md",
-        "docs/mechanisms/shard-groups.md"
+        "docs/mechanisms/shard-groups.md",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -58111,17 +58133,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-22T10:45:59",
       "provides": [],
-      "reason": "review F1 test (close_loop_late) needs tests/cluster/test_cluster_node.cc, held by root-leave3-tsan; patch and mutant ready in .scratch/strata-pin-leave-rows/",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "until": [
-        "root-leave3-tsan"
-      ],
-      "updated": "2026-12-22T10:45:59",
+      "updated": "2026-12-22T13:42:25",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
