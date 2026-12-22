@@ -1,6 +1,6 @@
 # feed-cache-root-keys: journal
 
-State: ready for review
+State: waiting on jobs 261221-224603-b207c6 261221-224606-296a06 261221-224608-2f6987 261221-224612-84a066 261221-224614-b97ad8 261221-224618-37a193 261221-231333-dff4c5 261221-231336-1d857e
 Quest: .campaign/xapiand/quests/feed-cache-root-keys.md (the lead's; never edit it)
 
 ## Doing
@@ -27,9 +27,13 @@ Lead, file set and criteria (no step stops on them):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending> |
-| A2 | <pending> |
-| A3 | <pending> |
+| A1 | 261221-224603-b207c6 (fails-without at c11ddf24b, test only), 261221-224606-296a06 (fails-without, mutant feed-cache-replay), 261221-224612-84a066 (the test passes at the fix), 261221-224618-37a193 (suite, build-test); A1b's cases are in the same test |
+| A2 | 261221-224614-b97ad8 (identity test, C-logs, C-wiki, edges against the base goldens) |
+| A3 | 261221-231333-dff4c5 (strict A/B, 5 rounds, base c11ddf24b vs head c01892134 binaries), A/A 261221-231336-1d857e (base vs a copy of base) |
+
+Also queued: 261221-224608-2f6987 (fails-without, mutant memo-under-root-key against the new test; backs the
+mechanism note's accept-set row 4). Bench binaries: .scratch/xapiand/feed-cache-root-keys/bin/{base,head,base2}
+in the home (sha1 324c504e base, 07f134f0 head), Release builds of xapiand_test_indexing_restructure.
 
 ## Result
 
