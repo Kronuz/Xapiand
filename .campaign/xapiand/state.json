@@ -15991,6 +15991,21 @@
         "todo": "a4bf3078"
       },
       "text": "to do, critical path first:\ntodo: start strata-pin-leave-rows (launchable; new): `campaign start strata-pin-leave-rows`, or park it with a reason\ntodo: unpark records-view (until root-close-deadline met; new): `campaign set records-view status=active`, or park it again with a reason\ntodo: start name-recovery-window (launchable; new): `campaign start name-recovery-window`, or park it with a reason\ntodo: start root-leave3-tsan (launchable; new): `campaign start root-leave3-tsan`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T07:04:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T07:04:36",
+      "by": "campaign",
+      "closed": "name-recovery-window landed at Xapiand:5721f7aa6; strata-pin-leave-rows' contributor is waiting on its own breakage-scan build under quiet light",
+      "id": "msg-1313",
+      "settles": {
+        "todo": "e17ad05e"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (nothing moved it for 63 min: working; new): `campaign status strata-pin-leave-rows`, or park it with a reason\ntodo: land name-recovery-window (nothing keeps it from landing; new): `campaign land name-recovery-window`"
     }
   ],
   "pins": [
