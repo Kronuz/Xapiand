@@ -1,0 +1,26 @@
+# strata-pin-leave-rows: Xapiand on strata main: adopt the root's leave rows in create/delete_namespace
+
+## Outcome
+
+Xapiand pins strata main (at or after strata:faf9d1ba, which carries the leave rows strata:5429984e and compressors 4de3c20) and builds: `membership_root.cc` passes the root group's `command_bound` to `sp::create_namespace` and `sp::delete_namespace`, and `delete_namespace` gets `drop_memberships at_drop`, each shard group's membership read before the drop. The deferred leave-row steps of the cluster quest (docs/design/shard-group-host/reconcile.md) start from this pin.
+
+## Acceptance criteria
+
+- A1 Xapiand builds and its suite passes at the new strata, consensus and journal pins (`campaign verify strata-pin-leave-rows`), CI green on every platform.
+- A2 An index delete in a 3-node cluster records each shard group's membership at its drop: a test reads the leave rows after the delete and checks the members, values not counts, with a `--fails-without` mutant that passes an empty `at_drop`.
+- A3 A create or delete whose command exceeds `command_bound` is refused with a named error, not truncated: a test at the bound and one byte past it.
+- A4 [artifact] `docs/design/shard-group-host/reconcile.md` says how at_drop is read and what the leave-row steps still owe.
+
+## Contracts
+
+Consumes strata's namespace commands (create/delete_namespace, leave rows). After one-delete, which holds membership_root.* until it lands.
+
+## Decisions
+
+- Lead, 2026-12-21: opened from one-zstd's probe (strata faf9d1ba fails only at membership_root.cc:724 and :740). one-zstd keeps strata at 85c64fb and moves Xapiand's compressors declaration alone.
+
+- Lead, 2026-12-21: this pin commit also moves consensus to 008482d (or later on consensus main) with the journal, completion and reactor pins it needs (consensus 008482d needs a journal newer than a2f10bf), so strata, consensus and journal move once; cert-renewal builds on it. After root-close-deadline (membership_root.*) and one-zstd (CMakeLists.txt).
+
+## May land early
+
+Nothing: the pin and its adoption land together.

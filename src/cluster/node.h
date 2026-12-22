@@ -26,6 +26,7 @@
 
 #pragma once
 
+#include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint32_t
 #include <filesystem>  // for std::filesystem::path
@@ -87,7 +88,7 @@ struct NodeOptions {
 	std::shared_ptr<asio::ssl::context> tls;  // its certificate and key, trusting the cluster CA
 	std::string bind = "127.0.0.1";  // the cluster port's address, as others dial it
 	std::uint16_t port = 0;          // the cluster port; 0 picks one
-	bool closed = false;             // no cluster port: a founder's cluster of one before its first token
+	bool closed = false;             // no cluster port until listen(): a founder's cluster of one before its first token
 	std::string name, http;
 	std::vector<PeerAddress> seeds;      // --seed
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
@@ -127,6 +128,10 @@ class Node {
 	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
 	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
+	// From a thread that is none of its loops, once started, on a closed node (its first token): binds the cluster
+	// port its record names, runs `opened` (the `open` marker), then serves the port and announces it. A bind or an
+	// `opened` that throws leaves the node closed, its port unbound.
+	void listen(const std::function<void()>& opened);
 	// From a thread that is none of its loops: quiesce(), then unbind(). Idempotent.
 	void stop();
 	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
@@ -149,9 +154,9 @@ class Node {
 	std::function<void(NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here)> on_boot_refused;
 	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
 
-	std::uint16_t port() const { return port_; }
-	PeerAddress address() const { return {options_.bind, port_}; }
-	bool closed() const noexcept { return options_.closed; }
+	std::uint16_t port() const { return port_.load(); }
+	PeerAddress address() const { return {options_.bind, port_.load()}; }
+	bool closed() const noexcept { return closed_.load(); }
 
 	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.
 	template <class F> auto at_home(F f) -> decltype(f()) {
@@ -202,6 +207,7 @@ class Node {
 
   private:
 	void open_host();
+	void bind(std::uint16_t port);  // the acceptor bound and listening; throws naming the port
 	struct Loop {
 		asio::io_context io;
 		asio::executor_work_guard<asio::io_context::executor_type> work = asio::make_work_guard(io);
@@ -221,7 +227,8 @@ class Node {
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
 	bool opening_ = false;  // on the home loop: the journal host's open was posted to the writer
 	asio::ip::tcp::acceptor acceptor_;
-	std::uint16_t port_ = 0;
+	std::atomic<bool> closed_;  // no cluster port served: options_.closed until listen()
+	std::atomic<std::uint16_t> port_{0};
 	std::vector<std::string> peers_;  // home loop: the peers last saved
 	std::vector<std::string> saved_peers_;  // the state's `peers` as read at construction
 	std::uint64_t admission_ = 0;            // the state's `admission` as read at construction
