@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-122844-78802a (build-test rerun at the head; 8 MiB ready for review)
+State: ready for review (F1 fix: test_the_pending_count_holds_the_documents_bytes at 056b92ef7; evidence queued next)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
