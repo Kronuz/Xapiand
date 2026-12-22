@@ -326,6 +326,26 @@ target are in `handler.cc`: a pending object's held bytes in the bound (fix 6), 
 constructs (moved in, not copied) and the parsed body freed once prepared (fixes 2 and 3 at their call site, one
 8.9 KiB zone per object, about 35 MiB at the spike, if the prepared body does not point into the parse zone).
 
+## Fix 1: the prepare's own tuple, and no parsed body pending
+
+The prepared body does not point into the parse zone: `Schema::index` builds `data_obj` in a MsgPack of its own and
+every value it stores is assigned through `object_with_zone`, which copies strings and containers into the
+destination's zone (msgpack at the pin, `msgpack/object.hpp:269`); the document and the term are owned strings. A
+prepared object needs nothing of its parsed object, so `src/database/handler.cc`:
+
+1. Holds `Admitted::prepared` as an optional the prepare emplaces: the prepare's tuple is moved in, so no default
+   tuple holds an empty 8 KiB zone from admission and none receives a copy.
+2. Moves an object into the pending writes without its parsed body (`Admitted::obj`, an optional left empty there):
+   the body stays in the run and is freed with it, in the chore that clears the run at the end of each body chunk's
+   take, or with the update prepared on the loop. The pending writes, which a load keeps across chunks until their
+   bound or the close, hold the document, its data and the stored record.
+
+`tests/test_memory_floor_restore.cc` checks the second: 300 plain objects and 300 updates of new ids stay pending
+under a bound they never reach, none holds its parsed object (`DocIndexer::pending_bodies()`), and the commit writes
+them all.
+
+Measured in the jobs the quest journal names (S against X, macOS footprint; speed-floor's classes).
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
