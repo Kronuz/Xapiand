@@ -39869,7 +39869,7 @@
       ],
       "checks": [
         {
-          "cmd": "bash tests/run_suite.sh cluster_process_name_recovery",
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
           "minutes": 120,
           "name": "build-test"
@@ -39878,6 +39878,34 @@
       "consumes": [],
       "files": [
         "tests/cluster/test_cluster_process.py"
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T23:22:17",
+          "checks": [
+            [
+              {
+                "cmd": "bash tests/run_suite.sh cluster_process_name_recovery",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "replaces a mistyped check command (tests/run_suite.sh does not exist) with the suite's real build-test; no review exists",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "landed": [],
       "lenses": [],
@@ -39888,7 +39916,7 @@
       "risk": "low",
       "status": "planned",
       "title": "test_name_recovery waits for the root's third voter before a member dies",
-      "updated": "2026-12-21T23:21:35"
+      "updated": "2026-12-21T23:22:17"
     },
     "nan-range-bound": {
       "accepted": {},
