@@ -48763,7 +48763,8 @@
         "src/cluster/server.*",
         "src/manager.cc",
         "docs/mechanisms/cluster-membership.md",
-        "tests/cluster/test_cluster_process.py"
+        "tests/cluster/test_cluster_process.py",
+        "tests/cluster/test_cluster_node.cc"
       ],
       "landed": [],
       "lenses": [
@@ -48776,7 +48777,7 @@
       "risk": "high",
       "status": "active",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T18:55:09",
+      "updated": "2026-12-21T19:05:08",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
