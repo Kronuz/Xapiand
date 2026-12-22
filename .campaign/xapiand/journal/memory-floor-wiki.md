@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261222-010727-e7a0fd 261222-010732-5d23bd 261222-010759-e0bf87 261222-010803-b9745b 261222-010807-54b702 261222-010812-1c4611 261222-010816-311492 261222-010820-fb587c 261222-010823-9c65ae 261222-010833-b48b8f
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,16 +39,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (Debug); at mutant Xapiand:c3aea8a0e (branch memory-floor-wiki-mutant-pend, never land: pend moves the whole
   Admitted) it fails 300 of 300 both cases. A3 harness: `.scratch/.../a3.sh`, `a3_compare.py` (head and master as S
   against one X run per round, D198 table per arm, head/master per metric).
+- Jobs at Xapiand:417c9252a (code = c6d0e3343): A2 test e7a0fd (light), mutant 5d23bd (at c3aea8a0e,
+  --fails-without); A2 footprint, strict, 3 rounds each: e0bf87 C-wiki, b9745b C-logs (before rows: 8701e5, 2101d1);
+  A3 strict, ref M = abfd7c7ea built in the slot's build-master: 54b702 C-wiki rounds 1-3 x 10 runs, 1c4611 / 311492 /
+  fb587c C-logs rounds 1 / 2 / 3 x 5 runs (strict jobs cap at 10 minutes: one round per job); attribution 9c65ae
+  (lite, C-wiki, no --for); gate b48b8f (campaign verify).
 
 ## Next
 
-1. On the lead's extension of the file set to src/database/handler.cc: option 1 below, its A/B (C-wiki 5 rounds,
-   C-logs 3, A/A in the same job), then A3 (speed-floor's driver, strict), then Linux memory.peak (no VM is up;
-   strata's linux-vm dir is gone, so the Linux rows need a VM the lead names).
+1. When the jobs end: fill A2/A3 rows and the perf note's fix-1 section (combine the C-logs A3 rounds: copy
+   `.scratch/.../a3/logs-r{1,2,3}/{head,master}/logs/*/r*.json` into one tree, then `closing_floor.py report` and
+   `a3_compare.py`). If C-wiki S > X still: option 2 (count held bytes in the pending bound) with A3's batch classes.
+2. Linux memory.peak: pending (lead); no VM started here.
 
 ## Blocked on
 
-Lead: the 17 MiB C-wiki gap is in `src/database/handler.cc`, outside the file set (document.cc/h, tests, the note).
+Nothing. (Was: lead, the 17 MiB C-wiki gap is in `src/database/handler.cc`, outside the file set (document.cc/h, tests, the note).
 Inside it, StrataDocument exact sizing saves about 11 MiB at best and needs a "built" call from the handler anyway.
 Options (numbers from 1de0e0's snapshot, 4,000 pending objects):
 1. `Admitted::prepared` as `std::optional`, emplaced by the prepare (moved, not copied into a default zone), and
@@ -57,7 +63,8 @@ Options (numbers from 1de0e0's snapshot, 4,000 pending objects):
 2. `pend` counts what a pending object holds (data + document + zones; a `held_bytes()` on the Native, which adds
    src/engine/document.h) instead of its data: bounds the peak by `PENDING_BYTES` whatever the batch size, but makes
    batch commands smaller than a log entry, an A3 risk to measure.
-Recommendation: 1, with handler.cc (and tests/test_memory_floor*.cc) in the set; 2 only if 1 leaves a gap.
+Recommendation: 1, with handler.cc (and tests/test_memory_floor*.cc) in the set; 2 only if 1 leaves a gap. Answered:
+the lead added handler.cc/h and asked for option 1 first.)
 
 ## Evidence
 
@@ -70,8 +77,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | none yet: before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master |
-| A3 | none yet |
+| A2 | pending: 261222-010727-e7a0fd (test), 261222-010732-5d23bd (mutant), 261222-010759-e0bf87 (C-wiki), 261222-010803-b9745b (C-logs); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
+| A3 | pending: 261222-010807-54b702 (C-wiki), 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (C-logs rounds 1-3) |
 
 Other jobs: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
@@ -88,4 +95,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   a handler hook; spent no experiment on it.
 - The coordinator's note on a93591 said it hit the 30-minute cap; its log shows the 5 rounds finished in 241.6 s and
   quiet invalidated it for the CPU speed limit. Kept 5 rounds in one ~4-minute job (8701e5 passed).
+- Fix 1 frees the parsed body in the run's chore rather than at the prepare: an object prepared in a round can be
+  prepared again (a schema change earlier in the round, a refused offer, a schema that gained a script), so its body
+  is needed until it is accepted; a body chunk holds a few objects, so the run's end comes soon. The update path
+  (prepared on the loop) frees its one body on the loop, beside its loop-run prepare.
+- A3 compares head with master (abfd7c7ea) in the same jobs, each against the same X run, so a class's change is
+  attributed to fix 1 or to master; C-logs at 5 latency runs (not the driver's 10) to fit one round in a 10-minute
+  strict job.
 - Session: a subagent of the lead, not a titled session of its own.
