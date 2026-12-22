@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: working (option 2 loses C-logs p99 agg_terms and 7.7% docs/s to master; probes 261222-082853-3bc990 C-logs, 261222-082854-04b0be C-wiki sweep the bound)
+State: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -103,27 +103,42 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the probe at 4, 8, 16 MiB and no bound, load only, 2 rounds, rotating: 261222-082853-3bc990 C-logs,
   261222-082854-04b0be C-wiki (`.scratch/.../bound/<corpus>`).
 
+- Probes done (exit 0). Sweep 3bc990 / 04b0be (load only, 2 rounds; docs/s, flushes per load):
+  C-logs master 14,840 / 14,477; 4 MiB 13,384 / 13,482 (595 flushes, 362 lines, 54 KiB data each, 13.0 KiB held a
+  line); 8 MiB 13,889 / 13,721 (400); 16 MiB 14,822 / 14,029 (200); none 14,856 / 14,295 (200 = one per request,
+  master's shape). C-wiki (18.3 KiB held a doc): 4 MiB 6,937 / 7,008 (222), 8 MiB 7,316 / 7,410 (141), 16 MiB
+  7,012 / 7,120 (95), none 7,158 / 7,332 (50), master 7,192 / 7,208: no speed cost. Cause: the flush count (each a
+  proposal waiting on the group's syncs, ~3 ms wall each at 4 clients), not the held count. Mid-request flushes
+  left 220-223 vs 191 MB disk in 4 of 6 C-wiki runs (A3's disk 1.150). Footprint at 8 vs 16 MiB (abx, 3 rounds,
+  `abx/p816`): C-wiki 261222-085432-edc790 8 MiB 116.8 (X 131.2: 0.890), 16 MiB 137.7 (1.050, misses); C-logs
+  261222-085433-03be71 8 MiB 110.6, 16 MiB 111.1 (X 135.5), docs/s 14,068 vs 14,605. Perf note: "Fix 2, measured",
+  "The bound's flushes cost C-logs 8% of its indexing" (Xapiand:e03090cf7).
+
 ## Next
 
-1. When 3bc990 / 04b0be end: flushes per request, objects and data per flush, docs/s, disk and peak_rss per bound.
-   If the no-bound arm matches master, the batch size is the cause: pick the bound (or the flush measure) that keeps
-   C-logs docs/s and agg_terms at master with C-wiki under X; commit, then A2/A3 again at it, a new gate.
-2. Perf note "Fix 2" with both corpora's tables, the attribution (77c418), the C-logs speed finding.
-3. Linux memory.peak: pending (lead); no VM started here.
+1. The lead's ruling under Blocked on; then the round it picks (code, a test that fails without it, A2 + A3 + gate
+   at the new code; the perf note's Fix 2 rows replaced by them).
+2. Linux memory.peak: pending (lead); no VM started here.
 
 ## Blocked on
 
-Nothing. (Was: lead, the 17 MiB C-wiki gap is in `src/database/handler.cc`, outside the file set (document.cc/h, tests, the note).
-Inside it, StrataDocument exact sizing saves about 11 MiB at best and needs a "built" call from the handler anyway.
-Options (numbers from 1de0e0's snapshot, 4,000 pending objects):
-1. `Admitted::prepared` as `std::optional`, emplaced by the prepare (moved, not copied into a default zone), and
-   `one.obj` released once prepared: one 8.9 KiB zone per object, about 35 MiB at the spike, if the prepared body
-   does not point into the parse zone (to check). Smallest change; no batching change, so A3 risk is low.
-2. `pend` counts what a pending object holds (data + document + zones; a `held_bytes()` on the Native, which adds
-   src/engine/document.h) instead of its data: bounds the peak by `PENDING_BYTES` whatever the batch size, but makes
-   batch commands smaller than a log entry, an A3 risk to measure.
-Recommendation: 1, with handler.cc (and tests/test_memory_floor*.cc) in the set; 2 only if 1 leaves a gap. Answered:
-the lead added handler.cc/h and asked for option 1 first.)
+Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X
+0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99
+`agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692; 2 of 3 rounds at 1.28-1.30 head/master,
+5 latency runs a round, so possibly noise, but A3 forbids it). The cost is the number of flushes per request (sweep
+above). No bound value meets both: 16 MiB restores C-logs (one flush a request) and fails C-wiki (137.7 vs X 131.2);
+8 MiB meets C-wiki (0.890) and keeps about 4-6% of the C-logs loss (13.8-14.1k vs 14.6k). Options:
+1. Pipeline the flush (recommended): at the bound, start the pending writes' apply and keep preparing; await it only
+   at the next bound, before an update of a pending id or any stored read, and at the close (at most two bounds'
+   worth held). Hides the syncs' wait that each flush adds in series; keeps 4 MiB (8 in flight). A state machine in
+   `DocIndexer::take` (handler.cc, in the set): lifecycle table first, design check, then code; a probe of it on the
+   probe branch first to prove the wait is the cost (one C-logs sweep job).
+2. Bound 8 MiB: one constant; C-wiki 116.8 MiB (0.890 of X), C-logs still about 5% slower than master; A3 at it decides
+   the `agg_terms` class.
+3. Keep 4 MiB and accept the loss: docs/s still meets D198 (1.664 S/X against 1.25) but A3 says no class may regress
+   past its margin, and `agg_terms` p99 would need an A3 rerun showing it is noise.
+Gate dacf41 failed on test_index_delete_http's foreign-schema DELETE race (a PUT path, not DocIndexer), the same
+check as flake-hunt 261217-065318-8f1959 and query-floor 261217-101231-cb65fe: pre-existing, the lead's.
 
 ## Evidence
 
@@ -136,10 +151,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending at 7b894bae8: 261222-052527-ceef20 (test), 261222-052530-e5c583 (mutant), 261222-052534-fa7fbe (C-wiki head/master/X), 261222-052537-c1767a (C-logs head/master/X); before rows at fix 1b: 261222-043131-8c6742 (C-wiki head/X 1.037), 261222-043133-0644ee (C-logs head/X 0.809, head/master 1.069); Linux: pending (lead) |
-| A3 | pending at 7b894bae8: 261222-052540-dcb1f3 (C-wiki), 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675 (C-logs rounds 1-3); at fix 1b: 261222-015706-0e7ab1, -015709-7ae7ab, -015711-1cbbd7, -015714-6c9add (every class meeting D198 at master met it) |
+| A2 | at 7b894bae8 (code 7ceaf7f21): 261222-052527-ceef20 (test, passed), 261222-052534-fa7fbe (C-wiki head/X 0.829), 261222-052537-c1767a (C-logs head/X 0.660); fails without: 261222-052530-e5c583; Linux: pending (lead) |
+| A3 | at 7b894bae8: 261222-052540-dcb1f3 (C-wiki, no verdict lost), 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675 (C-logs: p99 agg_terms/search lost, docs/s 0.923): not met; blocked on the lead's ruling |
 
-Other jobs: gate 261222-052554-dacf41, attribution 261222-052552-77c418 (option 2); fix 1b test 261222-015654-9c5e21, mutants 261222-015657-e6c439, 261222-015659-508652 (passed, superseded by option 2's code); probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
+Other jobs: probes 261222-082853-3bc990, 261222-082854-04b0be (bound sweep), 261222-085432-edc790, 261222-085433-03be71 (footprint at 8 and 16 MiB); gate 261222-052554-dacf41 (failed: pre-existing test_index_delete_http race), attribution 261222-052552-77c418 (option 2); fix 1b test 261222-015654-9c5e21, mutants 261222-015657-e6c439, 261222-015659-508652 (passed, superseded by option 2's code); probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
 must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (superseded, left to run). Earlier: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
