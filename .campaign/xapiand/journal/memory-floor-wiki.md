@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-052527-ceef20 261222-052530-e5c583 261222-052534-fa7fbe 261222-052537-c1767a 261222-052540-dcb1f3 261222-052544-857d1a 261222-052547-79b579 261222-052550-04c675 261222-052552-77c418 261222-052554-dacf41
+State: working (option 2 loses C-logs p99 agg_terms and 7.7% docs/s to master; probes 261222-082853-3bc990 C-logs, 261222-082854-04b0be C-wiki sweep the bound)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,33 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- 2026-12-21 Step 1, the residual at master 4ea4527c7 (indexing-restructure landed): harness copied from
-  memory-floor's scratch to the home's `.scratch/xapiand/memory-floor-wiki/` (`sx.sh`, `run.sh`, `capture.py`,
-  `lite.sh`, `sites.py`, ...). Jobs at abfd7c7ea (code = master): 261221-233258-a93591 C-wiki S vs X 5 rounds;
-  261221-233307-dc6b30 C-logs S vs X 3 rounds; 261221-233306-7c837f C-wiki lite attribution (2 snapshots from 110 MiB).
-- a93591 exit 124 in 241.6 s (not the 30-minute cap: its 5 rounds ran to the end; quiet: "met CPU speed limit 68% at
-  23:56:00; its result is invalid"); 7c837f and dc6b30 skipped behind it. Its rows, informative only: S peak 151.7,
-  152.4, 160.0, 150.0, 151.1 (median 151.7) MiB at 2.0 s; X 141.8, 143.1, 127.8, 130.8, 134.9 (134.9) at 4.1-4.8 s;
-  S/X 1.125. Resubmitted at abfd7c7ea, none chained (msg from the coordinator): 261221-235858-1de0e0 attribution,
-  261221-235900-8701e5 C-wiki 5 rounds (about 4 minutes, well under the cap), 261221-235901-2101d1 C-logs 3 rounds.
-- Results (all exit 0, at abfd7c7ea): C-wiki S 151.5 vs X 134.5 MiB median, S/X 1.126 (8701e5); C-logs S 97.6 vs X
-  139.3, 0.701 (2101d1). Attribution (1de0e0, 160.4 MB live at 4.83 s, 4,000 objects, 3,715 prepared): parse zone
-  35.5 MB, default `prepared` tuple zone holding a copy 35.5, StrataDocument 39.1 (10.5 KiB/doc), key index 9.2,
-  data 4.4. Cause: `pend`'s bound counts stored data only (1.2 KiB/object vs ~40 KiB held), so every 1,000-doc
-  request keeps its whole batch pending until close; and `one.prepared = prepare_plain(...)` copies into the default
-  MsgPack's zone (msgpack `_assignment`). Written up in docs/perf/memory-floor.md "At master after
-  indexing-restructure".
-
-- 2026-12-22 Step 2, fix 1 (lead extended the file set to handler.cc/h, option 1 first). Checked first: the prepared
-  body does not point into the parse zone (`Schema::index` builds `data_obj` fresh; every stored value is assigned
-  through msgpack's `object_with_zone<msgpack::object>`, a deep copy into the destination zone, `.deps` msgpack 1e9aaaf
-  `msgpack/object.hpp:269`; term and document are owned). Xapiand:c6d0e3343: `Admitted::prepared` an optional the
-  prepare emplaces (no default zone, no copy); `Admitted::obj` an optional `pend` leaves empty: the body stays in the
-  run (freed in the run's chore at each chunk's end) or the loop-prepared update. Test
-  `tests/test_memory_floor_restore.cc` (300 plain, 300 updates pending: `pending_bodies()` 0) passes in build-dev
-  (Debug); at mutant Xapiand:c3aea8a0e (branch memory-floor-wiki-mutant-pend, never land: pend moves the whole
-  Admitted) it fails 300 of 300 both cases. A3 harness: `.scratch/.../a3.sh`, `a3_compare.py` (head and master as S
-  against one X run per round, D198 table per arm, head/master per metric).
 - Jobs at Xapiand:417c9252a (code = c6d0e3343): A2 test e7a0fd (light), mutant 5d23bd (at c3aea8a0e,
   --fails-without); A2 footprint, strict, 3 rounds each: e0bf87 C-wiki, b9745b C-logs (before rows: 8701e5, 2101d1);
   A3 strict, ref M = abfd7c7ea built in the slot's build-master: 54b702 C-wiki rounds 1-3 x 10 runs, 1c4611 / 311492 /
@@ -114,13 +87,29 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   16.4 MB + 68 MB dirty free at 90.9): no site names the gap. Option 2 changes what C-logs keeps pending, so
   c1767a's head/master decides it at the landing code. Note: "C-logs at fix 1b: head above master".
 
+- Step 6 (fresh contributor, 2026-12-22): option 2's jobs all ended. A2 footprint (lead's reading): C-wiki fa7fbe
+  head 109.4 / master 144.8 / X 131.9 MiB (head/X 0.829); C-logs c1767a 91.5 / 104.1 / 138.6 (0.660), docs/s
+  head/master 0.921. Test ceef20 passed, mutant e5c583 exit 8. Gate dacf41 failed: test_index_delete_http's
+  "foreign-schema writers racing a DELETE" ([204, 503]), a PUT path (DocIndexer serves RESTORE only); the same check
+  failed at flake-hunt 261217-065318-8f1959 and query-floor 261217-101231-cb65fe: pre-existing, the lead's.
+- A3 at option 2 (`a3/c-logs` combined from c-logs-r1..3, reports `a3/c-{logs,wiki}.report.txt`): C-logs p99
+  agg_terms/search misses at head (S/X 0.897, head/master 1.284 in 2 of 3 rounds) and meets at master (0.692): a lost
+  verdict. C-logs docs/s head/master 0.923 (0.922-0.925; head 13.4-13.6k, master 14.55-14.7k every round; at fix 1b
+  1.028): real, the A2 driver's 0.921 agrees, well past the A/A band. C-wiki: no lost verdict (head meets p99
+  and/search, term/count where master misses), docs/s 1.027, peak_rss 0.725, but disk_bytes 1.150 (0.586 S/X).
+  Hypothesis: the held-bytes bound flushes a 1,000-doc request in several small batches (master: one at close).
+  Probe Xapiand:d4fc7bc8e (branch memory-floor-wiki-probe-bound in the scratch mutant worktree, never land): bound
+  from `XAPIAND_PROBE_PENDING_BYTES`, a line per flush in `XAPIAND_PROBE_LOG`. `bound.sh` (dry run passed): master and
+  the probe at 4, 8, 16 MiB and no bound, load only, 2 rounds, rotating: 261222-082853-3bc990 C-logs,
+  261222-082854-04b0be C-wiki (`.scratch/.../bound/<corpus>`).
+
 ## Next
 
-1. When the jobs end: option 2's rows (fa7fbe, c1767a) against X and master, A3's D198 table per corpus (`a3_compare.py`, as
-   for `a3/b-logs`), fill the perf note's "Fix 2" with them; if C-wiki still misses X, read 77c418's sites. If
-   C-logs head > master by more than the A/A band (319669: 0.982, paired within 6.4 MiB), attribute it with a
-   snapshot that lands on the peak (capture at the footprint's peak, not at fixed steps) before review.
-2. Linux memory.peak: pending (lead); no VM started here.
+1. When 3bc990 / 04b0be end: flushes per request, objects and data per flush, docs/s, disk and peak_rss per bound.
+   If the no-bound arm matches master, the batch size is the cause: pick the bound (or the flush measure) that keeps
+   C-logs docs/s and agg_terms at master with C-wiki under X; commit, then A2/A3 again at it, a new gate.
+2. Perf note "Fix 2" with both corpora's tables, the attribution (77c418), the C-logs speed finding.
+3. Linux memory.peak: pending (lead); no VM started here.
 
 ## Blocked on
 
