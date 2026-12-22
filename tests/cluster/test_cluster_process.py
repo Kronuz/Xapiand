@@ -1160,6 +1160,7 @@ def test_name_recovery(binary: str, root: Path) -> None:
         check(two.ready() and three.ready(), "node2 and node3 join")
         id3 = joined_as(three)
         check(id3 > 1, f"node3 joined as a member ({id3})")
+        check(root_grown([one, two, three], 3, 120.0), "the root grows to three voters before a member dies")
 
         wipe(three, id3)
         refused(start("node3", token, [seed1], http=three.http), "the wiped member node3")

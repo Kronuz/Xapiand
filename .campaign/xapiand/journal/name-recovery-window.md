@@ -1,6 +1,6 @@
 # name-recovery-window: journal
 
-State: working
+State: waiting on jobs (lead, 2026-12-22): the wait before wipe(three, id3) is in; 10 ASan rounds beside 4 busy processes and build-test queued
 Quest: .campaign/xapiand/quests/name-recovery-window.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
