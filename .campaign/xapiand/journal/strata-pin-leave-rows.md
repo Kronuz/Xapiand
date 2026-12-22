@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review: CI's close hang fixed at Xapiand:b42eb1fe1 (catalog transitions blocked every merge-capable worker of the pool their seals' builds need: src/database/pool.cc:741 lanes_ on work_pool_, strata group.hh:1457 seal_built)
+State: waiting on jobs 261222-161559-3a76bb 261222-161602-21660c and CI: CI's close hang fixed at Xapiand:b42eb1fe1 (catalog transitions blocked every merge-capable worker of the pool their seals' builds need: src/database/pool.cc:741 lanes_ on work_pool_, strata group.hh:1457 seal_built)
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -68,6 +68,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   with it it passes. Local with the fix: test_pool and test_index_delete pass (ctest); the rebuild case passes at
   1, 2 and 4 workers (probe patch .scratch/strata-pin-leave-rows/ci-close/probe-threads.patch).
 - Mutant: mutant/strata-pin-leave-rows-shared-lanes (Xapiand:ccba9de3c) reverts pool.* only.
+- Jobs: 261222-161559-3a76bb (the case at the fix), 261222-161602-21660c (--fails-without at the mutant).
 - The other CI failures (test_coverage_database's silent exit, cluster_process_placement "node3 stops",
   cluster_process_restore_twice) are the same class by reading (a node's Stop 3 closes on a 4-core pool); CI
   at b42eb1fe1 decides.
