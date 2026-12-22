@@ -39724,8 +39724,8 @@
       "risk": "normal",
       "status": "landed",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T17:25:12",
-      "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
+      "updated": "2026-12-22T17:26:51",
+      "worktree": ""
     },
     "merge-stream": {
       "accepted": {},
