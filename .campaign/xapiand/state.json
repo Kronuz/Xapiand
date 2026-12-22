@@ -16137,6 +16137,21 @@
         "todo": "7dd9ec36"
       },
       "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-093941-5048ae, which passed 63 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T12:25:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T12:25:05",
+      "by": "campaign",
+      "closed": "jobs read; evidence table filled (Xapiand:f47a668b8), landing waits on CI",
+      "id": "msg-1321",
+      "settles": {
+        "todo": "61c59286"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (its journal waits on jobs 261222-113614-2a06cb, 261222-113617-218e45, 261222-113619-1e1b91 and 261222-113621-e8f1a5, which passed 8 min ago; new): `campaign status root-leave3-tsan`, read them, or park it with a reason"
     }
   ],
   "pins": [
