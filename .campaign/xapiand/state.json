@@ -39682,11 +39682,39 @@
         "src/database/handler.h",
         "src/engine/document.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T17:24:54",
+          "ci_skipped": "CI at 66d190eed: five of six jobs green (Build + unit + smoke, ASan+UBSan x2, ThreadSanitizer, E2E docs); Unit tests under TSan failed only test_node's ack_none case, which fails at master too (1 of 30 alone, 261222-152313-05a0b2; 2 of 25 paired, 0cadc9; hunt row) and passes at the head (30 of 30 e8e7a0, 25 of 25 c49119)",
+          "commit": "19bb39afce3f955837b0569a39f28533457255ae",
+          "criteria": {
+            "A2": "261222-130734-55b2bc (passed at c0120e90b1e2; only 1 merge from main since, none touching its files); fails without: 261222-010732-5d23bd, 261222-015657-e6c439, 261222-015659-508652, 261222-052530-e5c583, 261222-101351-66e1cc, 261222-130841-25523a",
+            "A3": "261222-153344-419eba, 261222-153345-c3b3c4, 261222-153346-2d331d, 261222-153346-2bbd21, 261222-153351-a816f6, 261222-153352-936c4f, 261222-153352-1228f4, 261222-153353-43fa92"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "75f155258c1607e125244765beacea28bbd900f5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-131424-7ab07a",
+              "level": "light",
+              "seconds": 1037.3,
+              "state": "done",
+              "what": "memory-floor-wiki check build-test at 75f155258c16"
+            }
+          ],
+          "final": true,
+          "from": "e81693f20257c41dd6091937d9f57d40cc669f22",
+          "reason": "",
+          "tested": "7f616839cc778f2bd1bbb66a4cb29e11ac881348"
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -39694,9 +39722,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T13:20:37",
+      "updated": "2026-12-22T17:25:12",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
