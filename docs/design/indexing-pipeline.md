@@ -381,11 +381,10 @@ Not in this quest:
   MessagePack, nested keys equal to root fields, persisted root flags, a uuid `_id`), plus one input for each
   conjunct of the memo's accept set that has one. It compares against golden bytes captured from the walk at the
   branch base and committed with the test.
-  One exception holds until feed-cache-root-keys lands (R1, F-FC on main): around a document with a root
-  reserved key the walk processes (`_store: false`), the head differs from the base. The base fed each field on
-  its first touch, under whatever document's root keys, and replayed that specification to later documents; the
-  head's plan feeds every root field fresh, never through the feed cache, and its memo never reads the cache.
-  Those six documents are feed-cache-root-keys' fails-without and are not in the goldens.
+  Documents around one with a reserved key the walk processes (`_store: false`) are outside the goldens: the
+  base fed each field on its first touch, under whatever document's keys, and replayed that specification to
+  later documents (R1, F-FC). The feed cache now serves only specifications fed from the schema alone, and
+  tests/test_feed_cache_root_keys.cc checks those documents by value.
   Its digest tells two prepared documents apart exactly when their `StrataDocument::serialize()` bytes differ by
   more than the order of terms inside one field: version, key, stored data, values, fields in arrival order (the
   order `fill` declares new fields in, which gives them their ids, src/engine/strata/shard.cc:709-728), and each

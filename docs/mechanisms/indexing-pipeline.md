@@ -23,6 +23,15 @@ feed cache, so the cache holds only what the walk fed under its own path. Fed by
 would cache a specification without the walk's uuid detection, and later documents' uuid-named fields would index
 under `<uuid_field>.` instead of their own uuid's prefix (probe uuid-field, mutant `plan-feed-cached`).
 
+The feed cache (`feed_subproperties`, walk.h) keeps on each field's properties node the specification the feed
+left, and replays it instead of feeding again. That specification depends on the parent's, so the cache is read
+and filled only under a parent specification that comes from the schema alone. A reserved key a document applies
+to an object (`_store`, `_index`, `_weight`, ... at the root or on any object) sets `flags.document_keys` on its
+specification (`dispatch_process_properties` and `dispatch_write_properties`, dispatch.h: some key of the object
+did not become a field); the flag is inherited by every field below it, which is fed fresh and left uncached.
+Fields beside the object keep the cache: the walk restores the parent's specification after each field
+(tests/test_feed_cache_root_keys.cc, mutant `feed-cache-replay`).
+
 `Schema::index` starts a document on a schema it has not written from the plan's `root_spc`, the root's
 specification as the feed leaves it (built with the plan), so the root is fed once per snapshot, not per document.
 It turns the memo on for the document (`memo_`) after `dispatch_process_properties`, when no schema has been
@@ -81,7 +90,7 @@ the quest that unmasks it).
 | 1 | index.cc:130 | the schema is unwritten at entry | `entry-written` | equivalent: no `Schema` reaches `index` with a written schema (a prepare takes a fresh one per try; DocIndexer stops a pull at the first change) |
 | 2 | index.cc:139 | `plan->usable` | `usable-ignored` | equivalent by the run, so rows 9-13 are too on these inputs: dropping all five changes no digest |
 | 3 | index.cc:139 | `!mut_schema` after the root keys | `memo-after-root-write` | equivalent: implied by rows 1 and 4 (only a processed root key writes) |
-| 4 | index.cc:139 | no root key was processed | `memo-under-root-key` | carried: the feed cache replays a specification fed under a document's root keys (F-FC); feed-cache-root-keys |
+| 4 | index.cc:139 | no root key was processed | `memo-under-root-key` | killed: tests/test_feed_cache_root_keys.cc (a root `_store: false` or `_index: "none"` after plain documents) |
 | 5 | index.cc:582-593 | comments, unrecursed and ignored names return first | `memo-before-skips` | equivalent: no planned field reaches those returns. A comment name is never planned; an unrecursed root leaves no usable plan; the schema keeps no root `_ignore` beside a typed field it names (a write drops the named field's type, an update drops the `_ignore`; probe root-ignore) |
 | 6 | plan.cc:179 | `mut_schema` (N2) | `guard-written` | equivalent: writing a new root field leaves the planned fields' specifications as they are; the root's fields are read from the snapshot either way |
 | 7 | plan.cc:179 | only at the snapshot's root (G1) | `memo-below-root` | killed: probe typed 170, 171, 199 (a nested key equal to a planned root field of another type) |
