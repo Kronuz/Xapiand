@@ -15961,6 +15961,21 @@
         "todo": "5315279a"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-043131-8c6742 and 261222-043133-0644ee, which passed 2 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T05:45:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T05:45:43",
+      "by": "campaign",
+      "closed": "master merged at 8ee57d3dc; accepted at 1c9f2a659; a scoped re-check of F4's registrations runs",
+      "id": "msg-1310",
+      "settles": {
+        "todo": "9cbe1e3b"
+      },
+      "text": "to do, critical path first:\ntodo: finish root-close-deadline (nothing moved it for 3 h: ready for review (lead, 2026-12-22): F4 and msg-1's move done by the lead after one-zstd landed: tests/cluster/CMakeLists.txt registers cluster_server_close_home_late, cluster_server_closed_unbind, cluster_root_close_held_learner and cluster_root_close_in_flight (test_root_close.py, TIMEOUT 300); root_close_in_flight moved from test_cluster_process.py into test_root_close.py as in_flight; jobs below; to land: master changed 3 files since quest/xapiand/root-close-deadline branched (e.g. src/cluster/membership_node.cc): merge master into it (`campaign land root-close-deadline --merge-main`); new): `campaign land root-close-deadline --merge-main`"
     }
   ],
   "pins": [
