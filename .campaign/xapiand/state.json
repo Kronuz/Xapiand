@@ -57904,12 +57904,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-22T10:45:59",
       "provides": [],
+      "reason": "review F1 test (close_loop_late) needs tests/cluster/test_cluster_node.cc, held by root-leave3-tsan; patch and mutant ready in .scratch/strata-pin-leave-rows/",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T09:26:52",
+      "until": [
+        "root-leave3-tsan"
+      ],
+      "updated": "2026-12-22T10:45:59",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
