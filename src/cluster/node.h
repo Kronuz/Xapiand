@@ -136,11 +136,13 @@ class Node {
 	void stop();
 	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
 	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
-	// root, its own with no transport, stays open for the drain until unbind(). Idempotent.
-	void quiesce();
+	// root, its own with no transport, stays open for the drain until unbind(). Idempotent. False when the root's
+	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound.
+	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
-	// node's parts go. Idempotent.
-	void unbind();
+	// node's parts go; the closed node's root takes no deadline: no learner's flight holds it. Idempotent. False,
+	// and nothing done, when quiesce() left the root's close.
+	bool unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
@@ -249,6 +251,7 @@ class Node {
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
 	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
+	bool root_left_ = false;  // the root's close was left at a deadline: the node stays as it is
 };
 
 } // namespace cluster
