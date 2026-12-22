@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: blocked on lead: the fix is outside the file set and changes how a new id is chosen (options under Blocked on)
+State: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,15 +15,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   run at master code: the RESTORE's id-less object got 2 on every path (1 and 5 shards, parallel and
   serial), total 2 + n expected, 1 + n found, GET of its id answers the explicit object's n; lone
   POST got 3 (1 shard) and 7 (5 shards), 22 checks passed. Probe job 261222-012010-dfb8e5 (both
-  tests at afc4c0ab9, no `--for`: it must fail on the first test's FAIL lines).
+  tests at afc4c0ab9, no `--for`) failed as expected, same lines as the local run.
 - Mechanism found (A1, below); the fix lives in src/database/handler.{cc,h}, outside the set, and
   is an id-choice change the contract reserves to the lead. Stopped.
 
 ## Next
 
-1. Lead rules on the options under Blocked on and widens the file set to src/database/handler.cc,
-   src/database/handler.h.
-2. Then: implement, mutant (`--fails-without --for A2`), A3's 20 rounds beside 8 busy and TSan.
+1. After memory-floor-wiki lands (it holds src/database/handler.{cc,h}): a fresh contributor merges
+   main and implements option 1 in handler.{cc,h}; no handler code before then (lead, msg below).
+2. Then: the test at the fix (`--for A1,A2`), its mutant (`--fails-without --for A2`), A3's 20
+   rounds beside 8 busy and TSan, `campaign verify numeric-id-collision`.
 
 ## Mechanism (A1)
 
@@ -59,6 +60,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Blocked on
 
+Lead ruled option 1 (quest Decisions); option 4 became a hunt row. Waits for memory-floor-wiki to
+land, which holds src/database/handler.{cc,h}. The options as written for the ruling:
+
 Lead: the fix changes how a new numeric id is chosen ("reserving explicit ids" in the contract) and
 needs src/database/handler.{cc,h} (the file set names src/database/doc_indexer.*, which do not
 exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
@@ -86,7 +90,7 @@ exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Mechanism above; tests at Xapiand:afc4c0ab9, probe 261222-012010-dfb8e5 (pending; must fail on test_loop_yield.cc:892/894) |
+| A1 | Mechanism above; tests at Xapiand:afc4c0ab9, at-master probe 261222-012010-dfb8e5 failed as expected: 8 of 32 checks FAIL at test_loop_yield.cc:892 (total 1+n, want 2+n) and :894 (the new id's GET answers the explicit object) on all four placements; the lone-write test passed, 22 checks (ids 3 and 7) |
 | A2 | <no evidence yet: needs the fix> |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
@@ -94,6 +98,11 @@ exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
 ## Result
 
 None yet.
+
+## Messages
+
+- Lead ruling (2026-12-22, coordinator message): option 1; quest parked until memory-floor-wiki
+  lands; option 4 a hunt row. Done: test and probe committed, State set, pushed, no handler.cc code.
 
 ## Rulings I made
 
