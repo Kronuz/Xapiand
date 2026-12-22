@@ -33800,20 +33800,78 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T21:45:23",
+          "ci": {
+            "commit": "e5da0332b75ee848ca8c4895826e60ccfa3a1752",
+            "runs": [
+              50956212191
+            ]
+          },
+          "commit": "6b0ae743b3d895ecd3b3dfa54d401be854ddb80d",
+          "criteria": {
+            "A1": "docs/design/indexing-pipeline.md [artifact]; design lens: reviews/indexing-restructure-design.md; allocation sites 261221-203959-c47d97 (rerun of ec2d8a), listed in docs/perf/indexing-restructure.md; suite build-test 261221-204018-9deac9",
+            "A2": "261221-201025-b44f38 (passed at e5239d43045e; only 1 merge from main since, none touching its files), 261221-204043-874ae0, 261221-204018-9deac9, 261221-201008-d1c6e5 (passed at e5239d43045e; only 1 merge from main since, none touching its files); fails without: 261221-201010-e1c115, 261221-211331-330188"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "65ddfe7cf1cbc519203684c5f00a7c42d03b6d69",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-204018-9deac9",
+              "level": "light",
+              "seconds": 1719.9,
+              "state": "done",
+              "what": "indexing-restructure check build-test at 65ddfe7cf1cb"
+            }
+          ],
+          "final": true,
+          "from": "d937dc73d67cdae93d6b120cee71441b2389dc8c",
+          "reason": "",
+          "tested": "1dc02279854d43effaa0b95feca99dec3ae937f1"
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-14T14:28:50",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "6b0ae743b3d8",
+          "at": "2026-12-14T14:28:50",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead ruling on the D203 file set: (a). Items 1 (O1 dumps/exports inject _version last, in handler.cc _dump_document and dump_page) and 3 (O2 refresh=false on RESTORE, search_views.cc write_levels and restore_database_view) join this quest; item 2 (the dead _version find and restamp in shard.cc / shard_group.cc) goes with phase 4's S3. handler.* and search_views.cc are cluster's until it lands (cluster is in review), so the lead widens the set when cluster lands and indexing-restructure now lands after cluster. O1's schema side must not land without item 1 (a dump would lose _version): keep them in one landing. Until cluster lands, continue the other steps and the evidence; write item 1 and 3's tests (one live-node test for both) so they are ready. Design R1: accept later with --confirm R1= the suite job at the head; the lead does that at landing."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T15:51:01",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "6b0ae743b3d8",
+          "at": "2026-12-21T15:51:01",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead (2026-12-21), U1: take (b). build_plan feeds through a copy that never touches the feed cache, so the plan cannot cache a specification the walk would not; it removes the class, not the site. Src change allowed for this one fix (plan.cc and what it needs inside the file set). Its tests: the uuid-field probe (the head must equal the base golden) and a --fails-without mutant that restores the cache write; say in the journal which half of F-FC A1b this removes, since feed-cache-root-keys owns the rest. Then the accept-set evidence once at the new head, as planned."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Indexing is our specialty: restructure the per-document pipeline",
-      "updated": "2026-12-21T21:34:41",
-      "worktree": "../Xapiand-wt/xapiand/indexing-restructure"
+      "updated": "2026-12-21T21:45:44",
+      "worktree": ""
     },
     "indexing-throughput": {
       "accepted": {},
