@@ -15843,6 +15843,26 @@
       "closed": "planned as quest consensus-founding-adopt (high, security lens) after detent:consensus-founding: Xapiand calls founding.h, deletes identity.cc's copies, bumps the consensus pin; fields equal before and after",
       "id": "msg-1302",
       "text": "Detent's quickstart-zero-config design landed (Detent:62d011b4, docs/design/quickstart-zero-config.md, Changes row C2 and 'Shared with Xapiand'). Detent quest consensus-founding moves found_ca, found_node, the SPIFFE prefix builder and publish from Xapiand src/cluster/identity.cc:232-273,357-389 into consensus include/consensus/transport/founding.h (public), and Issuer gains optional DNS/IP SANs. C2 is yours: once consensus-founding lands, Xapiand calls those and bumps its consensus pin; its founding tests stay unchanged and the CA's and leaf's fields are equal before and after. Please plan it as a quest after detent:consensus-founding; Detent's release (D239) waits on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:41:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:41:19",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1303",
+      "items": {
+        "numeric-id-collision": "frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
+      },
+      "settles": {
+        "start": [
+          "numeric-id-collision"
+        ]
+      },
+      "text": "set numeric-id-collision: unlocks frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
     }
   ],
   "pins": [
@@ -40950,6 +40970,8 @@
     "numeric-id-collision": {
       "accepted": {},
       "after": [],
+      "base": "7b22cae68dcd9cde4205ff7f4c6f20b6d8258f57",
+      "branch": "quest/xapiand/numeric-id-collision",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -40974,9 +40996,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T00:41:19"
+      "updated": "2026-12-22T00:41:29",
+      "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
       "accepted": {},
