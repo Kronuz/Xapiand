@@ -3296,8 +3296,8 @@ std::size_t files_named(const std::string& dir, const std::string& prefix) {
 	return n;
 }
 
-// An upload whose client left is aborted, and its volume is unlinked by the next commit: the abort's apply marks the
-// shard as owing a checkpoint, even on a shard clean before it.
+// An upload whose client left is aborted: the abort's apply marks the shard as owing a checkpoint, even on a shard
+// clean before it. strata unlinks the retired volume at the next checkpoint past a journal flush, the next write's.
 void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 	Watchdog watchdog("an aborted upload frees its volume", 60s);
 	const auto journal = fresh("journal_leaver");
@@ -3325,6 +3325,10 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));   // the abort applied and owes a checkpoint
 		CHECK_EQ(files_named(path, "vol-"), before + 1);                       // retired, not yet unlinked
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_FALSE(shard.endpoint().is_modified());
+		CHECK_EQ(files_named(path, "vol-"), before + 1);   // the checkpoint covering the retire keeps it
+		engine::sync_wait(shard.add_document(make("Kb", "b")));
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
 	}
 	std::filesystem::remove_all(journal);
@@ -3332,7 +3336,7 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_commit() {
 }
 
 // The catalog's commit chore of an open group commits nothing, so a freed volume keeps its mark: the next request
-// commit runs the group's checkpoint, which unlinks it.
+// commit runs the group's checkpoint, and the one after the next write unlinks it.
 void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 	using A = PoolTestAccess;
 	Watchdog watchdog("the catalog's commit keeps a freed volume owed", 60s);
@@ -3358,6 +3362,9 @@ void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 		A::commit_blocking(shard.endpoint());
 		CHECK_TRUE(shard.endpoint().is_modified());                 // the chore unlinked nothing
 		CHECK_EQ(files_named(path, "vol-"), before + 1);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
+		CHECK_EQ(files_named(path, "vol-"), before + 1);   // the checkpoint covering the retire keeps it
+		engine::sync_wait(shard.add_document(make("Kb", "b")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
 	}
