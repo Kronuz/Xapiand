@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: working
+State: blocked on lead: the fix is outside the file set and changes how a new id is chosen (options under Blocked on)
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,25 +9,85 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- 2026-12-22 round 0: wrote the deterministic tests in tests/test_loop_yield.cc
-  (`test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore`,
-  `test_a_lone_new_numeric_id_takes_no_written_id`); building them in the worktree (`build/`, own
-  `.deps` cloned from leader-none-bound's) to see them fail at master code.
+- 2026-12-22 round 0: wrote the deterministic tests in tests/test_loop_yield.cc (Xapiand:afc4c0ab9):
+  `test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore` (fails at master, all
+  four placements) and `test_a_lone_new_numeric_id_takes_no_written_id` (passes at master). Local
+  run at master code: the RESTORE's id-less object got 2 on every path (1 and 5 shards, parallel and
+  serial), total 2 + n expected, 1 + n found, GET of its id answers the explicit object's n; lone
+  POST got 3 (1 shard) and 7 (5 shards), 22 checks passed. Probe job 261222-012010-dfb8e5 (both
+  tests at afc4c0ab9, no `--for`: it must fail on the first test's FAIL lines).
+- Mechanism found (A1, below); the fix lives in src/database/handler.{cc,h}, outside the set, and
+  is an id-choice change the contract reserves to the lead. Stopped.
 
 ## Next
 
-1. Run both tests locally, then queue the at-master probe job (no `--for`), cite it below.
+1. Lead rules on the options under Blocked on and widens the file set to src/database/handler.cc,
+   src/database/handler.h.
+2. Then: implement, mutant (`--fails-without --for A2`), A3's 20 rounds beside 8 busy and TSan.
+
+## Mechanism (A1)
+
+- An object with no `_id` in a numeric-id index gets the term NEW_NUMERIC_KEY at prepare
+  (src/database/schema/index.cc:220-231); its id is issued only when it is written.
+- DatabaseHandler::replace_document_term (src/database/handler.cc:2218-2224) sends it to
+  least_used_shard() (handler.cc:2120-2144): the active shard with the fewest documents "as the
+  writes left them" (Shard::written_load, shard.cc:1256-1262), and a floor, the largest of the
+  shards' id counters.
+- The shard issues next_auto_id(max(its counter, floor), shard, n) (shard.cc:988-1001,
+  handler.cc:185-194): the first id above the floor in a bucket it owns (bucket = (id-1) % 1024,
+  shard = bucket % n). So the new id is one of floor+1 .. floor+n, which one decided by the
+  placement.
+- The counters know only written ids: an explicit id raises its shard's counter when it is written
+  (shard.cc:1024; logged at :895). A later object of the same RESTORE is not written yet, so the
+  issued id can equal its explicit `_id`; when that object is written its replace_key write
+  (shard.cc:1016) replaces the new document. One document lost, the RESTORE answers 200. Nothing
+  in the DocIndexer (handler.cc:3420-3448: a new id takes the serial path after a join of the
+  writes before it) looks at the objects after it.
+- Why the serial-model test flakes (hunt row 15): its body (explicit 100+i, id-less every 4th)
+  leaves most of floor+1 .. floor+5 explicit later, so most placements lose a document; the
+  least-used shard counts a document replaced while still buffered twice
+  (strata Shard::written_count, src/engine/strata/shard.cc:1392-1404, adds buffered_count), so
+  the shard chosen, the id, and whether a document is lost depend on when the buffer flushes. The
+  two RESTOREs disagree when they flush at different times (seen: 137 vs 136).
+- Lone write: no exposure to written ids. A POST issues above every shard's counter inside the
+  shard's turn (Shard::replace_document_term, shard.cc:1714-1716), and an explicit write raises the
+  counter inside its turn, so it never takes an id that is written, buffered or not
+  (test_a_lone_new_numeric_id_takes_no_written_id: 3 and 7 above buffered 2..n+1). Its only
+  exposure is a later request naming its id, which replaces it in request order, as a PUT on any
+  existing id does: the serial semantics, not a collision. Within one RESTORE the later object is
+  known to the server, which is the case the quest names.
 
 ## Blocked on
 
-Nothing yet.
+Lead: the fix changes how a new numeric id is chosen ("reserving explicit ids" in the contract) and
+needs src/database/handler.{cc,h} (the file set names src/database/doc_indexer.*, which do not
+exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
+
+1. Recommended. A new id goes above the RESTORE's later explicit ids and to its own bucket's shard:
+   DocIndexer::apply_range passes, for each new numeric id, the largest explicit numeric id among
+   the later objects it holds (a suffix max over the range, O(n)) as an extra floor; the handler
+   issues the first id above max(every counter, that floor) whose bucket's shard is active, in
+   that shard (the placement explicit ids already have), instead of the least-used shard. Fixes the
+   loss for every object the indexer holds, and makes the ids independent of flush timing, so
+   test_new_numeric_ids_match_their_serial_model is deterministic. Ids keep range and type; they
+   come out higher (above the batch's explicit ids) and spread round-robin instead of by load.
+   Leaves: an explicit id in an object past the pending window (a later body chunk, after the
+   pending bound wrote the new id) can still hit it, as a later request would.
+2. The extra floor only, least-used placement kept: fixes the loss within the window; the
+   serial-model test still flakes (ids depend on written_count's double count).
+3. Exact written_count (a buffered replace counted once, src/engine/strata/shard.cc): fixes the
+   flake only; documents are still lost whenever the chosen shard's next id is explicit later.
+4. Whole-stream guarantee: the indexer remembers the ids this RESTORE issued; a later explicit id
+   that hits one re-issues that document at a new id and updates its result. Closes option 1's
+   window gap; costs a set per RESTORE, a read-back and a rewrite per hit, and more code. Can
+   follow option 1.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
+| A1 | Mechanism above; tests at Xapiand:afc4c0ab9, probe 261222-012010-dfb8e5 (pending; must fail on test_loop_yield.cc:892/894) |
+| A2 | <no evidence yet: needs the fix> |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 
@@ -37,6 +97,11 @@ None yet.
 
 ## Rulings I made
 
-- R1 The quest's file set names src/database/doc_indexer.{cc,h}, which exist on no branch: DocIndexer
-  lives in src/database/handler.{cc,h} (handler.h:515, handler.cc:3001-3725). The tests go in
-  tests/test_loop_yield.cc (in the set), next to test_new_numeric_ids_match_their_serial_model.
+- R1 The file set's src/database/doc_indexer.{cc,h} exist on no branch; DocIndexer lives in
+  src/database/handler.{cc,h}. The tests went into tests/test_loop_yield.cc (in the set), beside
+  test_new_numeric_ids_match_their_serial_model, using its RunningNode and FixedRanges.
+- R2 The A2 test is placement-free: explicit ids 2..n+1 after an id-less object with highest id 1
+  cover every shard's next id, so whichever shard the placement picks, at master a document is
+  lost; it runs 1 and 5 shards, parallel and serial path (`seams.serial`).
+- R3 Built locally with the worktree's own `.deps` (sources cloned from leader-none-bound's; the
+  home's `.deps` lacks datetime_math.cc and faultlab). `.deps/` and `build/` are untracked.
