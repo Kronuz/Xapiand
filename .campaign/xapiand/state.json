@@ -15946,6 +15946,21 @@
         "todo": "0f7b5dd0"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-015654-9c5e21, 261222-015657-e6c439, 261222-015659-508652, 261222-015701-9d7f34, 261222-015704-6c35fa, 261222-015706-0e7ab1, 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add, 261222-015715-ff02e5 and 261222-015717-2c7dbc, which ended (done, failed) 2 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T05:09:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T05:09:17",
+      "by": "campaign",
+      "closed": "a fresh contributor resumed memory-floor-wiki: fix 1b's A2 rows, the C-logs check against master, then option 2",
+      "id": "msg-1309",
+      "settles": {
+        "todo": "5315279a"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-043131-8c6742 and 261222-043133-0644ee, which passed 2 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
