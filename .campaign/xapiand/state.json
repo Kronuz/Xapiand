@@ -16062,6 +16062,21 @@
         "todo": "7259e5c3"
       },
       "text": "to do, critical path first:\ntodo: review strata-pin-leave-rows (its journal says waiting on jobs 261222-071547-c26eba; then launch its correctness review; new): `campaign set strata-pin-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:17:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:17:15",
+      "by": "campaign",
+      "closed": "strata-pin-leave-rows answered (fix 1 accepted; diagnosis 2 refuted at master by 8bd6fe, the lead probes held_learner at 1c69b4453, 8ee57d3dc and master); memory-floor-wiki resumed by a fresh contributor",
+      "id": "msg-1316",
+      "settles": {
+        "todo": "3dcaec08"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-052527-ceef20, 261222-052530-e5c583, 261222-052534-fa7fbe, 261222-052537-c1767a, 261222-052540-dcb1f3, 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675, 261222-052552-77c418 and 261222-052554-dacf41, which ended (done, failed) 1 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
