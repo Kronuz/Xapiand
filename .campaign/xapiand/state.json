@@ -50169,7 +50169,41 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T05:49:27",
+          "ci": {
+            "carried": true,
+            "commit": "1c69b44535f01e71916f01152b03117b4a1ec825",
+            "runs": [
+              51014070540
+            ]
+          },
+          "commit": "ca9035c1e189e4bde27fb94b42bd00b8c4c291df",
+          "criteria": {
+            "A1": "261222-024758-d076b5 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files), 261222-024747-9824a8 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files), 261222-024749-ca9702 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files); fails without: 261221-193330-44d40c, 261221-193335-c8f3b3",
+            "A2": "261222-024747-9824a8 (passed at 1c69b44535f0; only 1 merge from main since, none touching its files)",
+            "A3": "`docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 7c53e8805)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "1c69b44535f01e71916f01152b03117b4a1ec825",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-024758-d076b5",
+              "level": "light",
+              "seconds": 2542.2,
+              "state": "done",
+              "what": "root-close-deadline check build-test at 1c69b44535f0"
+            }
+          ],
+          "final": true,
+          "from": "f179e4467c53bd12dee03c87a214a50de0638f8e",
+          "reason": "",
+          "tested": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -50185,6 +50219,18 @@
           "closed": "done: the allowlist row landed with arm64-flakes (harness/async_allowlist.tsv row 89), async_check --strict 0 unclassified",
           "id": "msg-2",
           "text": "Lead (2026-12-21), re msg-1286: tests/cluster/test_cluster_node.cc is in your set now. harness/async_allowlist.tsv stays arm64-flakes' until it lands (close to landing); it then moves to your set, and you commit your row edit (keep the exact row in Blocked on meanwhile). CI's async_check stays red on your branch until then; that does not block your evidence jobs."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T17:10:54",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "ca9035c1e189",
+          "at": "2026-12-21T17:10:54",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead (2026-12-21): the set now holds node.*, server.*, src/manager.cc, docs/mechanisms/cluster-membership.md and tests/cluster/test_cluster_process.py; move root_close_in_flight into test_root_close.py with one shared hold helper. tests/cluster/CMakeLists.txt is one-zstd's until it lands (CI's last job is running); the held_learner registration follows in the next round. Ruling: a close left at the deadline exits 75 (abandoned stop), not 0; the review judges it against the journal's durability."
         }
       ],
       "milestone": "first-release",
@@ -50192,9 +50238,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-22T05:49:09",
+      "updated": "2026-12-22T05:49:38",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "root-leave3-tsan": {
