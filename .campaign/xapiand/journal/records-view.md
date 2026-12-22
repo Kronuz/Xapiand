@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review
+State: ready for review: design revision 2 closes F1 (blocking), F5, F6, F8; decides F2, F3, F7 (all in scope)
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,17 +14,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - 2026-12-21 A1: wrote docs/design/records-view.md from the code at Xapiand:ac882fcf5 (shard_map.*, membership_root.*,
   node.cc, server.cc, manager.cc, schemas_lru.cc; consensus f6bc278, strata 85c64fb). D1-D10, lifecycle table, Q1-Q2.
+- 2026-12-21 design review (reviews/records-view-design.md, CHANGES): revision 2 of the doc, 186 lines (was 187).
+  F1 (a) damaged clear at the refresh (D4, row, `view_damaged`/M10); (b) writes erase, never insert (D3, row,
+  `view_write_answer`/M11); (c) `read` folded into the miss row (D7). F5 `take` is the one role clear, `Whole::lead`
+  kept for `placed_` and the epoch (D6). F6 both window sentences corrected. F8 `ViewKey` seeded XXH64; `placed_`
+  stays the home loop's (D1, D2). F2 stripe generations, F7 counted clear and release outside the lock: in scope of
+  the library quest. F3 in scope via D3's write erase. D2's "as today" replaced by today's rule (shard_map.cc:143,
+  :162-170) and the hit cost (72.9-125 ns against 76-91 us).
 
 ## Next
 
-1. Lead: launch the design review (lens `design`) of docs/design/records-view.md.
+1. Lead: re-review revision 2 (lens `design`), F1 first; F3 and F4 are the lead's hunt rows (Introduced main).
 2. After acceptance and root-close-deadline's landing: the generation-cache `erase` quest (Q2), then build D1-D10.
 
 ## Blocked on
 
 Lead: Q2 of the design. The build needs files outside the planned set: `CMakeLists.txt` (generation-cache pin) and
-`tests/cluster/test_cluster_node.cc` (`view_lead_gain`, `view_install`), plus a generation-cache library quest for
-`erase(key)`. Recommendation: the library quest first, then widen this set by those two files.
+`tests/cluster/test_cluster_node.cc` (`view_lead_gain`, `view_install`, `view_damaged`, `view_write_answer`), plus a
+generation-cache library quest: `erase(key)`, stripe generations (F2), `clear()` destroying after release (F7).
+Recommendation: the library quest first, then widen this set by those two files.
 
 ## Evidence
 
@@ -37,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/design/records-view.md`; awaits the design review |
+| A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
 | A2 | <no evidence yet> |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
@@ -53,5 +61,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - The view's guarantee is per node (applied here, or heard by keepalive), not linearizable; `read` stays the root
   read (D7). The role clear is this node's own role change only (D6), observed at the 250 ms refresh, not strata's
   dropped `RoleChanged` (strata group.hh:87).
+- F1 (a): clear on the refresh's `damaged()` edge, not D5's keepalive as the bound: a damaged leader hears no
+  keepalive, so it would have no bound; the cost is one atomic load per 250 ms.
+- F3: a write's answer erases rather than a version guard in `try_insert`: a delete and re-create can repeat a
+  version (membership_root.h:214), and the erase needs no library change.
 - On the closed node a request's root reads are `pass_gates`' only: `ClusterSchemas::read` answers local there
   (manager.cc:158). The wiki's "twice a request" holds on an open node.
