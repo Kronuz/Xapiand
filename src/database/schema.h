@@ -29,6 +29,7 @@
 #include <cstdint>                                // for uint8_t
 #include <deque>                                  // for std::deque
 #include <memory>                                 // for std::shared_ptr
+#include <optional>                               // for std::optional
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <tuple>                                  // for std::tuple
@@ -336,6 +337,7 @@ struct required_spc_t {
 		bool has_partial_paths:1;    // Either RESERVED_PARTIAL_PATHS is in the schema or the user sent it
 
 		bool static_foreign:1;      // RESERVED_FOREIGN is from the schema
+		bool document_keys:1;       // A document's reserved key changed this specification or an ancestor's
 
 		flags_t();
 	};
@@ -547,6 +549,17 @@ using dispatch_index = void (*)(engine::Document&, std::string&&, const specific
 
 
 class DatabaseHandler;
+struct IndexPlan;
+
+
+// What a schema node's MsgPack data slot caches: a field's fed specification (walk.h) or, on a snapshot's root, its
+// index plan (schema/plan.h).
+struct SchemaCache : MsgPack::Data {
+	enum class Kind : std::uint8_t { fed, plan };
+	Kind kind;
+
+	explicit SchemaCache(Kind kind) : kind(kind) { }
+};
 
 
 class Schema {
@@ -570,6 +583,10 @@ class Schema {
 
 	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
 	specification_t specification;
+
+	// The snapshot's field plan while the walk is at a root whose specification is the plan's: the per-field memo
+	// index_new_object reads. Set and cleared by Schema::index.
+	const IndexPlan* memo_ = nullptr;
 
 	/*
 	 * Returns root properties of schema.
@@ -627,11 +644,11 @@ class Schema {
 
 
 	/*
-	 * Get the properties of meta name of schema.
+	 * Get the properties of meta name of schema; `cached` reads and fills the feed cache.
 	 */
 
 	template <typename T>
-	bool feed_subproperties(T& properties, std::string_view meta_name);
+	bool feed_subproperties(T& properties, std::string_view meta_name, bool cached = true);
 
 	/*
 	 * Main functions to index objects and arrays
@@ -644,6 +661,13 @@ class Schema {
 	void index_array(const MsgPack*& parent_properties, const MsgPack& array, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 
 	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields);
+
+	/*
+	 * The field plan (schema/plan.cc): built once per snapshot, read by the walk as its per-field memo.
+	 */
+	std::shared_ptr<const IndexPlan> get_plan();
+	std::shared_ptr<const IndexPlan> build_plan();
+	bool index_memo(const MsgPack*& parent_properties, const MsgPack& object, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);
@@ -723,8 +747,13 @@ class Schema {
 	 * Auxiliar functions for index fields in doc.
 	 */
 
-	void index_item(engine::Document& doc, const MsgPack& item, size_t pos);
+	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into map_values.
+	void index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos);
 	void store_item(const MsgPack& value, MsgPack& data);
+	// A value's stored form when it is not the value itself: a uuid string normalized, a date in ISO 8601.
+	static std::optional<std::string> stored_form(FieldType type, const MsgPack& value);
+	// A date or datetime value's stored form: its ISO 8601 text.
+	static std::string stored_datetime(const MsgPack& value);
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);
@@ -970,6 +999,16 @@ class Schema {
 	dynamic_spc_t get_dynamic_subproperties(const MsgPack& properties, std::string_view full_name) const;
 
 public:
+	// This thread's root fields under the memo: taken by it, and walked without it.
+	struct WalkCounts {
+		std::uint64_t memo = 0;
+		std::uint64_t missed = 0;
+	};
+	static WalkCounts& walk_counts() noexcept {
+		static thread_local WalkCounts counts;
+		return counts;
+	}
+
 	Schema(std::shared_ptr<const MsgPack> s, std::unique_ptr<MsgPack> m, std::string o);
 
 	Schema() = delete;

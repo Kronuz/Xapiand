@@ -11,7 +11,7 @@ Master's ASan + UBSan unit run passes repeatably. `test_index_delete`'s `test_a_
 
 - A1 The power-cut test passes 50 times in a row under ASan + UBSan at the head (a job), and a mutant restoring the race fails it on a FAIL line.
 - A2 The cause is named with file:line in the journal: test model or product; a product cause gets its own regression test that fails without the fix.
-- A3 cluster_process_name_recovery under ASan: root-caused (a slow ASan path, a real hang, or a bound to raise with its mechanism named), passing 10 times in a row as a job.
+- A3 cluster_process_name_recovery under ASan: root-caused in the journal with file:line and a probe job showing the mechanism (a slow ASan path, a real hang, or a bound to raise); its fix lands in quest name-recovery-window (the file is root-close-deadline's).
 - A4 [ci] CI green on every platform at the landed commit.
 
 ## Contracts
@@ -20,6 +20,8 @@ Master's ASan + UBSan unit run passes repeatably. `test_index_delete`'s `test_a_
 quest depending on it can start before it lands.>
 
 ## Decisions
+
+- Lead, 2026-12-21: A3's fix (one wait in test_name_recovery, tests/cluster/test_cluster_process.py:1165) moves to quest name-recovery-window, after root-close-deadline, which holds the file; this quest lands A1/A2 now so one-zstd can land.
 
 <Decisions made, and by whom; open questions, naming the owner or the lead.>
 
