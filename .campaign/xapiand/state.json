@@ -16077,6 +16077,21 @@
         "todo": "3dcaec08"
       },
       "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason\ntodo: resume memory-floor-wiki (its journal waits on jobs 261222-052527-ceef20, 261222-052530-e5c583, 261222-052534-fa7fbe, 261222-052537-c1767a, 261222-052540-dcb1f3, 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675, 261222-052552-77c418 and 261222-052554-dacf41, which ended (done, failed) 1 min ago; new): `campaign status memory-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:22:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:22:56",
+      "by": "campaign",
+      "closed": "answered: the lead widened the set (Xapiand:523bdead0) and told the fresh contributor to apply fix 1 only; diagnosis 2 is refuted at master by 8bd6fe and is the lead's",
+      "id": "msg-1317",
+      "settles": {
+        "todo": "a722a353"
+      },
+      "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -57848,7 +57863,8 @@
         "src/database/shard.cc",
         "src/database/shard.h",
         "tests/test_pool.cc",
-        "tests/cluster/test_root_close.py"
+        "tests/cluster/test_root_close.py",
+        "docs/mechanisms/journal-durability.md"
       ],
       "landed": [],
       "lenses": [
@@ -57861,7 +57877,7 @@
       "risk": "high",
       "status": "active",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T08:15:29",
+      "updated": "2026-12-22T08:59:51",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
