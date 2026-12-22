@@ -1,6 +1,6 @@
 # leader-none-bound: journal
 
-State: blocked on lead: the cause is in product code (src/cluster/membership_node.cc), not the test's bound
+State: ready for review
 Quest: .campaign/xapiand/quests/leader-none-bound.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,21 +9,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Session 1 (2026-12-22): read the wait's mechanism, built xapiand_cluster_test_node in the
-  worktree (build/, RelWithDebInfo, ASSERTS), probed test_leader_none with a scratch timeline case
-  (`.scratch/xapiand/leader-none-bound/probe.inc`, `run_probe.sh`; never committed) under
-  `quiet light`, beside 8 busy loops on a host already at load 54. Found a product cause; no code
-  changed, no job submitted.
+- Session 1 (2026-12-22): diagnosed the echo (below, "Diagnosis"); no code.
+- Session 2 (2026-12-21, lead ruled option 1): fix at a9b173abd; targeted cluster_node_* and cluster_server_* (32) pass under `quiet light`; mutant commit 322899745 on mutant/leader-none-bound/echo (serve() names `leader_` again).
 
 ## Next
 
-1. The lead rules on the product fix (Blocked on); the test change follows it.
+1. Targeted run of cluster_node_* and cluster_server_* at the fix, then the evidence round.
 
 ## Blocked on
 
-Lead: the members' oscillation below is product behavior (src/cluster/membership_node.cc), outside
-this quest's file set. No bound derived from the timers covers it, so a test-only change would be
-a widened guess.
+Nothing. For the lead to apply after root-close-deadline lands (docs/mechanisms/cluster-membership.md,
+"Whom a node asks"; the doc is root-close-deadline's):
+
+- Row "answer from X naming X" (:55), `leader L` and `contact C` cells:
+  `leader X, heard: named in this node's answers; counts for standing` | `leader X, heard`
+- Row "answer from X naming Y, another node" (:56), `leader L` and `contact C` cells:
+  `leader Y, asked at once; not named in this node's answers until Y answers it as the leader` |
+  `leader Y, asked at once; not named until Y answers`
+- Paragraph "What a keepalive answers" (:73): "What a keepalive answers, as the leader's name, only on
+  that leader's own evidence: `leading`, this node; else its replica's leader; else the leader it
+  knows once that leader answered this node as the leader; else none. A leader learned by redirect is
+  asked, never echoed before it answers, so two members never hand a stale leader back and forth; a
+  node whose replica stops leading names none at once, not at its next tick."
+
+## Diagnosis (session 1)
 
 The mechanism. The wait at tests/cluster/test_node.cc:336 needs both members at "no leader" at once.
 - Node 1 answers naming none only after its next tick drops its own lead (membership_node.cc:477;
@@ -53,33 +62,51 @@ long one's timeline (ms from `lead(0)`):
 Four swapped ticks past node 1's tick exceed the 2.5 s bound: the failure of job
 261221-193349-71413d (test_node.cc:336 after 3.08 s, the wait's whole 2.5 s).
 
-Options for the lead (product, src/cluster/membership_node.cc and the doc's table):
-1. Recommended: a keepalive answers a leader only on that leader's own evidence: the leader this
-   node heard answer as leader (`answered_at_`'s leader), else its replica's, else none; a leader
-   learned by redirect is asked, not echoed until it answers. Breaks the echo at its source.
-2. A redirect to the node that answered naming none earlier in the same tick is not followed:
-   cheaper, but keeps the echo and covers only this cycle.
-3. Jitter the tick: shortens the cycles, bounds nothing.
-After (1), the test's wait is node 1's tick (`bounds::step_down`) then each member's exchange
-(`bounds::leader_change`), derivable; the mutant with the old single 2.5 s wait then has a real
-failing interleaving to show only if the fix's derivation exceeds it.
+## The fix and the bound (A1)
+
+- src/cluster/membership_node.cc serve() (the answer's name): `leading ? self : replica's leader ?
+  it : leader_heard_ ? leader_ : 0`. `leader_heard_` (membership_node.h) is set in answered() when
+  the answer from X names X, and cleared by set_leader() on every change of leader_ (redirect, miss,
+  step-down, replica adoption).
+- Why it ends the cycle: after node 1 answers none, only a member that has not yet asked node 1 since
+  still holds it as heard; each member asks node 1 by its next tick (membership_node.cc tick, :491),
+  and a member holding node 1 only by the other's redirect is no longer named, so nothing re-seeds
+  the redirect. A member left at node 1 by a redirect asks it again at its own next tick.
+- The bound (test_node.cc test_leader_none, `bounds::leader_change` = 3 intervals + a dial, 2.5 s,
+  tests/cluster/hosts.h:316): node 1 names none at once (it no longer names itself once its replica
+  stops naming it, no tick needed); each member's next tick (1 interval); a member left at node 1 by
+  a redirect, its next tick (1 interval); that keepalive and its hurried ask answered within their
+  deadline (1 interval each at most, ms in practice). 3 intervals worst case before the deadlines,
+  inside 2.5 s with a dial's margin, so the bound stays; no widening.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Blocked: mechanism above (file:line); no fixed bound exists until the product fix |
-| A2 | Blocked: no job submitted (a bound or event-driven wait in the test would hide the cycle) |
-| A3 | <CI at 7875b094990b: cancelled, not failed: CI (a newer push supersedes it)> |
+| A1 | pending: mechanism and bound above; jobs below |
+| A2 | pending |
+| A3 | pending: CI at the pushed head |
+
+Iteration (not evidence): the new phase of test_leader_none at master's membership code failed 5 of
+5 probes (`CHECK(a && a->leader == 0)`, test_node.cc:347: node 2 named 3, learned by redirect).
 
 Jobs examined: 261221-193349-71413d (root-close-deadline's suite; failed only
 cluster_node_leader_none :336).
 
 ## Result
 
-None yet: no code changed.
+src/cluster/membership_node.{cc,h} (the answer's leader on its own evidence), tests/cluster/test_node.cc
+(test_leader_none's redirect phase).
 
 ## Rulings I made
 
-- Did not widen `bounds::leader_change` or split the wait: the oscillation's length is set by tick
-  alignment and jitter, not by a timer, so any fixed value is a guess.
+- Did not widen `bounds::leader_change`: the derived wait (above) is inside it once the echo is gone.
+- The deterministic test is a phase of test_leader_none, not a new case: a new case needs a row in
+  tests/cluster/CMakeLists.txt, outside the file set. Aligned ticks cannot be forced without a tick
+  seam in Membership, so the phase reproduces the echo at its source: node 2 holding a leader learned
+  by redirect that cannot answer (node 3's membership stopped, its transport up), probed 5 times.
+- Kept master's order, the replica's leader before the heard one (the comment at serve() said the
+  replica's is fresher): the order matters only where both exist and differ, which the echo never
+  needs. Lead: say if the Decision's "heard, else its replica's" order was meant literally.
+- A node that stops leading now names none at once rather than itself until its next tick: its own
+  leader_ was set by its tick, never heard.
