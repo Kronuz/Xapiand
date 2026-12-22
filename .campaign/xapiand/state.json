@@ -28994,7 +28994,12 @@
         "tests/test_feed_cache*.cc",
         "tests/CMakeLists.txt",
         "tests/test_indexing_restructure_edges.golden.inc",
-        "tests/test_indexing_restructure_mutants.sh"
+        "tests/test_indexing_restructure_mutants.sh",
+        "src/database/schema.h",
+        "src/database/schema/dispatch.h",
+        "src/database/schema/specification.cc",
+        "docs/design/indexing-pipeline.md",
+        "docs/mechanisms/indexing-pipeline.md"
       ],
       "landed": [],
       "lenses": [],
@@ -29007,7 +29012,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-21T21:46:18",
+      "updated": "2026-12-21T23:28:12",
       "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
     },
     "field-check-at-map": {
