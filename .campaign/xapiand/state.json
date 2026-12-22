@@ -16246,6 +16246,28 @@
         "todo": "8bcde03c"
       },
       "text": "to do, critical path first:\ntodo: answer numeric-id-collision (its journal waits on the lead: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled; it asks: Lead ruled option 1 (quest Decisions); option 4 became a hunt row. Waits for memory-floor-wiki to land, which holds src/database/handler.{cc,h}. The options as written for the ruling:; new): `campaign status numeric-id-collision`, answer it (`campaign message numeric-id-collision TEXT`), or park it with a reason\ntodo: start memory-floor-linux (launchable; new): `campaign start memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:25:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:25:12",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1326",
+      "items": {
+        "memory-floor-linux": "memory-floor-linux",
+        "numeric-id-collision": "numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+      },
+      "settles": {
+        "start": [
+          "memory-floor-linux",
+          "numeric-id-collision"
+        ]
+      },
+      "text": "memory-floor-wiki landed: unlocks memory-floor-linux; numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
     }
   ],
   "pins": [
@@ -39566,6 +39588,8 @@
     "memory-floor-linux": {
       "accepted": {},
       "after": [],
+      "base": "236dda1848d5358287796843500615511a302772",
+      "branch": "quest/xapiand/memory-floor-linux",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -39587,9 +39611,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
-      "updated": "2026-12-22T12:31:27"
+      "updated": "2026-12-22T17:28:33",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor-linux"
     },
     "memory-floor-wiki": {
       "accepted": {
