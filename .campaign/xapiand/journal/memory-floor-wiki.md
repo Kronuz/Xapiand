@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-093328-e0c89f 261222-093337-16c6be (the pipelined-flush probe, Decision Xapiand:6d4ff19ee)
+State: ready for review (the 8 MiB fallback, Xapiand:062c21e26; profile 261222-101256-0cc15a running beside it)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -59,11 +59,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   pipeline on), 261222-093337-16c6be (strict, after it: `bound2.sh`, C-logs, master / s4 serial 4 MiB / p4
   pipelined 4 MiB / none, 3 rounds, `.scratch/.../bound2/logs`). Decides: p4 recovers >= half of s4's loss.
 
+- Step 8 (fresh contributor, 2026-12-22, Decision Xapiand:f6eb04730): the pipelined-flush probe dropped (its code
+  stays on probe branch memory-floor-wiki-probe-pipe only). Two in parallel: (1) profile 261222-101256-0cc15a
+  (strict, no --for, `prof.sh`: probe d4fc7bc8e at 4 MiB and unbounded, C-logs, rounds 1-2, `sample` on each
+  xapiand for its life, `.scratch/.../prof/logs`), diffed by function for the per-flush fixed cost; (2) the 8 MiB
+  bound at Xapiand:062c21e26 with test `test_the_default_bound_holds_8_mib_per_child`, mutant Xapiand:ff04657fe
+  (branch memory-floor-wiki-mutant-8mib in the scratch mutant worktree, 4 MiB: the test must fail).
+
 ## Next
 
-1. The lead's ruling (Xapiand:6d4ff19ee): pipeline the flush. Lifecycle table below; then the probe on a probe
-   branch (one C-logs sweep job against master); under half of the 7.7% recovered: option 2 at 8 MiB instead.
-2. Then the code per the table, a test per await with its mutant, TSan, A2 both corpora, A3 every D198 class.
+1. Profile 0cc15a: diff 4 MiB against unbounded by function; a per-flush cost a flush need not pay is removed at
+   4 MiB and measured with bound2.sh's sweep; then A2/A3 at that code.
+2. Else the 8 MiB jobs decide: A2 footprint both corpora, A3 every D198 class.
 3. Linux memory.peak: pending (lead); no VM started here.
 
 ## Pipeline lifecycle (the flush of `DocIndexer::take`'s pending writes)
