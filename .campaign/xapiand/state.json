@@ -40963,8 +40963,7 @@
         "src/database/doc_indexer.cc",
         "src/database/doc_indexer.h",
         "tests/test_loop_yield.cc",
-        "tests/test_numeric_ids*.cc",
-        "tests/CMakeLists.txt"
+        "tests/test_restore_batch.cc"
       ],
       "landed": [],
       "lenses": [
@@ -40977,7 +40976,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T00:40:59"
+      "updated": "2026-12-22T00:41:19"
     },
     "numeric-range": {
       "accepted": {},
