@@ -15543,6 +15543,21 @@
         "todo": "034bd79a"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261221-164519-b9bffb, 261221-164520-e2b299 and 261221-164521-c99861, which passed 38 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T18:37:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T18:37:54",
+      "by": "campaign",
+      "closed": "all four jobs passed; status=review and its correctness review is running",
+      "id": "msg-1284",
+      "settles": {
+        "todo": "3e4fa840"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-close-deadline (its journal waits on jobs 261221-170714-ef8b95, 261221-170717-d74d02, 261221-170725-18b446 and 261221-170727-193548, which passed 5 min ago; new): `campaign status root-close-deadline`, read them, or park it with a reason"
     }
   ],
   "pins": [
