@@ -101,7 +101,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   scratch for the connection instead of freeing it at each idle wait (0-9% of S's busy samples in p4). It lands in
   http with its own test first; Xapiand's http_lib pin moves after.
 - A2's p4 (261221-192302-b820a3) raced in the slot per `campaign brief`; r1 and t4 measure site R's share without
-  `sample`, the lead decides whether p4 is rerun.
+  `sample`, the lead decides whether p4 is rerun. The tool also flags r1's identity jobs as raced in the slot: they run
+  the fixed binaries under the quest's scratch bin/ by absolute path, which no slot job rebuilds, so the race changes
+  no input they read.
 
 ## Evidence
 
