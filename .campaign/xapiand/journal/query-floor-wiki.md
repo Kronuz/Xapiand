@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working (2026-12-21): e2/e3 tabulated, changes 1-3 kept; head build and the identity, suite and probe jobs next.
+State: ready for review (2026-12-21): changes 1-3 kept at the merged head; identity, suite and probe jobs being queued.
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -120,6 +120,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818 (done), 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, -160259-368561, -160302-64e65c, builds 261221-152049-c649c1, -152051-db7b07 |
 | A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
+| build | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e) |
 | A2b | profile p2 261221-130148-dbb100; pending e3 261221-164521-c99861, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |
 
 ## Result
