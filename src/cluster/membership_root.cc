@@ -732,19 +732,6 @@ struct RootRecords::Group {
 		co_return r;
 	}
 
-	// True once no record is at `path`: deleted now, or none was there.
-	task::task<bool> drop_index(std::string path) {
-		if (!sp::valid_path(path)) {
-			co_return false;
-		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::delete_namespace(v, path); });
-		if (o != Outcome::refused) {
-			co_return o == Outcome::applied;
-		}
-		const auto held = co_await applied([&](const sp::view& v) { return v.namespace_at(path).has_value(); });
-		co_return held && !*held;
-	}
-
 	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
 		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
 		std::string from = sp::namespaces_begin() + prefix, to;
@@ -1354,13 +1341,6 @@ void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read,
 
 void RootRecords::index_at(std::string path, std::function<void(RootRead)> done) {
 	run(RootRead{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
-}
-
-void RootRecords::drop_index(std::string path, std::function<void(bool)> done) {
-	run(false, [path = std::move(path)](Group& g) mutable { return g.drop_index(std::move(path)); }, [this, done = std::move(done)](bool ok) {
-		refresh();
-		done(ok);
-	});
 }
 
 void RootRecords::tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done) {

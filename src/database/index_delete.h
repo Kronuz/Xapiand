@@ -118,22 +118,18 @@ namespace index_delete {
 // record, before it answers); a crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
-// Deletes the index at `path` whole. With a cluster port it is a committed intent (docs/design/shard-group-host/
-// routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each holder named
-// leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to leave (a
-// relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and touches
-// nothing (N9). A root that does not answer raises not_available before anything is dropped. Otherwise (no cluster
-// port, a node-local index) it holds the index's gate: its shards,
-// its record, its settings documents, then what the process caches of it, between a synced intent written before and
-// removed after; false when nothing of it was there; a shard on another node raises ClientError.
+// Deletes the index at `path` whole. A recorded index, a cluster of one's included, is a committed intent (docs/design/
+// shard-group-host/routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each
+// holder named leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to
+// leave (a relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and
+// touches nothing (N9). A root that does not answer raises not_available before anything is dropped; a record naming
+// no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
+// all here (a shard on another node raises ClientError), inline under its gate held to its end: its intent, its
+// shards, its settings documents, its caches, then the intent removed. Its first pin waits by `bound` or `cancel`,
+// and then nothing is dropped (not_available, or task::cancelled) and no intent is left; a failure past it keeps the
+// intent for the next start and raises internal. Its intent names each key's live group, so a resume never deletes
+// an index created after it.
 task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitBound bound, task::cancel_token cancel = {}, bool coordinator = true);
-
-// A node's own delete of the index at `path`, its replicas `keys` all here (docs/mechanisms/index-delete.md, "The
-// delete's outcome"): its first pin waits by `bound` or `cancel`, and then nothing is dropped (not_available, or
-// task::cancelled). Once the drop has begun, the rest runs detached and unrequested, holding the gate, and this waits
-// for it to `bound`'s deadline: past it, timeout (504, the outcome unknown); a failure of the rest is never
-// not_available. Its intent names each key's live group, so a resume never deletes an index created after it.
-task::task<bool> drop_here(DatabasePool& pool, const std::string& path, std::vector<std::string> keys, task::cancel_token cancel, cluster::WaitBound bound);
 
 // A request at this node met `path`'s tombstone naming `holders`: when this node is one, it leaves, detached, one
 // leave per path at a time.
@@ -147,22 +143,22 @@ task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::ve
 // answer or a leave fails, and never past the cluster server's stop.
 task::task<void> reconcile(DatabasePool& pool);
 
-// A delete a start found pending: its index's path and shard keys, as its intent recorded them. `leave`: a holder's
-// leave of a tombstoned index, which never touches the record.
+// A holder's local delete a start found pending (a leave, or a node-local delete): its index's path and shard keys,
+// as its intent recorded them. It never touches the record.
 struct Intent {
 	std::string path;
 	std::vector<std::string> keys;
-	std::vector<std::uint64_t> groups;   // per key, the group its drop is keyed by; 0: any (an intent written before groups)
+	std::vector<std::uint64_t> groups;   // per key, the group its drop is keyed by (none 0 on disk; 0 in memory: any)
 	std::string file;
-	bool leave = false;
 };
 
 // Writes the intent before anything of its index is deleted, as strata's files are written under the flush mode: the
 // bytes ordered before the name, the name before the delete's first drop. Returns its file.
 std::string write_intent(const std::string& dropped, const Intent& intent);
 
-// The whole intents in the deleted indexes' directory `dropped`. One that is not whole (no seal, or a CRC that does
-// not match) is left as it is, with a warning: no delete resumes from it.
+// The whole intents in the deleted indexes' directory `dropped`. One that is not whole (no seal, a CRC that does not
+// match, a key with no group), or of a kind this version does not run, is left as it is, with a warning: no delete
+// resumes from it.
 std::vector<Intent> intents(const std::string& dropped);
 
 // Test seam: called on each IO an intent's write or removal builds, before it opens a file.
@@ -171,8 +167,8 @@ inline std::function<void(kronuz::journal::PosixIO& io)> intent_io;
 // Whether `name`, a file in the deleted indexes' directory, is an intent's.
 bool intent_file(std::string_view name) noexcept;
 
-// Finishes a delete a start found pending, holding its gate (claimed before anything was served): a leave's local steps
-// only, the record left to the root's tombstone (the start's `reconcile` acks it).
+// Finishes a delete a start found pending, holding its gate (claimed before anything was served): its local steps only,
+// the record left to the root's tombstone (the start's `reconcile` acks a leave).
 task::task<void> finish(DatabasePool& pool, IndexGates::hold gate, Intent intent);
 
 }  // namespace index_delete

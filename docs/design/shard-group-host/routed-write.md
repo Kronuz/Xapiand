@@ -180,7 +180,7 @@ holder takes its own remove gate for its local drop only, and acks with no gate 
 | tombstoned (H) | C, after its commit: each holder in H nudged at once (a relayed DELETE, served as the holder's leave), C's own leave inline | nothing | each nudged holder leaves (below) | tombstoned (H') |
 | tombstoned (H) | holder h leaves: reads the record at the root; it is tombstoned and names h | nothing | h takes its own remove gate, writes a leave intent, drops each replica of the record's groups it holds, deletes its settings documents, forgets its caches, removes the intent, releases the gate | tombstoned (H), h dropped |
 | tombstoned (H), h dropped | h acks: replaces the tombstone at its stamp with H less h | commits | a conflict: h reads again and acks again while the tombstone names it | tombstoned (H less h) |
-| tombstoned (empty) | the last ack | h erases the record (`drop_index`); a node that finds an empty tombstone erases it too | nothing | gone |
+| tombstoned (empty) | the last ack | h's ack is the record's erase: its empty tombstone replaces nothing, the record goes at the stamp h read (`prepare_erase_at`) | nothing | gone |
 | tombstoned (H) | h is down | nothing | h's replicas stay on its disk; h leaves at its next start (below) | tombstoned (H) |
 | tombstoned (H) | h starts | answers h the paths whose tombstone names h (`tombstones` placement op) | h leaves each, retried each second for 30 s while the root does not answer, never past the server's stop | tombstoned (H less h) |
 | tombstoned (H) | a request at node n meets it (pass_gates) | nothing | n in H: n leaves (detached); a write: nudges H, waits for gone | unchanged, or less n |

@@ -124,8 +124,6 @@ public:
 	// unknown (no leader, no answer, a corrupt record) (shard-group-host R1, D8's scan). The cache takes
 	// what it answers.
 	task::task<membership::RootRead> read(std::string index, WaitBound bound) const;
-	// Deletes an index's record and forgets it here: true once none is left.
-	task::task<bool> drop(std::string index, WaitBound bound) const;
 	// The paths whose tombstone names `node` among its holders (src/cluster/tombstone.h); nullopt when the root did not
 	// answer.
 	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node, WaitBound bound) const;
@@ -136,7 +134,6 @@ public:
 	// creates is recorded with one shard at rf 1 until the write path places its shards (B4).
 	std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) override;
 	RecordRead read_index(const std::string& index, const WaitBound& bound) override;
-	bool drop_index(const std::string& index, const WaitBound& bound) override;
 	std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) override;
 
 	// Home loop: the root epoch moved from `known` to `epoch` (docs/design/shard-group-host/schema-record.md, "Path

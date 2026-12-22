@@ -75,10 +75,10 @@ bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
 	return done();
 }
 
-// A node in this process, in the data directory `name`.
+// A node in this process, in the data directory `name` (kept when `keep`, for a restart).
 class RunningNode {
 public:
-	explicit RunningNode(const std::string& name) {
+	explicit RunningNode(const std::string& name, bool keep = false) : parent_(std::filesystem::current_path()) {
 		::signal(SIGPIPE, SIG_IGN);
 		// What main() installs: a logged error collects the threads' call stacks with SIGUSR2.
 		struct sigaction sa;
@@ -86,8 +86,10 @@ public:
 		sa.sa_flags = SA_RESTART | SA_SIGINFO;
 		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
 		::sigaction(SIGUSR2, &sa, nullptr);
-		const auto root = std::filesystem::current_path() / name;
-		std::filesystem::remove_all(root);
+		const auto root = parent_ / name;
+		if (!keep) {
+			std::filesystem::remove_all(root);
+		}
 		std::filesystem::create_directories(root / ".xapiand");
 		std::filesystem::current_path(root);
 		Endpoint::cwd = root.string() + "/";
@@ -117,11 +119,13 @@ public:
 			thread_.join();
 		}
 		XapiandManager::reset();
+		std::filesystem::current_path(parent_);
 	}
 
 	bool ready() const { return ready_; }
 
 private:
+	std::filesystem::path parent_;
 	std::thread thread_;
 	bool ready_ = false;
 };
@@ -343,10 +347,10 @@ void test_a_held_pin_answers_by_its_deadline() {
 	pool.drop_step = nullptr;
 }
 
-// D1: a DELETE whose drop began finishes detached. With its drop held past the request's deadline, it answers 504 (the
-// outcome unknown) by that deadline; once the drop goes on, the detached finish deletes the rest: the index answers
-// 404 and no intent is left.
-void test_a_delete_past_its_deadline_finishes_detached() {
+// D3 (one-delete): a DELETE's answer is its tombstone's commit, and this node's leave runs inline. With the leave's
+// drop held past the request's deadline the DELETE waits for it (the drop, once begun, runs unrequested), then
+// answers 204, never 504; the index answers 404 and no intent is left.
+void test_a_delete_whose_drop_is_held_answers_its_commit() {
 	RunningNode node("parity_parts_detached_data");
 	REQUIRE(node.ready());
 	const std::string index = "pdetached";
@@ -359,69 +363,74 @@ void test_a_delete_past_its_deadline_finishes_detached() {
 	}
 	pool.drop_step = hold_the_drop;
 	std::atomic<int> status{0};
-	const auto t0 = std::chrono::steady_clock::now();
 	std::thread deleting([&] { status = call("DELETE", "/" + index + "/"); });
 	{
 		std::unique_lock lock(hold.mutex);
 		hold.changed.wait_for(lock, 10s, [] { return hold.reached; });
 	}
 	CHECK_TRUE(hold.reached);
-	CHECK_TRUE(eventually([&] { return status.load() != 0; }, 15s));
-	const auto took = std::chrono::steady_clock::now() - t0;
-	std::printf("delete past its deadline: %d after %lld ms, the drop still held\n", status.load(),
-				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
-	CHECK_EQ(status.load(), 504);
-	CHECK_LT(took, 12s);
+	std::this_thread::sleep_for(cluster::request_budget + 1s);
+	const int held = status.load();   // past the deadline, the inline leave still waits for its drop
 	{
 		std::lock_guard lock(hold.mutex);
 		hold.holding = false;
 	}
 	hold.changed.notify_all();
 	deleting.join();
-	// The drop goes on past the 504 and reads drop_step on a worker: it stays installed, a no-op now, until teardown.
+	std::printf("delete with its drop held: %d while held, %d after\n", held, status.load());
+	CHECK_EQ(held, 0);
+	CHECK_EQ(status.load(), 204);
+	// The drop reads drop_step on a worker: it stays installed, a no-op now, until teardown. An ack past the deadline
+	// is left to the next request that meets the tombstone.
 	CHECK_TRUE(eventually([&] { return call("GET", "/" + index + "/") == 404; }, 20s));
-	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 10s));
 	CHECK_EQ(call("GET", "/" + index + "/1"), 404);
+	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 10s));
 }
 
-
-// D2 (D212): a finish that fails past its drop answers 500, keeps its intent and releases the gate; a PUT then creates
-// the index again. The start's resume of the intent (finish_index_deletes) drops only the group the intent names: the
-// later document and its index's settings stay, and the intent goes.
+// D2 (r96 probe b) on a closed cluster of one (one-delete A2): its leave fails at `settings`, keeps its intent and
+// releases its gate, and the DELETE answers 204 (the tombstone's commit decided it). The tombstone fences the path: a
+// PUT while the leave still fails answers 503. Once it is cleared a PUT meets the tombstone, finishes the leave (gone)
+// and creates the index again: its document answers 200, and still does after a restart (finish and reconcile); the
+// deleted one's answers 404.
 void test_a_kept_intent_never_deletes_a_later_write() {
-	RunningNode node("parity_parts_kept_intent_data");
-	REQUIRE(node.ready());
-	auto& pool = *XapiandManager::manager()->database_pool;
 	const std::string index = "pkept";
-	REQUIRE(call("PUT", "/" + index + "/1?commit", R"({"x": 1})") / 100 == 2);
-	index_delete::step = [](std::string_view step) -> task::task<void> {
-		if (step == "settings") {
-			throw engine::Error(engine::errc::internal, "the test: the finish fails past its drop");
-		}
-		co_return;
-	};
-	const int deleted = call("DELETE", "/" + index + "/");
-	index_delete::step = nullptr;
-	const auto kept = index_delete::intents(pool.dropped_directory()).size();
-	const int put = call("PUT", "/" + index + "/3?commit", R"({"z": 3})");
-	std::printf("failed finish: DELETE %d, intents kept %zu, then PUT doc3 %d\n", deleted, kept, put);
-	CHECK_EQ(deleted, 500);
-	CHECK_EQ(kept, 1u);
-	CHECK_EQ(put / 100, 2);
-	CHECK_EQ(call("GET", "/" + index + "/3"), 200);
-	for (auto& intent : index_delete::intents(pool.dropped_directory())) {   // what the next start runs (finish_index_deletes)
-		auto gate = pool.gates().claim(intent.path);
-		pool.run_detached(index_delete::finish(pool, std::move(gate), std::move(intent)));
+	{
+		RunningNode node("parity_parts_kept_intent_data");
+		REQUIRE(node.ready());
+		auto& pool = *XapiandManager::manager()->database_pool;
+		REQUIRE(call("PUT", "/" + index + "/1?commit", R"({"x": 1})") / 100 == 2);
+		index_delete::step = [](std::string_view step) -> task::task<void> {
+			if (step == "settings") {
+				throw engine::Error(engine::errc::internal, "the test: the leave fails past its drop");
+			}
+			co_return;
+		};
+		const int deleted = call("DELETE", "/" + index + "/");
+		const auto kept = index_delete::intents(pool.dropped_directory()).size();
+		const int fenced = call("PUT", "/" + index + "/3?commit", R"({"z": 3})");
+		CHECK_TRUE(eventually([&] { return pool.detached() == 0; }, 20s));   // the leaves the PUT met ended
+		index_delete::step = nullptr;
+		const int put = call("PUT", "/" + index + "/3?commit", R"({"z": 3})");
+		std::printf("failed leave: DELETE %d, intents kept %zu, PUT while failing %d, PUT after %d\n", deleted, kept, fenced, put);
+		CHECK_EQ(deleted, 204);
+		CHECK_EQ(kept, 1u);
+		CHECK_EQ(fenced, 503);
+		CHECK_EQ(put / 100, 2);
+		CHECK_EQ(call("GET", "/" + index + "/3"), 200);
+		CHECK_EQ(call("GET", "/" + index + "/1"), 404);   // the deleted index's
+		CHECK_TRUE(index_delete::intents(pool.dropped_directory()).empty());
 	}
-	CHECK_TRUE(eventually([&] { return index_delete::intents(pool.dropped_directory()).empty(); }, 20s));
-	CHECK_TRUE(eventually([&] { return pool.gates().size() == 0; }, 10s));
+	RunningNode again("parity_parts_kept_intent_data", true);
+	REQUIRE(again.ready());
+	auto& pool = *XapiandManager::manager()->database_pool;
+	CHECK_TRUE(eventually([&] { return pool.detached() == 0; }, 20s));
 	XapiandManager::invalidate_settings(index);   // its settings as stored
 	const int after = call("GET", "/" + index + "/3");
 	const int settings = call("GET", "/" + index + "/");
-	std::printf("after the start's resume: GET doc3 %d, GET index %d\n", after, settings);
+	std::printf("after the restart: GET doc3 %d, GET index %d\n", after, settings);
 	CHECK_EQ(after, 200);
 	CHECK_EQ(settings, 200);
-	CHECK_EQ(call("GET", "/" + index + "/1"), 404);   // the deleted index's
+	CHECK_EQ(call("GET", "/" + index + "/1"), 404);
 }
 
 }  // namespace
@@ -431,7 +440,7 @@ int main(int argc, char** argv) {
 	const Case cases[] = {
 		{"test_a_stale_ask_or_relay_is_refused", test_a_stale_ask_or_relay_is_refused},
 		{"test_a_held_pin_answers_by_its_deadline", test_a_held_pin_answers_by_its_deadline},
-		{"test_a_delete_past_its_deadline_finishes_detached", test_a_delete_past_its_deadline_finishes_detached},
+		{"test_a_delete_whose_drop_is_held_answers_its_commit", test_a_delete_whose_drop_is_held_answers_its_commit},
 		{"test_a_kept_intent_never_deletes_a_later_write", test_a_kept_intent_never_deletes_a_later_write},
 	};
 	for (const auto& c : cases) {
