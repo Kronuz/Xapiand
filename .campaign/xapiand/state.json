@@ -29113,7 +29113,40 @@
       "worktree": "../faultlab-wt/xapiand/faultlab-strata-gaps"
     },
     "feed-cache-root-keys": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T00:42:39",
+          "base": "69a21deb63b2d2eb832e5adb173efd244bbabc5d",
+          "blobs": {
+            "docs/design/indexing-pipeline.md": "100644:fecd070d3eed7adf42e5d4b1dafa5cb912ee8614",
+            "docs/mechanisms/indexing-pipeline.md": "100644:38c48385608a7b3e7fdf1442cf4f3e54565ca59d",
+            "src/database/schema.h": "100644:08373648044ec5bb2d3339db4777d03691471472",
+            "src/database/schema/dispatch.h": "100644:d91cb19ebc22022a6436ece51694bf33377ea6bc",
+            "src/database/schema/specification.cc": "100644:7843c4cd275e843713cf4f24cb77b77ec8561a67",
+            "src/database/schema/walk.h": "100644:d3c8102ca8c05244decdaea581d63642cebb5ed2",
+            "tests/test_feed_cache_root_keys.cc": "100644:15be006e416f3a5444e97d1bf6fa0e775cf10ed9",
+            "tests/test_indexing_restructure_mutants.sh": "100755:81b7ff62b2cde2c32842fd8f3079ee81a8686a3b"
+          },
+          "by": "review",
+          "commit": "1bd9eacd9edb8d33011e51556d57ec75decc3a28",
+          "criteria": "6b32aa3cedcc8eb6",
+          "diffs": {
+            "docs/design/indexing-pipeline.md": "19e3a99f391f9840",
+            "docs/mechanisms/indexing-pipeline.md": "d0fb3b2944ae98e1",
+            "src/database/schema.h": "52615d9202247b45",
+            "src/database/schema/dispatch.h": "07e22fc9226c1dda",
+            "src/database/schema/specification.cc": "c2b436bcb85b02ee",
+            "src/database/schema/walk.h": "48f64d4da8337f08",
+            "tests/test_feed_cache_root_keys.cc": "5685a42bab470903",
+            "tests/test_indexing_restructure_mutants.sh": "082a6ba456421d17"
+          },
+          "findings": {},
+          "note": "",
+          "review": "51859e71627527b589ae4f332584b9b0b8b4b8d4",
+          "reviewed": "c01892134228c74a585fd36a62b968512e4ee939",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "6a64ad4af129f8e7e0fc0130938f1621f10301fe",
       "branch": "quest/xapiand/feed-cache-root-keys",
@@ -29140,7 +29173,9 @@
         "docs/mechanisms/indexing-pipeline.md"
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -29150,7 +29185,7 @@
       "risk": "normal",
       "status": "review",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-22T00:27:23",
+      "updated": "2026-12-22T00:42:39",
       "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
     },
     "field-check-at-map": {
