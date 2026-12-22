@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: ready for review (fix round 1 at generation-cache:491ed83)
+State: waiting on jobs 261222-005426-1cc277 261222-005458-e4ff1e 261222-005518-7336d8 261222-005537-5cc9bc 261222-005558-27f6ae 261222-005617-763a19 261222-005637-c12815 261222-005656-266164 261222-005716-f811b3 261222-005735-c2938e 261222-005757-dc0edf 261222-005816-4709c1 261222-005832-31f6b2
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,7 +42,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Submit round-2 jobs (build-test, TSan, mutants m13-m20 for A2, m21/m22 for A1 if m5/m7 stale).
+1. Jobs at generation-cache:491ed83 (pushed): build-test, TSan, mutants m13-m22, reviewer probe.
+2. Lead: `campaign accept gen-cache-erase correctness --confirm F1=261222-005426-1cc277` once they pass.
 
 ## Blocked on
 
@@ -60,6 +61,22 @@ checked what). A row cites only what proves its criterion: every job it names pa
 or is a fails-without result that still holds; a proof job still running stays in its row, where
 `land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
 lists failed jobs no journal names), and answer each message by its id (msg-N).
+
+| Criterion | Evidence |
+|---|---|
+Fix round 1, at generation-cache:491ed83 (rows below are round 1's; these supersede where code changed):
+
+| Criterion | Evidence |
+|---|---|
+| A1 | build-test 261222-005426-1cc277; fails-without: m14 throwing erase keeps the table (exception_safety) 261222-005537-5cc9bc, m21 no shift 261222-005757-dc0edf, m22 shift test home==gap (differential) 261222-005816-4709c1; round 1's m1-m4, m6, m8 where they still hold |
+| A2 (F1) | build-test 261222-005426-1cc277 (test.cc drops_after_release, re-entrant destructors); fails-without: m13 erase copies 261222-005518-7336d8, m14 261222-005537-5cc9bc, m15 overwrite assigns 261222-005558-27f6ae, m16 grow drops old table 261222-005617-763a19, m17 try_insert removed under lock 261222-005637-c12815, m18 erase removed under lock 261222-005656-266164, m19 clear removed under lock 261222-005716-f811b3, m20 ordered overwrite assigns 261222-005735-c2938e |
+| A3 | TSan 261222-005458-e4ff1e |
+| A4 | 261221-231452-fabe6e (get and construction unchanged at 491ed83: R9) |
+| A5 | [artifact] README.md, CHANGELOG.md 2026-12-21, docs/API.md "Thread safety" and "Exception safety", ARCHITECTURE.md "Dropping values after the lock", AGENTS.md at generation-cache:491ed83 |
+
+Probe (no criterion): reviewer's dtor_paths.sh at the fix 261222-005832-31f6b2.
+
+Round 1:
 
 | Criterion | Evidence |
 |---|---|
