@@ -50466,9 +50466,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T05:51:17",
+      "updated": "2026-12-22T12:17:38",
       "worktree": "../Xapiand-wt/xapiand/root-leave3-tsan"
     },
     "scheduler-lazy-rearm": {
