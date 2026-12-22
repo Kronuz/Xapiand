@@ -225,6 +225,8 @@ Schema::feed_subproperties(T& properties, std::string_view meta_name, bool cache
 	}
 
 	properties = &it.value();
+	// The cache holds the field as fed under its parent's specification from the schema alone.
+	cached = cached && !specification.flags.document_keys;
 	const auto cache = cached ? std::static_pointer_cast<const SchemaCache>(properties->get_data()) : nullptr;
 	if (cache && cache->kind == SchemaCache::Kind::fed) {
 		const auto* data = static_cast<const FedSpecification*>(cache.get());
