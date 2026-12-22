@@ -452,7 +452,7 @@ include(FetchContent)
 # compressors: the LZ4 and zstd block codecs of the stored blocks, and the deflate codec.
 FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 4de3c206e0298142793d58fa0b391070661d7e37)
 # Shared libraries that fetched libraries (msgpack, strata, completion, ...) also use.
-FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 51da477219510c1aed1eb395099e644493304841)  # allocators main: completion 9ca83cc's pin
+FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 51da477219510c1aed1eb395099e644493304841)  # allocators main: completion c4d6fab's pin
 FetchContent_Declare(atomic_shared_ptr GIT_REPOSITORY https://github.com/Kronuz/atomic-shared-ptr.git GIT_TAG 9af0aa765fea19b4c7d05d6663ad3a7bff7c5530)
 FetchContent_Declare(char_classify GIT_REPOSITORY https://github.com/Kronuz/char-classify.git GIT_TAG 25decb57ef5869e4677c42bf9a00ea25b58d35c0)
 FetchContent_Declare(endian     GIT_REPOSITORY https://github.com/Kronuz/endian.git     GIT_TAG 6b223e2ed87fc398b4320c85d78a08a8fcb66a32)
@@ -731,7 +731,7 @@ option(TASK_COUNT_FRAMES "Count live task frames for the teardown tests" OFF)
 if (TASK_COUNT_FRAMES)
 	add_compile_definitions(TASK_COUNT_FRAMES=1)
 endif ()
-FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin strata 7c6f95e2, consensus f6bc278 and journal a2f10bf build with
+FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin strata be39b21b, consensus 008482d and journal 9e507b4 build with
 FetchContent_MakeAvailable(task)
 
 # varint: the LEB128 and serialize_length codec strata consumes; pinned here so one copy builds.
@@ -740,17 +740,17 @@ FetchContent_Declare(varint GIT_REPOSITORY https://github.com/Kronuz/varint.git 
 # consensus (strata pins it for strata::group) also carries the cluster's node-to-node calls (src/cluster)
 # over its transport, which needs reactor and OpenSSL 3: switched on before strata makes consensus
 # available, with reactor declared here so Xapiand's pin wins. The server links it through src/cluster.
-FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
+FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG f37756673f2486a3b6adfecc573a6802023de05a)  # reactor main: consensus 008482d's pin (dual-stack v6 acceptor)
 set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 
 # prospect: the search layout on the strata segment core, behind the strata engine
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
 # strata and the libraries strata links.
 # strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 85c64fbaa3d9a85ee10a01088302c1c4a01f8d21)  # strata main: the namespace record's attributes, replace_attributes on (version, group)
-FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG f6bc2785c1a04bacb9a856ef65f79a0012dde6b4)  # consensus main: strata 7c6f95e2's pin; bulk loops (7731ae4), RFTHARD2
-FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG a2f10bfd152f569299509105a96814d8d7ca884d)  # journal main: consensus f6bc278's pin
-FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG 9ca83cca400ee5318f74aa480b56a4b9d4ff48ec)  # completion main: consensus f6bc278's pin
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG be39b21bcfb797be3cf5daf12a609b66bf0b0852)  # strata main: the root's leave rows (5429984e), create/delete_namespace on the command bound
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 008482d1c6684584e5ecc98dd9845d830a40b3b0)  # consensus main: issuer seconds (af5b530); ahead of strata be39b21b's f6bc278
+FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG 9e507b4b93c81fd2986b96cd614b10335664aab0)  # journal main: consensus 008482d's pin
+FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG c4d6fabd3e01dca44a364a0146119c3b0b17a651)  # completion main: consensus 008482d's pin
 FetchContent_Declare(termdict GIT_REPOSITORY https://github.com/Kronuz/termdict.git GIT_TAG 3f13708090690371c959c09ffeb2c882c4c49a5f)  # termdict main: prospect 4e676ab's pin (cursor::seek(from, visit) for term expansion)
 FetchContent_Declare(automata GIT_REPOSITORY https://github.com/Kronuz/automata.git GIT_TAG a289a073d7dfae10ca6226abaa53e4ce459fedc5)  # automata main: prospect 4e676ab's pin
 FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG 4e676ab1ba337bc99c4b4a08037d633ffa4ae194)  # prospect main: two-phase source_scorer under a conjunction
@@ -1915,7 +1915,7 @@ if (BUILD_TESTS)
 		add_subdirectory(tests/cluster)
 
 		# faultlab's faultfs, the crash model test_pool runs its indexes on; it reuses strata's completion target.
-		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 0d1d33d663ad17e1b5c1c22dcc3072eb33fb3dc9)  # faultlab main: flush_device (completion 9ca83cc), strata 7c6f95e2's pin
+		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG b07c7025ec1cd0a8ee7c054c01104495adefc721)  # faultlab main: consensus 008482d's and journal 9e507b4's pin
 		FetchContent_MakeAvailable(faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_index_delete PRIVATE faultlab::faultlab)   # T1's power cuts
