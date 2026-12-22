@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-134322-958caf (review F1: close_loop_late at bb2eb35f4), 261222-134323-4f5283 (its mutant f4c4443ad, must fail) and the suite (lead, after root-leave3-tsan landed)
+State: ready to land (lead): correctness accepted at 606989dc3 (F1 958caf, mutant 4f5283 fails; suite 7e74ae); waiting on CI at 606989dc3
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
