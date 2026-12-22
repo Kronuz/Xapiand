@@ -1,6 +1,7 @@
 # memory-floor: journal
 
-State: ready to land A1 (lead, 2026-12-17): gate f179cb passed at 40bcd1e22; CI 49977371659's two failures (leader_restart, three under TSan) are master flakes, rerun.
+State: ready for review (A1 only; docs). Master 375dda16f merged at feef43445; the branch's net diff against master is
+docs/perf/memory-floor.md and this journal.
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,18 +26,12 @@ Summary (detail in memory-floor-history.md):
 
 ## Next
 
-1. Read verify build-test 261216-203900-70a250 (A1 early landing; docs only, the quest's "May land early").
-2. After indexing-restructure phase 4 lands: merge master, measure S vs X on both corpora again (`sx.sh`), and
-   snapshot C-wiki's spike if it still misses; that is A2's remaining row.
-3. A3 (speed-floor's driver, strict) once A2's fixes are final: the lead's call when.
-4. Linux cgroup memory.peak (Open 2) not measured.
+1. Queue the A1 gate at the merged head (`campaign verify memory-floor --for A1`), cite its id, push; then
+   waiting on jobs. A2 and A3 moved to quest memory-floor-wiki (converge 2026-12-16); nothing else is left here.
 
 ## Blocked on
 
-A2 on C-wiki (S/X 1.17 at master, 87bb4e) waits on indexing-restructure phase 4, per the lead's ruling in the quest's
-Decisions (2026-12-16, option a): it bounds the documents prepared at once, the only lever left the size of the miss.
-Nothing in this file set is left to try: three probes in a row lost (lazy 512 B zone 8c4783, lazy 8 KiB zone
-451232 / 5c39e9, c3 9204f2 / d23e66).
+Nothing.
 
 ## Evidence
 
@@ -49,9 +44,25 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/memory-floor.md`; gate build-test 261216-230644-f179cb (passed at 40bcd1e22; 70a250, 261216-221419-630c9b and 261216-224645-da9769 failed on master flakes: hunt rows 706, 707 and 15) ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below) |
-| A2 | open: C-logs meets the target (S/X 0.76, c1+c2 landed at 255eab750); C-wiki S/X 1.17 waits on indexing-restructure phase 4 (quest Decisions). c3 measured and reverted; `docs/perf/memory-floor.md` (A2 sections) |
-| A3 | not started (after A2) |
+| A1 | [artifact] `docs/perf/memory-floor.md` ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below); gate build-test at the merged head: pending (id below) |
+| A2, A3 | moved to quest memory-floor-wiki (lead's converge, 2026-12-16) |
+
+Gate failures at c025db948's code (abeb8d0cc and 40bcd1e22, journal-only commits apart; the branch's code equals
+master's at b29d0d363): each failed one different master flake and passed the rest of the 235 tests; f179cb passed
+at the same code. All three are flake-hunt's rows, landed at Xapiand:315eea488 (docs/dev/flakes.md):
+- 261216-203900-70a250: cluster_process_three (root leader unknown to `token list`; down 2.5 s against a 2.0 s
+  bound), hunt row 706, flakes.md "The root leader's identity and a down measured by the test's clock".
+- 261216-221419-630c9b: cluster_process_cold_lagging (node3 outlives SIGTERM; `sample` timed out at 60 s), hunt
+  row 707, flakes.md "A stop that outlives the test's 30 s".
+- 261216-224645-da9769: test_loop_yield :855 serial model (object 39 got id 140 against 142), hunt row 15,
+  flakes.md "A new numeric id depends on when a shard's buffer flushes" (diagnosed there; indexing-restructure,
+  landed, owns the file).
+CI 49977371659 at 21572ef35 (same code): attempt 1 Build + unit + smoke cluster_process_leader_restart ("node6 joins",
+hunt 708, flakes.md "A port the test picks is taken") and TSan cluster_process_three ("the root leader is known",
+down 2230 ms; hunt 706); attempt 2 Build + unit +
+smoke cluster_process_multishard (`ms_copies: node2 answers d2 404 after its delete`, hunt 709, flakes.md "A
+follower answers a document its delete removed"); TSan passed. CI 49942870276 at 45fbffdc2 ran c3, since reverted.
+None is this quest's: nothing to fix in its file set.
 
 Measurement jobs (they ran at the commits the doc names, not this head, and prove no criterion by tag): A1 S/X
 rows 261216-130305-407011, 261216-130335-87bb4e, snapshots 261216-130337-cacc01, 261216-130338-f6cab4; Dec 8

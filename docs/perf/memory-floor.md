@@ -267,7 +267,8 @@ the 3.5% A/A band, but consistent). No measurable memory gain and a likely small
 Three probes in a row lost (lazy 512 B zone, lazy 8 KiB zone, c3), which ends this quest's experiments in its file
 set. C-wiki's remaining 17% (S/X 1.17, 87bb4e) scales with the number of documents a request prepares at once: sites
 2, 3 and the term table. The lead's ruling (quest Decisions, 2026-12-16) gives that to indexing-restructure's phase 4,
-which bounds prepared bytes per write; C-wiki is measured again here after it lands.
+which bounds prepared bytes per write; quest `memory-floor-wiki` (A2 and A3, split off 2026-12-16) measures C-wiki
+again on it.
 
 ## Files the fix needs
 
@@ -297,6 +298,6 @@ In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `sr
    start's burst was freed (25.2 and 19.6 MiB live at a 127 and 157 MB footprint, with 85 MiB of `MALLOC_SMALL`
    dirty and empty on C-logs), and the next burst came in its place. The site ranking stands. The empty dirty
    pages show that a burst's footprint outlives its bytes for a while: the fix is fewer bytes per burst.
-2. Linux (cgroup `memory.peak`) is not measured here; A2 measures both.
+2. Linux (cgroup `memory.peak`) is not measured here; `memory-floor-wiki` measures both.
 3. The lite snapshots name sites by symbol (Release without debug info); lines come from the source at the
    measured commits, each a single definition.
