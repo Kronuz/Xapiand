@@ -50249,6 +50249,8 @@
     "root-leave3-tsan": {
       "accepted": {},
       "after": [],
+      "base": "2074dc2713fe599650678fa125c3b85a33ce1fb5",
+      "branch": "quest/xapiand/root-leave3-tsan",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -50270,9 +50272,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_server_root_leave3: a departure refused under TSan",
-      "updated": "2026-12-22T00:36:25"
+      "updated": "2026-12-22T05:51:17",
+      "worktree": "../Xapiand-wt/xapiand/root-leave3-tsan"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
