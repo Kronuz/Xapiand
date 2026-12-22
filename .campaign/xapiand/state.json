@@ -40947,6 +40947,38 @@
       "updated": "2026-11-22T22:53:03",
       "worktree": ""
     },
+    "numeric-id-collision": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/doc_indexer.cc",
+        "src/database/doc_indexer.h",
+        "tests/test_loop_yield.cc",
+        "tests/test_numeric_ids*.cc",
+        "tests/CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A new numeric id never collides with an explicit _id in the same batch",
+      "updated": "2026-12-22T00:40:59"
+    },
     "numeric-range": {
       "accepted": {},
       "after": [],
