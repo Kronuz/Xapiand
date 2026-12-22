@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: ready for review (lead, 2026-12-21): A1-A3 rows above; the reactor-check allowlist row for PoolExecutor::sleep_until at Xapiand:6f300e6a6; low risk, the lead reads the diff and lands on CI.
+State: waiting on jobs 261221-202711-2699b4 261221-202715-900401 261221-202721-9cd72f 261221-202736-76863f 261221-202737-80962e 261221-202739-6b423e 261221-202749-a67dc4 261221-202752-d2672c 261221-202755-f992f0 261221-202759-91b154 (lead, 2026-12-21: evidence rerun at Xapiand:aa11eec4f; t10 Stop 3 overrun at the old head 261201-050414-3269e2, 1 of 6, exit 75 after 66.1 s, is the round-1 reproduction)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -65,13 +65,13 @@ option 1, this round.)
 
 ## Evidence
 
-Round 2, at Xapiand:1c4fdbd2e (jobs queued 2026-12-21):
+Round 2, rerun at Xapiand:aa11eec4f by the lead (2026-12-21: the allowlist row moved the code past 1c4fdbd2e; the mutants run as --fails-without; ASan builds 261221-202736-76863f, 261221-202739-6b423e):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | per msg-3, the reverted-fix reproductions at the head: test_node 261221-170827-cec848 (FAIL test_node.cc:659-669), loop_yield 261221-170827-d2c8eb (FAIL test_loop_yield.cc:742, 0.314 vs < 0.2), lanes per_group 1 261221-180157-efa407 (FAIL: 8 closes at once, not above the 8 partitions), t10 20 s bound 261221-194625-920e0c (FAIL: no stop within 20 s); t10 Stop 3 overrun at the old head 261201-050414-3269e2 (1 of 6, exit 75 after 66.1 s) |
-| A2 | lanes bound 261221-180155-f5ad3d (x3: most closes at once above the partitions); t10_lua_asan x6 261221-184203-18154e; test_node x18 261221-170823-b33c96; loop_yield x48 261221-170824-f904d7 |
-| A3 | lanes mutant (per_group 1) 261221-180157-efa407; test_node 261221-170827-cec848; loop_yield 261221-170827-d2c8eb; t10 20 s bound 261221-194625-920e0c (own slot after build 261221-194623-707fc8; a9c3f4 was skipped behind the failed probe) |
+| A1 | the reverted-fix reproductions at the head (msg-3): test_node 261221-202749-a67dc4, loop_yield 261221-202752-d2672c, lanes per_group 1 261221-202755-f992f0, t10 20 s bound 261221-202759-91b154 |
+| A2 | test_node x18 261221-202711-2699b4; loop_yield x48 261221-202715-900401; lanes bound x3 261221-202721-9cd72f; t10_lua_asan x6 261221-202737-80962e |
+| A3 | test_node 261221-202749-a67dc4; loop_yield 261221-202752-d2672c; lanes (per_group 1) 261221-202755-f992f0; t10 20 s bound 261221-202759-91b154 |
 | A4 | docs/perf/arm64-flakes.md |
 | probe | Stop 3 before/after, t10_lua_asan per_group 1 vs head interleaved: x3 261221-184204-927a6e (head 1 of 3 failed on 15 flood opens past their deadline under load ~100), x6 261221-194621-76cc75 (0 of 6 each; Stop 3 0.16-0.34 s on both, exits 26.3-28.6 s): the lanes cause no failure |
 
