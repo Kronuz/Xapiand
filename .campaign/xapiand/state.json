@@ -36458,18 +36458,40 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/test_node.cc"
+        "tests/cluster/test_node.cc",
+        "src/cluster/membership_node.cc",
+        "src/cluster/membership_node.h"
+      ],
+      "history": [
+        {
+          "at": "2026-12-22T00:57:55",
+          "lenses": [
+            [],
+            [
+              "correctness"
+            ]
+          ],
+          "reason": "",
+          "risk": [
+            "normal",
+            "high"
+          ],
+          "voided": [],
+          "weakened": []
+        }
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
-      "risk": "normal",
+      "risk": "high",
       "status": "active",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T00:36:08",
+      "updated": "2026-12-22T00:57:55",
       "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
     },
     "lib-doc-nits": {
