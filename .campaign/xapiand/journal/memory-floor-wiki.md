@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: ready for review (the 8 MiB fallback, Xapiand:062c21e26; profile 261222-101256-0cc15a running beside it)
+State: waiting on jobs 261222-101256-0cc15a 261222-101349-03e5a8 261222-101351-66e1cc 261222-101354-8839d0 261222-101356-8e326e 261222-101358-8d9456 261222-101400-5991b0 261222-101402-8a4040 261222-101405-9aefb1 261222-101413-9a4e44
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -65,6 +65,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   xapiand for its life, `.scratch/.../prof/logs`), diffed by function for the per-flush fixed cost; (2) the 8 MiB
   bound at Xapiand:062c21e26 with test `test_the_default_bound_holds_8_mib_per_child`, mutant Xapiand:ff04657fe
   (branch memory-floor-wiki-mutant-8mib in the scratch mutant worktree, 4 MiB: the test must fail).
+  Jobs at Xapiand:aa42f704a (code 062c21e26), M = master Xapiand:47526bacf: test 03e5a8, mutant 66e1cc; A2 footprint
+  8839d0 C-wiki, 8e326e C-logs (`abx/b3-*`); A3 8d9456 C-wiki rounds 1-3 x 10, 5991b0 / 8a4040 / 9aefb1 C-logs
+  rounds 1 / 2 / 3 x 5 (`a3/b3-*`); suite 9a4e44.
 
 ## Next
 
