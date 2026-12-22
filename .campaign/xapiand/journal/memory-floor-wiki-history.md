@@ -91,3 +91,18 @@ Doing entries trimmed from the journal, oldest first.
   261222-051232-319669 A/A (abx.sh, master as both S arms, C-logs 3 rounds), 261222-051235-b9a465 C-logs lite
   attribution head then master (from 80 MiB, step 8, at most 4 snapshots; `.scratch/.../peak-l1/{head,master}`).
 
+- Option 2 (in the worktree): `Document::Native::held_bytes()` (the heap bytes a document holds, itself included),
+  `StrataDocument::held_bytes()` (capacities of its vectors and strings, map nodes), `Document::held_bytes()` (native
+  + field table); `pend` counts `sizeof(Admitted)` + the document's held bytes + its key + the body zone's first
+  chunk (`MSGPACK_ZONE_CHUNK_SIZE`); `DocIndexer::pending_held_bytes()`. Tests: test_memory_floor (held_bytes equals
+  live heap bytes, byte for byte), test_memory_floor_restore case 4 (300 objects under a 1 MiB bound: fewer pend,
+  each counts at least a zone chunk + a StrataDocument).
+
+
+- Option 2 committed, Xapiand:e919e09bc; master (Xapiand:ac16a313c, no change to handler.cc or engine/) merged,
+  Xapiand:7ceaf7f21. In build-dev (Debug): test_memory_floor held_bytes() 1,856 = live 1,856; restore case 4: 62
+  pending of 300 under 1 MiB, 1,044,112 bytes held, at least 8,440 each. Mutant Xapiand:557eea09f (branch
+  memory-floor-wiki-mutant-held in the scratch mutant worktree, never land): pend counts stored data only.
+  Perf note: "Fix 2: the pending bound counts what a write holds".
+
+

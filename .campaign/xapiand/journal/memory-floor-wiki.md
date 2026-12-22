@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: working: lifecycle table committed, then the pipelined-flush probe (Decision Xapiand:6d4ff19ee)
+State: waiting on jobs 261222-093328-e0c89f 261222-093337-16c6be (the pipelined-flush probe, Decision Xapiand:6d4ff19ee)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,19 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- Option 2 (in the worktree): `Document::Native::held_bytes()` (the heap bytes a document holds, itself included),
-  `StrataDocument::held_bytes()` (capacities of its vectors and strings, map nodes), `Document::held_bytes()` (native
-  + field table); `pend` counts `sizeof(Admitted)` + the document's held bytes + its key + the body zone's first
-  chunk (`MSGPACK_ZONE_CHUNK_SIZE`); `DocIndexer::pending_held_bytes()`. Tests: test_memory_floor (held_bytes equals
-  live heap bytes, byte for byte), test_memory_floor_restore case 4 (300 objects under a 1 MiB bound: fewer pend,
-  each counts at least a zone chunk + a StrataDocument).
-
-- Option 2 committed, Xapiand:e919e09bc; master (Xapiand:ac16a313c, no change to handler.cc or engine/) merged,
-  Xapiand:7ceaf7f21. In build-dev (Debug): test_memory_floor held_bytes() 1,856 = live 1,856; restore case 4: 62
-  pending of 300 under 1 MiB, 1,044,112 bytes held, at least 8,440 each. Mutant Xapiand:557eea09f (branch
-  memory-floor-wiki-mutant-held in the scratch mutant worktree, never land): pend counts stored data only.
-  Perf note: "Fix 2: the pending bound counts what a write holds".
 
 - Jobs at Xapiand:7b894bae8 (code = 7ceaf7f21), M = master Xapiand:ac16a313c: test ceef20 (light, both
   test_memory_floor*); mutant e5c583 (557eea09f, --fails-without); A2 footprint fa7fbe C-wiki, c1767a C-logs (abx,
@@ -63,6 +50,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `abx/p816`): C-wiki 261222-085432-edc790 8 MiB 116.8 (X 131.2: 0.890), 16 MiB 137.7 (1.050, misses); C-logs
   261222-085433-03be71 8 MiB 110.6, 16 MiB 111.1 (X 135.5), docs/s 14,068 vs 14,605. Perf note: "Fix 2, measured",
   "The bound's flushes cost C-logs 8% of its indexing" (Xapiand:e03090cf7).
+
+- Step 7 (fresh contributor, 2026-12-22): master merged (Xapiand:917f88518, cluster files only). Lifecycle table
+  below (Xapiand:7958bd500). Probe Xapiand:f4a9fdca8 (branch memory-floor-wiki-probe-pipe, scratch worktree
+  `probe-pipe`, never land; on d4fc7bc8e's env bound and flush log): `XAPIAND_PROBE_PIPELINE` runs apply_run's
+  rounds beside the flight (`when_all` with the apply in a counted task), joining at the next bound, a schema offer
+  and the run's end. Jobs, no --for: 261222-093328-e0c89f (light: test_memory_floor* and test_loop_yield with the
+  pipeline on), 261222-093337-16c6be (strict, after it: `bound2.sh`, C-logs, master / s4 serial 4 MiB / p4
+  pipelined 4 MiB / none, 3 rounds, `.scratch/.../bound2/logs`). Decides: p4 recovers >= half of s4's loss.
 
 ## Next
 
