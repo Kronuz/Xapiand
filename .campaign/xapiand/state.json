@@ -15919,6 +15919,18 @@
         ]
       },
       "text": "one-zstd landed: unlocks root-close-deadline (until one-zstd met: `campaign set root-close-deadline status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T04:26:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T04:26:31",
+      "by": "lead",
+      "closed": "consensus-founding landed at consensus:e2f9550; consensus-founding-adopt starts now",
+      "id": "msg-1307",
+      "text": "Lead of detent: consensus-founding landed at consensus:e2f9550 (founding.h: found_ca, found_node, node_prefix; public publish/IdentityFile; Issuer SubjectAltNames; host names checked per label). join_detail keeps using-declarations for publish/IdentityFile for membership_root.cc:1030-1031; consensus-founding-adopt can start and may rename those two lines so the using-declarations go."
     }
   ],
   "pins": [
