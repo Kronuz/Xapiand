@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-082535-853f56
+State: waiting on jobs 261222-082535-853f56 261222-082600-fe7089
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,9 +28,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   next head-moving checkpoint: the next write's commit. So shard.cc/shard.h stay as they are (an
   idle commit_group could not unlink, only spin), and both cases check the volume stays after the
   covering commit and goes after one more write and commit. Local: 4 volume cases, 34 checks pass.
-- cluster_root_close_held_learner: diagnosis 2 (strata f7b035b4) refuted by the lead's probe
-  261222-081438-8bd6fe at master b56e706c7 (strata 85c64fb): it fails the same way there, while
-  test_pool passes. Pre-existing on master; the lead bisects it. No edit to test_root_close.py.
+- cluster_root_close_held_learner: 8bd6fe alone does not refute diagnosis 2 (strata f7b035b4): at
+  master 523bdead0 the lead's 261222-081733-12d956 passed 3 of 3 (node1 exits 75 in about 6 s), so
+  8bd6fe's master failure is a rare flake. Probe 261222-082600-fe7089 runs held_learner 3 rounds at
+  Xapiand:4835eb358: every round exiting 0 at once with no left-close line confirms it, and the
+  journal's edit 2 is applied; mixed, the counts go here and the test stays for the lead.
 - Merged master (Xapiand:92ccbd124).
 
 ## Next
