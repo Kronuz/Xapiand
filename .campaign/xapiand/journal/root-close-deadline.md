@@ -58,7 +58,7 @@ Lead (msg-1286: test_cluster_node.cc added; the allowlist row after arm64-flakes
    group's close up to its deadline, from Node::start, Node::stop and the node's writer thread, never a loop (cluster
    R23, A10)` (one line, tab separated). Either the set takes the file or arm64-flakes commits the row.
 2. F4 and msg-1's move, one step once one-zstd lands (tests/cluster/CMakeLists.txt): register
-   `cluster_server_close_home_late`, `cluster_server_close_expired_idle` (the cluster_server foreach),
+   `cluster_server_close_home_late`, `cluster_server_closed_unbind` (the cluster_server foreach; review re-check N5: close_expired_idle no longer exists and an unknown name runs nothing and returns 0),
    `cluster_root_close_held_learner` and `cluster_root_close_in_flight` (test_root_close.py, TIMEOUT 300), drop
    `root_close_in_flight` from the cluster_process foreach; the case moves from test_cluster_process.py into
    test_root_close.py in the same commit (moving it first breaks the registered ctest name).
