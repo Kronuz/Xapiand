@@ -1,5 +1,5 @@
-> Status: WORKING (2026-12-21) quest `query-floor-wiki`: changes 1-3 landed; A2's per-class table names the root-record
-> read as S's largest cost X lacks; a probe measures what removing it buys.
+> Status: WORKING (2026-12-21) quest `query-floor-wiki`: changes 1-3 landed; probe r1 puts the root-record reads,
+> new on master since one-delete, at 20-42% of every C-wiki class's p50: site R (option 2, designed below) is next.
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -172,15 +172,146 @@ Candidate changes and the share of S's busy samples each targets (p4):
 R is the next site: the largest share in every class, and the only one big enough to move a sub-millisecond class
 past the harness's 10% resolution at the client.
 
-## Probe r1: what the root-record reads cost (queued)
+## Probe r1: what the root-record reads cost
 
 An upper bound for change R, never landed: `cluster::Server::record` answers a present record from a per-thread
 memo that any attributes replace on the node drops (`proto/record-memo.patch` in the quest's scratch). It is wrong in
-a cluster (another node's replace goes unseen) and gives the same answers on one node, which the identity jobs check.
-Jobs at Xapiand:05a5ff5ee: build 261221-204357-52a89d; identity, head against the probe, C-wiki kept set
-261221-204408-8aaad5 and C-logs agg 261221-204411-3c61c6; t3, the t2 table for head, probe and X,
-261221-204413-578a5a; five strict A/B rounds of the C-wiki kept set, head and probe each against X, rotating,
-261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99.
+a cluster (another node's replace goes unseen) and gives the same answers on one node. Jobs at Xapiand:05a5ff5ee,
+all exit 0, no strict job with a CPU speed-limit note: build 261221-204357-52a89d; identity, head against the probe,
+0 of 876 C-wiki kept-set responses and 0 of 90 C-logs agg responses differ (261221-204408-8aaad5,
+261221-204411-3c61c6); t3 261221-204413-578a5a (reqcpu: head, probe, X); five strict A/B rounds, head and probe each
+against X, rotating (261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99); and t4
+261221-214006-f062b1 at Xapiand:b61e2b311 (reqcpu: probe, the pre-merge build Xapiand:4f2474b18, head, X in one run).
+
+A/B r1, `compare.py ab/r1 head probe wiki`: ms are medians over the five rounds; ratios are per round, median (min-max).
+
+| Class | probe ms | head ms | X ms | probe S/X | head S/X | probe/head | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 term/count | 0.278 | 0.453 | 0.590 | 0.443 (0.398-0.538) | 0.811 (0.686-0.980) | 0.579 (0.477-0.716) | 0.936 (0.732-1.032) |
+| p50 term/search | 0.540 | 0.765 | 1.010 | 0.495 (0.483-0.627) | 0.826 (0.667-1.013) | 0.706 (0.569-0.837) | 0.942 (0.725-1.029) |
+| p50 and/count | 0.343 | 0.521 | 0.371 | 0.866 (0.791-1.097) | 1.584 (1.008-1.826) | 0.666 (0.570-0.746) | 0.928 (0.719-1.101) |
+| p50 and/search | 0.527 | 0.747 | 0.596 | 0.794 (0.737-1.046) | 1.411 (0.863-1.658) | 0.705 (0.606-0.815) | 0.947 (0.735-1.110) |
+| p50 phrase/count | 0.355 | 0.452 | 0.352 | 0.990 (0.957-1.136) | 1.269 (1.129-1.644) | 0.775 (0.585-0.869) | 1.009 (0.751-1.216) |
+| p50 phrase/search | 0.387 | 0.503 | 0.403 | 0.962 (0.941-1.173) | 1.278 (1.074-1.531) | 0.797 (0.609-0.867) | 1.011 (0.785-1.326) |
+| p50 or/count | 0.395 | 0.544 | 0.767 | 0.507 (0.405-0.534) | 0.699 (0.604-0.854) | 0.698 (0.671-0.775) | 1.013 (0.816-1.066) |
+| p50 or/search | 0.775 | 0.927 | 1.450 | 0.528 (0.409-0.583) | 0.651 (0.513-0.774) | 0.775 (0.771-0.910) | 1.044 (0.779-1.089) |
+| p99 term/count | 0.526 | 0.592 | 0.974 | 0.565 (0.358-0.878) | 0.532 (0.465-0.834) | 0.949 (0.690-1.165) | 1.078 (0.731-1.296) |
+| p99 term/search | 0.928 | 0.946 | 2.360 | 0.356 (0.266-1.038) | 0.445 (0.319-0.579) | 0.990 (0.670-2.332) | 0.965 (0.781-1.128) |
+| p99 and/count | 0.663 | 0.759 | 1.480 | 0.403 (0.309-1.178) | 0.545 (0.405-0.676) | 0.772 (0.713-2.311) | 1.011 (0.778-1.072) |
+| p99 and/search | 1.370 | 1.680 | 2.170 | 0.552 (0.515-0.981) | 0.795 (0.490-1.315) | 0.817 (0.513-1.256) | 0.983 (0.724-1.100) |
+| p99 phrase/count | 0.552 | 0.709 | 0.586 | 0.963 (0.827-3.349) | 0.981 (0.844-2.116) | 0.780 (0.378-2.422) | 1.217 (1.168-1.409) |
+| p99 phrase/search | 0.692 | 0.880 | 0.915 | 0.895 (0.816-2.029) | 0.951 (0.736-1.904) | 0.856 (0.701-1.605) | 1.132 (1.111-1.336) |
+| p99 or/count | 0.644 | 0.738 | 3.630 | 0.184 (0.157-0.582) | 0.210 (0.178-0.415) | 0.883 (0.580-2.482) | 0.967 (0.766-1.315) |
+| p99 or/search | 1.570 | 2.130 | 11.600 | 0.153 (0.101-0.200) | 0.189 (0.113-0.246) | 0.991 (0.503-1.245) | 0.966 (0.791-1.232) |
+
+Server per request, unsampled (reqcpu, one run each; Response-Time p50 ms / server CPU ms / server wakeups):
+
+| Class | t3 head | t3 probe | t3 X | t4 head | t4 probe | t4 pre-merge | t4 X |
+|---|---|---|---|---|---|---|---|
+| floor | 0.212 / 0.209 / 11.7 | 0.089 / 0.133 / 1.1 | 0.095 / 0.150 / 1.2 | 0.208 / 0.199 / 12.1 | 0.093 / 0.143 / 1.1 | 0.094 / 0.142 / 1.0 | 0.100 / 0.168 / 1.2 |
+| and/count | 0.254 / 0.247 / 11.4 | 0.133 / 0.190 / 2.8 | 0.148 / 0.258 / 1.7 | 0.295 / 0.304 / 10.1 | 0.139 / 0.192 / 1.7 | 0.152 / 0.245 / 1.3 | 0.137 / 0.235 / 2.2 |
+| and/search | 0.462 / 0.600 / 11.7 | 0.407 / 0.609 / 1.8 | 0.367 / 0.531 / 1.2 | 0.508 / 0.583 / 9.0 | 0.360 / 0.496 / 1.8 | 0.384 / 0.489 / 1.7 | 0.302 / 0.443 / 1.5 |
+| phrase/count | 0.269 / 0.257 / 12.8 | 0.183 / 0.269 / 1.6 | 0.122 / 0.165 / 2.9 | 0.351 / 0.368 / 8.4 | 0.138 / 0.198 / 1.6 | 0.160 / 0.242 / 1.3 | 0.157 / 0.228 / 1.5 |
+| phrase/search | 0.328 / 0.412 / 13.7 | 0.203 / 0.341 / 1.9 | 0.165 / 0.233 / 2.9 | 0.342 / 0.366 / 9.6 | 0.187 / 0.291 / 1.5 | 0.200 / 0.331 / 1.3 | 0.207 / 0.320 / 1.4 |
+
+- The probe takes every C-wiki class faster at p50, by 20-42% (probe/head 0.58-0.80), where X against itself reads
+  0.93-1.04: 0.10-0.23 ms a request. At p99 it reads `and` and phrase 14-23% lower (0.77-0.86), term and `or` not
+  (0.88-0.99); X's own p99 A/A medians run 0.97-1.22, single rounds 0.72-1.41, so the p99 effects are not resolved.
+- Against 0.8x X: `and`/search meets at p50 (0.794), `and`/count comes within 8% (0.866), phrase stays at 0.96-0.99.
+  At p99 phrase/count (0.963) and phrase/search (0.895) miss, the rest meet. No class reads slower at the median;
+  the probe's worst single rounds (p99 phrase/count 3.35, and/count 1.18) are single-round tails like head's (2.12).
+- The hop is new: head pays 8-15 server wakeups a request where the probe, X and the pre-merge build pay 1-4, and
+  head's floor Response-Time is 0.208-0.212 ms against 0.089-0.100 for the other three, in both runs. The pre-merge
+  build (Xapiand:4f2474b18, master before the merge at Xapiand:3b7464d6b) and the probe agree within the run-to-run
+  spread on every class (floor 0.094 / 0.093 ms; the probe 0-14% lower elsewhere). The cause is in the merge:
+  one-delete's Xapiand:5809a2908 removed `Server::record`'s `closed` answer, so a closed cluster of one (the harness's
+  node, and every node before its first token) now reads its own root through `ShardMap::stamped`: a post to the home
+  loop, a second post in `lookup_until`, the root group's loop for `index_at`, a post back, and the caller's resume,
+  twice a request
+  (`pass_gates`, then `ClusterSchemas::read`). An open node in a cluster always paid these hops; there `Server::shards`
+  adds a third for a search's fan-out.
+- So head's and/count at 1.58x X (e2's pre-merge change 2: 0.98) is that regression, and p4's "open: cluster root-record
+  reads" row (14-35% of head's busy samples) measured it. Server CPU moves less consistently than latency: head minus
+  probe is -0.06 to +0.17 ms by class in t4 (and/count 0.304 -> 0.192; term/search and or/search lower at head), in
+  single runs whose spread (probe phrase/count 0.269 in t3, 0.198 in t4) is as large; the wakeups and Response-Time
+  are the resolved effect.
+
+Verdict: site R is worth building. The probe moves every p50 class past the harness's resolution and closes
+`and`/search's gap to 0.8x X; it restores what master answered before one-delete and no more, so phrase (0.96-0.99 at
+p50) and `and`/count (0.87) still need the next sites (H, E) after it. Option 2 below, rather than option 1 (one read
+per request, carried from `pass_gates` to the schema load): option 1 removes one of the two hops on one node; option 2
+removes both, and the fan-out's `shards` hop, on every node of a cluster.
+
+## Site R, option 2: a records view any thread reads (design)
+
+Today a record answer comes from one of two places, both on the shard map's home loop: a node that leads the root
+reads the root group's applied state on the group's loop (`index_at` through `RootRecords::run`); any other node
+answers from `ShardMap`'s cache (`cache_`, `lru_`, `generation_`), filled by the leader's answers and emptied by the
+root epoch changes the membership keepalives carry (`ShardMap::changed`). Option 2 makes that cache the one view, on
+every node and in every role, and lets any thread read it: `Server::record`, `Server::read` and `Server::shards` look
+there first on the caller's thread and post only on a miss.
+
+- Shape: a fixed array of stripes (64, by path hash), each a `std::shared_mutex` over a map from path to
+  `std::shared_ptr<const Entry>` (the record, its version, a reference bit) and the stripe's generation. One cache,
+  replacing `cache_`, `lru_` and `generation_`; `capacity_` bounds it as now.
+- Publication: a writer builds the immutable `Entry`, then inserts it under the stripe's exclusive hold. A reader
+  takes the stripe's shared hold, copies the `shared_ptr`, releases, and builds its answer from the entry.
+- Lifetime and reclamation: an entry replaced or erased is freed when its last reader drops its copy (the reference
+  count), so no reader holds a lock past its lookup and no epoch scheme is needed. The view lives in the `ShardMap`,
+  destroyed at `Node::unbind` after the drains; a reader reaches it only through `Server::Impl::root()`, which answers
+  unknown from `quiesce` (open) or `unbind` (closed) on, as today.
+- Eviction: a reader sets the entry's reference bit (relaxed); the home loop, inserting past capacity, erases the
+  first entry of the stripe whose bit is clear, clearing the bits it passes (CLOCK). A reader never writes the map, so
+  the LRU splice that needs the home loop today goes away.
+- Fill: a miss reads the stripe's generation, takes today's hop, and the answer's continuation (home loop) inserts a
+  present record only if that generation has not moved (`keep()`'s rule, per stripe). Absent and unknown are never
+  kept: a deleted or missing path takes the hop each time, as now.
+- Invalidation where the record changes: at a node holding a root replica (the leader, the closed node, a follower),
+  `RootApp::advance` erases every path the applied command writes, and bumps its stripe's generation, in the apply
+  step itself, before any read on the group's loop can see the applied state. A fill that read the record before the
+  apply carries the generation that erase moved, so it is dropped. Elsewhere `ShardMap::changed` erases the paths a
+  keepalive names, and empties everything on a whole change, as now.
+
+Lifecycle of one path's entry in a node's view:
+
+| State | Event | Writer (thread) | Next state | A read answers |
+|---|---|---|---|---|
+| empty | a read (record, read, shards) | none | filling, at the stripe's generation g | the hop's answer |
+| filling(g) | the hop answers present, generation still g | home loop (the answer's continuation) | held(r, v) | r |
+| filling(g) | the hop answers present, generation moved | home loop | empty | the hop's answer, not kept |
+| filling(g) | the hop answers absent or unknown | home loop | empty | absent or unknown, not kept |
+| held(r, v) | a read | the reader sets the reference bit | held | r, with no post |
+| held | the root applies a write to the path at a replica here: create, an attributes replace (a schema save), a delete's tombstone, the last ack's erase | the group's loop, in `RootApp::advance` | empty, generation + 1 | the next read fills from the applied record |
+| held | a keepalive's root change names the path (a node with no root replica) | home loop (`ShardMap::changed`) | empty, generation + 1 | the next read fills |
+| any | a whole change (floor, paths, back, lead) | home loop (`ShardMap::changed`) | every path empty, every generation + 1 | fills again |
+| any | this node gains or loses the root's lead (`RootRecords::take` sees the leader move; the group's driver leaves Leader) | home loop; the group's loop for the driver's step | every path empty, every generation + 1 | fills again, in the new role |
+| held | an insert past capacity finds its bit clear | home loop | empty | the next read fills |
+| any | `quiesce` (open node) or `unbind` (closed node), then `Node::unbind` | `Server::Impl`, then home loop | view destroyed | unknown: `root()` answers it before any view read |
+
+What each reader sees:
+
+- A schema change: `ClusterSchemas`'s save is an attributes replace at the root; its apply empties the path at every
+  replica, and the keepalive empties it on the other nodes, so the next `SchemasLRU::_update` reads the new version.
+  At the leader the replace's answer leaves after its apply, so the writer's next read sees its own write.
+- A delete: the tombstone's commit empties the path; `pass_gates`' next read fills the tombstoned record and answers
+  deleted (a write 503s). The last holder's ack erases the record and empties the path again; absent is never kept.
+- A leader change: no entry crosses a role change (the lead row), so a new leader answers from its applied state and
+  a deposed one fills from the new leader, as today. A deposed leader that has not yet heard it reads, as today, what
+  its driver still calls Leader: the driver's step that leaves Leader empties the view in the same step.
+- A read on a node with no root replica answers what today's cache answers, no staler: the same fills, the same
+  keepalive invalidations.
+- A remote ask at the leader keeps reading the applied state (`ShardMap::answer`), unchanged.
+
+Open for the design lens: whether `cs::Driver` exposes its role change on the group's loop (the lead row's second
+trigger); without it the view reads a `leading` word the group's loop sets at each step, checked per read.
+
+Files it needs, all outside the quest's set (Blocked on, in the journal): src/cluster/shard_map.h and
+src/cluster/shard_map.cc (the view, its fills and erases; `stamped`, `read`, `shards` read it before posting);
+src/cluster/membership_root.h and src/cluster/membership_root.cc (the erase in `RootApp::advance`, the lead flip in
+`take` and the driver's step); src/cluster/node.cc (wiring the erase and flip callbacks); src/cluster/server.cc
+(`record`, `read`, `shards` read the view first); tests/cluster/test_shard_map.cc (one value-checking test per
+lifecycle row, and a reader on another thread under TSan); docs/mechanisms/shard-groups.md ("The shard map": the
+lifecycle table, once it passes review).
 
 ## Change 1: the request's unpacker made at its first use (Xapiand:4daea9e84)
 
