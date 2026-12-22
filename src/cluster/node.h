@@ -140,8 +140,9 @@ class Node {
 	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound.
 	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
-	// node's parts go. Idempotent. False, and nothing done, when a root close was left at `deadline`.
-	bool unbind(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
+	// node's parts go; the closed node's root takes no deadline: no learner's flight holds it. Idempotent. False,
+	// and nothing done, when quiesce() left the root's close.
+	bool unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;

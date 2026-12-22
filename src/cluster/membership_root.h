@@ -176,8 +176,10 @@ class RootRecords final : public Root {
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
 	// stopped: closes the group at a checkpoint covering everything committed. False when `deadline`
-	// came first (a checkpoint behind a learner's install flight): the group is left on its loop, its
-	// journal holding what it committed: the loops, Groups and this object must outlive the process.
+	// came first (a checkpoint behind a learner's install flight): the group is left on its loop,
+	// unclosed and never destroyed, its journal holding what it committed: the loops, Groups and this
+	// object must outlive the process. Its own checkpoint's I/O needs time too: no caller passes a
+	// deadline already spent.
 	bool close(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 	NodeId leader() const override { return snapshot_.leader; }

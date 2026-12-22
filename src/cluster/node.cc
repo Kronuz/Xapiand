@@ -527,7 +527,7 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	return !root_left_;
 }
 
-bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
+bool Node::unbind() {
 	if (running_ || root_left_)
 		return !root_left_;  // quiesce() first; a left root keeps the transport and the loops
 	if (!quiesced_) {
@@ -536,11 +536,9 @@ bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
 		root_.reset();
 		return true;
 	}
-	if (root_ && closed_ && !root_->close(deadline)) {
-		root_left_ = true;  // the closed node's own root, after the drain it served; the loops still run
-		return false;
-	}
 	quiesced_ = false;
+	if (root_ && closed_)
+		root_->close();  // the closed node's own root, after the drain it served; the loops still run
 	transport_->stop();
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
 		for (int i = 0; ![&] {
