@@ -5,32 +5,52 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A request reads its index's root record (pass_gates' tombstone check, the schema's record through
+ClusterSchemas::read) on its own thread from one view of the root's records, on every node, a
+closed cluster of one included, without posting to the ShardMap's home loop. The view never serves
+a record the root has replaced, tombstoned or erased once that change is applied on this node, and
+a change of root leader clears it. Found by query-floor-wiki (docs/perf/query-floor-wiki.md, "A2 per
+class" and "Site R, option 2", jobs 261221-192302-b820a3 and 261221-204415-72355f..e9da99): the two
+reads cost 14-35% of the server's busy samples, 0.076-0.091 ms per request, since one-delete
+(Xapiand:5809a2908) made a closed node read its own root; an upper-bound memo moved every C-wiki
+class's p50 to 0.58-0.80 of the head's, identity unchanged.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] A design, `docs/design/records-view.md`: the view's writers and readers, how a
+  reader sees one consistent record (publication, lifetime, reclamation), and what clears or
+  replaces an entry on an apply, a keepalive, a schema change, a delete's tombstone and erase, a
+  root leader change and a close, as a lifecycle table (state, writer, readers, transition); the
+  open question whether `cs::Driver` reports its role change answered from the code. Accepted by
+  the design review before any code.
+- A2 No read serves a stale record: tests in tests/cluster/test_shard_map.cc for each transition
+  of A1's table (a replaced schema, a tombstone, an erase, a leader change, a close), each with a
+  mutant killed (`--fails-without`), plus the suite.
+- A3 TSan clean on the view's tests and the cluster suite, readers on several threads against an
+  applying root.
+- A4 A request reads the records on its own thread: server wakes per request back to 1-4 on a
+  closed cluster of one (t3's measure), and C-wiki and C-logs p50 per class against X, before and
+  after at named commits, five strict rounds, identity unchanged, in docs/perf/query-floor-wiki.md.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes the root's records and RootRead (membership_root, shard_map); changes no wire or disk
+format. `Server::record`, `Server::read` and ShardMap's read API keep their signatures.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-21: option 2 of query-floor-wiki's site R (a records view any thread reads), not
+  a per-request memo or a carried read: it removes both hops on every node, closed or clustered.
+  One-delete's removal of the `closed` answer stays: a closed node's delete goes through its own
+  root's tombstone (one-delete D2), so the fix is a cheap local read, not the old shortcut.
+- The design starts now on docs only; the code's files (src/cluster/shard_map.*,
+  src/cluster/membership_root.*, src/cluster/node.cc, src/cluster/server.cc,
+  tests/cluster/test_shard_map.cc) join the set after root-close-deadline lands, which holds them.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: concurrency, reviewed whole.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (design, strong, high), then implementation (strong, high).
