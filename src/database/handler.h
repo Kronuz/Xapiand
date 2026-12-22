@@ -479,6 +479,7 @@ struct DocIndexerStats {
 	std::atomic<std::size_t> serial_after_join{0};
 	std::atomic<std::size_t> deferred{0};
 	std::atomic<std::size_t> children{0};   // the cap of the latest parallel run
+	std::atomic<std::size_t> freed_in_rounds{0};   // parsed bodies a run's prepare chores freed before its end
 
 	void reset() noexcept {
 		largest_range = 0;
@@ -487,6 +488,7 @@ struct DocIndexerStats {
 		serial_after_join = 0;
 		deferred = 0;
 		children = 0;
+		freed_in_rounds = 0;
 	}
 };
 

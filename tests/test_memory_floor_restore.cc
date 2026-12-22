@@ -39,6 +39,7 @@
 
 #include "database/flags.h"
 #include "database/handler.h"
+#include "database/pool.h"
 #include "database/utils.h"        // for query_field_t
 #include "endpoint.h"
 #include "engine/chores.h"
@@ -47,6 +48,7 @@
 #include "msgpack.h"
 #include "opts.h"
 #include "traceback.h"
+#include "work_pool.hh"                 // for WorkPool::threads
 #include "xapiand_exception.h"
 
 using namespace std::chrono_literals;
@@ -170,6 +172,42 @@ void pending_writes_hold_no_parsed_object(bool update) {
 	CHECK_EQ(indexer->unwritten_status(), 0u);
 }
 
+// A body chunk can be one run of all its objects, parsed at once: the objects each round pends have their parsed
+// bodies freed by the next round's chores, not at the run's end, so a run never holds them all twice over.
+void test_a_runs_rounds_free_the_bodies_pended_before_them() {
+	constexpr int objects = 300;
+	{
+		std::optional<DocIndexer> warm;   // the schema exists after it
+		open_indexer(warm, "floor_rounds");
+		std::vector<MsgPack> batch;
+		batch.push_back(object_of(0, false));
+		engine::sync_wait(warm->index(batch));
+		engine::sync_wait(warm->commit());
+	}
+	DocIndexer::stats.reset();
+	DocIndexer::seams.objects_per_prepare = 1;   // a round of one object per prepare chore, on any build
+	DocIndexer::seams.pending_bytes = std::size_t{1} << 40;
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, "floor_rounds");
+	std::vector<MsgPack> batch;
+	for (int i = 1; i <= objects; ++i) {
+		batch.push_back(object_of(i, false));
+	}
+	engine::sync_wait(indexer->index(batch));
+	const auto freed = DocIndexer::stats.freed_in_rounds.load();
+	// A round takes one object per prepare chore, fewer chores than the pool's threads: all but the last round's
+	// bodies are freed by a later round.
+	const auto threads = XapiandManager::manager()->database_pool->work_pool().threads();
+	std::fprintf(stderr, "  %d objects in one run, %zu pool threads: %zu bodies freed by later rounds\n", objects, threads, freed);
+	CHECK_LT(threads, std::size_t{objects / 4});
+	CHECK_GE(freed, std::size_t{objects} - threads);
+	CHECK_EQ(indexer->pending_bodies(), std::size_t{0});
+	engine::sync_wait(indexer->commit());
+	DocIndexer::seams.objects_per_prepare = 0;
+	DocIndexer::seams.pending_bytes = 0;
+	CHECK_EQ(indexer->indexed(), std::size_t{objects});
+}
+
 void test_pending_plain_objects_hold_no_parsed_object() {
 	pending_writes_hold_no_parsed_object(false);
 }
@@ -188,6 +226,7 @@ int main() {
 	}
 	test_pending_plain_objects_hold_no_parsed_object();
 	test_pending_updates_hold_no_parsed_object();
+	test_a_runs_rounds_free_the_bodies_pended_before_them();
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
 		return 1;

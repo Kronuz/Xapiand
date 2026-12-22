@@ -336,13 +336,22 @@ prepared object needs nothing of its parsed object, so `src/database/handler.cc`
 1. Holds `Admitted::prepared` as an optional the prepare emplaces: the prepare's tuple is moved in, so no default
    tuple holds an empty 8 KiB zone from admission and none receives a copy.
 2. Moves an object into the pending writes without its parsed body (`Admitted::obj`, an optional left empty there):
-   the body stays in the run and is freed with it, in the chore that clears the run at the end of each body chunk's
-   take, or with the update prepared on the loop. The pending writes, which a load keeps across chunks until their
-   bound or the close, hold the document, its data and the stored record.
+   the body stays in the run, and the chores of the run's next round free the bodies of the objects pended before
+   it (`Round::free_next`, `free_to`); the last round's go with the run, in the chore that clears it, and an update
+   prepared on the loop frees its own. A body is needed until its object is accepted: a schema change earlier in its
+   round, a refused offer or a schema that gained a script prepares it again.
+3. The pending writes, which a load keeps across chunks until their bound or the close, hold the document, its data
+   and the stored record.
 
-`tests/test_memory_floor_restore.cc` checks the second: 300 plain objects and 300 updates of new ids stay pending
-under a bound they never reach, none holds its parsed object (`DocIndexer::pending_bodies()`), and the commit writes
-them all.
+The round matters: a body under the buffered cap arrives whole (`Request::feed_whole_body`) and parses into one
+batch, so a 1,000-document request is one run of 1,000 objects parsed at once. Freeing the bodies only at the run's
+end (the first cut, Xapiand:c6d0e3343, job 261222-010759-e0bf87) saved 9 MiB on C-wiki: S 142.4 against X 133.5 MiB
+medians, 1.067.
+
+`tests/test_memory_floor_restore.cc` checks both: 300 plain objects and 300 updates of new ids stay pending under a
+bound they never reach and none holds its parsed object (`DocIndexer::pending_bodies()`); and a run of 300 objects
+prepared one per chore has all but its last round's bodies freed by later rounds
+(`DocIndexerStats::freed_in_rounds`).
 
 Measured in the jobs the quest journal names (S against X, macOS footprint; speed-floor's classes).
 

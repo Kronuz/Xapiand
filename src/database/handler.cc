@@ -2846,7 +2846,7 @@ propose_abort(const ProposeEntry& propose, std::uint64_t id)
 
 // One admitted object of a RESTORE stream and what its prepare left. `prepared` is the prepare's own tuple, moved in:
 // a default one would hold a zone of its own and receive a copy. A pending write holds no `obj`: its parsed body
-// stays with the run, or the update, it came from, and is freed with it (docs/perf/memory-floor.md).
+// stays in the run, whose next round's chores free it, or with the update it came from (docs/perf/memory-floor.md).
 struct DocIndexer::Admitted {
 	std::size_t idx;
 	std::optional<MsgPack> obj;
@@ -3499,6 +3499,8 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		std::string origin;
 		std::atomic<std::size_t> next{0};
 		std::atomic<std::size_t> changed{0};   // the first object whose prepare changed the schema
+		std::atomic<std::size_t> free_next{0};   // the objects pended before the round, whose parsed bodies its
+		std::size_t free_to = 0;                 // chores free in [free_next, free_to)
 	};
 
 	// Starts a round at `from` on the current schema; false when the schema has a script, whose objects all read
@@ -3523,6 +3525,12 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// The round's chores. They touch nothing loop-bound, so they overlap the apply of the objects before them.
 	const auto pull_round = [&](Round& round) -> task::task<void> {
 		const auto pull = [&] {
+			std::size_t freed = 0;
+			for (auto k = round.free_next.fetch_add(1, std::memory_order_relaxed); k < round.free_to; k = round.free_next.fetch_add(1, std::memory_order_relaxed)) {
+				run[k].obj.reset();
+				++freed;
+			}
+			stats.freed_in_rounds.fetch_add(freed, std::memory_order_relaxed);
 			Schema own(round.snapshot, nullptr, round.origin);
 			const auto until = std::chrono::steady_clock::now() + PREPARE_SLICE;
 			const auto count = seams.objects_per_prepare.load(std::memory_order_relaxed);   // a test's fixed range
@@ -3616,7 +3624,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			if (!plain) {
 				break;
 			}
-			if (pend_range(at, stop)) {
+			const bool full = pend_range(at, stop);
+			round.free_next = at;   // a whole body chunk can be one run: its pending objects' bodies go now
+			round.free_to = stop;
+			if (full) {
 				co_await task::when_all(apply_pending(), pull_round(round));
 			} else {
 				co_await pull_round(round);
