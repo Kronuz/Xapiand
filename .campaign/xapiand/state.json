@@ -16216,6 +16216,21 @@
         "todo": "c66c5a3f"
       },
       "text": "to do, critical path first:\ntodo: review strata-pin-leave-rows (its journal says waiting on jobs 261222-134322-958caf (review F1: close_loop_late at bb2eb35f4), 261222-134323-4f5283 (its mutant f4c4443ad, must fail) and the suite (lead, after root-leave3-tsan landed); then launch its correctness review; required probes, the last round's Not run: correctness: - No TSan or ASan run at the new pin: those are CI's, still in progress at 29341d7e4. - No crash model for 74963c89 on Xapiand's side. strata's retire-unflushed mutant and retire-cut cover it. - I did not measure the disk the one-checkpoint delay holds under a sustained merge or delete load. - F1's branch was not reached by a run at the new pin. Its test is the fix.; new): `campaign set strata-pin-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T15:41:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T15:41:59",
+      "by": "campaign",
+      "closed": "resumed: a contributor is root-causing Linux CI's test_index_delete abort at the new pin (pool closes left in a transition); it updates the journal State",
+      "id": "msg-1325",
+      "settles": {
+        "todo": "4781ea99"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (the journal State is 'ready to land (lead): correctness accepted at 606989dc3 (F1 958caf, mutant 4f5283 fails; suite 7e74ae); waiting on CI at 606989dc3': set State ready for review at bb2eb35f48f0; new): `campaign status strata-pin-leave-rows`, or park it with a reason"
     }
   ],
   "pins": [
