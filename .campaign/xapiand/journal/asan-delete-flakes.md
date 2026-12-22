@@ -1,6 +1,6 @@
 # asan-delete-flakes: journal
 
-State: blocked on lead: A3's one-line edit to tests/cluster/test_cluster_process.py (root-close-deadline's file); A1, A2 ready for review
+State: in review (correctness, at dbb87fa12); A3's fix moved to quest name-recovery-window by the lead (Xapiand:306d377c2)
 Quest: .campaign/xapiand/quests/asan-delete-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,6 +22,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 1. Lead: apply the Blocked-on edit (or widen the file set), then run A3's 10 rounds with it; CI for A4; a correctness review.
 
 ## Blocked on
+
+- None: the lead moved A3's one-line fix to quest name-recovery-window (after root-close-deadline).
+
+Earlier:
 
 - lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in
   `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:
