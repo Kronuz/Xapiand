@@ -50,7 +50,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Blocked on
 
 Lead (msg-1286: test_cluster_node.cc added; the allowlist row after arm64-flakes lands):
-1. harness/async_allowlist.tsv row 89 (arm64-flakes' set): CI's `async_check --strict` failed at 5f1e922b6 on
+1. Done by the lead (2026-12-21, after arm64-flakes landed; async_check --strict: 0 unclassified): harness/async_allowlist.tsv row 89 (arm64-flakes' set): CI's `async_check --strict` failed at 5f1e922b6 on
    close(deadline)'s waits (run 50921659942). The row this code needs (its 5 hits: three `std::promise`, close's
    `.wait(` and `.wait_until(`):
    `src/cluster/membership_root.cc	wait	thread\.join|std::promise|\.wait\(|\.wait_until\(	allow	5	blocking() and
