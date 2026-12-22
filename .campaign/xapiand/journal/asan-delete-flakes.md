@@ -1,6 +1,6 @@
 # asan-delete-flakes: journal
 
-State: in review (correctness, at dbb87fa12); A3's fix moved to quest name-recovery-window by the lead (Xapiand:306d377c2)
+State: ready for review (correctness APPROVE at dbb87fa12, accepted); A3's fix moved to quest name-recovery-window
 Quest: .campaign/xapiand/quests/asan-delete-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
