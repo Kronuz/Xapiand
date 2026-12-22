@@ -57829,7 +57829,11 @@
         "CMakeLists.txt",
         "src/cluster/membership_root.*",
         "tests/cluster/test_membership_root*",
-        "docs/design/shard-group-host/reconcile.md"
+        "docs/design/shard-group-host/reconcile.md",
+        "src/database/shard.cc",
+        "src/database/shard.h",
+        "tests/test_pool.cc",
+        "tests/cluster/test_root_close.py"
       ],
       "landed": [],
       "lenses": [
@@ -57842,7 +57846,7 @@
       "risk": "high",
       "status": "active",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T05:51:08",
+      "updated": "2026-12-22T08:15:29",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
