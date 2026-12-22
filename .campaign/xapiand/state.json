@@ -15863,6 +15863,21 @@
         ]
       },
       "text": "set numeric-id-collision: unlocks frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:57:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:57:02",
+      "by": "campaign",
+      "closed": "option 1 ruled; membership_node.* and the mechanism doc added; risk high with a correctness review",
+      "id": "msg-1304",
+      "settles": {
+        "todo": "041c4751"
+      },
+      "text": "to do, critical path first:\ntodo: answer leader-none-bound (its journal waits on the lead: blocked on lead: the cause is in product code (src/cluster/membership_node.cc), not the test's bound; it asks: Lead: the members' oscillation below is product behavior (src/cluster/membership_node.cc), outside this quest's file set. No bound derived from the timers covers it, so a test-only change would be a widened guess.; new): `campaign status leader-none-bound`, answer it (`campaign message leader-none-bound TEXT`), or park it with a reason"
     }
   ],
   "pins": [
