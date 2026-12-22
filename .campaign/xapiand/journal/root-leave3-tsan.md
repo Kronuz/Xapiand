@@ -12,15 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- 2026-12-22: CI run 50968200902's log: the refusal's reason is "unavailable: the root is closed", the fallback of RootRecords::run (src/cluster/membership_root.cc:1297-1313, used by leave at :1481-1491): group_ absent or closed at the deciding node, or the leave's task threw (an exception that is not cs::rejected) or returned nullopt. After it every node named leader 2, node 1's replica voter, not leader, departure(1) active everywhere: nothing committed and leadership had moved from node 1.
+- Probe 261222-055642-220b2a (TSan build, 30 rounds beside 4 `yes` hogs at master's code, da2349e09 = master's code): reproduce and read the reason.
 
 ## Next
 
-1. <step>
+1. Read probe 261222-055642-220b2a; then decide test-side (follow the leadership move, as departure_voters does) or product-side.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
