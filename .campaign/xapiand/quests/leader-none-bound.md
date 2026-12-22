@@ -19,7 +19,7 @@ None.
 
 ## Decisions
 
-- Lead, 2026-12-21 (round 1 diagnosis): the wait cannot be bounded: two members echo a stale leader to each other on aligned ticks (membership_node.cc:131, :647-656), so the cycle ends only on jitter. The fix is product option 1: a keepalive answers a leader only on that leader's own evidence (the leader this node heard answer as leader, else its replica's, else none); a leader learned by redirect is asked, not echoed until it answers. docs/mechanisms/cluster-membership.md's table changes with it. A2's mutant restores the echo.
+- Lead, 2026-12-21 (round 1 diagnosis): the wait cannot be bounded: two members echo a stale leader to each other on aligned ticks (membership_node.cc:131, :647-656), so the cycle ends only on jitter. The fix is product option 1: a keepalive answers a leader only on that leader's own evidence (the leader this node heard answer as leader, else its replica's, else none); a leader learned by redirect is asked, not echoed until it answers. docs/mechanisms/cluster-membership.md's table (its row "answer from X naming Y", :56) changes with it: the doc is root-close-deadline's, so the contributor writes the new row text in the journal and the lead applies it after root-close-deadline lands. A2's mutant restores the echo.
 
 - Lead, 2026-12-21: from hunt row cluster_node_leader_none.
 
