@@ -39515,7 +39515,58 @@
       "updated": "2026-12-22T12:31:27"
     },
     "memory-floor-wiki": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T13:13:20",
+          "base": "47526bacf11f2726d82958ff017ee67030e8448b",
+          "blobs": {
+            "docs/perf/memory-floor.md": "100644:1cdad13f6efd62e75d4db789a66cfbec79f1443f",
+            "src/database/handler.cc": "100644:642ea494f6eb6050959223a6d3f87ec26c0ad0e9",
+            "src/database/handler.h": "100644:1733b830e67071b51a886eacff33e3d48f1abd73",
+            "src/engine/document.h": "100644:8e3e829979cdb7a9d523e6f67ba9598793e00f85",
+            "src/engine/strata/document.cc": "100644:2fec7be9ed8b63a900b8186a3d4490b77a27f93c",
+            "src/engine/strata/document.h": "100644:90d43dfa7788f2ee54188a94cb6239b378cc2bc1",
+            "tests/test_memory_floor.cc": "100644:47f0804e36fe3475eea74b284a89230530b0d344",
+            "tests/test_memory_floor_restore.cc": "100644:8021687d4a982031e32ee856d12212a2606433a2"
+          },
+          "by": "review",
+          "commit": "75f155258c1607e125244765beacea28bbd900f5",
+          "criteria": "8d3701584a2aebe2",
+          "diffs": {
+            "docs/perf/memory-floor.md": "173dcff7f6fdc5ed",
+            "src/database/handler.cc": "a38a0fe8a254f87d",
+            "src/database/handler.h": "a100d4ca2e993e7b",
+            "src/engine/document.h": "1113d6d958a1868d",
+            "src/engine/strata/document.cc": "f4089ed91a1179a3",
+            "src/engine/strata/document.h": "5faa29968eef590e",
+            "tests/test_memory_floor.cc": "26a6cf50aaa8e078",
+            "tests/test_memory_floor_restore.cc": "b766ae887dc100b9"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'ctest --test-dir build -R ^test_memory_floor_restore$ --output-on-failure --no-tests=error'",
+                  "commit": "ec54e9deae35c5120c84d877b4edb9c007b2743e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-130734-55b2bc",
+                  "level": "light",
+                  "seconds": 33.1,
+                  "state": "done",
+                  "what": "sh -c 'ctest --test-dir build -R ^test_memory_floor_restore$ at ec54e9deae35"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "99e15f0d73815246707acb40b306638f08fd9d69",
+          "reviewed": "062c21e261fc6423b5509252a37345897da4c558",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "4ea4527c7edec38668486fd88a475ac7fcb401b8",
       "branch": "quest/xapiand/memory-floor-wiki",
@@ -39539,7 +39590,8 @@
       ],
       "landed": [],
       "lenses": [
-        "design"
+        "design",
+        "correctness"
       ],
       "milestone": "first-release",
       "needs": [
@@ -39550,7 +39602,7 @@
       "risk": "normal",
       "status": "review",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T13:08:17",
+      "updated": "2026-12-22T13:13:20",
       "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
