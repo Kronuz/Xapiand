@@ -127,8 +127,9 @@ void Membership::serve() {
 				call->post([call] { call->fail(rpc::Status::unavailable, "membership stopped"); });
 				return;
 			}
-			// A root replica's leader is fresher than the one this node keepalives to.
-			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_;
+			// A leader on its own evidence only: this node leading, its root replica's (fresher), else the leader
+			// that answered this node as the leader. One learned by redirect is asked, never echoed before it answers.
+			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_heard_ ? leader_ : 0;
 			rpc::KeepaliveAnswer answer{known, version_, leading() ? root_->epoch() : root_epoch_};
 			if (leading()) {
 				answer.change = root_->changes(k.root_known, answer.root_epoch);
@@ -646,7 +647,9 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer, std::
 	}
 	if (answer.leader && answer.leader != self_) {
 		set_leader(answer.leader);
-		if (answer.leader != from) {
+		if (answer.leader == from) {
+			leader_heard_ = true;
+		} else {
 			hurry();  // a redirect: the leader is asked at once
 		}
 	} else if (from == leader_) {
@@ -696,6 +699,7 @@ void Membership::set_leader(NodeId leader) {
 		return;
 	}
 	leader_ = leader;
+	leader_heard_ = false;
 	if (on_leader) {
 		on_leader(leader_);
 	}
