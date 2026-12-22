@@ -12,15 +12,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Driver in the home's `.scratch/xapiand/memory-floor-linux/`: `job.sh build|measure` boots document-gate's
+  Linux VM (port 18782; D105), syncs S (job commit), X (Xapiand:cfc2a5b80), SF/CH harness refs and the samples,
+  builds (`vm/build.sh`, g++-13 Release, -G Ninja, CMake defaults incl. LTO), or runs `vm/measure.sh` (each server
+  in its own cgroup v2 dir under /sys/fs/cgroup/mf via `vm/cgwrap.sh`; memory.peak read after it stops; sampler
+  of anon/file at 20 Hz) and copies `out/CORPUS/rows.tsv` back. VM shut down on every exit.
+- Iterating under a light hold (VM up): configure both arms in the VM.
 
 ## Next
 
-1. <step>
+1. Build job (light), then measure jobs (exclusive): C-wiki 50,000 and C-logs 200,000, rounds 1-3.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing
 
 ## Evidence
 
