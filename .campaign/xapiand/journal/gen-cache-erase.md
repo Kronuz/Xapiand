@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,15 +15,27 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - 2026-12-21: API stated in generation-cache docs/API.md ("Generations and stripes"): one clock, a
   stamp per stripe (64 by the table's seeded hash, 1 for an ordered Key); try_insert commits iff
   stamp[stripe(key)] <= g <= clock; erase stamps one stripe, clear all. Next: tests, then code.
+- 2026-12-21: round 1 code done at generation-cache:368da27 (header generation-cache:ab1bbef,
+  shift-throw test generation-cache:5c8cc35, bench A/B generation-cache:6ff02ee, docs
+  generation-cache:368da27). Local: ctest 7/7, TSan 6/6, every mutant killed (local runner).
+  Mutant commits (parent 368da27) under refs/mutants/gen-cache-erase/ in generation-cache:
+  m1 stamp ignored, m2 erase stamps all, m3 clear no stamps, m4 absent key no stamp, m5 no
+  shift, m6 stamp check strict, m7 shift test home==gap, m8 future token accepted, m9 shift
+  throw keeps the run, m10/m11 erase/clear destroy under the lock, m12 overwrite assigns under
+  the lock.
 
 ## Next
 
-1. Tests first (test.cc, differential.cc, exception_safety.cc; CMakeLists.txt is outside the set, so no new
-   test programs), then the header, mutant commits under refs/mutants/gen-cache-erase/, jobs.
+1. Submit round 1 evidence (build-test, TSan, 12 mutants, strict A/B), cite the ids, then wait.
+2. When the A/B passes: its table into docs/perf/README.md, then State ready for review again.
 
 ## Blocked on
 
-Nothing.
+Nothing blocking. Outside the file set, for the lead: AGENTS.md (repo map: test.cc and
+differential.cc now cover erase; Load-bearing invariants: try_insert checks the key's stripe stamp
+under the same lock erase/clear stamp it; "Readers share...; try_insert and clear take it
+exclusively" now includes erase) is not updated. CMakeLists.txt untouched: the erase tests live in
+the existing programs.
 
 ## Evidence
 
