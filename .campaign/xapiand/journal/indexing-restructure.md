@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261221-203959-c47d97 261221-204018-9deac9 261221-204043-874ae0 (lead, 2026-12-21: suite, allocation sites and identity rerun at the merged head Xapiand:65ddfe7cf)
+State: waiting on jobs 261221-204043-874ae0 261221-211331-330188 (lead, 2026-12-21: suite 9deac9 and allocation sites c47d97 passed at the merged head; identity 874ae0 and the G1 confirm mutant 330188, memo-below-root rerun since the mutant script changed after 9fa229)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
