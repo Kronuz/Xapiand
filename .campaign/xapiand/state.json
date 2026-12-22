@@ -30569,9 +30569,9 @@
       ],
       "repo": "../generation-cache",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
-      "updated": "2026-12-21T22:44:53",
+      "updated": "2026-12-22T00:00:06",
       "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
     },
     "geo-correctness": {
