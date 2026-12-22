@@ -15734,6 +15734,135 @@
         ]
       },
       "text": "set asan-delete-flakes: unlocks frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T22:58:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T22:58:56",
+      "by": "campaign",
+      "closed": "asan-delete-flakes: two of its jobs were refused (slot built at another commit); its contributor resubmits them in own slots before review",
+      "id": "msg-1296",
+      "settles": {
+        "todo": "e56fd7e5"
+      },
+      "text": "to do, critical path first:\ntodo: review asan-delete-flakes (its journal says waiting on jobs 261221-221109-5fbbce 261221-221456-1e464f 261221-221502-f2c54c 261221-221506-6383a5 261221-221519-0e48ba 261221-221521-41fade; then launch its correctness review; new): `campaign set asan-delete-flakes status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:20:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:20:32",
+      "by": "campaign",
+      "closed": "A3's fix moved to quest name-recovery-window (after root-close-deadline); A1/A2 to correctness review",
+      "id": "msg-1297",
+      "settles": {
+        "todo": "3593b531"
+      },
+      "text": "to do, critical path first:\ntodo: answer asan-delete-flakes (its journal waits on the lead: blocked on lead: A3's one-line edit to tests/cluster/test_cluster_process.py (root-close-deadline's file); A1, A2 ready for review; it asks: - lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:; new): `campaign status asan-delete-flakes`, answer it (`campaign message asan-delete-flakes TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:25:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:25:30",
+      "by": "campaign",
+      "closed": "memory-floor landed (a48ba690d); asan-delete-flakes in review, A3 moved to name-recovery-window",
+      "id": "msg-1299",
+      "settles": {
+        "todo": "97c57f91"
+      },
+      "text": "to do, critical path first:\ntodo: answer asan-delete-flakes (its journal waits on the lead: blocked on lead: A3's one-line edit to tests/cluster/test_cluster_process.py (root-close-deadline's file); A1, A2 ready for review; it asks: - lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:; new): `campaign status asan-delete-flakes`, answer it (`campaign message asan-delete-flakes TEXT`), or park it with a reason\ntodo: resume memory-floor (its journal waits on jobs 261221-220039-19e341, which passed 67 min ago; new): `campaign status memory-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:25:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:25:10",
+      "by": "campaign",
+      "closed": "speed-floor still needs query-floor (parked on records-view); memory-floor-wiki started",
+      "id": "msg-1298",
+      "items": {
+        "memory-floor-wiki": "frees docs/perf/memory-floor.md, tests/test_memory_floor*.cc, src/engine/strata/document.cc, src/engine/strata/document.h for memory-floor-wiki",
+        "speed-floor": "speed-floor (until memory-floor, query-floor met: `campaign set speed-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "memory-floor-wiki",
+          "speed-floor"
+        ]
+      },
+      "text": "memory-floor landed: unlocks speed-floor (until memory-floor, query-floor met: `campaign set speed-floor status=active`); frees docs/perf/memory-floor.md, tests/test_memory_floor*.cc, src/engine/strata/document.cc, src/engine/strata/document.h for memory-floor-wiki"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:30:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:30:53",
+      "by": "campaign",
+      "closed": "speed-floor re-parked until query-floor-wiki and memory-floor-wiki: C-wiki's known misses",
+      "id": "msg-1300",
+      "settles": {
+        "todo": "59814e15"
+      },
+      "text": "to do, critical path first:\ntodo: unpark speed-floor (until memory-floor, query-floor met; new): `campaign set speed-floor status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:29:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:29:37",
+      "by": "campaign",
+      "closed": "answered: handler.cc and handler.h added to the file set; option 1 first, option 2 as fallback; a fresh contributor is on it, Linux memory.peak is the lead's to arrange",
+      "id": "msg-1301",
+      "settles": {
+        "todo": "6e7ee6ea"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: the fix is in src/database/handler.cc, outside the file set; it asks: Lead: the 17 MiB C-wiki gap is in `src/database/handler.cc`, outside the file set (document.cc/h, tests, the note). Inside it, StrataDocument exact sizing saves about 11 MiB at best and needs a \"built\" call from the handler anyway. Options (numbers from 1de0e0's snapshot, 4,000 pending objects): 1.\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:34:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:34:58",
+      "by": "lead",
+      "closed": "planned as quest consensus-founding-adopt (high, security lens) after detent:consensus-founding: Xapiand calls founding.h, deletes identity.cc's copies, bumps the consensus pin; fields equal before and after",
+      "id": "msg-1302",
+      "text": "Detent's quickstart-zero-config design landed (Detent:62d011b4, docs/design/quickstart-zero-config.md, Changes row C2 and 'Shared with Xapiand'). Detent quest consensus-founding moves found_ca, found_node, the SPIFFE prefix builder and publish from Xapiand src/cluster/identity.cc:232-273,357-389 into consensus include/consensus/transport/founding.h (public), and Issuer gains optional DNS/IP SANs. C2 is yours: once consensus-founding lands, Xapiand calls those and bumps its consensus pin; its founding tests stay unchanged and the CA's and leaf's fields are equal before and after. Please plan it as a quest after detent:consensus-founding; Detent's release (D239) waits on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T00:41:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T00:41:19",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1303",
+      "items": {
+        "numeric-id-collision": "frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
+      },
+      "settles": {
+        "start": [
+          "numeric-id-collision"
+        ]
+      },
+      "text": "set numeric-id-collision: unlocks frees src/database/doc_indexer.cc, src/database/doc_indexer.h, tests/test_loop_yield.cc, tests/test_restore_batch.cc for numeric-id-collision"
     }
   ],
   "pins": [
@@ -16278,7 +16407,26 @@
       "worktree": ""
     },
     "asan-delete-flakes": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-21T23:28:49",
+          "base": "5adac0252a4d003bd7aba1390c7002c46eae2c4f",
+          "blobs": {
+            "tests/test_index_delete.cc": "100644:62e91188fae742096b780d7ec2747178e93026f6"
+          },
+          "by": "review",
+          "commit": "1144029583aa51448f768048ead0dbceaf3cf634",
+          "criteria": "aabfa3fa52e96287",
+          "diffs": {
+            "tests/test_index_delete.cc": "ec462179cfaf6597"
+          },
+          "findings": {},
+          "note": "",
+          "review": "98738ebcc4d1e7bf2c1decc9bf1d6bcc639a5507",
+          "reviewed": "dbb87fa12f419ea29af8489c3f0945e465f0bde5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "arm64-flakes"
       ],
@@ -16307,9 +16455,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T22:01:33",
+      "updated": "2026-12-21T23:28:49",
       "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
     },
     "automata": {
@@ -23182,6 +23330,41 @@
       "updated": "2026-11-18T23:27:23",
       "worktree": ""
     },
+    "consensus-founding-adopt": {
+      "accepted": {},
+      "after": [
+        "detent:consensus-founding"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [
+        "consensus:founding"
+      ],
+      "files": [
+        "src/cluster/identity.cc",
+        "src/cluster/identity.h",
+        "CMakeLists.txt",
+        "docs/mechanisms/cluster-identity.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "security"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
+      "updated": "2026-12-22T00:35:10"
+    },
     "consensus-group-last": {
       "accepted": {},
       "after": [],
@@ -28930,7 +29113,40 @@
       "worktree": "../faultlab-wt/xapiand/faultlab-strata-gaps"
     },
     "feed-cache-root-keys": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T00:42:39",
+          "base": "69a21deb63b2d2eb832e5adb173efd244bbabc5d",
+          "blobs": {
+            "docs/design/indexing-pipeline.md": "100644:fecd070d3eed7adf42e5d4b1dafa5cb912ee8614",
+            "docs/mechanisms/indexing-pipeline.md": "100644:38c48385608a7b3e7fdf1442cf4f3e54565ca59d",
+            "src/database/schema.h": "100644:08373648044ec5bb2d3339db4777d03691471472",
+            "src/database/schema/dispatch.h": "100644:d91cb19ebc22022a6436ece51694bf33377ea6bc",
+            "src/database/schema/specification.cc": "100644:7843c4cd275e843713cf4f24cb77b77ec8561a67",
+            "src/database/schema/walk.h": "100644:d3c8102ca8c05244decdaea581d63642cebb5ed2",
+            "tests/test_feed_cache_root_keys.cc": "100644:15be006e416f3a5444e97d1bf6fa0e775cf10ed9",
+            "tests/test_indexing_restructure_mutants.sh": "100755:81b7ff62b2cde2c32842fd8f3079ee81a8686a3b"
+          },
+          "by": "review",
+          "commit": "1bd9eacd9edb8d33011e51556d57ec75decc3a28",
+          "criteria": "6b32aa3cedcc8eb6",
+          "diffs": {
+            "docs/design/indexing-pipeline.md": "19e3a99f391f9840",
+            "docs/mechanisms/indexing-pipeline.md": "d0fb3b2944ae98e1",
+            "src/database/schema.h": "52615d9202247b45",
+            "src/database/schema/dispatch.h": "07e22fc9226c1dda",
+            "src/database/schema/specification.cc": "c2b436bcb85b02ee",
+            "src/database/schema/walk.h": "48f64d4da8337f08",
+            "tests/test_feed_cache_root_keys.cc": "5685a42bab470903",
+            "tests/test_indexing_restructure_mutants.sh": "082a6ba456421d17"
+          },
+          "findings": {},
+          "note": "",
+          "review": "51859e71627527b589ae4f332584b9b0b8b4b8d4",
+          "reviewed": "c01892134228c74a585fd36a62b968512e4ee939",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "6a64ad4af129f8e7e0fc0130938f1621f10301fe",
       "branch": "quest/xapiand/feed-cache-root-keys",
@@ -28949,10 +29165,17 @@
         "tests/test_feed_cache*.cc",
         "tests/CMakeLists.txt",
         "tests/test_indexing_restructure_edges.golden.inc",
-        "tests/test_indexing_restructure_mutants.sh"
+        "tests/test_indexing_restructure_mutants.sh",
+        "src/database/schema.h",
+        "src/database/schema/dispatch.h",
+        "src/database/schema/specification.cc",
+        "docs/design/indexing-pipeline.md",
+        "docs/mechanisms/indexing-pipeline.md"
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -28960,9 +29183,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-21T21:46:18",
+      "updated": "2026-12-22T00:42:39",
       "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
     },
     "field-check-at-map": {
@@ -30427,6 +30650,47 @@
       "status": "landed",
       "title": "Gate verification and safety fixes",
       "updated": "2026-11-08T13:25:33"
+    },
+    "gen-cache-erase": {
+      "accepted": {},
+      "after": [],
+      "base": "89a8195f8baa28f581ebd2259345392d0233fcfc",
+      "branch": "quest/xapiand/gen-cache-erase",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "generation_cache.hh",
+        "test/**",
+        "bench/**",
+        "docs/**",
+        "README.md",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md",
+        "AGENTS.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/gen-cache-erase",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "generation-cache:erase"
+      ],
+      "repo": "../generation-cache",
+      "risk": "high",
+      "status": "review",
+      "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
+      "updated": "2026-12-22T00:01:51",
+      "worktree": "../generation-cache-wt/xapiand/gen-cache-erase"
     },
     "geo-correctness": {
       "accepted": {
@@ -36130,6 +36394,35 @@
       "title": "Refactor format layers and plugins",
       "updated": "2026-11-08T15:39:16"
     },
+    "leader-none-bound": {
+      "accepted": {},
+      "after": [],
+      "base": "02e9c45c7cdb458c9ab62fa4526b84b1ce28569e",
+      "branch": "quest/xapiand/leader-none-bound",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_node.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "cluster_node_leader_none: the leader_change bound under load",
+      "updated": "2026-12-22T00:36:08",
+      "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
+    },
     "lib-doc-nits": {
       "accepted": {},
       "after": [],
@@ -38561,6 +38854,36 @@
           "later": [],
           "reason": "A2's two document fixes measured (peak 29% smaller on C-logs, 16% on C-wiki, docs/s within noise; job 261208-212522-3b5ded), fails-without 3c0baf and fd5465, build-test 49ad0f; May land early allows A1's attribution and each fix with its evidence",
           "tested": "255eab75074821fdf66be423d294ae21813b284d"
+        },
+        {
+          "at": "2026-12-21T23:24:45",
+          "ci_skipped": "docs-only branch (docs/perf/memory-floor.md); CI 50968200902 failed only TSan on master flakes test_loop_yield :858 (hunt row 15) and cluster_server_root_leave3 :808 (new hunt row); no code differs from master",
+          "commit": "a48ba690de072826f5b0cd56afa17fe69700deed",
+          "criteria": {
+            "A1": "261221-220039-19e341"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "93fe82efee5d71baab9afaa15ef8a69a86023ea5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-220039-19e341",
+              "level": "light",
+              "seconds": 1001.1,
+              "state": "done",
+              "what": "memory-floor check build-test at 93fe82efee5d"
+            }
+          ],
+          "final": true,
+          "from": "b7f389a7110bd75a8aa683a37d5f69672f8463c9",
+          "reason": "",
+          "tested": "fb46006c8638d32c7cb6ca82bf2c39bc4568d526",
+          "waived": {
+            "261216-203900-70a250": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)",
+            "261216-221419-630c9b": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)",
+            "261216-224645-da9769": "master flakes at code equal to master's (the branch changes only docs/perf/memory-floor.md): cluster_process_three's down bound (hunt row 706), cluster_process_cold_lagging's SIGTERM (row 707), test_loop_yield :855 serial model (row 15); the same gate passed at the merged head (19e341)"
+          }
         }
       ],
       "lenses": [],
@@ -38576,6 +38899,18 @@
           "closed": "acted on: A2's document fixes measured and evidenced",
           "id": "msg-1",
           "text": "Lead: widened to src/engine/strata/document.* and src/engine/document.* (Xapiand:6e8c8db69); handler.cc and search_views.cc follow once cluster lands. Outcome restated to the whole-load baseline (S/X 1.05-1.08 logs, 1.32-1.44 wiki). A fresh contributor runs A2's document fixes."
+        },
+        {
+          "announced": {
+            "at": "2026-12-16T16:36:56",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "a48ba690de07",
+          "at": "2026-12-16T16:36:56",
+          "by": "kronuz",
+          "id": "msg-2",
+          "text": "lead: ruling (a): the C-wiki residual that scales with documents prepared at once goes to indexing-restructure phase 4 (one prepare mechanism; quest file Decisions). Carry on with c3's evidence and A3; C-wiki's S/X is measured again after phase 4."
         }
       ],
       "milestone": "first-release",
@@ -38583,14 +38918,16 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Peak memory no worse than the final Xapian-only release",
-      "updated": "2026-12-21T21:46:22",
+      "updated": "2026-12-21T23:25:10",
       "worktree": "../Xapiand-wt/xapiand/memory-floor"
     },
     "memory-floor-wiki": {
       "accepted": {},
       "after": [],
+      "base": "4ea4527c7edec38668486fd88a475ac7fcb401b8",
+      "branch": "quest/xapiand/memory-floor-wiki",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -38604,7 +38941,9 @@
         "docs/perf/memory-floor.md",
         "tests/test_memory_floor*.cc",
         "src/engine/strata/document.cc",
-        "src/engine/strata/document.h"
+        "src/engine/strata/document.h",
+        "src/database/handler.cc",
+        "src/database/handler.h"
       ],
       "landed": [],
       "lenses": [],
@@ -38615,9 +38954,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-16T22:19:32"
+      "updated": "2026-12-22T00:26:48",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
       "accepted": {},
@@ -39792,6 +40132,62 @@
       "updated": "2026-11-20T18:29:10",
       "worktree": ""
     },
+    "name-recovery-window": {
+      "accepted": {},
+      "after": [
+        "root-close-deadline"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py"
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T23:22:17",
+          "checks": [
+            [
+              {
+                "cmd": "bash tests/run_suite.sh cluster_process_name_recovery",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "replaces a mistyped check command (tests/run_suite.sh does not exist) with the suite's real build-test; no review exists",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "test_name_recovery waits for the root's third voter before a member dies",
+      "updated": "2026-12-21T23:22:17"
+    },
     "nan-range-bound": {
       "accepted": {},
       "after": [],
@@ -40605,6 +41001,40 @@
       "title": "consensus admits a node's address and pin into a running transport",
       "updated": "2026-11-22T22:53:03",
       "worktree": ""
+    },
+    "numeric-id-collision": {
+      "accepted": {},
+      "after": [],
+      "base": "7b22cae68dcd9cde4205ff7f4c6f20b6d8258f57",
+      "branch": "quest/xapiand/numeric-id-collision",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/doc_indexer.cc",
+        "src/database/doc_indexer.h",
+        "tests/test_loop_yield.cc",
+        "tests/test_restore_batch.cc"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "active",
+      "title": "A new numeric id never collides with an explicit _id in the same batch",
+      "updated": "2026-12-22T00:41:29",
+      "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
       "accepted": {},
@@ -47765,9 +48195,29 @@
       "updated": "2026-11-08T15:39:31"
     },
     "records-view": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-21T22:43:57",
+          "base": "ac69b7147251a5dcd43b342071ef29add77c1f2a",
+          "blobs": {
+            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea"
+          },
+          "by": "review",
+          "commit": "dc4add11feaa9e730ccc1374479f3910471cd329",
+          "criteria": "269d7cf74eaccaf0",
+          "diffs": {
+            "docs/design/records-view.md": "a4e639d9283428d5"
+          },
+          "findings": {},
+          "note": "",
+          "review": "9cdd24ae00800f6f67974538267cc0fda1f305a3",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
-        "root-close-deadline"
+        "root-close-deadline",
+        "gen-cache-erase"
       ],
       "base": "135fde2fd608e8f937785a16675e6fdec288d236",
       "branch": "quest/xapiand/records-view",
@@ -47794,9 +48244,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-21T21:48:33",
+      "updated": "2026-12-21T22:44:49",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
@@ -49234,13 +49684,46 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-21T23:43:15",
       "provides": [],
+      "reason": "re-check APPROVE; only F4 is left, its ctest registrations in tests/cluster/CMakeLists.txt, held by one-zstd, which lands after asan-delete-flakes",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T22:00:20",
+      "until": [
+        "one-zstd"
+      ],
+      "updated": "2026-12-21T23:43:15",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
+    },
+    "root-leave3-tsan": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_node.cc"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "root-close-deadline"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "cluster_server_root_leave3: a departure refused under TSan",
+      "updated": "2026-12-22T00:36:25"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
@@ -51137,16 +51620,16 @@
       "needs": [],
       "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "speed-floor measures D198's ratios on the release code once; its last job (261208-182859-7ff98d) failed to build at Dec 8 code, and the floors' fixes change what it measures",
+      "reason": "speed-floor measures the release ratios once; C-wiki still misses on query (query-floor-wiki, parked on records-view) and memory (memory-floor-wiki, active), so a run now repeats known misses",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
-        "memory-floor",
-        "query-floor"
+        "query-floor-wiki",
+        "memory-floor-wiki"
       ],
-      "updated": "2026-12-16T12:51:18",
+      "updated": "2026-12-21T23:31:35",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
