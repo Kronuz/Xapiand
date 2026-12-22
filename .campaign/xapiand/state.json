@@ -41907,9 +41907,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T17:35:48",
+      "updated": "2026-12-22T17:50:45",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
