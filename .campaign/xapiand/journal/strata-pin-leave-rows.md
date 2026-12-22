@@ -48,14 +48,38 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. The lead: correctness review and CI at the head; nothing owed by the contributor.
+1. The targeted jobs of fix round 1 (Evidence); then the lead's re-check.
 
 ## Blocked on
 
-Nothing. Answered by the lead (Xapiand:bda6b7337, the quest's Decisions): consensus stays at
-strata's own f6bc278 / journal 811d0ce (008482d is consensus-founding-adopt's, with the groups.cc
-`FetchFile` fix); A2-A4 moved to the cluster quest's step 4 (D7 drop entry); test_loop_yield is a
-hunt row; journal-durability.md:395 fixed here (Xapiand:651cd4b8c).
+- F1: patch ready, needs tests/cluster/test_cluster_node.cc (and tests/cluster/CMakeLists.txt) after
+  root-leave3-tsan lands. `.scratch/strata-pin-leave-rows/close-loop-late.patch` adds
+  `close_loop_late` (the group's loop held by a blocking step past a 200 ms deadline: close answers
+  false in 200 ms, false again, records fds unchanged once the loop runs the close);
+  `close-loop-late-mutant.patch` makes :1416 wait with `done.wait()`. Run locally with the patch
+  applied (not committed): the case passes (close answered 0 in 200 ms, fds 1 and 1); with the
+  mutant it FAILs (close answered 1 in 2017 ms, fds -1 after, 3 FAIL lines). Its jobs: the case,
+  and the case with `--fails-without` at the mutant, once the file is in the set.
+
+## Fix round 1 (review strata-pin-leave-rows-correctness at 2909252ee)
+
+- F2 (Xapiand:1be3f95fa), class "docs follow the pinned close": every place that described the
+  close before f7b035b4. Sites, each checked: docs/mechanisms/cluster-membership.md:106 (close row:
+  Busy ends the checkpoints, uncovered row, reopen replays; the deadline bounds the home step and
+  the group's close, close_home_late cited), docs/mechanisms/shard-groups.md:55-57,
+  membership_root.cc's Group::close comment (:575-577, also stale) and :1417 (N4),
+  test_root_close.py module docstring and in_flight's docstring. in_flight's exit-75 retry branch
+  is dropped: a left close is now a failure, not a slow answer; it checks exit 0 within 15 s and no
+  left-close line, and now proves the learner's late answer to a closing group neither holds nor
+  breaks the stop. EX_TEMPFAIL went with it (no use left). Value tests per site: held_learner and
+  in_flight (both assert the new close), F1's case for the deadline exit (blocked above).
+  Local: in_flight 1 round passes (exit 0 in 1.1 s).
+- N1: shard.cc:363 and :577 comments restated; the test is now
+  `test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint` (journal-durability.md
+  follows).
+- N2: the reviewer's probe kept as `test_an_idle_shards_retired_volume_goes_at_its_reopen`
+  (also checks the pool's close keeps the volume). Local: 5 volume cases, 44 checks pass.
+- N3, N5, N6: not this round (optional, compat-xapiand's, hunt row).
 
 ## Evidence
 
