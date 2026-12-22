@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: ready for review (8 MiB, Xapiand:062c21e26: A2 and A3 met)
+State: waiting on jobs 261222-122844-78802a (build-test rerun at the head; 8 MiB ready for review)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -119,8 +119,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | at aa42f704a (code 062c21e26): 261222-101349-03e5a8 (test, passed); fails without: 261222-101351-66e1cc (mutant ff04657fe, 4 MiB); 261222-101354-8839d0 (C-wiki head/X 0.906), 261222-101356-8e326e (C-logs head/X 0.764, docs/s head/master 0.956); Linux: pending (lead) |
-| A3 | at aa42f704a: 261222-101358-8d9456 (C-wiki), 261222-101400-5991b0, 261222-101402-8a4040, 261222-101405-9aefb1 (C-logs rounds 1-3): every class keeps its verdict (`a3/b3-{wiki,logs}.report.txt`) |
+| A2 | 261222-101349-03e5a8 (passed at d9829fdbe77b; ignores docs-only docs/perf/memory-floor.md), 261222-101354-8839d0 (measured at d9829fdbe77b: C-wiki head/X 0.906), 261222-101356-8e326e (measured at d9829fdbe77b: C-logs head/X 0.764); fails without: 261222-010732-5d23bd, 261222-015657-e6c439, 261222-015659-508652, 261222-052530-e5c583, 261222-101351-66e1cc; Linux memory.peak: pending (lead) |
+| A3 | 261222-101358-8d9456 (measured at d9829fdbe77b, C-wiki), 261222-101400-5991b0, 261222-101402-8a4040, 261222-101405-9aefb1 (measured at d9829fdbe77b, C-logs rounds 1-3): every class keeps its verdict (`a3/b3-{wiki,logs}.report.txt`) |
 
 Other jobs: profile 261222-101755-1d25d9 (done), 261222-101256-0cc15a (failed: its sampler caught `--version` only); suite 261222-101413-9a4e44 (failed only cluster_server_departure_voters, 8 of 20 rounds, test_cluster_node.cc:763: a known flake, passes 5 of 5 alone at master 261222-115032-64c796, the class root-leave3-tsan fixes); option 2 at 7b894bae8: A2 test 261222-052527-ceef20, mutant 261222-052530-e5c583, footprint 261222-052534-fa7fbe, 261222-052537-c1767a, A3 261222-052540-dcb1f3, 261222-052544-857d1a, 261222-052547-79b579, 261222-052550-04c675 (superseded by 8 MiB); probes 261222-082853-3bc990, 261222-082854-04b0be (bound sweep), 261222-085432-edc790, 261222-085433-03be71 (footprint at 8 and 16 MiB); gate 261222-052554-dacf41 (failed: pre-existing test_index_delete_http race), attribution 261222-052552-77c418 (option 2); fix 1b test 261222-015654-9c5e21, mutants 261222-015657-e6c439, 261222-015659-508652 (passed, superseded by option 2's code); probes for C-logs head/master 261222-051232-319669 (A/A), 261222-051235-b9a465 (attribution); fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
 must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
