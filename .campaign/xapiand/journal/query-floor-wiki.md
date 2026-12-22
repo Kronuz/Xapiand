@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs (lead, 2026-12-21): e2 rounds 1-4 done (both halves); e2 5a 261221-164519-b9bffb, 5b 261221-164520-e2b299; e3 rounds 1-5 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b (resubmitted: 5a met the CPU speed limit 76% and the chain skipped).
+State: working (2026-12-21): e2/e3 tabulated, changes 1-3 kept; head build and the identity, suite and probe jobs next.
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -59,24 +59,53 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `a` (fix2, bump, master) and `b` (c1, c2) jobs, same abround.sh and same ab/e2/<arm>/wiki/{S,X}/rK paths, so
   compare.py reads them unchanged; e3 one job per round (abq.sh, c2 c3). Chain order: 2a 2b 3a 3b 4a 4b 5a 5b, e3 1-5.
   Round 2's partial r2 files from -152055-187cd2 are overwritten by 2a/2b.
+- e2 and e3 (done, all ten e2 jobs and five e3 jobs exit 0), tabulated in docs/perf/query-floor-wiki.md "e2" and
+  "e3" (compare.py over ab/e2, ab/e3). e2: the bump's binary against a rebuild of its source differs 0.01-0.08 in S/X
+  at p50, inside X's own A/A (0.90-1.09 medians, single rounds 0.73-1.36): no build artifact this instrument resolves;
+  the bump costs nothing at p50 against fix 2 and shows at p99 (and/search 0.799 -> 1.277); change 1 and change 2 move
+  no p50 cell past the A/A. Head (change 2): term meets everywhere, `and` meets at p99; `and`/phrase miss at p50
+  (0.96-1.13), phrase at p99 (0.87-0.97 median, rounds to 1.3). e3: change 3 takes agg_histogram/search p50 S/X 0.826
+  -> 0.531 (c3/c2 0.658, rounds 0.647-0.682, A/A 0.898-1.039), p99 0.755 -> 0.528; agg_stats/search p99 0.722 at the
+  median of five rounds (one above 0.8): both A2b cells meet.
+- Decisions (docs "Decisions on changes 1-3"): all three kept. 1: -9% server CPU (p3), no latency effect resolved. 2:
+  no p50 effect, p99 search cells 3-23% lower inside the spread; its CPU goes to t2. 3: measured win.
+- Merged master (Xapiand:3b7464d6b; cluster/index_delete/pool changes, none in the file set).
+- Local iteration (quiet light, CPU speed limit 60-64%, indicative only): reqcpu.py (per class: client wall and CPU,
+  Response-Time, server CPU and wakeups from proc_pid_rusage) and profclass.py (a `sample` per class), phases.py
+  (busy samples by request phase). Head vs X, per request: Python client CPU 0.22-0.27 ms (S) and 0.27-0.33 (X), so
+  about half of S's client time is the client itself; server CPU exceeds Response-Time by 0.06-0.09 ms (head parse,
+  send, teardown). Head's and/count server samples: engine 34%, socket + HTTP parse 27% (three recv and one send per
+  request, a timer arm that writes the reactor's interrupter), loop 7%, resolve 6%, view 5%, response 4%, malloc 4%,
+  query parse 4%, body parse 3%, timing 2%, metrics 2%. No single site above a third; search_views.cc's own share
+  (resolve, view, response, body) is about 18%.
 
 ## Next
 
-1. e2: `python3 $Q/compare.py $Q/ab/e2 master bump wiki` (the build A/A), then master c1, c1 c2, fix2 bump.
-2. e3: compare.py ab/e3 c2 c3 logs (agg cells, A2b's five strict rounds).
-3. Identity jobs at the round's head: test_restore_stream(_fuzz, _batch) for c1, a get/search test for c2, the
-   aggregation tests for c3; then `campaign verify --for A1`.
+1. When the head build is in: submit at the merged head the identity jobs (idcheck.sh: response bodies of master
+   rebuild -> c1 -> c2 -> c3 -> head, C-wiki kept set and C-logs agg subset, --for A3), `campaign verify --for A1`,
+   then the strict probes t2 (reqcpu.sh: c1, c2, X: change 2's server CPU, the client/server split per class) and p4
+   (profclass.sh: head, X: per-class profile for A2), chained with --after.
+2. With t2 and p4 in: A2's per-class table in the docs; the lead's ruling below decides the next change.
 
 ## Blocked on
 
-- Answered (lead, 13:13, "stop cancelling jobs"): I ran no `campaign job cancel`; the tool cancelled them itself when
-  my code commits moved the quest's head past the commit they were queued at (each job's state note: "query-floor-wiki's
-  head moved to 5d251519e1e7" / "... to 4daea9e84364"). Every measurement now chains after its build with --after.
-- Answered (lead, correction): noted. The worker cancels queued jobs at a commit the branch moved past that no
-  Evidence row cites and nothing asks for; timing jobs now go at the commit I keep, cited in Evidence before the
-  branch moves.
-- For the lead: the file set (docs/perf/query-floor-wiki.md) needs src/server/search_views.{h,cc} (change 1, the
-  measured site) src/engine/strata/doc_view.cc (change 2) and src/aggregations/bucket_numeric.h (change 3).
+- For the lead (decision, recommendation 3 then 1): what follows changes 1-3. The p50 misses (`and`/phrase 0.96-1.13
+  against 0.8) need S's client time 15-30% lower, 0.04-0.09 ms per request. About half of it is the Python client's
+  own CPU (0.22-0.27 ms per request at the CPU speed limit, in both arms), so S's server side must drop 25-45%. The
+  local profile of and/count at the head (indicative; p4 confirms) has no site above a third: the engine 34%
+  (prospect/termdict, a quarter of it allocation), the HTTP layer 27% (http_lib: three recv and one send per request;
+  a per-request timer arm that writes the kqueue reactor's interrupter: reactor::LagProbe and DatabasePool::pin's
+  deadline), Xapiand's request path about 25% (resolve 6%: three or four Endpoint parses per request, view 5%,
+  response 4%, body parse 3%, timing 2%, metrics 2%). This quest's files hold about 18% of it, each site under 6%:
+  below the harness's 10% resolution at the client.
+  1. Widen the file set to a request-path diet over the largest sites (http_lib's reads, the reactor's timer arm,
+     Endpoint/resolve in src/endpoint.cc, src/manager.cc, src/database/wide_search.*, prospect's per-query
+     allocations): four repositories, each change measured by server CPU per request, the harness at the end.
+  2. Restate the sub-millisecond cells in server terms (Response-Time, or server CPU per request: S at 0.80-0.86x and
+     about 0.67x X), since the client's floor is in both arms: a criterion change, the owner's.
+  3. Land changes 1-3 now with their identity jobs and the suite, and record and/phrase p50 as missed with this
+     measured reason (A1 allows "the measured reason it stays").
+  Recommendation: 3 now (small and landed), then 1 as its own quest started from p4's per-site table.
 
 ## Evidence
 
@@ -101,4 +130,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- e2/e3 read by run-level S/X per round (each arm against the X run beside it), medians over five rounds, X against
+  X as the A/A; a difference counts only outside that band (references/measurement.md).
+- Changes 1 and 2 kept on CPU and allocation grounds although no latency cell resolves them: both remove a medium
+  allocation per request (or per hit), neither changes a result (identity jobs), and change 2 keeps at most one frame
+  per reading thread (dropped past 1 MiB).
+- CI's red at Xapiand:4221d0a24 is test_loop_yield under TSan, a known flake other quests own (loop-yield-tsan,
+  loop-yield-race); nothing here touches the loop.
