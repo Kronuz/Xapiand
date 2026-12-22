@@ -13,11 +13,12 @@ One entry (a `-` bullet) per step, newest last; the live part of this journal (S
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - 2026-12-22: CI run 50968200902's log: the refusal's reason is "unavailable: the root is closed", the fallback of RootRecords::run (src/cluster/membership_root.cc:1297-1313, used by leave at :1481-1491): group_ absent or closed at the deciding node, or the leave's task threw (an exception that is not cs::rejected) or returned nullopt. After it every node named leader 2, node 1's replica voter, not leader, departure(1) active everywhere: nothing committed and leadership had moved from node 1.
-- Probe 261222-055642-220b2a (TSan build, 30 rounds beside 4 `yes` hogs at master's code, da2349e09 = master's code): reproduce and read the reason.
+- Probe 261222-055642-220b2a (TSan, 30 rounds beside 4 `yes` hogs, master's code): 0 of 30 failed; 4 hogs on 16 cores starve nothing.
+- Probe 261222-062924-e6d2de at probe/root-leave3-tsan-why (2534ab579, a local ref, never lands: fprintf at RootRecords::run's fallback naming the exception, the test printing each node's leader view before the leave; patch in ~/.scratch/xapiand/root-leave3-tsan/probe.patch): 4 concurrent copies x 15 rounds beside 24 hogs.
 
 ## Next
 
-1. Read probe 261222-055642-220b2a; then decide test-side (follow the leadership move, as departure_voters does) or product-side.
+1. Read probe 261222-062924-e6d2de; then decide test-side (follow the leadership move, as departure_voters does) or product-side.
 
 ## Blocked on
 
