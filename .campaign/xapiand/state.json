@@ -50101,10 +50101,11 @@
     "root-close-deadline": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-22T05:46:47",
-          "base": "b13f495531b89dfa202bc035acd246c23f8a7e45",
+          "at": "2026-12-22T05:49:09",
+          "base": "ac16a313c73a7bfbfedd4ec7981146b542908d8e",
           "blobs": {
             "docs/mechanisms/cluster-membership.md": "100644:bf0bfc1c7599ca82af48f4735960bef8229f1ed4",
+            "harness/async_allowlist.tsv": "100644:735ad5b1355d8aee3ef8f01b242e40b02d6904d7",
             "src/cluster/membership_root.cc": "100644:1bed3aa4706b27fdc582d52bf08eac2329ad82ff",
             "src/cluster/membership_root.h": "100644:dcefe50755d81960796b98c9c5d1911be3a62144",
             "src/cluster/node.cc": "100644:b9464562435bc29ae33e97a5d9c9664a55927c6f",
@@ -50112,15 +50113,17 @@
             "src/cluster/server.cc": "100644:a8067cf67458d1deb04ead6af89c80f033c0b7ef",
             "src/cluster/server.h": "100644:1c5c2c3dff30a8468c4b67770a979d7fbe45af60",
             "src/manager.cc": "100644:ab3fddbf2ab740bfdd9d0193f5117d52bdd5199d",
+            "tests/cluster/CMakeLists.txt": "100644:a11f889d3e592ebdd6583ac1689d6558618ecc25",
             "tests/cluster/test_cluster_node.cc": "100644:71d236f8e059be6438fe7f2e9c2c5e29e6b8e242",
-            "tests/cluster/test_cluster_process.py": "100755:9e42019084cd860842d5cec8acf97cd3eb48a8ee",
-            "tests/cluster/test_root_close.py": "100755:dd11fbdba7caef5785774d49c96e72c440a36783"
+            "tests/cluster/test_cluster_process.py": "100755:75b4595f98e0f1ca2e037cb494a6d8bc8bf16496",
+            "tests/cluster/test_root_close.py": "100755:e4dd2404cb2f5851295a4c9a74a82c891d4ee4a2"
           },
           "by": "review",
-          "commit": "1c9f2a6594375edbbc0626df8368b3dba0b3e531",
+          "commit": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6",
           "criteria": "6df3eca5f6a3736e",
           "diffs": {
             "docs/mechanisms/cluster-membership.md": "ae3f909f05804a45",
+            "harness/async_allowlist.tsv": "ae05a0fcc3afe6ee",
             "src/cluster/membership_root.cc": "e86436be7b8c14b6",
             "src/cluster/membership_root.h": "51fd712a40fd3133",
             "src/cluster/node.cc": "a46a6e32d668a994",
@@ -50128,14 +50131,15 @@
             "src/cluster/server.cc": "0a87b3bf1fba167f",
             "src/cluster/server.h": "6493c76de045a338",
             "src/manager.cc": "ea1976d6872cf256",
+            "tests/cluster/CMakeLists.txt": "1a236a688815caac",
             "tests/cluster/test_cluster_node.cc": "d93f08aaa005ba6c",
-            "tests/cluster/test_cluster_process.py": "fd3c292df06e8435",
-            "tests/cluster/test_root_close.py": "26caf53a4238221b"
+            "tests/cluster/test_cluster_process.py": "899ca1e3e39c62c5",
+            "tests/cluster/test_root_close.py": "46c14dda0873a5c4"
           },
           "findings": {},
           "note": "",
-          "review": "56c40967cb192751dff0b0d02b72051528638c95",
-          "reviewed": "1c9f2a6594375edbbc0626df8368b3dba0b3e531",
+          "review": "81e681ec0e7fd95f158b5e40939c5e8c436cfed6",
+          "reviewed": "8ee57d3dc4659f3c6071b89c33d9e4377fa499c6",
           "verdict": "APPROVE"
         }
       },
@@ -50190,7 +50194,7 @@
       "risk": "high",
       "status": "review",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-22T05:46:47",
+      "updated": "2026-12-22T05:49:09",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "root-leave3-tsan": {
