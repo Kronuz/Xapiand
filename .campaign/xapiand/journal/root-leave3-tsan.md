@@ -39,7 +39,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | lead (manual, 2026-12-22): job 261222-113619-1e1b91 at master reproduces the refusal ("unavailable: ..." under TSan with pauses); cause in Doing: tests/cluster/test_cluster_node.cc:787-814 asks the leave before every node names one leader and takes an unavailable answer as final (src/cluster/departure.cc:134-137, membership_root.cc:838-840) |
+| A1 | lead (manual, 2026-12-22): the A1 stress probe (TSan, 4 processes x 10 rounds, paused 0.3-0.6 s every 2-4 s; it exits 0 only when it reproduces) at master f6c91e7cf reproduced the refusal 7 of 40 ("unavailable: ..."; job id ending 1e1b91); rerun at head b5348ef64: 0 of 40, every round ok (id ending 9b6c67). Cause in Doing: tests/cluster/test_cluster_node.cc:787-814 asks the leave before every node names one leader and takes an unavailable answer as final (src/cluster/departure.cc:134-137, membership_root.cc:838-840) |
 | A2 | 261222-113614-2a06cb (0 of 20 failed); fails without: 261222-113617-218e45 (1 of 20 failed, 7 FAIL lines, at master) |
 | A3 | CI green at 4bd2e796e19b |
 
