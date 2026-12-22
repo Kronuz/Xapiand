@@ -16032,6 +16032,21 @@
         ]
       },
       "text": "root-close-deadline landed: unlocks root-leave3-tsan; records-view (until root-close-deadline met: `campaign set records-view status=active`); frees tests/cluster/test_cluster_process.py for name-recovery-window; frees src/cluster/membership_root.* for strata-pin-leave-rows"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:06:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:06:51",
+      "by": "campaign",
+      "closed": "root-leave3-tsan's contributor resumed by message after its probe ca8124 ended",
+      "id": "msg-1314",
+      "settles": {
+        "todo": "b65f19d7"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (nothing moved it for 2 h: working; new): `campaign status root-leave3-tsan`, or park it with a reason"
     }
   ],
   "pins": [
