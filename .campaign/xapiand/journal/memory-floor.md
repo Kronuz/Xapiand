@@ -1,7 +1,7 @@
 # memory-floor: journal
 
-State: ready for review (A1 only; docs). Master 375dda16f merged at feef43445; the branch's net diff against master is
-docs/perf/memory-floor.md and this journal.
+State: waiting on jobs 261221-220039-19e341 (A1 gate build-test, forced, at 93fe82efe: master e260fe984 merged, flake-hunt's
+fixes in). The branch's net diff against master is docs/perf/memory-floor.md and this journal.
 Quest: .campaign/xapiand/quests/memory-floor.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,8 +26,9 @@ Summary (detail in memory-floor-history.md):
 
 ## Next
 
-1. Queue the A1 gate at the merged head (`campaign verify memory-floor --for A1`), cite its id, push; then
-   waiting on jobs. A2 and A3 moved to quest memory-floor-wiki (converge 2026-12-16); nothing else is left here.
+1. Read gate 261221-220039-19e341. The tool counts a merge from main as the same code, so the three failed gates at
+   c025db948 (below) still block A1 until the lead waives them (`land --waive ID --reason "master flake, flake-hunt
+   row N"`); 19e341 is the fresh run with flake-hunt's fixes. A2 and A3 are quest memory-floor-wiki's.
 
 ## Blocked on
 
@@ -44,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/memory-floor.md` ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below); gate build-test at the merged head: pending (id below) |
+| A1 | [artifact] `docs/perf/memory-floor.md` ("The peak", "What the spike holds", "What the start's spike holds now"; measurement jobs listed in it and below); gate build-test 261221-220039-19e341 (pending, at 93fe82efe); 261216-230644-f179cb passed at c025db948's code |
 | A2, A3 | moved to quest memory-floor-wiki (lead's converge, 2026-12-16) |
 
 Gate failures at c025db948's code (abeb8d0cc and 40bcd1e22, journal-only commits apart; the branch's code equals
