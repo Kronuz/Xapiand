@@ -42579,17 +42579,89 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T02:43:31",
+          "ci": {
+            "commit": "abbc47a036dac5d5058c4d783c983158237301e9",
+            "runs": [
+              50998969595
+            ]
+          },
+          "commit": "4dc0581f01c8f3dce37872e63771942bc25272ab",
+          "criteria": {
+            "A1": "261221-142011-0d86c5 (passed at 734b0f187735; only 3 merges from main since, none touching its files)",
+            "A2": "261221-154502-861861 (passed at 0a8c6668d28f; only 2 merges from main since, none touching its files)",
+            "A3": "CI green at abbc47a036da",
+            "A4": "contrib/homebrew/xapiand.rb at a9ee01905: no `depends_on \"zstd\"` (the line is deleted; `grep zstd` is empty)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "815008b71d3dd6495b15467d8b21ed86a0c9230a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-154502-861861",
+              "level": "light",
+              "seconds": 1498.6,
+              "state": "done",
+              "what": "one-zstd check suite at 815008b71d3d"
+            }
+          ],
+          "final": true,
+          "from": "51110feefdfba28f1de44eaa25720709440f8440",
+          "reason": "",
+          "tested": "7c99bdeaeb2ecec6fef82a222711780d340306f9"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T00:30:19",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "4dc0581f01c8",
+          "at": "2026-12-17T00:30:19",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: yes, move 453 in one-zstd: Xapiand's own compressors pin (:453) and its strata pin (:764) move in the same commit that drops the system zstd find and the lz4 v1.8.1 FetchContent. The strata move is quest strata-compressors-pin (started; one-zstd is ordered after it). Resume when it lands."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T12:58:28",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "4dc0581f01c8",
+          "at": "2026-12-21T12:58:28",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead answer (2026-12-21): move 453 in one-zstd. strata faf9d1ba (on strata main) already pins compressors:4de3c206; in one commit move Xapiand's strata pin to faf9d1ba, compressors to 4de3c206, consensus to 008482d, and drop the system zstd find and lz4 v1.8.1 FetchContent. The contributor launched at 12:52 carries this."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T14:13:40",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "4dc0581f01c8",
+          "at": "2026-12-21T14:13:40",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead (2026-12-21): keep strata at 85c64fb and consensus as is; move only Xapiand's compressors declaration to 4de3c206 and drop the system zstd and lz4 v1.8.1. The strata pin past leave rows is the new quest strata-pin-leave-rows (after one-delete). If strata 85c64fb does not compile against compressors 4de3c20, record it and end."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Xapiand links compressors' pinned zstd, no system zstd",
-      "updated": "2026-12-22T01:18:52",
-      "worktree": "../Xapiand-wt/xapiand/one-zstd"
+      "updated": "2026-12-22T02:43:41",
+      "worktree": ""
     },
     "open-files-floor": {
       "accepted": {},
