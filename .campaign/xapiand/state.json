@@ -16047,6 +16047,21 @@
         "todo": "b65f19d7"
       },
       "text": "to do, critical path first:\ntodo: resume root-leave3-tsan (nothing moved it for 2 h: working; new): `campaign status root-leave3-tsan`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T08:12:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T08:12:04",
+      "by": "campaign",
+      "closed": "not yet: suite c26eba failed 2 of 246 at the new strata pin (test_pool vol- freeing, cluster_root_close_held_learner exits 0); its contributor is on it",
+      "id": "msg-1315",
+      "settles": {
+        "todo": "7259e5c3"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-pin-leave-rows (its journal says waiting on jobs 261222-071547-c26eba; then launch its correctness review; new): `campaign set strata-pin-leave-rows status=review`"
     }
   ],
   "pins": [
