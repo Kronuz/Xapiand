@@ -16122,6 +16122,21 @@
         "todo": "ab5b029a"
       },
       "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on); it asks: Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X 0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99 `agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T10:45:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T10:45:26",
+      "by": "campaign",
+      "closed": "5048ae read (passed); parked until root-leave3-tsan lands for F1's test file",
+      "id": "msg-1320",
+      "settles": {
+        "todo": "7dd9ec36"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-093941-5048ae, which passed 63 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
     }
   ],
   "pins": [
