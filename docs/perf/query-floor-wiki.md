@@ -172,6 +172,16 @@ Candidate changes and the share of S's busy samples each targets (p4):
 R is the next site: the largest share in every class, and the only one big enough to move a sub-millisecond class
 past the harness's 10% resolution at the client.
 
+## Probe r1: what the root-record reads cost (queued)
+
+An upper bound for change R, never landed: `cluster::Server::record` answers a present record from a per-thread
+memo that any attributes replace on the node drops (`proto/record-memo.patch` in the quest's scratch). It is wrong in
+a cluster (another node's replace goes unseen) and gives the same answers on one node, which the identity jobs check.
+Jobs at Xapiand:05a5ff5ee: build 261221-204357-52a89d; identity, head against the probe, C-wiki kept set
+261221-204408-8aaad5 and C-logs agg 261221-204411-3c61c6; t3, the t2 table for head, probe and X,
+261221-204413-578a5a; five strict A/B rounds of the C-wiki kept set, head and probe each against X, rotating,
+261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99.
+
 ## Change 1: the request's unpacker made at its first use (Xapiand:4daea9e84)
 
 `Request` now holds `std::optional<msgpack::unpacker>`, made by `body_unpacker()` where a streamed MessagePack body

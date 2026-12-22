@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working
+State: waiting on jobs 261221-204357-52a89d 261221-204408-8aaad5 261221-204411-3c61c6 261221-204413-578a5a 261221-204415-72355f 261221-204417-be0fc2 261221-204420-48ceb5 261221-204422-8e5e03 261221-204424-e9da99 (probe r1: the root-record reads memoized, an upper bound)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,21 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Setup: scratch `/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki` : bin/ holds S-444ba0a3d
-  (fix 2), S-b8ba49455 (the bump) and X, copied from query-floor's scratch; q/ holds C-wiki's term+and (80) and phrase
-  (26) subsets of `wiki.kept.jsonl`. `profwiki.sh OUT QUERIES ROLE BIN [RUNS]` loads C-wiki 50k and samples the server
-  25 s over RUNS passes (speed-floor's driver Xapiand:37f4fec42, harness Xapiand:ec4e6d937, refs SF and CH, port 18997);
-  `profpair.sh OUTDIR QUERIES NAME=ROLE:BIN ...` runs several arms in one job.
-- Master's src/, CMakeLists.txt and cmake/ equal the bump's (Xapiand:b8ba49455; master differs in tests only), so the
-  bump binary is current master's code.
-- The bump arm holds more than the pins: Xapiand:3ecd513b2 merged master (src: `_boost`, sort `icase`, id ranges in
-  search_views.cc, cluster naming; url_parser def41f8 -> fcf2dc3) beside prospect eef601d -> 4e676ab, termdict
-  d7f5954 -> 3f13708, automata a289a07.
-- p1 (261221-130004-163c61, strict, done): A1 located. The bump's +0.065 ms per request is 70% `madvise` from
-  libmalloc's medium frees (401 -> 2,217 samples of 7,239 -> 9,821 busy), the rest mostly page faults at the next
-  touch (stored frame decode's string growth); prospect's own search_task grew +148 samples (6%). Medium frees per
-  request: Request's msgpack unpacker (64 KiB, only read by a msgpack RESTORE) and Shard::get's whole-frame decode
-  per hit (strata stored(ordinal), a fresh frame per call). docs/perf/query-floor-wiki.md "A1".
 - Change 1 (Xapiand:5d251519e, then Xapiand:4daea9e84): the Request's unpacker is made at its first use
   (body_unpacker()). 5d251519e made it where dispatch picks STREAM_MSGPACK, which test_restore_stream bypasses (it sets
   the mode itself); 4daea9e84 moved it to first use. e1 measures 5d251519e's binary: for searches its request path is
@@ -90,34 +75,36 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   ms per request under `sample`. Next: http_lib's 64 KiB body scratch freed per request (0-9%), Endpoint/resolve
   (7-12%). The engine is already 0.37-0.51x X's on `and`. t2 (unsampled): S's server CPU 0.86-0.93x X on `and` and
   phrase/count, 1.07x on phrase/search; the client's own CPU is half of every client p50.
+- Probe r1 (site R's upper bound, never committed: proto/record-memo.patch in the quest's scratch, applied in the job's
+  checkout by protobuild.sh and restored on exit): `cluster::Server::record` answers a present record from a
+  per-thread memo, dropped by any attributes replace on the node; unsafe in a cluster, identical on one node. Queued at
+  Xapiand:05a5ff5ee: build 261221-204357-52a89d (bin/xapiand-P-memo-05a5ff5ee) -> identity head vs probe, C-wiki kept
+  261221-204408-8aaad5, C-logs agg 261221-204411-3c61c6 -> t3 (reqcpu: head, probe, X; strict) 261221-204413-578a5a
+  -> A/B rounds 1-5 (abround.sh ab/r1, head and probe each against X, rotating) 261221-204415-72355f, -204417-be0fc2,
+  -204420-48ceb5, -204422-8e5e03, -204424-e9da99.
 
 ## Next
 
-1. Queued (build 261221-180543-cc2c90; identity 261221-180626-1fd96f (C-wiki), 261221-180632-b4392a (C-logs agg); suite 261221-180638-ce5d28; probes t2 261221-180648-31a283, p4 261221-192302-b820a3 (p4 rerun, after t2 rerun 261221-192302-8b17c5; the first was refused, exit 125, the suite job built in its slot between)): wait, then read idcheck.json under $Q/id/{wiki,logs}, $Q/t2/*/reqcpu.json (reqcpu table), $Q/p4/*/*.sample.txt with phases.py --per <requests from profclass.json>. Was: submit at the merged head the identity jobs (idcheck.sh: response bodies of master
-   rebuild -> c1 -> c2 -> c3 -> head, C-wiki kept set and C-logs agg subset, --for A3), `campaign verify --for A1`,
-   then the strict probes t2 (reqcpu.sh: c1, c2, X: change 2's server CPU, the client/server split per class) and p4
-   (profclass.sh: head, X: per-class profile for A2), chained with --after.
-2. With t2 and p4 in: A2's per-class table in the docs; the lead's ruling below decides the next change.
+1. When r1's jobs end: idcheck.json under $Q/idp/{wiki,logs}; t3 with the reqcpu table (as t2's); `compare.py $Q/ab/r1
+   head probe wiki` (S/X per arm, probe/head, X's A/A). Write "Probe r1" in docs/perf/query-floor-wiki.md: what the
+   two hops cost unsampled, and whether `and`/phrase p50 meet 0.8x without them.
+2. The lead rules on site R (Blocked on); with the set widened, the lifecycle table goes in the docs first.
 
 ## Blocked on
 
-- For the lead (decision, recommendation 3 then 1): what follows changes 1-3. The p50 misses (`and`/phrase 0.96-1.13
-  against 0.8) need S's client time 15-30% lower, 0.04-0.09 ms per request. About half of it is the Python client's
-  own CPU (0.22-0.27 ms per request at the CPU speed limit, in both arms), so S's server side must drop 25-45%. The
-  local profile of and/count at the head (indicative; p4 confirms) has no site above a third: the engine 34%
-  (prospect/termdict, a quarter of it allocation), the HTTP layer 27% (http_lib: three recv and one send per request;
-  a per-request timer arm that writes the kqueue reactor's interrupter: reactor::LagProbe and DatabasePool::pin's
-  deadline), Xapiand's request path about 25% (resolve 6%: three or four Endpoint parses per request, view 5%,
-  response 4%, body parse 3%, timing 2%, metrics 2%). This quest's files hold about 18% of it, each site under 6%:
-  below the harness's 10% resolution at the client.
-  1. Widen the file set to a request-path diet over the largest sites (http_lib's reads, the reactor's timer arm,
-     Endpoint/resolve in src/endpoint.cc, src/manager.cc, src/database/wide_search.*, prospect's per-query
-     allocations): four repositories, each change measured by server CPU per request, the harness at the end.
-  2. Restate the sub-millisecond cells in server terms (Response-Time, or server CPU per request: S at 0.80-0.86x and
-     about 0.67x X), since the client's floor is in both arms: a criterion change, the owner's.
-  3. Land changes 1-3 now with their identity jobs and the suite, and record and/phrase p50 as missed with this
-     measured reason (A1 allows "the measured reason it stays").
-  Recommendation: 3 now (small and landed), then 1 as its own quest started from p4's per-site table.
+- For the lead (file set, design; recommendation 2 once r1 shows the gain): site R, the request's two root-record
+  reads, lives outside the set: src/cluster/server.cc, src/cluster/shard_map.{h,cc}, src/manager.cc
+  (ClusterSchemas::read), src/database/schemas_lru.cc, beside src/server/search_views.cc (pass_gates, in the set).
+  1. One read per request: pass_gates' RootRead carried to the schema load (Request -> handler -> SchemasLRU). No new
+     state; halves the hops; changes internal signatures in four files.
+  2. A record view readable from any thread: ShardMap publishes the records it holds (on the leader too, which today
+     skips its cache) under the root-epoch invalidation it already runs, so a hit costs no post. Removes both hops on
+     every node; a new mechanism: its lifecycle table and the design lens first; a read after another node's replace
+     must answer what today's leader read answers.
+  r1 (an unsafe memo at the same point) bounds what either buys.
+- A4, if the lead takes site H next (http repository): http_asio.h `serve_connection_body` keeps its 64 KiB body
+  scratch for the connection instead of freeing it at each idle wait (0-9% of S's busy samples in p4). It lands in
+  http with its own test first; Xapiand's http_lib pin moves after.
 
 ## Evidence
 
@@ -130,13 +117,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite pending 261221-180638-ce5d28 |
-| A2 | pending t2 261221-180648-31a283 (c1, c2, X), p4 261221-192302-b820a3 (p4 rerun, after t2 rerun 261221-192302-8b17c5; the first was refused, exit 125, the suite job built in its slot between) (head, X, per class); probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
-| (build) | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b) |
-| A3 | identity pending 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (Blocked on) |
+| A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
+| A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
+| (build) | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b = the merged head's src) |
+| A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
 | A2b | profile p2 261221-130148-dbb100; e3 (docs "e3", done) 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b |
 
-Examined, not evidence: e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+Examined, not evidence: p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); pending probe r1 (no criterion; State's ids): 261221-204357-52a89d, -204408-8aaad5, -204411-3c61c6, -204413-578a5a, -204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99; e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
 
 ## Result
 
@@ -145,6 +132,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- Probe r1 runs uncommitted code (a scratch patch applied in the job's checkout): src/cluster is outside the set, and an
+  upper bound needs no landing; no suite for it, identity only, since its bodies are what the bound assumes.
+- A2's absolute costs scale p4's shares by p4's own server CPU (under `sample`); t2's unsampled CPU is beside it, and
+  the probe measures a site's real price.
 
 - e2/e3 read by run-level S/X per round (each arm against the X run beside it), medians over five rounds, X against
   X as the A/A; a difference counts only outside that band (references/measurement.md).
