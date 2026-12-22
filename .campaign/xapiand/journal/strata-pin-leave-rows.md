@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review
+State: waiting on jobs 261222-093941-5048ae
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,7 +48,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. The targeted jobs of fix round 1 (Evidence); then the lead's re-check.
+1. Targeted job 261222-093941-5048ae (test_pool, cluster_root_close_*, cluster_server_root*, close_home_late, closed_unbind) at Xapiand:1be3f95fa's code; then the lead's re-check.
 
 ## Blocked on
 
