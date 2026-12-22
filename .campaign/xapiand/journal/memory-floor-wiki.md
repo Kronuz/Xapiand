@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on)
+State: working: lifecycle table committed, then the pipelined-flush probe (Decision Xapiand:6d4ff19ee)
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,56 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Jobs at Xapiand:417c9252a (code = c6d0e3343): A2 test e7a0fd (light), mutant 5d23bd (at c3aea8a0e,
-  --fails-without); A2 footprint, strict, 3 rounds each: e0bf87 C-wiki, b9745b C-logs (before rows: 8701e5, 2101d1);
-  A3 strict, ref M = abfd7c7ea built in the slot's build-master: 54b702 C-wiki rounds 1-3 x 10 runs, 1c4611 / 311492 /
-  fb587c C-logs rounds 1 / 2 / 3 x 5 runs (strict jobs cap at 10 minutes: one round per job); attribution 9c65ae
-  (lite, C-wiki, no --for); gate b48b8f (campaign verify).
-- Results at 417c9252a: test e7a0fd passed, mutant 5d23bd failed as it must (300 of 300 bodies held, exit 8).
-  C-wiki e0bf87: S 140.5, 142.4, 144.6 vs X 132.8, 133.5, 142.0 MiB, S/X 1.067 (before 1.126): 9 MiB, not the ~40
-  expected. C-logs b9745b: S 107.6, 106.0, 106.8 vs X 146.8, 143.6, 143.3, 0.744 (before 0.701 at 97.6 vs 139.3: a
-  cross-job comparison; the next rows put master in the same job). Cause of the shortfall: a body under the buffered
-  cap arrives whole (`Request::feed_whole_body`) and parses into one batch, so a 1,000-doc request is one run, and
-  freeing bodies at the run's end leaves them all alive while it prepares.
-- Step 3, fix 1b, Xapiand:bac9641ce: the chores of a run's next round free the bodies pended before it
-  (`Round::free_next/free_to`, `DocIndexerStats::freed_in_rounds`); test case 3 (300 objects, one per chore: 285 of
-  300 freed by later rounds, bound `objects - pool threads`) passes in build-dev. Mutants (never land), branches in
-  the scratch worktree `.scratch/xapiand/memory-floor-wiki/mutant`: Xapiand:4510dd881 (pend keeps the body),
-  Xapiand:f6106b6d5 (no round frees). The A3 jobs queued at 417c9252a (54b702, 1c4611, 311492, fb587c) and lite
-  9c65ae measure fix 1a and are superseded by the ones below; the lead's rule here is never to cancel, so they stay:
-  lead, cancel them if the machine is short. A2 now uses `abx.sh` (head, master abfd7c7ea and X in one job, order
-  rotating by round; `abx_summary.py`).
-- Jobs at Xapiand:724bde5b5 (code = bac9641ce): test 9c5e21; mutants e6c439 (4510dd881), 508652 (f6106b6d5);
-  A2 footprint 9d7f34 C-wiki, 6c35fa C-logs (abx, 3 rounds); A3 0e7ab1 C-wiki rounds 1-3 x 10 runs, 7ae7ab /
-  1cbbd7 / 6c9add C-logs rounds 1 / 2 / 3 x 5 runs; lite ff02e5 (no --for); gate 2c7dbc. The tool cancelled lite
-  9c65ae and gate b48b8f at the move; 54b702 (running), 1c4611, 311492, fb587c stay at 417c9252a.
-
-- Step 4 (resumed by a fresh contributor, 2026-12-22): fix 1b's jobs all ended. Passed: test 9c5e21, A3 0e7ab1 /
-  7ae7ab / 1cbbd7 / 6c9add, attribution ff02e5, gate 2c7dbc; mutants e6c439, 508652 exit 8 as they must. A2
-  footprint 9d7f34 and 6c35fa failed without measuring: abx.sh wrote `abx/b1/<corpus>/<arm>/r1.log` into a
-  directory it never made. abx.sh line 19 now makes it (`mkdir -p`); run.sh takes `ABX_DATA` (default unchanged)
-  so a dry run can use a 200-doc sample (`.scratch/.../dry-data`). Dry run under quiet light, slot's head and
-  master binaries, 3 rounds: every arm measured, summary printed. Resubmitted, same level, bounds and refs:
-  261222-043131-8c6742 C-wiki, 261222-043133-0644ee C-logs.
-- A3 at fix 1b (C-logs rounds combined in `.scratch/.../a3/b-logs`, report `a3/b-logs.report.txt`): every class
-  that meets D198 at master meets it at head on both corpora; the classes that miss at head miss at master too
-  (C-wiki p50 `and`, p50/p99 `phrase`, peak_rss on both). C-wiki head/master: docs/s 1.008, peak_rss 0.895;
-  p99 phrase/search 1.121 (1.078-1.143), the one cell above 1 in every round (a class already missing at master,
-  0.913 -> 1.045 S/X; the index bytes are equal, disk 1.000). C-logs head/master: docs/s 1.028, peak_rss 0.977; no
-  class past 0.8 at head.
-- Attribution ff02e5 (lite, C-wiki, snapshot 9 at 134.0 MiB footprint, 140.4 MB live; 1de0e0 at master had 160.4):
-  the parse zone is gone; what remains per pending object is the prepared body's zone (35.5 MB in 12,000 blocks,
-  `Schema::index`), StrataDocument (intern 23.9 + add_posting 9.3 + integer terms 3.4 + fields 1.3 + values 0.7,
-  about 38.6 MB), data maps (`_init_map` 9.6 + hash 1.9) and `engine::Document` 2.0: about 22 KiB per object at
-  some 4,000 pending, against the 1.2 KiB of data the bound counts. That is option 2's lever.
-
-- Step 5 (fresh contributor, 2026-12-22): 8c6742 / 0644ee passed (rows in docs/perf/memory-floor.md "Fix 1b,
-  measured"). C-wiki head 138.4 / master 143.3 / X 133.5 MiB: head/X 1.037, misses by 5 MiB. C-logs head 108.0 /
-  master 101.0 / X 133.5: head/X 0.809, head/master 1.069 (head above master in each paired round by 6.6-7.6 MiB;
-  A3's driver saw C-logs peak_rss head/master 0.977). Next: an A/A (master as both S arms, abx shape) and C-logs
-  lite attribution at head and master, then option 2. Probes at Xapiand:2d19334b6 (code = bac9641ce), no --for:
-  261222-051232-319669 A/A (abx.sh, master as both S arms, C-logs 3 rounds), 261222-051235-b9a465 C-logs lite
-  attribution head then master (from 80 MiB, step 8, at most 4 snapshots; `.scratch/.../peak-l1/{head,master}`).
 - Option 2 (in the worktree): `Document::Native::held_bytes()` (the heap bytes a document holds, itself included),
   `StrataDocument::held_bytes()` (capacities of its vectors and strings, map nodes), `Document::held_bytes()` (native
   + field table); `pend` counts `sizeof(Admitted)` + the document's held bytes + its key + the body zone's first
@@ -116,29 +66,48 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The lead's ruling under Blocked on; then the round it picks (code, a test that fails without it, A2 + A3 + gate
-   at the new code; the perf note's Fix 2 rows replaced by them).
-2. Linux memory.peak: pending (lead); no VM started here.
+1. The lead's ruling (Xapiand:6d4ff19ee): pipeline the flush. Lifecycle table below; then the probe on a probe
+   branch (one C-logs sweep job against master); under half of the 7.7% recovered: option 2 at 8 MiB instead.
+2. Then the code per the table, a test per await with its mutant, TSan, A2 both corpora, A3 every D198 class.
+3. Linux memory.peak: pending (lead); no VM started here.
+
+## Pipeline lifecycle (the flush of `DocIndexer::take`'s pending writes)
+
+Held: P = `_pending` (prepared, pended, under the bound); F = the flight, the writes whose apply runs (moved out of
+P at a bound). The flight lives inside one `apply_run` (a `when_all` of its apply and the run's next rounds): it
+never outlives the run, the take, or the DocIndexer. A run ends at a stored-read object or at the batch's end.
+
+| state | P | F | what a lookup answers |
+|---|---|---|---|
+| idle | empty | none | nothing pending: a stored read sees every earlier write |
+| preparing | < bound | none | `_pending_terms` = P's keys |
+| applying | empty | running | P's keys none; F's writes land in input order, then F joins |
+| both | < bound | running | `_pending_terms` = P's keys only; F's keys are not in it (the run joins F first) |
+
+| event (trigger) | idle | preparing | applying | both |
+|---|---|---|---|---|
+| pend, under bound | preparing | preparing | both | both |
+| pend reaches the bound (`pend` true) | -> start F = P: applying | same | join F, then start F = P: applying | same |
+| round changes the schema (`accept` would offer) | offer | offer | join F, then offer | join F, offer |
+| run ends (stored-read object, batch end) | - | pend the rest (stays P) | join F: idle | join F: preparing |
+| update of a pending id / other stored read (`take_one`) | prepare | apply P, then prepare | (cannot: run joined F) | (cannot) |
+| close (`take(close)`, `commit`) | - | apply P: idle | (cannot) | (cannot) |
+| a write fails (slice throw, placement, stale) | - | recorded as its object's result | same, in F's apply | same |
+| F's apply throws (cancel at a checkpoint, a flush chore) | - | - | rounds end, join, rethrow from the run | same; P kept, the take throws |
+| rounds throw (a pull chore) | - | rethrow | join F (its writes recorded), rethrow | same |
+| request cancelled (token) | - | checkpoint throws | as F's throw | as F's throw |
+
+What each join guards: the next bound's, write order of one id (F's writes before P's, one flight at a time); the
+schema offer's, changes commit after the writes prepared on the old schema (one turn per task); the run's end,
+read-your-writes for a stored read and the close's durability (the closing apply and commit see F written), and
+F's error surfaced in the take that started it. Turns: F runs in a task of its own (`engine::counted`), so the run's
+schema reads hold a turn of their own; on the serial path (no reactor) nothing pipelines.
 
 ## Blocked on
 
-Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X
-0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99
-`agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692; 2 of 3 rounds at 1.28-1.30 head/master,
-5 latency runs a round, so possibly noise, but A3 forbids it). The cost is the number of flushes per request (sweep
-above). No bound value meets both: 16 MiB restores C-logs (one flush a request) and fails C-wiki (137.7 vs X 131.2);
-8 MiB meets C-wiki (0.890) and keeps about 4-6% of the C-logs loss (13.8-14.1k vs 14.6k). Options:
-1. Pipeline the flush (recommended): at the bound, start the pending writes' apply and keep preparing; await it only
-   at the next bound, before an update of a pending id or any stored read, and at the close (at most two bounds'
-   worth held). Hides the syncs' wait that each flush adds in series; keeps 4 MiB (8 in flight). A state machine in
-   `DocIndexer::take` (handler.cc, in the set): lifecycle table first, design check, then code; a probe of it on the
-   probe branch first to prove the wait is the cost (one C-logs sweep job).
-2. Bound 8 MiB: one constant; C-wiki 116.8 MiB (0.890 of X), C-logs still about 5% slower than master; A3 at it decides
-   the `agg_terms` class.
-3. Keep 4 MiB and accept the loss: docs/s still meets D198 (1.664 S/X against 1.25) but A3 says no class may regress
-   past its margin, and `agg_terms` p99 would need an A3 rerun showing it is noise.
-Gate dacf41 failed on test_index_delete_http's foreign-schema DELETE race (a PUT path, not DocIndexer), the same
-check as flake-hunt 261217-065318-8f1959 and query-floor 261217-101231-cb65fe: pre-existing, the lead's.
+Nothing. The options (pipeline, 8 MiB, accept) are answered by the lead's Decision Xapiand:6d4ff19ee: pipeline,
+8 MiB the fallback. Gate dacf41's test_index_delete_http failure (foreign-schema DELETE race, a PUT path) is pre-existing,
+the lead's, as flake-hunt 261217-065318-8f1959 and query-floor 261217-101231-cb65fe.
 
 ## Evidence
 
