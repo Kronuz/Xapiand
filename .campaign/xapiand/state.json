@@ -47765,7 +47765,26 @@
       "updated": "2026-11-08T15:39:31"
     },
     "records-view": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-21T22:43:57",
+          "base": "ac69b7147251a5dcd43b342071ef29add77c1f2a",
+          "blobs": {
+            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea"
+          },
+          "by": "review",
+          "commit": "dc4add11feaa9e730ccc1374479f3910471cd329",
+          "criteria": "269d7cf74eaccaf0",
+          "diffs": {
+            "docs/design/records-view.md": "a4e639d9283428d5"
+          },
+          "findings": {},
+          "note": "",
+          "review": "9cdd24ae00800f6f67974538267cc0fda1f305a3",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "root-close-deadline"
       ],
@@ -47796,7 +47815,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-21T22:13:06",
+      "updated": "2026-12-21T22:43:57",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
