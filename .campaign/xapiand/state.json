@@ -38745,6 +38745,8 @@
     "memory-floor-wiki": {
       "accepted": {},
       "after": [],
+      "base": "4ea4527c7edec38668486fd88a475ac7fcb401b8",
+      "branch": "quest/xapiand/memory-floor-wiki",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -38769,9 +38771,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-16T22:19:32"
+      "updated": "2026-12-21T23:28:27",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
     },
     "merge-stream": {
       "accepted": {},
