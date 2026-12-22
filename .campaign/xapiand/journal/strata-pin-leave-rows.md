@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-082535-853f56 261222-082600-fe7089
+State: waiting on jobs 261222-082600-fe7089 261222-083638-01b004 261222-083639-8251dc
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,6 +33,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   8bd6fe's master failure is a rare flake. Probe 261222-082600-fe7089 runs held_learner 3 rounds at
   Xapiand:4835eb358: every round exiting 0 at once with no left-close line confirms it, and the
   journal's edit 2 is applied; mixed, the counts go here and the test stays for the lead.
+- test_loop_yield, new in 853f56: tests/test_loop_yield.cc:858 (parallel RESTORE items differ from
+  serial: object 31, a new numeric id after explicit ones, gets 132 vs 133) and :862 (totals
+  differ). Attribution: 261222-083638-01b004 at master d003e5f46 and 261222-083639-8251dc at the
+  head, each `ctest -R '^test_loop_yield$' --repeat until-fail:3`. Head only: find the strata
+  commit in 85c64fb..be39b21b (168 commits) and message strata's lead; the file is outside the set.
 - Merged master (Xapiand:92ccbd124).
 
 ## Next
@@ -93,7 +98,7 @@ server.*, shard_map.* and tests/cluster/CMakeLists.txt added.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | suite 261222-082535-853f56 at Xapiand:4d7a876ee (pending; held_learner expected to fail, pre-existing on master per 8bd6fe). Earlier 261222-071547-c26eba failed 2 of 246 |
+| A1 | suite 261222-082535-853f56 at Xapiand:ba81e4023 failed: test_pool passes; held_learner (exit 0 in 1.2 s, probe fe7089) and test_loop_yield :858/:862 (object 31 gets _id 132 in parallel, 133 serial; attribution 01b004 at master d003e5f46, 8251dc at head). Earlier 261222-071547-c26eba failed 2 of 246 |
 | A2 | blocked (above) |
 | A3 | blocked (above) |
 | A4 | blocked (above) |
