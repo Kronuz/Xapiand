@@ -47032,12 +47032,17 @@
       "needs": [
         "query-floor"
       ],
+      "parked": "2026-12-21T21:48:36",
       "provides": [],
+      "reason": "site R (two root-record reads per request, 14-35% of busy samples) is quest records-view; the next sites (H http_lib buffer, E endpoint resolve) and the final A3 table come after it",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-21T20:30:56",
+      "until": [
+        "records-view"
+      ],
+      "updated": "2026-12-21T21:48:36",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
