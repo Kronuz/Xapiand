@@ -28758,6 +28758,8 @@
     "feed-cache-root-keys": {
       "accepted": {},
       "after": [],
+      "base": "6a64ad4af129f8e7e0fc0130938f1621f10301fe",
+      "branch": "quest/xapiand/feed-cache-root-keys",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -28784,9 +28786,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "A document's root reserved keys apply to every field it holds and never leak into later documents",
-      "updated": "2026-12-21T11:20:09"
+      "updated": "2026-12-21T21:46:18",
+      "worktree": "../Xapiand-wt/xapiand/feed-cache-root-keys"
     },
     "field-check-at-map": {
       "accepted": {
