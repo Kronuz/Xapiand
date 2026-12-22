@@ -378,6 +378,17 @@ live; master's 1de0e0 had 160.4): the parse zone is gone. Per pending object the
 integer terms 3.4, fields 1.3, values 0.7), the data maps (`_init_map` 9.6, hash 1.9) and `engine::Document` (2.0):
 about 22 KiB an object at some 4,000 pending, against the 1.2 KiB of data the pending bound counts.
 
+### C-logs at fix 1b: head above master
+
+An A/A in the same job shape (job 261222-051232-319669: master Xapiand:abfd7c7ea as both S arms and X, 3 rounds
+rotated): the arms' peaks 99.1, 103.9, 96.0 and 105.5, 100.9, 100.8 MiB, medians 0.982, paired differences -6.4,
++3.0 and -4.8 MiB. Fix 1b's head sat 6.6 to 7.6 MiB above master in all three paired rounds (1.069), so the gap is
+likely real but at the A/A spread's edge, from three rounds. Lite snapshots of C-logs at head and master (job
+261222-051235-b9a465, from 80 MiB in 8 MiB steps) did not land on the peak in either arm, and their phases differ
+(head's at 95.8 MiB footprint holds 85.9 MB allocated, master's at 90.9 holds 16.4 MB and 68 MB of dirty free
+space): they name no site where head holds more. Fix 2 changes what C-logs keeps pending (a log line holds about
+10 KiB against its 0.2 KiB of data), so its head-against-master row decides the question at the code that lands.
+
 ## Fix 2: the pending bound counts what a write holds
 
 `pend` counted a write's stored data against `PENDING_BYTES` (4 MiB per child), about 1.2 KiB a C-wiki object and

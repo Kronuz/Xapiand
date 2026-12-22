@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-051232-319669 261222-051235-b9a465 261222-052527-ceef20 261222-052530-e5c583 261222-052534-fa7fbe 261222-052537-c1767a 261222-052540-dcb1f3 261222-052544-857d1a 261222-052547-79b579 261222-052550-04c675 261222-052552-77c418 261222-052554-dacf41
+State: waiting on jobs 261222-052527-ceef20 261222-052530-e5c583 261222-052534-fa7fbe 261222-052537-c1767a 261222-052540-dcb1f3 261222-052544-857d1a 261222-052547-79b579 261222-052550-04c675 261222-052552-77c418 261222-052554-dacf41
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -108,11 +108,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   x 5 (`a3/c-*`); lite 77c418 C-wiki (no --for, `peak-b2`); gate dacf41. Probes 319669 (A/A) and b9a465 (C-logs
   attribution) still at 2d19334b6.
 
+- C-logs probes (both exit 0): A/A 319669: master as both arms 99.1, 103.9, 96.0 vs 105.5, 100.9, 100.8 MiB,
+  0.982, paired -6.4 / +3.0 / -4.8; fix 1b's +6.6..+7.6 in every round is likely real, at the band's edge. Lite
+  b9a465: snapshots never landed on the peak and their phases differ (head 85.9 MB allocated at 95.8 MiB; master
+  16.4 MB + 68 MB dirty free at 90.9): no site names the gap. Option 2 changes what C-logs keeps pending, so
+  c1767a's head/master decides it at the landing code. Note: "C-logs at fix 1b: head above master".
+
 ## Next
 
-1. When the jobs end: C-logs head/master from 319669 (A/A band) and b9a465 (what head holds more than master, at
-   fix 1b); option 2's rows (fa7fbe, c1767a) against X and master, A3's D198 table per corpus (`a3_compare.py`, as
-   for `a3/b-logs`), fill the perf note's "Fix 2" with them; if C-wiki still misses X, read 77c418's sites.
+1. When the jobs end: option 2's rows (fa7fbe, c1767a) against X and master, A3's D198 table per corpus (`a3_compare.py`, as
+   for `a3/b-logs`), fill the perf note's "Fix 2" with them; if C-wiki still misses X, read 77c418's sites. If
+   C-logs head > master by more than the A/A band (319669: 0.982, paired within 6.4 MiB), attribute it with a
+   snapshot that lands on the peak (capture at the footprint's peak, not at fixed steps) before review.
 2. Linux memory.peak: pending (lead); no VM started here.
 
 ## Blocked on
