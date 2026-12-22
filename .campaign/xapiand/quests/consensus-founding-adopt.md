@@ -5,32 +5,26 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's cluster founding calls consensus's public founding API (include/consensus/transport/founding.h, from Detent quest consensus-founding: found_ca, found_node, the SPIFFE prefix builder and publish) instead of its own copies in src/cluster/identity.cc (:232-273, :357-389), which are deleted. Xapiand's consensus pin moves to the commit that ships it. The CA's and the leaf's fields are equal before and after, and Xapiand's founding tests are unchanged. Detent's design: Detent:62d011b4, docs/design/quickstart-zero-config.md, Changes row C2 and 'Shared with Xapiand'; Detent's release (its D239) waits on this.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 identity.cc's founding copies are gone; Xapiand calls consensus's founding API; the consensus pin in CMakeLists.txt names the consensus commit that ships it.
+- A2 The founding tests pass unchanged (the suite, a job), and a probe job compares the founded CA's and leaf's fields (subject, SANs, key usage, validity, SPIFFE URI) before (at master) and after: equal.
+- A3 [ci] CI green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes consensus:founding (Detent's consensus-founding).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-21: planned at Detent's lead's request (msg-1302); after detent:consensus-founding. The security review covers the moved certificate code's call sites only; the library code is reviewed in Detent's quest.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (maintenance, economical, medium).

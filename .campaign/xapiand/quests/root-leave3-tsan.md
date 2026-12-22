@@ -5,32 +5,26 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+cluster_server_root_leave3 (tests/cluster/test_cluster_node.cc:808) passes under TSan and under load: a root member's departure is answered, not refused, and its retirement completes within `bounds::root_growth`. The refusal seen in CI run 50968200902 (5 of 8 checks, `answer.state == refused` at :808, then :811's retirement never came) is root-caused: a test that leaves before the root can answer (a bound or an ordering to wait for) or a product refusal that should not happen (then a product fix and its regression test, which widens the file set through the lead).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The refusal's cause named in the journal with file:line and the refusal's reason string, shown by a job that reproduces it (TSan or load) at master.
+- A2 cluster_server_root_leave3 passes 20 rounds in a row under TSan beside 4 busy processes (a job); a mutant restoring the cause fails it on a FAIL line (a fails-without job).
+- A3 [ci] CI green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-21: from hunt row cluster_server_root_leave3 (master flake seen on memory-floor's CI).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, economical, medium; strong if the cause is in the product).
