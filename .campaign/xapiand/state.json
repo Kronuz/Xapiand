@@ -16254,8 +16254,8 @@
       "scope": "finishing",
       "status": "landed",
       "title": "Root-cause master's arm64 flakes",
-      "updated": "2026-12-21T21:58:56",
-      "worktree": "../Xapiand-wt/xapiand/arm64-flakes"
+      "updated": "2026-12-21T22:00:10",
+      "worktree": ""
     },
     "asan-delete-flakes": {
       "accepted": {},
