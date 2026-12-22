@@ -36681,18 +36681,56 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T03:40:07",
+          "ci": {
+            "carried": true,
+            "commit": "67c234cc668781f23f8ecede8356ed7d6b37b709",
+            "runs": [
+              50999087806
+            ]
+          },
+          "commit": "8a9196b01822201e8d9ac44f5357653f1f1c681f",
+          "criteria": {
+            "A1": "261222-011922-721c86 (passed at 48a288293798; only 1 merge from main since, none touching its files), 261222-011957-8dd8e6 (passed at 48a288293798; only 1 merge from main since, none touching its files), 261222-025459-e0d897 (passed at 48a288293798; only 1 merge from main since, none touching its files)",
+            "A2": "261222-011922-721c86 (passed at 48a288293798; only 1 merge from main since, none touching its files), 261222-011933-0b9bea (passed at 48a288293798; only 1 merge from main since, none touching its files); fails without: 261222-011928-e8d8c9",
+            "A3": "CI green at 67c234cc6687 (carried to 8a9196b01822 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "c2071d5ffb6dc76731a62054a1e6ec6db4a5c49f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-011957-8dd8e6",
+              "level": "light",
+              "seconds": 1196.8,
+              "state": "done",
+              "what": "leader-none-bound check build-test at c2071d5ffb6d"
+            }
+          ],
+          "final": true,
+          "from": "4b5105a77705881de0b60b543ba01f0c943aac0f",
+          "reason": "",
+          "tested": "8a9196b01822201e8d9ac44f5357653f1f1c681f",
+          "waived": {
+            "261222-011953-96eb3e": "the job's build omitted the xapiand target, so every process, parity and search case failed at exec (No such file); its 63 node/server cases passed with 0 TSan reports; the rerun 261222-025459-e0d897 passed 87 of 87 cluster unit cases under TSan"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T02:59:58",
+      "updated": "2026-12-22T03:40:23",
       "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
     },
     "lib-doc-nits": {
