@@ -1,6 +1,6 @@
 # indexing-restructure: journal
 
-State: waiting on jobs 261221-201008-d1c6e5 261221-201010-e1c115 261221-201025-b44f38
+State: ready for review (lead, 2026-12-21: master merged at Xapiand:7c9a5744c; plan-unfound d1c6e5 equivalent, shards-unchecked e1c115 killed with FAIL lines, shards test b44f38 passed; the lead reruns the suite, allocation sites and identity at the merged head)
 Quest: .campaign/xapiand/quests/indexing-restructure.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign status` reads State
