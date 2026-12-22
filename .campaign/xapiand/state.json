@@ -49501,12 +49501,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-21T23:43:15",
       "provides": [],
+      "reason": "re-check APPROVE; only F4 is left, its ctest registrations in tests/cluster/CMakeLists.txt, held by one-zstd, which lands after asan-delete-flakes",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "A node's root close ends at the stop's deadline, never past the stop budget",
-      "updated": "2026-12-21T22:00:20",
+      "until": [
+        "one-zstd"
+      ],
+      "updated": "2026-12-21T23:43:15",
       "worktree": "../Xapiand-wt/xapiand/root-close-deadline"
     },
     "scheduler-lazy-rearm": {
