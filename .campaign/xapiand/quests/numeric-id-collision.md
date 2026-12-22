@@ -5,32 +5,36 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A document without an `_id` gets a new numeric id that no other document in the index, or later in
+the same batch (RESTORE, bulk), holds or will hold: no document is lost or replaced by an id
+collision, whatever the shard placement and buffer flush timing. tests/test_loop_yield.cc's
+test_new_numeric_ids_match_their_serial_model (:858, :862) passes under load. Seen: job
+261202-163410-50222b (parallel RESTORE gave id-less object 137 where serial gave 136; 137 is also an
+explicit `_id` later in the batch, so a document is lost), again at master code on 2026-12-16 and in
+CI run 50968200902 (TSan). Hunt row 15 asks why least-used-shard placement can pick a shard whose
+next id is taken later in the batch, and whether a lone write has the same exposure.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The collision's mechanism named in the journal with file:line (how a new id is chosen, per shard or per index, and why an explicit id later in the batch can equal it), and whether a lone write (outside RESTORE) has the same exposure, shown by a deterministic test.
+- A2 A deterministic test that loses or replaces a document at master (a batch with an id-less object followed by an explicit `_id` equal to the next new id, under each placement that can pick it) passes at the head; a mutant restoring the cause fails it on a FAIL line (a fails-without job).
+- A3 test_loop_yield passes 20 rounds in a row beside 8 busy processes (a job), and under TSan (a job).
+- A4 [ci] CI green on every platform at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+New numeric ids keep their current range and type; only collisions change. If the fix needs a
+different id scheme (a per-index counter, reserving explicit ids), the contributor writes it under
+Blocked on and the lead decides.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-21: from hunt row 15 (HIGH, data loss).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The deterministic test (A2), if it is marked expected-to-fail until the fix.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, strong, high).
