@@ -40565,17 +40565,50 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T07:05:26",
+          "ci": {
+            "commit": "1d51cb30933636e786dfd294154b2f46bfa0eb9b",
+            "runs": [
+              51050410348
+            ]
+          },
+          "commit": "5721f7aa6ec62f45f6bbd81887814034809c81ee",
+          "criteria": {
+            "A1": "261222-055203-6349a9",
+            "A2": "CI green at 1d51cb309336"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "1d51cb30933636e786dfd294154b2f46bfa0eb9b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-055206-c5d607",
+              "level": "light",
+              "seconds": 1726.2,
+              "state": "done",
+              "what": "name-recovery-window check build-test at 1d51cb309336"
+            }
+          ],
+          "final": true,
+          "from": "9e86125a174b5477291266f6062f42af2edceee5",
+          "reason": "",
+          "tested": "1d51cb30933636e786dfd294154b2f46bfa0eb9b"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "test_name_recovery waits for the root's third voter before a member dies",
-      "updated": "2026-12-22T05:51:12",
-      "worktree": "../Xapiand-wt/xapiand/name-recovery-window"
+      "updated": "2026-12-22T07:08:33",
+      "worktree": ""
     },
     "nan-range-bound": {
       "accepted": {},
