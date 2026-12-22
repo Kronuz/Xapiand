@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-161559-3a76bb 261222-161602-21660c and CI: CI's close hang fixed at Xapiand:b42eb1fe1 (catalog transitions blocked every merge-capable worker of the pool their seals' builds need: src/database/pool.cc:741 lanes_ on work_pool_, strata group.hh:1457 seal_built)
+State: ready for review (lead): pool fix at b42eb1fe1 (test 3a76bb passes, mutant 21660c fails); CI at 338db47a2 running; correctness review of the transition pool next
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
