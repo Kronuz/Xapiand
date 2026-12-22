@@ -28,11 +28,13 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   next head-moving checkpoint: the next write's commit. So shard.cc/shard.h stay as they are (an
   idle commit_group could not unlink, only spin), and both cases check the volume stays after the
   covering commit and goes after one more write and commit. Local: 4 volume cases, 34 checks pass.
-- cluster_root_close_held_learner: 8bd6fe alone does not refute diagnosis 2 (strata f7b035b4): at
-  master 523bdead0 the lead's 261222-081733-12d956 passed 3 of 3 (node1 exits 75 in about 6 s), so
-  8bd6fe's master failure is a rare flake. Probe 261222-082600-fe7089 runs held_learner 3 rounds at
-  Xapiand:4835eb358: every round exiting 0 at once with no left-close line confirms it, and the
-  journal's edit 2 is applied; mixed, the counts go here and the test stays for the lead.
+- cluster_root_close_held_learner (Xapiand:6261fbd5c): diagnosis 2 holds. 8bd6fe alone did not
+  refute it: at master 523bdead0 the lead's 261222-081733-12d956 exits 75 in about 6 s, 3 of 3, so
+  8bd6fe's master failure is a rare flake. At the new pin every run exits 0 in 1.1-1.2 s with no
+  left-close line: suites c26eba and 853f56, probe 261222-082600-fe7089 (its runner stops at the
+  first failed round, so 1 round), and 2 local rounds with the edit (both pass). Edit 2 applied as
+  written: `code == 0 and took < 5.0`, ROOT_CLOSE_LEFT `not in`, docstrings cite f7b035b4;
+  in_flight's literal 75 is now EX_TEMPFAIL, the constant's one use.
 - test_loop_yield, new in 853f56: tests/test_loop_yield.cc:858 (parallel RESTORE items differ from
   serial: object 31, a new numeric id after explicit ones, gets 132 vs 133) and :862 (totals
   differ). Attribution: 261222-083638-01b004 at master d003e5f46 and 261222-083639-8251dc at the
