@@ -30428,6 +30428,42 @@
       "title": "Gate verification and safety fixes",
       "updated": "2026-11-08T13:25:33"
     },
+    "gen-cache-erase": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "generation_cache.hh",
+        "test/**",
+        "bench/**",
+        "docs/**",
+        "README.md",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "generation-cache:erase"
+      ],
+      "repo": "../generation-cache",
+      "risk": "high",
+      "status": "planned",
+      "title": "generation-cache: erase(key) and per-stripe generations, values freed outside the lock",
+      "updated": "2026-12-21T22:44:22"
+    },
     "geo-correctness": {
       "accepted": {
         "correctness": {
