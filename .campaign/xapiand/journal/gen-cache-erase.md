@@ -1,6 +1,6 @@
 # gen-cache-erase: journal
 
-State: ready for review
+State: ready for review (fix round 1 at generation-cache:491ed83)
 Quest: .campaign/xapiand/quests/gen-cache-erase.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
