@@ -1,6 +1,6 @@
 # root-leave3-tsan: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/root-leave3-tsan.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,11 +14,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - 2026-12-22: CI run 50968200902's log: the refusal's reason is "unavailable: the root is closed", the fallback of RootRecords::run (src/cluster/membership_root.cc:1297-1313, used by leave at :1481-1491): group_ absent or closed at the deciding node, or the leave's task threw (an exception that is not cs::rejected) or returned nullopt. After it every node named leader 2, node 1's replica voter, not leader, departure(1) active everywhere: nothing committed and leadership had moved from node 1.
 - Probe 261222-055642-220b2a (TSan, 30 rounds beside 4 `yes` hogs, master's code): 0 of 30 failed; 4 hogs on 16 cores starve nothing.
-- Probe 261222-062924-e6d2de at probe/root-leave3-tsan-why (2534ab579, a local ref, never lands: fprintf at RootRecords::run's fallback naming the exception, the test printing each node's leader view before the leave; patch in ~/.scratch/xapiand/root-leave3-tsan/probe.patch): 4 concurrent copies x 15 rounds beside 24 hogs.
+- Probe 261222-062924-e6d2de at probe/root-leave3-tsan-why (2534ab579, a local ref, never lands: fprintf at RootRecords::run's fallback naming the exception, the test printing each node's leader view before the leave; patch in ~/.scratch/xapiand/root-leave3-tsan/probe.patch): 4 concurrent copies x 15 rounds beside 24 hogs. 0 of 60 failed: CPU load alone does not reproduce it on this host.
+- Probe 261222-064921-31470c (same ref, each process SIGSTOPped 0.3-0.9 s every 0.3-0.9 s): 39 of 40 failed, mostly the root never forming at :789; too harsh to tell anything.
+- Probe 261222-071026-ca8124 (same ref, x4 concurrent x 10 rounds, each process paused 0.3-0.6 s every 2-4 s, as a descheduled TSan runner is): 7 of 40 failed, every one at the leave CHECK (:820 there, :814 at master), the leave refused "unavailable: no root leader answers" (6, src/cluster/departure.cc:134-137: node 1 names no leader or itself while its root copy names none) or "unavailable: the root did not commit it" (1, src/cluster/membership_root.cc:838-840). Its "before leave" lines show the cause: when the root reached three voters no leader was settled (every replica leader 0, or node 1 copy leader 2 while membership leader 0). The CI string "unavailable: the root is closed" (membership_root.cc:1297-1300 or an exception at :1304) is the same class, the leave at a deciding node in a leadership change; the instrumented fallback never fired in these 100 runs, so its exact branch stays unseen.
+- Cause (A1): tests/cluster/test_cluster_node.cc:787-814 at master: the settled wait counts voters, not a leader every node names, and the one-shot leave takes the transient `unavailable` answer as final. No product bug: an `unavailable:` refusal decides nothing (departure.cc:36), and departure_voters already treats it as a leadership move.
+- Fix 778e0f7a4: root_leave_of waits (root_election + leader_change) for a voter that leads, names itself and is named by every member, leaves that node, and asks again after an `unavailable` answer once a leader is named (at most 10 asks). Merged master 56d192be3.
 
 ## Next
 
-1. Read probe 261222-062924-e6d2de; then decide test-side (follow the leadership move, as departure_voters does) or product-side.
+1. Submit A1 (master, paused processes), A2 (20 rounds at head beside 4 hogs and pauses; the same at master as fails-without), campaign verify.
 
 ## Blocked on
 
