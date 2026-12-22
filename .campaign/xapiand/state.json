@@ -17934,7 +17934,8 @@
       ],
       "milestone": "first-release",
       "needs": [
-        "cluster"
+        "cluster",
+        "consensus-founding-adopt"
       ],
       "parked": "2026-12-21T16:42:15",
       "provides": [],
@@ -17946,7 +17947,7 @@
       "until": [
         "strata-pin-leave-rows"
       ],
-      "updated": "2026-12-21T16:42:15",
+      "updated": "2026-12-22T04:28:39",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
