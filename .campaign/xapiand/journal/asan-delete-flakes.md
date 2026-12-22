@@ -1,6 +1,6 @@
 # asan-delete-flakes: journal
 
-State: waiting on jobs 261221-221109-5fbbce 261221-221456-1e464f 261221-221502-f2c54c 261221-221506-6383a5 261221-221519-0e48ba 261221-221521-41fade
+State: waiting on jobs 261221-225854-d99909 261221-225858-2fc544 261221-225900-662ccc
 Quest: .campaign/xapiand/quests/asan-delete-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,14 +53,17 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261221-221456-1e464f (50 rounds at the head, pending); 261221-221502-f2c54c (fails-without at mutant 8f000906bc3c, pending) |
-| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant: 261221-221502-f2c54c (pending). |
-| A3 | diagnosed (Blocked on); 261221-221519-0e48ba (10 rounds at the head, without the held edit, pending) |
+| A1 | 261221-221456-1e464f passed (0 of 50 rounds failed beside 4 busy processes, at f601f3555); 261221-225854-d99909 (fails-without at mutant 8f000906bc3c, pending) |
+| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant: 261221-225854-d99909 (pending). |
+| A3 | diagnosed (Blocked on); 261221-221519-0e48ba passed (10 rounds beside 4 busy processes, about 24 s each, at the head without the held edit: the window is rare here); cause shown by probe 261221-225900-662ccc (pending; its first run 261221-221521-41fade: window voters {node1, node2}, node2 killed, no root leader answers; with three voters one does) |
 | A4 | CI on push |
 
-Other jobs: 261221-221109-5fbbce (the ASan+UBSan build, slot xapiand-asan-delete-flakes);
-261221-221506-6383a5 (probe: master's test, 50 rounds, the flake's rate here); 261221-221521-41fade
-(probe: a kill inside the root's two-voter window leaves no leader; three voters do).
+Other jobs: 261221-221109-5fbbce (the ASan+UBSan build, passed in 32 min); 261221-221502-f2c54c and
+261221-221506-6383a5 did not run (exit 125: the slot's build stamped at another commit), resubmitted
+with `--build` as 261221-225854-d99909 and 261221-225858-2fc544 (probe: master's test, 50 rounds,
+the flake's rate here). 261221-221521-41fade failed on the probe's own expectation: inside the window
+the leader still logged "node 2 suspect -> down" (a leader without quorum sweeps until it steps down),
+but no root leader answered `token list`; the probe now checks only the leader (261221-225900-662ccc).
 
 ## Result
 
