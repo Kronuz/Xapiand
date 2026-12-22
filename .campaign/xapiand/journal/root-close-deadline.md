@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: waiting on jobs 261221-170714-ef8b95 261221-170717-d74d02 261221-170725-18b446 261221-170727-193548
+State: in review (lead, 2026-12-21): ef8b95, d74d02 (FAIL lines), 18b446 and 193548 passed; correctness review running. Next round (msg-1): root_close_in_flight moves into test_root_close.py with one hold helper; held_learner registers with ctest after one-zstd lands.
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
