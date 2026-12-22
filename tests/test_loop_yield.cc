@@ -863,6 +863,64 @@ static void test_new_numeric_ids_match_their_serial_model() {
 }
 
 
+// An object with no id, followed in its RESTORE by explicit ids 2 to n + 1 of an n-shard index whose highest id is 1:
+// every shard's next new id is one of those, so whichever shard takes it, on either path, its new id is none of
+// them and every object is a document of its own.
+static void test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore() {
+	for (const int shards : {1, 5}) {
+		for (const bool serial : {false, true}) {
+			const auto name = "nid_" + std::to_string(shards) + (serial ? "_seq" : "_par");
+			const auto index = "/" + name + "/";
+			create_index(name, shards);
+			CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"_id":1,"n":0})" "\n", "application/x-ndjson") / 100, 2);
+			std::string body = R"({"n":-1})" "\n";
+			for (int id = 2; id <= shards + 1; ++id) {
+				body += R"({"_id":)" + std::to_string(id) + R"(,"n":)" + std::to_string(id) + "}\n";
+			}
+			std::string reply;
+			{
+				FixedRanges ranges(32);
+				DocIndexer::seams.serial = serial;
+				CHECK_EQ(http_call("RESTORE", index + "?commit", body, "application/x-ndjson", &reply) / 100, 2);
+			}
+			const auto items = items_of(reply);
+			CHECK_EQ(items.size(), static_cast<std::size_t>(shards + 1));
+			const auto new_id = items.empty() ? std::string() : field_of(json_of(items[0]), "id").to_string();
+			std::fprintf(stderr, "  %d shards, %s: the object with no id got %s\n", shards, serial ? "serial" : "parallel", new_id.c_str());
+			std::string found, got;
+			CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+			CHECK_EQ(field_of(json_of(found), "total").to_string(), std::to_string(shards + 2));
+			CHECK_EQ(http_call("GET", index + new_id, "", "application/json", &got), 200);
+			CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+		}
+	}
+}
+
+
+// A lone write with no id, after explicit ids 2 to n + 1 written and still buffered in an n-shard index: its new id is
+// above every written one, in whichever shard takes it, so it replaces none.
+static void test_a_lone_new_numeric_id_takes_no_written_id() {
+	for (const int shards : {1, 5}) {
+		const auto name = "lone_" + std::to_string(shards);
+		const auto index = "/" + name + "/";
+		create_index(name, shards);
+		CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"_id":1,"n":0})" "\n", "application/x-ndjson") / 100, 2);
+		for (int id = 2; id <= shards + 1; ++id) {
+			CHECK_EQ(http_call("PUT", index + std::to_string(id), R"({"n":)" + std::to_string(id) + "}") / 100, 2);
+		}
+		std::string posted, found, got;
+		CHECK_EQ(http_call("POST", index + "?echo", R"({"n":-1})", "application/json", &posted) / 100, 2);
+		const auto new_id = field_of(json_of(posted), "id");
+		std::fprintf(stderr, "  %d shards: the lone write got %s\n", shards, new_id.to_string().c_str());
+		CHECK_TRUE(new_id.is_number() && new_id.as_u64() > static_cast<std::uint64_t>(shards + 1));
+		CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+		CHECK_EQ(field_of(json_of(found), "total").to_string(), std::to_string(shards + 2));
+		CHECK_EQ(http_call("GET", index + new_id.to_string(), "", "application/json", &got), 200);
+		CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+	}
+}
+
+
 // A write whose document left between placement and apply (another request erased it and wrote it again) is
 // placed afresh, and so is every later write of its id in the range, in input order: the document ends as the
 // stream's last object of that id.
@@ -1388,6 +1446,8 @@ int main(int argc, char** argv) {
 	RUN(test_a_restores_writes_share_their_log_entries);
 	RUN(test_a_sharded_restore_matches_its_serial_model);
 	RUN(test_new_numeric_ids_match_their_serial_model);
+	RUN(test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore);
+	RUN(test_a_lone_new_numeric_id_takes_no_written_id);
 	RUN(test_a_write_missed_since_placement_is_placed_afresh);
 	RUN(test_a_miss_defers_every_later_write_of_its_id);
 	RUN(test_a_throwing_apply_slice_fails_one_write_and_restores_the_engines_chores);

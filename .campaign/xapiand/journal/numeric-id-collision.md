@@ -9,38 +9,34 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- 2026-12-22 round 0: wrote the deterministic tests in tests/test_loop_yield.cc
+  (`test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore`,
+  `test_a_lone_new_numeric_id_takes_no_written_id`); building them in the worktree (`build/`, own
+  `.deps` cloned from leader-none-bound's) to see them fail at master code.
 
 ## Next
 
-1. <step>
+1. Run both tests locally, then queue the at-master probe job (no `--for`), cite it below.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing yet.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <no evidence yet> |
+| A2 | <no evidence yet> |
+| A3 | <no evidence yet> |
+| A4 | <no evidence yet> |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+None yet.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 The quest's file set names src/database/doc_indexer.{cc,h}, which exist on no branch: DocIndexer
+  lives in src/database/handler.{cc,h} (handler.h:515, handler.cc:3001-3725). The tests go in
+  tests/test_loop_yield.cc (in the set), next to test_new_numeric_ids_match_their_serial_model.
