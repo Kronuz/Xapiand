@@ -43,8 +43,6 @@ grown_schema   an index created and its schema changed on a cluster of one, then
                the changed schema, which moved into the root's record at the first token (R-P2b, growing from one)
 ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads again: its ready point reruns, so
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
-root_close_in_flight  the root leader stops within 15 s while an install of its checkpoint to a learner is in
-               flight: the close waits for the install's answer, which the transport carries through it
 free_ports     two harness processes at once never hand out one port: free_port's reservation holds across
                processes for each one's life, and ends with it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
@@ -3484,48 +3482,6 @@ def held_install(binary: str, at: Path, case: str, attempt: int) -> tuple[list[P
             n.stop()
 
 
-def test_root_close_in_flight(binary: str, root: Path) -> None:
-    """The root leader stops in seconds with an install of its checkpoint in flight to a learner (held_install). A
-    root write after the flight's bundle makes the close's checkpoint a fresh one; node1 gets SIGTERM and node3
-    resumes 300 ms after. The close's checkpoint, refused behind the flight, waits for the flight's answer, which the
-    transport carries while the group closes: node1 exits 0 within 15 s, never at the install's 60 s timeout. A
-    round whose answer came after the close's bound (exit 75, the close left, as under a sanitizer on a loaded host)
-    starts over, as one that held no flight does; one round must exit 0."""
-    judged = False
-    budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
-    for attempt in range(ROUNDS):
-        if time.monotonic() > budget:
-            print(f"root_close_in_flight: no round left in the budget after {attempt} rounds")
-            break
-        at = root / f"try{attempt}"
-        got = held_install(binary, at, "root_close_in_flight", attempt)
-        if got is None:
-            continue
-        nodes, _ = got
-        one, _, last = nodes
-        try:
-            one.create("--ttl", "never")
-            began = time.monotonic()
-            one.process.send_signal(signal.SIGTERM)
-            time.sleep(0.3)
-            last.process.send_signal(signal.SIGCONT)
-            code = one.exited(30.0)
-            took = time.monotonic() - began
-            print(f"root_close_in_flight: attempt {attempt}: node1 exited {code} in {took:.1f} s")
-            if code is None:
-                hung(one, "still running 30 s after SIGTERM")
-            if code == 75 and ROOT_CLOSE_LEFT in one.text():
-                print(f"root_close_in_flight: attempt {attempt}: the flight's answer came after the close's bound: again")
-                continue
-            check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
-            judged = True
-            break
-        finally:
-            for n in nodes:
-                n.process.send_signal(signal.SIGCONT)
-                n.stop()
-    check(judged, f"node1 stopped with a root install in flight, its close answered in time (one of {ROUNDS} rounds)")
-
 
 # A harness process for free_ports: argv lock, first port, then `take N` (free_port N times) or `hold P...` (reserve
 # each P); it prints what it got and keeps it until its stdin closes.
@@ -3626,7 +3582,6 @@ def main() -> int:
         "restore_deadline": test_restore_deadline,
         "restore_twice": test_restore_twice,
         "grown_schema": test_grown_schema,
-        "root_close_in_flight": test_root_close_in_flight,
         "free_ports": test_free_ports,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }

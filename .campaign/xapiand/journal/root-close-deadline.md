@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: in review (lead, 2026-12-21): fix round 1 jobs passed at Xapiand:1c9f2a659: 3b1c3f, b152cd, 44d40c and c8f3b3 (mutants failed, as they should), d81e68 TSan, 6f6ed7 suite; the reviewer probe rerun 261221-193352-b5807e no longer compiles (records_fds moved into test_cluster_node.cc) and close_home_late replaces it; a scoped re-check of F1-F3 runs; F4 waits on one-zstd (tests/cluster/CMakeLists.txt)
+State: ready for review (lead, 2026-12-22): F4 and msg-1's move done by the lead after one-zstd landed: tests/cluster/CMakeLists.txt registers cluster_server_close_home_late, cluster_server_closed_unbind, cluster_root_close_held_learner and cluster_root_close_in_flight (test_root_close.py, TIMEOUT 300); root_close_in_flight moved from test_cluster_process.py into test_root_close.py as in_flight; jobs below
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign

@@ -8,11 +8,13 @@ held_learner  the learner stays stopped (SIGSTOP) through the leader's SIGTERM: 
               stop's deadline and the process exits 75 (an abandoned stop's code) within the stop budget (35 s,
               src/manager.cc), logging the close it left (A1); the learner resumed and the leader restarted, the
               learner becomes a voter (A2) and the root keeps the tokens committed before the stop
+in_flight     the root leader stops within 15 s while an install of its checkpoint to a learner is in flight: the
+              close waits for the install's answer, which the transport carries through it
 
   test_root_close.py XAPIAND_BINARY CASE [ROUNDS [HOGS]]
 
 The harness is test_cluster_process.py's: its processes, checks, rounds, logs and the held install flight
-(held_install), which its root_close_in_flight case shares.
+(held_install).
 """
 
 from __future__ import annotations
@@ -104,6 +106,49 @@ def test_held_learner(binary: str, root: Path) -> None:
     t.check(False, f"node1 stopped with a root install held in flight (one of {ATTEMPTS} attempts)")
 
 
+def test_in_flight(binary: str, root: Path) -> None:
+    """The root leader stops in seconds with an install of its checkpoint in flight to a learner (held_install). A
+    root write after the flight's bundle makes the close's checkpoint a fresh one; node1 gets SIGTERM and node3
+    resumes 300 ms after. The close's checkpoint, refused behind the flight, waits for the flight's answer, which the
+    transport carries while the group closes: node1 exits 0 within 15 s, never at the install's 60 s timeout. A
+    round whose answer came after the close's bound (exit 75, the close left, as under a sanitizer on a loaded host)
+    starts over, as one that held no flight does; one round must exit 0."""
+    judged = False
+    budget = time.monotonic() + 220.0  # rounds start within ctest's 300 s; a held one ends within 45 s
+    for attempt in range(t.ROUNDS):
+        if time.monotonic() > budget:
+            print(f"in_flight: no round left in the budget after {attempt} rounds")
+            break
+        at = root / f"try{attempt}"
+        got = t.held_install(binary, at, "in_flight", attempt)
+        if got is None:
+            continue
+        nodes, _ = got
+        one, _, last = nodes
+        try:
+            one.create("--ttl", "never")
+            began = time.monotonic()
+            one.process.send_signal(signal.SIGTERM)
+            time.sleep(0.3)
+            last.process.send_signal(signal.SIGCONT)
+            code = one.exited(30.0)
+            took = time.monotonic() - began
+            print(f"in_flight: attempt {attempt}: node1 exited {code} in {took:.1f} s")
+            if code is None:
+                t.hung(one, "still running 30 s after SIGTERM")
+            if code == 75 and t.ROOT_CLOSE_LEFT in one.text():
+                print(f"in_flight: attempt {attempt}: the flight's answer came after the close's bound: again")
+                continue
+            t.check(code == 0 and took < 15.0, f"node1 exits 0 within 15 s of SIGTERM ({code} in {took:.1f} s)")
+            judged = True
+            break
+        finally:
+            for n in nodes:
+                n.process.send_signal(signal.SIGCONT)
+                n.stop()
+    t.check(judged, f"node1 stopped with a root install in flight, its close answered in time (one of {t.ROUNDS} rounds)")
+
+
 def logs(at: Path) -> None:
     """Each node log of the attempt holds no sanitizer report (a node that exits by _Exit keeps TSan's exit code
     from its status); every log's tail printed once a check failed."""
@@ -119,7 +164,7 @@ def logs(at: Path) -> None:
 
 def main() -> int:
     binary, case = sys.argv[1], sys.argv[2]
-    cases: dict[str, Callable[[str, Path], None]] = {"held_learner": test_held_learner}
+    cases: dict[str, Callable[[str, Path], None]] = {"held_learner": test_held_learner, "in_flight": test_in_flight}
 
     def once() -> int:
         root = Path(tempfile.mkdtemp(prefix=f"root_close.{case}.", dir=os.getcwd()))
