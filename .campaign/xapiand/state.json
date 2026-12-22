@@ -15714,6 +15714,26 @@
         "todo": "20860976"
       },
       "text": "to do, critical path first:\ntodo: land arm64-flakes (nothing keeps it from landing; new): `campaign land arm64-flakes`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T22:01:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T22:01:17",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1295",
+      "items": {
+        "asan-delete-flakes": "frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
+      },
+      "settles": {
+        "start": [
+          "asan-delete-flakes"
+        ]
+      },
+      "text": "set asan-delete-flakes: unlocks frees tests/test_index_delete.cc, src/database/replica_list.cc, src/database/replica_list.h for asan-delete-flakes"
     }
   ],
   "pins": [
@@ -16262,6 +16282,8 @@
       "after": [
         "arm64-flakes"
       ],
+      "base": "5adac0252a4d003bd7aba1390c7002c46eae2c4f",
+      "branch": "quest/xapiand/asan-delete-flakes",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -16285,9 +16307,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T22:01:17"
+      "updated": "2026-12-21T22:01:33",
+      "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
     },
     "automata": {
       "accepted": {
