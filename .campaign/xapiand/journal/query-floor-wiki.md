@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review (2026-12-21): changes 1-3 kept at the merged head; identity, suite and probe jobs being queued.
+State: waiting on jobs 261221-180543-cc2c90 261221-180626-1fd96f 261221-180632-b4392a 261221-180638-ce5d28 261221-180648-31a283 261221-180650-9a556b
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -81,7 +81,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the head build is in: submit at the merged head the identity jobs (idcheck.sh: response bodies of master
+1. Queued (build 261221-180543-cc2c90; identity 261221-180626-1fd96f (C-wiki), 261221-180632-b4392a (C-logs agg); suite 261221-180638-ce5d28; probes t2 261221-180648-31a283, p4 261221-180650-9a556b): wait, then read idcheck.json under $Q/id/{wiki,logs}, $Q/t2/*/reqcpu.json (reqcpu table), $Q/p4/*/*.sample.txt with phases.py --per <requests from profclass.json>. Was: submit at the merged head the identity jobs (idcheck.sh: response bodies of master
    rebuild -> c1 -> c2 -> c3 -> head, C-wiki kept set and C-logs agg subset, --for A3), `campaign verify --for A1`,
    then the strict probes t2 (reqcpu.sh: c1, c2, X: change 2's server CPU, the client/server split per class) and p4
    (profclass.sh: head, X: per-class profile for A2), chained with --after.
@@ -118,10 +118,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818 (done), 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, -160259-368561, -160302-64e65c, builds 261221-152049-c649c1, -152051-db7b07 |
-| A2 | probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
-| build | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e) |
-| A2b | profile p2 261221-130148-dbb100; pending e3 261221-164521-c99861, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |
+| A1 | profile p1 261221-130004-163c61; docs/perf/query-floor-wiki.md "A1"; pending: e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, 261221-131317-b7a3cb; pending e2 261221-152053-c7d818 (done), 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, -160259-368561, -160302-64e65c, builds 261221-152049-c649c1, -152051-db7b07 |; e2 rounds 2a-5b done: 261221-160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299 (5a's first try -160259-368561 timed out at the CPU speed limit; -160302-64e65c, -160306-b745c6 .. -160313-ac4a55 skipped after it)
+| A2 | pending t2 261221-180648-31a283 (c1, c2, X), p4 261221-180650-9a556b (head, X, per class); probe t1 261221-131325-da7c4a and profile p1; docs/perf/query-floor-wiki.md "A2" |
+| build | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b) |
+| A3 | identity pending 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (Blocked on) |
+| A1 suite | 261221-180638-ce5d28 (build-test at the head) |
+| A2b | profile p2 261221-130148-dbb100; pending e3 261221-164521-c99861, -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 |; done e3 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b (docs \"e3\")
 
 ## Result
 
