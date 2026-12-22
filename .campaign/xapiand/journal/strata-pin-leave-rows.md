@@ -35,11 +35,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   first failed round, so 1 round), and 2 local rounds with the edit (both pass). Edit 2 applied as
   written: `code == 0 and took < 5.0`, ROOT_CLOSE_LEFT `not in`, docstrings cite f7b035b4;
   in_flight's literal 75 is now EX_TEMPFAIL, the constant's one use.
-- test_loop_yield, new in 853f56: tests/test_loop_yield.cc:858 (parallel RESTORE items differ from
-  serial: object 31, a new numeric id after explicit ones, gets 132 vs 133) and :862 (totals
-  differ). Attribution: 261222-083638-01b004 at master d003e5f46 and 261222-083639-8251dc at the
-  head, each `ctest -R '^test_loop_yield$' --repeat until-fail:3`. Head only: find the strata
-  commit in 85c64fb..be39b21b (168 commits) and message strata's lead; the file is outside the set.
+- test_loop_yield, failed once in suite 853f56: :858 (parallel RESTORE items differ from serial:
+  object 31, a new numeric id taking the least used shard, gets 132 vs 133) and :862 (totals).
+  Attribution, `ctest -R '^test_loop_yield$' --repeat until-fail:3`: master d003e5f46
+  261222-083638-01b004 passes 3 of 3 (16-20 s a run); the head be59a8baf 261222-085121-649edf
+  passes 3 of 3 (29-30 s a run; 8251dc was cancelled by a head move). Not deterministic at the new
+  pin, so no strata commit to name and no message sent: a flake under the suite's load, its ids
+  hanging on when a buffer flushes (the test's own comment). Candidate if it recurs: strata's
+  parallel ingest (d556ffd5, e79f2888: builds off the writer), which moves that timing; the run is
+  also 1.6x slower at the new pin. The file is outside the set: the lead's (Blocked on).
 - Merged master (Xapiand:92ccbd124).
 
 ## Next
@@ -50,7 +54,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Blocked on
 
-The lead, two things (3, 4). Answered and moved out: the two suite failures (lead's Decision
+The lead, three things (3, 4, and test_loop_yield's flake in Doing: outside the set). Answered and moved out: the two suite failures (lead's Decision
 2026-12-22; see Doing).
 
 One doc line outside the set: docs/mechanisms/journal-durability.md:395 says the aborted upload's
