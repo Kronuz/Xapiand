@@ -26,9 +26,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - 2026-12-21: all 15 jobs passed (mutants each failed their test with the intended FAIL line).
   A/B table committed to docs/perf/README.md at generation-cache:507bd18 (docs only).
 
+- 2026-12-22: fix round 1 (review CHANGES at generation-cache:507bd18; F1 option a, N1, N3, N4).
+  Code generation-cache:a0100d5: every mutation hands what it drops to the caller's `removed`
+  (erased entry, overwritten value, grow()'s old table, whole table on clear() or a throwing
+  move), declared before the lock; erase's shift and the overwrite move, never copy; a throwing
+  move empties the table into `removed`; an overwrite looks the key up before growing. Tests:
+  test.cc `drops_after_release` (MoveProbe/CopyProbe x hashed/ordered, sites erase, clear,
+  overwrite, refused insert, grow, erase-shift-throws; then the same with re-entrant destructors
+  under a 10 s watchdog), exception_safety.cc `run_overwrite` and "a throwing erase leaves the cache
+  empty". Docs generation-cache:491ed83 (API, ARCHITECTURE, README, CHANGELOG, AGENTS N1, bench
+  label N3). Local: test, exception_safety, differential, TSan test.cc pass; the reviewer's
+  dtor_paths.cc reports nothing under the lock and every re-entrant case exits 0; the old header
+  (507bd18) fails the new test.cc and exception_safety.cc; mutants m13-m22 (mutants2.py, refs
+  refs/mutants/gen-cache-erase/m13..m22, parent 491ed83) all killed locally.
+
 ## Next
 
-1. Lead: correctness review of generation-cache:507bd18.
+1. Submit round-2 jobs (build-test, TSan, mutants m13-m20 for A2, m21/m22 for A1 if m5/m7 stale).
 
 ## Blocked on
 
@@ -69,6 +83,25 @@ ARCHITECTURE.md "Forgetting one key" and "Dropping values after the lock", CHANG
 Open: AGENTS.md (outside the set) still describes the pre-erase invariants.
 
 ## Rulings I made
+
+- R6 (F1, option a). One rule for every Key and Value: a mutation never destroys a live value
+  under the lock. Inside the table erase's shift and an overwrite move (never copy); grow()
+  keeps copying for throwing-move types (strong insert) and hands its old table to `removed`
+  (N4: same mechanism, fixed here). A move that throws in erase or an overwrite empties the cache
+  into `removed` (basic guarantee; before: erase strong for the erased entry and dropped the tail
+  under the lock, an overwrite kept a half-assigned value). Residual, documented in API.md and
+  ARCHITECTURE.md: a Value with no move constructor "moves" by copy, so its originals are destroyed
+  under the lock; not detectable by traits, no fix short of an O(capacity) rebuild per erase.
+- R7. An overwrite never grows the table (key looked up first): grow()'s old table and a
+  throwing overwrite's spill would otherwise share `removed.slots`.
+- R8 (N3). The cell times an empty cache's construct+destroy, the per-cache fixed cost the
+  review analyzed; renamed to "empty cache: construct+destroy" (ab.py, docs/perf), timing unchanged.
+- R9. A4 not rerun: `get` (hit and miss) and construction are unchanged; only try_insert's
+  overwrite/insert path changed, which A4 does not time.
+- Class swept (F1): "a value the cache stops holding is destroyed after the lock". Sites: erase's
+  entry (m13), erase's shift (m13), erase shift throw (m14), overwrite hashed (m15) and ordered
+  (m20), grow's old table (m16), try_insert/erase/clear `removed` before the lock (m17/m18/m19),
+  refused insert (test case). One value-checking case per site in test.cc drops_after_release.
 
 - R1. One clock instead of a global generation plus stripe generations: every invalidation takes
   `++clock`, erase stamps its stripe, clear stamps all 64; `generation()` and
