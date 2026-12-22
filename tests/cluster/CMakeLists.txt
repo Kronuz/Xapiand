@@ -135,7 +135,6 @@ target_link_libraries(xapiand_cluster_test_search PRIVATE
 	XAPIAND_PACKAGE_OBJ
 	XAPIAND_OBJ
 	BOOLEAN_PARSER_OBJ
-	LZ4_OBJ
 	prometheus-cpp::core
 	YAML_OBJ
 	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
@@ -159,7 +158,6 @@ target_link_libraries(xapiand_cluster_test_parity_parts PRIVATE
 	XAPIAND_PACKAGE_OBJ
 	XAPIAND_OBJ
 	BOOLEAN_PARSER_OBJ
-	LZ4_OBJ
 	prometheus-cpp::core
 	YAML_OBJ
 	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
