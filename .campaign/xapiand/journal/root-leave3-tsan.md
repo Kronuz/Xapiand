@@ -39,7 +39,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | lead (manual, 2026-12-22): job 261222-113619-1e1b91 at master reproduces the refusal ("unavailable: ..." under TSan with pauses); cause in Doing: tests/cluster/test_cluster_node.cc:787-814 asks the leave before every node names one leader and takes an unavailable answer as final (src/cluster/departure.cc:134-137, membership_root.cc:838-840) |
+| A2 | 261222-113614-2a06cb (0 of 20 failed); fails without: 261222-113617-218e45 (1 of 20 failed, 7 FAIL lines, at master) |
+| A3 | CI green at 4bd2e796e19b |
 
 ## Result
 
