@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: waiting on jobs 261221-211131-be3a05 261221-211133-2a0e18 261221-211134-e72729 261221-211136-7e7322 261221-211138-370ff9 261221-211140-d4a5c6 (lead, 2026-12-21: every round-2 job passed at Xapiand:aa11eec4f; these rerun them tagged for A1 and A3, since the gate reads tags, not rows; master merged at Xapiand:457148be4)
+State: waiting on jobs 261221-213955-f34b87 261221-213956-1e36a6 261221-213958-fc7255 261221-214000-227f67 261221-214001-e7dcf3 261221-214003-6003d1 (lead, 2026-12-21: A3 met by the A3-tagged reruns; these tag A1; master merged at Xapiand:457148be4)
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
@@ -69,7 +69,7 @@ Round 2, rerun at Xapiand:aa11eec4f by the lead (2026-12-21: the allowlist row m
 
 | Criterion | Evidence |
 |---|---|
-| A1 | the reverted-fix reproductions at the head (msg-3): test_node 261221-202749-a67dc4, loop_yield 261221-202752-d2672c, lanes per_group 1 261221-202755-f992f0, t10 20 s bound 261221-202759-91b154; tagged for A1 and A3 (the land gate reads job tags): mutants 261221-211131-be3a05, 261221-211133-2a0e18, 261221-211134-e72729, 261221-211136-7e7322; head runs 261221-211138-370ff9, 261221-211140-d4a5c6 |
+| A1 | the reverted-fix reproductions at the head (msg-3): test_node 261221-202749-a67dc4, loop_yield 261221-202752-d2672c, lanes per_group 1 261221-202755-f992f0, t10 20 s bound 261221-202759-91b154; tagged for A1 and A3 (the land gate reads job tags): mutants 261221-211131-be3a05, 261221-211133-2a0e18, 261221-211134-e72729, 261221-211136-7e7322; head runs 261221-211138-370ff9, 261221-211140-d4a5c6; tagged A1 only (a repeated --for kept the last): mutants 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67; head runs 261221-214001-e7dcf3, 261221-214003-6003d1 |
 | A2 | test_node x18 261221-202711-2699b4; loop_yield x48 261221-202715-900401; lanes bound x3 261221-202721-9cd72f; t10_lua_asan x6 261221-202737-80962e |
 | A3 | test_node 261221-202749-a67dc4; loop_yield 261221-202752-d2672c; lanes (per_group 1) 261221-202755-f992f0; t10 20 s bound 261221-202759-91b154 |
 | A4 | docs/perf/arm64-flakes.md |
