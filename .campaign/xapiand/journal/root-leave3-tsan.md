@@ -1,6 +1,6 @@
 # root-leave3-tsan: journal
 
-State: waiting on jobs 261222-113614-2a06cb 261222-113617-218e45 261222-113619-1e1b91 261222-113621-e8f1a5
+State: ready for review (evidence complete but CI at 4bd2e796e; the lead lands with the review waived)
 Quest: .campaign/xapiand/quests/root-leave3-tsan.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
