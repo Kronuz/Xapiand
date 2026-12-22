@@ -1,6 +1,6 @@
 # asan-delete-flakes: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/asan-delete-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,33 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 (2026-12-21). Power-cut flake root-caused (test model) and fixed at Xapiand:114e24f71; name_recovery
+  diagnosed (test model, file held by root-close-deadline): exact edit under Blocked on. Mutant
+  `mutant/asan-delete-flakes-settle` (head with the settle removed, gate kept). Probe
+  ~/.scratch/xapiand/asan-delete-flakes/root_window_probe.py shows the root's two-voter window.
 
 ## Next
 
-1. <step>
+1. Read the round's jobs (Evidence); if the window probe refutes the two-voter cause, re-diagnose A3.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+- lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in
+  `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:
+
+  ```python
+          check(root_grown([one, two, three], 3, 120.0), "the root grows to three voters before a member dies")
+  ```
+
+  Cause: the root grows 1 -> 3 voters one promotion at a time (strata `placement/repair.hh` step 2,
+  "promote a learner ... else add one"), so it holds {node1, first joiner} while the second learner
+  installs (slow under ASan, B45). The test kills node3 right after it joins; when node3 is that
+  first joiner (id 2 in run 50916740996), one voter of two is left: no root leader, so no member
+  logs "node 2 suspect -> down" (liveness runs only at the root leader, membership_node.h:248), the
+  wiped node3 is never refused (admission needs the leader) and `node remove 2` answers "no root
+  leader answers": the four FAILs, then the 180 s ctest timeout. The second wipe already waits for
+  `root_grown(..., 3, ...)` (line 1172); the edit makes the first one symmetric. Recommendation: the
+  lead folds it into root-close-deadline, or lets this quest's file set take that file for one line.
 
 ## Evidence
 
@@ -33,14 +51,28 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | pending: see jobs below |
+| A2 | cause: tests/test_index_delete.cc check_listed (was :1699 at master) read the list right after a found whose promote (pending -> live) src/database/pool.cc:1454 posts unwaited on `replica_work_` (DatabasePool::listed_live, called at src/database/shard.cc:378); test model, not product: the `pending` entry carries the marker's bytes, which a start writes again (L3, L4). Mutant job below. |
+| A3 | diagnosed (Blocked on); 10-round job pending |
+| A4 | CI on push |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Pending the round's jobs. Change: tests/test_index_delete.cc only (`PoolTestAccess::settle_list_work`,
+`ListGate`, check_listed settles first; its failure line lists each entry's state).
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 Test model, not product. The CI signature (marker live; `listed` and `settled` both false, at
+  create cuts 0, 1, 2, 4, 5, 9; never at a drop cut) is exactly an entry still `pending`: only the
+  create loop founds anew in the checked Server, and only a found posts a promote. No durability gap:
+  promote is unwaited by design (replica_list.h `promote`, L3) and a start settles a `pending` entry.
+- R2 The fix waits for the list work (`strata::executor::group::wait`), not a poll with a bound: the
+  promote is the only posted work a found adds, so a wait is exact. The gate (a posted item blocking
+  until check_listed releases it) forces the losing interleaving every create cut, so the mutant
+  fails deterministically instead of only under load.
+- R3 Class: "a test reads a replica-list state that a posted, unwaited step changes". Sites in
+  tests/: check_listed's create caller (fixed, gated); its drop caller (reads after a start only:
+  start puts synchronously, settle is a no-op); test_index_delete.cc:436, :520 (after a start, sync);
+  :665 `live_within` (a wake opens on another executor, then promotes: polled with a 10 s bound,
+  left as is); test_index_delete_node.cc:608 (reads an entry an earlier start put). No other site.
