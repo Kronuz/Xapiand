@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs 261222-082600-fe7089 261222-083638-01b004 261222-083639-8251dc
+State: ready for review
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,8 +48,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. The A1 suite at Xapiand:4d7a876ee (verify below); held_learner is expected to fail there and on
-   master (8bd6fe), the lead's bisect.
+1. The A1 suite at Xapiand:6261fbd5c's code (test_pool and held_learner follow strata 74963c89
+   and f7b035b4); test_loop_yield may flake (Doing).
 2. A2, A3, A4 and the consensus 008482d move: blocked on the lead (below, 3 and 4).
 
 ## Blocked on
