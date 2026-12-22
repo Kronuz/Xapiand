@@ -117,3 +117,71 @@ first needs it; no other request allocates the 64 KiB buffer.
 - The master rebuild itself, the bump's exact source, ran C-wiki at S/X 0.94 on and/count p50 where the bump's own
   binary ran 1.13 in e6: same code, another build, 17% apart. e2 puts both builds, fix 2, change 1 and change 2 in
   the same rounds to measure that build-to-build spread before any of these differences is read as code.
+
+## e2: the build A/A, fix 2, the bump, changes 1 and 2 in the same rounds
+
+Five strict rounds of the C-wiki kept set (speed-floor's driver, 3 runs per arm per round, the arms rotating so each
+leads in turn). Each round is two jobs: `a` runs fix 2, the bump's shipped binary and master rebuilt from the bump's
+source (Xapiand:f1fcdfa2a); `b` runs change 1 (Xapiand:6372bdf99) and change 2 (Xapiand:83c4af6df). Jobs: round 1
+261221-152053-c7d818 (all five arms), 2a/2b 261221-160233-e8ae70, -160248-d154cb, 3a/3b -160250-0c4a4e, -160252-510a9d,
+4a/4b -160254-b013c9, -160256-33466c, 5a/5b 261221-164519-b9bffb, -164520-e2b299 (5a's first try -160259-368561 ended
+at the CPU speed limit, exit 124). S/X per round, median (min-max) over the five rounds:
+
+| Class | fix 2 | bump | master rebuild | change 1 | change 2 |
+|---|---|---|---|---|---|
+| p50 term/count | 0.521 (0.486-0.552) | 0.560 (0.459-0.591) | 0.501 (0.407-0.552) | 0.440 (0.368-0.752) | 0.459 (0.358-0.639) |
+| p50 term/search | 0.663 (0.623-0.722) | 0.698 (0.594-0.789) | 0.636 (0.550-0.722) | 0.576 (0.448-0.909) | 0.567 (0.431-0.742) |
+| p50 and/count | 1.016 (0.974-1.136) | 1.001 (0.872-1.041) | 0.962 (0.743-1.042) | 0.951 (0.781-1.130) | 0.979 (0.814-1.068) |
+| p50 and/search | 1.043 (0.902-1.199) | 0.953 (0.928-1.337) | 0.949 (0.882-1.172) | 0.979 (0.730-1.185) | 0.960 (0.727-1.027) |
+| p50 phrase/count | 1.111 (1.046-1.254) | 1.009 (0.870-1.228) | 0.927 (0.767-0.972) | 1.075 (0.934-1.259) | 1.125 (0.893-1.273) |
+| p50 phrase/search | 1.057 (1.009-1.213) | 0.944 (0.855-1.269) | 0.918 (0.761-0.988) | 1.087 (0.951-1.228) | 1.022 (0.849-1.254) |
+| p99 term/count | 0.510 (0.393-0.540) | 0.477 (0.358-1.207) | 0.490 (0.434-0.728) | 0.430 (0.369-1.291) | 0.545 (0.340-0.631) |
+| p99 term/search | 0.596 (0.400-1.460) | 0.884 (0.376-1.697) | 0.521 (0.334-0.932) | 0.508 (0.357-1.055) | 0.390 (0.219-0.513) |
+| p99 and/count | 0.535 (0.390-0.570) | 0.590 (0.392-0.854) | 0.403 (0.348-0.592) | 0.410 (0.352-0.499) | 0.474 (0.386-0.563) |
+| p99 and/search | 0.799 (0.694-1.363) | 1.277 (0.496-1.444) | 0.700 (0.564-0.859) | 0.686 (0.508-1.290) | 0.666 (0.521-0.733) |
+| p99 phrase/count | 0.942 (0.553-1.021) | 1.095 (0.963-2.540) | 1.107 (0.637-2.478) | 1.008 (0.546-2.229) | 0.969 (0.734-1.320) |
+| p99 phrase/search | 1.061 (0.741-1.909) | 1.082 (0.894-2.357) | 0.890 (0.626-1.035) | 1.025 (0.801-1.836) | 0.868 (0.646-1.294) |
+
+X against itself in the same rounds (X beside one arm over X beside another): medians 0.90-1.09 at p50, 0.81-1.21 at
+p99, single rounds 0.73-1.36 and 0.58-1.78. That is the instrument's resolution: about 10% at p50 over five rounds, far
+more at p99.
+
+- Build A/A: the bump's shipped binary and a rebuild of its exact source differ by 0.01-0.08 in S/X at p50, the
+  shipped one higher, inside X's own A/A in the same jobs (0.90-0.97 at p50). e6's 1.13 against e1's 0.94 on
+  and/count is drift between jobs, not a build artifact this instrument can see.
+- The bump against fix 2: no cost at p50 (and/count 1.016 -> 1.001, phrase/count 1.111 -> 1.009). Its cost is in the
+  tail: p99 and/search 0.799 -> 1.277, phrase/count 0.942 -> 1.095, term/search 0.596 -> 0.884, as t1 put it outside
+  the server's window.
+- Change 1 against master: p50 within the A/A on every class; p99 and/search 0.700 -> 0.686, term/count 0.490 ->
+  0.430, inside the spread. Its measured effect is CPU: p3's -9% busy samples (0.221 -> 0.201 ms per request).
+- Change 2 against change 1: p50 within the A/A (and/count 0.951 -> 0.979, phrase/count 1.075 -> 1.125); p99
+  term/search 0.508 -> 0.390, phrase/search 1.025 -> 0.868, and/search 0.686 -> 0.666, inside the spread.
+- Where the head stands (change 2's column): term meets at p50 and p99; `and` meets at p99; `and` and phrase miss at
+  p50 by 15-30% (0.96-1.13 against 0.8), phrase at p99 by 10-20%.
+
+## e3: change 3 on the C-logs agg cells (A2b)
+
+Five strict rounds of the C-logs agg subset (`q/logs.agg.jsonl`), change 2 against change 3 (Xapiand:4f2474b18), jobs
+261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b:
+
+| Class | change 2 S/X | change 3 S/X | change 3 / change 2 | X A/A |
+|---|---|---|---|---|
+| p50 agg_histogram/search | 0.826 (0.746-0.874) | 0.531 (0.484-0.559) | 0.658 (0.647-0.682) | 0.955 (0.898-1.039) |
+| p50 agg_stats/search | 0.738 (0.610-0.829) | 0.701 (0.594-0.801) | 0.984 (0.922-1.033) | 0.982 (0.873-1.115) |
+| p50 agg_terms/search | 0.775 (0.730-0.827) | 0.699 (0.671-0.788) | 0.975 (0.933-1.051) | 0.930 (0.805-1.044) |
+| p99 agg_histogram/search | 0.755 (0.709-0.817) | 0.528 (0.470-0.563) | 0.660 (0.608-0.821) | 1.006 (0.855-1.125) |
+| p99 agg_stats/search | 0.729 (0.493-0.840) | 0.722 (0.634-0.909) | 0.979 (0.879-1.298) | 1.138 (0.970-1.313) |
+| p99 agg_terms/search | 0.795 (0.642-0.832) | 0.702 (0.600-0.731) | 0.925 (0.907-1.111) | 0.955 (0.784-1.122) |
+
+- Change 3 takes agg_histogram/search 34% faster at p50 (106 -> 70 ms; every round 0.647-0.682, outside the A/A) and at
+  p99 (123 -> 80 ms): the cell that straddled 0.8 now meets at 0.53 in every round.
+- agg_stats/search p99, the other straddling cell, change 3 does not touch (0.979): 0.722-0.729 at the median of ten
+  strict rounds over both arms, one round of five above 0.8 at each. It meets at the strict median.
+
+## Decisions on changes 1-3
+
+1. Change 1 (the unpacker at first use): kept. No latency effect this instrument resolves; 9% less server CPU per
+   request (p3), and one 64 KiB allocation per request fewer.
+2. Change 2 (the per-thread stored frame): kept. No p50 effect; p99 of the search classes 3-23% lower, inside the
+   spread; its CPU is measured in t2. It keeps at most one frame (dropped past 1 MiB) per reading thread.
+3. Change 3 (a histogram bucket's key once per run): kept, a measured win (above).
