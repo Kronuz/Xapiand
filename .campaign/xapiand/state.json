@@ -15684,6 +15684,21 @@
         "todo": "2dfe858a"
       },
       "text": "to do, critical path first:\ntodo: resume memory-floor (the journal State is \"ready to land A1 (lead, 2026-12-17): gate f179cb passed at 40bcd1e22; CI 49977371659's two failures (leader_restart, three under TSan) are master flakes, rerun.\": set State ready for review at abeb8d0cc6b2; new): `campaign status memory-floor`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T21:59:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T21:59:06",
+      "by": "campaign",
+      "closed": "arm64-flakes landed at c5584d517",
+      "id": "msg-1293",
+      "settles": {
+        "todo": "f1e26ff2"
+      },
+      "text": "to do, critical path first:\ntodo: resume arm64-flakes (its journal waits on jobs 261221-213955-f34b87, 261221-213956-1e36a6, 261221-213958-fc7255, 261221-214000-227f67, 261221-214001-e7dcf3 and 261221-214003-6003d1, which passed 4 min ago; new): `campaign status arm64-flakes`, read them, or park it with a reason"
     }
   ],
   "pins": [
