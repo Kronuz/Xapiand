@@ -1,6 +1,6 @@
 # memory-floor-wiki: journal
 
-State: waiting on jobs 261222-015654-9c5e21 261222-015657-e6c439 261222-015659-508652 261222-015701-9d7f34 261222-015704-6c35fa 261222-015706-0e7ab1 261222-015709-7ae7ab 261222-015711-1cbbd7 261222-015714-6c9add 261222-015715-ff02e5 261222-015717-2c7dbc
+State: waiting on jobs 261222-043131-8c6742 261222-043133-0644ee
 Quest: .campaign/xapiand/quests/memory-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,11 +63,30 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   1cbbd7 / 6c9add C-logs rounds 1 / 2 / 3 x 5 runs; lite ff02e5 (no --for); gate 2c7dbc. The tool cancelled lite
   9c65ae and gate b48b8f at the move; 54b702 (running), 1c4611, 311492, fb587c stay at 417c9252a.
 
+- Step 4 (resumed by a fresh contributor, 2026-12-22): fix 1b's jobs all ended. Passed: test 9c5e21, A3 0e7ab1 /
+  7ae7ab / 1cbbd7 / 6c9add, attribution ff02e5, gate 2c7dbc; mutants e6c439, 508652 exit 8 as they must. A2
+  footprint 9d7f34 and 6c35fa failed without measuring: abx.sh wrote `abx/b1/<corpus>/<arm>/r1.log` into a
+  directory it never made. abx.sh line 19 now makes it (`mkdir -p`); run.sh takes `ABX_DATA` (default unchanged)
+  so a dry run can use a 200-doc sample (`.scratch/.../dry-data`). Dry run under quiet light, slot's head and
+  master binaries, 3 rounds: every arm measured, summary printed. Resubmitted, same level, bounds and refs:
+  261222-043131-8c6742 C-wiki, 261222-043133-0644ee C-logs.
+- A3 at fix 1b (C-logs rounds combined in `.scratch/.../a3/b-logs`, report `a3/b-logs.report.txt`): every class
+  that meets D198 at master meets it at head on both corpora; the classes that miss at head miss at master too
+  (C-wiki p50 `and`, p50/p99 `phrase`, peak_rss on both). C-wiki head/master: docs/s 1.008, peak_rss 0.895;
+  p99 phrase/search 1.121 (1.078-1.143), the one cell above 1 in every round (a class already missing at master,
+  0.913 -> 1.045 S/X; the index bytes are equal, disk 1.000). C-logs head/master: docs/s 1.028, peak_rss 0.977; no
+  class past 0.8 at head.
+- Attribution ff02e5 (lite, C-wiki, snapshot 9 at 134.0 MiB footprint, 140.4 MB live; 1de0e0 at master had 160.4):
+  the parse zone is gone; what remains per pending object is the prepared body's zone (35.5 MB in 12,000 blocks,
+  `Schema::index`), StrataDocument (intern 23.9 + add_posting 9.3 + integer terms 3.4 + fields 1.3 + values 0.7,
+  about 38.6 MB), data maps (`_init_map` 9.6 + hash 1.9) and `engine::Document` 2.0: about 22 KiB per object at
+  some 4,000 pending, against the 1.2 KiB of data the bound counts. That is option 2's lever.
+
 ## Next
 
-1. When the jobs end: fill A2/A3 rows and the perf note's fix-1 section (combine the C-logs A3 rounds: copy
-   `.scratch/.../a3/logs-r{1,2,3}/{head,master}/logs/*/r*.json` into one tree, then `closing_floor.py report` and
-   `a3_compare.py`). If C-wiki S > X still: option 2 (count held bytes in the pending bound) with A3's batch classes.
+1. When 8c6742 / 0644ee end: fill A2's rows and the perf note's fix-1b section (A3 and the attribution above). If
+   C-wiki S > X still: option 2 (count held bytes in the pending bound), checked against A3's classes (docs/s
+   margins: C-wiki S/X 2.82, C-logs 1.79 against D198's 1.25).
 2. Linux memory.peak: pending (lead); no VM started here.
 
 ## Blocked on
@@ -95,10 +114,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A2 | pending: 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-015701-9d7f34 (C-wiki head/master/X), 261222-015704-6c35fa (C-logs head/master/X); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
-| A3 | pending: 261222-015706-0e7ab1 (C-wiki), 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add (C-logs rounds 1-3) |
+| A2 | pending: 261222-015654-9c5e21 (test), 261222-015657-e6c439, 261222-015659-508652 (mutants), 261222-043131-8c6742 (C-wiki head/master/X), 261222-043133-0644ee (C-logs head/master/X); before rows 261221-235900-8701e5 (C-wiki 1.126), 261221-235901-2101d1 (C-logs 0.701) at abfd7c7ea = master; Linux: pending (lead) |
+| A3 | 261222-015706-0e7ab1 (C-wiki), 261222-015709-7ae7ab, 261222-015711-1cbbd7, 261222-015714-6c9add (C-logs rounds 1-3): every class meeting D198 at master meets it at head |
 
-Other jobs: fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
+Other jobs: fix 1b A2 footprint 261222-015701-9d7f34, 261222-015704-6c35fa (failed: abx.sh made no per-arm directory; nothing measured), attribution 261222-015715-ff02e5, gate 261222-015717-2c7dbc (passed). Fix 1a at 417c9252a: 261222-010727-e7a0fd (test, passed), 261222-010732-5d23bd (mutant, failed as it
 must), 261222-010759-e0bf87 (C-wiki 1.067), 261222-010803-b9745b (C-logs 0.744), A3 261222-010807-54b702,
 261222-010812-1c4611, 261222-010816-311492, 261222-010820-fb587c (superseded, left to run). Earlier: 261221-233258-a93591 (exit 124: CPU speed limit 68%, rows informative), 261221-233306-7c837f and
 261221-233307-dc6b30 (skipped behind it), 261221-235858-1de0e0 (attribution, exit 0).
