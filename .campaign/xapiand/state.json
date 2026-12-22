@@ -15600,6 +15600,21 @@
         "todo": "f614c8cf"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261221-180543-cc2c90, 261221-180626-1fd96f, 261221-180632-b4392a, 261221-180638-ce5d28, 261221-180648-31a283, 261221-192302-b820a3 and 261221-192302-8b17c5, which passed 1 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T20:59:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T20:59:31",
+      "by": "campaign",
+      "closed": "root-close-deadline set to review; F1-F3 confirmed by jobs (b152cd, 44d40c, c8f3b3, 3b1c3f, d81e68); F2 changed design, so a scoped re-check runs; F4 waits on one-zstd's tests/cluster/CMakeLists.txt",
+      "id": "msg-1288",
+      "settles": {
+        "todo": "6f29efc3"
+      },
+      "text": "to do, critical path first:\ntodo: review root-close-deadline (its journal says waiting on jobs 261221-193322-3b1c3f 261221-193326-b152cd 261221-193330-44d40c 261221-193335-c8f3b3 261221-193338-d81e68 261221-195603-6f6ed7 (suite rerun by the lead: 71413d failed only cluster_node_leader_none, test_node.cc:336, a leader-change bound under load 50+, a test this round does not touch) 261221-193352-b5807e; then launch its correctness review; required probes, the last round's Not run: correctness: - held_learner and root_close_in_flight under load (`ROUNDS HOGS`): not run; the TSan x3 timings are all I have (N4). - Left close in the `changing_` path (a join or drop under way at the deadline) and in the `inflight` path: not probed. Both release or keep the Group by code reading (the join's late home step installs it; `inflight` releases it). - ASan or TSan of the probes: the fds count shows F1's destruction directly. The use-after-free that follows it in a process is argued from membership_root.cc:565 and strata group.hh:229, not run. - A process-level reproduction of F2 (a closed cluster of one whose Stop 1 uses the whole budget).; new): `campaign set root-close-deadline status=review`"
     }
   ],
   "pins": [
