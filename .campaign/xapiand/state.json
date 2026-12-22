@@ -46797,7 +46797,35 @@
         "src/engine/strata/doc_view.cc",
         "src/aggregations/bucket_numeric.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-21T20:30:56",
+          "ci": {
+            "commit": "aaf866f6a1f5b26428737a110363dcc5787608a5",
+            "runs": [
+              50931863041
+            ]
+          },
+          "commit": "b7fccd214e91322d5f2b52369c4ec4b55c429ab8",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "3a98f54cd39d0475ab3e40738c50a057d4cee8d8",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261221-180638-ce5d28",
+              "level": "light",
+              "seconds": 1138.6,
+              "state": "done",
+              "what": "query-floor-wiki check build-test at 3a98f54cd39d"
+            }
+          ],
+          "final": false,
+          "from": "4281e333c8e81095723976f237d324990bd730ad",
+          "reason": "changes 1-3 (lazy body unpacker, per-thread stored-frame buffer, histogram key cached per run) per the quest file's May land early and the lead's 2026-12-21 contract: identity on both corpora (1fd96f, b4392a), suite ce5d28, t2 31a283/8b17c5, CI 50931863041 green at aaf866f6a; agg_histogram 34% faster at p50, no class slower beyond the 10% A/A spread",
+          "tested": "aaf866f6a1f5b26428737a110363dcc5787608a5"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [
@@ -46808,7 +46836,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-21T15:22:24",
+      "updated": "2026-12-21T20:30:56",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
