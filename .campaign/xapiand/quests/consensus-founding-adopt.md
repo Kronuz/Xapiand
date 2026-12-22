@@ -19,6 +19,7 @@ Consumes consensus:founding (Detent's consensus-founding).
 
 ## Decisions
 
+- Lead, 2026-12-22 (msg-1322, Detent's lead): from consensus:7c51134 (hunt-publish-empty-list), transport `publish` refuses an empty list and bad or repeated names with std::system_error (EINVAL) before any write; before, an empty list crashed and a bad name threw std::invalid_argument. Callers of publish catch std::system_error only.
 - Lead, 2026-12-22: consensus-founding landed at consensus:e2f9550 (msg-1307), which contains 008482d and pins journal 9e507b4 while Xapiand pins journal a2f10bf (strata 7c6f95e2's pin): the consensus move needs the journal move strata-pin-leave-rows brings, so this quest starts after it lands. cert-renewal (identity.*) starts after this one. Detent's lead: join_detail keeps using-declarations for publish/IdentityFile, which membership_root.cc:1030-1031 use; renaming those two lines is optional.
 - Lead, 2026-12-21: planned at Detent's lead's request (msg-1302); after detent:consensus-founding. The security review covers the moved certificate code's call sites only; the library code is reviewed in Detent's quest.
 
