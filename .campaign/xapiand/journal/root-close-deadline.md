@@ -1,6 +1,6 @@
 # root-close-deadline: journal
 
-State: waiting on jobs 261221-193322-3b1c3f 261221-193326-b152cd 261221-193330-44d40c 261221-193335-c8f3b3 261221-193338-d81e68 261221-193349-71413d 261221-193352-b5807e
+State: waiting on jobs 261221-193322-3b1c3f 261221-193326-b152cd 261221-193330-44d40c 261221-193335-c8f3b3 261221-193338-d81e68 261221-195603-6f6ed7 (suite rerun by the lead: 71413d failed only cluster_node_leader_none, test_node.cc:336, a leader-change bound under load 50+, a test this round does not touch) 261221-193352-b5807e
 Quest: .campaign/xapiand/quests/root-close-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -78,7 +78,7 @@ refs/mutants/root-close-deadline-f2 Xapiand:bf55528c9 (the closed node's root cl
 
 | Criterion | Evidence |
 |---|---|
-| A1 | process cases 261221-193322-3b1c3f; close cases 261221-193326-b152cd; fails-without F1 261221-193330-44d40c, F2 261221-193335-c8f3b3; TSan (held_learner x3, root_close_in_flight x3, close cases) 261221-193338-d81e68; build-test 261221-193349-71413d |
+| A1 | process cases 261221-193322-3b1c3f; close cases 261221-193326-b152cd; fails-without F1 261221-193330-44d40c, F2 261221-193335-c8f3b3; TSan (held_learner x3, root_close_in_flight x3, close cases) 261221-193338-d81e68; build-test 261221-195603-6f6ed7 (suite rerun by the lead: 71413d failed only cluster_node_leader_none, test_node.cc:336, a leader-change bound under load 50+, a test this round does not touch) |
 | A2 | held_learner (node3 a voter, tokens kept) 261221-193322-3b1c3f |
 | A3 | `docs/mechanisms/cluster-membership.md` (its close row names the deadline; Xapiand:7537a14c4, 7c53e8805) |
 
