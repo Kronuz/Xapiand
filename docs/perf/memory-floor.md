@@ -1,6 +1,6 @@
 # memory-floor: where Xapiand on strata's load peak is allocated
 
-> Status: CURRENT (2026-12-08). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
+> Status: CURRENT (2026-12-16). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
 > dry run measured, and A2's first two fixes (sites 1 and 4) measured against it; the other sites are proposals.
 
 ## What ran
@@ -172,6 +172,104 @@ lands) or Kronuz/msgpack. One more fix for StrataDocument fits inside its files:
 document is built, which needs the handler to say when that is. Two field tables per document (Document's and
 StrataDocument's, each copying the names) are one mechanism twice; merging them is a seam change, not done here.
 
+## At master after cluster, and the msgpack zone
+
+Measured at Xapiand:9679ebbe1 (cluster landed, c1 and c2 in), Release with LTO as before, against the same X binary.
+
+### S against X
+
+Plain load, S and X in one job, S first in odd rounds (jobs 261216-130305-407011 C-logs, 261216-130335-87bb4e
+C-wiki; footprint peak in MiB):
+
+| Corpus | S | X | S/X (medians) |
+|---|---|---|---|
+| C-logs 200,000 | 99.5, 102.7, 101.3 | 141.8, 133.5, 130.9 | 0.76 |
+| C-wiki 50,000 | 160.2, 153.6, 146.4 | 131.9, 131.3, 128.6 | 1.17 |
+
+C-logs meets the target; C-wiki misses by 17%. S's docs/s medians (14,011 and 6,330) ran far below its December 8
+rows (22,424 and 9,118), and X's C-wiki rounds spread from 1,071 to 2,295, on a host at load 72 of 16 CPUs with its
+CPU speed limit at 94%: rates here compare arms within one job, never across jobs.
+
+### What the start's spike holds now
+
+Lite snapshot rows at master (261216-130337-cacc01 C-logs from 80 MiB, 261216-130338-f6cab4 C-wiki from 110 MiB;
+`sites.py`, live MB at the highest snapshot):
+
+| Site | C-logs | C-wiki |
+|---|---|---|
+| A msgpack zone per parsed object (`Request::append`, site 3) | 35.5 | 35.0 |
+| The admitted object's default `prepared` tuple (`take_one`, site 2): its MsgPack's zone and its native document | 34.7 | 34.4 |
+| StrataDocument's term table growing (`intern` under `add_posting` and `add_term`) | 3.1 | 26.3 |
+| msgpack's per-map key index (`_init_map` from `document_id_of`, site 5) | 5.3 | 8.8 |
+| Thread stacks | 8.6 | 8.6 |
+
+Sites 2 and 3 are the same allocation: `msgpack::zone` mallocs its first chunk, 8 KiB, when it is constructed
+(Kronuz/msgpack `cpp11_zone.hpp`, `chunk_list(size_t)`; unchanged on msgpack main 38e58a0). A MsgPack that holds
+nil or a scalar never allocates from its zone and still holds 8.2 KiB, and a 135-byte parsed line holds the same.
+
+### The zone's first chunk, deferred: a probe
+
+A prototype (Kronuz/msgpack 1e9aaaf, the pin, plus `ecced94` on a scratch branch) takes the first chunk at the first
+allocation, 512 bytes, and doubles each next one up to 8 KiB. Its library suite passes under ASan and UBSan. On
+C-logs against the same commit's pin (job 261216-134937-8c4783, 3 rounds rotated):
+
+| Arm | Footprint peak | Median | When the peak came | Footprint at the end |
+|---|---|---|---|---|
+| pin | 103.3, 106.8, 100.5 | 103.3 | 1.8-2.3 s, the start's spike | 30-45 MiB |
+| lazy, 512 B doubling | 100.9, 103.0, 109.8 | 103.0 | 13.2-13.6 s, late in the load | 89-94 MiB |
+
+The spike fell (footprint at 2 s: 58-75 MiB against 68-95), but the footprint then climbed through the load: at its
+end `vmmap` counts 9.8 MB allocated and 75.6 MB of dirty free space in the malloc zones (89%), where the pin's run
+has 10.0 MB and 15.7 MB (62%). Small chunks of 0.5-4 KiB, freed among longer-lived blocks of the same size classes,
+stay dirty; the 8 KiB chunks did not. As a change it trades the spike for a plateau of the same height: not a fix.
+
+A second variant (`d14c3b2`) defers the first chunk to the first allocation at today's 8 KiB, so a nil or scalar
+MsgPack holds none. Three arms in one job, rotated (261216-145503-451232 C-logs, 261216-145506-5c39e9 C-wiki; footprint
+peak MiB: rounds, median):
+
+| Arm | C-logs | C-wiki |
+|---|---|---|
+| pin (h0) | 102.1, 99.4, 103.8: 102.1 | 147.9, 144.3, 153.8: 147.9 |
+| lazy, 512 B doubling (mp) | 109.5, 107.1, 107.3: 107.3 | 134.1, 134.6, 126.8: 134.1 |
+| lazy, 8 KiB (mp8) | 99.6, 106.0, 106.7: 106.0 | 149.4, 149.7, 146.6: 149.4 |
+
+mp8 is the pin within the A/A band on both (1.04 and 1.01), its peak at the same 1.9-2.5 s and its footprint at 2, 4
+and 8 s the pin's. Sites 2 and 3's zones at the spike are not empty: each allocates from its zone, so each still takes
+its 8 KiB chunk and deferring it saves nothing. mp's C-wiki spike is 9% lower (0.91, inside the 12% band), with its C-logs late plateau again (85-89 MiB
+at 12 s against the pin's 31-62). The zone's chunk size is not the lever; how many documents are prepared at once is:
+sites 2, 3 and the term table all scale with it (fix 6, preparing in PENDING_BYTES slices, in `handler.cc`). The
+first try of this job, 261216-142322-385174, stopped at its build's 30-minute limit (three Release dirs, one from
+scratch, on a loaded host); a build job, 261216-145451-afc1d1, now builds the new dir first.
+
+### A document's term at 24 bytes: reverted
+
+The C-wiki snapshot f6cab4 holds 37.8 MB in StrataDocument at the spike, about 19.5 MB of it `DocTerm` vectors.
+c3 (Xapiand:988fb69e0, bound d8fde2e8f) took `DocTerm` from 36 to 24 bytes: no stored hash (table growth and lookups
+hash the term's bytes) and no `last` position (the chain runs newest first, `positions_into` reverses it). Expected
+saving on C-wiki: about 6.5 MB, 4% of the peak, inside the 12% band, so the rows ran 7 and 8 rounds. Base is its
+parent, Xapiand:5127a1d38; both in one strict job, order rotated (`abp.sh`; jobs 261216-193152-9204f2 C-logs,
+261216-193154-d23e66 C-wiki):
+
+| Corpus | Arm | Footprint peak (MiB) | Median | docs/s | Median |
+|---|---|---|---|---|---|
+| C-logs | base | 99.8, 102.1, 106.7, 100.9, 103.2, 132.7, 110.6 | 103.2 | 13,886, 13,455, 13,881, 13,828, 13,331, 13,625, 14,197 | 13,828 |
+| C-logs | c3 | 102.7, 105.6, 104.1, 103.4, 103.2, 105.9, 101.4 | 103.4 | 13,712, 13,864, 13,104, 14,151, 13,914, 13,648, 14,210 | 13,864 |
+| C-wiki | base | 146.8, 151.6, 148.3, 153.4, 147.3, 154.1, 143.0, 144.5 | 147.8 | 7,038, 7,099, 6,989, 6,969, 6,955, 6,808, 6,837, 7,050 | 6,979 |
+| C-wiki | c3 | 156.6, 142.2, 144.6, 140.9, 145.8, 143.4, 145.0, 152.6 | 144.8 | 6,952, 6,889, 6,697, 6,865, 6,773, 6,744, 6,847, 6,712 | 6,810 |
+
+c3/base: C-logs peak 1.002, docs/s 1.003 (no change); C-wiki peak 0.980 (3.0 MiB, half the expected saving, lower in
+5 of 8 paired rounds, inside the band) and docs/s 0.976 (2.4% lower, c3 below base in 7 of 8 paired rounds: inside
+the 3.5% A/A band, but consistent). No measurable memory gain and a likely small throughput loss, so c3 is reverted
+(Xapiand:e04be9437). The loss is not profiled; hashing the bytes again on each growth and lookup is the likely cost.
+
+### What is left
+
+Three probes in a row lost (lazy 512 B zone, lazy 8 KiB zone, c3), which ends this quest's experiments in its file
+set. C-wiki's remaining 17% (S/X 1.17, 87bb4e) scales with the number of documents a request prepares at once: sites
+2, 3 and the term table. The lead's ruling (quest Decisions, 2026-12-16) gives that to indexing-restructure's phase 4,
+which bounds prepared bytes per write; quest `memory-floor-wiki` (A2 and A3, split off 2026-12-16) measures C-wiki
+again on it.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
@@ -200,6 +298,6 @@ In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `sr
    start's burst was freed (25.2 and 19.6 MiB live at a 127 and 157 MB footprint, with 85 MiB of `MALLOC_SMALL`
    dirty and empty on C-logs), and the next burst came in its place. The site ranking stands. The empty dirty
    pages show that a burst's footprint outlives its bytes for a while: the fix is fewer bytes per burst.
-2. Linux (cgroup `memory.peak`) is not measured here; A2 measures both.
+2. Linux (cgroup `memory.peak`) is not measured here; `memory-floor-wiki` measures both.
 3. The lite snapshots name sites by symbol (Release without debug info); lines come from the source at the
    measured commits, each a single definition.
