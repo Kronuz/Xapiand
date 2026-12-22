@@ -2,7 +2,8 @@
 # Applies one mutant of the field plan or its memo to the checkout, builds and runs the test that must FAIL: the
 # identity test, test_node's D92 table for a mutant of Serialize::exact's identity cases, the replicas test for a
 # settings record's version (index_resolver_lru.cc), the shards test for a new id's placement, test_loop_yield's
-# restore case for the loop's per-object bound, or test_feed_cache_root_keys for the feed cache.
+# restore case for the loop's per-object bound, or test_feed_cache_root_keys for the feed cache and the memo's
+# root-key conjunct.
 #   test_indexing_restructure_mutants.sh NAME     (XAPIAND_IR_CORPORA as for test_indexing_restructure.sh)
 #   test_indexing_restructure_mutants.sh --equivalent NAME...
 #                                                 each mutant in turn; every one must leave the identity test passing
@@ -45,7 +46,7 @@ mutants = {
     "memo-stored-raw": ("src/database/schema/plan.cc",
         "\t\tauto form = object.is_null() ? std::nullopt : stored_form(field->type, object);\n",
         "\t\tstd::optional<std::string> form;\n"),
-    # The memo read under a root reserved key the walk processed (H1); edge 68's root `_store: false` must differ.
+    # The memo read under a root reserved key the walk processed (H1); test_feed_cache_root_keys must fail.
     "memo-under-root-key": ("src/database/schema/index.cc",
         "\t\t\tif (plan && plan->usable && !mut_schema && fields.size() == object.size()) {\n",
         "\t\t\tif (plan && plan->usable && !mut_schema) {\n"),
@@ -225,7 +226,7 @@ elif [ "$name" = loop-serial ]; then
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_loop_yield
 	(cd "$B" && "$(find . -name xapiand_test_loop_yield -type f -perm -u+x | head -1)" test_a_restore_prepares_and_writes_its_objects_off_its_loop)
-elif [ "$name" = feed-cache-replay ]; then
+elif [ "$name" = feed-cache-replay ] || [ "$name" = memo-under-root-key ]; then
 	cmake -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null
 	cmake --build "$B" --target xapiand_test_feed_cache_root_keys
 	"$(find "$B" -name xapiand_test_feed_cache_root_keys -type f -perm -u+x | head -1)"
