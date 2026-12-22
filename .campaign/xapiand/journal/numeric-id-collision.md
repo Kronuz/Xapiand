@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: ready for review
+State: ready for review (round 1 at Xapiand:2f412b684; jobs 261222-174852-8f8bf5 test, 261222-174900-4bf1b2 mutant, 261222-174934-e2693a and 261222-174939-9963a8 20 rounds beside 8 busy, 261222-174918-45eb52 TSan, 261222-174953-669190 build-test)
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -109,9 +109,9 @@ exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Mechanism above; tests at Xapiand:afc4c0ab9, at-master probe 261222-012010-dfb8e5 failed as expected: 8 of 32 checks FAIL at test_loop_yield.cc:892 (total 1+n, want 2+n) and :894 (the new id's GET answers the explicit object) on all four placements; the lone-write test passed, 22 checks (ids 3 and 7) |
-| A2 | <no evidence yet: needs the fix> |
-| A3 | <no evidence yet> |
+| A1 | Mechanism above; at the fix 261222-174852-8f8bf5 (pending: the lone-write test with the A2 and placement tests). Round 0: tests at Xapiand:afc4c0ab9, at-master probe 261222-012010-dfb8e5 failed as expected: 8 of 32 checks FAIL at test_loop_yield.cc:892 (total 1+n, want 2+n) and :894 (the new id's GET answers the explicit object) on all four placements; the lone-write test passed, 22 checks (ids 3 and 7) |
+| A2 | 261222-174852-8f8bf5 (A2 test, serial model, test_node placement tests at Xapiand:2f412b684, pending); mutant 261222-174900-4bf1b2 (`--fails-without` at Xapiand:3ad1e741f, handler.{cc,h} reverted to e086b6bba, pending) |
+| A3 | 261222-174934-e2693a + 261222-174939-9963a8 (whole test_loop_yield, 10 + 10 rounds beside 8 busy loops; a single 20-round job needs --long, which proves nothing), 261222-174918-45eb52 (TSan, halt_on_error), build-test 261222-174953-669190 (all pending) |
 | A4 | <no evidence yet> |
 
 ## Result
