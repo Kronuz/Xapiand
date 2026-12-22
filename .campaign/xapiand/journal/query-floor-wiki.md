@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261221-204357-52a89d 261221-204408-8aaad5 261221-204411-3c61c6 261221-204413-578a5a 261221-204415-72355f 261221-204417-be0fc2 261221-204420-48ceb5 261221-204422-8e5e03 261221-204424-e9da99 (probe r1: the root-record reads memoized, an upper bound)
+State: waiting on jobs 261221-214006-f062b1 (t4: reqcpu with the pre-merge c3 beside head, probe and X: site R's attribution)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,6 +82,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261221-204408-8aaad5, C-logs agg 261221-204411-3c61c6 -> t3 (reqcpu: head, probe, X; strict) 261221-204413-578a5a
   -> A/B rounds 1-5 (abround.sh ab/r1, head and probe each against X, rotating) 261221-204415-72355f, -204417-be0fc2,
   -204420-48ceb5, -204422-8e5e03, -204424-e9da99.
+- Probe r1 (done, all nine jobs exit 0, no CPU speed-limit note on any strict job): identity 0 of 876 (C-wiki) and 0
+  of 90 (C-logs agg) differ; t3: head's server does 9-15 wakeups a request where probe and X do 1.1-2.9, and its
+  floor Response-Time p50 is 0.212 ms against probe 0.089 and X 0.095. A/B r1 (compare.py ab/r1): probe/head
+  0.58-0.80 at p50 on every class, X A/A 0.93-1.04. Head's and/count S/X 1.58 where e2's change 2 read 0.98: the hop
+  is new at the master merge (3b7464d6b): one-delete's Xapiand:5809a2908 removed Server::record's `closed` answer, so
+  a closed cluster of one now reads its own root through ShardMap::stamped. Queued t4 (strict, at b61e2b311)
+  261221-214006-f062b1: reqcpu for probe, pre-merge c3 (bin/xapiand-S-4f2474b18), head, X in one run, the
+  attribution measured in one job.
 
 ## Next
 
@@ -123,7 +131,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
 | A2b | profile p2 261221-130148-dbb100; e3 (docs "e3", done) 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b |
 
-Examined, not evidence: p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); pending probe r1 (no criterion; State's ids): 261221-204357-52a89d, -204408-8aaad5, -204411-3c61c6, -204413-578a5a, -204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99; e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+Examined, not evidence: t4 261221-214006-f062b1 (pending, site R's attribution); p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); pending probe r1 (no criterion; State's ids): 261221-204357-52a89d, -204408-8aaad5, -204411-3c61c6, -204413-578a5a, -204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99; e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
 
 ## Result
 
