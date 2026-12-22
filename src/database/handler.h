@@ -543,7 +543,7 @@ class DocIndexer {
 	// so their batch commands fill log entries and share the group's syncs: before an update of a pending id or any
 	// other stored read is prepared, at their bound, and at the commit. Kept across batches: a body chunk holds a few
 	// objects. Each holds what its prepare left, not its parsed object. `_pending_terms` are their keys,
-	// `_pending_bytes` their documents' data.
+	// `_pending_bytes` what they hold in memory (their bound's measure).
 	std::vector<Admitted> _pending;
 	std::unordered_set<std::string> _pending_terms;
 	size_t _pending_bytes = 0;
@@ -602,8 +602,10 @@ public:
 	// The results, one per object in input order, as one array: an object not yet recorded is an empty map.
 	MsgPack results() const;
 
-	// The writes pending, and those of them that hold their parsed object (tests: none does).
+	// The writes pending, the bytes they hold as their bound counts them, and those of them that hold their parsed
+	// object (tests: none does).
 	size_t pending() const noexcept;
+	size_t pending_held_bytes() const noexcept;
 	size_t pending_bodies() const noexcept;
 };
 

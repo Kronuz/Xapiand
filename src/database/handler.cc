@@ -2980,8 +2980,9 @@ merges_stored(const MsgPack& obj)
 }
 
 
-// The data of the pending writes, per child that writes them, past which they are written: a few log entries' worth
-// per shard, so the batch commands they make are full, and the prepared documents a RESTORE holds stay bounded.
+// The bytes the pending writes hold, per child that writes them, past which they are written: what bounds the
+// prepared documents a RESTORE holds, and still a log entry's worth or more of batch commands per shard (a document
+// holds a few times its serialized bytes).
 constexpr std::size_t PENDING_BYTES = 4 * COMMAND_ENTRY_BYTES;
 
 
@@ -3481,11 +3482,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	};
 
 	// A prepared object joins the pending writes, its parsed body left in `one`; true when they reached their bound.
+	// It counts what the write holds: its document, its key and its prepared body, whose zone holds at least the
+	// chunk a zone takes when it is made (its later chunks and its maps' key indexes are not counted).
 	const auto bound_seam = seams.pending_bytes.load(std::memory_order_relaxed);
 	const auto pending_bound = bound_seam != 0 ? bound_seam : PENDING_BYTES * std::max<std::size_t>(1, children);
 	const auto pend = [this, pending_bound](Admitted& one) {
 		if (const auto& term = one.term(); !one.error && !term.empty()) {
-			_pending_bytes += std::get<1>(*one.prepared).get_data().size();
+			_pending_bytes += sizeof(Admitted) + std::get<1>(*one.prepared).held_bytes() + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE;
 			_pending_terms.insert(term);
 		}
 		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers});
@@ -3725,6 +3728,13 @@ size_t
 DocIndexer::pending() const noexcept
 {
 	return _pending.size();
+}
+
+
+size_t
+DocIndexer::pending_held_bytes() const noexcept
+{
+	return _pending_bytes;
 }
 
 

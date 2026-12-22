@@ -43,6 +43,7 @@
 #include "database/utils.h"        // for query_field_t
 #include "endpoint.h"
 #include "engine/chores.h"
+#include "engine/strata/document.h" // for StrataDocument
 #include "engine/sync.h"
 #include "manager.h"
 #include "msgpack.h"
@@ -208,6 +209,42 @@ void test_a_runs_rounds_free_the_bodies_pended_before_them() {
 	CHECK_EQ(indexer->indexed(), std::size_t{objects});
 }
 
+// The pending bound counts what a write holds, not its stored data: under a 1 MiB bound, 300 objects (some 0.5 KiB
+// of data each, 160 KiB in all) are written in batches as they pend, and each pending write counts at least its
+// document and the first chunk of its prepared body's zone.
+void test_the_pending_bound_counts_what_a_write_holds() {
+	constexpr int objects = 300;
+	constexpr std::size_t bound = std::size_t{1} << 20;
+	{
+		std::optional<DocIndexer> warm;   // the schema exists after it
+		open_indexer(warm, "floor_held");
+		std::vector<MsgPack> batch;
+		batch.push_back(object_of(0, false));
+		engine::sync_wait(warm->index(batch));
+		engine::sync_wait(warm->commit());
+	}
+	DocIndexer::seams.pending_bytes = bound;
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, "floor_held");
+	std::vector<MsgPack> batch;
+	for (int i = 1; i <= objects; ++i) {
+		batch.push_back(object_of(i, false));
+	}
+	engine::sync_wait(indexer->index(batch));
+	const auto pending = indexer->pending();
+	const auto held = indexer->pending_held_bytes();
+	const auto least = MSGPACK_ZONE_CHUNK_SIZE + sizeof(engine::strata::StrataDocument);
+	std::fprintf(stderr, "  %d objects under a %zu-byte bound: %zu pending, holding %zu bytes (at least %zu each)\n", objects, bound, pending, held, least);
+	CHECK_LT(pending, std::size_t{objects});
+	CHECK_LE(pending * least, held);
+	CHECK_LT(held, bound);
+	CHECK_EQ(indexer->indexed() + pending, std::size_t{objects});
+	engine::sync_wait(indexer->commit());
+	DocIndexer::seams.pending_bytes = 0;
+	CHECK_EQ(indexer->pending_held_bytes(), std::size_t{0});
+	CHECK_EQ(indexer->indexed(), std::size_t{objects});
+}
+
 void test_pending_plain_objects_hold_no_parsed_object() {
 	pending_writes_hold_no_parsed_object(false);
 }
@@ -227,6 +264,7 @@ int main() {
 	test_pending_plain_objects_hold_no_parsed_object();
 	test_pending_updates_hold_no_parsed_object();
 	test_a_runs_rounds_free_the_bodies_pended_before_them();
+	test_the_pending_bound_counts_what_a_write_holds();
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
 		return 1;
