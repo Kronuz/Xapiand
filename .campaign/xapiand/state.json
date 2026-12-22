@@ -36342,6 +36342,8 @@
     "leader-none-bound": {
       "accepted": {},
       "after": [],
+      "base": "02e9c45c7cdb458c9ab62fa4526b84b1ce28569e",
+      "branch": "quest/xapiand/leader-none-bound",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -36361,9 +36363,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T00:35:15"
+      "updated": "2026-12-22T00:36:08",
+      "worktree": "../Xapiand-wt/xapiand/leader-none-bound"
     },
     "lib-doc-nits": {
       "accepted": {},
