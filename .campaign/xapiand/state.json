@@ -16092,6 +16092,21 @@
         "todo": "a722a353"
       },
       "text": "to do, critical path first:\ntodo: answer strata-pin-leave-rows (its journal waits on the lead: blocked on lead: suite failed 2 of 246 at the new strata (test_pool, cluster_root_close_held_learner); both need files outside the set (Blocked on); probe 261222-081438-8bd6fe runs both at master; it asks: The lead, four things. msg (suite failures, 2026-12-22): answered by 1 and 2.; new): `campaign status strata-pin-leave-rows`, answer it (`campaign message strata-pin-leave-rows TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T09:25:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T09:25:24",
+      "by": "campaign",
+      "closed": "answered by the quest file's Decision Xapiand:6d4ff19ee (option 1, pipelined flush, probe first, 8 MiB fallback); a fresh contributor is on it",
+      "id": "msg-1318",
+      "settles": {
+        "todo": "67c90a1f"
+      },
+      "text": "to do, critical path first:\ntodo: answer memory-floor-wiki (its journal waits on the lead: blocked on lead: option 2's pending bound costs C-logs 4-8% indexing and maybe a p99 class; no bound value meets both corpora (options under Blocked on); it asks: Lead: option 2 (Xapiand:e919e09bc, bound 4 MiB per child of held bytes) meets A2 on both corpora (C-wiki head/X 0.829, C-logs 0.660) but costs C-logs indexing 7.7% against master (A3 0.923, every round; A2 0.921) and C-logs p99 `agg_terms`/search loses its D198 verdict (head S/X 0.897, master 0.692\u2026; new): `campaign status memory-floor-wiki`, answer it (`campaign message memory-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
