@@ -16322,9 +16322,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Master's ASan flakes: the power-cut marker test and name recovery",
-      "updated": "2026-12-21T22:01:33",
+      "updated": "2026-12-21T23:22:00",
       "worktree": "../Xapiand-wt/xapiand/asan-delete-flakes"
     },
     "automata": {
