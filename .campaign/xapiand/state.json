@@ -15749,6 +15749,21 @@
         "todo": "e56fd7e5"
       },
       "text": "to do, critical path first:\ntodo: review asan-delete-flakes (its journal says waiting on jobs 261221-221109-5fbbce 261221-221456-1e464f 261221-221502-f2c54c 261221-221506-6383a5 261221-221519-0e48ba 261221-221521-41fade; then launch its correctness review; new): `campaign set asan-delete-flakes status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T23:20:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T23:20:32",
+      "by": "campaign",
+      "closed": "A3's fix moved to quest name-recovery-window (after root-close-deadline); A1/A2 to correctness review",
+      "id": "msg-1297",
+      "settles": {
+        "todo": "3593b531"
+      },
+      "text": "to do, critical path first:\ntodo: answer asan-delete-flakes (its journal waits on the lead: blocked on lead: A3's one-line edit to tests/cluster/test_cluster_process.py (root-close-deadline's file); A1, A2 ready for review; it asks: - lead (root-close-deadline holds tests/cluster/test_cluster_process.py): A3's fix, one line in `test_name_recovery` (tests/cluster/test_cluster_process.py:1165), before `wipe(three, id3)`:; new): `campaign status asan-delete-flakes`, answer it (`campaign message asan-delete-flakes TEXT`), or park it with a reason"
     }
   ],
   "pins": [
