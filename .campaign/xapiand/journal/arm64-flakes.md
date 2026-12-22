@@ -1,6 +1,6 @@
 # arm64-flakes: journal
 
-State: waiting on jobs (lead, 2026-12-21: the shared slot refused every build-step resubmit, exit 125, campaign-v3 msg-677/678; the five run in fresh slots: release 261221-180155-f5ad3d then 261221-180157-efa407; asan (after the cold build 261221-184153-819f69; the --build step hit its 30 min cap) 261221-184203-18154e, 261221-184204-927a6e, 261221-184205-a9c3f4; f904d7, b33c96, cec848, d2c8eb passed or failed as named)
+State: waiting on jobs (lead, 2026-12-21: the shared slot refused every build-step resubmit, exit 125, campaign-v3 msg-677/678; the five run in fresh slots: release 261221-180155-f5ad3d then 261221-180157-efa407; asan (after the cold build 261221-184153-819f69; the --build step hit its 30 min cap) 261221-184203-18154e, 261221-184204-927a6e, 261221-184205-a9c3f4; f904d7, b33c96, cec848, d2c8eb passed or failed as named); probe 927a6e: per_group 1 0 of 3 failed, head 1 of 3 (run 3: 15 flood opens 503 past the request deadline before the stop; exits 26.5-29.8 s head, 26.5-37.2 s per_group 1); A/B x6  decides whether the lanes cause it
 Quest: .campaign/xapiand/quests/arm64-flakes.md (the lead's; never edit it)
 
 ## Doing
