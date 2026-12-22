@@ -2982,8 +2982,9 @@ merges_stored(const MsgPack& obj)
 
 // The bytes the pending writes hold, per child that writes them, past which they are written: what bounds the
 // prepared documents a RESTORE holds, and still a log entry's worth or more of batch commands per shard (a document
-// holds a few times its serialized bytes).
-constexpr std::size_t PENDING_BYTES = 4 * COMMAND_ENTRY_BYTES;
+// holds a few times its serialized bytes). Each flush is a proposal of its own with a fixed cost: at 8 MiB a C-logs
+// request of 1,000 documents takes two (docs/perf/memory-floor.md).
+constexpr std::size_t PENDING_BYTES = 8 * COMMAND_ENTRY_BYTES;
 
 
 // The prepare of a plain `index` object against `schema`, in a chore: DatabaseHandler::prepare once its schema is

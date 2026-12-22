@@ -28,6 +28,7 @@
 
 #include <signal.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -245,6 +246,44 @@ void test_the_pending_bound_counts_what_a_write_holds() {
 	CHECK_EQ(indexer->indexed(), std::size_t{objects});
 }
 
+// The default bound holds 8 MiB of writes per child before it writes them (one child here): fed 20 objects a batch,
+// the pending writes reach within a batch of it, never past it by more than a batch, and are written there.
+void test_the_default_bound_holds_8_mib_per_child() {
+	constexpr int objects = 1500;
+	constexpr int per_batch = 20;
+	constexpr std::size_t bound = std::size_t{8} << 20;
+	{
+		std::optional<DocIndexer> warm;   // the schema exists after it
+		open_indexer(warm, "floor_default");
+		std::vector<MsgPack> batch;
+		batch.push_back(object_of(0, false));
+		engine::sync_wait(warm->index(batch));
+		engine::sync_wait(warm->commit());
+	}
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, "floor_default");
+	std::size_t most = 0;
+	std::size_t flushes = 0;
+	std::size_t before = 0;
+	for (int i = 1; i <= objects; i += per_batch) {
+		std::vector<MsgPack> batch;
+		for (int j = i; j < i + per_batch && j <= objects; ++j) {
+			batch.push_back(object_of(j, false));
+		}
+		engine::sync_wait(indexer->index(batch));
+		const auto held = indexer->pending_held_bytes();
+		flushes += held < before ? 1 : 0;
+		before = held;
+		most = std::max(most, held);
+	}
+	std::fprintf(stderr, "  %d objects, %d a batch: at most %zu bytes held, %zu flushes before the commit\n", objects, per_batch, most, flushes);
+	CHECK_GE(flushes, std::size_t{1});
+	CHECK_GE(most, bound - bound / 8);
+	CHECK_LT(most, bound);
+	engine::sync_wait(indexer->commit());
+	CHECK_EQ(indexer->indexed(), std::size_t{objects});
+}
+
 void test_pending_plain_objects_hold_no_parsed_object() {
 	pending_writes_hold_no_parsed_object(false);
 }
@@ -265,6 +304,7 @@ int main() {
 	test_pending_updates_hold_no_parsed_object();
 	test_a_runs_rounds_free_the_bodies_pended_before_them();
 	test_the_pending_bound_counts_what_a_write_holds();
+	test_the_default_bound_holds_8_mib_per_child();
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
 		return 1;
