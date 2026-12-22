@@ -106,3 +106,23 @@ Doing entries trimmed from the journal, oldest first.
   Perf note: "Fix 2: the pending bound counts what a write holds".
 
 
+- Jobs at Xapiand:7b894bae8 (code = 7ceaf7f21), M = master Xapiand:ac16a313c: test ceef20 (light, both
+  test_memory_floor*); mutant e5c583 (557eea09f, --fails-without); A2 footprint fa7fbe C-wiki, c1767a C-logs (abx,
+  3 rounds, `.scratch/.../abx/b2`); A3 dcb1f3 C-wiki rounds 1-3 x 10, 857d1a / 79b579 / 04c675 C-logs rounds 1 / 2 / 3
+  x 5 (`a3/c-*`); lite 77c418 C-wiki (no --for, `peak-b2`); gate dacf41. Probes 319669 (A/A) and b9a465 (C-logs
+  attribution) still at 2d19334b6.
+
+
+- C-logs probes (both exit 0): A/A 319669: master as both arms 99.1, 103.9, 96.0 vs 105.5, 100.9, 100.8 MiB,
+  0.982, paired -6.4 / +3.0 / -4.8; fix 1b's +6.6..+7.6 in every round is likely real, at the band's edge. Lite
+  b9a465: snapshots never landed on the peak and their phases differ (head 85.9 MB allocated at 95.8 MiB; master
+  16.4 MB + 68 MB dirty free at 90.9): no site names the gap. Option 2 changes what C-logs keeps pending, so
+  c1767a's head/master decides it at the landing code. Note: "C-logs at fix 1b: head above master".
+
+
+- Step 6 (fresh contributor, 2026-12-22): option 2's jobs all ended. A2 footprint (lead's reading): C-wiki fa7fbe
+  head 109.4 / master 144.8 / X 131.9 MiB (head/X 0.829); C-logs c1767a 91.5 / 104.1 / 138.6 (0.660), docs/s
+  head/master 0.921. Test ceef20 passed, mutant e5c583 exit 8. Gate dacf41 failed: test_index_delete_http's
+  "foreign-schema writers racing a DELETE" ([204, 503]), a PUT path (DocIndexer serves RESTORE only); the same check
+  failed at flake-hunt 261217-065318-8f1959 and query-floor 261217-101231-cb65fe: pre-existing, the lead's.
+
