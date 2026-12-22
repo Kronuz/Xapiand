@@ -23479,13 +23479,15 @@
         "security"
       ],
       "milestone": "first-release",
-      "needs": [],
+      "needs": [
+        "strata-pin-leave-rows"
+      ],
       "provides": [],
       "repo": ".",
       "risk": "high",
       "status": "planned",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T00:35:10"
+      "updated": "2026-12-22T04:28:35"
     },
     "consensus-group-last": {
       "accepted": {},
