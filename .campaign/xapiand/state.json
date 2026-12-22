@@ -15558,6 +15558,21 @@
         "todo": "3e4fa840"
       },
       "text": "to do, critical path first:\ntodo: resume root-close-deadline (its journal waits on jobs 261221-170714-ef8b95, 261221-170717-d74d02, 261221-170725-18b446 and 261221-170727-193548, which passed 5 min ago; new): `campaign status root-close-deadline`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-21T18:58:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-21T18:58:49",
+      "by": "campaign",
+      "closed": "one-zstd: master merged at f9bdb51c4; landing past its red ASan CI job needs the owner's yes (the --no-ci landing was denied by the permission system)",
+      "id": "msg-1285",
+      "settles": {
+        "todo": "47f3048c"
+      },
+      "text": "to do, critical path first:\ntodo: resume one-zstd (its jobs ended: waiting on CI (lead, 2026-12-21): A1 0d86c5, suite check 861861 at 815008b71, bottles 50915470813 green; CI 50906451260 at 116cffaa4 running its last job.; new): `campaign status one-zstd`, or park it with a reason"
     }
   ],
   "pins": [
