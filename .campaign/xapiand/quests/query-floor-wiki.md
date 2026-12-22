@@ -23,6 +23,8 @@ No format, wire or API change; results stay identical.
 
 D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies: profile first, one change at a time, an A/A beside each A/B, stop at the margin or the third loser in a row and report.
 
+- Lead, 2026-12-21 (e2/e3, docs/perf/query-floor-wiki.md): changes 1-3 land early once their identity jobs and the suite pass (May land early). C-wiki still misses at `and`/phrase p50 (0.96-1.13) and phrase p99 (0.87-0.97); the harness resolves about 10% (X against itself 0.90-1.09). Next: p4's per-class table picks the site among the engine (34% of S's server time), http_lib (27%) and the request path (about 25%), and the set widens there (Tasks). About half of S's client-side time is the Python driver itself, a fixed cost both arms pay that pulls every ratio toward 1; cutting it changes speed-floor's instrument, a gate change that waits for the owner's yes. A3's target stays as written.
+
 ## May land early
 
 Each change with its identity test once it is measured.
