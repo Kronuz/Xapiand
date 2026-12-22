@@ -75,7 +75,7 @@ Fix round 1, at generation-cache:491ed83 (rows below are round 1's; these supers
 | A1 | build-test 261222-005426-1cc277; fails-without: m14 throwing erase keeps the table (exception_safety) 261222-005537-5cc9bc, m21 no shift 261222-005757-dc0edf, m22 shift test home==gap (differential) 261222-005816-4709c1; round 1's m1-m4, m6, m8 where they still hold |
 | A2 (F1) | build-test 261222-005426-1cc277 (test.cc drops_after_release, re-entrant destructors); fails-without: m13 erase copies 261222-005518-7336d8, m14 261222-005537-5cc9bc, m15 overwrite assigns 261222-005558-27f6ae, m16 grow drops old table 261222-005617-763a19, m17 try_insert removed under lock 261222-005637-c12815, m18 erase removed under lock 261222-005656-266164, m19 clear removed under lock 261222-005716-f811b3, m20 ordered overwrite assigns 261222-005735-c2938e |
 | A3 | TSan 261222-005458-e4ff1e |
-| A4 | 261221-231452-fabe6e (get and construction unchanged at 491ed83: R9) |
+| A4 | 261222-005947-dda1f1 (lead: the A/B rerun at fix round 1, 491ed83); 261221-231452-fabe6e (get and construction unchanged at 491ed83: R9) |
 | A5 | [artifact] README.md, CHANGELOG.md 2026-12-21, docs/API.md "Thread safety" and "Exception safety", ARCHITECTURE.md "Dropping values after the lock", AGENTS.md at generation-cache:491ed83 |
 
 Probe (no criterion): reviewer's dtor_paths.sh at the fix 261222-005832-31f6b2.
