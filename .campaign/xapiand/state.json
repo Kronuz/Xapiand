@@ -25548,6 +25548,8 @@
     "consensus-rotate": {
       "accepted": {},
       "after": [],
+      "base": "bc89f1af74a2c186089d3362b95872fa5f6e4e5c",
+      "branch": "quest/xapiand/consensus-rotate",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -25576,6 +25578,7 @@
         "docs/**",
         "CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/consensus-rotate",
       "landed": [],
       "lenses": [
         "correctness"
@@ -25588,9 +25591,10 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "consensus: rotating reload (drain, no call aborted) and join over a set of pins",
-      "updated": "2026-12-23T09:51:00"
+      "updated": "2026-12-23T09:51:07",
+      "worktree": "../consensus-wt/xapiand/consensus-rotate"
     },
     "consensus-rpc-lane": {
       "accepted": {},
