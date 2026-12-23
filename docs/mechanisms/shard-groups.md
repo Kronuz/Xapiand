@@ -128,7 +128,11 @@ its outcome. A proposed write whose outcome is unknown still answers unknown and
 A write decided at a replica (applied, or refused at its prepare) reads its answer's record from that replica's own
 applied records, on the chore between two entries, not at the leader: the lead may move between the apply and the
 read (a leave hands it off), and the replica's records already hold the write whatever its role. A refusal whose
-record cannot be read placed nothing, so it answers unplaced too.
+record cannot be read placed nothing, so it answers unplaced too. So does one whose records do not show its cause: the
+prepare reads the applied records plus this leader's own writes not applied yet, so a write racing another of the same
+index (two deletes, two creates) is refused against the other's entry before it commits, while the applied records
+still name the caller's stamp (or no record, for a create). Asked again after the backoff, its prepare refuses against
+the applied record, a conflict naming it, or applies if the other write was lost.
 
 ### The records view
 
