@@ -233,6 +233,9 @@ class ShardEndpoint : public Endpoint
 	// the turn. A write in another term runs it again first; a write at a replica that does not lead is refused
 	// not_leader naming the leader it knows.
 	std::uint64_t ready_term_ = 0;
+	// Set by a RESTORE slice once its turn ran ensure_ready(): the slice's writes skip it, and the slice compares the
+	// group's term with ready_term_ once before it proposes.
+	bool ready_in_turn_ = false;
 	// The ready point's state, read at the leader's barrier: the counter the log holds and the commands left open.
 	void ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high);
 	void raise_to_log(const std::string& high);
@@ -272,6 +275,9 @@ class ShardEndpoint : public Endpoint
 	bool unapplied_ = false;
 
 public:
+	// leadership() reads by ensure_ready(), and a seam that moves the term before a slice proposes (tests only).
+	static inline std::atomic<std::uint64_t> leadership_reads{0};
+	static inline std::atomic<bool> seam_term_moves{false};
 	ShardEndpoint(DatabasePool& database_pool, std::string_view path);
 	ShardEndpoint(const ShardEndpoint&) = delete;
 	ShardEndpoint& operator=(const ShardEndpoint&) = delete;

@@ -190,9 +190,10 @@ ShardEndpoint::raise_to_log(const std::string& high)
 task::task<void>
 ShardEndpoint::ensure_ready()
 {
-	if (!group_ || (ready_term_ != 0 && group_->marker.cluster == LOCAL_CLUSTER)) {
+	if (!group_ || ready_in_turn_ || (ready_term_ != 0 && group_->marker.cluster == LOCAL_CLUSTER)) {
 		co_return;
 	}
+	leadership_reads.fetch_add(1, std::memory_order_relaxed);
 	const auto lead = co_await leadership(*group_);
 	if (lead.term == 0) {
 		throw NotLeader(lead.leader, "The shard's replica here does not lead its group");
@@ -1357,6 +1358,11 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 	auto turn = co_await endpoint().take_turn(flags, cancel);
 	auto& entry = endpoint();
 	co_await entry.ensure_ready();   // the chores' prepares and written reads run only where the writes prepare
+	entry.ready_in_turn_ = true;   // once per turn: the term is compared again before the slice proposes
+	struct ReadyInTurn {
+		ShardEndpoint& entry;
+		~ReadyInTurn() { entry.ready_in_turn_ = false; }
+	} ready_in_turn{entry};
 	struct Batch {
 		Command command;                   // the writes' keys, and their bytes when `entry` is empty
 		std::vector<std::size_t> writes;   // their positions in `writes`, in the command's order
@@ -1451,6 +1457,16 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 			break;
 		}
 	}
+	entry.ready_in_turn_ = false;
+	// A term that moved since the turn's ready point fails every batch unproposed, as a refusal would.
+	std::exception_ptr moved;
+	if (!batches.empty() && entry.group()->marker.cluster != LOCAL_CLUSTER) {
+		entry.leadership_reads.fetch_add(1, std::memory_order_relaxed);
+		const auto lead = co_await leadership(*entry.group());
+		if (lead.term == 0 || lead.term != entry.ready_term_ || entry.seam_term_moves.exchange(false)) {
+			moved = std::make_exception_ptr(NotLeader(lead.leader, "The shard's group changed term during a RESTORE slice"));
+		}
+	}
 	auto& eng = entry.engine();
 	const bool at_placement = has_db_ack_none(flags);
 	const auto level = ack_of(at_placement);
@@ -1458,6 +1474,9 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 	for (auto& batch : batches) {
 		std::exception_ptr failed;
 		try {
+			if (moved) {
+				std::rethrow_exception(moved);
+			}
 			auto proposing = batch.entry.empty() ? propose(*entry.group(), batch.command, level)
 				: propose_entry(*entry.group(), std::move(batch.entry), level, Proposer::in_turn);
 			const auto answer = co_await std::move(proposing);
@@ -1486,7 +1505,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 	if (carried != 0 && !last_failed) {
 		entry.id_high_logged_ = std::max(entry.id_high_logged_, carried);   // the last command carried it
 	}
-	if (entry.id_high_ > entry.id_high_logged_) {
+	if (!moved && entry.id_high_ > entry.id_high_logged_) {
 		// The ids the slice issued or wrote that no command carried, durable once this lands; a failure leaves it
 		// to the next write's command.
 		const auto high = entry.id_high_;
