@@ -64,6 +64,12 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
   writes past the checkpoint at both ack levels; macOS plain keeps 0 of 250 with the checkpoint
   whole. That is the journal's barrier ordering every PUT already has under D10 (owner), so a
   RESTORE now answers like a PUT; the full-flush switch is the durable choice on macOS.
+- Lead, 2026-12-23 (S7 memory): land S7 as measured. Its peak rise (1.335 C-logs, 1.114 C-wiki) is a
+  transient in the first 0.30-0.35 s, before the first pressure checkpoint, bounded by the group log's
+  existing pressure point (8 MiB placed or 32,768 entries per shard, shared with PUT), so it scales
+  with shards written at once, not with a RESTORE's size; steady state is ~80 MiB against T3's 95-100.
+  A lower point trades the throughput back (probe 68add0d80: C-wiki 0.907 docs/s at 2 MiB). A strata
+  budget that releases the write buffer without a checkpoint is a hunt row, not this quest.
 
 ## May land early
 
