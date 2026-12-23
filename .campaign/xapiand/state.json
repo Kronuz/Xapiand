@@ -26398,9 +26398,18 @@
         "include/consensus/driver.h",
         "include/consensus/snapshot_channel.h",
         "include/consensus/snapshot_transfer.h",
+        "include/consensus/types.h",
+        "include/consensus/admission.h",
+        "include/consensus/worker.h",
         "test/snapshot_progress_test.cc",
         "test/driver_install_test.cc",
-        "CMakeLists.txt"
+        "test/transport/groups_test.cc",
+        "CMakeLists.txt",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md",
+        "docs/DRIVER.md",
+        "docs/mechanisms/snapshot-channel.md",
+        "docs/mechanisms/snapshot-progress.md"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
       "landed": [],
@@ -26414,7 +26423,7 @@
       "risk": "high",
       "status": "active",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T16:13:52",
+      "updated": "2026-12-23T16:50:49",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
