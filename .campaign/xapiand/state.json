@@ -23997,7 +23997,40 @@
       "worktree": ""
     },
     "consensus-founding-adopt": {
-      "accepted": {},
+      "accepted": {
+        "security": {
+          "at": "2026-12-22T20:52:03",
+          "base": "bccc3601f0e8af10ea6a999a09bea940f04cf153",
+          "blobs": {
+            ".scratch/consensus-founding-adopt/.purpose": "100644:edffe083b0a7b0850221228e501afe334e21367f",
+            ".scratch/consensus-founding-adopt/probe.cc": "100644:10d0ee26e87dc370eeb858a5a56e77cf8308fa0e",
+            ".scratch/consensus-founding-adopt/probe.cmake": "100644:b3fc6881ab16cf971e4871bd070843fcd912b4a2",
+            ".scratch/consensus-founding-adopt/probe.sh": "100755:d55e6bd78615e83148aea072a64ef4707407b2d8",
+            "CMakeLists.txt": "100644:c05cfff5c0cff7443f8bd2f9a5d7c3cce095b727",
+            "docs/mechanisms/cluster-membership.md": "100644:c7e92ac79efb16fb3895ec1496f2fed69866b68c",
+            "src/cluster/groups.cc": "100644:9eb432f2773223a0475752078ee3f0c8c62bc5cb",
+            "src/cluster/identity.cc": "100644:f6e0328d42260151d0d898edb62e8618137f91e3"
+          },
+          "by": "review",
+          "commit": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+          "criteria": "2891d6c57d284636",
+          "diffs": {
+            ".scratch/consensus-founding-adopt/.purpose": "a9237fe71bbee36f",
+            ".scratch/consensus-founding-adopt/probe.cc": "bc1a8063aa18986d",
+            ".scratch/consensus-founding-adopt/probe.cmake": "2d9e3ae72daa6db4",
+            ".scratch/consensus-founding-adopt/probe.sh": "1a8e1c60e888c856",
+            "CMakeLists.txt": "114d3f061157f3b7",
+            "docs/mechanisms/cluster-membership.md": "53fa9a1122c3ad3d",
+            "src/cluster/groups.cc": "1dd8551d380bdc71",
+            "src/cluster/identity.cc": "7a0baf4d5aa76756"
+          },
+          "findings": {},
+          "note": "",
+          "review": "f5a98ccb6dd10118a215a0b0713dcf73317605be",
+          "reviewed": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "detent:consensus-founding"
       ],
@@ -24035,7 +24068,7 @@
       "risk": "high",
       "status": "review",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T20:47:54",
+      "updated": "2026-12-22T20:52:03",
       "worktree": "../Xapiand-wt/xapiand/consensus-founding-adopt"
     },
     "consensus-group-last": {
