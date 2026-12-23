@@ -6,6 +6,24 @@
     "FreeBSD"
   ],
   "converge": {
+    "cert-ca-replace": {
+      "at": 1798039919.237798,
+      "base": {
+        "correctness": 0,
+        "design": 2
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T09:32:02",
+          "was": "converge cert-ca-replace: a blocking design finding of class 'link rotation without aborts' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 0,
+      "ruling": {
+        "text": "Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model."
+      }
+    },
     "cert-renewal": {
       "at": 1798030581.791138,
       "base": {
@@ -18766,7 +18784,7 @@
       "risk": "high",
       "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T09:00:38",
+      "updated": "2026-12-23T09:32:02",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
