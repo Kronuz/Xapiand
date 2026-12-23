@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: waiting on jobs 261223-040144-233ddd 261223-040147-2d6fb5 261223-040149-8132b8 261223-040152-9333d5 261223-040155-c1a5ec 261223-040158-05f838 261223-040240-12cc8d
+State: ready for review
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,50 +9,63 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 3, the wiring step, at Xapiand:b541acd6a (master merged at ae40a6bd0: identity.cc toward
-master's `ct::found_node`, the founder's until = now + certificate_lifetime(); tests/cluster/CMakeLists.txt
-kept both sides). The consensus pin (bc89f1a) carries the seconds Issuer: `.scratch/cert-renewal/consensus-b1`
-is no longer used (build reconfigured without FETCHCONTENT_SOURCE_DIR_CONSENSUS).
+Review fix round 1 (correctness review CHANGES at Xapiand:b541acd6a: R1-R6). Fix commits
+Xapiand:a9058aa58 and Xapiand:5714f0fd1 (code at 5714f0fd1).
 
-Built: Node owns the Renewal (node.*: start once the port serves, `listen()` for a closed founder;
-stop in quiesce; reset after the writer joins), targets (leader, members, own port, seeds and saved
-peers), reload = transport + `Membership::reload` (D2), the cold path `RootRecords::cold_issue`
-(membership_root.*) + `sign_renewal` (identity.*) (D3), and a not-newer guard in `Renewal::issued`
-(an issuer's cached answer backs off instead of arming a renewal already due).
+- R1 (blocking): a root leader renews in process (`Renewal::leads`, node.cc), never dialing;
+  the cold path and the leader share `renew_from_copy` (node.*) over
+  `RootRecords::issue_from_copy` (renamed from `cold_issue`), which now admits at a leading voter
+  too. One admission predicate, one Issuer. Process cases `closed`, `single` (the reviewer's probe).
+- R2 (blocking): unit `seed-rejoin`: node 2 as a `cluster::Node` renews; past its first notAfter
+  Membership's own `dial` reaches node 1 with no refusal, and Membership's context (new const
+  `Membership::tls()`) is the saved node.pem's. Finding: the dial alone cannot fail without the
+  reload: under TLS 1.3 the dialer's handshake ends before the seed judges the client's
+  certificate, and `dial_seed` returns then (checked: the mutant passed the dial-only case
+  locally, 7 of 7). So the review's "no `tls` refusal" is not observable at the dialer; the case
+  checks the holder's context by value, which the mutant fails (local: 1 of 8 FAILED, line 393).
+- R3 (blocking): unit `copy`: node 2's cold path through node 1's copy (`renew_from_copy`): an
+  active copy signs; after node 2's removal it is refused `retired (retired)`, state stopped,
+  nothing saved.
+- R4: unit `not-newer`: a member whose Issuer keeps answers an hour; one renewal, then
+  "no newer" rounds at most 6 in 5 s, one reload, node.pem unchanged.
+- R5: `alive_` is `std::shared_ptr<std::atomic<bool>>`; the TSan job covers it.
+- R6 (ruled): a reload that throws is `failed(..., warn = true)`: a warning and the backoff; unit
+  `reload-throws` (the first reload throws, the next round renews).
+- The lead's patch: server.cc logs `on_renewal` lines (warning or notice); `closed` checks the
+  "renews from its copy of the root: it leads the root" line in the server log.
 
-Process cases (test_cert_renewal.py, L = 30 s): `links` (A1), `crash` (A2), `cold` (D3).
-Mutants at b541acd6a: `mutant/cert-renewal/no-renewal` (e0dce3039, renew() starts nothing),
-`retry-10min` (e03aa7179, issuer_retry ignores L), `cold-off` (330d0d267, cold_ready false).
+Mutants (off 5714f0fd1, `mutant/cert-renewal/*`): `no-leader-copy` (3d92750b2, R1: no `leads`,
+the old leader-refusing predicate), `membership-not-reloaded` (0050eb6a7, R2), `copy-no-admission`
+(ef6225844, R3: signs without the retired/node checks), `no-not-newer` (5a0276980, R4),
+`reload-stops` (a0580dd5c, R6: the old stop).
+
+Local at 5714f0fd1 (quiet light): all 8 unit cases OK (63 checks at a9058aa58), `closed` and
+`single` OK.
 
 ## Next
 
-1. Local at b541acd6a: unit renew/skew/issued/retired, process cold, crash, links all pass
-   (links: 7-8 serials per node over 4 lifetimes, 4 restarts, 0 failed writes or counts). Queue A1 (links + unit), A2 (crash), A3 (exchange,
-   retired), D3 (cold) at the head, and the three mutants `--fails-without`; `campaign verify --for A1`.
-2. Later rounds: the D2 `seed-rejoin` case and its `membership-not-reloaded` mutant; D3's retired half
-   (a voter whose copy marks it retired) as a unit case.
+1. Wait for the round's jobs (Evidence); then the lead's re-check of the correctness review.
 
 ## Blocked on
 
-- File set (lead): tests/cluster/CMakeLists.txt is outside the set again (msg-5: lent to one-zstd,
-  which landed); this round adds `links crash cold` to its renewal foreach. Recommend re-adding it.
-- File set (lead): src/cluster/server.cc, to log `Node::on_renewal` lines (renewed, failed, the warn
-  past 5/6 L) through the server's `out`, 3 lines beside `on_multicast_unavailable`. Until then the
-  renewal logs nothing in a server process; the tests read node.pem instead. Recommend adding it.
+None. (Both earlier file-set asks were granted: tests/cluster/CMakeLists.txt and server.cc.)
 
 ## Evidence
 
-Round 3, code at b541acd6a (head c3998733e); branch pushed for CI (build-test, ASan, TSan).
+Code at 5714f0fd1.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-040144-233ddd (unit renew/skew/issued/retired, process links and cold); fails without: 261223-040152-9333d5 (no-renewal, links), 261223-040155-c1a5ec (retry-10min, links), 261223-040158-05f838 (cold-off, cold), 261223-040240-12cc8d (D1 no-skew-check-3 at b541acd6a, skew) |
-| A2 | 261223-040147-2d6fb5 (crash: kills at R-3 s .. R+1.5 s, restart past notAfter renews); overlap in A3's `exchange` |
-| A3 | 261223-040149-8132b8 (retired unit, exchange process) |
-| A5 | [artifact] docs/mechanisms/cert-renewal.md at b541acd6a: adds the Node rows, the not-newer row and the process cases |
+| A1 | <jobs> |
+| A2 | <jobs> |
+| A3 | <jobs> |
+| A5 | [artifact] docs/mechanisms/cert-renewal.md at 5714f0fd1: the leader's in-process row, the reload-throws row, `renew_from_copy`, the new cases |
 
-Round 2's jobs (261217-031403-4ec453, 261217-031407-7c3d3e, 261217-031412-b2d27b) ran older code;
-superseded by the rows above.
+Review findings, one job each: <findings>
+
+Round 3's jobs at c3998733e (233ddd passed; 2d6fb5, 8132b8 queued) ran the code before this
+round; superseded by the rows above. 12cc8d (D1 skew mutant, FAIL as it must) reverts code this
+round did not change.
 
 ## Result
 
@@ -60,6 +73,10 @@ superseded by the rows above.
 
 ## Messages and review findings
 
+- R1-R6 (correctness review at b541acd6a): fixed in this round, see Doing; R6 as the lead ruled
+  (2026-12-23). R2's process case became a unit case: a process cannot force nobody()'s seed turn
+  (a member turn through the reloaded transport races it), and the dialer never sees the refusal
+  (TLS 1.3), so the case checks Membership's context by value.
 - msg-1 (lead rulings B1-B3): B1 taken (consensus-issuer-seconds, local builds against it); B2
   taken (CMake files mine; node.* wiring last, after one-delete); B3 taken (A4 to cert-ca-replace;
   the design keeps its CA steps marked as that quest's).
@@ -90,6 +107,13 @@ superseded by the rows above.
   refusal on the real clock; the round logs cert_renewal.cc's skew annotation and saves nothing.
 
 ## Rulings I made
+
+- A root leader signs its own renewal in process, always (not only once its own leaf expired): the
+  exchange through itself adds a dial and nothing else, and one path at the leader is simpler.
+- `issue_from_copy` admits at a leading voter whose applied index reached its committed; a leader
+  behind its own commit backs off 1 s and asks again.
+- R5 by an atomic flag rather than dropping the destructor's write: a Renewal destroyed without
+  stop() still silences its callbacks.
 
 - Renewal starts once the node serves its cluster port: a closed founder (a cluster of one before
   its first token) has no links using its certificate and renews from `listen()`, at once if past R.
