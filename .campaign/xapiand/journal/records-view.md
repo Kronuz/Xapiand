@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-224215-2cf413 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
+State: ready for review
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -65,7 +65,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   leader_down: the leader-branch read retry in shard_map.cc `lookup_from` (a read refused while the copy names this
   node is asked again to the deadline, as a failed ask is); test `root_read_handoff` (test_cluster_node.cc, 4
   nodes, root of 3: the leader's leave hands its lead off; reads at it in a tight loop through the handoff, none
-  unknown).
+  unknown). Committed at records-view:3ffe48408; locally 3 of 3 runs fail without it (unknowns), 3 of 3 pass with it
+  (63-176 reads present, 0 unknown); test_shard_map 665, server placement 26, root_leave 12 pass. Mutant
+  refs/mutants/records-view/m8-leader-read-once (the leader branch answers once).
 
 ## Next
 
@@ -115,7 +117,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
+| A1 | [artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f |
 | A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-224215-2cf413 at the head (pending); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
 | A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
 | A4 | chain at master 7c15611b8 and head 98d3130e2 (pending): builds 261222-214456-5058ce, 261222-214457-2affbd; server wakes per request (reqcpu t3) 261222-214554-53cca8; wiki r1-r5 261222-214555-d7a5dc, 261222-214556-a9f058, 261222-214557-534637, 261222-214558-ffad89, 261222-214558-dd5740; logs r1-r5 261222-214559-5e93d9, 261222-214600-0a9f0b, 261222-214602-5b2a73, 261222-214603-8a8af3, 261222-214604-b900b0 |
