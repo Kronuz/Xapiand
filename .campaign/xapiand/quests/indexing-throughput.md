@@ -52,6 +52,12 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
   3. A failed RESTORE still answers its error; what it wrote is replayed or rolled back as a PUT's.
   Build it on the branch now; src/server/search_views.cc joins the set when query-floor-wiki,
   which holds it, lands or releases it. The note lands in docs/design with the T4 rows.
+- Lead, 2026-12-23 (T4 measured, reverted): the speculative encode before the turn gains 1.006x
+  docs/s on C-logs (job ending a6dd25; CPU per document 1.005, peak memory 0.989) and 1.031x on
+  C-wiki (041a4a) at 7.8% more CPU per document and 2.3% more peak memory: the load is bound by
+  request latency, and redone encodes on misses cost CPU. Per-index CPU decides (many-indexes
+  workload), so T4's code is reverted on the branch; its rows stay in docs/perf as a measured
+  loser. S7 (drop the per-RESTORE checkpoint) is the next step.
 
 ## May land early
 
