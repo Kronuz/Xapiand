@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review (fix round 1, at records-view:26fa179fc)
+State: waiting on jobs 261223-005341-809739 261223-005345-671172 261223-005348-35f5fc 261223-005351-76469f 261223-005947-43c7e4 261223-005949-e12a4e 261223-005952-0e9557 261222-225705-0083e4 261222-225707-0f82d1 261222-225708-627f61 261222-225710-f80740 261222-225712-04dab5 261222-225713-e3e96b 261222-225715-f1c64b 261222-225717-e8b883 261222-225718-589f32 261222-225720-1ca8c2
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -91,12 +91,12 @@ Fix round 1 (reviews/records-view-correctness.md). Each test passes at the head 
 
 | Finding | Test | Pass at head | Mutant: fails-without |
 |---|---|---|---|
-| G1 (a) `take`'s role clear, gain and loss | view_lead_gain (test_cluster_node.cc) | PASSJOB | m9-role-clear: 261223-005341-809739 |
-| G1 (b) `RootApp::decode`'s install clear | view_install (test_shard_map.cc) | PASSJOB | m10-install-clear: 261223-005345-671172 |
-| G1 (c) `take`'s damaged clear | view_damaged (test_shard_map.cc) | PASSJOB | m11-damaged-clear: 261223-005348-35f5fc |
-| G1 (d) `lookup_until`'s write-answer erase, no replica | view_write_answer (test_cluster_node.cc) | PASSJOB | m12-write-erase: 261223-005351-76469f |
-| N2 `root_read_handoff` checks the record | root_read_handoff | PASSJOB | m8-leader-read-once: 261222-225655-4ef3a3 (done, killed) |
-| CI TSan race, the Reader's lifetime | view_fill_race, view_hit_no_post, view_readers under TSan | A3 TSANJOB | none: a timing race; CI 51251664571 is the failure |
+| G1 (a) `take`'s role clear, gain and loss | view_lead_gain (test_cluster_node.cc) | 261223-005947-43c7e4 | m9-role-clear: 261223-005341-809739 |
+| G1 (b) `RootApp::decode`'s install clear | view_install (test_shard_map.cc) | 261223-005947-43c7e4 | m10-install-clear: 261223-005345-671172 |
+| G1 (c) `take`'s damaged clear | view_damaged (test_shard_map.cc) | 261223-005947-43c7e4 | m11-damaged-clear: 261223-005348-35f5fc |
+| G1 (d) `lookup_until`'s write-answer erase, no replica | view_write_answer (test_cluster_node.cc) | 261223-005947-43c7e4 | m12-write-erase: 261223-005351-76469f |
+| N2 `root_read_handoff` checks the record | root_read_handoff | 261223-005947-43c7e4 | m8-leader-read-once: 261222-225655-4ef3a3 (done, killed) |
+| CI TSan race, the Reader's lifetime | view_fill_race, view_hit_no_post, view_readers under TSan | A3 261223-005952-0e9557 | none: a timing race; CI 51251664571 is the failure |
 
 G1 answered: the four transitions have a value-checking test each (the record and version, or unknown), every one
 killed by its mutant locally and queued as a fails-without above; the reviewer's probe 261223-002525-23da46 (existing
@@ -141,8 +141,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f |
-| A2 | fails-without at the mutants (all 8 killed; m8-leader-read-once: 261222-225655-4ef3a3 (done, killed)), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-234756-d47f66 at 349b313a3 (passed; it replaces 0d1457, which failed only cluster_parity_delete_writers, the lead's hunt row, Xapiand:54fd25c82); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
-| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
+| A2 | fix round 1 (the table under Next): G1 mutants m9-m12 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f (pending); the G1/N2 tests and every shard_map case at the head 261223-005947-43c7e4 (pending); suite at the head 261223-005949-e12a4e (pending). Earlier: fails-without at the mutants (all 8 killed; m8-leader-read-once: 261222-225655-4ef3a3 (done, killed)), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); suite 261222-234756-d47f66 at 349b313a3 (passed; it replaces 0d1457, which failed only cluster_parity_delete_writers, the lead's hunt row, Xapiand:54fd25c82); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
+| A3 | at the head 261223-005952-0e9557 (pending; reruns 45f004, which passed at 349b313a3). TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
 | A4 | chain at master 7c15611b8 and head a7e05f1c5 (pending): builds 261222-214456-5058ce, 261222-225701-e33771; server wakes per request (reqcpu t3) 261222-225703-59dde9; wiki r1-r5 261222-225705-0083e4, 261222-225707-0f82d1, 261222-225708-627f61, 261222-225710-f80740, 261222-225712-04dab5; logs r1-r5 261222-225713-e3e96b, 261222-225715-f1c64b, 261222-225717-e8b883, 261222-225718-589f32, 261222-225720-1ca8c2 (the chain at 98d3130e2 cancelled by the lead) |
 
 Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47, master 261222-211311-cd8779; with c17166's leader_down: head 261222-222617-680312, master 261222-222619-a4b59b; all four passed every round; cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
