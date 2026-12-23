@@ -129,3 +129,34 @@ the block minimum and S7 needs naming.
 
 Not run: no probes. B5's growth follows from a monotonic region's semantics and handler.cc:3576-3593. S3's peak
 test with `objects_per_prepare = 1` is the probe.
+
+## Re-check 2 (Commit 549c15e9a)
+
+Commit: 549c15e9a
+Verdict: CHANGES
+
+Design text at Xapiand:549c15e9a against handler.cc/handler.h at the same commit (src/ unchanged). Code reading
+only, no jobs. Scope: B5 and N11-N14, and anything revision 2 introduced; settled parts not re-reviewed.
+
+B5's mechanism holds. At each round's start every region block taken so far is charged: the loop charges in
+`pend_range` (handler.cc:3641) before it swaps or starts the next round (:3661-3668), and each `apply_run` ends with
+`pend_range` and a swap when full (:3685-3686). So a region is below P when a round starts. The round adds at most
+R plus one open tail per chore. Returned tails were charged when their block was taken, so nothing is charged twice.
+Dropped and re-prepared documents (stragglers, not-offered changes) are charged as growth whether or not the round
+accepts anything. With L1.1's swap on an empty `_pending` (:3484), a round that accepts nothing still releases its
+region. The 2 × (P + R + `width` × B) bound now holds by construction. The one gap is in the other half of the
+account, `pend`'s heap side (B6).
+
+| ID | Status | Blocking | Kind | Evidence | Note |
+|---|---|---|---|---|---|
+| B5 | closed | | | design :94-97, :102-105, :201-202, :265-280, :299; handler.cc:3484, :3641-3647, :3661-3668, :3685-3686 | As above. S3's peak test covers `objects_per_prepare = 1` and a schema change in every round, and fails with a region per request. |
+| B6 | new | yes | defect | design :271-272, :106-107; handler.cc:3090-3097, :3741, :3509 | Revision 2 says `pend` "keeps charging only what lives outside the region (`sizeof(Admitted)` and the body's zone chunk)". But an inline document (L1.4: `prepare_inline` prepares into the heap) also lives outside the region and is pended at :3741. Under that text, an update-by-id stream's pending documents charge no `held_bytes`, so `_pending` can hold P / (`sizeof(Admitted)` + zone chunk) documents of any size. That breaks memory-floor's bound, which the Limits section keeps ("`_pending_bytes` against `pending_bound` is the account"). S3's region-stats test cannot see it. | Text that closes it, at :271-272: "`pend` keeps charging what lives outside the region: `sizeof(Admitted)`, the body's zone chunk and, for a document prepared into the heap (the inline path, L1.4, pended at :3741), its `held_bytes` and term (:3509)". In S3's test cell, add: "a stream of updates of distinct ids (the inline path) keeps `pending_held_bytes()` at or under P plus one document". |
+| N11 | closed | | | design :163-168, :175, :297 | `_parent` is a `weak_ptr` taken from the enclosing block's owning alias, so it locks while the block lives, with no cycle. S1's test modifies a nested map after its first search. |
+| N12 | closed | | | design :77, :299; handler.h:547-548 | `_region` is declared before `_pending` and `_pending_terms`, so it is destroyed after them. S3 runs an indexer destroyed with writes pending, under ASan. |
+| N13 | closed | | | design :156-158, :297, :303, :328-337 | An 8-key minimum first block, with S1's test of 8 `_put`s in one block. S7 is named with its owner, files, rows (8.4 / 9.0) and trigger (above 55 / 83 after S6). The remainder states the three uncertainties. |
+| N14 | closed | | | design :296-297, :398 | `finalise_write`'s 8 / 6 (7 / 5 nodes and a bucket) moved to S0: 282 − 8 = 274.0 and 418 − 6 = 412.0. S1: 274 − (36 + 6) = 232.0 and 412 − (27.1 + 8) = 376.9. The remainder sums to 53.5 / 81.5, against S6's 53.6 / 81.8. |
+
+This is the design's last text round. B6 closes with the sentence and the test cell above. Nothing else is open.
+A lead can confirm that edit against this row; it needs no further review.
+
+Not run: no probes (none asked). B6 comes from reading :3741 with L1.4. The added S3 test cell is its probe.
