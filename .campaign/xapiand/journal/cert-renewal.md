@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: ready for review
+State: waiting on jobs 261223-045625-76f00b 261223-045651-246ac3 261223-045627-a08b6c 261223-045630-9a3c94 261223-045633-3a6e94 261223-045636-b19488 261223-045639-587945 261223-045643-fea925 261223-045653-7f70b2
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -56,12 +56,12 @@ Code at 5714f0fd1.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <jobs> |
-| A2 | <jobs> |
-| A3 | <jobs> |
-| A5 | [artifact] docs/mechanisms/cert-renewal.md at 5714f0fd1: the leader's in-process row, the reload-throws row, `renew_from_copy`, the new cases |
+| A1 | 261223-045625-76f00b (unit: all 8 cases; process links, cold, closed, single); TSan 261223-045653-7f70b2 (unit cases, R5); fails without: 261223-045630-9a3c94 (no-leader-copy, closed), 261223-045633-3a6e94 (membership-not-reloaded, seed-rejoin), 261223-045639-587945 (no-not-newer, not-newer), 261223-045643-fea925 (reload-stops, reload-throws); round 3's 9333d5 (no-renewal, links), c1a5ec (retry-10min, links), 12cc8d (no-skew-check, skew) where the tool counts them |
+| A2 | 261223-045651-246ac3 (crash); overlap in A3's exchange |
+| A3 | 261223-045627-a08b6c (unit retired, copy; process exchange); fails without: 261223-045636-b19488 (copy-no-admission, copy); round 3's 05f838 (cold-off, cold) where the tool counts it |
+| A5 | [artifact] docs/mechanisms/cert-renewal.md at 5714f0fd1: the leader's in-process row, the reload-throws row, the shared in-process signing, the new cases |
 
-Review findings, one job each: <findings>
+Review findings, one job each: R1 261223-045630-9a3c94, R2 261223-045633-3a6e94, R3 261223-045636-b19488, R4 261223-045639-587945, R5 261223-045653-7f70b2, R6 261223-045643-fea925; the fixed code's own cases in 261223-045625-76f00b and 261223-045627-a08b6c. The suite: CI on the pushed branch (build-test, ASan, TSan).
 
 Round 3's jobs at c3998733e (233ddd passed; 2d6fb5, 8132b8 queued) ran the code before this
 round; superseded by the rows above. 12cc8d (D1 skew mutant, FAIL as it must) reverts code this
