@@ -39828,8 +39828,35 @@
       "files": [
         "docs/perf/memory-floor.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T20:46:27",
+          "ci_skipped": "docs-only quest (docs/perf/memory-floor.md and its journal); suite d52a2f green at 64a5f2b1c; the carried CI failure at 19bb39afc is test_node's TSan ack_none flake at master (hunt row, 1/30 alone)",
+          "commit": "08b832f620d5d4ae70de9a3476bf49677c923b62",
+          "criteria": {
+            "A1": "`docs/perf/memory-floor.md`, \"Linux: cgroup v2 memory.peak at 8 MiB\": from six exclusive VM jobs (ids ending 43a86a, baed94, 472925, 3cfec5, 11534e, e33be4, all exit 0, at the commits the table names). S/X memory.peak medians: C-wiki 0.554, C-logs 0.849; met on both"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "64a5f2b1c8ead15d4e07458b301317b28a2e799f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-202137-d52a2f",
+              "level": "light",
+              "seconds": 1313.9,
+              "state": "done",
+              "what": "memory-floor-linux check suite at 64a5f2b1c8ea"
+            }
+          ],
+          "final": true,
+          "from": "5836c74f05871aa21a21f54a24618797b7548f78",
+          "reason": "",
+          "tested": "64a5f2b1c8ead15d4e07458b301317b28a2e799f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "memory-floor-wiki"
@@ -39837,10 +39864,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
-      "updated": "2026-12-22T17:28:33",
-      "worktree": "../Xapiand-wt/xapiand/memory-floor-linux"
+      "updated": "2026-12-22T20:46:46",
+      "worktree": ""
     },
     "memory-floor-wiki": {
       "accepted": {
