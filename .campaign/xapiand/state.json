@@ -49722,9 +49722,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-22T20:40:31",
+      "updated": "2026-12-23T00:18:26",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
