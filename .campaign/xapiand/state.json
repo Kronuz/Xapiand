@@ -24117,9 +24117,57 @@
         "docs/mechanisms/cluster-membership.md",
         ".scratch/consensus-founding-adopt/**"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T22:27:27",
+          "ci": {
+            "carried": true,
+            "commit": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+            "runs": [
+              51231246384
+            ]
+          },
+          "commit": "1f8359a43305ceeb79a940d82dfd2622101f22aa",
+          "criteria": {
+            "A1": "261222-204552-fd17a5 (the build and suite at the API and pin), and the diff at 3b735eec3: identity.cc's make_ca, csr_der, pem_of and the Issuer round trip gone; found_cluster calls consensus's fresh_identity, found_ca, found_node; publish is transport::publish; consensus pin bc89f1a (CMakeLists.txt:751), with journal 9e507b4, completion c4d6fab, faultlab b07c702 (msg-1)",
+            "A2": "261222-204552-fd17a5 (passed at 54ab34d1be53; only 1 merge from main since, none touching its files), 261222-204557-c23be8 (passed at 54ab34d1be53; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at 2b7a64002709 (carried to 1f8359a43305 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "3b735eec336e1a01cd7c8dee75c051fe1dfe56a9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-204552-fd17a5",
+              "level": "light",
+              "seconds": 1503.8,
+              "state": "done",
+              "what": "consensus-founding-adopt check build-test at 3b735eec336e"
+            }
+          ],
+          "final": true,
+          "from": "545db5dd601461ef9605afdcd70176af6e773437",
+          "reason": "",
+          "tested": "1f8359a43305ceeb79a940d82dfd2622101f22aa"
+        }
+      ],
       "lenses": [
         "security"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-22T19:41:26",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1f8359a43305",
+          "at": "2026-12-22T19:41:26",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: msg-1337 and msg-1338 ruled in the quest's Decisions (2026-12-22 entry): pins move in this quest (journal 9e507b4, completion c4d6fab, faultlab b07c702, consensus bc89f1a), the suite and CI decide; A2 allows the leaf notBefore backdate 300 s -> 3600 s as the one change; files widened to docs/mechanisms/cluster-membership.md and .scratch/consensus-founding-adopt/**. Set State to working."
+        }
       ],
       "milestone": "first-release",
       "needs": [
@@ -24128,9 +24176,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T20:52:03",
+      "updated": "2026-12-22T22:27:52",
       "worktree": "../Xapiand-wt/xapiand/consensus-founding-adopt"
     },
     "consensus-group-last": {
