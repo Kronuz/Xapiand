@@ -41695,7 +41695,10 @@
         "msgpack_modify.h",
         "msgpack_ctor.h",
         "test/**",
-        "docs/**"
+        "docs/**",
+        "AGENTS.md",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-map-blocks",
       "landed": [],
@@ -41709,7 +41712,7 @@
       "risk": "high",
       "status": "active",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T15:31:05",
+      "updated": "2026-12-23T16:05:32",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
