@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-235543-84561c 261222-235554-b653ab
+State: blocked on lead: T3 measured short of plan (1.16x / 1.17x against 1.41x / 1.29x); a profile of T3 before a T4, or option 2 (msg-2)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,11 +57,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   captured; T3's X arm gives T2's). Rows: docs/perf/indexing-restructure.md "indexing-throughput T2", "T3"; note in
   docs/mechanisms/indexing-pipeline.md "The write turn of a RESTORE slice".
 
+- 84561c killed (FAIL test_indexing_restructure_turn.cc:409 `reported`, `cancelled` run alone); TSan b653ab passed
+  (459 checks, no report). Every T3 job has ended. Branch pushed at Xapiand:b770b51fb.
+
 ## Next
 
-1. When 84561c (mutant: a failed chore's error dropped; counts only with a FAIL line) and TSan b653ab end: record
-   them here.
-2. T3 falls short of its plan (1.16x / 1.17x against 1.41x / 1.29x): a fresh profile of T3 on C-logs names what the
+1. T3 falls short of its plan (1.16x / 1.17x against 1.41x / 1.29x): a fresh profile of T3 on C-logs names what the
    turn holds now before a T4; option 2 (encode before the turn, msg-2) goes to the lead with those numbers if the
    encode is still the turn's largest share.
 
@@ -89,7 +90,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
-queued: mutant 261222-235543-84561c; TSan 261222-235554-b653ab; suite 261222-235556-832b56
+mutant 261222-235543-84561c killed; TSan 261222-235554-b653ab passed; suite 261222-235556-832b56
 passed. Exclusive at Xapiand:4cc0fdab7, all measured: A/B 261223-023454-a5a81a (C-logs), 261223-023455-fbf2d0 (C-wiki);
 A/A 261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Mutant 261222-235540-b112f6 killed. Dry round 261223-022157-aa187e passed; a30a55 failed
 (no 5,000 sample).
