@@ -2187,6 +2187,99 @@ void test_root_read_handoff() {
 	CHECK_EQ(other.load(), 0);
 }
 
+// The write side of root_read_handoff: an attributes replace at h's stamp and a create, asked at the leaving leader
+// through the window its copy lags its replica, are refused before they are proposed and asked again, so each answers
+// its outcome: the replace applied (h's record names its attributes, past the stamp's version), the create its record.
+void test_root_write_handoff() {
+	using Outcome = membership::RootRead::Outcome;
+	using Wrote = membership::AttributesAnswer::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	constexpr NodeId size = 4;
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all;
+	for (NodeId n = 1; n <= size; ++n) {
+		c.start(n);
+		all.insert(n);
+	}
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
+	const auto lead = [&]() -> NodeId {
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				return n;
+		return 0;
+	};
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = lead()) != 0 && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == leaving; },
+				bounds::root_election + bounds::leader_change));
+	if (leaving == 0)
+		return;
+	auto& map = c[leaving].node->shard_map();
+	const auto h = await(loop, map.create("h", 1, 1, cluster::unrequested));
+	REQUIRE(h);
+	const auto within = [] { return rpc::Clock::now() + std::chrono::seconds(6); };
+	std::atomic<bool> retired{false}, stop{false};
+	c[leaving].node->on_retired = [&] { retired = true; };
+	std::atomic<int> replaced{0}, created{0}, unknown{0}, other{0};
+	// One writer of h, so each replace is at the stamp its read named: an unknown, a conflict or a wrong record fails.
+	std::thread replacer([&] {
+		for (int i = 0; !stop.load(); ++i) {
+			const auto read = await(loop, map.stamped("h", within()));
+			if (retired.load())
+				break;  // a retired node asks through no root of its own
+			if (read.outcome != Outcome::present || !read.record || read.record->shards.empty()) {
+				++(read.outcome == Outcome::unknown ? unknown : other);
+				continue;
+			}
+			const auto mine = "w" + std::to_string(i);
+			const strata::placement::namespace_stamp stamp{read.record->shards.front().group, read.version};
+			const auto a = await(loop, map.replace_attributes("h", stamp, mine, within()));
+			if (retired.load())
+				break;
+			if (a.outcome == Wrote::unknown)
+				++unknown;
+			else if (a.outcome == Wrote::applied && a.current.record && a.current.record->attributes == mine && a.current.version > read.version &&
+					 a.current.record->shards.front().group == h->shards.front().group)
+				++replaced;
+			else
+				++other;
+		}
+	});
+	// Creates of fresh paths, each answering its own record: one shard, a group h does not have.
+	std::thread creator([&] {
+		for (int i = 0; !stop.load(); ++i) {
+			const auto r = await(loop, map.create("c" + std::to_string(i), 1, 1, cluster::unrequested));
+			if (retired.load())
+				break;
+			if (!r)
+				++unknown;
+			else if (r->shards.size() == 1 && r->shards.front().group != h->shards.front().group)
+				++created;
+			else
+				++other;
+		}
+	});
+	std::promise<rpc::DepartureAnswer> left;
+	c[leaving].node->at_home([&] { c[leaving].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
+	const auto answer = left.get_future().get();
+	// The lead moved, and the leaving node's copy names the new leader: its window passed.
+	CHECK(until([&] {
+		const NodeId now = lead();
+		return retired.load() || (now != 0 && now != leaving && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == now);
+	}, bounds::root_growth));
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+	stop = true;
+	replacer.join();
+	creator.join();
+	std::printf("root_write_handoff: node %llu left (%s): %d replaced, %d created, %d unknown, %d other\n",
+				static_cast<unsigned long long>(leaving), rpc::name(answer.state), replaced.load(), created.load(), unknown.load(),
+				other.load());
+	CHECK_GT(replaced.load(), 0);
+	CHECK_GT(created.load(), 0);
+	CHECK_EQ(unknown.load(), 0);
+	CHECK_EQ(other.load(), 0);
+}
+
 // The root's lead moving, its replicas staying (root of 3): `take` empties the view of the node that gains the lead
 // and of the one that loses it. A record planted in each follower's view is gone at the new leader once it reads
 // itself leader, which then answers the root's record; with its last peer stopped it steps down, and the record
@@ -2311,7 +2404,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
