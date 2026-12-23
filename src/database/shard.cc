@@ -97,27 +97,47 @@ expected_version(const engine::Document& doc)
 }
 
 
+// The record finalise_write leaves at `version`: the version embedded in it, compressed once; nothing when the record
+// stays as it is.
+static std::optional<std::string>
+finalised_record(Data& data, engine::rev version)
+{
+	bool data_modified = false;
+	auto data_obj = data.get_obj();
+	auto it = data_obj.find(VERSION_FIELD_NAME);
+	if (it != data_obj.end()) {
+		auto& value = it.value();
+		value = version;
+		data_modified = true;
+	}
+	const auto* main_locator = data.get("");
+	if (data_modified || (main_locator != nullptr && main_locator->type == Locator::Type::inplace)) {   // prepare leaves it raw
+		data.set_obj(data_obj);
+		data.flush();
+		return data.serialize();
+	}
+	return std::nullopt;
+}
+
+
+// Completes a document with its finalised record, and clears the shards slot.
+static void
+finalise_with(engine::Document& doc, std::optional<std::string> record)
+{
+	doc.add_value(DB_SLOT_SHARDS, "");  // remove shards slot
+	if (record) {
+		doc.set_data(std::move(*record));
+	}
+}
+
+
 // Completes a document the engine is about to write: embeds its new version in the stored data, compressing the
 // record once, and clears the shards slot.
 static void
 finalise_write(engine::Document& doc, engine::WriteResult& info)
 {
-	bool data_modified = false;
 	Data data(doc.get_data());
-	auto data_obj = data.get_obj();
-	auto it = data_obj.find(VERSION_FIELD_NAME);
-	if (it != data_obj.end()) {
-		auto& value = it.value();
-		value = info.version;
-		data_modified = true;
-	}
-	doc.add_value(DB_SLOT_SHARDS, "");  // remove shards slot
-	const auto* main_locator = data.get("");
-	if (data_modified || (main_locator != nullptr && main_locator->type == Locator::Type::inplace)) {   // prepare leaves it raw
-		data.set_obj(data_obj);
-		data.flush();
-		doc.set_data(data.serialize());
-	}
+	finalise_with(doc, finalised_record(data, info.version));
 }
 
 
@@ -1378,15 +1398,66 @@ encode_chore(engine::Chores& chores, std::function<void()> fn, std::exception_pt
 }
 
 
+// A write's record finalised before its slice's turn at version 1, a new document's (indexing-throughput T4).
+struct Speculated {
+	bool done = false;
+	std::optional<std::string> record;   // as finalised_record leaves it
+};
+
+
+// Speculates the writes from `from` on, before the turn, in at most `encode_chores` chores at once: each write
+// placement found no document for, that issues no id and names no stored blob, the writes whose record the turn
+// leaves as it is until it finalises it. A write or chore that fails is left unspeculated: the turn finalises it.
+static task::task<std::vector<Speculated>>
+speculate(engine::Chores& chores, const std::vector<SliceWrite>& writes, std::size_t from)
+{
+	std::vector<Speculated> speculated(writes.size() - from);
+	const auto n = speculated.size();
+	if (n == 0 || !ShardEndpoint::speculate.load(std::memory_order_relaxed) || ShardEndpoint::seam_finalise_in_prepare.load(std::memory_order_relaxed)) {
+		co_return speculated;
+	}
+	const std::size_t most = std::max(1u, ShardEndpoint::encode_chores.load(std::memory_order_relaxed));
+	const auto k = std::min<std::size_t>(most, (n + 31) / 32);
+	const auto run = (n + k - 1) / k;
+	std::vector<std::exception_ptr> failed(k);
+	std::vector<task::task<void>> runs;
+	runs.reserve(k);
+	for (std::size_t c = 0; c < k; ++c) {
+		runs.push_back(encode_chore(chores, [&speculated, &writes, from, lo = c * run, hi = std::min(n, (c + 1) * run)] {
+			for (auto i = lo; i < hi; ++i) {
+				const auto& write = writes[from + i];
+				if (write.shard_did != 0 || write.term == NEW_NUMERIC_KEY) {
+					continue;
+				}
+				try {
+					Data data(write.doc.get_data());
+					if (std::any_of(data.begin(), data.end(), [](const Locator& locator) { return is_stored(locator); })) {
+						continue;
+					}
+					speculated[i].record = finalised_record(data, 1);
+					speculated[i].done = true;
+				} catch (...) {
+				}
+			}
+		}, failed[c]));
+	}
+	co_await task::when_all(std::move(runs));
+	co_return speculated;
+}
+
+
 // apply_slice() through the index's group (D17), in the turn: chores prepare the slice's writes in input order, each
 // an unconditional replace by key whose key, docid, version and new id are decided there, its record left unencoded;
-// up to `encode_chores` chores then encode them at once (finalise_write, the command write), each a contiguous run;
-// one chore adds them in input order to RestoreBatcher's commands of as many writes as fit one log entry and encodes
-// each entry. Each command is then proposed in input order at the use's level, and at quorum its verdict assigns its
-// writes' docids and versions; at ack=none it answers once placed, with neither.
+// up to `encode_chores` chores then encode them at once (finalise_write, the command write), each a contiguous run,
+// keeping a record speculated before the turn where prepare decided version 1 (speculate); one chore adds them in
+// input order to RestoreBatcher's commands of as many writes as fit one log entry and encodes each entry. Each command
+// is then proposed in input order at the use's level, and at quorum its verdict assigns its writes' docids and
+// versions; at ack=none it answers once placed, with neither.
 task::task<void>
 Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std::size_t& at, std::chrono::nanoseconds slice, std::unordered_set<std::string>& missed_terms)
 {
+	const auto speculated_from = at;
+	auto speculated = co_await speculate(chores, writes, speculated_from);
 	auto turn = co_await endpoint().take_turn(flags, cancel);
 	auto& entry = endpoint();
 	co_await entry.ensure_ready();   // the chores' prepares and written reads run only where the writes prepare
@@ -1508,7 +1579,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 		std::vector<task::task<void>> encodes;
 		encodes.reserve(k);
 		for (std::size_t c = 0; c < k; ++c) {
-			encodes.push_back(encode_chore(chores, [&deferred, &writes, c, from = c * run, to = std::min(n, (c + 1) * run)] {
+			encodes.push_back(encode_chore(chores, [&deferred, &writes, &speculated, speculated_from, c, from = c * run, to = std::min(n, (c + 1) * run)] {
 				if (int at_chore = static_cast<int>(c); ShardEndpoint::seam_encode_chore_fails.compare_exchange_strong(at_chore, -1)) {
 					throw task::cancelled();
 				}
@@ -1520,7 +1591,17 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 							throw engine::Error(engine::errc::internal, "Test seam: a deferred write's encode throws");
 						}
 						if (!one.write.finalised) {
-							finalise_write(doc, one.write.prepared.result);
+							// The speculation holds when prepare decided its version: the record is the one it finalised.
+							auto& guess = speculated[one.position - speculated_from];
+							if (guess.done && one.write.prepared.result.version == 1) {
+								finalise_with(doc, std::move(guess.record));
+								ShardEndpoint::speculated_hits.fetch_add(1, std::memory_order_relaxed);
+							} else {
+								if (guess.done) {
+									ShardEndpoint::speculated_misses.fetch_add(1, std::memory_order_relaxed);
+								}
+								finalise_write(doc, one.write.prepared.result);
+							}
 						}
 						one.command = command_write(one.write.prepared, &doc);
 						one.command.blobs = std::move(one.write.blobs);

@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: working: T4 planned (option 2, the encode before the turn); a fresh session builds it
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -83,22 +83,37 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   - Proof as T3: `entries` gains a fourth arm (pre-encoded) on keys, numeric ids, replaces (all misses) and both
     corpora; a hit/miss count per RESTORE as a value test; a mutant that keeps a mispredicted encode (replaces
     must fail `entries`); exclusive A/B against T3 with A/A, 5 rounds, both corpora.
+- msg-4 (lead: step 2 is strata's group-commit-flush quest, step 1 waits for it; build T4 option 2, then T5 if the
+  profile still shows the two mutexes; not ready for review: A3, A5, A6 remain): T4 built as below; T5 follows its
+  profile. The Blocked-on design checks are ruled, so that section is cleared.
+- T4 check first (the plan's docid question): the docid prepare decides is not in `command_write`'s document bytes.
+  `CommandWrite::did`/`key`/`expected` are the command's own fields (encode_entry, in the batching chore);
+  `StrataDocument::serialize` holds format, version, key, key wdf, data, values, fields. The bytes' turn inputs are
+  the version (stamp, the version slot, and `_version` in the record: Schema::index always gives the record a `_version`
+  placeholder) and the key (set by Schema::index already). The stamp is the engine's (`StrataDocument::stamp`, not in
+  `engine::Document::Native`; src/engine/strata is outside the set), so the speculation is the record, not the serialize:
+  `finalise_write` is 22.0% of the encode's 33.6% busy (zstd 10.3% within it), `command_write` 5.0% stays in the turn.
+- T4 code: `finalise_write` = `finalised_record(Data&, version)` + `finalise_with(doc, record)`. `speculate()` (shard.cc)
+  runs before `restore_slice` takes the turn, in K chores like the encode: for each write from `at` with no placed
+  docid, not NEW_NUMERIC_KEY and naming no stored blob, the record finalised at version 1; the docs are not touched.
+  The encode chore keeps it when prepare decided version 1 (`speculated_hits`), else finalises as T3 (`speculated_misses`).
+  A failed write or chore is left unspeculated. Seam `ShardEndpoint::speculate` (on). Tests: a fourth `entries` arm
+  ("speculated, 4 chores") on all inputs plus a new key written twice in one RESTORE (`NEW_TWICE`); `guess` counts
+  kept/redone: 300 new 300/0; 200 replaces + 100 new + e1 twice 102/200 (a one-shard index places nothing, so its
+  replaces are the misses; prepare decides version 1 for both e1 writes, as T3 did, and e1 lands at 2); issued ids 0/0;
+  off 0. Local (quiet light, build-t2): all turn tests pass, 4 arms identical (keys 604, numeric 602, C-logs 2,000,
+  C-wiki 2,000 writes); guess 14 checks.
 
 ## Next
 
-1. T4 (plan in Doing, msg-3): check where the docid enters `command_write`'s bytes; then build the pre-turn encode,
-   tests first (a fourth `entries` arm, a hit/miss count), quiet light locally; commit, State "ready for review",
-   then turn tests, the mutant, TSan, the suite and the exclusive A/B with A/A against T3.
-2. Lead's call (Blocked on): apply after the turn and the commit's F_FULLFSYNC, the two larger shares.
+1. T4: local turn tests (all five + guess) and the three mutants locally once; commit, State "ready for review", then
+   jobs: turn tests (both corpora), mutants M1 (version check) and M2 (issued-id guard), TSan, the suite, the
+   exclusive A/B against T3 (Xapiand:9bf6c55c5) with A/A, both corpora, 5 rounds.
+2. Profile at T4 (T1's method); T5 plan for UUIDGenerator's and Node::get_node's mutexes if they still show.
 
 ## Blocked on
 
-- Design checks for the lead (not started): (a) apply after the turn (22.1% of C-logs' wall, up to 1.28x): an entry
-  durable in the log releases the turn and applies behind the next slice's prepare; changes when writes become
-  visible and the turn's ordering of apply. (b) the commit's F_FULLFSYNC per request (14.0%, up to 1.16x): one
-  device flush shared by the commits of concurrent requests; changes durability per acknowledgement only if a
-  request is answered before its flush. Recommend (b) first: one flush covering N commits keeps every acknowledged
-  request durable; (a) needs a lifecycle table.
+Nothing.
 
 ## Evidence
 

@@ -292,6 +292,11 @@ public:
 	static inline std::atomic<bool> seam_tap{false};
 	static inline std::mutex seam_tap_mtx;
 	static inline std::vector<std::string> seam_tapped;
+	// A RESTORE slice's records finalised before its turn at version 1 (indexing-throughput T4), and the writes whose
+	// speculation the turn kept (it decided version 1) or redid.
+	static inline std::atomic<bool> speculate{true};
+	static inline std::atomic<std::uint64_t> speculated_hits{0};
+	static inline std::atomic<std::uint64_t> speculated_misses{0};
 	ShardEndpoint(DatabasePool& database_pool, std::string_view path);
 	ShardEndpoint(const ShardEndpoint&) = delete;
 	ShardEndpoint& operator=(const ShardEndpoint&) = delete;
