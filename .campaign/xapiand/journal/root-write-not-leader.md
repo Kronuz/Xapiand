@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for review
+State: ready for re-review; waiting on jobs 261223-070224-24b358 261223-070229-fc5a95 261223-070232-456442 261223-070234-822a3c 261223-070243-0aa6e6
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -115,12 +115,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-062631-c4bf68 (root_write_handoff x10, running); 261223-062636-947120 (same at m1-ignore-unplaced ebe1d33b6, --fails-without, running) |
-| A2 | 261223-062641-2c0213 (shard_map placed_boundary, running); 261223-062646-43efd0 (same at m2-placed-as-unplaced d20f37f78, --fails-without, running) |
-| A3 | 261223-062657-a55369 (cluster_parity_delete_writers 20 rounds beside 4 busy loops, --cpus 8, running) |
-| A4 | 261223-062701-a266e7 (TSan: cluster_shard_map_* and cluster_server_* ctest, --cpus 4, running); 261223-062704-699cdc (build-test, campaign verify, running) |
+| A1 | 261223-070224-24b358 (root_write_handoff x10 at 610c7a8c8, queued); 261223-070229-fc5a95 (same at m4-serve-unavailable 597b755c3, --fails-without, queued); 261223-070232-456442 (same at m3-read-at-leader 42ad1ec84, --fails-without, queued); 261223-062636-947120 (same at m1-ignore-unplaced ebe1d33b6, --fails-without, earlier round) |
+| A2 | 261223-062641-2c0213 (shard_map placed_boundary, at 15ff91abc); 261223-062646-43efd0 (same at m2-placed-as-unplaced d20f37f78, --fails-without) |
+| A3 | 261223-062657-a55369 (cluster_parity_delete_writers 20 rounds beside 4 busy loops, --cpus 8, at 15ff91abc) |
+| A4 | 261223-070234-822a3c (TSan: cluster_shard_map_* and cluster_server_* ctest, --cpus 4, at 610c7a8c8, queued); 261223-070243-0aa6e6 (build-test, campaign verify, at 610c7a8c8, queued); earlier round at 15ff91abc: 261223-062701-a266e7 (TSan), 261223-062704-699cdc (build-test) |
+
+Fix round 1 changed shard_map.cc (one counter line) and the test, so the earlier round's A2 plain and A3 jobs ran at the
+old code: if `campaign` does not count them at 610c7a8c8, the lead requeues them (I did not, to leave them running).
 
 Probes (no criterion):
+- 261223-062631-c4bf68 at f1f567103 (code 15ff91abc, root_write_handoff x10 before F1's writer): 0 of 10 failed.
 - 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
 - 261223-035122-fbfd85 at 8e650d6f8: build failed (create_index's test callers); superseded by 1542d3.
@@ -140,8 +144,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 | Finding | Commit | Job |
 |---|---|---|
-| F1 (serve's unplaced branch untested) | Xapiand:610c7a8c8 | JOBS_F1 |
-| N1 (read-back fix had no tagged fails-without) | mutant m3 on Xapiand:610c7a8c8 (42ad1ec84) | JOBS_N1 |
+| F1 (serve's unplaced branch untested) | Xapiand:610c7a8c8 | 261223-070224-24b358 (root_write_handoff x10 at the fix); 261223-070229-fc5a95 (same at m4, --fails-without) |
+| N1 (read-back fix had no tagged fails-without) | mutant m3 on Xapiand:610c7a8c8 (42ad1ec84) | 261223-070232-456442 (root_write_handoff x10 at m3, --fails-without) |
 
 Class (F1): unplaced is retried on every path. Sites: the leader branch (lookup_from, shard_map.cc:320-333; tested at the
 leaving node, m1), `serve` (shard_map.cc:418-425; tested at node 2, m4). `ask`'s retry on not_leader is the existing
