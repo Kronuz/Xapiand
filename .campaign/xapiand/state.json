@@ -25591,9 +25591,9 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "consensus: rotating reload (drain, no call aborted) and join over a set of pins",
-      "updated": "2026-12-23T09:51:07",
+      "updated": "2026-12-23T10:42:50",
       "worktree": "../consensus-wt/xapiand/consensus-rotate"
     },
     "consensus-rpc-lane": {
