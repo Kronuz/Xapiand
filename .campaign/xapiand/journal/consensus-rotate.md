@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: ready for review (fix round 1 at consensus:18887dc)
+State: ready for review; waiting on jobs 261223-115748-6c99b6 261223-115753-3e954a 261223-115758-2eca64 261223-115804-d8ee72 261223-115810-523b6a 261223-115606-c1f8f0 261223-115612-4cf102 261223-115619-98f354 261223-115625-ea0854 261223-104024-3d24e0 261223-104027-d0afd4 and CI at consensus:18887dc
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
@@ -10,6 +10,12 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
   connection and the N14 read-out rule in `wins`; Connection test hooks (handshaken, reading);
   join over a pin set; tests rotate_test (C1-C8), admission_nodes_test pins (C9), groups_test
   rotate-sender/receiver/held (C11, N14); mutants; docs. Done at consensus:4666a27; 40 touched/new ctest entries pass locally.
+
+## Messages
+
+- Fix round 1 (lead, CHANGES at 4666a27; reviews/consensus-rotate-correctness.md): F1 fixed
+  (R9), F2 fixed (pins case issued under the offer's second CA, control join-ca-offer-order),
+  F3 partly (R10), N2 folded (peer-calls asserts refused > 0), N1 kept as specified, N3-N5 notes.
 
 ## Next
 
@@ -23,13 +29,16 @@ Nothing.
 
 ## Evidence
 
+Fix round 1 at consensus:18887dc (round 1 at 4666a27: every job passed, each mutant failed):
+
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-103951-a62005 (rotate calls, peer-calls, drain-by); fails-without 261223-104001-328053 (rotate-early-redial, N13), 261223-104004-aea6d7 (rotate-by-retire), 261223-104006-f7e56d (rotate-drain-by-ignored), 261223-104015-f09950 (applied-early) |
-| A2 | 261223-103953-32392d (groups rotate-sender, rotate-receiver, rotate-held); fails-without 261223-104018-ef1dc2 (rotate-drained-abort), 261223-104021-0819be (wins-while-reading, N14) |
-| A3 | 261223-103955-de2a12 (rotate handshake, control, applied); fails-without 261223-104009-10b8f1 (rotate-stale-kept), 261223-104012-14265c (rotate-skips-control) |
-| A4 | 261223-103958-0a6b3d (admission_nodes pins, issue, flood); fails-without 261223-104024-3d24e0 (join-first-pin), 261223-104027-d0afd4 (join-ca-issuer-only) |
-| A5 | CI on quest/xapiand/consensus-rotate at consensus:4666a27 (macOS, ASan/UBSan, TSan rows) |
+| A1 | 261223-115748-6c99b6 (rotate calls, peer-calls, drain-by, redial); fails-without 261223-115606-c1f8f0 (redial-after-failed), 261223-115612-4cf102 (redial-unbounded), 261223-115619-98f354 (remove-keeps-frames), 261223-115625-ea0854 (frames-not-waiting); round 1's 261223-104001-328053, 261223-104004-aea6d7, 261223-104006-f7e56d, 261223-104015-f09950 |
+| A2 | 261223-115753-3e954a (groups rotate-sender, rotate-receiver, rotate-held); round 1's 261223-104018-ef1dc2 (rotate-drained-abort), 261223-104021-0819be (wins-while-reading) |
+| A3 | 261223-115758-2eca64 (rotate handshake, control, applied); round 1's 261223-104009-10b8f1, 261223-104012-14265c |
+| A4 | 261223-115804-d8ee72 (admission_nodes pins, issue, flood, remove_ca); fails-without 261223-115810-523b6a (join-ca-offer-order), 261223-104024-3d24e0 (join-first-pin), 261223-104027-d0afd4 (join-ca-issuer-only) |
+| A5 | CI on quest/xapiand/consensus-rotate at consensus:18887dc (macOS, ASan/UBSan, TSan rows) |
+
 
 Local values (consensus:4666a27): rotate-sender: rotate at frame 189 of 1028, 1028 sent = 1028
 delivered, refused 0, malformed 0, 64 MiB image byte-equal, terms 1 1 1 unchanged, held call ok,
@@ -71,5 +80,20 @@ docs/mechanisms/admission.md (pin set).
   migrate (consensus's tests here; Xapiand's identity.cc:372 at its pin bump). No overload kept.
 - R7. C5's "no group's term changes" is checked in groups_test's rotate cases (real Driver
   groups, Control and Bulk both rotate); rotate_test `control` checks C5's frame counts.
+- R9. F1: frames redial only after lost dials (the hello refused), within dead_after plus one
+  redial spacing of the first lost dial in a row (`Lane::lost_since`, reset by any other dial
+  end or a link), the bound of a peer's old link reading out; a failed dial never redials for
+  frames. remove_node drops the node's queued Bulk frames (counted dropped). rotate_test redial:
+  handshake-failing peer 1 dial in 3 s (base 1, 4666a27 15); hello-refusing peer 6 dials in 2.5 s,
+  0 in the next 2.5 s; remove drops 1. Lifecycle table in rpc-lane.md, Rotation.
+- R10. F3: `frames-not-waiting` is killed by rotate_test redial (a refused hello redials for the
+  queued frame at least twice; without it 1 dial). The groups_test timing of a refused transfer's
+  resumption did not land: holding node 3's old Bulk reads (a 5 or 8 s hold, any or only
+  pre-rotate connections, on node 3's bulk loop for the leader) gave no refused hello in 7 of 7
+  runs on this loaded host, at 4666a27's host code too; the attempt is kept at
+  consensus-wt/.../consensus-rotate/.scratch/rotate/groups_test.f3-attempt.cc. Lead's call:
+  accept the counting test, or a fresh round on the timing case.
+- R11. groups_test's checkpoint bound is 60 s for the 64 MiB image (10 s timed out under three
+  parallel 64 MiB cases on a loaded host).
 - R8. C9's mutant "checks only the first pin" is killed by a {B, A} order case the spec's {A, B}
   case cannot catch (the member is under A, the first pin); both run.
