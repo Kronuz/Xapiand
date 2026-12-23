@@ -42,17 +42,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A3 | not yet: the design step proves nothing; A3's counting job runs at the landed head (design, "Proof of A3") |
 
+## Result
+
+Design step: docs/design/indexing-allocations.md (D1-D5, Limits, steps S0-S6, Q1-Q4); no code.
+
 ## Rulings I made
 
 - The layer table uses job 261223-142415-3b03b8 (every site) beside the base run 261223-114700-822810 (top 60);
   merges are counted in A3 as written, raised as Q3.
-
-## Result
-
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
-
-## Rulings I made
-
-<Decisions inside the quest's scope, so the reviewer can check them.>
