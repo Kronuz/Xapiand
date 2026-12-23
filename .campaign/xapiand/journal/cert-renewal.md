@@ -64,6 +64,8 @@ Mutants at b541acd6a: `mutant/cert-renewal/no-renewal` (e0dce3039, renew() start
   `.scratch/cert-renewal/consensus-b1` kept.
 - msg-3 (re-check items): D1 mutant, N5, N7, N8 done this round (below); D2 and D3 tests and
   mutants are the wiring step's (plan 3-5).
+- msg-7 (unblocked: records-view and consensus-founding-adopt landed, node.*, membership_node.*,
+  membership_root.* in the set): taken; master merged, the wiring step is round 3 at b541acd6a.
 - msg-5 (tests/cluster/CMakeLists.txt lent to one-zstd): one-zstd landed; master merged at
   ae40a6bd0, both sides kept. Asking for it back under Blocked on.
 - msg-6 (wiring after the repin): the repin landed with consensus-founding-adopt; the wiring step is
