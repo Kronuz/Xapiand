@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: blocked on lead: wiring step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus repin
+State: working: wiring step (round 3) at b541acd6a, local process cases running
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,79 +9,35 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Round 2 (the design re-check's items that need no node.*/membership_*): D1's mutant, N8's
-`issued` test, N5 (`join_exchange` shared by `join_cluster` and the renewal round), N7 (design's
-cold paragraph), A5's row, and the wiring step's plan below.
+Round 3, the wiring step, at Xapiand:b541acd6a (master merged at ae40a6bd0: identity.cc toward
+master's `ct::found_node`, the founder's until = now + certificate_lifetime(); tests/cluster/CMakeLists.txt
+kept both sides). The consensus pin (bc89f1a) carries the seconds Issuer: `.scratch/cert-renewal/consensus-b1`
+is no longer used (build reconfigured without FETCHCONTENT_SOURCE_DIR_CONSENSUS).
 
-Local builds use `.scratch/cert-renewal/consensus-b1` (the pinned consensus plus
-consensus-issuer-seconds' Issuer diff) through -DFETCHCONTENT_SOURCE_DIR_CONSENSUS: keep it until
-the repin.
+Built: Node owns the Renewal (node.*: start once the port serves, `listen()` for a closed founder;
+stop in quiesce; reset after the writer joins), targets (leader, members, own port, seeds and saved
+peers), reload = transport + `Membership::reload` (D2), the cold path `RootRecords::cold_issue`
+(membership_root.*) + `sign_renewal` (identity.*) (D3), and a not-newer guard in `Renewal::issued`
+(an issuer's cached answer backs off instead of arming a renewal already due).
+
+Process cases (test_cert_renewal.py, L = 30 s): `links` (A1), `crash` (A2), `cold` (D3).
+Mutants at b541acd6a: `mutant/cert-renewal/no-renewal` (e0dce3039, renew() starts nothing),
+`retry-10min` (e03aa7179, issuer_retry ignores L), `cold-off` (330d0d267, cold_ready false).
 
 ## Next
 
-1. Round 2 done: 261217-031403-4ec453 (A3) and 261217-031407-7c3d3e (renew, skew, issued) passed
-   at 137af1d84; 261217-031412-b2d27b (D1 mutant) failed as required, 3 FAIL lines
-   (test_cert_renewal.cc:245-247).
-2. Blocked: the wiring step (plan below) waits for one-delete (node.*, membership_node.*,
-   membership_root.* join the set, msg-2) and the consensus repin (CI then builds; push then).
-
-## Wiring step plan (one round, once one-delete lands)
-
-Line numbers at Xapiand:1f4846ed5 (master's node.*, membership_*): re-read after one-delete's merge.
-
-1. Node owns a Renewal (`src/cluster/node.h` beside `joins_`, node.h:241). In `Node::start`
-   (node.cc:76), after `writer_.thread` starts (node.cc:319) and before `membership_->start()`
-   (node.cc:333), on the home loop: Options {state, node, cluster, name}, `options_.tls`, targets,
-   reload; `start()`. Only with a state directory and not `closed` (a closed founder never renews).
-   `quiesce()` stops it on the home loop beside `membership_->stop()` (node.cc:478-481); `unbind()`
-   destroys it after the writer joins (node.cc:524-525).
-2. Targets, on the home loop, in the design's order: the root leader's cluster address from
-   `membership_->directory()` (membership_node.h:179), the other directory members, this node's own
-   `m.peer` (node.cc:122-123), then `m.seeds` with the saved peers (node.cc:124-132, kept in a
-   member for the lambda).
-3. D2, every holder: reload = `transport_->reload(tls)` (host_transport.h:528-537) then
-   `membership_->reload(tls)`: a new `Membership::reload(std::shared_ptr<asio::ssl::context>)` in
-   membership_node.h (beside `stop()`, :146-150) replacing `tls_` (membership_node.h:229), which
-   `dial()` reads per dial (membership_node.cc:553), so the next seed dial presents the new
-   certificate. Node keeps `options_.tls` current too (read only at start today).
-4. D3, the cold path: `RootRecords::cold_issue(Join, done)` in membership_root.* (on the home
-   loop; `done` there): when this replica is a voter and has heard no leader within the suspect
-   window (the rule `cold()` and the local read use, membership_root.cc:1126-1150), it runs on the
-   group's chore, as the local read does (membership_root.cc:622-631), `prepare_admit(sp::view,
-   join, now, decided)` (membership_root.cc:160-191, committing nothing) and reads the cluster
-   record's CA and key from the same view (`decode_cluster_record`, membership_root.cc:197). The
-   node's hooks: `renewal_->cold_ready` = a voter replica with no leader in its snapshot;
-   `renewal_->cold` = `cold_issue` with the request's key pin, then for an admitted node a
-   `ct::Issuer` over that CA and key, assigning the admitted node, issues for a CSR of the saved key
-   (`csr_der`, as `found_cluster` does, identity.cc:373-381; `Joins::issue` builds its Issuer the
-   same way, joins.cc:99-113); the answer becomes `Renewal::Issued` (`retired` from
-   `decided.refusal`).
-5. Tests:
-   - D3 (unit, test_cert_renewal.cc `cold`): a Node whose RootRecords copy marks node 2 retired
-     answers `cold_issue` retired and the Renewal stops; an active node 2 gets a certificate signed
-     in process and renews. Mutant `cold-no-predicate` (cold_issue signs the pin it finds, without
-     prepare_admit): the retired half fails (`--fails-without`).
-   - A1 (process, test_cert_renewal.py `links`): 3 nodes, XAPIAND_CLUSTER_CERT_LIFETIME=24, rolling
-     restarts, writes and searches from every node over 4 lifetimes, none refused. Mutants
-     `no-renewal` (Renewal never started: links refused) and `retry-10min` (issuer_retry ignores L:
-     a renewal answered with the cached certificate, links refused past its notAfter), each
-     `--fails-without`.
-   - D2 (process, `seed-rejoin`): past the first certificate's notAfter, a node whose contacts are
-     gone (its peers restarted) reaches the cluster through a seed, no `tls` refusal in its log.
-     Mutant `membership-not-reloaded` (reload calls the transport's only) must fail, which also
-     proves the case reaches `nobody()` (`--fails-without`).
-   - A2 (process, `crash`): kill at each row of the design's kill table (before the exchange; after
-     the leader signed; during the save, by a test switch that exits between renames; after the
-     save, before the reload); each restart comes back with a valid certificate and links; a node
-     stopped past its notAfter renews at start.
-   - A3 stays `exchange` + `retired` (passed, 261217-015338-75c2dd); rerun at the wiring head.
-6. Then: `campaign verify cert-renewal --for A1` (suite, ASan, TSan) and push.
+1. Local: cold, crash, links pass; then queue A1 (links + unit), A2 (crash), A3 (exchange,
+   retired), D3 (cold) at the head, and the three mutants `--fails-without`; `campaign verify --for A1`.
+2. Later rounds: the D2 `seed-rejoin` case and its `membership-not-reloaded` mutant; D3's retired half
+   (a voter whose copy marks it retired) as a unit case.
 
 ## Blocked on
 
-- Nothing for this round. The wiring step needs `src/cluster/node.*`, `membership_node.*` and
-  `membership_root.*` in the set (msg-2: the lead adds them when one-delete lands) and the
-  consensus repin (consensus-issuer-seconds).
+- File set (lead): tests/cluster/CMakeLists.txt is outside the set again (msg-5: lent to one-zstd,
+  which landed); this round adds `links crash cold` to its renewal foreach. Recommend re-adding it.
+- File set (lead): src/cluster/server.cc, to log `Node::on_renewal` lines (renewed, failed, the warn
+  past 5/6 L) through the server's `out`, 3 lines beside `on_multicast_unavailable`. Until then the
+  renewal logs nothing in a server process; the tests read node.pem instead. Recommend adding it.
 
 ## Evidence
 
@@ -108,6 +64,10 @@ Line numbers at Xapiand:1f4846ed5 (master's node.*, membership_*): re-read after
   `.scratch/cert-renewal/consensus-b1` kept.
 - msg-3 (re-check items): D1 mutant, N5, N7, N8 done this round (below); D2 and D3 tests and
   mutants are the wiring step's (plan 3-5).
+- msg-5 (tests/cluster/CMakeLists.txt lent to one-zstd): one-zstd landed; master merged at
+  ae40a6bd0, both sides kept. Asking for it back under Blocked on.
+- msg-6 (wiring after the repin): the repin landed with consensus-founding-adopt; the wiring step is
+  round 3 at b541acd6a.
 - msg-4 (A3 rerun id): Evidence cites 261217-015338-75c2dd; 261217-012115-f2b3c8 dropped.
 - D1, D2, D3, N1-N4, N6: closed in the design re-check (APPROVE at Xapiand:9ac33a493).
 - D1 mutant: `mutant/cert-renewal/no-skew-check` drops the check before the save in
@@ -123,6 +83,12 @@ Line numbers at Xapiand:1f4846ed5 (master's node.*, membership_*): re-read after
   refusal on the real clock; the round logs cert_renewal.cc's skew annotation and saves nothing.
 
 ## Rulings I made
+
+- Renewal starts once the node serves its cluster port: a closed founder (a cluster of one before
+  its first token) has no links using its certificate and renews from `listen()`, at once if past R.
+- The cold path is gated by `cold_ready` = no root leader in the node's copy; `cold_issue` itself
+  checks voter, no leader known to consensus, applied >= committed. Signing in process blocks the home
+  loop for one ECDSA signature (the leader's Issuer through identity.cc's `run`), only on this path.
 
 - Renewal is the join exchange with the saved key and an empty secret: admission by pin (M4's
   retry rule, `prepare_admit`) already names the node, commits nothing and spends no use. One
