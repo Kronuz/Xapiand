@@ -74,7 +74,7 @@ Fix round 2 at consensus:7fa6d4a (round 1's mutant jobs hold: the code they reve
 | A4 | 261223-133337-447b02 (admission_nodes pins, issue, flood, remove_ca); round 1's below |
 | A5 | CI on quest/xapiand/consensus-rotate at consensus:7fa6d4a (every row; at 18887dc runs 51400842987 and 51384913607 failed K1-K4) |
 
-Local at 7fa6d4a, 8 rounds of the three rotate cases and redial under ctest -j4: 32 of 32 passed;
+Local at 7fa6d4a, 8 rounds of the three rotate cases and redial under ctest -j4: every entry passed in 8 of 8 rounds;
 every rotate line "transfers timed out 0", 1028 sent = 1028 delivered; rotate-held 8 of 8
 "hello settled yes (refused)", the echo ok. One run had terms 2 2 2 at the heal (an election
 before the cut) and passed.
