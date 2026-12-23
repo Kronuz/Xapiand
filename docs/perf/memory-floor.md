@@ -2,6 +2,8 @@
 
 > Status: CURRENT (2026-12-16). The attribution (quest `memory-floor` A1) on macOS, at the commits speed-floor's
 > dry run measured, and A2's first two fixes (sites 1 and 4) measured against it; the other sites are proposals.
+> Re-measured after indexing-restructure (2026-12-21, quest `memory-floor-wiki`): C-wiki at 1.13 of X, the cause in
+> `handler.cc`'s pending bound and `prepared` copy; see "At master after indexing-restructure".
 
 ## What ran
 
@@ -269,6 +271,245 @@ set. C-wiki's remaining 17% (S/X 1.17, 87bb4e) scales with the number of documen
 2, 3 and the term table. The lead's ruling (quest Decisions, 2026-12-16) gives that to indexing-restructure's phase 4,
 which bounds prepared bytes per write; quest `memory-floor-wiki` (A2 and A3, split off 2026-12-16) measures C-wiki
 again on it.
+
+## At master after indexing-restructure (quest `memory-floor-wiki`)
+
+Measured at Xapiand:abfd7c7ea (`src/` equal to master Xapiand:4ea4527c7, indexing-restructure landed), Release with
+LTO as before, against the same X binary, with the harness copied to the home's `.scratch/xapiand/memory-floor-wiki/`
+(`sx.sh`, `run.sh`, `capture.py`, `lite.sh`, `sites.py`).
+
+### S against X
+
+Plain load, S and X in one strict job, S first in odd rounds (jobs 261221-235900-8701e5 C-wiki, 261221-235901-2101d1
+C-logs; footprint peak in MiB; docs/s compares arms within a job only):
+
+| Corpus | S | X | S/X (medians) | docs/s S, X (medians) |
+|---|---|---|---|---|
+| C-logs 200,000 | 98.8, 95.6, 97.6 | 140.3, 139.3, 138.1 | 0.70 | 13,248, 7,568 |
+| C-wiki 50,000 | 148.2, 140.0, 152.6, 156.5, 151.5 | 134.5, 139.7, 135.6, 133.6, 126.7 | 1.13 | 6,752, 2,302 |
+
+C-wiki still misses, by 13% (17 MiB at the medians). S peaks at 2.0 s, the start's spike; X at 4.1-4.8 s. An earlier
+run of the same rows (261221-233258-a93591: S median 151.7, X 134.9, S/X 1.125) met the host's CPU speed limit and
+counts only as agreement.
+
+### What the spike holds
+
+Lite snapshots of C-wiki (job 261221-235858-1de0e0, from 110 MiB footprint up; live MB by `sites.py`), the second at
+4.83 s: 160.4 MB live, 4,000 parsed objects (12,000 bodies at three per object), 3,715 of them prepared:
+
+| Site | MB | Per object |
+|---|---|---|
+| A msgpack zone per parsed object (`Request::append`, site 3) | 35.5 | 8.9 KiB |
+| The admitted object's default `prepared` tuple (`take_one`, site 2): its MsgPack's zone, which receives a copy of the prepared body | 35.5 | 8.9 KiB |
+| StrataDocument: terms and their bytes (`intern`), positions (`push_position`), fields and values | 39.1 | 10.5 KiB |
+| msgpack's per-map key index (`_init_map` from `document_id_of`, site 5) | 9.2 | 2.3 KiB |
+| The stored data (`finish_prepared`) | 4.4 | 1.2 KiB |
+| `engine::Document`'s field table | 2.0 | 0.5 KiB |
+| Thread stacks | 10.7 | - |
+
+The first snapshot (1.82 s, 147.4 MB live) has the same shape. Two findings decide the fix:
+
+1. **The pending bound never binds on this load.** `pend` (`src/database/handler.cc:3478-3485`) counts a prepared
+   object's stored data, 1.2 KiB here, against `PENDING_BYTES` (4 MiB, `:2977`) per child. A 1,000-document request
+   holds 1.2 MB of data, so each request keeps its whole batch pending until its close, and four requests hold 4,000
+   objects of about 40 KiB each: a pending object holds 33 times the bytes the bound counts. Indexing-restructure
+   kept this bound, so the peak still scales with requests x batch size (site 6).
+2. **Site 2 is a copy, not only an empty zone.** `MsgPack::operator=(MsgPack&&)` into a MsgPack that has a body
+   assigns the value into that body's zone (Kronuz/msgpack at the pin 1e9aaaf, `msgpack.h:930` and `_assignment` at
+   `:805`): `one.prepared = prepare_plain(...)` copies the prepared body into the default tuple's 8 KiB zone and frees
+   the original. The object then holds that zone and its parse zone (site 3) for as long as it is pending.
+
+StrataDocument's 10.5 KiB per article is within the quest's files, but no change there reaches 17 MiB: sizing its
+vectors exactly once the document is built would save the doubling slack and the hash table, about 3 KiB per
+document (11 MiB at the spike), and needs the handler to say when the document is built. The levers that reach the
+target are in `handler.cc`: a pending object's held bytes in the bound (fix 6), or an `Admitted::prepared` the prepare
+constructs (moved in, not copied) and the parsed body freed once prepared (fixes 2 and 3 at their call site, one
+8.9 KiB zone per object, about 35 MiB at the spike, if the prepared body does not point into the parse zone).
+
+## Fix 1: the prepare's own tuple, and no parsed body pending
+
+The prepared body does not point into the parse zone: `Schema::index` builds `data_obj` in a MsgPack of its own and
+every value it stores is assigned through `object_with_zone`, which copies strings and containers into the
+destination's zone (msgpack at the pin, `msgpack/object.hpp:269`); the document and the term are owned strings. A
+prepared object needs nothing of its parsed object, so `src/database/handler.cc`:
+
+1. Holds `Admitted::prepared` as an optional the prepare emplaces: the prepare's tuple is moved in, so no default
+   tuple holds an empty 8 KiB zone from admission and none receives a copy.
+2. Moves an object into the pending writes without its parsed body (`Admitted::obj`, an optional left empty there):
+   the body stays in the run, and the chores of the run's next round free the bodies of the objects pended before
+   it (`Round::free_next`, `free_to`); the last round's go with the run, in the chore that clears it, and an update
+   prepared on the loop frees its own. A body is needed until its object is accepted: a schema change earlier in its
+   round, a refused offer or a schema that gained a script prepares it again.
+3. The pending writes, which a load keeps across chunks until their bound or the close, hold the document, its data
+   and the stored record.
+
+The round matters: a body under the buffered cap arrives whole (`Request::feed_whole_body`) and parses into one
+batch, so a 1,000-document request is one run of 1,000 objects parsed at once. Freeing the bodies only at the run's
+end (the first cut, Xapiand:c6d0e3343, job 261222-010759-e0bf87) saved 9 MiB on C-wiki: S 142.4 against X 133.5 MiB
+medians, 1.067.
+
+`tests/test_memory_floor_restore.cc` checks both: 300 plain objects and 300 updates of new ids stay pending under a
+bound they never reach and none holds its parsed object (`DocIndexer::pending_bodies()`); and a run of 300 objects
+prepared one per chore has all but its last round's bodies freed by later rounds
+(`DocIndexerStats::freed_in_rounds`).
+
+### Fix 1b, measured
+
+Xapiand:bac9641ce (head), master Xapiand:abfd7c7ea and X in one strict job per corpus, one run of each per round in
+an order rotating by round (`abx.sh`; jobs 261222-043131-8c6742 C-wiki, 261222-043133-0644ee C-logs; footprint peak
+in MiB, docs/s within the job only):
+
+| Corpus | head | master | X | head/X | head/master | docs/s head/master |
+|---|---|---|---|---|---|---|
+| C-wiki 50,000 | 138.4, 137.9, 138.8: 138.4 | 143.3, 138.6, 149.5: 143.3 | 133.5, 126.1, 140.2: 133.5 | 1.037 | 0.966 | 1.018 |
+| C-logs 200,000 | 108.0, 104.3, 111.5: 108.0 | 101.0, 96.7, 104.9: 101.0 | 133.1, 133.5, 142.5: 133.5 | 0.809 | 1.069 | 1.023 |
+
+C-wiki still misses X, by 5 MiB (3.7%), and master/X here is 1.073 (8701e5 had 1.126 with master in its own job).
+C-logs meets X, but head sits above master in every round, by 7.0, 7.6 and 6.6 MiB: the next section looks at it.
+
+Speed-floor's classes (A3, jobs 261222-015706-0e7ab1 C-wiki, 261222-015709-7ae7ab, -1cbbd7, -6c9add C-logs rounds
+1-3; head and master as S against one X run per round): every class that meets D198 at master meets it at head on
+both corpora, and the classes that miss at head miss at master too (C-wiki p50 `and`, p50 and p99 `phrase`, peak_rss
+on both). head/master: C-wiki docs/s 1.008, peak_rss 0.895; C-logs docs/s 1.028, peak_rss 0.977.
+
+What the C-wiki spike holds at fix 1b (lite, job 261222-015715-ff02e5, snapshot at a 134.0 MiB footprint, 140.4 MB
+live; master's 1de0e0 had 160.4): the parse zone is gone. Per pending object there remain the prepared body's zone
+(35.5 MB in 12,000 blocks, `Schema::index`), StrataDocument (about 38.6 MB: `intern` 23.9, `add_posting` 9.3,
+integer terms 3.4, fields 1.3, values 0.7), the data maps (`_init_map` 9.6, hash 1.9) and `engine::Document` (2.0):
+about 22 KiB an object at some 4,000 pending, against the 1.2 KiB of data the pending bound counts.
+
+### C-logs at fix 1b: head above master
+
+An A/A in the same job shape (job 261222-051232-319669: master Xapiand:abfd7c7ea as both S arms and X, 3 rounds
+rotated): the arms' peaks 99.1, 103.9, 96.0 and 105.5, 100.9, 100.8 MiB, medians 0.982, paired differences -6.4,
++3.0 and -4.8 MiB. Fix 1b's head sat 6.6 to 7.6 MiB above master in all three paired rounds (1.069), so the gap is
+likely real but at the A/A spread's edge, from three rounds. Lite snapshots of C-logs at head and master (job
+261222-051235-b9a465, from 80 MiB in 8 MiB steps) did not land on the peak in either arm, and their phases differ
+(head's at 95.8 MiB footprint holds 85.9 MB allocated, master's at 90.9 holds 16.4 MB and 68 MB of dirty free
+space): they name no site where head holds more. Fix 2 changes what C-logs keeps pending (a log line holds about
+10 KiB against its 0.2 KiB of data), so its head-against-master row decides the question at the code that lands.
+
+## Fix 2: the pending bound counts what a write holds
+
+`pend` counted a write's stored data against `PENDING_BYTES` (4 MiB per child), about 1.2 KiB a C-wiki object and
+0.2 KiB a C-logs line, while a pending write holds some 22 KiB on C-wiki: a 1,000-document request never reached the
+bound and kept its whole batch pending until its close. Xapiand:e919e09bc counts what the write holds:
+
+1. `Document::Native::held_bytes()`, the heap bytes the engine's document holds, itself included. StrataDocument
+   sums its vectors' and strings' capacities and its values' map nodes; `tests/test_memory_floor.cc` checks it
+   against the live heap bytes of a built log line, byte for byte (1,856 bytes).
+2. `Document::held_bytes()` adds its field table.
+3. `pend` adds the `Admitted` itself, the key and the first chunk of the prepared body's msgpack zone
+   (`MSGPACK_ZONE_CHUNK_SIZE`, which every zone mallocs when made). Not counted: the zone's later chunks and the key
+   index of the body's maps (`_init_map`, about 2.9 KiB an object on C-wiki), which msgpack does not expose.
+
+The bound stays `PENDING_BYTES` per child. `test_memory_floor_restore` case 4 indexes 300 objects (160 KiB of data)
+under a 1 MiB bound: 62 stay pending, holding 1,044,112 bytes, at least 8,440 each; the data count would have left
+all 300 pending. A bound's worth of writes is far less than a log entry of batch commands: 54 KiB of data on C-logs
+and 256 KiB on C-wiki per flush (below).
+
+### Fix 2, measured
+
+Footprint (A2): Xapiand:7ceaf7f21 (head, fix 2 with master merged), master Xapiand:ac16a313c and X in one strict job
+per corpus, 3 rounds rotated (`abx.sh`; jobs 261222-052534-fa7fbe C-wiki, 261222-052537-c1767a C-logs; peak MiB):
+
+| Corpus | head | master | X | head/X | head/master | docs/s head/master |
+|---|---|---|---|---|---|---|
+| C-wiki 50,000 | 105.8, 109.4, 110.4: 109.4 | 144.8, 138.9, 150.9: 144.8 | 129.4, 132.5, 131.9: 131.9 | 0.829 | 0.756 | 1.003 |
+| C-logs 200,000 | 97.9, 87.2, 91.5: 91.5 | 104.1, 107.0, 99.4: 104.1 | 143.4, 133.2, 138.6: 138.6 | 0.660 | 0.879 | 0.921 |
+
+Both corpora meet X, C-wiki by 22.5 MiB. What the C-wiki peak holds now (lite, job 261222-052552-77c418, snapshot at
+a 117.8 MiB footprint, 93.8 MB live; the run's peak 123.5 MB): the prepared writes are small (`Schema::index` 2.5 MB,
+`StrataDocument::intern` 1.5, `add_posting` 0.6, `_init_map` 0.7); the top sites are strata's write path (the
+tuple buffers' chunks 15.6 MB and pushes 9.1 MB in `basic_index::apply`, its flush 5.0 + 3.9 + 2.6), the pool's
+threads (8.6) and consensus's staged entries (7.2).
+
+Speed-floor's classes (A3, jobs 261222-052540-dcb1f3 C-wiki rounds 1-3, 261222-052544-857d1a, -79b579, -04c675 C-logs
+rounds 1-3; head and master as S against one X run per round), head against master:
+
+| Corpus | docs/s | peak_rss | disk_bytes | Verdicts, head against master |
+|---|---|---|---|---|
+| C-wiki | 1.027 (0.961-1.041) | 0.725 | 1.150 (1.141-1.168) | none lost; p99 `and`/search and `term`/count meet at head and miss at master |
+| C-logs | 0.923 (0.922-0.925) | 0.855 | 1.001 | p99 `agg_terms`/search misses at head (S/X 0.897; head/master 1.284, 0.983, 1.297) and meets at master (0.692) |
+
+### The bound's flushes cost C-logs 8% of its indexing
+
+The C-logs drop is real: head ran 13.4-13.6k docs/s and master 14.55-14.7k in every A3 round, and the A2 job agrees
+(0.921). A probe build (Xapiand:d4fc7bc8e, never landed: the bound from the environment, a line per flush) at four
+bounds against master, load only, 2 rounds (jobs 261222-082853-3bc990 C-logs, 261222-082854-04b0be C-wiki; one
+shard, so one child; 4 clients of 1,000-document requests):
+
+| Corpus | Bound per child | docs/s | peak_rss MiB | Flushes | Objects per flush | Data per flush | Held per object |
+|---|---|---|---|---|---|---|---|
+| C-logs | master | 14,840, 14,477 | 391, 375 | - | - | - | - |
+| C-logs | 4 MiB (head) | 13,384, 13,482 | 314, 318 | 595, 597 | 362 | 54 KiB | 13.0 KiB |
+| C-logs | 8 MiB | 13,889, 13,721 | 330, 329 | 400, 399 | 639 | 94 KiB | 13.0 KiB |
+| C-logs | 16 MiB | 14,822, 14,029 | 364, 355 | 200, 200 | 1,000 | 148 KiB | 13.0 KiB |
+| C-logs | none | 14,856, 14,295 | 352, 343 | 200, 200 | 1,000 | 148 KiB | 13.0 KiB |
+| C-wiki | master | 7,192, 7,208 | 456, 440 | - | - | - | - |
+| C-wiki | 4 MiB (head) | 6,937, 7,008 | 337, 324 | 222, 221 | 241 | 256 KiB | 18.3 KiB |
+| C-wiki | 8 MiB | 7,316, 7,410 | 358, 345 | 141, 141 | 459 | 509 KiB | 18.3 KiB |
+| C-wiki | 16 MiB | 7,012, 7,120 | 384, 398 | 95, 96 | 843 | 876 KiB | 18.4 KiB |
+| C-wiki | none | 7,158, 7,332 | 425, 409 | 50, 50 | 1,000 | 1,130 KiB | 18.3 KiB |
+
+With no bound the probe flushes each request once, at its close, as master does, and runs at master's speed: the
+cost is the number of flushes, not the held-bytes count. A C-logs line holds 13 KiB for 0.15 KiB of data, so a 4 MiB
+bound splits each request into three flushes, each a proposal that waits for the group's syncs; the 395 extra
+flushes add 1.25 s to a 13.6 s load, about 3 ms of wall time each with 4 clients. C-wiki shows no speed cost for
+its 172 extra flushes (its prepares are heavier, and a flush overlaps the next round's). Some runs that flushed
+mid-request left a larger index at the measurement (C-wiki 220-223 against 191 MB in 4 of its 6 such runs, C-logs
+235 against 218 once at 8 MiB), none that flushed once per request: A3's C-wiki disk_bytes 1.150 is the same split.
+
+Pipelining the flush (its apply running beside the next rounds) recovers none of it (job 261222-093337-16c6be, C-logs,
+3 rounds, docs/s: master 14,928, 14,222, 14,455; serial 4 MiB 13,785, 13,463, 12,887; pipelined 4 MiB 13,319, 13,637,
+12,343; none 15,081, 14,746, 14,753): the take's wait is not the cost.
+
+### What a flush costs, profiled
+
+macOS `sample` of the server for each whole load (the speed-floor harness's `--profile`, 1 ms), the probe build at
+4 MiB and unbounded, C-logs, 2 rounds (job 261222-101755-1d25d9; `prof.sh` and `sample_diff.py` in the quest's
+scratch). 4 MiB flushed 1,183 times against 400 and ran 10,801 and 10,210 docs/s against 11,959 and 11,128 (the
+sampler slows both); it spent 3,153 more samples (ms on CPU, waits excluded) than unbounded, 4.0 ms per extra
+flush. By function, samples at 4 MiB and unbounded:
+
+| Where | 4 MiB | none | Extra | Share of the extra |
+|---|---|---|---|---|
+| strata's background merges (`merge_layout` under `basic_index::schedule`) | 5,204 | 3,625 | 1,579 | 50% |
+| key lookups across segments (`lookup_key`, `keys::reader::may_hold`) | 332 | 109 | 223 | 7% |
+| `nanov2_malloc_type` and `_platform_memcmp`, self | 6,010 | 5,298 | 712 | 23% |
+| syncs (`fsync`, `fcntl`) | 759 | 666 | 93 | 3% |
+| proposals (`propose_entry`) and appends (`Journal::start_append`) | 87 | 112 | -25 | none |
+
+The fixed cost is not a sync, a proposal or an allocation of the flush: it is the strata index's merge work and its
+key lookups, which grow with the segments the writes land in. The index writes its buffer at the group's checkpoints
+(`basic_index::commit` under `checkpoint_work`: 1,636 against 1,747 samples, the same bytes), and more, smaller
+writes leave more segments to merge and to look keys up in. Nothing in `DocIndexer::take` pays it, so no change in
+the quest's files removes it at 4 MiB: the bound is 8 MiB, two flushes per C-logs request.
+
+## Fix 2 at 8 MiB
+
+Xapiand:062c21e26 sets `PENDING_BYTES` to 8 MiB per child; `test_memory_floor_restore` case 5 checks the default
+bound holds within a batch of 8 MiB before it writes (job 261222-101349-03e5a8; at 4 MiB, mutant Xapiand:ff04657fe,
+it fails: 261222-101351-66e1cc). Footprint (A2, `abx.sh`, master Xapiand:47526bacf, 3 rounds; peak MiB):
+
+| Corpus | head | master | X | head/X | head/master | docs/s head/master |
+|---|---|---|---|---|---|---|
+| C-wiki 50,000 (261222-101354-8839d0) | 109.0, 116.8, 115.9: 115.9 | 143.9, 152.7, 143.8: 143.9 | 134.6, 127.9, 126.6: 127.9 | 0.906 | 0.805 | 1.008 |
+| C-logs 200,000 (261222-101356-8e326e) | 103.6, 104.8, 104.2: 104.2 | 100.7, 107.3, 106.3: 106.3 | 139.1, 136.3, 130.6: 136.3 | 0.764 | 0.980 | 0.956 |
+
+Both corpora meet X, C-wiki by 12.0 MiB (at 4 MiB: 22.5). C-logs keeps 4.4% of its indexing rate below master's
+(13,968 against 14,617 docs/s; 7.9% at 4 MiB), the strata merge cost of its second flush per request.
+
+Speed-floor's classes (A3, jobs 261222-101358-8d9456 C-wiki rounds 1-3 x 10 runs, 261222-101400-5991b0, -8a4040,
+-9aefb1 C-logs rounds 1-3 x 5; head and master as S against one X run per round), head against master:
+
+| Corpus | docs/s | peak_rss | disk_bytes | Verdicts, head against master |
+|---|---|---|---|---|
+| C-wiki | 1.016 (0.965-1.059) | 0.784 | 0.998 (0.998-1.146) | none lost; peak_rss meets at head (S/X 0.938) and misses at master (1.207); `and` and `phrase` miss at both |
+| C-logs | 1.010 (0.953-1.108) | 0.941 | 1.000 (1.000-1.077) | none lost; p99 `agg_terms`/search meets at both (head S/X 0.634, head/master 0.921); peak_rss misses at both (1.080, 1.149) |
+
+Every class keeps its verdict at 8 MiB. C-wiki's disk_bytes is back at master's (1.150 at 4 MiB). The A2 job's C-logs
+docs/s 0.956 and A3's 1.010 bracket master: the second flush per request costs at most 4%.
 
 ## Files the fix needs
 

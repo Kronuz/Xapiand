@@ -16201,6 +16201,100 @@
         ]
       },
       "text": "root-leave3-tsan landed: unlocks strata-pin-leave-rows (until root-leave3-tsan met: `campaign set strata-pin-leave-rows status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T14:40:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T14:40:19",
+      "by": "campaign",
+      "closed": "correctness accepted at 606989dc3b64 with F1 (958caf passes; mutant 4f5283 fails 4 checks) and F2 confirmed; TSan/ASan at the new pin are CI's, landing waits on it",
+      "id": "msg-1324",
+      "settles": {
+        "todo": "c66c5a3f"
+      },
+      "text": "to do, critical path first:\ntodo: review strata-pin-leave-rows (its journal says waiting on jobs 261222-134322-958caf (review F1: close_loop_late at bb2eb35f4), 261222-134323-4f5283 (its mutant f4c4443ad, must fail) and the suite (lead, after root-leave3-tsan landed); then launch its correctness review; required probes, the last round's Not run: correctness: - No TSan or ASan run at the new pin: those are CI's, still in progress at 29341d7e4. - No crash model for 74963c89 on Xapiand's side. strata's retire-unflushed mutant and retire-cut cover it. - I did not measure the disk the one-checkpoint delay holds under a sustained merge or delete load. - F1's branch was not reached by a run at the new pin. Its test is the fix.; new): `campaign set strata-pin-leave-rows status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T15:41:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T15:41:59",
+      "by": "campaign",
+      "closed": "resumed: a contributor is root-causing Linux CI's test_index_delete abort at the new pin (pool closes left in a transition); it updates the journal State",
+      "id": "msg-1325",
+      "settles": {
+        "todo": "4781ea99"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (the journal State is 'ready to land (lead): correctness accepted at 606989dc3 (F1 958caf, mutant 4f5283 fails; suite 7e74ae); waiting on CI at 606989dc3': set State ready for review at bb2eb35f48f0; new): `campaign status strata-pin-leave-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:27:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:27:50",
+      "by": "campaign",
+      "closed": "numeric-id-collision resumed: active with handler.{cc,h}, a contributor builds option 1; memory-floor-linux: started next",
+      "id": "msg-1327",
+      "settles": {
+        "todo": "8bcde03c"
+      },
+      "text": "to do, critical path first:\ntodo: answer numeric-id-collision (its journal waits on the lead: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled; it asks: Lead ruled option 1 (quest Decisions); option 4 became a hunt row. Waits for memory-floor-wiki to land, which holds src/database/handler.{cc,h}. The options as written for the ruling:; new): `campaign status numeric-id-collision`, answer it (`campaign message numeric-id-collision TEXT`), or park it with a reason\ntodo: start memory-floor-linux (launchable; new): `campaign start memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:25:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:25:12",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1326",
+      "items": {
+        "memory-floor-linux": "memory-floor-linux",
+        "numeric-id-collision": "numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+      },
+      "settles": {
+        "start": [
+          "memory-floor-linux",
+          "numeric-id-collision"
+        ]
+      },
+      "text": "memory-floor-wiki landed: unlocks memory-floor-linux; numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:35:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:35:46",
+      "by": "lead",
+      "closed": "recorded in consensus-founding-adopt's Decisions (rides its pin move; no caller change)",
+      "id": "msg-1329",
+      "text": "consensus:bc89f1a landed (Detent hunt-hello-refusal), hello behavior for every consumer: (1) Connection::read_hello and Peers judge a hello's 8-byte magic as soon as it arrives, so a later major's shorter hello is refused by name at once instead of waiting out the handshake deadline; (2) on disjoint wire ranges the Links acceptor now replies one refusing DTHL0003 (flag bit 0, reason 0, its own range) before closing, so the dialer raises WireVersionRefused and counts version_refused too (D247). Admitted connections' hello bytes are unchanged. hello.md documents both."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:45:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:45:55",
+      "by": "campaign",
+      "closed": "read: 3a76bb passes, 21660c fails at the mutant; a correctness review of the transition pool runs now",
+      "id": "msg-1330",
+      "settles": {
+        "todo": "36f67299"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-161559-3a76bb and 261222-161602-21660c, which passed 69 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -39521,6 +39615,8 @@
     "memory-floor-linux": {
       "accepted": {},
       "after": [],
+      "base": "236dda1848d5358287796843500615511a302772",
+      "branch": "quest/xapiand/memory-floor-linux",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -39542,9 +39638,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
-      "updated": "2026-12-22T12:31:27"
+      "updated": "2026-12-22T17:28:33",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor-linux"
     },
     "memory-floor-wiki": {
       "accepted": {
@@ -39652,11 +39749,39 @@
         "src/database/handler.h",
         "src/engine/document.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T17:24:54",
+          "ci_skipped": "CI at 66d190eed: five of six jobs green (Build + unit + smoke, ASan+UBSan x2, ThreadSanitizer, E2E docs); Unit tests under TSan failed only test_node's ack_none case, which fails at master too (1 of 30 alone, 261222-152313-05a0b2; 2 of 25 paired, 0cadc9; hunt row) and passes at the head (30 of 30 e8e7a0, 25 of 25 c49119)",
+          "commit": "19bb39afce3f955837b0569a39f28533457255ae",
+          "criteria": {
+            "A2": "261222-130734-55b2bc (passed at c0120e90b1e2; only 1 merge from main since, none touching its files); fails without: 261222-010732-5d23bd, 261222-015657-e6c439, 261222-015659-508652, 261222-052530-e5c583, 261222-101351-66e1cc, 261222-130841-25523a",
+            "A3": "261222-153344-419eba, 261222-153345-c3b3c4, 261222-153346-2d331d, 261222-153346-2bbd21, 261222-153351-a816f6, 261222-153352-936c4f, 261222-153352-1228f4, 261222-153353-43fa92"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "75f155258c1607e125244765beacea28bbd900f5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-131424-7ab07a",
+              "level": "light",
+              "seconds": 1037.3,
+              "state": "done",
+              "what": "memory-floor-wiki check build-test at 75f155258c16"
+            }
+          ],
+          "final": true,
+          "from": "e81693f20257c41dd6091937d9f57d40cc669f22",
+          "reason": "",
+          "tested": "7f616839cc778f2bd1bbb66a4cb29e11ac881348"
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "indexing-restructure"
@@ -39664,10 +39789,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Peak memory no worse than the final Xapian-only release (split from memory-floor)",
-      "updated": "2026-12-22T13:20:37",
-      "worktree": "../Xapiand-wt/xapiand/memory-floor-wiki"
+      "updated": "2026-12-22T17:26:51",
+      "worktree": ""
     },
     "merge-stream": {
       "accepted": {},
@@ -41766,7 +41891,12 @@
         "src/database/doc_indexer.cc",
         "src/database/doc_indexer.h",
         "tests/test_loop_yield.cc",
-        "tests/test_restore_batch.cc"
+        "tests/test_restore_batch.cc",
+        "src/database/handler.cc",
+        "src/database/handler.h",
+        "tests/test_node.cc",
+        "docs/mechanisms/placement.md",
+        "docs/mechanisms/document-ids-and-versions.md"
       ],
       "landed": [],
       "lenses": [
@@ -41774,17 +41904,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-22T01:22:20",
       "provides": [],
-      "reason": "option 1 ruled; its fix is in src/database/handler.cc, which memory-floor-wiki holds",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "review",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "until": [
-        "memory-floor-wiki"
-      ],
-      "updated": "2026-12-22T01:22:20",
+      "updated": "2026-12-22T17:50:45",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
@@ -58095,7 +58220,94 @@
       "worktree": "../Xapiand-wt/xapiand/strata-pin-catalog"
     },
     "strata-pin-leave-rows": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T14:37:27",
+          "base": "8cc4d995e4017c8fe684ddb383c884df93ecb4e7",
+          "blobs": {
+            ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch": "100644:802b899a438c5ba3fa2ad3b16b8a19c8555134ef",
+            ".scratch/strata-pin-leave-rows/close-loop-late.patch": "100644:939cbc248078c6ff80fe7db36d576b06506aa155",
+            "CMakeLists.txt": "100644:e50493225596ad5e8f48c4c9e5ae13826dd10e05",
+            "docs/mechanisms/cluster-membership.md": "100644:aca1d1527115ae52ef72f5776f30fb74b19ad11e",
+            "docs/mechanisms/journal-durability.md": "100644:c35a5b28a944188a6c5aceb88d73b0aa1ca08e8b",
+            "docs/mechanisms/shard-groups.md": "100644:6a7a69c51b540f851d21e7e20e095d28722ea58f",
+            "src/cluster/membership_root.cc": "100644:6b7b6998aa83c4082c4b58d93214554f9a57df97",
+            "src/database/shard.cc": "100644:ee5bd368ebab58054a94d8dff2c93cb93fa07ea0",
+            "tests/cluster/CMakeLists.txt": "100644:da120d0e12154410749326de0848a8617942dd0e",
+            "tests/cluster/test_cluster_node.cc": "100644:b43b7224c7fe9a85a499a2039d1853c8c83dd30e",
+            "tests/cluster/test_root_close.py": "100755:0606361726993ac35a68ae2469d228a36e9ac0f1",
+            "tests/test_pool.cc": "100644:baae19d0cf08cd6c304bcf981dc233ed6342b547"
+          },
+          "by": "review",
+          "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+          "criteria": "56bde4ca7ed24f84",
+          "diffs": {
+            "": "036507a3e332fda1",
+            ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch": "bd6911ecaef5ee21",
+            ".scratch/strata-pin-leave-rows/close-loop-late.patch": "255480ed1129a0e6",
+            "CMakeLists.txt": "b0da717877d7594b",
+            "docs/mechanisms/cluster-membership.md": "9cb4fb0a40c047ec",
+            "docs/mechanisms/journal-durability.md": "07e65ed78289b495",
+            "docs/mechanisms/shard-groups.md": "21df751d33f7f9b4",
+            "src/cluster/membership_root.cc": "a147b711fe4e2154",
+            "src/database/shard.cc": "00c573018f52502d",
+            "tests/cluster/CMakeLists.txt": "9bb2c3f9b0be4265",
+            "tests/cluster/test_cluster_node.cc": "18701f423d6b700b",
+            "tests/cluster/test_root_close.py": "68f45de890c07915",
+            "tests/test_pool.cc": "56da3d09f1bb955e"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'ctest --test-dir build -R '\"'\"'^cluster_server_(close_loop_late|close_home_late)$'\"'\"' --output-on-failure'",
+                  "commit": "bb2eb35f48f098e4455f178667daba7cda9a122c",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-134322-958caf",
+                  "level": "light",
+                  "seconds": 3.1,
+                  "state": "done",
+                  "what": "review F1: close_loop_late at the head"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                  "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-134349-7e74ae",
+                  "level": "light",
+                  "seconds": 1484.6,
+                  "state": "done",
+                  "what": "strata-pin-leave-rows check suite at 606989dc3b64"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch",
+              ".scratch/strata-pin-leave-rows/close-loop-late.patch",
+              "src/database/shard.cc",
+              "tests/cluster/CMakeLists.txt",
+              "tests/cluster/test_cluster_node.cc"
+            ],
+            "reason": "F1's regression test (tests/cluster/test_cluster_node.cc close_loop_late and its CMake entry; mutant f4c4443ad fails it, 4 FAIL lines in 261222-134323-4f5283), the scratch patches that test came from, and F2/N-note comment fixes in src/database/shard.cc (comments only): no mechanism added"
+          },
+          "note": "",
+          "review": "f886c46f80059497e96487eae030324974892bbf",
+          "reviewed": "2909252ee52851aa3f4b3a25eb8a1ab26706f2c0",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "one-delete",
         "one-zstd",
@@ -58125,7 +58337,9 @@
         "docs/mechanisms/cluster-membership.md",
         "docs/mechanisms/shard-groups.md",
         "tests/cluster/test_cluster_node.cc",
-        "tests/cluster/CMakeLists.txt"
+        "tests/cluster/CMakeLists.txt",
+        ".scratch/strata-pin-leave-rows/*",
+        "src/database/pool.*"
       ],
       "landed": [],
       "lenses": [
@@ -58136,9 +58350,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T13:42:25",
+      "updated": "2026-12-22T16:06:47",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
@@ -66258,6 +66472,19 @@
           "unverified": [
             "build-test: no job"
           ]
+        },
+        {
+          "at": "2026-11-21T04:40:26",
+          "commit": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "evidence": [],
+          "final": false,
+          "on": "xapiand",
+          "reason": "recorded after the fact: v1.0.0-alpha.11 was tagged and shipped from the xapiand branch at Xapiand:cfc2a5b80 (owner approved the tag, D195); the branch's CI and release workflows ran before the tag; this records it",
+          "recorded": "2026-12-22T16:44:06",
+          "tested": "cfc2a5b80facea7b03649eea30451cfb3f99984c",
+          "unverified": [
+            "build-test: no job"
+          ]
         }
       ],
       "lenses": [],
@@ -66272,7 +66499,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-09T04:20:44",
+      "updated": "2026-12-22T16:44:06",
       "worktree": "../Xapiand-wt/xapiand/xapiand-final-release"
     },
     "xapiand-on-strata": {
