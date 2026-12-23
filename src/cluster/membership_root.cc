@@ -54,6 +54,10 @@ namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
+// The root group's command bound, its consensus command_bytes: strata's namespace commands prepare nothing above it,
+// and a path is created only when its leave row fits in it.
+constexpr sp::command_bound ROOT_COMMAND{64 * 1024};
+
 // Runs `work` on `on`: the future answers its end, rethrowing its error. The promise is shared, so a
 // waiter that stops waiting leaves it to the work's end.
 template <class T> auto spawned(task::scheduler_ref on, task::task<T> work) {
@@ -527,7 +531,7 @@ struct RootRecords::Group {
 		c.options.configuration.cluster = cluster;
 		c.options.configuration.configuration[0] = 'R';
 		c.options.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
-		c.options.limits.command_bytes = 64 * 1024;
+		c.options.limits.command_bytes = ROOT_COMMAND.bytes;
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
@@ -570,8 +574,9 @@ struct RootRecords::Group {
 	}
 
 	// It closes at a checkpoint, then the transport stops carrying it; `erase` then deletes its
-	// journal rows, so another incarnation can open here later. The transport carries the close: a
-	// checkpoint refused behind a learner's install flight waits for that flight's answer.
+	// journal rows, so another incarnation can open here later. A closing group never waits on a
+	// peer: a checkpoint refused behind a learner's install flight (Busy) closes the row uncovered,
+	// and the reopen replays the log.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		std::exception_ptr failed;
@@ -725,7 +730,7 @@ struct RootRecords::Group {
 		if (!sp::valid_path(path)) {
 			co_return std::nullopt;
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf); });
+		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); });
 		if (o == Outcome::failed) {
 			co_return std::nullopt;
 		}
@@ -1410,7 +1415,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	}
 	auto done = spawned(g->loop->scheduler(), g->close());
 	if (!in_time(done)) {
-		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the next leader installs the learner
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the journal holds what it committed
 		return leave();
 	}
 	try {

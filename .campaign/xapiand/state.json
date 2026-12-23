@@ -16246,6 +16246,195 @@
         "todo": "8bcde03c"
       },
       "text": "to do, critical path first:\ntodo: answer numeric-id-collision (its journal waits on the lead: blocked on lead: waits for memory-floor-wiki (handler.cc), option 1 ruled; it asks: Lead ruled option 1 (quest Decisions); option 4 became a hunt row. Waits for memory-floor-wiki to land, which holds src/database/handler.{cc,h}. The options as written for the ruling:; new): `campaign status numeric-id-collision`, answer it (`campaign message numeric-id-collision TEXT`), or park it with a reason\ntodo: start memory-floor-linux (launchable; new): `campaign start memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:25:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:25:12",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1326",
+      "items": {
+        "memory-floor-linux": "memory-floor-linux",
+        "numeric-id-collision": "numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+      },
+      "settles": {
+        "start": [
+          "memory-floor-linux",
+          "numeric-id-collision"
+        ]
+      },
+      "text": "memory-floor-wiki landed: unlocks memory-floor-linux; numeric-id-collision (until memory-floor-wiki met: `campaign set numeric-id-collision status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:35:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:35:46",
+      "by": "lead",
+      "closed": "recorded in consensus-founding-adopt's Decisions (rides its pin move; no caller change)",
+      "id": "msg-1329",
+      "text": "consensus:bc89f1a landed (Detent hunt-hello-refusal), hello behavior for every consumer: (1) Connection::read_hello and Peers judge a hello's 8-byte magic as soon as it arrives, so a later major's shorter hello is refused by name at once instead of waiting out the handshake deadline; (2) on disjoint wire ranges the Links acceptor now replies one refusing DTHL0003 (flag bit 0, reason 0, its own range) before closing, so the dialer raises WireVersionRefused and counts version_refused too (D247). Admitted connections' hello bytes are unchanged. hello.md documents both."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T17:45:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T17:45:55",
+      "by": "campaign",
+      "closed": "read: 3a76bb passes, 21660c fails at the mutant; a correctness review of the transition pool runs now",
+      "id": "msg-1330",
+      "settles": {
+        "todo": "36f67299"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-161559-3a76bb and 261222-161602-21660c, which passed 69 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T18:41:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T18:41:33",
+      "by": "campaign",
+      "closed": "strata-pin-leave-rows: suite requeued as eb53d7 (d550ee timed out at load 35); memory-floor-linux: its contributor is building both arms in the VM under a light hold until 19:02",
+      "id": "msg-1331",
+      "settles": {
+        "todo": "d7c5fcca"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its jobs ended: waiting on jobs (lead): F1 rerun and the suite at bc2feea46 (master merged); pool review APPROVE at b42eb1fe1; CI green at 338db47a2; new): `campaign status strata-pin-leave-rows`, or park it with a reason\ntodo: resume memory-floor-linux (nothing moved it for 65 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T18:42:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T18:42:18",
+      "by": "campaign",
+      "closed": "memory-floor-linux is working in the VM; asked its contributor to set State and push",
+      "id": "msg-1331",
+      "settles": {
+        "todo": "283a0b65"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor-linux (nothing moved it for 66 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:14:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:14:32",
+      "by": "campaign",
+      "closed": "reviewed: CHANGES (F1, a RESTORE object that reads its stored document); fix round 1 running per the quest's Decision; the script-schema path (handler.cc:3642-3646) relayed to the contributor",
+      "id": "msg-1332",
+      "settles": {
+        "todo": "0c906a0d"
+      },
+      "text": "to do, critical path first:\ntodo: review numeric-id-collision (its journal says ready for review (round 1 at Xapiand:2f412b684; jobs 261222-174852-8f8bf5 test, 261222-174900-4bf1b2 mutant, 261222-174934-e2693a and 261222-174939-9963a8 20 rounds beside 8 busy, 261222-174918-45eb52 TSan, 261222-174953-669190 build-test); then launch its correctness review; required probes, the last round's Not run: correctness: - CI at the head (A4): still running when written. - The script-schema one-by-one path (handler.cc:3642-3646) was not probed: Lua scripting may be off in this build; F1's fix should cover it or the doc should name it. - Concurrent RESTOREs into one index, an inactive shard during a new id, and a leader change between placement and write were reasoned from code, not run.; new): `campaign set numeric-id-collision status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:15:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:15:51",
+      "by": "campaign",
+      "closed": "records-view active with a contributor; cert-renewal re-parked until consensus-founding-adopt; consensus-founding-adopt next",
+      "id": "msg-1333",
+      "items": {
+        "cert-renewal": "cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`)",
+        "consensus-founding-adopt": "consensus-founding-adopt",
+        "records-view": "records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "consensus-founding-adopt",
+          "records-view"
+        ]
+      },
+      "text": "strata-pin-leave-rows landed: unlocks consensus-founding-adopt; cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`); records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:19:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:19:30",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1334",
+      "items": {
+        "consensus-founding-adopt": "frees src/cluster/identity.cc, src/cluster/identity.h, CMakeLists.txt, docs/mechanisms/cluster-identity.md for consensus-founding-adopt"
+      },
+      "settles": {
+        "start": [
+          "consensus-founding-adopt"
+        ]
+      },
+      "text": "set records-view: unlocks frees src/cluster/identity.cc, src/cluster/identity.h, CMakeLists.txt, docs/mechanisms/cluster-identity.md for consensus-founding-adopt"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:25:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:25:31",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1337",
+      "text": "consensus-founding-adopt: file-set request. (1) docs/mechanisms/cluster-identity.md does not exist; the founding text that names the old path is docs/mechanisms/cluster-membership.md:490 ('signed by consensus's Issuer as any join's'): please add docs/mechanisms/cluster-membership.md. (2) The A2 probe lives at .scratch/consensus-founding-adopt/** (probe.cc, probe.cmake, probe.sh): please add that glob. Pin: consensus bc89f1a (newest main), building against master's journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer ones; iterating to confirm, no other pin moved yet). Finding for your ruling: consensus af5b530 (inside the pin range) backdates leaves by min(1 h, valid/12), so node 1's leaf notBefore moves from now-5 min (master) to now-60 min at the new pin, for joiners too; the probe proves attribution with a third build (master's code at the new pin) that must equal head."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:36:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:36:43",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1338",
+      "text": "consensus-founding-adopt: blocked on a pin cascade. No consensus commit with founding builds on Xapiand's journal 811d0ce: consensus 2d12b22/a875102 (before founding 7f580f5) use journal::Format, judge and Unsupported (journal 42c656b+); the head build at bc89f1a fails in consensus/membership.h, snapshot.h, transport/hello.h, fetch.h. consensus bc89f1a pins journal 9e507b4 (which pins completion c4d6fab, faultlab b07c702) and reactor f377566; strata main (be39b21b) still pins journal 811d0ce and consensus f6bc278. Options: (a) move journal to 9e507b4 (+completion c4d6fab, faultlab b07c702, reactor as needed) in Xapiand's CMakeLists, if strata be39b21b builds on it; (b) a strata pin quest first (strata on consensus bc89f1a/journal 9e507b4), then this one takes strata's pins. Recommend (a) if strata builds, else (b). I am trying (a) locally now under quiet light (iteration only, no evidence); I will not commit any pin besides consensus without your ruling."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:41:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:41:19",
+      "by": "campaign",
+      "closed": "answered consensus-founding-adopt in its quest's Decisions and by message; the contributor has resumed",
+      "id": "msg-1339",
+      "settles": {
+        "todo": "7ff54e32"
+      },
+      "text": "to do, critical path first:\ntodo: answer consensus-founding-adopt (its journal waits on the lead: blocked on lead: pin cascade (msg-1338): consensus founding needs journal 9e507b4+; it asks: Lead, msg-1338: journal 9e507b4 (+completion c4d6fab, faultlab b07c702) in Xapiand's CMakeLists, or a strata pin quest first. Lead, msg-1337: add docs/mechanisms/cluster-membership.md (cluster-identity.md does not exist) and .scratch/consensus-founding-adopt/** to the file set; rule on the leaf's n\u2026; new): `campaign status consensus-founding-adopt`, answer it (`campaign message consensus-founding-adopt TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:42:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:42:00",
+      "by": "kronuz",
+      "closed": "src/cluster/groups.cc added to consensus-founding-adopt's file set (consensus 775a356's reader type at :285)",
+      "id": "msg-1340",
+      "text": "consensus-founding-adopt: file-set request: src/cluster/groups.cc. consensus 775a356 (in the pin range) changes HostTransportOptions::rpc.reader to return std::optional<FetchFile> (size + read); groups.cc:285 returns optional<string> and fails to build. Fix (local, uncommitted until you add the file): wrap the serve's bytes with ct::in_memory, read under serves_mutex_ as now. Rebuilding with -k 0 to find any other caller."
     }
   ],
   "pins": [
@@ -18239,15 +18428,15 @@
       ],
       "parked": "2026-12-21T16:42:15",
       "provides": [],
-      "reason": "its consensus repin (008482d) needs a newer journal and rides strata-pin-leave-rows' pin commit; node.*, membership_* come to it then",
+      "reason": "needs consensus-founding-adopt (its founding API) before it starts; strata-pin-leave-rows' pin is in",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
       "until": [
-        "strata-pin-leave-rows"
+        "consensus-founding-adopt"
       ],
-      "updated": "2026-12-22T04:28:39",
+      "updated": "2026-12-22T19:19:22",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
@@ -23758,6 +23947,8 @@
       "after": [
         "detent:consensus-founding"
       ],
+      "base": "03c06d2270877a73e6f634d55d684eb572de8cb8",
+      "branch": "quest/xapiand/consensus-founding-adopt",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -23772,8 +23963,10 @@
       "files": [
         "src/cluster/identity.cc",
         "src/cluster/identity.h",
+        "src/cluster/groups.cc",
         "CMakeLists.txt",
-        "docs/mechanisms/cluster-identity.md"
+        "docs/mechanisms/cluster-membership.md",
+        ".scratch/consensus-founding-adopt/**"
       ],
       "landed": [],
       "lenses": [
@@ -23786,9 +23979,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T04:28:35"
+      "updated": "2026-12-22T19:43:45",
+      "worktree": "../Xapiand-wt/xapiand/consensus-founding-adopt"
     },
     "consensus-group-last": {
       "accepted": {},
@@ -39566,6 +39760,8 @@
     "memory-floor-linux": {
       "accepted": {},
       "after": [],
+      "base": "236dda1848d5358287796843500615511a302772",
+      "branch": "quest/xapiand/memory-floor-linux",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -39587,9 +39783,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
-      "updated": "2026-12-22T12:31:27"
+      "updated": "2026-12-22T17:28:33",
+      "worktree": "../Xapiand-wt/xapiand/memory-floor-linux"
     },
     "memory-floor-wiki": {
       "accepted": {
@@ -41841,7 +42038,11 @@
         "tests/test_loop_yield.cc",
         "tests/test_restore_batch.cc",
         "src/database/handler.cc",
-        "src/database/handler.h"
+        "src/database/handler.h",
+        "tests/test_node.cc",
+        "docs/mechanisms/placement.md",
+        "docs/mechanisms/document-ids-and-versions.md",
+        "docs/design/one-id.md"
       ],
       "landed": [],
       "lenses": [
@@ -41854,7 +42055,7 @@
       "risk": "high",
       "status": "active",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T17:26:54",
+      "updated": "2026-12-22T19:12:49",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
@@ -49084,7 +49285,7 @@
     "records-view": {
       "accepted": {
         "design": {
-          "at": "2026-12-21T22:43:57",
+          "at": "2026-12-22T19:17:20",
           "base": "ac69b7147251a5dcd43b342071ef29add77c1f2a",
           "blobs": {
             "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea"
@@ -49119,7 +49320,12 @@
       "consumes": [],
       "files": [
         "docs/design/records-view.md",
-        "docs/mechanisms/shard-groups.md"
+        "docs/mechanisms/shard-groups.md",
+        "src/cluster/shard_map.*",
+        "src/cluster/membership_root.*",
+        "src/cluster/node.cc",
+        "src/cluster/server.cc",
+        "tests/cluster/test_shard_map.cc"
       ],
       "landed": [],
       "lenses": [
@@ -49128,17 +49334,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-22T02:33:47",
       "provides": [],
-      "reason": "implementation needs src/cluster/membership_root.* and CMakeLists.txt (the generation-cache pin), both held by strata-pin-leave-rows; strata-pin-leave-rows goes first because it also unblocks consensus-founding-adopt and cert-renewal",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "until": [
-        "strata-pin-leave-rows"
-      ],
-      "updated": "2026-12-22T05:51:29",
+      "updated": "2026-12-22T19:19:30",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
@@ -58167,24 +58368,26 @@
     "strata-pin-leave-rows": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-22T14:37:27",
-          "base": "8cc4d995e4017c8fe684ddb383c884df93ecb4e7",
+          "at": "2026-12-22T19:01:43",
+          "base": "b7c58588d5d7b8555d72f3cad06b730c8ed4ecf8",
           "blobs": {
             ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch": "100644:802b899a438c5ba3fa2ad3b16b8a19c8555134ef",
             ".scratch/strata-pin-leave-rows/close-loop-late.patch": "100644:939cbc248078c6ff80fe7db36d576b06506aa155",
             "CMakeLists.txt": "100644:e50493225596ad5e8f48c4c9e5ae13826dd10e05",
             "docs/mechanisms/cluster-membership.md": "100644:aca1d1527115ae52ef72f5776f30fb74b19ad11e",
             "docs/mechanisms/journal-durability.md": "100644:c35a5b28a944188a6c5aceb88d73b0aa1ca08e8b",
-            "docs/mechanisms/shard-groups.md": "100644:6a7a69c51b540f851d21e7e20e095d28722ea58f",
+            "docs/mechanisms/shard-groups.md": "100644:07d82023aac0f34ff655aea6c39855a7acef9698",
             "src/cluster/membership_root.cc": "100644:6b7b6998aa83c4082c4b58d93214554f9a57df97",
+            "src/database/pool.cc": "100644:31496c0c8e3ade3f69fa842dfe9579f20c691491",
+            "src/database/pool.h": "100644:086098e56ef94a6266ce86ffe8c54cffe0aacf09",
             "src/database/shard.cc": "100644:ee5bd368ebab58054a94d8dff2c93cb93fa07ea0",
             "tests/cluster/CMakeLists.txt": "100644:da120d0e12154410749326de0848a8617942dd0e",
             "tests/cluster/test_cluster_node.cc": "100644:b43b7224c7fe9a85a499a2039d1853c8c83dd30e",
             "tests/cluster/test_root_close.py": "100755:0606361726993ac35a68ae2469d228a36e9ac0f1",
-            "tests/test_pool.cc": "100644:baae19d0cf08cd6c304bcf981dc233ed6342b547"
+            "tests/test_pool.cc": "100644:ddb03b6646301e6995103643438421eb15cc732a"
           },
           "by": "review",
-          "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+          "commit": "5465bc3eacb6ed32e9d3329eff4b766af4d9e8a5",
           "criteria": "56bde4ca7ed24f84",
           "diffs": {
             "": "036507a3e332fda1",
@@ -58193,27 +58396,29 @@
             "CMakeLists.txt": "b0da717877d7594b",
             "docs/mechanisms/cluster-membership.md": "9cb4fb0a40c047ec",
             "docs/mechanisms/journal-durability.md": "07e65ed78289b495",
-            "docs/mechanisms/shard-groups.md": "21df751d33f7f9b4",
+            "docs/mechanisms/shard-groups.md": "5d5ebd3f686981b1",
             "src/cluster/membership_root.cc": "a147b711fe4e2154",
+            "src/database/pool.cc": "7130b18e34f254b9",
+            "src/database/pool.h": "c6f9c9f006b41f31",
             "src/database/shard.cc": "00c573018f52502d",
             "tests/cluster/CMakeLists.txt": "9bb2c3f9b0be4265",
             "tests/cluster/test_cluster_node.cc": "18701f423d6b700b",
             "tests/cluster/test_root_close.py": "68f45de890c07915",
-            "tests/test_pool.cc": "56da3d09f1bb955e"
+            "tests/test_pool.cc": "9a77eff0abe7ff85"
           },
           "findings": {
             "F1": {
               "jobs": [
                 {
                   "cmd": "sh -c 'ctest --test-dir build -R '\"'\"'^cluster_server_(close_loop_late|close_home_late)$'\"'\"' --output-on-failure'",
-                  "commit": "bb2eb35f48f098e4455f178667daba7cda9a122c",
+                  "commit": "1c016c483d99d52e68cf5f0d3d4b5397c57aa7d3",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261222-134322-958caf",
+                  "job": "261222-180455-505036",
                   "level": "light",
-                  "seconds": 3.1,
+                  "seconds": 3.4,
                   "state": "done",
-                  "what": "review F1: close_loop_late at the head"
+                  "what": "review F1: close_loop_late at the head at 1c016c483d99"
                 }
               ],
               "kind": "gap",
@@ -58222,15 +58427,15 @@
             "F2": {
               "jobs": [
                 {
-                  "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
-                  "commit": "606989dc3b64b75833aaca9709896e7de9b36401",
+                  "cmd": "sh -c 'ctest --test-dir build -R '\"'\"'^cluster_server_(close_loop_late|close_home_late)$'\"'\"' --output-on-failure'",
+                  "commit": "1c016c483d99d52e68cf5f0d3d4b5397c57aa7d3",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261222-134349-7e74ae",
+                  "job": "261222-180455-505036",
                   "level": "light",
-                  "seconds": 1484.6,
+                  "seconds": 3.4,
                   "state": "done",
-                  "what": "strata-pin-leave-rows check suite at 606989dc3b64"
+                  "what": "review F1: close_loop_late at the head at 1c016c483d99"
                 }
               ],
               "kind": "defect",
@@ -58241,11 +58446,13 @@
             "paths": [
               ".scratch/strata-pin-leave-rows/close-loop-late-mutant.patch",
               ".scratch/strata-pin-leave-rows/close-loop-late.patch",
+              "src/database/pool.cc",
+              "src/database/pool.h",
               "src/database/shard.cc",
               "tests/cluster/CMakeLists.txt",
               "tests/cluster/test_cluster_node.cc"
             ],
-            "reason": "F1's regression test (tests/cluster/test_cluster_node.cc close_loop_late and its CMake entry; mutant f4c4443ad fails it, 4 FAIL lines in 261222-134323-4f5283), the scratch patches that test came from, and F2/N-note comment fixes in src/database/shard.cc (comments only): no mechanism added"
+            "reason": "the pool fix (src/database/pool.{cc,h}, tests/test_pool.cc) adds a mechanism and had its own correctness review: .campaign/xapiand/reviews/strata-pin-leave-rows-pool.md, APPROVE at b42eb1fe1 (test 3a76bb, shared-lanes mutant 21660c fails, width-1 probe c2f077 passes); CI green at 338db47a2; F2 is docs and comments (reviewed diff), confirmed by the passing build at the head"
           },
           "note": "",
           "review": "f886c46f80059497e96487eae030324974892bbf",
@@ -58286,19 +58493,52 @@
         ".scratch/strata-pin-leave-rows/*",
         "src/database/pool.*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T19:15:41",
+          "ci": {
+            "carried": true,
+            "commit": "338db47a2f9553af48ccc101a5a85038a83b10c7",
+            "runs": [
+              51184197114
+            ]
+          },
+          "commit": "d8c7f219c946e59f6c3472ae59693ff8d63a94ad",
+          "criteria": {
+            "A1": "261222-190236-f321b6, 261222-161559-3a76bb (passed at fb0d22285f84; only 1 merge from main since, none touching its files); fails without: 261222-161602-21660c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "5465bc3eacb6ed32e9d3329eff4b766af4d9e8a5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-190236-f321b6",
+              "level": "light",
+              "seconds": 738.2,
+              "state": "done",
+              "what": "strata-pin-leave-rows check suite at 5465bc3eacb6"
+            }
+          ],
+          "final": true,
+          "from": "dacca9763d07e79785a0d7843ef2d779edcb2f3f",
+          "reason": "",
+          "tested": "5465bc3eacb6ed32e9d3329eff4b766af4d9e8a5"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T16:06:47",
-      "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
+      "updated": "2026-12-22T19:16:46",
+      "worktree": ""
     },
     "strata-pins-2026-11": {
       "accepted": {},
