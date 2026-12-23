@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: waiting on jobs 261223-062631-c4bf68 261223-062636-947120 261223-062641-2c0213 261223-062646-43efd0 261223-062657-a55369 261223-062701-a266e7 261223-062704-699cdc
+State: ready for review
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -77,11 +77,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Probe 261223-051207-4aaea6 at 15ff91abc: root_write_handoff 0 of 8 runs failed, 0 unknown, 0 other (3 replaced,
   3-4 created a run; at 7e4c99d58: 4 of 8 failed); placed_boundary, attributes, view_write_answer, root_read_handoff pass.
 
+- Review fix round 1 (correctness CHANGES at 15ff91abc). F1: root_write_handoff now also writes from node 2 (stays;
+  its copy names the leaving leader), replacing its own path g at its stamp and creating fresh paths, values checked as
+  before; `ShardMap::served_unplaced()` counts the asks `serve` answered unplaced and the test requires it above zero.
+  Xapiand:610c7a8c8. Local (quiet light, worktree build): 0 of 10 runs failed, 1-4 asks served unplaced a run, 0 unknown;
+  the serve-only mutant (not_leader answer removed, count kept) failed 3 of 3 locally on 1-30 unknowns a run at node 2.
+  Mutants on 610c7a8c8: m4-serve-unavailable (597b755c3), m3-read-at-leader (42ad1ec84: `index_at(path, false)` at
+  create_index and replace_attributes, N1).
+
 ## Next
 
-1. Read the evidence round's jobs (State); on a failure, root-cause it. Queued: A1 root_write_handoff plain + --fails-without at m1 (ebe1d33b6), A2
-   placed_boundary plain + --fails-without at m2 (d20f37f78), A3 20-run probe beside busy loops (--cpus; needs the
-   `xapiand` target), TSan on cluster_server/shard_map tests, `campaign verify`.
+1. Read fix round 1's jobs (State) and the earlier round's (Evidence); on a failure, root-cause it. Then the lead
+   re-reviews.
 
 ## Blocked on
 
@@ -128,6 +135,23 @@ Probes (no criterion):
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+
+## Fix (review fix round 1, correctness at 15ff91abc)
+
+| Finding | Commit | Job |
+|---|---|---|
+| F1 (serve's unplaced branch untested) | Xapiand:610c7a8c8 | JOBS_F1 |
+| N1 (read-back fix had no tagged fails-without) | mutant m3 on Xapiand:610c7a8c8 (42ad1ec84) | JOBS_N1 |
+
+Class (F1): unplaced is retried on every path. Sites: the leader branch (lookup_from, shard_map.cc:320-333; tested at the
+leaving node, m1), `serve` (shard_map.cc:418-425; tested at node 2, m4). `ask`'s retry on not_leader is the existing
+again_after rule; m4 shows a write it does not retry (unavailable) ends unknown.
+
+Follow-ups for the lead to record (left alone this round, as asked):
+- N2: the `cs::rejected` catch (membership_root.cc:716-719) sits outside `placed()` and has no test; correct by reading.
+- N3: deterministic Core refusals (TooLarge, DuplicateRequest, LogFull after the retry) map to unplaced and retry to the
+  deadline; Busy is served as not_leader.
+- N4 (main): an applied create whose read-back fails answers no record, read as "did not commit".
 
 ## Rulings I made
 
