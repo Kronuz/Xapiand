@@ -46,6 +46,7 @@ wire or format change: `not_leader` is an existing answer.
   branch now, membership_root.* included (gates decide landing, not starting): cert-renewal holds
   those files for its cold path (`cold_issue`, a new function apart from `submit`), so the lead adds
   membership_root.* to this set when cert-renewal lands, and this quest merges master then.
+  tests/cluster/CMakeLists.txt moved to cert-renewal (2026-12-23) and comes back with them.
 
 ## May land early
 
