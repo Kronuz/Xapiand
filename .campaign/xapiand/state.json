@@ -16767,6 +16767,21 @@
         "todo": "986423f0"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-040946-fd33e8, 261223-040949-fec737, 261223-040952-932d87, 261223-040954-189f61, 261223-041047-ccce01, 261223-041050-5e9369, 261223-041052-a9225a, 261223-041055-1a9c79, 261223-041057-e0d8e2, 261223-041059-4a057d, 261223-041101-d790aa, 261223-043256-f77cd3, 261223-043257-3fce5a, 261223-043258-c32df4, 261223-043259-6001d1 and 261223-043300-cbfca8, which passed 3 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T06:32:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T06:32:42",
+      "by": "campaign",
+      "closed": "answered by msg-2: site E's files are in the set",
+      "id": "msg-1360",
+      "settles": {
+        "todo": "26e2dc73"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: site E's files (src/index_resolver_lru.*, src/endpoint.*, src/manager.cc and .h) in the set; index_resolver_lru.* is in indexing-throughput's set (Blocked on); it asks: - For the lead (file set): site E needs src/index_resolver_lru.h/.cc, src/endpoint.h/.cc and src/manager.h/.cc. `campaign check` shows no overlap for these except src/index_resolver_lru.*, which is in indexing-throughput's set: options (a) widen this set after indexing-throughput lands or narrows;\u2026; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
