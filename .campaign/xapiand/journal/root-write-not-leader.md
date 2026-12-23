@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for review (fix round 2 at Xapiand:78c845d4f; evidence being queued)
+State: waiting on jobs 261223-110252-eac9cd 261223-110258-a4c887 261223-110304-9a95ee 261223-110311-7652b3 261223-110320-25a63a 261223-110328-814a95 261223-110340-25dbb3 261223-110347-34caa9 261223-110354-71c797 261223-110359-b9045c (fix round 2 at Xapiand:78c845d4f, ready for review)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -64,16 +64,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Fix: such a refusal (version_conflict whose own read still shows no conflict) answers unplaced: nothing was placed,
   so the ask is retried with the read retry's backoff; the retry's prepare refuses against the applied record (conflict
   naming it) or, if the in-flight write was lost, applies.
+- Fix round 2 built: Xapiand:78c845d4f (membership_root.cc create_index and replace_attributes; test root_write_inflight,
+  ctest cluster_server_root_write_inflight), docs/mechanisms/shard-groups.md (a7d924cfe). Master merged at 040d4b6c9
+  (clean, cert-renewal in). Probes: 261223-093607-7d3b66 at 78c845d4f: delete_twice 0 of 20 failed (at 610c7a8c8, b9f98f:
+  8 of 20), root_write_handoff 0 of 3 (its inflight part failed only on a wrong binary path, build/bin is right);
+  261223-095241-e1f255: root_write_inflight 0 of 5 failed, each run 12 applied, 84 conflicts naming the applier's record,
+  0 unknown, 96 of 96 creates answering the record.
+- Mutants on 78c845d4f: m5-refusal-at-stamp-unknown (82aa37397: replace's refusal still at the stamp answers unknown, as
+  610c7a8c8), m6-create-inflight-absent (86ceada49: a create refused against one in flight answers no record, as
+  610c7a8c8), m3-read-at-leader-r2 (313fd95ff: m3 rebuilt, its two lines unchanged but the code around them moved).
+  m1, m4 (shard_map.cc) and m2 (`placed`) revert code this round left alone. Refs local; the lead pushes them if needed.
 
 ## Next
 
-1. Read fix round 1's jobs (State) and the earlier round's (Evidence); on a failure, root-cause it. Then the lead
-   re-reviews.
+1. Read fix round 2's jobs (State); on a failure, root-cause it. Then the lead re-reviews (fix round 2, the in-flight
+   refusal).
 
 ## Blocked on
 
-Nothing. membership_root.* is outside the file set until cert-renewal lands (msg-1): the lead adds it, then I
-merge master.
+Nothing. cert-renewal landed; membership_root.* and tests/cluster/CMakeLists.txt are in the file set; master merged.
 
 ## Decisions
 
@@ -95,15 +104,17 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-070224-24b358 (root_write_handoff x10 at 610c7a8c8, queued); 261223-070229-fc5a95 (same at m4-serve-unavailable 597b755c3, --fails-without, queued); 261223-070232-456442 (same at m3-read-at-leader 42ad1ec84, --fails-without, queued); 261223-070425-65dd9b (same at m1-leader-no-retry a39d57ba1, --fails-without, queued) |
-| A2 | 261223-062641-2c0213 (shard_map placed_boundary, at 15ff91abc); 261223-062646-43efd0 (same at m2-placed-as-unplaced d20f37f78, --fails-without) |
-| A3 | 261223-062657-a55369 (cluster_parity_delete_writers 20 rounds beside 4 busy loops, --cpus 8, at 15ff91abc) |
-| A4 | 261223-070234-822a3c (TSan: cluster_shard_map_* and cluster_server_* ctest, --cpus 4, at 610c7a8c8, queued); 261223-070243-0aa6e6 (build-test, campaign verify, at 610c7a8c8, queued); earlier round at 15ff91abc: 261223-062701-a266e7 (TSan), 261223-062704-699cdc (build-test) |
+| A1 | 261223-110252-eac9cd (root_write_inflight x5 at the fix); 261223-110258-a4c887 (root_write_handoff x10); 261223-110304-9a95ee (cluster_parity_delete_twice x20); fails without: 261223-110311-7652b3 (inflight at m5), 261223-110320-25a63a (inflight at m6), 261223-110328-814a95 (handoff at m3-r2), 261223-070229-fc5a95 (m4), 261223-070425-65dd9b (m1) |
+| A2 | 261223-110340-25dbb3 (placed_boundary at 7e2ab3b0c); fails without: 261223-062646-43efd0 (m2) |
+| A3 | 261223-110347-34caa9 (delete_writers 20 rounds beside busy loops, --cpus 8, at 7e2ab3b0c) |
+| A4 | 261223-110354-71c797 (TSan cluster_shard_map_* and cluster_server_*, --cpus 4); 261223-110359-b9045c (campaign verify build-test) |
 
-Fix round 1 changed shard_map.cc (one counter line) and the test, so the earlier round's A2 plain and A3 jobs ran at the
-old code: if `campaign` does not count them at 610c7a8c8, the lead requeues them (I did not, to leave them running).
+Examined, superseded at 610c7a8c8: 261223-070224-24b358, 261223-070232-456442 (m3), 261223-070243-0aa6e6 (verify,
+failed: delete_twice, the regression of fix round 2), 261223-070234-822a3c, 261223-070544-d4e6e4, 261223-070548-6e5a55.
+Regression probes: 261223-074254-b9f98f (delete_twice 8 of 20 failed at 610c7a8c8), 261223-074255-b633b2 (0 of 20 at master).
 
 Probes (no criterion):
+- 261223-093607-7d3b66, 261223-095241-e1f255 at the fix round 2 code: see Doing.
 - 261223-062631-c4bf68 at f1f567103 (code 15ff91abc, root_write_handoff x10 before F1's writer): 0 of 10 failed.
 - 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
@@ -136,6 +147,20 @@ Follow-ups for the lead to record (left alone this round, as asked):
 - N3: deterministic Core refusals (TooLarge, DuplicateRequest, LogFull after the retry) map to unplaced and retry to the
   deadline; Busy is served as not_leader.
 - N4 (main): an applied create whose read-back fails answers no record, read as "did not commit".
+
+## Fix (fix round 2, delete_twice regression)
+
+| Finding | Commit | Job |
+|---|---|---|
+| delete_twice 503 unknown (a refusal against a write in flight read back at the stamp) | Xapiand:78c845d4f | 261223-110304-9a95ee (delete_twice x20); 261223-110252-eac9cd (inflight x5); 261223-110311-7652b3 (m5, --fails-without) |
+
+Class: a refusal decided against this leader's writes in flight is answered only once its records show them. Sites: the
+replace (membership_root.cc replace_attributes: delete, schema replace, leave ack, erase), tested by root_write_inflight's
+replaces, m5; the create (create_index), tested by its creates, m6 (261223-110320-25a63a). No other submit reads its
+answer back from its own records (record() and the departures read at the leader or answer the outcome alone).
+
+Follow-up for the lead (not changed): a write refused at apply (committed, its condition failed: `proposal(c, false)`)
+is `placed` unknown and read at the leader; if that read fails it answers unknown though decided and retry-safe.
 
 ## Rulings I made
 
