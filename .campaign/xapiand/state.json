@@ -49665,7 +49665,9 @@
     },
     "query-floor-wiki": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "indexing-throughput"
+      ],
       "base": "a6cf24c2b1b8fd3e6f114d81c058d90ba224408a",
       "branch": "quest/xapiand/query-floor-wiki",
       "checks": [
@@ -49729,7 +49731,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-23T08:40:59",
+      "updated": "2026-12-23T08:41:03",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
