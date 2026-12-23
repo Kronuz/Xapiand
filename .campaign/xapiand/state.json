@@ -6,6 +6,24 @@
     "FreeBSD"
   ],
   "converge": {
+    "cert-renewal": {
+      "at": 1798030581.791138,
+      "base": {
+        "correctness": 2,
+        "design": 2
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T06:56:22",
+          "was": "converge cert-renewal: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-renewal --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The class is renewal admission at every signer. All three signing paths (the exchange at a leader, the copy at a leader, the copy at a leaderless voter) now go through one admission, prepare_admit plus issued() (node.cc:71-92, membership_root.cc:970), so retired, removed, other-node and not-newer refusals hold on each; the re-check at 5714f0fd1 closed R1-R6 with five killed mutants. R7 was tooling (async allowlist rows for writer-thread calls), not the mechanism. No further code rounds: the rounds left are reruns at 494510f42. N1 (the copy path reads applied, the exchange reads pending) is a follow-up quest, not this one.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "The class is renewal admission at every signer. All three signing paths (the exchange at a leader, the copy at a leader, the copy at a leaderless voter) now go through one admission, prepare_admit plus issued() (node.cc:71-92, membership_root.cc:970), so retired, removed, other-node and not-newer refusals hold on each; the re-check at 5714f0fd1 closed R1-R6 with five killed mutants. R7 was tooling (async allowlist rows for writer-thread calls), not the mechanism. No further code rounds: the rounds left are reruns at 494510f42. N1 (the copy path reads applied, the exchange reads pending) is a follow-up quest, not this one."
+      }
+    },
     "clean-close": {
       "at": 1797532331.203252,
       "base": {
@@ -18784,7 +18802,7 @@
       "risk": "high",
       "status": "review",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-23T06:54:26",
+      "updated": "2026-12-23T06:56:22",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {

@@ -40,6 +40,8 @@ records. Changes the certificate's lifetime handling; no HTTP API change.
   loop silently. D2's seed-rejoin case and D3's retired-copy case are due in this quest (review
   R2, R3), not deferred.
 
+Lead, 2026-12-23 (converge): ruling: The class is renewal admission at every signer. All three signing paths (the exchange at a leader, the copy at a leader, the copy at a leaderless voter) now go through one admission, prepare_admit plus issued() (node.cc:71-92, membership_root.cc:970), so retired, removed, other-node and not-newer refusals hold on each; the re-check at 5714f0fd1 closed R1-R6 with five killed mutants. R7 was tooling (async allowlist rows for writer-thread calls), not the mechanism. No further code rounds: the rounds left are reruns at 494510f42. N1 (the copy path reads applied, the exchange reads pending) is a follow-up quest, not this one.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
