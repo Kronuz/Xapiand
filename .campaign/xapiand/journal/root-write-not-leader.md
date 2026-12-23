@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: working (probe 261223-051207-4aaea6 at 15ff91abc: the read-back fix)
+State: ready for review
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -74,6 +74,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   So A2 is pinned where the boundary is drawn: `membership::placed(placements, replied, accepted)` (strata's own
   placement count; unplaced only with none and no reply), used by `submit`, unit-tested by value in
   cluster_shard_map_placed_boundary. m2 rebuilt against it (d20f37f78); m1 rebuilt on 15ff91abc (ebe1d33b6).
+- Probe 261223-051207-4aaea6 at 15ff91abc: root_write_handoff 0 of 8 runs failed, 0 unknown, 0 other (3 replaced,
+  3-4 created a run; at 7e4c99d58: 4 of 8 failed); placed_boundary, attributes, view_write_answer, root_read_handoff pass.
 
 ## Next
 
