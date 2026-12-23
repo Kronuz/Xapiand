@@ -20,9 +20,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Build and run the step-1 unit tests and the touched suites (cert_renewal, membership, rpc_methods, cluster_node) in the worktree; commit; queue A-tagged evidence only once a criterion's test exists.
-2. Step 2: D8 (Renewal `trust(Bundle)`, the invariant and start cells, keepalive `trusts`/`signed`), D5's trust write with `ca.key` erase, consensus `Reload{rotate, drain_by 30 s, applied}` on an issuer change (D9), D10 token pin; unit tests on a fake clock.
-3. Step 3: D1 driver at the root leader (`ca_replace.cc`, steady-clock deadlines, keepalive table per node), D11 CLI and routes, D12 mint refusal; then A1-A3 cluster tests (test_ca_replace.py) and docs/mechanisms/ca-replace.md (A4); the renewal-rate measurement (docs/perf/ca-replace-renewal-rate.md) sets W.
+1. Read probe job 261223-170018-8dab4a (cluster ca_replace, cert_renewal, rpc, membership, node, server suites at Xapiand:e9fc2c49b); a failure there is step 1's to fix first. Then step 2: D8 (Renewal `trust(Bundle)`, the invariant and start cells, keepalive `trusts`/`signed`), D5's trust write with `ca.key` erase, consensus `Reload{rotate, drain_by 30 s, applied}` on an issuer change (D9), D10 token pin; unit tests on a fake clock.
+2. Step 3: D1 driver at the root leader (`ca_replace.cc`, steady-clock deadlines, keepalive table per node), D11 CLI and routes, D12 mint refusal; then A1-A3 cluster tests (test_ca_replace.py) and docs/mechanisms/ca-replace.md (A4); the renewal-rate measurement (docs/perf/ca-replace-renewal-rate.md) sets W.
 
 ## Blocked on
 
@@ -39,10 +38,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet: design round> |
-| A2 | <no evidence yet: design round> |
-| A3 | <no evidence yet: design round> |
+| A1 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
+| A2 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
+| A3 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A4 | <docs/mechanisms/ca-replace.md, written with the code> |
+
+Other jobs: 261223-170018-8dab4a, a probe (no `--for`) of the touched cluster suites at Xapiand:e9fc2c49b. Locally (quiet light, worktree build): xapiand_cluster_test_ca_replace 70 checks, xapiand_cluster_test_cert_renewal 64, xapiand_cluster_test_rpc_methods 264, all passed.
 
 ## Review round 1 (design, CHANGES at d0d04c164): answers
 
@@ -71,6 +72,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 Design round: docs/design/ca-replace.md revision 3 (D1-D13, the Renewal invariant and its start cells, the renewal-rate measurement plan, the rotation-stall report, the consensus quest brief with C1-C11, kill points, failure rows, tests, file set). No measurement made.
 
 ## Rulings I made
+
+- Step 1 (implementation): the directory answer allows no CA only at generation 0, settled (a root before founding writes the record); D3's "count outside 1..2" otherwise holds. The record and the directory also refuse two CAs at generation 1 and one CA at generation 0 (generation 0 iff no CA).
+- Step 1: the keepalive's `t`/`s` and the directory's `c`/`g`/`s` are required keys (no release holds the old formats); the C++ field for `signed` is `signed_by` (a keyword).
+- Step 1: the bundle primitives (`bundle_pins`, `split_bundle`, `pem_certificate`) are header-only in `src/cluster/ca_replace.h`, so `rpc_methods.cc` (xapiand_cluster_rpc) checks the directory's CAs with no new library edge; `joins.cc`'s private `pem_certificate` moved there. Every bundle decoder reads blocks strictly: a key, another PEM type or text between blocks is refused, not skipped.
+- Step 1: `collect` serves no CAs when the cluster record does not decode, rather than stopping the directory; the record's own readers (join, mint) refuse it by name.
+- Step 1: the founding command's "held" is true when the record holds the founder's CA at any position.
 
 - Four steps (settled, trusting, resigning, settled) instead of M8's five: trust before signing makes A1 hold by construction (D1).
 - Per-node progress from keepalives (trusts, signed), not recorded in the root (D1, D4).
