@@ -16683,6 +16683,21 @@
         "todo": "7f085efa"
       },
       "text": "to do, critical path first:\ntodo: answer indexing-throughput (its journal waits on the lead: blocked on lead: T3 measured short of plan (1.16x / 1.17x against 1.41x / 1.29x); a profile of T3 before a T4, or option 2 (msg-2); it asks: - Nothing. msg-2 ruled T3 option 1 (it settled the mechanism question below, kept for the record; its C-logs premise is corrected under msg-2 in Doing). The record cannot be finished before the turn with identical bytes (its `_version` and, on C-logs, its issued `_id` are decided in the turn; zstd\u2026; new): `campaign status indexing-throughput`, answer it (`campaign message indexing-throughput TEXT`), or park it with a reason\ntodo: finish query-floor-wiki (nothing moved it for 30 h: ready for review (r1: site R is worth building, 20-42% of every C-wiki p50 class, a regression since one-delete's 5809a2908; option 2 designed in docs, its files under Blocked on); to land: master changed 98 files since quest/xapiand/query-floor-wiki branched (e.g. .github/workflows/arm64.yml): merge master into it (`campaign land query-floor-wiki --merge-main`); new): `campaign land query-floor-wiki --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T03:39:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T03:39:37",
+      "by": "campaign",
+      "closed": "answered: node.*, membership_node.*, membership_root.* are in cert-renewal's set; records-view and the consensus repin landed; contributor resumed on the wiring step",
+      "id": "msg-1356",
+      "settles": {
+        "todo": "6829f5b8"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: wiring step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus repin; it asks: - Nothing for this round. The wiring step needs `src/cluster/node.*`, `membership_node.*` and `membership_root.*` in the set (msg-2: the lead adds them when one-delete lands) and the consensus repin (consensus-issuer-seconds).; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason"
     }
   ],
   "pins": [
