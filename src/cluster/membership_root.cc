@@ -1094,7 +1094,7 @@ struct RootRecords::Group {
 };
 
 Placed placed(unsigned placements, bool replied, bool accepted) noexcept {
-	return replied && accepted ? Placed::applied : placements == 0 && !replied ? Placed::unplaced : Placed::unknown;
+	return replied && accepted ? Placed::applied : Placed::unplaced;  // MUTANT m2: placed writes answer unplaced
 }
 
 std::size_t root_voters(std::size_t usable) noexcept {
