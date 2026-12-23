@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working: site E whole (msg-4): E1 + the in-set pieces (Endpoint parse, recorded endpoints) building; widening asked (Blocked on)
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,6 +37,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Site E whole (msg-4, lead's option a): E1 restored (revert of Xapiand:eafa425e7) and its parked test applied and
   registered in tests/test_node.cc (test_a_read_of_a_recorded_index_reads_no_settings), committed unbuilt, no jobs.
 
+- Site E built (Xapiand:472edd54c the Endpoint parse, Xapiand:c34657904 the resolver's shard endpoints and E1
+  dropped, Xapiand:286304f5f one parse per name). Worktree (RelWithDebInfo, ASSERTS): test_endpoint 412 checks,
+  test_node's two new cases pass. Queued: build 261223-092017-ff5e1b (bin/xapiand-S-286304f5f); profile p6 (light,
+  head and E per class) 261223-092041-b82942; identity C-wiki 261223-092108-d7ca18, C-logs 261223-092110-190ad1
+  (id6/); A/B ab/e (abroundn.sh 15) rounds 1-5 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a,
+  -092115-ad1ae1, -092116-2160d2 (after p6).
+
 ## Next
 
 1. Build and run E1's test under `quiet light` in the worktree (own -G Ninja build dir); add its record-change check
@@ -54,13 +61,6 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- For the lead (site E's files): two of the pieces msg-4 names live outside the set. `pass_gates` (p5 1.0-2.9%, and
-  the request's second Endpoint parse and second root-record read) is in src/server/search_views.cc, the third parse
-  in src/database/wide_search.{h,cc}; the schema lookup (`SchemasLRU::_update` validates the cached schema and builds
-  its key on every request, 1.9-2.5%) in src/database/schemas_lru.{h,cc}; the Endpoint parse's own tests in
-  tests/test_endpoint.cc. Options: (a) widen the set to those five, so site E is whole as ruled (recommended);
-  (b) site E = the in-set pieces only (E1, the Endpoint parse in src/endpoint.cc, the recorded endpoints in
-  src/manager.cc), the rest a later site. Building the in-set pieces meanwhile; their tests sit in tests/test_node.cc.
 - For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
 
 ## Evidence
@@ -112,10 +112,32 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   return under msg-4 (tests/test_node.cc); its fails-without job runs with site E's A/B (Next 3), since E1 alone did
   not resolve (ab/e1, t8) and was reverted at Xapiand:eafa425e7 in between.
 
+- msg-5 (lead: wide_search.*, schemas_lru.*, tests/test_endpoint.cc in the set; search_views.cc built here, joins
+  after indexing-throughput lands): done; E4 edits src/server/search_views.cc and src/database/wide_search.* on this
+  branch; schemas_lru.* gets no piece (Rulings). State is off "blocked".
 - msg-4 (lead: option a, site E as one change measured as one A/B; the third-loser rule counts sites): building it;
   E1 and its test are back on the branch (Next 1-3). State is off "blocked".
 
 ## Rulings I made
+
+- E1 dropped from site E (its code reverted again, its test removed): `Server::shards` answers `closed` on a node that
+  is its own root (src/cluster/server.cc), so a closed cluster of one, the bench's node and test_node's, records no
+  shards and never takes E1's branch. Its parked test failed in the worktree on exactly that (recorded empty), and p5
+  shows `Server::shards` with no callee (the early return). ab/e1's 5-8% lean was therefore noise; E1 changes only a
+  real cluster's read, which no test in the set can reach. No fails-without job at E1 reverted: there is nothing
+  for it to fail on.
+- Site E's pieces, as the bench's node runs them: E2 the Endpoint parse (src/endpoint.cc: a relative name under a
+  plain data directory normalizes alone, no concatenation with cwd; a segment is checked for a UUID before it is
+  copied); E3 the resolver sets each shard's endpoint (`Endpoint::normal`, the path already normal) instead of parsing
+  it per replica, and reads each replica's node as it walks them (src/index_resolver_lru.cc; the record's
+  `recorded_endpoints` takes the same helper); E4 each request name is parsed once for the gates, the resolve and
+  wide_search (search_views.cc, wide_search.*). Identical by construction; value tests:
+  test_a_relative_path_parses_as_its_absolute_spelling (tests/test_endpoint.cc),
+  test_a_read_names_the_shards_its_paths_parse_to, test_a_read_follows_a_shard_count_change (tests/test_node.cc).
+- The schema lookup gets no piece: on a cached hit its per-request work is one `Schema::check` of the cached schema
+  (p5 0.7%, `validate_schema`) and two LRU lookups; dropping the check needs a memo per cached schema, a cache the
+  lead's rule for this round excludes (the record version does not give it). Its foreign-URI output is needed each
+  time.
 
 - t8 before the revert: t7 was one run, and the keep rule allows a measured server-CPU drop; t8's own A/A (the head
   twice, 0.73-2.21 a round) showed reqcpu cannot decide a 5% site, so E1 is reverted on both instruments.
