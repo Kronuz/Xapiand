@@ -12,15 +12,17 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Design step (strong, high): docs/design/indexing-allocations.md. Full by-layer count at the A3 baseline
+  (Xapiand:fda5726eb) queued as job 261223-142415-3b03b8 (probe, .scratch/xapiand/indexing-allocations/:
+  counts_all.sh, sites_all.py classify every count_interpose site, not the top 60).
 
 ## Next
 
-1. <step>
+1. Write the design from the job's layers; State ready for review; push.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
