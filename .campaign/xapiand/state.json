@@ -49820,7 +49820,8 @@
         "tests/cluster/test_shard_map.cc",
         "tests/cluster/test_cluster_node.cc",
         "tests/cluster/CMakeLists.txt",
-        "docs/perf/query-floor-wiki.md"
+        "docs/perf/query-floor-wiki.md",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -49834,7 +49835,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-23T03:23:34",
+      "updated": "2026-12-23T03:29:16",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
