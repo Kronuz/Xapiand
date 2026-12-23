@@ -4,9 +4,10 @@ How the cluster's CA is replaced while the cluster runs: every live node is re-s
 new CA with no link refused and no call aborted, a node down through it rejoins, and a kill of the
 driving node at any step completes or leaves nothing.
 
-- Status: revision 2, 2026-12-23, answering design review round 1
-  (`.campaign/xapiand/reviews/cert-ca-replace-design.md`, CHANGES at Xapiand `d0d04c164`: blocking
-  D1 to D6, rulings on Q1 to Q7, notes N1 to N10). Nothing is built. Read at Xapiand `f07f19a5c`
+- Status: revision 3, 2026-12-23, answering the design re-check of revision 2
+  (`.campaign/xapiand/reviews/cert-ca-replace-design.md`, CHANGES at Xapiand `8203997c6`: blocking
+  D7 and D8 as the lead ruled them, notes N11 and N12); revision 2 answered round 1 (CHANGES at
+  `d0d04c164`: D1 to D6, Q1 to Q7, N1 to N10). Nothing is built. Read at Xapiand `f07f19a5c`
   (the cert-renewal landing), consensus `bc89f1a` (Xapiand's pin, `CMakeLists.txt:753`) and
   reactor `886131b`.
 - In this note "decision D*n*" is this design's and "finding D*n*" is the review's.
@@ -28,7 +29,16 @@ driving node at any step completes or leaves nothing.
 | D5 (A3's "neither" check) | decision D11's node route; A3's pairwise check and `unverified` 0 |
 | D6 (W from a four-node run) | "Renewal rate at the root leader": the measurement, the `prepare_admit` scan, the progress deadline |
 | Q1 to Q7 | folded into decisions D1, D2, D6, D9, D11, D12, D13 and the measurement; "Owner rulings" lists where |
-| N1 to N10 | "Notes" at the end |
+| N1 to N10 | "Notes" at the end (N11 and N12, the re-check's, too) |
+
+## Re-check of revision 2: where each finding closed
+
+| Finding | Closed by |
+|---|---|
+| D7 (rotation is break-before-make on the pinned code) | decision D9 and "Consensus quest" item 1 rewritten as break-before-make, each step cited; the stall bound; C2 rewritten, C11 (a Bulk transfer across a rotation) with its mutant; A1 `rotate-stall` reports the p99; make-before-break a follow-up decided by those numbers |
+| D8 (a node down through `resigning` restarts cut) | decision D8 "At start": a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W₀); D1's table row 4 and D10 row 2 re-walked; A2 `down-during` and the unit start cell, mutant "membership-only start" |
+| N11 (the token's CA "placed first" repeats a CA) | decision D7 row 2: the token's CA is added only when its pin is outside the saved bundle, never reordered; decision D5: `read_bundle` refuses a repeat, as every bundle decoder does |
+| N12 (`trusting`'s deadline on the leader's wall clock) | decision D1 "Deadlines": both deadlines on the leader's own steady clock, from the step's commit or the leader's `full_at`; `ca_since` is display only |
 
 ## What exists, and what is missing
 
@@ -67,7 +77,7 @@ a signature the leader recorded says nothing of what the node saved and loaded.
 | Step | Record: `cas` (newest first), keys | Signs with | Nodes do | The leader advances when |
 |---|---|---|---|---|
 | settled(A) | [A], kA | A | nothing | `ca replace` at the leader: one command makes `trusting`, revokes every token |
-| trusting | [B, A], kB and kA | A | save `ca.pem` as [B, A], reload: trust both, no link closes | every **member** reports `trusts = G`, or 10 min from `ca_since`: one command makes `resigning`, drops kA |
+| trusting | [B, A], kB and kA | A | save `ca.pem` as [B, A], reload: trust both, no link closes | every **member** reports `trusts = G`, or its 10 min deadline: one command makes `resigning`, drops kA |
 | resigning | [B, A], kB only | B | a node whose leaf B did not sign renews within W, then rotates its links (D9) | every **up** node reports `signed = G`, or 10 min passed with no progress: one command makes `settled(B)` |
 | settled(B) | [B], kB | B | save `ca.pem` as [B], reload: links with an A-signed peer abort (only nodes that never renewed) | (a next replacement) |
 
@@ -87,12 +97,16 @@ G is the record's CA generation, bumped by the first command. The two steps wait
 window, set by the measurement ("Renewal rate at the root leader"). The leader counts itself from
 its own Renewal.
 
-**Deadlines** (Q3's ruling: deadlines, no `--finish`). `trusting` ends 10 min after `ca_since`, a
-fixed time in the record, since its work (a directory fetch and a file write per node) does not grow
-with the cluster at the leader. `resigning` ends 10 min after its **last progress** (finding D6): the
-latest time the leader saw an up node's `signed` reach G, starting at the step's commit or at the
-leader's `full_at` after an election. A leader slower than W predicts never settles with nodes
-unrenewed while they keep renewing; a step where nothing moves for 10 min settles.
+**Deadlines** (Q3's ruling: deadlines, no `--finish`). Both run on the driving leader's own steady
+clock (N12), never a wall-clock time from the record: a leader counts from the step's commit if it
+committed it, else from its own `full_at` after an election. A leader whose wall clock runs ahead
+cannot end a step early, and an election only lengthens a step, by at most one 10 min term per
+election. `trusting` ends 10 min after that start, since its work (a directory fetch and a file
+write per node) does not grow with the cluster at the leader. `resigning` ends 10 min after its
+**last progress** (finding D6): the latest time the leader saw an up node's `signed` reach G,
+starting at the same start. A leader slower than W predicts never settles with nodes unrenewed while
+they keep renewing; a step where nothing moves for 10 min settles. `ca_since` (wall clock, the
+committing leader's) is for display and logs only.
 
 **A member behind at a deadline** (finding D1). Each deadline commit logs a warning naming the
 members still behind and the reason (`down`, or `trusts`/`signed` below G), and `cluster ca` lists
@@ -103,7 +117,7 @@ them. What each one then does:
 | `trusting`'s deadline, down | `ca.pem` [A], leaf A | if it returns while its renewal targets still present A leaves, it applies the directory, trusts [B, A] and renews (D8); otherwise it is cut, and rejoins by the token flow after settle (D10 row 1) |
 | `trusting`'s deadline, up (its trust write fails) | [A] on disk and loaded | the same: cut once its peers present B; the token flow after settle |
 | `resigning`'s deadline, up | [B, A], leaf A | cut at settle; its Renewal invariant (D8) renews it under B at once, since it pins B |
-| `resigning`'s deadline, down | [B, A], leaf A | at restart its start round renews it under B, no token |
+| `resigning`'s deadline, down | [B, A], leaf A | no peer accepts its A leaf once settled, so it applies no directory; its start evaluation (D8 "At start", row 2) makes a round due within [0, W₀): it pins B and A, a member under B answers by key pin, and it is renewed under B, no token |
 
 The design promises the last two rows; for the first two only the token flow is guaranteed.
 
@@ -113,7 +127,7 @@ Every exit:
 |---|---|---|
 | settled | `ca replace`, a valid CA (D11) | trusting, or refused (D11's refusals); nothing changes before the commit |
 | settled | the leader killed before the command commits | settled, unchanged: the generated key dies with the process |
-| trusting | every member trusts G, or `ca_since` + 10 min (warns naming the members behind) | resigning |
+| trusting | every member trusts G, or its deadline (warns naming the members behind) | resigning |
 | resigning | a node's renewal under B saved, loaded, links rotated | the node reports `signed = G`; the progress time moves |
 | resigning | every up node signed under G, or 10 min with no progress (warns naming them) | settled(B) |
 | any but settled | the leader killed, partitioned, or loses the lead | the same step; the next leader waits `full_at`, then checks |
@@ -132,7 +146,7 @@ cuts every node restarting at the wrong second, which at 100k nodes is every rep
 struct CaEntry { std::string certificate, key; };  // PEM; key empty once dropped
 std::vector<CaEntry> cas;          // newest first: 1 when settled, 2 mid-replacement
 std::uint64_t ca_generation = 0;   // the newest CA's: 1 at founding, +1 a replacement
-std::int64_t ca_since = 0;         // Unix ms when the step committed: trusting's deadline, display
+std::int64_t ca_since = 0;         // Unix ms when the step committed: display only, no deadline
 CaStep step() const;               // derived: 1 CA settled; 2 with both keys trusting; 2, second key empty, resigning
 ```
 
@@ -141,7 +155,7 @@ key as length-prefixed bytes (`put_bytes`), then `ca_generation` (u64) and `ca_s
 `next_token`, the tokens and the root members unchanged. The step is derived (N1): one field and
 three refusals fewer, and no record can state a step its keys contradict. The one decoder refuses,
 naming the field: a version other than 3; a count past 2; count 0 with a generation (only the empty
-record has none); one CA without its key; two CAs with the first key empty. `signer(record)` is the
+record has none); one CA without its key; two CAs with the first key empty; two CAs with one SPKI pin (N11). `signer(record)` is the
 second CA while trusting, else the first. Version 2 is refused, not migrated (Q4's ruling): no tag
 contains `src/cluster/tokens.cc` (Xapiand:2a5129366), and this lands before any tag is cut from
 master (N7). `found_cluster` and `founder_record` (`identity.cc:310-320`, `:420-434`) write
@@ -151,8 +165,8 @@ generation 1, settled.
 `cas` (the record's certificates, newest first, never a key), `ca_generation` and `ca_step`, as
 msgpack keys `c` (array of PEM strings), `g` and `s` (`rpc_methods.cc:390-450`). The step crosses
 explicitly here, since the keys it is derived from never leave the root. The decoder refuses a
-missing key, a count outside 1..2, an entry that is not exactly one certificate, and a step the
-count contradicts. `RootSnapshot` (`membership_root.h:93-105`) gets the three from `collect`
+missing key, a count outside 1..2, an entry that is not exactly one certificate, two entries with
+one SPKI pin (N11), and a step the count contradicts. `RootSnapshot` (`membership_root.h:93-105`) gets the three from `collect`
 (`membership_root.cc:114`), certificates only, and Membership serves and applies them with the rest
 (`membership_node.cc:180`, `:783`). Every record write is a write of the directory record
 (`prepare_cluster`, `membership_root.cc:245-258`), so it bumps the version and every node fetches.
@@ -169,8 +183,11 @@ election.
 **D5. `ca.pem` is a bundle.** The file holds 1 or 2 PEM certificates, newest first, as the applied
 directory lists them; an older single-CA file reads as a bundle of one, with no marker and no
 migration, since reactor already loads them all. One reader, `read_bundle(dir)`, returns the
-certificates, refusing none or more than 2, the record's own bound (N2); `renewal_request` pins
-every one (D6). Writes go through `Joined::save` or consensus's `publish` (crash-whole by rename,
+certificates, refusing none or more than 2, the record's own bound (N2), and two with one SPKI pin
+(N11), naming the file and the pin: no writer makes a repeat, so one is a damaged file, refused at
+start like any other. `renewal_request` pins every one (D6). A bundle never repeats a CA at any of
+its sites: `ca replace` refuses the key of a CA in the bundle (D11), and the record's (D2) and the
+directory's (D3) decoders refuse two CAs with one SPKI pin, as `read_bundle` does. Writes go through `Joined::save` or consensus's `publish` (crash-whole by rename,
 `admission_join.h:457`), always on the node's writer thread, so a trust write and a renewal's save
 are ordered and the last one posted carries the newest bundle.
 
@@ -210,9 +227,13 @@ what `prepare_admit` names (`membership_root.cc:181`), as after cert-renewal:
 against and writes as `ca.pem`. **Its source, in order** (finding D4), one rule for every path:
 
 1. The applied directory's bundle, when this process applied one.
-2. Else the saved `ca.pem` (`read_bundle`), plus, at an exchange, the offer's CA whose key pin is
-   the token's (D10's token rejoin), placed first: a token is minted only when settled, so its CA
-   is the cluster's newest.
+2. Else the saved `ca.pem` (`read_bundle`), byte-equal and never reordered (N11). Only at an
+   exchange whose token pin (D10's token rejoin) is outside the saved bundle, and whose offer holds
+   a CA with that pin, that CA goes first, then the saved bundle's first CA: two at most, no repeat.
+   A token is minted only at `settled` (D12), and an offer is the cluster's current bundle, so a
+   token's CA that is in the offer and not in the saved bundle was settled after the node's last
+   save: it is the newest. A token pin already in the bundle (a run command older than the
+   replacement, the common case) adds nothing.
 3. Else the offer's CAs (`Joined.ca`): a join, with no saved identity.
 
 The copy path runs exactly when no root leader exists, the cold start (`cold_ready`, `node.cc:320`;
@@ -232,26 +253,49 @@ with that step's signer, which every node trusts (both CAs stay trusted until se
 directory's `cas`, G and step, and `Options::token_pin` (D10).
 
 **The Renewal invariant** (finding D3), one rule in place of revision 1's per-event rows. After
-every trust, save, load and start, the Renewal evaluates
+every trust, save and load, the Renewal evaluates (a start, with no directory applied, has its own
+cells below)
 
 > the applied step is `resigning` or settled, and the loaded leaf is not under `signer` (the
 > bundle's first CA) ⇒ a round is due within [0, W) of the event that made it true, at once when
 > settled.
 
-The draw is made once per generation and kept across later events, so pacing survives repeated
-directories; when the condition is false the Renewal is armed at R (two thirds of the leaf's life,
-`identity.cc:344-357`) as today. It covers, with no row of its own:
+The draw, a fraction u in [0, 1), is made once per signer pin (the bundle's first CA: one per
+replacement, and known at start, where G is not) and kept across later events, so pacing survives
+repeated directories and a start and its first directory use one draw; when the condition is false
+the Renewal is armed at R (two thirds of the leaf's life, `identity.cc:344-357`) as today. It
+covers, with no row of its own:
 
 - a round issued under A in `trusting` whose save lands after `resigning` applied (a routine
   renewal, or a start round): the save re-evaluates and finds the leaf under A, so it is due again;
 - a voter one step behind serving the round under A at `resigning`: the same;
 - a node cut at settle that holds B: due at once, and it renews by itself, pinning B;
-- a restart at any step: the start evaluation, paced by the same draw, so a whole-cluster restart
-  at `resigning` does not renew every node at once.
+- a restart at any step: the start cell below, then the invariant at the first applied directory.
 
-The start condition is defined by membership, not order (N3): the leaf not under **any** CA of the
-saved bundle, or the token's pin outside it, makes a round due at once (D10); the invariant covers
-the rest. A restart at `trusting` with [B, A] and leaf A runs no round.
+**At start** (finding D8). A restarted process has applied no directory, so the step is unknown and
+the invariant's premise cannot be read; a node down through `resigning` and restarted after
+`settled(B)` never gets one, since every peer trusts only [B] and refuses its A leaf
+(`Links::reload` and `reserve` → `current`, consensus `links.h:149-156`, `:519-528`). So the start
+evaluation reads only the saved bundle, the loaded leaf and the token's pin:
+
+| Start cell | Due |
+|---|---|
+| 1. the leaf not under any CA of the bundle, or the token's pin outside it | at once (D10) |
+| 2. two CAs, the leaf not under the first | within [0, W₀) by the draw: start + u × W₀ |
+| 3. else | armed at R |
+
+W₀ is W's floor, 10 s: W's member count arrives only with a directory. The first applied directory
+re-evaluates by the invariant, and its answer replaces a start due time that has not fired: at
+`trusting` the condition is false, so a node that links and applies its directory first runs no
+round; at `resigning` the round is due at apply + u × W. A start round that fires at `trusting`
+re-signs the node under A: one extra signature, harmless. A whole-cluster restart mid-replacement
+can fire most rounds within W₀, before directories apply: past the leader's rate the join pool
+refuses and each refused round backs off (1 s doubling, `cert_renewal.cc:286-292`; failure row
+"renewals past the leader's rate"), so it is slower, never wrong. A node that applies no
+directory is what cell 2 is for: its round pins B and A (D5), a member under B answers by key pin
+(D10), and it links within W₀ plus one exchange, no token. Revision 2's start condition, by
+membership alone ("not under any CA", N3), left that node cut until R; it is test A2
+`down-during`'s mutant.
 
 The remaining rows add only the writer's ordering to the cert-renewal lifecycle
 (`docs/mechanisms/cert-renewal.md`, "The lifecycle"):
@@ -285,7 +329,8 @@ The contract is the rpc lane's Drain, which exists:
 2. Own calls not yet sent end `not_processed` (`Lane::drain`, `rpc.h:462-470`), and the peer's
    calls this end had not started end `not_processed` at the peer (`rpc.h:851-868`); Xapiand sends
    those to another replica (`never_ran`, `write_route.cc:194-198`).
-3. Calls placed during the drain queue for the redial (`host_transport.h:1477-1481`), never refused.
+3. Calls placed during the drain, at either end, queue for the redial (`host_transport.h:1477-1481`;
+   the peer's lane is `draining()` once Drain arrives, `rpc.h:472`, `:856`), never refused.
 
 It is reachable only through the private `start_drain` (`host_transport.h:1540`); the public
 `drain()` (`:686-696`) sets `loop.draining`, which refuses every new call (`:1471-1473`): shutdown,
@@ -295,12 +340,47 @@ unusable here. So consensus gains a rotating reload ("Consensus quest"). Xapiand
 `signed = G` every link is B-signed at both ends and the settle reload finds nothing to abort. The
 abort stays as the backstop for a node that never renewed.
 
+**Break-before-make** (finding D7, the lead's ruling). On consensus as pinned a peer has one rpc
+lane and one Bulk link (`RpcPeer`; frames reach the lane only while `peer.link == &link`,
+`host_transport.h:1429-1432`), and the draining link keeps its slot until it ends: `find` counts it
+while its connection is open (`links.h:165-168`) and `wins` refuses a redial's hello meanwhile
+(`:498-499`), at both ends. So the new link is made only after the old one ended; no per-link lanes
+are added. Each Bulk link is rotated at most twice per replacement, once at each end's renewal, and
+W spreads those over the cluster.
+
+**The stall.** A call placed to a peer while its link rotates waits for, in order:
+
+1. Every call started on the old link, in both directions, to end (`drained()` counts served calls
+   too, `rpc.h:470`), bounded by `drain_by`, 30 s: then the connection aborts (`host_transport.h:1823-1824`), and
+   the calls still running end `connection_aborted`, counted `rotate_aborted`.
+2. The graceful close: queued frames, then close_notify both ways (`connection.h:167-173`, `:348`).
+3. One redial, started by `ended` for the queued calls (`host_transport.h:1211-1217`): a TCP connect
+   within `dial`, 5 s (`links.h:22`), the TLS handshake and the hellos, plus one `redial` spacing,
+   200 ms (`host_transport.h:345`, `:1067-1068`), when both ends dial and one loses the tie
+   (`links.h:498-504`). The new link's `open_rpc` hands it the queued calls (`:1529-1533`).
+
+The worst case is about 35.2 s plus one handshake (`drain_by` + `dial` + `redial`), and a queued call
+whose own deadline comes first ends `timed_out` unsent (`host_transport.h:1806-1818`). The common
+case is the remaining time of the slowest call started on that link plus one connect and handshake
+on the cluster's network; with a large streaming write in flight that is the rest of the stream.
+A1 `rotate-stall` measures it.
+
+**Make-before-break is a follow-up**, opened only if A1's numbers say the stall costs: the p99 of
+writes and searches between nodes during a rotation above twice their p99 outside one, or any call
+`timed_out` or refused during it (the default this note proposes; the lead rules). It is a consensus
+quest: an rpc lane and group-lane state per link, frames routed by link, and a link that sent or
+received Drain stops counting at both ends (in `find` and `wins`), so the redial takes the slot while
+old calls finish. With one lane per peer, freeing the slot early is wrong: `established` would reset
+the lane onto the new link and `open_rpc` would close the draining lane (`:1184-1189`, `:1512-1514`,
+`:1643-1649`), ending every started call `connection_aborted` (`rpc.h:474-493`); C2's mutant is
+exactly that.
+
 **D10. A node down through the replacement (A2).** By what its `ca.pem` holds:
 
 | Down from | Its files at restart | It rejoins by |
 |---|---|---|
 | before it applied `trusting` (cut, D1's deadline rows) | `ca.pem` [A], leaf A | the token flow: a token minted at `settled(B)` pins B |
-| after it applied `trusting` | `ca.pem` [B, A], leaf A | the invariant at start (`resigning` or settled): it pins B and A, a member under B answers, no token |
+| after it applied `trusting` | `ca.pem` [B, A], leaf A | D8's start cell 2 (finding D8): a round due within [0, W₀) of its start, whatever the step. After `settled(B)` no peer accepts its leaf, so no directory replaces that due time; the round pins B and A, a member under B answers by key pin, no token. At `trusting` or `resigning` it links first and its directory decides (D8) |
 | after it renewed | `ca.pem` [B, A] or [B], leaf B | nothing: it links |
 
 A member down briefly across `trusting` is not in row 1: `trusting` waits for it (D1).
@@ -434,6 +514,7 @@ voters (no kill) loses the lead; the two others elect and continue from the reco
 | a token older than the node's CA | rounds answer `ca`, a warning naming both pins | run with a current token |
 | the root loses quorum mid-replacement | `cluster ca` answers 503; the step holds | restore quorum or salvage (M9); the next leader continues |
 | a call outlives the rotation's `drain_by` (30 s) | `rotate_aborted` above 0, that call `aborted` | none in A1's load; a longer call is the caller's deadline |
+| calls queue behind a rotation's drain (break-before-make, D9) | latency during the rotation, up to the slowest started call plus one dial; a call whose deadline is shorter ends `timed_out` unsent | A1 `rotate-stall` reports it; make-before-break if its numbers rule it (D9) |
 | a copy-path certificate outside the node's bundle (C5) | not saved, a warning; the round backs off | none needed: the next round goes through a leader |
 | at 100k nodes, renewals past the leader's rate | join-pool refusals, backoff; `resigning` lasts longer than W | the measurement's W; the index if it rules one |
 
@@ -456,6 +537,18 @@ until `settled(B)` commits (after it, only at nodes a deadline left behind).
   `unverified` and `rotate_aborted` 0 at every node, `rotated` above 0. Mutants: renewing at
   `trusting` (refusals or the pair check fail); no rotation on renewal (`unverified` above 0 at
   settle); settling without waiting for `signed` (a node cut).
+- **A1 `rotate-stall`** (finding D7). A1 `live`'s cluster and load, plus one streaming write of
+  64 MiB (at least 16 MiB) from node 1 into a shard on node 2, started so a switch holds node 2's
+  renewal save until the write has streamed its first MiB; the rotation then drains that link with
+  the write in flight; run once with node 2 rotating and once with node 1. Reports, in
+  `docs/perf/ca-replace-rotation-stall.md` (committed with the run's raw latencies): the p50, p99 and
+  max latency of the writes and searches between nodes inside the rotation window (Drain sent to
+  the redial's link established, from `rotated`'s log line) and outside it, the window's length,
+  and the count of calls queued in it. Checks: the streaming write answered `ok` and its documents
+  searchable; 0 refused, 5xx or `timed_out` calls; `rotate_aborted` 0; each window shorter than the
+  streaming write's remaining time plus 5 s (one `dial`). Mutant: the rotation's `drain_by` at
+  consensus's default 5 s with the stream throttled by switch to last 10 s: the write ends
+  `aborted` and `rotate_aborted` is 1, so the 30 s bound is load-bearing.
 - **A2 `blip`** (finding D1). Node 4 stopped just before `ca replace`, restarted 5 s later with no
   token; W set to 0 by switch, so a premature `resigning` would renew every other node before it
   returns. Checks: `resigning`'s `ca_since` is after node 4's first `trusts = 2` report; node 4
@@ -466,8 +559,13 @@ until `settled(B)` commits (after it, only at nodes a deadline left behind).
   `unverified`, `cluster ca` lists it). Restarted with a one-use token minted after settle: it runs
   as node 4 with its old key, `node.pem` under B, the token's one use left, and a write routed
   through it and a search from it succeed.
-- **A2 `down-during`.** Node 4 stopped after it reports `trusts = 2`, restarted after settle with no
-  new token: renews at start, the same checks, no token.
+- **A2 `down-during`** (finding D8). Node 4 stopped after it reports `trusts = 2`, kept down
+  through `resigning`, and restarted after `settled(B)` commits, with no new token (its run
+  command's token, if any, pins A, in its bundle). Checks: its start round begins within W₀ (10 s)
+  of its start; its `node.pem` under B, by SPKI pin; its `ca.pem` [B] once its first directory
+  applies; no token use spent; the pair check from its first link on, and `unverified` 0 at its
+  peers 30 s after its start. Mutant: the membership-only start (revision 2: a round only when the
+  leaf is under no CA of the bundle); node 4 stays cut, leaf A, `unverified` above 0 at its peers.
 - **A2 `late-save`** (finding D3). A switch holds node 3's routine renewal round, issued under A at
   `trusting`, before its save, until `resigning` has applied at node 3. Checks: node 3's `node.pem`
   chains to B before `settled(B)` commits, and `unverified` 0 at settle. Mutant: after a save, arm
@@ -488,10 +586,17 @@ until `settled(B)` commits (after it, only at nodes a deadline left behind).
 
 Unit tests in `tests/cluster/test_ca_replace.cc`: the record round-trips each step and the decoder
 refuses each shape D2 names, by message; the directory answer and keepalive likewise; a single-CA
-`ca.pem` reads as a bundle of one and three CAs are refused; `signer` and `step()` per shape;
-`save_joined` takes each of D7's three sources and refuses a certificate outside it (C5; mutant: the
-copy path without the check saves it); the Renewal invariant over every (step, leaf issuer, event)
-cell, with a fake clock, as the due time it answers; a trust write with `ca.key` present erases it
+`ca.pem` reads as a bundle of one, and three CAs or a repeated CA ([A, A], N11) are refused by
+message, as the record's and the directory's decoders refuse a repeat; `signer` and `step()` per
+shape; `save_joined` takes each of D7's three sources and refuses a certificate outside it (C5;
+mutant: the copy path without the check saves it); D7 row 2 with a token whose CA is in the saved
+bundle leaves `ca.pem` byte-equal, and with one outside it writes [token's CA, saved first] (N11);
+the Renewal invariant over every (step, leaf issuer, event) cell, with a fake clock, as the due time
+it answers; the start cells (finding D8): [B, A], leaf A, no directory applied: due within W₀ by the
+draw (mutant: the membership-only start, never due); the same, then a `trusting` directory applied
+before the draw fires: armed at R; then a `resigning` one: due at apply + u × W, the same u; [A],
+leaf A, token pin B: due at once; and the leader's deadlines on a fake steady clock, unmoved by a
+wall-clock step (N12); a trust write with `ca.key` present erases it
 first, and a failed erase leaves `ca.pem` unchanged.
 
 A4 is `docs/mechanisms/ca-replace.md`, written with the code: the lifecycle, the invariant and the
@@ -503,8 +608,9 @@ Lands in consensus first; Xapiand's quest bumps the pin after it. Proposed id `c
 repository consensus, `needs` none, risk high (every link of every host passes through it).
 
 **Outcome.** `HostTransport::reload(tls, Reload{.rotate = true})` moves every link of a host to a new
-context with no call aborted: Bulk lanes drain through the rpc lane's Drain, Control links close
-gracefully, and no handshake begun under the old context becomes a lasting link. `join` takes a set
+context with no call aborted: Bulk lanes drain through the rpc lane's Drain, break-before-make on
+the transport as it is (one rpc lane per peer, no per-link lanes), Control links close gracefully,
+and no handshake begun under the old context becomes a lasting link. `join` takes a set
 of pins and accepts a certificate issued under any CA of the offer.
 
 **API.**
@@ -520,10 +626,32 @@ void reload(std::shared_ptr<asio::ssl::context> tls, Reload how = {});
 
 On each loop, after `Links::reload(tls)` (which still aborts links that no longer verify):
 
-1. **Bulk.** Every peer's lane with a link gets `start_drain` without `loop.draining`, its
-   `drain_by` the rotation's; the drained link leaves its slot at once, as a retired link stops
-   counting (`links.h:417-421`), so the redial takes the slot while the old link finishes its
-   started calls, and calls placed meanwhile wait one dial, not the slowest call.
+1. **Bulk, break-before-make** (finding D7). Every peer's lane with a link gets `start_drain`
+   without `loop.draining`; `start_drain` takes the rotation's `drain_by` as an argument, since it
+   reads `options_.rpc.drain_deadline` today (`host_transport.h:1546`), and an idle drain already
+   under way keeps its own (`:1542`). Then, step by step on the pinned code:
+   1. Drain ends this end's unsent calls `not_processed` (`rpc.h:462-468`); at the peer it makes the
+      lane `draining()` and ends the peer's calls above its id `not_processed` (`rpc.h:851-857`).
+   2. Calls placed at either end go to `pending` (`host_transport.h:1477-1481`); the old link keeps
+      its slot, counted by `find` (`links.h:165-168`), and `wins` refuses a hello for the lane
+      meanwhile (`:498-499`), so no redial starts.
+   3. Started calls finish in both directions; `feed` closes the connection gracefully once the
+      lane is drained (`host_transport.h:1146-1148`); the reader runs to the peer's close_notify,
+      which the peer answers with its own once its queue is out (`connection.h:167-173`, `:348`).
+   4. `ended` closes the lane, which now holds no call (`close_rpc`, `:1212-1213`, `:1643-1649`),
+      and pumps a redial for the pending calls and the groups' queued frames (`:1216-1217`); the
+      new link's `open_rpc` hands it the pending calls (`:1529-1533`).
+   5. At `drain_by` the connection aborts (`:1823-1824`): the calls still started end
+      `connection_aborted`, counted `rotate_aborted`.
+
+   Groups on Bulk (snapshot transfers, `send_transfer`, one RFTXFR frame each, `:1853-1858`) cross
+   the rotation as frames: what `feed` put before the close arrives whole and in order (step 3);
+   what it had not put stays in the lane's `active` and goes out on the redial, the rings rebuilt
+   and the credit reset (`reset`, `:992-1012`); and the old link's frames are never refused as
+   stale (`:1264-1266`), since the new link exists only after the old one ended. Idle drain never
+   meets this, since it skips grouped lanes (`lane_idle`, `:1551-1557`); rotation does not: C11.
+   The stall a call sees is decision D9's (at most `drain_by` + `dial` + `redial`).
+   Make-before-break is a follow-up quest, opened by A1 `rotate-stall`'s numbers (decision D9).
 2. **Control.** Every Control link is closed gracefully (`Links::retire`): its queued frames, then
    close_notify. Control carries Raft messages (`send_message`, `host_transport.h:1845-1851`),
    which Raft resends (`:392`); a send to a closing link goes to the redial, never "send after close"
@@ -546,8 +674,12 @@ Part 2 is decision D6 (`admission_join.h:938-970`): `join` over a set of pins.
 **Criteria and tests** (values; consensus's own test files):
 
 1. **C1.** A call started before a rotate is answered `ok`, its body byte-equal.
-2. **C2.** A call placed during the drain is answered `ok` on the new link (another wire id), not
-   `not_processed`; one placed after the drain also.
+2. **C2.** A call placed during the drain, at each end in turn, while a call started before the
+   rotate is held by the test's handler: it is answered `ok` on the new link (another wire id), not
+   `not_processed`, and only after the held call's answer (break-before-make, by order); the new
+   link is established after the old one ended; one placed after the drain also `ok`. Mutant: the
+   draining link stops counting in `find` at Drain (the slot freed early, with one lane per peer):
+   the redial resets the lane and the held call ends `connection_aborted`.
 3. **C3.** The peer's calls this end had not started end `not_processed` at the peer, by count.
 4. **C4.** A handshake held mid-way (test hook) across a rotate ends with its link rotated: it
    carries no call past the bound, 0 aborts.
@@ -563,6 +695,14 @@ Part 2 is decision D6 (`admission_join.h:938-970`): `join` over a set of pins.
    by AKID (the review's "Not checked").
 10. **C10.** `docs/mechanisms/rpc-lane.md` gains "Rotation" (this lifecycle), `admission.md` the
    pin set; CI green on consensus main; Detent's lead told (a shared library).
+11. **C11. A Bulk group transfer survives a rotation** (finding D7). A snapshot transfer of at least
+   64 MiB, over several frames within the group's credit, from a leader to a follower on Bulk, with
+   a call held on the same link; a rotate at the sender mid-transfer, and in a second run at the
+   receiver. Checks: the transfer completes and the follower's snapshot is byte-equal; every frame
+   the sender put on the old connection is received on it (the counts match); `refused` and
+   `malformed` 0 at the receiver; no group's term changes; the held call `ok`. Mutant: the
+   rotation's drained close by `abort()` in place of `close()` (`host_transport.h:1148`): the frames
+   queued in the connection are lost, and the counts differ or the transfer restarts.
 
 ## File set and landing order
 
@@ -571,7 +711,7 @@ membership_node,membership_liveness,server,control,ca_replace}.*` (`ca_replace.*
 driver and the CA file checks), `src/opts.cc` (the CLI), `CMakeLists.txt` (the consensus pin),
 `tests/cluster/test_ca_replace*`, `tests/cluster/test_cert_renewal.*` and
 `tests/cluster/test_membership.cc` (formats they build), `docs/design/ca-replace.md`,
-`docs/mechanisms/{ca-replace,cert-renewal}.md`, `docs/perf/ca-replace-renewal-rate.md`,
+`docs/mechanisms/{ca-replace,cert-renewal}.md`, `docs/perf/ca-replace-{renewal-rate,rotation-stall}.md`,
 `docs/design/cluster-membership.md` (M8's replacement text becomes a pointer here). The lead sets
 the quest's globs; today's cover only `ca_replace.*`, the tests and the two notes.
 
@@ -599,14 +739,18 @@ Open, each with a default this design takes:
 2. **Q9. The record's step** (N1). Default: derived from the CAs and keys (D2). Alternative: an
    explicit `ca_step` byte with its three cross-check refusals.
 
-## Notes (N1 to N10)
+## Notes (N1 to N12)
 
-N1: the step is derived (D2; Q9). N2: `read_bundle` refuses more than 2 (D5). N3: the start
-condition is "not under any CA of the bundle" (D8). N4: `ca.key` is erased before the first
+N1: the step is derived (D2; Q9). N2: `read_bundle` refuses more than 2 (D5). N3: "not under any CA
+of the bundle" is D8's start cell 1; cell 2 (finding D8) adds the two-CA bundle whose leaf is not
+under its first CA. N4: `ca.key` is erased before the first
 `ca.pem` rewrite, a failed erase failing the write (D5). N5: only key-pin rejoins mid-replacement
 (D12). N6: D13 names the two changes a same-key reissue needs. N7: landing precedes any tag
 (landing order 3). N8: `trusts` and `signed` are reported once every loop applied the reload (D4,
 the consensus `applied`). N9: persist, then load (Q8). N10: A3 `partition-K3`, `partition-K5`.
+N11: a bundle never repeats a CA; the token's CA is added only when outside the saved bundle (D7
+row 2), and every decoder refuses a repeat (D5). N12: the leader's deadlines run on its steady
+clock; `ca_since` is display only (D1).
 
 ## First steps
 
@@ -614,6 +758,7 @@ the consensus `applied`). N9: persist, then load (Q8). N10: A3 `partition-K3`, `
 2. The renewal-rate measurement at the root leader, and the kill-point model as a job: enumerate
    K1 to K6, a partition at K3 and K5, against two to five nodes, each node's apply, trust write and
    renewal order, a brief down across `trusting` (finding D1) and a save held across `resigning`
-   (finding D3); check both invariants and the pair check in every state.
+   (finding D3), and a restart with no directory applied at each step (finding D8); check both
+   invariants and the pair check in every state.
 3. Decisions D2 to D5 (formats and the bundle file) with their unit tests; then D7 and D8; then D1's
    driver, D11 and D12; then A1 to A3.

@@ -14,15 +14,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Design round (assignment: design, lens `design`): docs/design/ca-replace.md, read at Xapiand f07f19a5c, consensus bc89f1a, reactor 886131b. No code, no jobs.
 - Design revision 1 (answers review round 1, CHANGES at d0d04c164): note revision 2 closes D1-D6, folds Q1-Q7, answers N1-N10. No code, no jobs; claims by reading, file:line cited.
+- Design revision 2 (answers re-check 2, CHANGES at 8203997c6; the lead's D7/D8 rulings and converge ruling, 2026-12-23): note revision 3 closes D7, D8, N11, N12. Last text round. Consensus cites checked against the bc89f1a copies in .scratch/xapiand/review-cert-ca-replace-design/consensus/. No code, no jobs.
 
 ## Next
 
-1. The lead re-runs the design review of docs/design/ca-replace.md revision 2 (lens `design`).
+1. The lead re-runs the design review of docs/design/ca-replace.md revision 3 (lens `design`).
 2. After it passes: the lead opens the consensus quest (note section "Consensus quest", proposed id consensus-rotate); then the renewal-rate measurement and kill-point model (first steps 2); then D2-D13 here.
 
 ## Blocked on
 
-Nothing for this round. Open for the owner, each with the default the note takes: Q8 (N9, persist then load), Q9 (N1, derived step). The lead: open the consensus quest (lands first) and widen this quest's file set to the note's list.
+Nothing for this round. Q8 and Q9 ruled by the lead (2026-12-23). The lead: rule the make-before-break trigger the note proposes (D9: p99 during a rotation above twice the p99 outside it, or any call `timed_out`/refused); open the consensus quest (lands first, now with C2 rewritten and C11) and widen this quest's file set to the note's list (adds docs/perf/ca-replace-rotation-stall.md).
 
 ## Evidence
 
@@ -53,9 +54,18 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Q1-Q7 | folded: D9, D12, D1, D2 + landing order, D11, measurement, D13 ("Owner rulings") |
 | N1-N10 | "Notes": N4 `ca.key` erased before the first ca.pem rewrite (D5); N10 A3 `partition-K3`/`-K5`; N1 derived step (Q9); N9 kept (Q8) |
 
+## Design re-check 2 (CHANGES at 8203997c6): answers
+
+| Finding | How it closed (docs/design/ca-replace.md, revision 3) |
+|---|---|
+| D7 | Break-before-make, as ruled. D9 "Break-before-make" and "The stall"; "Consensus quest" item 1 as five cited steps (start_drain gains drain_by, host_transport.h:1542-1546; Drain rpc.h:462-468, :851-857; pending :1477-1481; slot kept by find/wins links.h:165-168, :498-499; graceful close :1146-1148, connection.h:167-173, :348; ended/redial :1211-1217; open_rpc :1529-1533; abort at drain_by :1823-1824). Worst-case stall drain_by 30 s + dial 5 s (links.h:22) + redial 200 ms (:345) ~ 35.2 s plus a handshake; a shorter-deadline queued call ends timed_out unsent (:1806-1818). Bulk groups (send_transfer :1853-1858) cross as whole frames (reset :992-1012). C2 rewritten (answered after the held call; mutant: slot freed at Drain aborts it), C11 Bulk transfer across a rotation (mutant: abort() for close() at :1148). A1 `rotate-stall` reports p50/p99/max in docs/perf/ca-replace-rotation-stall.md (mutant: drain_by 5 s aborts the stream). Make-before-break a follow-up with the proposed trigger |
+| D8 | D8 "At start": cells 1 (at once), 2 (two CAs, leaf not under first: start + u x W0, W0 = 10 s), 3 (R); the first directory's invariant replaces an unfired start due. Draw keyed by signer pin (known at start). D1 behind-table row 4 and D10 row 2 re-walked. A2 `down-during` (round within W0, mutant membership-only start), unit start cells |
+| N11 | D7 row 2: the token's CA added only when outside the saved bundle and in the offer, first, then saved[0]; else byte-equal, never reordered. D5: read_bundle refuses a repeated SPKI pin (damaged file), as D2/D3 decoders do; unit tests |
+| N12 | D1 "Deadlines": both on the leader's steady clock from the step's commit or its full_at; ca_since display only; unit test on a fake steady clock |
+
 ## Result
 
-Design round: docs/design/ca-replace.md revision 2 (D1-D13, the Renewal invariant, the renewal-rate measurement plan, the consensus quest brief, kill points, failure rows, tests, file set, Q8-Q9). No measurement made.
+Design round: docs/design/ca-replace.md revision 3 (D1-D13, the Renewal invariant and its start cells, the renewal-rate measurement plan, the rotation-stall report, the consensus quest brief with C1-C11, kill points, failure rows, tests, file set). No measurement made.
 
 ## Rulings I made
 
@@ -66,6 +76,10 @@ Design round: docs/design/ca-replace.md revision 2 (D1-D13, the Renewal invarian
 - File set widens beyond the quest's current globs (see the design's file set): the lead sets it.
 - The record's step is derived from the CAs and keys (N1), not a byte; the directory still carries it explicitly since keys never leave the root. Owner may overrule (Q9).
 - Rotation's drain bound raised to 30 s for Xapiand (write deadlines grow 1 s/MiB, write_route.cc:540); consensus's default stays drain_deadline 5 s.
-- The rotating drain frees the link's slot at Drain (make-before-break), so queued calls wait one dial, not the slowest started call.
+- (Superseded by the lead's D7 ruling) Rotation is break-before-make; revision 2's make-before-break claim is withdrawn.
+- Make-before-break trigger proposed: rotation-window p99 above twice the outside p99, or any timed_out/refused call (lead rules).
+- W0 = 10 s (W's floor) at start: no member count exists before a directory; the first directory's invariant replaces an unfired start due.
+- The renewal draw is keyed by signer pin, not G, so start and runtime share one draw.
+- read_bundle refuses a repeated CA (damaged file) rather than deduplicating: one decoder refuses shapes, like > 2.
 - The consensus quest also carries D6 (join over a pin set): one pin bump. The lead may split it.
 - Session: a subagent of the lead, not a session titled `xapiand · contributor cert-ca-replace`.
