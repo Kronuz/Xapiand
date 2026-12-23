@@ -35592,7 +35592,6 @@
         "src/engine/document.cc",
         "src/database/schema/plan.*",
         "src/database/schema/index.cc",
-        "src/index_resolver_lru.*",
         "tests/test_loop_yield.cc",
         "src/database/shard.cc",
         "src/database/pool.h",
@@ -35636,7 +35635,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T06:07:21",
+      "updated": "2026-12-23T06:29:27",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
