@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: waiting on jobs 261223-142050-a82e57 261223-143305-756ce0 261223-142124-70ce8a 261223-142124-b792f2 261223-142125-d36226 and CI on quest/xapiand/consensus-rotate at consensus:c9620a7
+State: waiting on CI run 51429593403 on quest/xapiand/consensus-rotate at consensus:c9620a7 (every job at c9620a7 passed)
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
@@ -51,7 +51,7 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Next
 
-1. Jobs at consensus:c9620a7 and CI decide A1-A5; 261223-133326-de8d2b is superseded by a82e57.
+1. CI run 51429593403 decides A5; A1-A4 jobs at c9620a7 passed; 261223-133326-de8d2b is superseded by a82e57.
 2. Lead: the timeout observation under C1 (K1's 15 s bound under sanitizers on a loaded host).
 
 ## Blocked on
@@ -64,11 +64,11 @@ Crash fix C1 at consensus:c9620a7:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-142124-70ce8a (rerun of 261223-133332-0e85ef) |
-| A2 | 261223-142044-ceb5df (passed: rotate-sender, rotate-receiver, rotate-held); 261223-142050-a82e57 (rotate-* x40 -j3, rotate-held under load); 261223-143305-756ce0 (rotate-held x40 ASan/UBSan); the local probe above is the before (no mutant: the crash is timing; the widened probe shows it 5 of 5) |
-| A3 | 261223-142124-b792f2 (rerun of 261223-133334-59749b) |
-| A4 | 261223-142125-d36226 (rerun of 261223-133337-447b02) |
-| A5 | CI on quest/xapiand/consensus-rotate at consensus:c9620a7 (pushed) |
+| A1 | 261223-142124-70ce8a (passed; rerun of 261223-133332-0e85ef) |
+| A2 | 261223-142044-ceb5df (passed: rotate-sender, rotate-receiver, rotate-held); 261223-142050-a82e57 (passed: rotate-* x40 -j3, rotate-held 40 of 40 under load); 261223-143305-756ce0 (passed: rotate-held 40 of 40 ASan/UBSan); the local probe above is the before (no mutant: the crash is timing; the widened probe shows it 5 of 5) |
+| A3 | 261223-142124-b792f2 (passed; rerun of 261223-133334-59749b) |
+| A4 | 261223-142125-d36226 (passed; rerun of 261223-133337-447b02) |
+| A5 | CI on quest/xapiand/consensus-rotate at consensus:c9620a7 (pushed; run 51429593403) |
 
 Fix round 2 at consensus:7fa6d4a (round 1's mutant jobs hold: the code they revert did not move):
 
