@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-103148-7d7e5b 261223-103155-eabaaa 261223-103254-326971
+State: waiting on jobs 261223-103254-326971
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,18 +15,36 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - r3 closed: ab/e (7c8af4 3771a1 f5006a ad1ae1 2160d2, all exit 0) straddles 1.0 on 15 of 16 cells; E leads 1, 3, 5
   and the corrected gmean is 0.983 at p50 (0.735-1.355). Site E is the second loser (by site). Reverted at
   Xapiand:ecac0a647, the resolver's node walk kept (Rulings). Docs "ab/e".
-- r4 (the lead's step 2): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
+- r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
   (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
   261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
 
 ## Next
 
-1. When t9 and p7 end: tabulate docs "r4" (per stage, head against X, with job ids), then the third-site answer under
-   "For the lead" (one site that can reach 0.8 on and/count and phrase by its measured share, or none, with the
-   arithmetic). Do not build it.
-2. The suite 261223-103254-326971 at Xapiand:ecac0a647 (the kept node walk, its two read tests): the A1 row.
+1. The suite 261223-103254-326971 at Xapiand:ecac0a647 (the kept node walk, its two read tests): the A1 row.
+2. The lead rules on "For the lead" below; no third site is built.
+
+## For the lead
+
+- r3: site E resolves no win (ab/e, docs "ab/e"); second loser by site. Reverted at Xapiand:ecac0a647; kept the
+  resolver's node walk (simplification, identity unchanged; Rulings).
+- r4 (docs "r4", t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa; p5 beside it): of and/count's client 0.352 ms
+  (mean), 0.172 is the Python driver's own CPU (same in X), 0.032 loopback and server outside its window, 0.148 the
+  server window (0.040 resolve+serialize, 0.108 open+parse+search). phrase/count: 0.368 = 0.175 + 0.044 + 0.150.
+  S's server CPU already equals X's on and/count (0.203 / 0.267 unsampled).
+- Third site: none can. 0.8 needs a 0.091 ms cut on and/count (0.367 -> 0.276), 0.092 on phrase/count (0.347 -> 0.255),
+  0.087 on phrase/search: 61%/61%/44% of S's whole server window. The largest stage, routing and resolve, is 0.043-0.058
+  ms unsampled: removed whole, and/count reaches (0.367-0.058)/0.345 = 0.90, phrase/count (0.347-0.058)/0.319 = 0.91;
+  at X's cost 0.92-0.96. phrase/count's 0.8 target (0.255) is below a missing-id GET at the same client (S 0.268, X
+  0.260). All of S's excess over X combined (three components: resolve, http library, engine) is 0.06-0.14 ms CPU,
+  an upper bound of 0.66-0.86 that needs every stage cut at once.
+- Recommendation: rule A3 for the sub-0.4 ms classes at this client unreachable by a site (a Decisions row), or change
+  the instrument (a C client, or server-window S/X), the owner's call as a gate change (Blocked on).
 
 ## Blocked on
+
+- For the owner (A3's instrument at the sub-0.4 ms classes): the driver's Python CPU is half of each request in both
+  arms, so 0.8 at the client needs S's server window at 39-56% of its size; options and numbers under "For the lead".
 
 - For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
 
@@ -43,7 +61,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
 | A1 (r3 revert, kept node walk) | 261223-103254-326971 (running) |
-| A2 (r4, per stage) | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa (running) |
+| A2 (r4, per stage; docs "r4") | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa |
 | A3 (r3 site E, done: not resolved, reverted at Xapiand:ecac0a647; docs "ab/e") | identity 261223-092108-d7ca18, 261223-092110-190ad1; A/B ab/e 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a, -092115-ad1ae1, -092116-2160d2 |
 | A2 (r3 site E) | profile p6 261223-092041-b82942; build 261223-092017-ff5e1b |
 | A1 (site E suite, at E's code, reverted) | 261223-092231-b018a3 (passed at 26bf50359) |
