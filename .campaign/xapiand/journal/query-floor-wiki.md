@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-092017-ff5e1b 261223-092041-b82942 261223-092108-d7ca18 261223-092110-190ad1 261223-092111-7c8af4 261223-092112-3771a1 261223-092113-f5006a 261223-092115-ad1ae1 261223-092116-2160d2 261223-092231-b018a3
+State: waiting on jobs 261223-092111-7c8af4 261223-092112-3771a1 261223-092113-f5006a 261223-092115-ad1ae1 261223-092116-2160d2 261223-092231-b018a3
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,20 +45,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   -092115-ad1ae1, -092116-2160d2 (after p6); suite (campaign verify --for A1) 261223-092231-b018a3. Local
   test_node whole: 3556 checks pass.
 
+- Site E read so far: build ff5e1b exit 0; identity d7ca18 0/876, 190ad1 0/1290; p6 b82942 (light): the parse's
+  inclusive share halves on every class (1.0-1.7% -> 0.5-1.0%), the resolver's drops (0.6-1.3% -> 0.4-0.5%),
+  pass_gates 1.0-2.1% -> 0.5-0.8%; all of E -1.4 to -3 points on the count classes, flat on search. Expected 1-3%,
+  inside the A/A band. Docs "r3", "Site E whole". A/B rounds held by the CPU speed limit (56%) at hand-off.
+
 ## Next
 
-1. Build and run E1's test under `quiet light` in the worktree (own -G Ninja build dir); add its record-change check
-   (after a record change, e.g. a shard-count rewrite as test_a_stale_shard_count_is_rewritten_from_the_record does,
-   a plain read returns the new record's endpoints).
-2. The rest of site E, one commit per piece, each with a value-checking test and an identity check: the request's
-   own Endpoint parse and normalize_path (`Endpoint::` 1.5-5.1%, `normalize_path` 0.4-1.9% of p5's busy samples), the
-   schema lookup (`Schema::` + `SchemasLRU` 1.9-4.6%), pass_gates (1.0-2.9%), the rest of `resolve_index`. Docs "r3",
-   "What is left"; `esplit.py p5/head/<class>.sample.txt` splits it.
-3. Then one A/B, head (`bin/xapiand-S-3a438929b`) vs E, `abroundn.sh 15` five rounds with X beside each arm (the A/A),
-   identity C-wiki and C-logs (`idcheck.sh`), `--fails-without` on E1's test at E1 reverted, the suite via
-   `campaign verify --for A1`. Site E counts as one site for the third-loser rule (change 4's site M is the first
-   loser).
-4. Then the A3 table at the gate's procedure (five strict rounds of abround's 3 runs, one exclusive), master merged.
+1. When ab/e's five rounds end (7c8af4, 3771a1, f5006a, ad1ae1, 2160d2): `compare.py ab/e head e wiki` and
+   `orderread.py ab/e head e wiki e,head,e,head,e` (E leads rounds 1, 3, 5); tabulate in docs "r3", "Site E whole",
+   against X's A/A. An exit 124 round (CPU limit) is rerun once. Keep site E only on a resolved win; else it is the
+   second loser in a row (D198's third-loser rule counts sites) and the report goes to the lead.
+2. The suite b018a3 (at Xapiand:bdf6b19f9, code = Xapiand:286304f5f): its result goes in the A1 row.
+3. Then, if E is kept, the A3 table at the gate's procedure (five strict rounds of abround's 3 runs, one exclusive),
+   master merged.
 
 ## Blocked on
 
@@ -76,6 +76,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
+| A3 (r3 site E, A/B pending) | identity 261223-092108-d7ca18, 261223-092110-190ad1; A/B ab/e 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a, -092115-ad1ae1, -092116-2160d2 (running) |
+| A2 (r3 site E) | profile p6 261223-092041-b82942; build 261223-092017-ff5e1b |
+| A1 (site E suite) | 261223-092231-b018a3 (running) |
 | A3 (r3 E1, done: not resolved, reverted at Xapiand:eafa425e7; docs "r3") | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
 | A2 (r3, done; docs "r3") | t7 261223-063725-4a06fd; t8 261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa; build 261223-063716-93df47; site E's split from p5 261223-033939-4cf485 |
 | A4 [artifact] | No other repository changes: A1's profile (docs "A1") puts prospect's own growth at 0.004 ms per request (no prospect, termdict or automata function above +13 self samples); the cost was per-request medium frees, taken in Xapiand by changes 1 and 2 (strata's `stored(ordinal)` frame is reused per thread there, docs "Decisions on changes 1-3"). No pin moves. |

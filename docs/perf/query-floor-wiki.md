@@ -780,3 +780,50 @@ on the count classes); `Endpoint::` 3.2%, 5.1%, 1.5%, 2.5%; `Schema::` and `Sche
 - One change at a time (D198) cannot show any of them under this harness; site E built whole (E1, the request's own
   Endpoint parse, the schema lookup, pass_gates) and measured as one A/B can. That reads D198's unit as the site,
   the lead's call.
+
+### Site E whole: the parse, the resolver's endpoints, one parse per name
+
+Built as one change (the quest's Decisions, 2026-12-23, option a), one commit per piece:
+
+- E2 (Xapiand:472edd54c, `src/endpoint.cc`): under a plain data directory (absolute, slashed, no empty or dotted name)
+  a relative index name normalizes alone, which is what cwd followed by it normalizes to unless it climbs out of
+  itself; then, and for an absolute name, the old concatenate-and-normalize decides. A segment is checked for a UUID
+  before it is copied. `Endpoint::normal` builds the endpoint of a path already in normal form without parsing it.
+  Test: test_a_relative_path_parses_as_its_absolute_spelling (tests/test_endpoint.cc; five directory spellings,
+  partitioned or not, climbing names included).
+- E3 (Xapiand:c34657904, `src/index_resolver_lru.cc`, `src/manager.cc`): the resolver sets each shard's endpoint with
+  `Endpoint::normal` instead of parsing it once per replica, and reads each replica's node as it walks them
+  (`resolve_nodes`, its only caller gone, is removed). Tests: test_a_read_names_the_shards_its_paths_parse_to,
+  test_a_read_follows_a_shard_count_change (tests/test_node.cc).
+- E4 (Xapiand:286304f5f, `src/server/search_views.cc`, `src/database/wide_search.*`): a request's names are parsed once
+  and the endpoints go to `pass_gates`, the per-name resolve and `wide_search::resolve`; each parsed them again.
+- E1 is not in site E. `Server::shards` answers `closed` on a node that is its own root, so a closed cluster of one
+  (the bench's node, test_node's) records no shards and never takes E1's branch: its parked test failed in the
+  worktree on exactly that, and p5 shows `Server::shards` with no callee. ab/e1's 5-8% lean was noise.
+- The schema lookup gets no piece: on a cache hit it is one `Schema::check` of the cached schema (p5 0.7%) and two LRU
+  lookups, and the check's foreign-URI output is needed each time; dropping it needs a memo per cached schema.
+
+Identity (jobs ending d7ca18, 190ad1): E and the head answer C-wiki's kept set alike, 0 of 876 responses differ, and
+C-logs', 0 of 1290. The worktree's test_node passes whole (3556 checks).
+
+Profile p6 (job ending b82942, `profclass.sh` as p5 but under `light`, head and E, 8 s per class). Share of S's busy
+samples, inclusive, head then E:
+
+| Frame | and/count | phrase/count | and/search | phrase/search |
+|---|---|---|---|---|
+| `Endpoint::Endpoint` | 1.7% -> 1.0% | 1.0% -> 0.5% | 1.2% -> 0.7% | 1.0% -> 0.5% |
+| `IndexResolverLRU::resolve_index_endpoints` | 1.3% -> 0.4% | 1.0% -> 0.4% | 0.6% -> 0.5% | 0.8% -> 0.5% |
+| `pass_gates` | 2.1% -> 0.8% | 1.0% -> 0.5% | 1.6% -> 0.7% | 1.2% -> 0.6% |
+| all of site E (`esplit.py`) | 11.8% -> 8.8% | 7.5% -> 6.1% | 7.2% -> 7.2% | 7.4% -> 7.6% |
+
+- The parse's share halves on every class and the resolver's drops by a third to two thirds; site E as a whole drops
+  1.4-3 points on the count classes and none on the search classes, where the schema lookup and the record reads
+  stay. A light profile shares its cores, so its absolute shares sit below p5's strict ones (site E 22-28% there on
+  the count classes); the head and E ran in the same job.
+- Expected effect: 1-3% of server time on the count classes. That is smaller than E1's predicted 5-6.5% and well
+  inside the harness's A/A band (X/X 0.975-1.067 per round at the longer phase): the A/B below most likely resolves
+  nothing, which would make site E the second loser in a row (change 4's site M the first).
+
+A/B ab/e (`abroundn.sh 15`, five strict rounds, E leading rounds 1, 3 and 5; jobs ending 7c8af4, 3771a1, f5006a, ad1ae1,
+2160d2): queued; the host's CPU speed limit (56%) holds strict jobs. Read with `compare.py ab/e head e wiki` and
+`orderread.py ab/e head e wiki e,head,e,head,e`.
