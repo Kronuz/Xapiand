@@ -264,7 +264,36 @@ static void test_a_node_uri_with_a_port_is_refused() {
 	}
 }
 
+// A relative path parses as the data directory followed by it, spelled absolute: the same path or the same refusal,
+// a path that climbs out of itself and back into the directory included, whatever the directory's spelling.
+static void test_a_relative_path_parses_as_its_absolute_spelling() {
+	const char* rels[] = {
+		"a", "a/b", "./a//b/", "a/../b", "a/./b/", "..a", "a..", ".hidden", "a?q", "wiki", "idx/.__2",
+		"a/../../xapiand/b", "../xapiand/b", "x/../../../db/xapiand/c", "../../db/xapiand/.__1",
+		"", ".", "a/..", "..", "../x", "a/../../x", "../xapiand", ".xapiand/node", "5759b016-10c3-4526-a981-47d6a8fd9c30",
+	};
+	for (const char* cwd : {"/var/db/xapiand/", "/", "/var/db/.hidden/xapiand/", "/var//db/xapiand/", "/var/db/./xapiand/"}) {
+		for (const bool partition : {false, true}) {
+			opts.uuid_partition = partition;
+			for (const char* rel : rels) {
+				Endpoint::cwd = cwd;
+				std::string relative, absolute;
+				try { relative = Endpoint(rel).path; } catch (const ClientError&) { relative = "<refused>"; }
+				try { absolute = Endpoint(std::string(cwd) + rel).path; } catch (const ClientError&) { absolute = "<refused>"; }
+				if (relative != absolute) {
+					std::fprintf(stderr, "  cwd %s partition %d: %s -> %s, absolute %s\n", cwd, partition, rel, relative.c_str(), absolute.c_str());
+				}
+				CHECK_EQ(relative, absolute);
+			}
+		}
+	}
+	opts.uuid_partition = false;
+	Endpoint::cwd = "/var/db/xapiand/";
+	CHECK_EQ(Endpoint("a/../../xapiand/b").path, std::string("b"));   // climbs out of itself, back into the directory
+	CHECK_EQ(Endpoint("wiki").path, std::string("wiki"));
+}
+
 TEST_MAIN(test_endpoint_path, test_normalize_path, test_endpoint_refuses_paths_outside_the_base,
           test_endpoint_refuses_nul_and_unholdable_bytes, test_index_path_valid, test_a_normalized_path_normalizes_to_itself,
           test_a_colon_is_part_of_a_file_path, test_a_node_uri_with_a_port_is_refused,
-          test_the_nodes_id_file_is_a_reserved_name)
+          test_the_nodes_id_file_is_a_reserved_name, test_a_relative_path_parses_as_its_absolute_spelling)

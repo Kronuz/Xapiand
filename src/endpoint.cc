@@ -40,17 +40,13 @@
 static inline std::string
 normalize(const void *p, size_t size)
 {
-	auto repr = static_cast<UUIDRepr>(opts.uuid_repr);
-	std::string serialized_uuid;
-	std::string normalized;
-	std::string unserialized(static_cast<const char*>(p), size);
-	if (Serialize::possiblyUUID(unserialized)) {
+	const std::string_view segment(static_cast<const char*>(p), size);
+	if (Serialize::possiblyUUID(segment)) {
 		try {
-			serialized_uuid = Serialize::uuid(unserialized);
-			normalized = Unserialize::uuid(serialized_uuid, repr);
+			return Unserialize::uuid(Serialize::uuid(segment), static_cast<UUIDRepr>(opts.uuid_repr));
 		} catch (const SerializationError&) { }
 	}
-	return normalized;
+	return {};
 }
 
 
@@ -60,7 +56,7 @@ normalize_and_partition(const void *p, size_t size)
 	auto repr = static_cast<UUIDRepr>(opts.uuid_repr);
 	std::string serialized_uuid;
 	std::string normalized;
-	std::string unserialized(static_cast<const char*>(p), size);
+	const std::string_view unserialized(static_cast<const char*>(p), size);
 	if (Serialize::possiblyUUID(unserialized)) {
 		try {
 			serialized_uuid = Serialize::uuid(unserialized);
@@ -212,6 +208,22 @@ normalizer(const void *p, size_t size)
 std::string Endpoint::cwd("/");
 
 
+// An absolute directory, slashed, with no empty, "." or ".." name (nor any other that starts with a dot).
+static inline bool
+plain_directory(std::string_view dir) noexcept
+{
+	return strings::startswith(dir, '/') && strings::endswith(dir, '/') && dir.find("//") == std::string_view::npos && dir.find("/.") == std::string_view::npos;
+}
+
+
+// A relative normal form that names its own start (".") or climbs above it ("..").
+static inline bool
+climbs(std::string_view normalized) noexcept
+{
+	return normalized == "." || normalized == ".." || strings::startswith(normalized, "../");
+}
+
+
 Endpoint::Endpoint(std::string_view uri, const std::shared_ptr<const Node>& node)
 {
 	const auto original_uri = uri;
@@ -224,18 +236,15 @@ Endpoint::Endpoint(std::string_view uri, const std::shared_ptr<const Node>& node
 		protocol = "file";
 	}
 	auto _query = slice_after(uri, "?");
-	auto _path = slice_after(uri, "/");
+	std::string_view _path;
 
 	if (protocol == "file") {
 		if (node_name.empty()) {
 			node_name = Node::get_local_node()->lower_name();
 		}
-		if (_path.empty()) {
-			_path = uri;
-		} else {
-			_path = path = std::string(uri) + "/" + std::string(_path);
-		}
+		_path = uri;
 	} else {
+		_path = slice_after(uri, "/");
 		// A node is named by its name: an authority with a port names no node.
 		if (uri.find(':') != std::string_view::npos) {
 			THROW(ClientError, "Index URI {} is malformed: a node is named without a port", repr(original_uri));
@@ -260,18 +269,22 @@ Endpoint::Endpoint(std::string_view uri, const std::shared_ptr<const Node>& node
 	}
 
 	const bool relative = !strings::startswith(_path, '/');
-	if (relative) {
-		_path = path = Endpoint::cwd + std::string(_path);
+	if (relative && plain_directory(Endpoint::cwd)) {
+		// cwd + _path normalizes to cwd followed by _path's own normal form, unless that climbs out of _path.
+		path = normalize_path(_path);
+		if (climbs(path)) {
+			path.clear();
+		}
 	}
-	path = normalize_path(_path);
-	// An index path, relative or absolute, must name something strictly inside the data directory.
-	if (path.size() <= Endpoint::cwd.size() || !strings::startswith(path, Endpoint::cwd)) {
-		THROW(ClientError, "Index path {} is empty or outside the data directory", repr(original_uri));
+	if (path.empty()) {
+		path = relative ? normalize_path(Endpoint::cwd + std::string(_path)) : normalize_path(_path);
+		// An index path, relative or absolute, must name something strictly inside the data directory.
+		if (path.size() <= Endpoint::cwd.size() || !strings::startswith(path, Endpoint::cwd)) {
+			THROW(ClientError, "Index path {} is empty or outside the data directory", repr(original_uri));
+		}
+		path.erase(0, Endpoint::cwd.size());
 	}
 	_path = path;
-	if (strings::startswith(_path, Endpoint::cwd)) {
-		_path.remove_prefix(Endpoint::cwd.size());
-	}
 	// The node's id file; an index there could not be created beside it.
 	if (_path == ".xapiand/node" || strings::startswith(_path, ".xapiand/node/")) {
 		THROW(ClientError, "Index path {} names the node's id file, a reserved name", repr(original_uri));
@@ -282,6 +295,21 @@ Endpoint::Endpoint(std::string_view uri, const std::shared_ptr<const Node>& node
 	} else {
 		path = normalizer<normalize>(_path.data(), _path.size());
 	}
+}
+
+
+Endpoint
+Endpoint::normal(std::string path, const std::shared_ptr<const Node>& node)
+{
+	Endpoint endpoint;
+	endpoint.path = std::move(path);
+	if (node) {
+		endpoint.node_name = node->lower_name();
+	}
+	if (endpoint.node_name.empty()) {
+		endpoint.node_name = Node::get_local_node()->lower_name();
+	}
+	return endpoint;
 }
 
 
