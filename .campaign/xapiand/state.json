@@ -16447,6 +16447,18 @@
       "closed": "ruled in records-view's Decisions: generation-cache hunk rides the branch, CMakeLists.txt joins after consensus-founding-adopt lands; test_cluster_node.cc added",
       "id": "msg-1335",
       "text": "records-view needs CMakeLists.txt: Xapiand has NO generation-cache pin on master (grep: no FetchContent_Declare for it; .deps has none). The design's view is generation_cache::Cache (D2), header-only target generation_cache::generation_cache at generation-cache main cb12102 (gen-cache-erase landed). Needed: one line near lru_cache (CMakeLists.txt:483) 'FetchContent_Declare(generation_cache GIT_REPOSITORY https://github.com/Kronuz/generation-cache.git GIT_TAG cb1210226e8b...)' + MakeAvailable + link generation_cache::generation_cache to the xapiand lib. Options: (1) lead or consensus-founding-adopt adds it to master now (recommended: tiny, unblocks my jobs); (2) give records-view CMakeLists.txt back for that one hunk. I iterate with it uncommitted meanwhile; evidence jobs wait on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:24:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:24:30",
+      "by": "records-view",
+      "closed": "ruled in records-view's Decisions: generation-cache hunk rides the branch, CMakeLists.txt joins after consensus-founding-adopt lands; test_cluster_node.cc added",
+      "id": "msg-1336",
+      "text": "records-view needs tests/cluster/test_cluster_node.cc in its set: test_placement asserts 'CHECK_EQ(cached(c[1]), 0u); // the root leader reads its records' (test_cluster_node.cc:1197), which D1 (the leader keeps the view too, every role) makes false by design; that line becomes a check that the leader's hit answers the record. The design's four tests there (view_lead_gain, view_install, view_damaged, view_write_answer; Q2) need it too. Without it the cluster suite fails at my head. Recommend: add it (I touch only test_placement's line and add the four cases). msg-1335 (generation-cache FetchContent + link) still stands."
     }
   ],
   "pins": [
