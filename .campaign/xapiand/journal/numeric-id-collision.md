@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: ready for review (round 1 at Xapiand:2f412b684; jobs 261222-174852-8f8bf5 test, 261222-174900-4bf1b2 mutant, 261222-174934-e2693a and 261222-174939-9963a8 20 rounds beside 8 busy, 261222-174918-45eb52 TSan, 261222-174953-669190 build-test)
+State: ready for review (fix round 1, F1 at Xapiand:a018b1b4a; jobs below)
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,6 +9,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+- 2026-12-22 fix round 1 (review F1, lead ruling option 1), fix Xapiand:a018b1b4a; mutant
+  Xapiand:1a5854eb8 (refs/mutants/numeric-id-collision-f1: handler.cc back at d90472240, tests kept).
+  apply_pending(later) / apply_range(..., later): the pending new ids' suffix max starts at the
+  largest explicit numeric id of the objects after them the indexer holds. The apply_pending sites
+  mid-batch, each checked:
+  1. take_one, before a stored read's prepare (handler.cc:3734): `later` = the object's `_id`
+     (`named_id`: document_id_of + get_prefixed_term_id, as merge_key), only when a new id pends,
+     0 for an update (R5). E4 fixed.
+  2. apply_run, before a run under a schema's script (:3686): `later` = the run's suffix max of
+     named ids; each one-by-one write gets `id_floor` = the max after it (the review's unprobed
+     :3642-3646 path, lead's message). Fixed and tested (Lua is ON in the test build).
+  3. take_one after the stored read's prepare (:3747) and an update's pend at the bound (:3742):
+     no new id is pending there (site 1 writes them whenever one pends): nothing to raise.
+  4. apply_run at the pending bound (:3668) and `close` (:3769): the bound's window, ruled; close
+     has nothing after it.
+  Windows left (doc says so): an object after the pending bound, after a stored read's object, or
+  after a script run; an id a script gives its document. E.g. `{"n":-1}`, `{"_id":2,"_schema":{}}`,
+  `{"_id":3}`: the new id is above 2, may be 3 (reasoned from code, not run): option 4's hunt row.
+  Local (quiet light): new test 92 checks at the fix, 24 of 92 FAIL with handler.cc at d90472240
+  (every case got id 2: stored read and script, 1 and 5 shards, parallel and serial); A2 test 36,
+  update test 25, serial model 13, sharded model 549, schema order 13: all pass.
 - 2026-12-22 round 1 (option 1, master merged at Xapiand:e086b6bba), fix Xapiand:d805a9cbe; mutant
   Xapiand:3ad1e741f (refs/mutants/numeric-id-collision: handler.{cc,h} back at e086b6bba, tests kept).
   Local at the fix: the A2 test 36 checks (ids 3 and 7 on all four paths), lone write 22, serial
@@ -41,9 +62,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Lead: correctness review of round 1 (fix at Xapiand:d805a9cbe) once its jobs pass.
-2. Follow-ups, not built: option 4 (the whole-stream guarantee past the pending window, hunt row);
-   a counter-only Shard read for new_id_shard (R4).
+1. Lead: correctness re-review of F1 at Xapiand:a018b1b4a once its jobs pass.
+2. Follow-ups, not built: option 4 (the whole-stream guarantee past the windows above, hunt row);
+   a counter-only Shard read for new_id_shard (R4, N6).
 
 ## Mechanism (A1)
 
@@ -120,6 +141,10 @@ None yet.
 
 ## Messages
 
+- Lead (coordinator message, 2026-12-22, the review's Not run): the script-schema one-by-one path.
+  Done: F1's floor covers it (Doing, site 2), tested by the script half of
+  test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone (Lua ON; the test checks the
+  schema's script ran).
 - msg-2 (lead, file set): tests/test_node.cc and docs/mechanisms/{placement,document-ids-and-versions}.md
   added; done: expectations and wording moved to bucket placement, add_document and
   least_used_shard removed, the visible id change recorded under Doing.
@@ -130,6 +155,13 @@ None yet.
 
 ## Rulings I made
 
+- R5 F1's floor skips an update (`_op_type` update, merge or patch, with or without a script or
+  schema; `updates_an_id`): it applies to whatever document its id names then, the serial model N1
+  keeps (test_loop_yield.cc:1170-1183 unchanged). The ruling's "any `_op_type` other than index" is
+  exactly those three, so read with N1 the floor covers index objects with `_schema`/`_script`.
+  Lead: say if updates should take the floor too (N1 then changes).
+- R6 docs/dev/flakes.md:125,134 and docs/perf/x7-loop-stalls.md:284 still name `least_used_shard`;
+  outside the file set (records of their time), left; shard-groups.md:362 goes with N5's row.
 - R1 The file set's src/database/doc_indexer.{cc,h} exist on no branch; DocIndexer lives in
   src/database/handler.{cc,h}. The tests went into tests/test_loop_yield.cc (in the set), beside
   test_new_numeric_ids_match_their_serial_model, using its RunningNode and FixedRanges.
