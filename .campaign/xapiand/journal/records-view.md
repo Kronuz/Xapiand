@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review
+State: waiting on jobs 261222-225655-4ef3a3 261222-225659-0d1457 261222-214456-5058ce 261222-225701-e33771 261222-225703-59dde9 261222-225705-0083e4 261222-225707-0f82d1 261222-225708-627f61 261222-225710-f80740 261222-225712-04dab5 261222-225713-e3e96b 261222-225715-f1c64b 261222-225717-e8b883 261222-225718-589f32 261222-225720-1ca8c2
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -71,11 +71,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. msg-1351's ruling: hunt rows for multishard and leader_down, or the leader-branch read retry here (shard_map.cc
-   `lookup_from`: a read answered nullopt while `leads()` goes to `again()` to the deadline, with a fails-without test
-   on a root whose new leader refuses its first reads).
-2. Suite 261222-224215-2cf413 at the head; a failure in one of the four: compare with the hunt rows above.
-3. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json via reqcpu.py's table; wiki/, logs/ via
+1. Read 261222-225655-4ef3a3 (m8 fails-without, root_read_handoff) and the suite 261222-225659-0d1457 at
+   records-view:a7e05f1c5; a failure in multishard, index_delete_http or delete_down is the lead's hunt row.
+2. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json via reqcpu.py's table; wiki/, logs/ via
    `python3 /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki/compare.py .scratch/records-view/a4/wiki master head`):
    the table into docs/perf/query-floor-wiki.md, then "ready for review".
 
@@ -97,7 +95,7 @@ cluster ctest: cluster_server_placement fails only at test_cluster_node.cc:1197 
 
 ## Blocked on
 
-Nothing. msg-1335 answered: the generation-cache hunk is its own commit (records-view:89ca85333), as the lead's
+Nothing. msg-1351 answered by the lead's rulings (ef6a1f134): the fix taken here, multishard journaled above. msg-1335 answered: the generation-cache hunk is its own commit (records-view:89ca85333), as the lead's
 Decision of 2026-12-22 rules. msg-1336 answered: test_cluster_node.cc:1197 now expects the leader's hit to answer
 the record (`cached(c[1]) == 1`). The lead's note (msg-1 for records-view: State off "blocked on lead") answered:
 the rulings are in, State moved.
@@ -118,9 +116,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f |
-| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-224215-2cf413 at the head (pending); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
+| A2 | fails-without at the mutants (all 8 killed; m8-leader-read-once: 261222-225655-4ef3a3 (pending)), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-225659-0d1457 at a7e05f1c5 (pending; 2cf413 cancelled by the lead); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
 | A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
-| A4 | chain at master 7c15611b8 and head 98d3130e2 (pending): builds 261222-214456-5058ce, 261222-214457-2affbd; server wakes per request (reqcpu t3) 261222-214554-53cca8; wiki r1-r5 261222-214555-d7a5dc, 261222-214556-a9f058, 261222-214557-534637, 261222-214558-ffad89, 261222-214558-dd5740; logs r1-r5 261222-214559-5e93d9, 261222-214600-0a9f0b, 261222-214602-5b2a73, 261222-214603-8a8af3, 261222-214604-b900b0 |
+| A4 | chain at master 7c15611b8 and head a7e05f1c5 (pending): builds 261222-214456-5058ce, 261222-225701-e33771; server wakes per request (reqcpu t3) 261222-225703-59dde9; wiki r1-r5 261222-225705-0083e4, 261222-225707-0f82d1, 261222-225708-627f61, 261222-225710-f80740, 261222-225712-04dab5; logs r1-r5 261222-225713-e3e96b, 261222-225715-f1c64b, 261222-225717-e8b883, 261222-225718-589f32, 261222-225720-1ca8c2 (the chain at 98d3130e2 cancelled by the lead) |
 
 Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47, master 261222-211311-cd8779; with c17166's leader_down: head 261222-222617-680312, master 261222-222619-a4b59b; all four passed every round; cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
@@ -131,6 +129,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- The leader-branch retry reuses `again_after(op, nullopt)`: reads are asked again to their deadline, a refused
+  write (create, attributes) keeps its unknown outcome, the follower branch's one rule.
 
 - The view's guarantee is per node (applied here, or heard by keepalive), not linearizable; `read` stays the root
   read (D7). The role clear is this node's own role change only (D6), observed at the 250 ms refresh, not strata's
