@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261223-063716-93df47 261223-063719-dd791c 261223-063722-0ff83d 261223-063725-4a06fd 261223-063729-f7895e 261223-063733-d86ef0 261223-063740-5f8648 261223-063747-54ee0a 261223-063751-d81e7d 261223-063759-4bc9c6
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,28 +63,30 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   A4's 10% loss is noise (labelled in docs "A4"); every arm meets 0.8 on both A2b cells. Each arm's latency phase is
   0.64-0.86 s a run: 7-15% sites sit inside the harness's spread. Scripts: perround.py, esplit.py (quest scratch).
 
+- E1 (Xapiand:aa1b7aaae, State at Xapiand:db49cd393): a plain read of a recorded index answers from the record and
+  skips the settings resolver (p5: IndexResolverLRU::resolve_index_endpoints 187-245 inclusive samples, 5-6.5% of the
+  count classes). Queued: build 261223-063716-93df47 (bin/xapiand-S-db49cd393); after it, identity e1 vs head C-wiki
+  261223-063719-dd791c, C-logs 261223-063722-0ff83d (id5/); t7 reqcpu head, e1, X 261223-063725-4a06fd (t7/); A/B
+  ab/e1 rounds 1-5 with the longer latency phase (abroundn.sh 15: 15 latency runs per arm, abround's 3) 261223-063729-f7895e,
+  -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d; suite 261223-063759-4bc9c6.
+
 ## Next
 
-Site E, resolve (docs "r2", "Next site, after M"): +0.032 ms on and/count, +0.043 on phrase/count over X in p5;
-`resolve_index` 9-11% of the count classes' busy samples.
-
-1. Once the set holds E's files: profile-guided change E1, `IndexResolverLRU::resolve_index_endpoints` answers a
-   request without copying the index's IndexSettings (shard vector) or rebuilding Endpoints from strings per request
-   (shared, immutable settings and endpoints per index, replaced on change); identity (C-wiki, C-logs) and server CPU
-   (reqcpu, unsampled, head vs E1 vs X) beside a strict A/B with X's A/A, five rounds.
-2. Then E2 (Endpoint/normalize_path per request), then http io (http library, a request quest).
+1. When E1's jobs end: id5/{wiki,logs} differ 0; `compare.py ab/e1 head e1 wiki` and `perround.py ab/e1 head e1 wiki`
+   (X A/A beside each arm); t7's server CPU per request (head vs e1); docs "r2", section "E1". Keep E1 on a resolved
+   A/B or a measured server-CPU drop at no latency loss (Decisions); else revert as change 4.
+2. Then E2 (Endpoint/normalize_path per request: the request's own Endpoint parse, 3-5%), then http io (http library,
+   a request quest), metrics/access log.
 
 ## Blocked on
 
-- For the lead (file set): site E needs src/index_resolver_lru.h/.cc, src/endpoint.h/.cc and src/manager.h/.cc.
-  `campaign check` shows no overlap for these except src/index_resolver_lru.*, which is in indexing-throughput's set:
-  options (a) widen this set after indexing-throughput lands or narrows; (b) share it with a one-writer ruling;
-  (c) move site E to indexing-throughput. Recommendation: (a) if indexing-throughput lands soon, else (b) with E1
-  confined to resolve_index_endpoints. Also for the lead (instrument, the owner's gate): each arm's timed latency phase
-  is 0.64-0.86 s a run, so a 7-15% site cannot clear the round-to-round spread (the same head binary reads `and` p50
-  S/X 0.90 in ab/nm, 0.98-1.00 in ab/c4); a longer latency phase would decide the remaining sites.
-- A2's p4 (261221-192302-b820a3) raced in the slot per `campaign brief`; p5 (r2) supersedes it as the profile at the
-  current head (its jobs run in their own slot, qfw-meas). Site R's earlier entries are closed: records-view landed.
+- For the lead (file set): E1's test needs tests/test_node.cc in the set; it is written and parked as
+  .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch (create a 2-shard index, invalidate its cached
+  settings, read-resolve it: endpoints equal the write's, two recorded shards, resolver loads() unchanged; fails
+  without E1, since the uncached read loads the settings once). Recommendation: add tests/test_node.cc; I apply the
+  patch with a --fails-without job at E1's parent.
+- For the lead (instrument, the owner's gate; Decisions 2026-12-23 allows quest-local longer phases): the gate's
+  harness keeps a 0.64-0.86 s latency phase per arm.
 
 ## Evidence
 
@@ -98,6 +100,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
+| A3 (E1, pending) | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
+| A2 (E1, pending) | t7 261223-063725-4a06fd; build 261223-063716-93df47 |
+| A1 (E1 suite, pending) | 261223-063759-4bc9c6 |
 | A3 (r2 change 4, done: not resolved, reverted at Xapiand:a18664ece; docs "ab/c4") | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
 | A2 (r2, done; docs "r2") | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; class bound ab/nm 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1, -043300-cbfca8; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
 | A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; site R's share, docs "Probe r1": build 261221-204357-52a89d, identity 261221-204408-8aaad5, 261221-204411-3c61c6, t3 261221-204413-578a5a, A/B r1 261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99, t4 261221-214006-f062b1; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
