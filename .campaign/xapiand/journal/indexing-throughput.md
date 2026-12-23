@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review (S7 at Xapiand:c34d33c02; M-replay's build is .scratch/indexing-throughput/harness/m-replay.sh)
+State: waiting on jobs 66b12e 071bd3 978de9 bf119c 0b4fee 7a5905 70228d 1fc3d0 f00e56 13f9d1
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -99,12 +99,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   checks pass, `closing` and `failed` included (`failed`: 1 checkpoint by the answer, from the stale index's
   replacement after the seam's failed write).
 
+- S7 jobs at Xapiand:2f2e8cf60: turn tests 261223-063750-66b12e (A4, both corpora, closing, failed); crash test
+  261223-063753-071bd3; M-replay 261223-063756-978de9 (`survive` must FAIL); M-close 261223-063759-bf119c (`closing`
+  must FAIL); TSan 261223-063801-0b4fee (turn + crash, --cpus 4); suite 261223-063804-7a5905 (campaign verify).
+  Exclusive, S = S7, X = T3 (Xapiand:55f81c9ad), 5 rounds, in-set harness, out the home's
+  .scratch/xapiand/indexing-throughput/ab-s7/: A/B C-logs 261223-063814-70228d, C-wiki 261223-063815-1fc3d0; A/A
+  C-logs 261223-063817-f00e56, C-wiki 261223-063818-13f9d1. An invalid (exit 124) round is rerun once.
+
 ## Next
 
-1. S7: the design section in docs/design/indexing-pipeline.md (per-platform sync table), the view change (a RESTORE
-   without `?commit` ends without its checkpoint; refresh levels kept), the power-loss crash test on faultfs (index
-   files and journal), the failed-RESTORE test; then the jobs: crash test + mutant, view test + fails-without, TSan,
-   suite, exclusive A/B against T3 (55f81c9ad) with A/A, both corpora.
+1. When S7's jobs end: rows in docs/perf/indexing-restructure.md ("indexing-throughput S7": docs/s, CPU per
+   document, peak, A/A beside), the A4 row from 66b12e, 0b4fee, 7a5905; a loser is reverted as T4 was.
+2. Then a profile at S7 decides T5 (plan above) against A3's allocation work.
 
 ## Blocked on
 
@@ -126,7 +132,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | <rerun at S7's head: T4's jobs ran reverted code (163dcf passed, e9b510 and 3fdef7 killed T4 mutants; ec2f02, cc0bb0 moot)> |
+| A4 | 261223-063750-66b12e (turn tests), 261223-063801-0b4fee (TSan), 261223-063804-7a5905 (suite): queued at Xapiand:2f2e8cf60 |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
