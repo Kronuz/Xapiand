@@ -12,26 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- T3 measured (exclusive, 5 rounds, both arms as S): A/B a5a81a C-logs 21,780 against T2 18,760 docs/s (1.161,
-  A/A 885206 1.004), CPU-s/1k 0.117 / 0.113 (1.035, A/A 1.014); fbf2d0 C-wiki 9,731 / 8,325 (1.169, A/A b93e92 0.983),
-  CPU 0.2245 / 0.2215 (1.014, A/A 0.998). Short of the plan's 1.41x / 1.29x. Mutant b112f6 killed (FAIL
-  test_indexing_restructure_turn.cc:409 `reported`). T2 rows from probes 0103b1 / 4ac0e0 (1.466 / 1.257; CPU not
-  captured; T3's X arm gives T2's). Rows: docs/perf/indexing-restructure.md "indexing-throughput T2", "T3"; note in
-  docs/mechanisms/indexing-pipeline.md "The write turn of a RESTORE slice".
-
-- 84561c killed (FAIL test_indexing_restructure_turn.cc:409 `reported`, `cancelled` run alone); TSan b653ab passed
-  (459 checks, no report). Every T3 job has ended. Branch pushed at Xapiand:b770b51fb.
-
-- msg-1 (lead, T2 approved; shard.cc and pool.h in the set): done; T2 is Xapiand:b0ed1f27c, measured above and in
-  docs/perf/indexing-restructure.md.
-- msg-3 (lead: T3 lands as measured; profile it, rank the next step): master merged (Xapiand:1be5ac975, records-view).
-  Profile 261223-033350-0782d5 (strict, prof.sh, T1's method) at the merge: C-logs 20,685 / 21,365 docs/s, request
-  p50 181 ms. The turn now holds about 57% of the wall (T1: 93%): apply on JC02 22.1%, the commit's F_FULLFSYNC
-  14.0% (one per request), log F_FULLFSYNC 5.2%, JL 3.5%, ordering 3.5%, encode 33.6% busy on 4 workers (about 8.4%
-  wall). The load is now latency-bound per request (4 x 1,000 / 0.181 s = 22,100). Rank, with upper bounds: apply
-  after the turn 1.28x, commit fsync 1.16x (both change visibility/ordering or durability: design checks, the
-  lead's); option 2 up to 1.09x (identical bytes, order, durability); A3 and the UUID/get_node mutexes off the turn
-  (CPU, latency). Rows: docs/perf/indexing-restructure.md "What the turn holds after T3".
 - T4 plan (option 2, buildable without a stop: no log byte, entry order or durability changes):
   - Mechanism: `write_document`'s batched path, before `take_turn`, runs `finalise_write` with a predicted
     `_version` of 1 and `command_write` on a copy of the request's document, off the turn, on the request's own
@@ -73,6 +53,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   A/B C-logs 261223-041623-a6dd25, C-wiki 261223-041624-041a4a; A/A C-logs 261223-041625-e9f66a, C-wiki
   261223-041626-652549. Profile 261223-041641-01c0ff (strict, prof.sh, out prof-t4/). An invalid (exit 124) strict or
   exclusive round is rerun once.
+- msg-2 (lead: T3 option 1 approved with conditions; merge master, build it): done in T3 (Xapiand:9bf6c55c5, master
+  merged at c5fc7a941); its conditions' jobs are in the history (76d84a, ad87c0, b112f6, 84561c, b653ab, a5a81a,
+  fbf2d0, 885206, b93e92).
+- msg-5 (lead: why does each RESTORE checkpoint, when the journal is the WAL?): every ending RESTORE calls
+  `indexer->commit()` (src/server/search_views.cc:2343; :2386 after a failure), opened with DB_DISABLE_AUTOCOMMIT
+  (:2278): DocIndexer::commit (handler.cc:3815), ShardEndpoint::commit (shard.cc:631), commit_group,
+  checkpoint(*group_) (shard.cc:703), its sync_and_commit. The driver sends `?commit` on its last batch only
+  (harness/loadtest.py), so the checkpoint is implicit: a Xapian-era closing commit. An acknowledged write is durable
+  through the log (answer.hh:18; replay past the checkpoint), and LogFull checkpoints on its own
+  (shard_group.cc:1026-1042). Design note S7 drafted (drop the implicit commit when `?commit` is absent; the autocommit
+  covers it; crash test with SIGKILL before the autocommit, both ack levels, a mutant): the worktree's
+  .scratch/indexing-throughput/s7-restore-checkpoint.md, for the lead's check. It goes into docs/design/
+  indexing-pipeline.md with the T4 rows, so the queued A4 jobs keep counting; src/server/search_views.cc would join
+  the set. No turn is released early, so B2's hazards are not touched.
 
 ## Next
 
@@ -83,7 +77,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing.
+- Lead: design check of S7 (msg-5; note in .scratch/indexing-throughput/s7-restore-checkpoint.md): a RESTORE without
+  `?commit` leaves the checkpoint to the autocommit. Up to 1.16x C-logs (14.0% of wall). Needs
+  src/server/search_views.cc in the set. Recommend yes, with the crash test first.
 
 ## Evidence
 
@@ -96,6 +92,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
+| A4 | 261223-041557-163dcf (turn tests, both corpora), 261223-041559-e9b510 (M1, fails without), 261223-041601-3fdef7 (M2, fails without), 261223-041603-ec2f02 (TSan), 261223-041605-cc0bb0 (suite): pending at Xapiand:ae14bbd6d |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
@@ -103,6 +100,9 @@ mutant 261222-235543-84561c killed; TSan 261222-235554-b653ab passed; suite 2612
 passed. Exclusive at Xapiand:4cc0fdab7, all measured: A/B 261223-023454-a5a81a (C-logs), 261223-023455-fbf2d0 (C-wiki);
 A/A 261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Mutant 261222-235540-b112f6 killed. Dry round 261223-022157-aa187e passed; a30a55 failed
 (no 5,000 sample).
+
+T4 step evidence, pending (exclusive, S = T4, X = Xapiand:55f81c9ad): A/B 261223-041623-a6dd25 (C-logs),
+261223-041624-041a4a (C-wiki); A/A 261223-041625-e9f66a, 261223-041626-652549; profile 261223-041641-01c0ff.
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
 mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
