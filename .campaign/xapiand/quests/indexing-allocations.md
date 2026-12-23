@@ -32,6 +32,9 @@ quest depending on it can start before it lands.>
   3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
   own quests in those repositories.
 - Owner, 2026-12-23 (D223): in the first release.
+- Lead, 2026-12-23: the design step owns docs/design/indexing-allocations.md only; the code files
+  (indexing-throughput's set, Kronuz/msgpack and strata as their own quests) join when
+  indexing-throughput lands (`after`).
 
 ## May land early
 
