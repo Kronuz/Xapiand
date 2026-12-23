@@ -292,5 +292,12 @@ their reruns, which rewrote the same output files.
   inside the spread); term_range p99 6-8% slower (inside). The view changes no aggregation or sort code: agg_stats' p99
   is a measured loss with no mechanism found. Every C-logs class stays at or under 0.82x X at p50 and 0.78x at p99 in
   both arms.
-- Identity: master's and the view's response bodies over both kept sets, compared by `idcheck.sh` (timing keys dropped),
-  jobs ending 3e3c2a (C-wiki) and 903b0b (C-logs), pending at this writing.
+- Identity: the view's binary loads each kept set, then the view and master answer it in turn, bodies compared with
+  timing keys dropped (`idcheck.sh`, the view first): 0 of 876 C-wiki and 0 of 1290 C-logs responses differ (jobs
+  ending 59c3dc, d3d77f). Loading with master first fails: the view's binary refuses master's data dir at open ("The
+  replica list '.xapiand/groups.replicas' is damaged: an owned manifest names its generation's start", exit 65; jobs
+  ending 3e3c2a, 903b0b, 41ec4a). That is journal 9e507b4's manifest format (its CHANGELOG: no reader for the older
+  layout), pinned on master by Xapiand:f7abf1bc9 after 7c15611b8, not the view.
+- The arms differ by more than the view: 7c15611b8 predates master's pins of consensus bc89f1a, journal 9e507b4 and
+  completion c4d6fab (Xapiand:f7abf1bc9), which the view's commit carries. The wakeup drop is the view's root hop by
+  its mechanism; the latency columns hold both changes.

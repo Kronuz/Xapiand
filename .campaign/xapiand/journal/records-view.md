@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261223-005947-43c7e4 261223-023126-3e3c2a 261223-023127-903b0b
+State: ready to land
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -40,12 +40,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (and/count S/X 1.40 -> 0.92, phrase/count 1.54 -> 0.86); C-logs within X's A/A except agg_stats/search p99 10% slower.
   The quest's "identity unchanged" had no job in the chain: queued idcheck probes master vs head (wiki 3e3c2a, logs
   903b0b). G1 closed: m9-m12 failed with FAIL lines, suite and TSan passed at 55dfa6e69.
+- 2026-12-23 identity (lead's msg on 3e3c2a, 903b0b): root-caused with `.scratch/records-view/a4tab/idkeep.sh`
+  (idcheck.sh keeping the work dir). Master first (41ec4a): the head's node.log "The replica list
+  '.xapiand/groups.replicas' is damaged: an owned manifest names its generation's start: the node does not start",
+  exit 65. Product, not the view: journal 9e507b4's manifest format (.deps/journal-src/CHANGELOG.md:78, "No reader for
+  the older layout"), pinned on master by f7abf1bc9 after A4's base 7c15611b8. Head first: 0 of 876 wiki (59c3dc) and
+  0 of 1290 logs (d3d77f) differ. 43c7e4 passed (G1/N2 tests, every shard_map case).
 
 ## Next
 
-1. When 43c7e4 (G1/N2 tests at the head) and the identity probes 3e3c2a, 903b0b pass: State "ready to land" (the
-   identity line in query-floor-wiki.md's A4 loses "pending"). If an idcheck fails, its idcheck.json under
-   `.scratch/records-view/a4/id/` names the differing query.
+1. Nothing of mine: landing is the lead's. A4's base question below (Lead, not blocking).
 
 Fix round 1 (reviews/records-view-correctness.md). Each test passes at the head (A2 job below) and fails at its mutant:
 
@@ -85,6 +89,12 @@ Decision of 2026-12-22 rules. msg-1336 answered: test_cluster_node.cc:1197 now e
 the record (`cached(c[1]) == 1`). The lead's note (msg-1 for records-view: State off "blocked on lead") answered:
 the rulings are in, State moved.
 
+Lead, not blocking: A4's base 7c15611b8 predates master's pin bump f7abf1bc9 (consensus bc89f1a, journal 9e507b4,
+completion c4d6fab), which the head carries, so the latency columns hold both changes; t3's wakeups are the view's by
+mechanism. Options: (a) accept as is, the confound stated in the doc (recommended: the wakeup drop is the criterion's
+mechanism); (b) rerun the wiki rounds with master at the branch's current merge base (~25 min strict, five rounds).
+A data dir written before f7abf1bc9 does not open after it (exit 65): journal's greenfield format, master's, not this quest's.
+
 Lead, not blocking: the view cases (`view_*`) are not in tests/cluster/CMakeLists.txt's shard_map ctest list
 (outside the set), so the suite does not run them; an A2 job runs the binary with every case at the head. Adding
 them to the foreach list there is a one-line change for whoever owns that file.
@@ -101,9 +111,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f |
-| A2 | fix round 1 (the table under Next): G1 mutants m9-m12, fails-without, each failed with FAIL lines: 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f; the G1/N2 tests and every shard_map case at the head 261223-005947-43c7e4 (pending); suite at 55dfa6e69 261223-005949-e12a4e (passed). Earlier: m1-m8 fails-without, all killed: 261222-225655-4ef3a3 (m8), 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (m1-m7); suite 261222-234756-d47f66 at 349b313a3 (passed) |
+| A2 | fix round 1 (the table under Next): G1 mutants m9-m12, fails-without, each failed with FAIL lines: 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f; the G1/N2 tests and every shard_map case at the head 261223-005947-43c7e4 (passed); suite at 55dfa6e69 261223-005949-e12a4e (passed). Earlier: m1-m8 fails-without, all killed: 261222-225655-4ef3a3 (m8), 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (m1-m7); suite 261222-234756-d47f66 at 349b313a3 (passed) |
 | A3 | TSan at 55dfa6e69 261223-005952-0e9557 (passed); `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`) |
-| A4 | [artifact] `docs/perf/query-floor-wiki.md`, "A4 (records-view)": master 7c15611b8 vs head a7e05f1c5 (src/ identical to the head), builds ending 5058ce, e33771; server wakes per request ending 59dde9; C-wiki r1-r5 ending 0083e4, 0f82d1, 627f61, f80740, 04dab5; C-logs r1-r5 ending 1cc24d, 5ae296, e8b883, 589f32, 1ca8c2 (1cc24d and 5ae296 rerun e3e96b and f1c64b, which met the CPU speed limit: invalid, excluded); identity ending 3e3c2a (wiki), 903b0b (logs) (pending) |
+| A4 | [artifact] `docs/perf/query-floor-wiki.md`, "A4 (records-view)": master 7c15611b8 vs head a7e05f1c5 (src/ identical to the head), builds ending 5058ce, e33771; server wakes per request ending 59dde9; C-wiki r1-r5 ending 0083e4, 0f82d1, 627f61, f80740, 04dab5; C-logs r1-r5 ending 1cc24d, 5ae296, e8b883, 589f32, 1ca8c2 (1cc24d and 5ae296 rerun e3e96b and f1c64b, which met the CPU speed limit: invalid, excluded); identity, the head loading first, 0 differing: ids ending 59c3dc (wiki), d3d77f (logs); master first fails at open (journal 9e507b4's format, not the view): 3e3c2a, 903b0b, 41ec4a |
 
 Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47, master 261222-211311-cd8779; with c17166's leader_down: head 261222-222617-680312, master 261222-222619-a4b59b; all four passed every round; cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
