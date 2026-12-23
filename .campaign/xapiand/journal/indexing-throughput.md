@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review
+State: ready for review (S7 at Xapiand:c34d33c02; M-replay's build is .scratch/indexing-throughput/harness/m-replay.sh)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
