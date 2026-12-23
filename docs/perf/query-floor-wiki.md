@@ -1,5 +1,6 @@
-> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; profile p5 puts per-request medium
-> frees (libmalloc's `madvise`) at 15-28% of S's samples on `and` and phrase: change 4 takes the request body's share.
+> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; per-request medium frees are 15-28% of
+> S's samples on `and` and phrase, but their bound (ab/nm) and change 4 (ab/c4) move no latency in five rounds: site M
+> dropped, change 4 reverted; the C-logs agg cells meet 0.8 (g1-g5); site E (resolve) is next.
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -503,7 +504,8 @@ their reruns, which rewrote the same output files.
   term_range/count 1.34x faster at p50. The losses: agg_stats/search p50 3% slower (0.98-1.20, inside the A/A) and p99
   10% slower (1.02-1.19, every round above 1, outside the A/A's 0.81-1.02); sort_size/search p50 10% slower (0.84-1.24,
   inside the spread); term_range p99 6-8% slower (inside). The view changes no aggregation or sort code: agg_stats' p99
-  is a measured loss with no mechanism found. Every C-logs class stays at or under 0.82x X at p50 and 0.78x at p99 in
+  is a measured loss with no mechanism found. (Not reproduced: g1-g5 in "r2" read the same binaries
+  0.902 at p99, the view faster; noise between days.) Every C-logs class stays at or under 0.82x X at p50 and 0.78x at p99 in
   both arms.
 - Identity: the view's binary loads each kept set, then the view and master answer it in turn, bodies compared with
   timing keys dropped (`idcheck.sh`, the view first): 0 of 876 C-wiki and 0 of 1290 C-logs responses differ (jobs
@@ -579,3 +581,111 @@ S's ms / X's ms per request (S's share of its busy samples), `phases2.py` over p
 - With no medium frees, the client p50 of `and` and phrase/count is 15-19% lower than the head's (and/search 0.668
   -> 0.541 ms, and/count 0.334 -> 0.285, phrase/count 0.335 -> 0.283) and server CPU 10-25% lower; phrase/search
   moves 3%. One run: the five rounds of ab/nm are the latency evidence.
+- Five rounds of the full harness (ab/nm, below) do not confirm it: with the medium zone off, S is slower.
+
+### ab/nm: the bound over five rounds (jobs ending f77cd3, 3fce5a, c32df4, 6001d1, cbfca8)
+
+`abround.sh` as e2: speed-floor's driver over C-wiki's kept set, 3 runs per arm per round, the head
+(`bin/xapiand-S-3a438929b`) and nomed (the same binary under `MallocMediumZone=0`) rotating so each leads in turn, each
+against X in the same round; `compare.py ab/nm head nomed wiki`. Per class, median (min-max) over the rounds:
+
+| Class | head S/X | nomed S/X | nomed / head | X A/A |
+|---|---|---|---|---|
+| p50 and/count | 0.938 (0.761-1.184) | 0.988 (0.874-1.353) | 1.099 (0.900-1.379) | 0.969 (0.928-1.195) |
+| p50 and/search | 0.901 (0.771-1.040) | 0.971 (0.880-1.257) | 1.155 (0.933-1.306) | 0.996 (0.901-1.103) |
+| p50 phrase/count | 0.999 (0.790-1.309) | 1.279 (0.817-1.542) | 1.296 (0.848-1.467) | 1.015 (0.794-1.240) |
+| p50 phrase/search | 0.943 (0.823-1.295) | 1.239 (0.782-1.632) | 1.252 (0.827-1.475) | 1.058 (0.730-1.241) |
+| p50 term/count | 0.437 (0.394-0.567) | 0.490 (0.446-0.531) | 1.078 (0.811-1.278) | 0.981 (0.956-1.055) |
+| p50 term/search | 0.524 (0.480-0.654) | 0.563 (0.518-0.601) | 1.081 (0.851-1.118) | 1.028 (0.911-1.084) |
+| p99 and/count | 0.433 (0.347-0.493) | 0.434 (0.370-0.731) | 1.061 (1.026-1.633) | 0.966 (0.829-1.292) |
+| p99 and/search | 0.570 (0.505-0.766) | 0.639 (0.561-0.953) | 1.067 (0.843-1.542) | 0.989 (0.850-1.224) |
+| p99 phrase/count | 0.985 (0.699-1.371) | 1.038 (0.822-1.411) | 1.202 (0.593-1.540) | 1.011 (0.697-1.679) |
+| p99 phrase/search | 0.819 (0.593-0.964) | 0.851 (0.556-1.086) | 1.072 (0.909-1.345) | 1.106 (0.697-1.175) |
+
+Per round, the geometric mean over the eight p50 classes of nomed over the head is 1.13, 1.27, 1.22, 0.90, 1.18
+(`perround.py`); X over X in the same rounds 1.07, 0.87, 1.02, 1.09, 0.99.
+
+- t6's 15-19% p50 drop on `and` and phrase/count is not confirmed: under the harness nomed is 8-30% slower at the
+  median on every p50 class and slower in four of five rounds, beyond X's own spread in those rounds.
+- The probe is not a clean bound. `MallocMediumZone=0` sends every 32 KiB-8 MiB block to the large zone, which maps
+  and unmaps pages per block: it removes the medium free's `madvise` and adds a page-table round trip of its own. t6
+  ran one client at a time (`reqcpu.py`); the harness runs the load and every class in one process, and pays more
+  there. The class's real price is therefore known only from server CPU under `sample` (p5: 0.037-0.141 ms per
+  request), not from latency.
+- Verdict: site M is dropped (msg-1's rule). No mechanism shared by four sites goes in on a bound the harness does
+  not show.
+
+### ab/c4: change 4, the per-thread body chunk (jobs ending a9225a, 1a9c79, e0d8e2, 4a057d, d790aa)
+
+Change 4 (Xapiand:bd5da21f0, Xapiand:46360a214): every request's rapidjson Document in `search_views.cc` builds in a
+64 KiB chunk each thread keeps, removing `Request::decode`'s medium free (329-373 samples in p5). Identity: c4's
+binary loads each kept set, then c4 and the head answer it: 0 of 876 C-wiki and 0 of 1290 C-logs responses differ
+(jobs ending ccce01, 5e9369). A/B as ab/nm, the head against c4 (`bin/xapiand-S-46360a214`):
+
+| Class | head S/X | c4 S/X | c4 / head | X A/A |
+|---|---|---|---|---|
+| p50 and/count | 0.983 (0.859-1.188) | 0.900 (0.770-1.304) | 0.925 (0.809-1.422) | 0.953 (0.801-1.067) |
+| p50 and/search | 0.998 (0.816-1.072) | 0.819 (0.747-1.299) | 0.979 (0.836-1.474) | 0.896 (0.842-1.081) |
+| p50 phrase/count | 1.038 (0.611-1.192) | 0.814 (0.793-1.219) | 0.879 (0.841-1.164) | 1.034 (0.798-1.617) |
+| p50 phrase/search | 0.953 (0.595-1.240) | 0.833 (0.759-1.196) | 0.904 (0.774-1.157) | 1.020 (0.791-1.574) |
+| p50 term/count | 0.504 (0.397-0.566) | 0.466 (0.392-0.691) | 0.913 (0.752-1.557) | 0.945 (0.853-1.117) |
+| p50 term/search | 0.603 (0.479-0.672) | 0.562 (0.481-0.833) | 0.940 (0.808-1.491) | 0.948 (0.850-1.165) |
+| p99 and/count | 0.454 (0.358-0.532) | 0.420 (0.376-0.507) | 1.035 (0.883-1.385) | 0.983 (0.801-1.069) |
+| p99 and/search | 0.627 (0.550-0.675) | 0.685 (0.502-0.819) | 1.016 (0.915-1.461) | 0.976 (0.788-1.143) |
+| p99 phrase/count | 0.825 (0.620-2.135) | 0.923 (0.744-1.037) | 1.072 (0.475-1.224) | 0.981 (0.797-1.322) |
+| p99 phrase/search | 0.978 (0.812-1.333) | 0.868 (0.735-0.996) | 0.878 (0.761-1.165) | 0.892 (0.828-1.219) |
+
+Per round, c4 over the head (geometric mean, p50 classes): 0.82, 0.90, 0.85, 1.13, 1.37, c4 leading in rounds 1, 3
+and 5; X over X 1.18, 1.08, 1.00, 0.92, 0.94.
+
+- The medians lean 2-12% toward c4 at p50, but rounds 4 and 5 reverse it by 13-37%, with no order effect (c4 led in
+  rounds 1, 3 and 5), and every interval holds 1. Not resolved: no latency win.
+- Its share of the bound: none can be stated, since ab/nm shows no bound to share.
+- Verdict: reverted (Xapiand:a18664ece; `src/` equals master's again). It keeps 64 KiB per reactor thread, and a
+  change kept on unmeasured grounds is not kept.
+- The instrument: each arm's timed latency phase lasts 0.64-0.86 s per run (`phase_seconds`), so a round's p50 rests on
+  under a second of timing; the same head binary reads S/X 0.90-1.00 at p50 `and` in ab/nm and 0.98-1.00 in ab/c4. A
+  site worth 0.02-0.05 ms of a 0.3 ms request (7-15%) sits inside that.
+
+### g1-g5: the C-logs agg cells after the view (jobs ending 391e12, fd33e8, fec737, 932d87, 189f61)
+
+`abq.sh` over C-logs' agg subset, three arms in each round, each against X: m0 (Xapiand:7c15611b8, records-view A4's
+master), m1 (Xapiand:ef6a1f134, master just before the view: `git diff ef6a1f134 a7e05f1c5 -- src` is the view only),
+view (Xapiand:a7e05f1c5). Per class, median (min-max) over five rounds:
+
+| Class | m0 S/X | m1 S/X | view S/X | m1 / m0 | view / m1 | view / m0 | X A/A (view, m0) |
+|---|---|---|---|---|---|---|---|
+| p50 agg_histogram/search | 0.587 | 0.561 | 0.548 | 0.971 (0.884-1.047) | 1.024 (0.923-1.100) | 0.967 (0.950-0.994) | 1.010 (0.873-1.044) |
+| p50 agg_stats/search | 0.754 | 0.752 | 0.778 | 0.987 (0.861-1.083) | 1.018 (0.925-1.161) | 1.004 (0.999-1.024) | 0.980 (0.923-1.104) |
+| p50 agg_terms/search | 0.860 | 0.834 | 0.806 | 1.000 (0.881-1.023) | 0.983 (0.945-1.055) | 0.948 (0.929-0.997) | 0.976 (0.913-1.047) |
+| p99 agg_histogram/search | 0.569 | 0.523 | 0.463 | 0.929 (0.874-1.081) | 0.952 (0.907-1.129) | 0.952 (0.837-1.026) | 0.824 (0.697-1.185) |
+| p99 agg_stats/search | 0.777 | 0.730 | 0.736 | 0.984 (0.948-0.992) | 0.944 (0.905-1.054) | 0.902 (0.888-1.041) | 0.977 (0.763-1.272) |
+| p99 agg_terms/search | 0.860 | 0.865 | 0.700 | 1.012 (0.914-1.057) | 0.947 (0.886-1.036) | 0.964 (0.879-1.002) | 0.901 (0.797-0.983) |
+
+- agg_stats/search p99, 10% slower under the view in records-view's A4 (1.02-1.19, every round above 1), is 10%
+  faster here on the same two binaries (view / m0 0.902, four of five rounds below 1), and neither step moves it
+  beyond X's spread: master's pins (m1 / m0) 0.984, the view (view / m1) 0.944. The cause is neither: A4's reading is
+  noise between days, a session's drift that five rotating rounds did not cancel.
+- Every arm meets 0.8 on both A2b cells at the median: agg_histogram/search p50 0.55-0.59, agg_stats/search p99
+  0.73-0.78.
+
+### Next site, after M
+
+Head's S/X over the ten rounds above (ab/nm and ab/c4, the same binary), median (min-max): p50 and/count 0.953
+(0.761-1.188), and/search 0.934 (0.771-1.072), phrase/count 1.005 (0.611-1.309), phrase/search 0.945 (0.595-1.295);
+p99 phrase/count 0.905, phrase/search 0.861. The 0.8 target needs a further 15-20% off `and` and phrase. Ranked by
+p5's server CPU over X on those classes:
+
+1. Site E, resolve: +0.032 ms on and/count, +0.043 on phrase/count, +0.008-0.011 on the search classes. Within it
+   (`esplit.py`, deepest frame) `resolve_index` holds 9-11% of the count classes' busy samples:
+   `IndexResolverLRU::resolve_index_endpoints` copies the index's `IndexSettings` (its `vector<IndexSettingsShard>`) out
+   of the LRU and builds `Endpoints` from strings (`Endpoint::Endpoint`, `Node::get_node`) on every request; then
+   `Endpoint::` 3-5%, `Schema::` and `SchemasLRU` 4-5%, `pass_gates` 2-3%, `normalize_path` 1-2%. Files:
+   `src/index_resolver_lru.*` (in indexing-throughput's set), `src/endpoint.*`, `src/manager.cc`
+   (`resolve_index_endpoints_impl`).
+2. http socket io and parse: +0.012-0.018 ms on those classes, in the http library.
+3. Metrics and access log: +0.003-0.017 ms.
+
+Site M stays the largest single cost in server CPU (0.037-0.141 ms), and the harness does not see it; E is the same
+size in CPU on the count classes and has no allocator in between. Whether any 7-15% site can be shown under this
+harness at all is the instrument question above.
