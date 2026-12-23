@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-074907-922394 261223-074908-23aea8 261223-074910-52c2bc 261223-074911-392bcc 261223-074912-c931aa
+State: blocked on lead: site E's unit (D198): every site left is smaller than E1, which neither instrument resolved
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,37 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- r2 results so far: builds 29e64c, 69472f done; p5 261223-033939-4cf485 and t5 261223-033940-406906 done (no
-  speed-limit note); g1 261223-033941-391e12 done. Site R is gone: the record read is 1-2% of S's busy samples (was
-  14-35%). The next class is medium frees per request (libmalloc's madvise on free_medium), 15-28% of S's samples on
-  `and` and phrase (0.04-0.14 ms under `sample`), X 1%: sites http_lib's body scratch (serve_connection_body) and
-  AsioResponseWriter (http), Request::decode's rapidjson pool chunk (search_views.cc), MsgPack::to_string's buffer
-  (msgpack.cc). E (resolve, schema, pool) +0.008-0.043 ms over X. Docs "r2" (to write).
-- Change 4 (Xapiand:bd5da21f0, fix Xapiand:46360a214): BodyPool, every per-request rapidjson Document in
-  search_views.cc builds in a per-thread 64 KiB chunk (a nested parse takes its own). First build 806643 failed (a
-  private constant). My code commit cancelled g2-g5 and t6 (not cited): resubmitted at 46360a214 as build
-  261223-040941-063d8d (bin/xapiand-S-46360a214), t6 261223-040944-d490a3 (reqcpu: view a7e05f1c5, head, head with
-  MallocMediumZone=0 = the class's upper bound, X), g2-g5 261223-040946-fd33e8, -040949-fec737, -040952-932d87,
-  -040954-189f61.
-- Change 4's proof, queued after build 063d8d: identity (c4 loads, then c4 and head answer) C-wiki
-  261223-041047-ccce01, C-logs 261223-041050-5e9369 (id4/); A/B rounds 1-5 (abround.sh ab/c4, head and c4 each
-  against X) 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa.
-- Build 063d8d done (bin/xapiand-S-46360a214). t6 d490a3 done (one run): head = view within noise (no master
-  regression after records-view); medium zone off against head, client p50: and/search 0.541/0.668, and/count
-  0.285/0.334, phrase/count 0.283/0.335, phrase/search 0.410/0.422; server CPU 10-25% lower. Queued the bound's A/B,
-  ab/nm rounds 1-5 (head, nomed): 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1,
-  -043300-cbfca8.
-
-- r2 read (2026-12-23; all 17 jobs exit 0, strict, no CPU speed-limit note; docs "r2": ab/nm, ab/c4, g1-g5, Next
-  site). ab/nm (f77cd3, 3fce5a, c32df4, 6001d1, cbfca8) does not confirm t6: nomed/head p50 per class 1.08-1.30 at the
-  median, per-round gmean 1.13/1.27/1.22/0.90/1.18 against X/X 0.87-1.09; MallocMediumZone=0 trades the medium
-  madvise for large-zone map/unmap, so it is no clean bound. Site M dropped (msg-1). ab/c4 (a9225a, 1a9c79, e0d8e2,
-  4a057d, d790aa): c4/head p50 medians 0.88-0.98, per round 0.82/0.90/0.85/1.13/1.37 against X/X 0.92-1.18: not
-  resolved; identity ccce01 0/876, 5e9369 0/1290. Change 4 reverted (Xapiand:a18664ece, src = master's). g1-g5 (391e12,
-  fd33e8, fec737, 932d87, 189f61): agg_stats/search p99 view/m0 0.902 on A4's own binaries, view/m1 0.944, m1/m0 0.984:
-  A4's 10% loss is noise (labelled in docs "A4"); every arm meets 0.8 on both A2b cells. Each arm's latency phase is
-  0.64-0.86 s a run: 7-15% sites sit inside the harness's spread. Scripts: perround.py, esplit.py (quest scratch).
 
 - E1 (Xapiand:aa1b7aaae, State at Xapiand:db49cd393): a plain read of a recorded index answers from the record and
   skips the settings resolver (p5: IndexResolverLRU::resolve_index_endpoints 187-245 inclusive samples, 5-6.5% of the
@@ -60,23 +29,28 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   under the keep rule): reqcpu x5 strict, arms head, e1 and hb (head again: the A/A), order rotating:
   261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa (t8/r1-r5, `t8read.py`).
 
+- t8 read (all five exit 0, no speed-limit note): the head against itself (hb/head) spans 0.73-2.21 a round
+  (gmean over classes), e1/head 0.78-1.84: process CPU over a 20-run block cannot see a 5% site. E1 resolves no
+  win in latency (ab/e1) or CPU (t7, t8): reverted at Xapiand:eafa425e7 (src = Xapiand:3a438929b's). Docs "r3"
+  (ab/e1 per class and per round, t7/t8, what is left: site E split from p5 by `esplit.py`).
+
 ## Next
 
-1. When E1's jobs end: id5/{wiki,logs} differ 0; `compare.py ab/e1 head e1 wiki` and `perround.py ab/e1 head e1 wiki`
-   (X A/A beside each arm); t7's server CPU per request (head vs e1); docs "r2", section "E1". Keep E1 on a resolved
-   A/B or a measured server-CPU drop at no latency loss (Decisions); else revert as change 4.
-2. Then E2 (Endpoint/normalize_path per request: the request's own Endpoint parse, 3-5%), then http io (http library,
-   a request quest), metrics/access log.
+1. On the lead's ruling (Blocked on): build site E whole (E1 cherry-picked from Xapiand:aa1b7aaae, the request's own
+   Endpoint parse and normalize_path, the schema lookup, pass_gates), each piece with its identity check and its test
+   (E1's parked patch, with a record-change check added), then one `abroundn.sh 15` A/B, five rounds, head vs E.
+2. Then the A3 table at the gate's procedure: speed-floor's driver under `strict`, five rounds (abround's 3 runs per
+   arm), one `exclusive` final run, C-wiki and C-logs agg, at the branch with master merged.
 
 ## Blocked on
 
-- For the lead (file set): E1's test needs tests/test_node.cc in the set; it is written and parked as
-  .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch (create a 2-shard index, invalidate its cached
-  settings, read-resolve it: endpoints equal the write's, two recorded shards, resolver loads() unchanged; fails
-  without E1, since the uncached read loads the settings once). Recommendation: add tests/test_node.cc; I apply the
-  patch with a --fails-without job at E1's parent.
-- For the lead (instrument, the owner's gate; Decisions 2026-12-23 allows quest-local longer phases): the gate's
-  harness keeps a 0.64-0.86 s latency phase per arm.
+- For the lead (D198's unit): p5 puts all of site E at 22-28% of the count classes' busy samples and 9-14% of the
+  search classes'; its largest single piece (E1, 5-6.5%) leaned 5-8% faster and did not resolve in five rounds of the
+  longer phase; the rest are 1-5% each. Options: (a) site E as one change, its pieces landed together and measured as
+  one A/B (D198's "one change" read as one site); (b) piece by piece as now: each unresolvable, the third loser stops
+  the quest; (c) stop here and report the floor where it stands (head, ab/e1: p50 `and` 0.92-1.01, phrase 0.94-0.97,
+  phrase p99 1.00; term and or meet). Recommendation: (a).
+- For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
 
 ## Evidence
 
@@ -90,9 +64,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
-| A3 (E1, pending) | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
-| A2 (E1, pending) | t7 261223-063725-4a06fd; build 261223-063716-93df47 |
-| A1 (E1 suite, pending) | 261223-063759-4bc9c6 |
+| A3 (r3 E1, done: not resolved, reverted at Xapiand:eafa425e7; docs "r3") | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
+| A2 (r3, done; docs "r3") | t7 261223-063725-4a06fd; t8 261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa; build 261223-063716-93df47; site E's split from p5 261223-033939-4cf485 |
+| A4 [artifact] | No other repository changes: A1's profile (docs "A1") puts prospect's own growth at 0.004 ms per request (no prospect, termdict or automata function above +13 self samples); the cost was per-request medium frees, taken in Xapiand by changes 1 and 2 (strata's `stored(ordinal)` frame is reused per thread there, docs "Decisions on changes 1-3"). No pin moves. |
 | A3 (r2 change 4, done: not resolved, reverted at Xapiand:a18664ece; docs "ab/c4") | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
 | A2 (r2, done; docs "r2") | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; class bound ab/nm 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1, -043300-cbfca8; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
 | A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; site R's share, docs "Probe r1": build 261221-204357-52a89d, identity 261221-204408-8aaad5, 261221-204411-3c61c6, t3 261221-204413-578a5a, A/B r1 261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99, t4 261221-214006-f062b1; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
@@ -100,7 +74,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
 | A2b | profile p2 261221-130148-dbb100; e3 (docs "e3", done) 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b |
 
-Examined, not evidence: p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+Examined, not evidence: suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+
+Criteria at Xapiand:eafa425e7 (src = Xapiand:3a438929b's): A1 located and done in docs (the next code round needs its
+suite); A2 done (p4, p5, t2-t8; docs "A2 per class", "r2", "r3"); A2b done (e3, g1-g5: both cells meet 0.8 on every
+arm); A3 identity done per change, timing open: at the head p50 `and` 0.92-1.01, phrase 0.94-0.97, phrase p99 1.00,
+against 0.8; the release floor needs the A3 table at the gate's procedure (five strict rounds, one exclusive) once a
+change set reaches 0.8; A4 row above.
 
 ## Result
 
@@ -117,7 +97,17 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   (Xapiand:aa1b7aaae, src/manager.cc); its A/B runs `abroundn.sh 15` (15 latency runs per arm, about 5x abround's
   phase), named in each job. State is off "blocked".
 
+- msg-3 (lead: tests/test_node.cc in the set; apply E1's parked test with a fails-without job): not applied, since
+  E1 did not resolve (ab/e1, t8) and is reverted at Xapiand:eafa425e7; a test of a reverted change proves nothing.
+  The patch stays parked; it goes in with E1 if the lead rules site E whole (Blocked on, option a), with the
+  record-change check added.
+
 ## Rulings I made
+
+- t8 before the revert: t7 was one run, and the keep rule allows a measured server-CPU drop; t8's own A/A (the head
+  twice, 0.73-2.21 a round) showed reqcpu cannot decide a 5% site, so E1 is reverted on both instruments.
+- No suite at Xapiand:eafa425e7: its src equals Xapiand:3a438929b's (master merged, no quest change), nothing in it
+  lands, and the next code round queues its own.
 
 - E1's shape (p5's resolve_index tree): XapiandManager::resolve_index_endpoints_impl already answered a recorded
   index's endpoints from the record (recorded_endpoints) and dropped the resolver's; a plain read (not writable, no

@@ -131,3 +131,39 @@ Doing entries trimmed from the journal, oldest first.
   m1 ef6a1f134, view a7e05f1c5 (records-view's A4 binaries): 261223-033941-391e12, -033943-c6a930, -033944-873d11,
   -033945-e0afe5, -033946-9e6d8c. view/m1 names the view's share of agg_stats p99, m1/m0 master's pins.
 
+- r2 results so far: builds 29e64c, 69472f done; p5 261223-033939-4cf485 and t5 261223-033940-406906 done (no
+  speed-limit note); g1 261223-033941-391e12 done. Site R is gone: the record read is 1-2% of S's busy samples (was
+  14-35%). The next class is medium frees per request (libmalloc's madvise on free_medium), 15-28% of S's samples on
+  `and` and phrase (0.04-0.14 ms under `sample`), X 1%: sites http_lib's body scratch (serve_connection_body) and
+  AsioResponseWriter (http), Request::decode's rapidjson pool chunk (search_views.cc), MsgPack::to_string's buffer
+  (msgpack.cc). E (resolve, schema, pool) +0.008-0.043 ms over X. Docs "r2" (to write).
+
+- Change 4 (Xapiand:bd5da21f0, fix Xapiand:46360a214): BodyPool, every per-request rapidjson Document in
+  search_views.cc builds in a per-thread 64 KiB chunk (a nested parse takes its own). First build 806643 failed (a
+  private constant). My code commit cancelled g2-g5 and t6 (not cited): resubmitted at 46360a214 as build
+  261223-040941-063d8d (bin/xapiand-S-46360a214), t6 261223-040944-d490a3 (reqcpu: view a7e05f1c5, head, head with
+  MallocMediumZone=0 = the class's upper bound, X), g2-g5 261223-040946-fd33e8, -040949-fec737, -040952-932d87,
+  -040954-189f61.
+
+- Change 4's proof, queued after build 063d8d: identity (c4 loads, then c4 and head answer) C-wiki
+  261223-041047-ccce01, C-logs 261223-041050-5e9369 (id4/); A/B rounds 1-5 (abround.sh ab/c4, head and c4 each
+  against X) 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa.
+
+- Build 063d8d done (bin/xapiand-S-46360a214). t6 d490a3 done (one run): head = view within noise (no master
+  regression after records-view); medium zone off against head, client p50: and/search 0.541/0.668, and/count
+  0.285/0.334, phrase/count 0.283/0.335, phrase/search 0.410/0.422; server CPU 10-25% lower. Queued the bound's A/B,
+  ab/nm rounds 1-5 (head, nomed): 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1,
+  -043300-cbfca8.
+
+
+- r2 read (2026-12-23; all 17 jobs exit 0, strict, no CPU speed-limit note; docs "r2": ab/nm, ab/c4, g1-g5, Next
+  site). ab/nm (f77cd3, 3fce5a, c32df4, 6001d1, cbfca8) does not confirm t6: nomed/head p50 per class 1.08-1.30 at the
+  median, per-round gmean 1.13/1.27/1.22/0.90/1.18 against X/X 0.87-1.09; MallocMediumZone=0 trades the medium
+  madvise for large-zone map/unmap, so it is no clean bound. Site M dropped (msg-1). ab/c4 (a9225a, 1a9c79, e0d8e2,
+  4a057d, d790aa): c4/head p50 medians 0.88-0.98, per round 0.82/0.90/0.85/1.13/1.37 against X/X 0.92-1.18: not
+  resolved; identity ccce01 0/876, 5e9369 0/1290. Change 4 reverted (Xapiand:a18664ece, src = master's). g1-g5 (391e12,
+  fd33e8, fec737, 932d87, 189f61): agg_stats/search p99 view/m0 0.902 on A4's own binaries, view/m1 0.944, m1/m0 0.984:
+  A4's 10% loss is noise (labelled in docs "A4"); every arm meets 0.8 on both A2b cells. Each arm's latency phase is
+  0.64-0.86 s a run: 7-15% sites sit inside the harness's spread. Scripts: perround.py, esplit.py (quest scratch).
+
+

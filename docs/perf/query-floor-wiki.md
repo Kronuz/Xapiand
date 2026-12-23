@@ -1,6 +1,6 @@
-> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; per-request medium frees are 15-28% of
-> S's samples on `and` and phrase, but their bound (ab/nm) and change 4 (ab/c4) move no latency in five rounds: site M
-> dropped, change 4 reverted; the C-logs agg cells meet 0.8 (g1-g5); site E (resolve) is next.
+> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M dropped and change 4 reverted
+> (r2); E1, a recorded index's read from its record, leans 5-8% faster but resolves neither in latency nor in server
+> CPU, and is reverted (r3). Every site left is smaller than E1: the next step waits on the lead (r3, "What is left").
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -689,3 +689,94 @@ p5's server CPU over X on those classes:
 Site M stays the largest single cost in server CPU (0.037-0.141 ms), and the harness does not see it; E is the same
 size in CPU on the count classes and has no allocator in between. Whether any 7-15% site can be shown under this
 harness at all is the instrument question above.
+
+## r3: E1, a recorded index's read from its record
+
+E1 (Xapiand:aa1b7aaae, `src/manager.cc`): `XapiandManager::resolve_index_endpoints_impl` already answered a recorded
+index's endpoints from the record and dropped the settings resolver's; a plain read (not writable, no settings, no
+create) now returns the record's at once and skips the resolver (p5: `IndexResolverLRU::resolve_index_endpoints`, 5-6.5%
+of the count classes' busy samples). Built by job ending 93df47 (`bin/xapiand-S-db49cd393`); the head is Xapiand:3a438929b
+as in r2. Identity: e1's binary loads each kept set, then e1 and the head answer it: 0 of 876 C-wiki and 0 of 1290 C-logs
+responses differ (jobs ending dd791c, 0ff83d). Every strict job below exited 0 with no CPU speed-limit note.
+
+### ab/e1: five rounds with the longer latency phase (jobs ending f7895e, d86ef0, 5f8648, 54ee0a, d81e7d)
+
+`abroundn.sh 15`: abround's driver with 15 latency runs per arm instead of 3 (the quest's Decisions, 2026-12-23), so each
+arm's timed phase is 2.1-2.6 s for S and 4.3-4.8 s for X (was 0.64-0.86 s). The head and e1 each against X, e1 leading in
+rounds 1, 3 and 5. Per class, median (min-max) over the five rounds (`compare.py`):
+
+| Class | head S/X | e1 S/X | e1 / head | X A/A |
+|---|---|---|---|---|
+| p50 and/count | 1.010 (0.840-1.121) | 0.885 (0.823-1.107) | 0.935 (0.824-1.084) | 1.024 (0.958-1.136) |
+| p50 and/search | 0.920 (0.832-0.955) | 0.881 (0.720-0.931) | 0.983 (0.820-0.989) | 1.034 (0.919-1.090) |
+| p50 phrase/count | 0.970 (0.813-1.240) | 0.788 (0.762-0.880) | 0.973 (0.711-0.991) | 0.963 (0.804-1.107) |
+| p50 phrase/search | 0.936 (0.834-1.223) | 0.739 (0.710-0.862) | 0.926 (0.677-0.964) | 0.957 (0.778-1.099) |
+| p50 term/count | 0.459 (0.419-0.509) | 0.469 (0.449-0.553) | 1.030 (0.935-1.217) | 1.027 (0.944-1.101) |
+| p50 term/search | 0.542 (0.503-0.593) | 0.540 (0.495-0.641) | 1.025 (0.958-1.179) | 1.039 (0.871-1.102) |
+| p50 or/count | 0.520 (0.460-0.587) | 0.479 (0.407-0.523) | 0.929 (0.743-1.029) | 0.972 (0.952-1.055) |
+| p50 or/search | 0.504 (0.450-0.549) | 0.465 (0.420-0.538) | 0.949 (0.770-1.077) | 1.022 (0.923-1.109) |
+| p99 and/count | 0.460 (0.341-0.538) | 0.403 (0.353-0.456) | 0.930 (0.728-1.176) | 0.995 (0.840-1.067) |
+| p99 and/search | 0.631 (0.619-0.770) | 0.562 (0.516-0.739) | 0.882 (0.753-1.156) | 1.049 (0.783-1.087) |
+| p99 phrase/count | 1.008 (0.873-1.296) | 0.947 (0.591-1.297) | 1.022 (0.845-1.202) | 0.793 (0.731-1.260) |
+| p99 phrase/search | 0.995 (0.723-1.949) | 0.806 (0.392-0.883) | 0.811 (0.366-1.156) | 0.998 (0.651-1.149) |
+| p99 term/count | 0.495 (0.362-0.600) | 0.422 (0.390-0.598) | 1.010 (0.723-1.173) | 1.029 (0.942-1.076) |
+| p99 term/search | 0.393 (0.298-0.842) | 0.385 (0.282-0.560) | 1.102 (0.404-1.247) | 1.006 (0.830-1.267) |
+| p99 or/count | 0.183 (0.142-0.233) | 0.211 (0.147-0.256) | 1.081 (0.856-1.098) | 1.135 (0.989-1.199) |
+| p99 or/search | 0.134 (0.086-0.191) | 0.123 (0.092-0.136) | 0.968 (0.614-1.071) | 1.084 (0.984-1.237) |
+
+Per round, e1 over the head (geometric mean; `orderread.py`, the drift-corrected column divides by X over X):
+
+| Round (leads) | p50 all: S | X / X | corrected | p50 `and`+phrase: S | X / X | corrected |
+|---|---|---|---|---|---|---|
+| 1 (e1) | 1.006 | 1.067 | 0.943 | 0.939 | 1.144 | 0.820 |
+| 2 (head) | 0.923 | 0.975 | 0.947 | 0.921 | 0.903 | 1.020 |
+| 3 (e1) | 0.977 | 0.979 | 0.998 | 0.883 | 1.046 | 0.845 |
+| 4 (head) | 0.847 | 0.993 | 0.852 | 0.813 | 0.987 | 0.824 |
+| 5 (e1) | 0.955 | 1.038 | 0.921 | 0.966 | 1.068 | 0.904 |
+
+- The longer phase narrows X's per-round A/A at p50 from 0.92-1.18 (ab/c4) to 0.975-1.067.
+- e1 leans 5-8% faster at p50 (median 0.955 over all classes, 0.921 on `and` and phrase, all five rounds below 1 there
+  in both orders; drift-corrected gmean 0.931), the size p5 predicts. The medians sit inside X's A/A band (0.975-1.067
+  over all classes, 0.903-1.144 on `and` and phrase) and the all-class interval holds 1: not resolved. p99 moves with
+  the tail's noise (phrase p99 corrected 0.55-1.02).
+
+### t7 and t8: server CPU per request (jobs ending 4a06fd; 922394, 23aea8, 52c2bc, 392bcc, c931aa)
+
+`reqcpu.py` as t3, 20 runs per class. t7 is one run of head, e1 and X; t8 is five rounds of the head, e1 and hb (the
+head's binary again, the A/A), the order rotating. t8, per class, median (min-max) over the five rounds (`t8read.py`):
+
+| Class | head CPU ms | e1 CPU ms | e1 / head | hb / head (A/A) | client p50 e1 / head |
+|---|---|---|---|---|---|
+| floor | 0.125 | 0.130 | 0.977 (0.386-3.517) | 1.160 (0.406-3.485) | 1.054 (0.981-1.191) |
+| term/search | 0.520 | 0.499 | 1.033 (0.688-2.074) | 1.118 (0.661-3.371) | 1.022 (0.940-1.207) |
+| term/count | 0.164 | 0.140 | 1.024 (0.681-1.596) | 1.064 (0.698-2.321) | 0.992 (0.890-1.167) |
+| and/search | 0.502 | 0.400 | 0.945 (0.637-2.138) | 0.839 (0.652-1.788) | 0.947 (0.797-1.443) |
+| and/count | 0.228 | 0.221 | 0.928 (0.833-1.885) | 1.137 (0.801-2.203) | 0.941 (0.793-1.505) |
+| or/search | 0.686 | 0.704 | 0.933 (0.717-2.176) | 0.919 (0.584-2.158) | 1.020 (0.934-1.250) |
+| or/count | 0.223 | 0.214 | 0.973 (0.826-1.467) | 0.962 (0.857-2.666) | 1.038 (0.844-1.168) |
+| phrase/search | 0.303 | 0.302 | 0.867 (0.734-1.814) | 1.062 (0.620-1.934) | 0.956 (0.723-1.201) |
+| phrase/count | 0.226 | 0.200 | 1.030 (0.740-1.696) | 1.080 (0.791-1.686) | 1.027 (0.719-1.403) |
+
+Per round, geometric mean over the eight classes, e1 / head: 1.839, 0.972, 0.995, 0.795, 0.775; hb / head 1.028, 1.141,
+2.214, 0.888, 0.728.
+
+- The head against itself spans 0.73-2.21 a round: process CPU over a 20-run block is no instrument for a 5% site. t7's
+  one run (e1 / head 0.90-1.40 per class; the head's floor 0.151 ms there, 0.374 in t6) says the same.
+- Verdict: E1 resolves no win in latency or server CPU; reverted (Xapiand:eafa425e7, `src/` equals Xapiand:3a438929b's).
+  Its test (a read of a recorded index loads no settings) stays parked in the quest's scratch,
+  `e1/test_node-recorded-read.patch`.
+
+### What is left
+
+Site E in p5, by deepest named frame (`esplit.py`), share of S's busy samples on and/count, phrase/count, and/search,
+phrase/search: all of E 21.8%, 27.6%, 8.7%, 14.4%; `resolve_index` 8.9%, 10.8%, 1.9%, 5.0% (E1 took 5-6.5 points of it
+on the count classes); `Endpoint::` 3.2%, 5.1%, 1.5%, 2.5%; `Schema::` and `SchemasLRU` 4.3%, 4.6%, 1.9%, 2.4%;
+`pass_gates` 1.9%, 2.9%, 1.0%, 1.8%; `normalize_path` 1.4%, 1.9%, 0.4%, 0.9%. Outside E: http socket io and parse
+(+0.012-0.018 ms over X, the http library) and metrics and the access log (+0.003-0.017 ms).
+
+- Every single site left is smaller than E1, which five rounds of the longer phase could not resolve. Taken as one,
+  E is 22-28% of the count classes' samples and 9-14% of the search classes': the size the 0.8 target still needs
+  (`and` 10-20%, phrase p99 5-20% over five rounds at the head).
+- One change at a time (D198) cannot show any of them under this harness; site E built whole (E1, the request's own
+  Endpoint parse, the schema lookup, pass_gates) and measured as one A/B can. That reads D198's unit as the site,
+  the lead's call.
