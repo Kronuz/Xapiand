@@ -831,10 +831,10 @@ static void test_a_sharded_restore_matches_its_serial_model() {
 }
 
 
-// Objects with no id in a numeric-id index of 5 shards each take the least used shard, which the writes before them
-// change: they take the serial path after the writes before them, and get the ids the same RESTORE gets with every
-// write on the serial path. One object per request is no model here: the least used shard counts a document replaced
-// while still buffered twice, so those ids depend on when the buffer flushes.
+// Objects with no id in a numeric-id index of 5 shards each take the shard of their id's bucket above every counter,
+// which the writes before them raise: they take the serial path after the writes before them, and get the ids the
+// same RESTORE gets with every write on the serial path, whenever the buffers flush. One object per request is no
+// model here: a new id goes above the explicit ids after it in its RESTORE, which a request of its own does not hold.
 static void test_new_numeric_ids_match_their_serial_model() {
 	create_index("num_par", 5);
 	create_index("num_seq", 5);
@@ -860,6 +860,105 @@ static void test_new_numeric_ids_match_their_serial_model() {
 	CHECK_EQ(http_call("SEARCH", "/num_par/?volatile", R"({"_limit":100})", "application/json", &par_found), 200);
 	CHECK_EQ(http_call("SEARCH", "/num_seq/?volatile", R"({"_limit":100})", "application/json", &seq_found), 200);
 	CHECK_EQ(field_of(json_of(par_found), "total").to_string(), field_of(json_of(seq_found), "total").to_string());
+}
+
+
+// An object with no id, followed in its RESTORE by explicit ids 2 to n + 1 of an n-shard index whose highest id is 1:
+// every shard's next new id is one of those, so on either path its new id goes above them, n + 2 in its bucket's
+// shard, and every object is a document of its own.
+static void test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore() {
+	for (const int shards : {1, 5}) {
+		for (const bool serial : {false, true}) {
+			const auto name = "nid_" + std::to_string(shards) + (serial ? "_seq" : "_par");
+			const auto index = "/" + name + "/";
+			create_index(name, shards);
+			CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"_id":1,"n":0})" "\n", "application/x-ndjson") / 100, 2);
+			std::string body = R"({"n":-1})" "\n";
+			for (int id = 2; id <= shards + 1; ++id) {
+				body += R"({"_id":)" + std::to_string(id) + R"(,"n":)" + std::to_string(id) + "}\n";
+			}
+			std::string reply;
+			{
+				FixedRanges ranges(32);
+				DocIndexer::seams.serial = serial;
+				CHECK_EQ(http_call("RESTORE", index + "?commit", body, "application/x-ndjson", &reply) / 100, 2);
+			}
+			const auto items = items_of(reply);
+			CHECK_EQ(items.size(), static_cast<std::size_t>(shards + 1));
+			const auto new_id = items.empty() ? std::string() : field_of(json_of(items[0]), "id").to_string();
+			std::fprintf(stderr, "  %d shards, %s: the object with no id got %s\n", shards, serial ? "serial" : "parallel", new_id.c_str());
+			CHECK_EQ(new_id, std::to_string(shards + 2));
+			std::string found, got;
+			CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+			CHECK_EQ(field_of(json_of(found), "total").to_string(), std::to_string(shards + 2));
+			CHECK_EQ(http_call("GET", index + new_id, "", "application/json", &got), 200);
+			CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+		}
+	}
+}
+
+
+// A lone write with no id, after explicit ids 2 to n + 1 written and still buffered in an n-shard index: its new id is
+// above every written one, in whichever shard takes it, so it replaces none.
+static void test_a_lone_new_numeric_id_takes_no_written_id() {
+	for (const int shards : {1, 5}) {
+		const auto name = "lone_" + std::to_string(shards);
+		const auto index = "/" + name + "/";
+		create_index(name, shards);
+		CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"_id":1,"n":0})" "\n", "application/x-ndjson") / 100, 2);
+		for (int id = 2; id <= shards + 1; ++id) {
+			CHECK_EQ(http_call("PUT", index + std::to_string(id), R"({"n":)" + std::to_string(id) + "}") / 100, 2);
+		}
+		std::string posted, found, got;
+		CHECK_EQ(http_call("POST", index + "?echo", R"({"n":-1})", "application/json", &posted) / 100, 2);
+		const auto new_id = field_of(json_of(posted), "id");
+		std::fprintf(stderr, "  %d shards: the lone write got %s\n", shards, new_id.to_string().c_str());
+		CHECK_TRUE(new_id.is_number() && new_id.as_u64() > static_cast<std::uint64_t>(shards + 1));
+		CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+		CHECK_EQ(field_of(json_of(found), "total").to_string(), std::to_string(shards + 2));
+		CHECK_EQ(http_call("GET", index + new_id.to_string(), "", "application/json", &got), 200);
+		CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+	}
+}
+
+
+// An object with no id, then `_id` 2 in an n-shard index whose highest id is 1, written apart from it: an object that
+// reads its stored document (`_schema`), whose read writes the pending new id first, or under a schema's script, whose
+// objects are written one by one. Either way the new id is not 2, and both objects are documents of their own.
+static void test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone() {
+	for (const bool script : {false, true}) {
+		for (const int shards : {1, 5}) {
+			for (const bool serial : {false, true}) {
+				const auto name = std::string(script ? "alone_script_" : "alone_read_") + std::to_string(shards) + (serial ? "_seq" : "_par");
+				const auto index = "/" + name + "/";
+				create_index(name, shards);
+				const std::string first = script ? R"({"_id":1,"n":0,"_schema":{"_script":"_doc.s = 1"}})" : R"({"_id":1,"n":0})";
+				CHECK_EQ(http_call("RESTORE", index + "?commit", first + "\n", "application/x-ndjson") / 100, 2);
+				const std::string later = script ? R"({"_id":2,"n":2})" : R"({"_id":2,"_schema":{},"n":2})";
+				std::string reply;
+				{
+					DocIndexer::seams.serial = serial;
+					CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"n":-1})" "\n" + later + "\n", "application/x-ndjson", &reply) / 100, 2);
+					DocIndexer::seams.serial = false;
+				}
+				const auto items = items_of(reply);
+				CHECK_EQ(items.size(), std::size_t{2});
+				const auto new_id = items.empty() ? std::string() : field_of(json_of(items[0]), "id").to_string();
+				std::fprintf(stderr, "  %s, %d shards, %s: the object with no id got %s\n", script ? "script" : "stored read", shards, serial ? "serial" : "parallel", new_id.c_str());
+				CHECK_TRUE(new_id != "2");
+				std::string found, got, two;
+				CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+				CHECK_EQ(field_of(json_of(found), "total").to_string(), std::string("3"));
+				CHECK_EQ(http_call("GET", index + new_id, "", "application/json", &got), 200);
+				CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+				CHECK_EQ(http_call("GET", index + "2", "", "application/json", &two), 200);
+				CHECK_EQ(field_of(json_of(two), "n").to_string(), std::string("2"));
+				if (script) {
+					CHECK_EQ(field_of(json_of(two), "s").to_string(), std::string("1"));   // the schema's script ran
+				}
+			}
+		}
+	}
 }
 
 
@@ -1388,6 +1487,9 @@ int main(int argc, char** argv) {
 	RUN(test_a_restores_writes_share_their_log_entries);
 	RUN(test_a_sharded_restore_matches_its_serial_model);
 	RUN(test_new_numeric_ids_match_their_serial_model);
+	RUN(test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore);
+	RUN(test_a_lone_new_numeric_id_takes_no_written_id);
+	RUN(test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone);
 	RUN(test_a_write_missed_since_placement_is_placed_afresh);
 	RUN(test_a_miss_defers_every_later_write_of_its_id);
 	RUN(test_a_throwing_apply_slice_fails_one_write_and_restores_the_engines_chores);
