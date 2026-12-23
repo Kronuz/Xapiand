@@ -32375,12 +32375,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-23T04:11:23",
       "provides": [],
+      "reason": "parked: the design review's model predicts ~1.000x on C-logs (B1); revisit once indexing-throughput settles whether a restore request checkpoints, or a workload keeps 4+ commits per group in flight",
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "Concurrent commits in one index group share one device flush",
-      "updated": "2026-12-23T04:01:19",
+      "until": [
+        "indexing-throughput"
+      ],
+      "updated": "2026-12-23T04:11:23",
       "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
