@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-063716-93df47 261223-063719-dd791c 261223-063722-0ff83d 261223-063725-4a06fd 261223-063729-f7895e 261223-063733-d86ef0 261223-063740-5f8648 261223-063747-54ee0a 261223-063751-d81e7d 261223-063759-4bc9c6
+State: waiting on jobs 261223-074907-922394 261223-074908-23aea8 261223-074910-52c2bc 261223-074911-392bcc 261223-074912-c931aa
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,26 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Probe r1 (done, all nine jobs exit 0, no CPU speed-limit note on any strict job): identity 0 of 876 (C-wiki) and 0
-  of 90 (C-logs agg) differ; t3: head's server does 9-15 wakeups a request where probe and X do 1.1-2.9, and its
-  floor Response-Time p50 is 0.212 ms against probe 0.089 and X 0.095. A/B r1 (compare.py ab/r1): probe/head
-  0.58-0.80 at p50 on every class, X A/A 0.93-1.04. Head's and/count S/X 1.58 where e2's change 2 read 0.98: the hop
-  is new at the master merge (3b7464d6b): one-delete's Xapiand:5809a2908 removed Server::record's `closed` answer, so
-  a closed cluster of one now reads its own root through ShardMap::stamped. Queued t4 (strict, at b61e2b311)
-  261221-214006-f062b1: reqcpu for probe, pre-merge c3 (bin/xapiand-S-4f2474b18), head, X in one run, the
-  attribution measured in one job.
-- t4 (done, exit 0, no speed-limit note): pre-merge c3 and the probe agree (floor Response-Time 0.094 / 0.093 ms,
-  wakeups 1.0 / 1.1); head 0.208 ms and 12.1 wakeups; X 0.100 and 1.2. Docs "Probe r1" (tables: A/B r1 per class,
-  t3/t4 per request) and "Site R, option 2" (view shape, publication, reclamation, fill and invalidation rules, the
-  lifecycle table, what a schema change, a delete and a leader change answer, the files). Verdict: build R as option 2;
-  after it `and`/count (0.87) and phrase (0.96-0.99 at p50, 0.90-0.96 at p99) still miss: H and E next.
-- r2 (2026-12-23): records-view landed (Xapiand:323a72792); merged master (Xapiand:3a438929b, src equal to master's).
-  Queued: builds head 261223-033911-29e64c (bin/xapiand-S-3a438929b), master before the view ef6a1f134
-  261223-033914-69472f (the second parent of records-view's last master merge: `git diff ef6a1f134 a7e05f1c5 -- src`
-  is the view only); in slot qfw-meas (binaries by path, no slot build between): p5 profclass head vs X
-  261223-033939-4cf485, t5 reqcpu head vs X 261223-033940-406906; g1-g5 abq.sh C-logs agg subset, arms m0 7c15611b8,
-  m1 ef6a1f134, view a7e05f1c5 (records-view's A4 binaries): 261223-033941-391e12, -033943-c6a930, -033944-873d11,
-  -033945-e0afe5, -033946-9e6d8c. view/m1 names the view's share of agg_stats p99, m1/m0 master's pins.
 - r2 results so far: builds 29e64c, 69472f done; p5 261223-033939-4cf485 and t5 261223-033940-406906 done (no
   speed-limit note); g1 261223-033941-391e12 done. Site R is gone: the record read is 1-2% of S's busy samples (was
   14-35%). The next class is medium frees per request (libmalloc's madvise on free_medium), 15-28% of S's samples on
@@ -69,6 +49,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261223-063719-dd791c, C-logs 261223-063722-0ff83d (id5/); t7 reqcpu head, e1, X 261223-063725-4a06fd (t7/); A/B
   ab/e1 rounds 1-5 with the longer latency phase (abroundn.sh 15: 15 latency runs per arm, abround's 3) 261223-063729-f7895e,
   -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d; suite 261223-063759-4bc9c6.
+
+- E1 read (2026-12-23; all E1 jobs ended; strict jobs exit 0). Identity dd791c 0/876, 0ff83d 0/1290. ab/e1
+  (f7895e, d86ef0, 5f8648, 54ee0a, d81e7d; 15 latency runs per arm, 2.1-2.6 s timed per arm): e1/head p50 gmean per
+  round 1.006/0.923/0.977/0.847/0.955 against X/X 1.067/0.975/0.979/0.993/1.038; drift-corrected 0.852-0.998, gmean
+  0.931; `and`+phrase p50 raw 0.813-0.966 (all five rounds below 1, both orders) against X/X 0.903-1.144. Leans 5-8%
+  faster, the size p5 predicts, but the median sits inside the A/A band: not resolved. t7 4a06fd (one run): CPU e1/head
+  0.90-1.40, mixed; head's own floor CPU read 0.151 here and 0.374 in t6: one run can't resolve it. Suite 4bc9c6:
+  only cluster_process_cold_lagging `node3 stops` (master flake, hunt.md line 709). Queued t8 (server CPU decides E1
+  under the keep rule): reqcpu x5 strict, arms head, e1 and hb (head again: the A/A), order rotating:
+  261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa (t8/r1-r5, `t8read.py`).
 
 ## Next
 
