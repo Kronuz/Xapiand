@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: working (S7)
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -83,6 +83,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   local node read once per request (an atomic shared pointer load instead of `get_node`'s lock). Built only after
   S7 and only if S7's profile raises their share; otherwise it joins A3's allocation work as CPU per document.
 
+- S7 code: `restore_database_view` closes with the checkpoint only for `?commit` or a refresh level (`closing`), else
+  opens without DB_DISABLE_AUTOCOMMIT; `DocIndexer::commit` writes what is pending and checkpoints only with the
+  autocommit off. `ShardEndpoint::group_checkpoints` counts commit_group's checkpoints (tests). `Groups::set_journal_io`
+  puts the journal host on another IO (faultfs). Design section "S7" in docs/design/indexing-pipeline.md (the draft
+  in .scratch is gone) with the per-platform table. Verified on T3's profile: `sync_and_commit` calls
+  `PosixIO::flush_device` twice (F_FULLFSYNC, 985 samples); `settle` is an ordering point only on one device.
+  Tests: tests/test_indexing_restructure_crash.cc (`survive`: full and Linux arms, all 250 acknowledged writes past
+  the checkpoint at their versions, both ack levels; `prefix`: macOS plain, an ordered prefix, count reported);
+  turn test `closing` and `failed`. CMakeLists.txt links faultlab into the crash test.
+
+- S7 local (quiet light, build-t2) at Xapiand:aa02789cc: crash test 10,610 checks pass: full and Linux arms 250 of 250
+  acknowledged writes past the checkpoint survive at their versions, ack=quorum and ack=none; macOS plain 0 of 250
+  (barrier-synced, flushed by nothing before the cut: the table's honest row), the checkpoint whole. Turn tests 481
+  checks pass, `closing` and `failed` included (`failed`: 1 checkpoint by the answer, from the stale index's
+  replacement after the seam's failed write).
+
 ## Next
 
 1. S7: the design section in docs/design/indexing-pipeline.md (per-platform sync table), the view change (a RESTORE
@@ -92,8 +108,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead: src/server/search_views.cc (held by query-floor-wiki) and src/cluster/groups.{h,cc} (a test seam: the journal
-  host on another IO, a test's faultfs, as DatabasePool::set_index_io does for index files) join the set. Built on
+- Lead: src/server/search_views.cc (held by query-floor-wiki), src/database/handler.{h,cc} (`DocIndexer::commit`
+  honors the autocommit flag: `take` is private, so the view cannot write pending alone), CMakeLists.txt (one
+  faultlab link line) and src/cluster/groups.{h,cc} (a test seam: the journal host on another IO, a test's faultfs,
+  as DatabasePool::set_index_io does for index files) join the set. Built on
   the branch meanwhile (gates decide landing). Recommend yes: faultfs under the journal is the only way to drop the
   log's unsynced writes, which condition 2 requires.
 
@@ -147,6 +165,20 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- S7: refresh=true and wait_for keep the closing checkpoint: it is what refreshes a RESTORE before its answer; making
+  them the slices' own refresh is a separate step. `?commit` RESTOREs keep DB_DISABLE_AUTOCOMMIT, as before.
+- S7: `DocIndexer::commit` honors the autocommit flag rather than a new method: `take` is private, every other caller
+  opens with DB_DISABLE_AUTOCOMMIT (unchanged), and one closing call serves both.
+- S7: the failed RESTORE is a server-side write failure (T3's encode seam): an object the schema rejects is an item
+  error answered 200, and a malformed NDJSON line is dropped, neither fails the request. Its test does not require
+  no checkpoint by the answer: the failed write's stale index is replaced, and that close may checkpoint.
+- S7: the crash test runs at the Shard level (apply_slice, the RESTORE's own write path) with the autocommit off,
+  the window before the autocommit; a node cannot restart in one process, and faultfs lives in memory.
+- S7: mutants: M-replay (strata group.hh: an entry above strata's durable head skips its strata write at a
+  recovered open, `head_.index != 0`), built from a copy of .deps/strata-src via FETCHCONTENT_SOURCE_DIR_STRATA in
+  its own build dir, so the slot's .deps stays clean; M-close (search_views.cc: DB_DISABLE_AUTOCOMMIT on every
+  RESTORE again): `closing` must fail. Tagged --for A6 as T2's mutant was; step evidence, not A6's row.
 
 - T4: the speculation is the record (`finalised_record`), not the whole `command_write`: the serialize needs the
   engine's stamp (`StrataDocument::stamp`), which `engine::Document::Native` does not offer and src/engine/strata is
