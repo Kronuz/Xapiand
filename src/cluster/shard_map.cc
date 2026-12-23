@@ -325,7 +325,7 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 				if (!*alive) {
 					return;
 				}
-				if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
+				if (!a && again_after(retry.op, std::nullopt)) {  // MUTANT m1: unplaced not retried at the leader branch
 					again(std::move(retry), until, backoff, std::move(done));
 					return;
 				}
