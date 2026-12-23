@@ -41699,14 +41699,14 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../msgpack",
       "risk": "high",
       "status": "planned",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T15:30:46"
+      "updated": "2026-12-23T15:30:48"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
