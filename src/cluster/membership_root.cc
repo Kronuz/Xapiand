@@ -781,14 +781,19 @@ struct RootRecords::Group {
 		if (!sp::valid_path(path)) {
 			co_return CreateAnswer{};
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); }, true);
+		bool exists = false;  // the last prepare refused it as existing, this leader's writes in flight included
+		const auto o = co_await submit([&](const sp::view& v) {
+			auto p = sp::create_namespace(v, path, shards, rf, ROOT_COMMAND);
+			exists = p.refused && p.refused->result == strata::verdict::version_conflict;
+			return p;
+		}, true);
 		if (o == Outcome::failed || o == Outcome::unplaced) {
 			co_return CreateAnswer{std::nullopt, o == Outcome::unplaced};
 		}
 		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
-		// nothing, so one it cannot read is asked again.
+		// nothing, so one it cannot read, or whose record is a create in flight not applied yet, is asked again.
 		const auto read = co_await index_at(std::move(path), true);
-		if (read.outcome == RootRead::Outcome::unknown) {
+		if (read.outcome == RootRead::Outcome::unknown || (!read.record && exists && o != Outcome::applied)) {
 			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
 		}
 		auto r = read.record;
@@ -869,7 +874,7 @@ struct RootRecords::Group {
 			co_return AttributesAnswer{};
 		}
 		// Refused at prepare, or at apply (the caller's condition, `proposal(c, false)`): either is a conflict once the
-		// record is read at another stamp. Still at the caller's stamp, nothing was decided.
+		// record is read at another stamp.
 		// A tombstone with no holders is never stored: its replace is the record's erase, at the same stamp.
 		const bool erase = attributes == cluster::tombstone({});
 		const auto o = co_await submit([&](const sp::view& v) {
@@ -878,22 +883,21 @@ struct RootRecords::Group {
 		if (o == Outcome::unplaced) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}};
 		}
-		// Applied or refused here: this replica's own records hold the outcome, and a refusal it cannot read placed
-		// nothing, so it is asked again. A failed one is read at the leader.
+		// Applied or refused here: this replica's own records hold the outcome. A failed one is read at the leader.
 		const bool decided = o != Outcome::failed;
 		auto current = co_await index_at(std::move(path), decided);
-		if (current.outcome == RootRead::Outcome::unknown) {
-			co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
-		}
-		if (o == Outcome::applied) {
+		const bool known = current.outcome != RootRead::Outcome::unknown;
+		if (known && o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
 		}
-		const bool moved = !current.record || current.version != read.version || current.record->shards.empty() ||
-						   current.record->shards.front().group != read.group;
-		if (!moved) {
-			co_return AttributesAnswer{};
+		const bool moved = known && (!current.record || current.version != read.version || current.record->shards.empty() ||
+									 current.record->shards.front().group != read.group);
+		if (moved) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
 		}
-		co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
+		// Not read, or still at the caller's stamp: a refusal placed nothing (it rests on a write of this leader not
+		// applied yet), so it is asked again; a failed one is unknown.
+		co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.

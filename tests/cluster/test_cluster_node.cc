@@ -68,6 +68,7 @@
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
 #include <climits>    // for PATH_MAX
+#include <condition_variable>  // for std::condition_variable
 #include <cmath>      // for std::floor
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit, std::malloc, std::free
@@ -2319,6 +2320,103 @@ void test_root_write_handoff() {
 	CHECK_EQ(other.load(), 0);
 }
 
+// Writes in flight at the root leader (3 nodes, node 1 leads): each round, writers at nodes 1 and 2, released at once,
+// replace a fresh path's attributes at the stamp they all read, then create one more path. A replace refused against
+// another's write not applied yet is decided: one applies, every other is a conflict naming that one's record; every
+// create answers the same record. None is unknown, none answers no record.
+void test_root_write_inflight() {
+	using Wrote = membership::AttributesAnswer::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	const auto within = [] { return rpc::Clock::now() + std::chrono::seconds(6); };
+	constexpr int writers = 8, rounds = 12;
+	int applied_total = 0, conflicts = 0, unknown = 0, wrong = 0, creates = 0, absent = 0;
+	for (int round = 0; round < rounds; ++round) {
+		const std::string path = "t" + std::to_string(round), made = "u" + std::to_string(round);
+		REQUIRE(await(loop, c[2].node->shard_map().create(path, 1, 1, cluster::unrequested)));
+		const auto held = await(loop, c[1].node->shard_map().stamped(path, within()));
+		REQUIRE(held.outcome == membership::RootRead::Outcome::present);
+		std::vector<membership::AttributesAnswer> answers(writers);
+		std::vector<std::optional<strata::placement::namespace_record>> records(writers);
+		std::mutex m;
+		std::condition_variable cv;
+		int phase = 0;  // 1 releases the replaces, 2 the creates
+		std::vector<std::thread> threads;
+		for (int k = 0; k < writers; ++k) {
+			threads.emplace_back([&, k] {
+				auto& map = c[k % 2 == 0 ? 1 : 2].node->shard_map();
+				{
+					std::unique_lock lock(m);
+					cv.wait(lock, [&] { return phase >= 1; });
+				}
+				answers[k] = await(loop, map.replace_attributes(path, held.stamp(), "a" + std::to_string(k), within()));
+				{
+					std::unique_lock lock(m);
+					cv.wait(lock, [&] { return phase >= 2; });
+				}
+				records[k] = await(loop, map.create(made, 1, 1, cluster::unrequested));
+			});
+		}
+		const auto release = [&](int to) {
+			{
+				std::lock_guard lock(m);
+				phase = to;
+			}
+			cv.notify_all();
+		};
+		release(1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));  // the replaces end well before
+		release(2);
+		for (auto& t : threads)
+			t.join();
+		int winner = -1, applied = 0;
+		for (int k = 0; k < writers; ++k)
+			if (answers[k].outcome == Wrote::applied) {
+				++applied;
+				winner = k;
+			}
+		applied_total += applied;
+		if (applied != 1) {
+			std::printf("  round %d: %d applied\n", round, applied);
+			++wrong;
+		}
+		for (int k = 0; k < writers; ++k) {
+			const auto& a = answers[k];
+			const bool named = a.current.record && winner >= 0 && a.current.record->attributes == "a" + std::to_string(winner) &&
+							   a.current.version > held.version && a.current.record->shards.front().group == held.record->shards.front().group;
+			if (a.outcome == Wrote::unknown) {
+				std::printf("  round %d: replace %d at node %d unknown\n", round, k, k % 2 == 0 ? 1 : 2);
+				++unknown;
+			} else if (!named) {
+				std::printf("  round %d: replace %d names another record\n", round, k);
+				++wrong;
+			} else if (a.outcome == Wrote::conflict) {
+				++conflicts;
+			}
+		}
+		for (int k = 0; k < writers; ++k) {
+			if (!records[k]) {
+				std::printf("  round %d: create %d at node %d answered no record\n", round, k, k % 2 == 0 ? 1 : 2);
+				++absent;
+			} else if (records[k] != records[0]) {
+				std::printf("  round %d: create %d answered another record\n", round, k);
+				++wrong;
+			} else {
+				++creates;
+			}
+		}
+	}
+	std::printf("root_write_inflight: %d rounds of %d writers: %d applied, %d conflicts, %d unknown; %d creates answered "
+				"the record, %d no record; %d wrong\n",
+				rounds, writers, applied_total, conflicts, unknown, creates, absent, wrong);
+	CHECK_EQ(unknown, 0);
+	CHECK_EQ(absent, 0);
+	CHECK_EQ(wrong, 0);
+	CHECK_EQ(applied_total, rounds);
+}
+
 // The root's lead moving, its replicas staying (root of 3): `take` empties the view of the node that gains the lead
 // and of the one that loses it. A record planted in each follower's view is gone at the new leader once it reads
 // itself leader, which then answers the root's record; with its last peer stopped it steps down, and the record
@@ -2443,7 +2541,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
