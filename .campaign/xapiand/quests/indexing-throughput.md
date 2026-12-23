@@ -71,6 +71,15 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
 
 Lead, 2026-12-23 (converge): split A3 into indexing-allocations.
 
+- Lead, 2026-12-23 (A5, A6, CI): A5 means its text. Master already writes different shards at once,
+  one child per shard (handler.cc:3349-3397), and the two-shard crash arm, TSan and the
+  one-child mutant prove it. The design's S5 pipelining is not this quest's: it becomes a hunt row.
+  harness/async_allowlist.tsv joins the file set for `seam_tap_mtx`'s row (shard.cc:1620, test-only,
+  WorkPool worker). A6's Linux half runs on document-gate's qemu VM (D105) with
+  memory-floor-linux's job.sh, after the landing code is fixed. The TSan crash-test abort (strata
+  `owner_break`, plain_macos ack=none, 1 of 4 CI runs) blocks landing until its stack is read and
+  attributed.
+
 ## May land early
 
 Behavior-preserving steps with identical output and their own before/after (a step that is slower is reverted, not landed).
