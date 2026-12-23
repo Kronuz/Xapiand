@@ -370,6 +370,26 @@ that `?commit` and the refresh levels close with one; its mutant restores `DB_DI
 Independent of group-commit-flush's B2 hazards (shard.cc `modified`, pool.h `committed_`, the single
 `commit_flight_`): no turn is released early, and the commit left is the one the autocommit already runs.
 
+Memory: what a RESTORE holds between checkpoints, and its bound. Without the closing checkpoint, a RESTORE's writes
+stay in two places until a checkpoint cuts them:
+
+1. The index's write buffer (prospect's `tuple_buffer` chunks, filled by `group::write`).
+2. The group log's retained entries (consensus `take_staged`, `persist`).
+
+At the high-water mark these two account for S7's extra heap; the turn's batches, the request bodies and the
+allocator are the same as T3's (docs/perf/indexing-restructure.md, "indexing-throughput S7"). The bound is the
+log's pressure checkpoint, one mechanism for every write. An in-turn proposal, PUT or RESTORE, checkpoints before
+its turn passes on once the shard's retained log reaches `LOG_BYTES / 2`: 8 MiB placed, or 32,768 entries
+(shard_group.cc `propose_entry`, `ShardGroup::pressed`). Within a load nothing else cuts: no strata indexing
+budget is configured (engine/strata/shard.cc `index_options`), and the autocommit waits 1 to 10 s. Per shard
+being written, that is at most 8 MiB of log, the write buffer of its documents (2.2 bytes per log byte measured,
+about 18 MiB), and the cut's segment build overlapping the next turn: about 30 MiB, the 38 MiB drop measured at
+C-logs' first cut. It scales with the shards written at once, not with a RESTORE's size. T3 bounded a RESTORE more
+tightly, by its request (1,000 documents under speed-floor's driver); S7 gives it the bound a PUT stream already
+has. The cost shows as a transient: the first cycle overlaps the load's start, so the peak is 33.5% higher on
+C-logs and 11.4% on C-wiki, while the settled footprint is lower than T3's (about 80 against 95-100 MiB on
+C-logs), because S7 builds fewer and larger segments and merges less.
+
 ## Allocation ownership on the hot path
 
 | Object | Owner | Lifetime | Reset |
