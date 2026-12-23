@@ -16474,6 +16474,125 @@
         "todo": "931a4c13"
       },
       "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T20:34:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T20:34:30",
+      "by": "campaign",
+      "closed": "answered records-view by quest message; its fresh contributor is building and will set State",
+      "id": "msg-1342",
+      "settles": {
+        "todo": "81242098"
+      },
+      "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T21:00:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T21:00:00",
+      "by": "campaign",
+      "closed": "landed at Xapiand:1ea51227f",
+      "id": "msg-1343",
+      "settles": {
+        "todo": "f8e770b0"
+      },
+      "text": "to do, critical path first:\ntodo: land numeric-id-collision (nothing keeps it from landing; new): `campaign land numeric-id-collision`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T21:05:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T21:05:43",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1344",
+      "items": {
+        "indexing-throughput": "frees tests/test_loop_yield.cc for indexing-throughput"
+      },
+      "settles": {
+        "start": [
+          "indexing-throughput"
+        ]
+      },
+      "text": "numeric-id-collision landed: unlocks frees tests/test_loop_yield.cc for indexing-throughput"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T21:31:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T21:31:06",
+      "by": "campaign",
+      "closed": "jobs read: suite fd17a5 and probe c23be8 passed; security accepted; landing waits on CI",
+      "id": "msg-1347",
+      "settles": {
+        "todo": "69c03aca"
+      },
+      "text": "to do, critical path first:\ntodo: resume consensus-founding-adopt (its journal waits on jobs 261222-204552-fd17a5 and 261222-204557-c23be8, which passed 5 min ago; new): `campaign status consensus-founding-adopt`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-22T21:28:34",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1345"
+    },
+    {
+      "at": "2026-12-22T21:28:35",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1346"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:31:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:31:35",
+      "by": "campaign",
+      "closed": "a fresh contributor is reading both jobs and filling T1's rows, then T2",
+      "id": "msg-1349",
+      "settles": {
+        "todo": "cbbc67b0"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-throughput (its journal waits on jobs 261222-220949-17372c and 261222-220953-a132a6, which passed 2 min ago; new): `campaign status indexing-throughput`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:42:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:42:12",
+      "by": "campaign",
+      "closed": "answered: option (a), shard.cc and pool.h added; T2 ruling in the quest's Decisions; msg-1 to indexing-throughput",
+      "id": "msg-1352",
+      "settles": {
+        "todo": "195f74fd"
+      },
+      "text": "to do, critical path first:\ntodo: answer indexing-throughput (its journal waits on the lead: blocked on lead: T2 needs src/database/shard.cc and src/database/pool.h in the file set (msg to lead); T1 done; probe jobs 261222-223718-0103b1 261222-223719-4ac0e0 measure T2's gain; it asks: - T2 needs src/database/shard.cc and src/database/pool.h (ShardEndpoint's flag) in the file set; asked the lead. Options: (a) add both (recommended: the step lives there); (b) run step 2 or A3 first, within the set (A3 cannot move C-logs' docs/s: its allocations are off the turn).; new): `campaign status indexing-throughput`, answer it (`campaign message indexing-throughput TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:42:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:42:11",
+      "by": "records-view",
+      "closed": "recorded as a hunt row (cluster tests failing only in a loaded suite)",
+      "id": "msg-1351",
+      "text": "records-view hunt rows (load flakes, not reproduced at head or master). Probes, each beside 3 busy loops: head 261222-214412-cbcd47 + 261222-222617-680312, master 261222-211311-cd8779 + 261222-222619-a4b59b: 0 failures in 10 runs per test per commit (leader_down 6 per commit). Job history (~95 suite passes each): (1) test_index_delete_http failed in 6 suites, 5 at master-ancestor commits (e.g. memory-floor-wiki 7b894bae8, 261222-052554-dacf41): pre-existing. (2) cluster_parity_delete_down failed 4x, incl. 261217-024644-b1bd44 at 3c728f202 (in master): pre-existing. (3) cluster_process_multishard: only 7a2bf1 (1/~100; shards slow to found at load 79, every later write and read passed). (4) cluster_parity_delete_leader_down: only c17166 (1/95). For (4) a code path equal at master: 503 is index_delete.cc:731 (Server::read unknown) at 2.7 s = the follower's 100+200+400+800+1000 ms backoff; then the asker wins the election, lookup_from's leads() branch calls answer() once, and index_at's applied() refuses (driver role not yet Leader, or read_applied before its term commits) -> unknown with no retry, where a follower's read retries to the deadline (again_after: reads always). Not a view transition (read never hits the view). Fix candidate, in my set (shard_map.cc): a read answered nullopt in the leads() branch goes to again() until the deadline; its fails-without test needs a root whose new leader refuses reads (a 2-replica root test, not there today). Rule wanted: hunt rows for (3)/(4), or I take the (4) fix here. Suite requeued at the head."
     }
   ],
   "pins": [
@@ -18467,15 +18586,15 @@
       ],
       "parked": "2026-12-21T16:42:15",
       "provides": [],
-      "reason": "needs consensus-founding-adopt (its founding API) before it starts; strata-pin-leave-rows' pin is in",
+      "reason": "the wiring step needs src/cluster/node.cc and membership_root.*, held by records-view; one-delete and the consensus repin have landed",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
       "until": [
-        "consensus-founding-adopt"
+        "records-view"
       ],
-      "updated": "2026-12-22T19:19:22",
+      "updated": "2026-12-22T22:29:33",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
@@ -23982,7 +24101,40 @@
       "worktree": ""
     },
     "consensus-founding-adopt": {
-      "accepted": {},
+      "accepted": {
+        "security": {
+          "at": "2026-12-22T20:52:03",
+          "base": "bccc3601f0e8af10ea6a999a09bea940f04cf153",
+          "blobs": {
+            ".scratch/consensus-founding-adopt/.purpose": "100644:edffe083b0a7b0850221228e501afe334e21367f",
+            ".scratch/consensus-founding-adopt/probe.cc": "100644:10d0ee26e87dc370eeb858a5a56e77cf8308fa0e",
+            ".scratch/consensus-founding-adopt/probe.cmake": "100644:b3fc6881ab16cf971e4871bd070843fcd912b4a2",
+            ".scratch/consensus-founding-adopt/probe.sh": "100755:d55e6bd78615e83148aea072a64ef4707407b2d8",
+            "CMakeLists.txt": "100644:c05cfff5c0cff7443f8bd2f9a5d7c3cce095b727",
+            "docs/mechanisms/cluster-membership.md": "100644:c7e92ac79efb16fb3895ec1496f2fed69866b68c",
+            "src/cluster/groups.cc": "100644:9eb432f2773223a0475752078ee3f0c8c62bc5cb",
+            "src/cluster/identity.cc": "100644:f6e0328d42260151d0d898edb62e8618137f91e3"
+          },
+          "by": "review",
+          "commit": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+          "criteria": "2891d6c57d284636",
+          "diffs": {
+            ".scratch/consensus-founding-adopt/.purpose": "a9237fe71bbee36f",
+            ".scratch/consensus-founding-adopt/probe.cc": "bc1a8063aa18986d",
+            ".scratch/consensus-founding-adopt/probe.cmake": "2d9e3ae72daa6db4",
+            ".scratch/consensus-founding-adopt/probe.sh": "1a8e1c60e888c856",
+            "CMakeLists.txt": "114d3f061157f3b7",
+            "docs/mechanisms/cluster-membership.md": "53fa9a1122c3ad3d",
+            "src/cluster/groups.cc": "1dd8551d380bdc71",
+            "src/cluster/identity.cc": "7a0baf4d5aa76756"
+          },
+          "findings": {},
+          "note": "",
+          "review": "f5a98ccb6dd10118a215a0b0713dcf73317605be",
+          "reviewed": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "detent:consensus-founding"
       ],
@@ -24007,9 +24159,57 @@
         "docs/mechanisms/cluster-membership.md",
         ".scratch/consensus-founding-adopt/**"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T22:27:27",
+          "ci": {
+            "carried": true,
+            "commit": "2b7a64002709ccbb4aab5c48e36586bf9d24979e",
+            "runs": [
+              51231246384
+            ]
+          },
+          "commit": "1f8359a43305ceeb79a940d82dfd2622101f22aa",
+          "criteria": {
+            "A1": "261222-204552-fd17a5 (the build and suite at the API and pin), and the diff at 3b735eec3: identity.cc's make_ca, csr_der, pem_of and the Issuer round trip gone; found_cluster calls consensus's fresh_identity, found_ca, found_node; publish is transport::publish; consensus pin bc89f1a (CMakeLists.txt:751), with journal 9e507b4, completion c4d6fab, faultlab b07c702 (msg-1)",
+            "A2": "261222-204552-fd17a5 (passed at 54ab34d1be53; only 1 merge from main since, none touching its files), 261222-204557-c23be8 (passed at 54ab34d1be53; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at 2b7a64002709 (carried to 1f8359a43305 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "3b735eec336e1a01cd7c8dee75c051fe1dfe56a9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-204552-fd17a5",
+              "level": "light",
+              "seconds": 1503.8,
+              "state": "done",
+              "what": "consensus-founding-adopt check build-test at 3b735eec336e"
+            }
+          ],
+          "final": true,
+          "from": "545db5dd601461ef9605afdcd70176af6e773437",
+          "reason": "",
+          "tested": "1f8359a43305ceeb79a940d82dfd2622101f22aa"
+        }
+      ],
       "lenses": [
         "security"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-22T19:41:26",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1f8359a43305",
+          "at": "2026-12-22T19:41:26",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: msg-1337 and msg-1338 ruled in the quest's Decisions (2026-12-22 entry): pins move in this quest (journal 9e507b4, completion c4d6fab, faultlab b07c702, consensus bc89f1a), the suite and CI decide; A2 allows the leaf notBefore backdate 300 s -> 3600 s as the one change; files widened to docs/mechanisms/cluster-membership.md and .scratch/consensus-founding-adopt/**. Set State to working."
+        }
       ],
       "milestone": "first-release",
       "needs": [
@@ -24018,10 +24218,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T19:43:45",
-      "worktree": "../Xapiand-wt/xapiand/consensus-founding-adopt"
+      "updated": "2026-12-22T22:29:02",
+      "worktree": ""
     },
     "consensus-group-last": {
       "accepted": {},
@@ -35107,6 +35307,8 @@
     "indexing-throughput": {
       "accepted": {},
       "after": [],
+      "base": "d7f75000a80b661ae924d28941eaec734bcb00ed",
+      "branch": "quest/xapiand/indexing-throughput",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -35142,7 +35344,9 @@
         "src/database/schema/plan.*",
         "src/database/schema/index.cc",
         "src/index_resolver_lru.*",
-        "tests/test_loop_yield.cc"
+        "tests/test_loop_yield.cc",
+        "src/database/shard.cc",
+        "src/database/pool.h"
       ],
       "landed": [],
       "lenses": [
@@ -35154,9 +35358,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-21T12:26:02"
+      "updated": "2026-12-22T22:39:20",
+      "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
       "accepted": {},
@@ -39813,8 +40018,35 @@
       "files": [
         "docs/perf/memory-floor.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T20:46:27",
+          "ci_skipped": "docs-only quest (docs/perf/memory-floor.md and its journal); suite d52a2f green at 64a5f2b1c; the carried CI failure at 19bb39afc is test_node's TSan ack_none flake at master (hunt row, 1/30 alone)",
+          "commit": "08b832f620d5d4ae70de9a3476bf49677c923b62",
+          "criteria": {
+            "A1": "`docs/perf/memory-floor.md`, \"Linux: cgroup v2 memory.peak at 8 MiB\": from six exclusive VM jobs (ids ending 43a86a, baed94, 472925, 3cfec5, 11534e, e33be4, all exit 0, at the commits the table names). S/X memory.peak medians: C-wiki 0.554, C-logs 0.849; met on both"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "64a5f2b1c8ead15d4e07458b301317b28a2e799f",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-202137-d52a2f",
+              "level": "light",
+              "seconds": 1313.9,
+              "state": "done",
+              "what": "memory-floor-linux check suite at 64a5f2b1c8ea"
+            }
+          ],
+          "final": true,
+          "from": "5836c74f05871aa21a21f54a24618797b7548f78",
+          "reason": "",
+          "tested": "64a5f2b1c8ead15d4e07458b301317b28a2e799f"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "memory-floor-wiki"
@@ -39822,10 +40054,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "Linux cgroup memory.peak for memory-floor-wiki's landed bound, in a local qemu VM",
-      "updated": "2026-12-22T17:28:33",
-      "worktree": "../Xapiand-wt/xapiand/memory-floor-linux"
+      "updated": "2026-12-22T20:46:46",
+      "worktree": ""
     },
     "memory-floor-wiki": {
       "accepted": {
@@ -42058,7 +42290,56 @@
       "worktree": ""
     },
     "numeric-id-collision": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T20:57:41",
+          "base": "c7e5b6c9d42c9feaa8217a3f2a3c6c3063a1391a",
+          "blobs": {
+            "docs/design/one-id.md": "100644:2a82a49c45284e1cc292022e9f09abba7630abc4",
+            "docs/mechanisms/document-ids-and-versions.md": "100644:6253390cc44c009afa1639090b3d38f7727f1663",
+            "docs/mechanisms/placement.md": "100644:c8da3b890adda7bb7e350d1984b6bc48bbd98183",
+            "src/database/handler.cc": "100644:e9122b5db5af34fda13984baa590a84f6ff3fe7c",
+            "src/database/handler.h": "100644:8ec32e211c55a2e8897360f2ec7e5e368929178c",
+            "tests/test_loop_yield.cc": "100644:5e3fd4399c46def1520b469bc2f03ac88a86acf1",
+            "tests/test_node.cc": "100644:6c7fc4d3b5877adfe2aa4e9ce8c5ce0ed22a00b7"
+          },
+          "by": "review",
+          "commit": "bf6379b45adee1712d3e6b89b4b28c12baf9364c",
+          "criteria": "bec80824630bec6e",
+          "diffs": {
+            "docs/design/one-id.md": "39cabf7cba78b327",
+            "docs/mechanisms/document-ids-and-versions.md": "99d7030fa0e2791f",
+            "docs/mechanisms/placement.md": "aeb09bf7de7c1d25",
+            "src/database/handler.cc": "6a29953484d5392a",
+            "src/database/handler.h": "7d7fd05e53b9ec62",
+            "tests/test_loop_yield.cc": "ecd323ddae40606f",
+            "tests/test_node.cc": "340c96f529998bcf"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "bash -c 'mkdir -p run && cd run && ../build/bin/xapiand_test_loop_yield test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone'",
+                  "commit": "7585c10a83db4f727916280e7c1c1a13aa1218af",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-192312-042a8c",
+                  "level": "light",
+                  "seconds": 5.0,
+                  "state": "done",
+                  "what": "F1: E4 and script path test"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "83da82bace8b822b3bfaf9588b510f7dfe56d649",
+          "reviewed": "d904722407384d2f6de7445a93bf762ddb79c54c",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "7b22cae68dcd9cde4205ff7f4c6f20b6d8258f57",
       "branch": "quest/xapiand/numeric-id-collision",
@@ -42083,19 +42364,80 @@
         "docs/mechanisms/document-ids-and-versions.md",
         "docs/design/one-id.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T20:58:38",
+          "ci": {
+            "carried": true,
+            "commit": "bf6379b45adee1712d3e6b89b4b28c12baf9364c",
+            "runs": [
+              51217902387
+            ]
+          },
+          "commit": "1ea51227f4b87512bcc9af87522d30502fcadb20",
+          "criteria": {
+            "A1": "261222-192309-a00f78 (passed at bf6379b45ade; only 1 merge from main since, none touching its files)",
+            "A2": "261222-192309-a00f78 (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192312-042a8c (passed at bf6379b45ade; only 1 merge from main since, none touching its files); fails without: 261222-192315-46bd73",
+            "A3": "261222-192310-8581ca (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192309-bd94c3 (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192309-004ced (passed at bf6379b45ade; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at bf6379b45ade (carried to 1ea51227f4b8 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "7585c10a83db4f727916280e7c1c1a13aa1218af",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-192319-090f05",
+              "level": "light",
+              "seconds": 985.8,
+              "state": "done",
+              "what": "numeric-id-collision check build-test at 7585c10a83db"
+            }
+          ],
+          "final": true,
+          "from": "dd0803cdc136f56278059e6ce69ad289c1f2cd50",
+          "reason": "",
+          "tested": "1ea51227f4b87512bcc9af87522d30502fcadb20"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-22T17:33:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1ea51227f4b8",
+          "at": "2026-12-22T17:33:21",
+          "by": "contributor numeric-id-collision",
+          "id": "msg-1",
+          "text": "Lead: option 1 replaces least-used placement, which tests/test_node.cc encodes outside the file set: test_document_ids_are_themselves (stride_s3 expects 10,13,16 in shard 0, 'shard 0 is the least used'; bucket placement gives 10,11,12 round-robin) and the comments of test_new_numeric_ids_spread_over_the_shards_while_buffered (passes: consecutive ids round-robin). How-it-works notes docs/mechanisms/placement.md and docs/mechanisms/document-ids-and-versions.md also describe least-used. Request: add tests/test_node.cc, docs/mechanisms/placement.md, docs/mechanisms/document-ids-and-versions.md to the file set; I update their expectations and wording in this round. Also DatabaseHandler::add_document (no callers) goes with least_used_shard."
+        },
+        {
+          "announced": {
+            "at": "2026-12-22T17:36:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1ea51227f4b8",
+          "at": "2026-12-22T17:36:06",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: tests/test_node.cc, docs/mechanisms/placement.md and docs/mechanisms/document-ids-and-versions.md are in the file set; update their expectations and wording to bucket placement this round, and remove DatabaseHandler::add_document with least_used_shard. State the id change in the journal (stride per shard -> consecutive across buckets) so the review sees it."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T19:12:49",
-      "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
+      "updated": "2026-12-22T21:07:05",
+      "worktree": ""
     },
     "numeric-range": {
       "accepted": {},
@@ -49366,7 +49708,9 @@
         "src/cluster/node.cc",
         "src/cluster/server.cc",
         "tests/cluster/test_shard_map.cc",
-        "tests/cluster/test_cluster_node.cc"
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt",
+        "docs/perf/query-floor-wiki.md"
       ],
       "landed": [],
       "lenses": [
@@ -49380,7 +49724,7 @@
       "risk": "high",
       "status": "active",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-22T20:26:57",
+      "updated": "2026-12-22T20:40:31",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {

@@ -39,6 +39,7 @@ format. `Server::record`, `Server::read` and ShardMap's read API keep their sign
 
 ## Decisions
 
+- Lead, 2026-12-22 (msg-1351): the leader-branch read gap (the asker becomes leader during its read retries, `lookup_from`'s `leads()` branch answers once, the leader's applied read refuses, nothing retries; the 503 in cluster_parity_delete_leader_down, the same at master) is fixed here in shard_map.cc, with a two-replica root test that fails without it: it is the read path this quest owns. cluster_process_multishard (one shard of five seen, once, this branch only) gets one check before a hunt row: whether the shard listing reads through the view; if it does, root-cause it against the lifecycle table; if not, a hunt row with its numbers. test_index_delete_http and cluster_parity_delete_down fail at master's ancestors too: the loaded-suite hunt row. A1's design review was accepted at dc4add11f.
 - Lead, 2026-12-22 (msg-1335, msg-1336): the generation-cache dependency (cb12102, declared beside lru_cache, MakeAvailable, its source dir on the include path) is committed on this branch now, so jobs and CI build it; CMakeLists.txt joins the file set once consensus-founding-adopt, which holds it for its pins, lands, and this quest lands after it. tests/cluster/test_cluster_node.cc joins the set: :1197's expectation becomes the leader's hit answering the record.
 - Lead, 2026-12-21: option 2 of query-floor-wiki's site R (a records view any thread reads), not
   a per-request memo or a carried read: it removes both hops on every node, closed or clustered.
