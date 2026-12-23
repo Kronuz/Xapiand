@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for review
+State: waiting on jobs 261223-062631-c4bf68 261223-062636-947120 261223-062641-2c0213 261223-062646-43efd0 261223-062657-a55369 261223-062701-a266e7 261223-062704-699cdc
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -79,7 +79,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. If 4aaea6 passes: the evidence round: A1 root_write_handoff plain + --fails-without at m1 (ebe1d33b6), A2
+1. Read the evidence round's jobs (State); on a failure, root-cause it. Queued: A1 root_write_handoff plain + --fails-without at m1 (ebe1d33b6), A2
    placed_boundary plain + --fails-without at m2 (d20f37f78), A3 20-run probe beside busy loops (--cpus; needs the
    `xapiand` target), TSan on cluster_server/shard_map tests, `campaign verify`.
 
@@ -108,16 +108,17 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | 261223-062631-c4bf68 (root_write_handoff x10, running); 261223-062636-947120 (same at m1-ignore-unplaced ebe1d33b6, --fails-without, running) |
+| A2 | 261223-062641-2c0213 (shard_map placed_boundary, running); 261223-062646-43efd0 (same at m2-placed-as-unplaced d20f37f78, --fails-without, running) |
+| A3 | 261223-062657-a55369 (cluster_parity_delete_writers 20 rounds beside 4 busy loops, --cpus 8, running) |
+| A4 | 261223-062701-a266e7 (TSan: cluster_shard_map_* and cluster_server_* ctest, --cpus 4, running); 261223-062704-699cdc (build-test, campaign verify, running) |
 
 Probes (no criterion):
 - 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
 - 261223-035122-fbfd85 at 8e650d6f8: build failed (create_index's test callers); superseded by 1542d3.
-- 261223-041231-1542d3, 261223-041754-dcb933, 261223-041834-53ae72: see Doing.
+- 261223-041231-1542d3, 261223-041754-dcb933, 261223-041834-53ae72, 261223-051207-4aaea6: see Doing.
+- msg (lead, 2026-12-23, evidence round): done, the jobs above; branch pushed at f1f567103, mutant refs pushed too.
 - Mutant refs (rebuilt on 15ff91abc): refs/mutants/root-write-not-leader/m1-ignore-unplaced (ebe1d33b6: the shard
   map neither retries nor serves unplaced, for A1) and m2-placed-as-unplaced (d20f37f78: `placed` answers every
   write that did not apply accepted unplaced, placed ones included, for A2). Earlier: 5577e0022, 912d23c7e.
