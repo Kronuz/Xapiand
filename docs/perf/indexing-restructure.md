@@ -188,6 +188,42 @@ A/A's spread): the same encode on other workers plus K chore hand-offs per slice
 Against speed-floor's X in T1 (another job): C-logs about 21,780 / 8,085 = 2.69x, C-wiki 9,731 / 2,421 = 4.02x.
 What the turn still holds after T3 is unmeasured: the next profile names it before a T4.
 
+### What the turn holds after T3 (C-logs)
+
+`prof.sh` at Xapiand:1be5ac975 (T3 with master merged), strict, T1's method (job 261223-033350-0782d5): the timed
+runs 20,685 and 21,365 docs/s on 2.34 and 2.46 cores, request p50 181 and 178 ms with 4 in flight. Shares of the
+sampled wall (7,006 ticks), set beside T1's rows; the encode is busy on K = 4 workers at once, so its wall is about
+a quarter of its busy samples (a lower bound: uneven runs wait for the slowest).
+
+| Turn part (thread) | T3 | T1 |
+|---|---|---|
+| ordering pass, busy (one worker) | about 3.5% | (in prepare's 8.9%) |
+| encode, busy on 4 workers: `finalise_write` 22.0%, zstd within it 10.3%, `command_write` 5.0% | 33.6% busy, about 8.4% wall | 27.8% + 4.8% |
+| per-write `leadership()` hops | 0 | 25.0% |
+| proposal: the journal's loop (`JL`) | 3.5% | 9.0% |
+| proposal: the log's `F_FULLFSYNC` (completion queue) | 5.2% | 4.6% |
+| apply to the write buffer (`JC02`) | 22.1% | 13.9% |
+| commit: `F_FULLFSYNC` in `sync_and_commit` (`JC02`), one per request | 14.0% | 7.8% |
+| sum (encode at its wall) | about 57% | about 93% |
+
+The turn no longer fills the wall: with 4 senders the load is bound by each request's latency (4 x 1,000 / 0.181 s
+is 22,100 docs/s), its work before the turn (Schema::index, term generation: 25% of busy samples, on all workers)
+plus its wait for the turn plus the turn. A shorter turn buys less than 1 / (1 - share) on this load. Off the turn,
+workers wait 262 samples on `UUIDGenerator`'s mutex (`cuuid_v6::generate`, one UUID per C-logs document) and 185 on
+`Node::get_node`'s.
+
+Ranked next steps, C-logs (upper bounds 1 / (1 - share), lower on this latency-bound load):
+
+1. **Apply after the turn** (22.1%, up to 1.28x): release the turn once an entry is durable and apply behind the next
+   slice's prepare. Changes when a write is visible and the turn's ordering: a design check first.
+2. **The commit's `F_FULLFSYNC`** (14.0%, up to 1.16x): one per request; sharing it across requests' commits changes
+   durability per acknowledgement: a design check first.
+3. **Option 2, the encode before the turn** (about 8.4% of wall, up to 1.09x; more where the 4 runs are uneven): a
+   speculative encode with `_version` 1 (both corpora mint their ids outside the turn), checked in the turn and
+   redone there on a miss. Same log bytes, entry order and durability.
+4. **A3's allocations and the two mutexes off the turn**: CPU per document and request latency, so docs/s through the
+   latency bound above.
+
 ## Phase 1, S2: the one walk, the plan as its memo
 
 The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds

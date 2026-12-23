@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: blocked on lead: T3 measured short of plan (1.16x / 1.17x against 1.41x / 1.29x); a profile of T3 before a T4, or option 2 (msg-2)
+State: working: T4 planned (option 2, the encode before the turn); a fresh session builds it
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,21 +60,45 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - 84561c killed (FAIL test_indexing_restructure_turn.cc:409 `reported`, `cancelled` run alone); TSan b653ab passed
   (459 checks, no report). Every T3 job has ended. Branch pushed at Xapiand:b770b51fb.
 
+- msg-1 (lead, T2 approved; shard.cc and pool.h in the set): done; T2 is Xapiand:b0ed1f27c, measured above and in
+  docs/perf/indexing-restructure.md.
+- msg-3 (lead: T3 lands as measured; profile it, rank the next step): master merged (Xapiand:1be5ac975, records-view).
+  Profile 261223-033350-0782d5 (strict, prof.sh, T1's method) at the merge: C-logs 20,685 / 21,365 docs/s, request
+  p50 181 ms. The turn now holds about 57% of the wall (T1: 93%): apply on JC02 22.1%, the commit's F_FULLFSYNC
+  14.0% (one per request), log F_FULLFSYNC 5.2%, JL 3.5%, ordering 3.5%, encode 33.6% busy on 4 workers (about 8.4%
+  wall). The load is now latency-bound per request (4 x 1,000 / 0.181 s = 22,100). Rank, with upper bounds: apply
+  after the turn 1.28x, commit fsync 1.16x (both change visibility/ordering or durability: design checks, the
+  lead's); option 2 up to 1.09x (identical bytes, order, durability); A3 and the UUID/get_node mutexes off the turn
+  (CPU, latency). Rows: docs/perf/indexing-restructure.md "What the turn holds after T3".
+- T4 plan (option 2, buildable without a stop: no log byte, entry order or durability changes):
+  - Mechanism: `write_document`'s batched path, before `take_turn`, runs `finalise_write` with a predicted
+    `_version` of 1 and `command_write` on a copy of the request's document, off the turn, on the request's own
+    worker; the ordering pass compares the turn's decided version (and the issued `_id`, for integer-id indexes)
+    with the prediction; on a match it keeps the pre-encoded bytes, on a miss it falls back to T3's deferred encode
+    for that write. C-logs and C-wiki RESTOREs of new keys all hit.
+  - Identical: the same functions on the same inputs (the prediction is used only when equal to the decision).
+    The docid is set in the turn: `command_write`'s output must not depend on it, or the docid is patched where
+    the entry encodes it; check this first (T3's tap clears the docid: it is in the bytes).
+  - Expected: up to 1.09x C-logs docs/s, less on this latency-bound load; CPU per document about the same.
+  - Proof as T3: `entries` gains a fourth arm (pre-encoded) on keys, numeric ids, replaces (all misses) and both
+    corpora; a hit/miss count per RESTORE as a value test; a mutant that keeps a mispredicted encode (replaces
+    must fail `entries`); exclusive A/B against T3 with A/A, 5 rounds, both corpora.
+
 ## Next
 
-1. T3 falls short of its plan (1.16x / 1.17x against 1.41x / 1.29x): a fresh profile of T3 on C-logs names what the
-   turn holds now before a T4; option 2 (encode before the turn, msg-2) goes to the lead with those numbers if the
-   encode is still the turn's largest share.
+1. T4 (plan in Doing, msg-3): check where the docid enters `command_write`'s bytes; then build the pre-turn encode,
+   tests first (a fourth `entries` arm, a hit/miss count), quiet light locally; commit, State "ready for review",
+   then turn tests, the mutant, TSan, the suite and the exclusive A/B with A/A against T3.
+2. Lead's call (Blocked on): apply after the turn and the commit's F_FULLFSYNC, the two larger shares.
 
 ## Blocked on
 
-- Nothing. msg-2 ruled T3 option 1 (it settled the mechanism question below, kept for the record; its C-logs
-  premise is corrected under msg-2 in Doing). The record cannot be finished before the turn with identical bytes
-  (its `_version` and, on C-logs, its issued `_id` are decided in the turn; zstd covers both). Options: (a) parallel encode in the turn
-  (plan above): identical on every success path; differs only in the two failure edges named there (a counter left
-  higher, never lower); (b) speculative encode before the turn: identical, but misses every C-logs write; (c) (a)
-  with the throwing half (decode) kept serial in the ordering pass: no edge (1), about half the gain. Recommend
-  (a). I stop T3 here until the ruling.
+- Design checks for the lead (not started): (a) apply after the turn (22.1% of C-logs' wall, up to 1.28x): an entry
+  durable in the log releases the turn and applies behind the next slice's prepare; changes when writes become
+  visible and the turn's ordering of apply. (b) the commit's F_FULLFSYNC per request (14.0%, up to 1.16x): one
+  device flush shared by the commits of concurrent requests; changes durability per acknowledgement only if a
+  request is answered before its flush. Recommend (b) first: one flush covering N commits keeps every acknowledged
+  request durable; (a) needs a lifecycle table.
 
 ## Evidence
 
