@@ -1,0 +1,47 @@
+# indexing-allocations: allocations per document cut 5x across msgpack, strata and the engine bridge (split from indexing-throughput)
+
+Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status indexing-allocations`.
+
+## Outcome
+
+Indexing a document allocates at least 5x less than master at indexing-throughput's merge-base
+(295.2 allocations per document on C-logs, 455.3 on C-wiki; job 261223-114700-822810), counted, with
+identical output. indexing-throughput's ranked plan (docs/perf/indexing-restructure.md, "the profile at
+S7 and the ranked plan") reaches only 2.2x / 2.0x site by site, so this quest starts with a design for a
+per-document arena or equivalent across Kronuz/msgpack, strata and src/engine/strata.
+
+## Acceptance criteria
+
+Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
+needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
+(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
+(CI green at the landed commit) when no job can show it.
+
+- A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
+
+
+## Contracts
+
+<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
+quest depending on it can start before it lands.>
+
+## Decisions
+
+- Lead, 2026-12-23: split from indexing-throughput by converge (its outcome, 2x X, holds on macOS at
+  3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
+  own quests in those repositories.
+- Owner, 2026-12-23 (D223): in the first release.
+- Lead, 2026-12-23: the design step owns docs/design/indexing-allocations.md only; the code files
+  (indexing-throughput's set, Kronuz/msgpack and strata as their own quests) join when
+  indexing-throughput lands (`after`).
+
+## May land early
+
+<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
+everything waits for the review; `land --upto` refuses then.>
+
+## Tasks
+
+<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+after T0)`. Each merges into the quest branch on its own tests.>

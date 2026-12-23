@@ -24,6 +24,28 @@ No format, wire or API change; results stay identical.
 D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies: profile first, one change at a time, an A/A beside each A/B, stop at the margin or the third loser in a row and report.
 
 - Lead, 2026-12-21 (e2/e3, docs/perf/query-floor-wiki.md): changes 1-3 land early once their identity jobs and the suite pass (May land early). C-wiki still misses at `and`/phrase p50 (0.96-1.13) and phrase p99 (0.87-0.97); the harness resolves about 10% (X against itself 0.90-1.09). Next: p4's per-class table picks the site among the engine (34% of S's server time), http_lib (27%) and the request path (about 25%), and the set widens there (Tasks). About half of S's client-side time is the Python driver itself, a fixed cost both arms pay that pulls every ratio toward 1; cutting it changes speed-floor's instrument, a gate change that waits for the owner's yes. A3's target stays as written.
+- Lead, 2026-12-23 (r2 read): site M dropped (ab/nm doesn't confirm the bound: MallocMediumZone=0
+  trades the medium madvise for large-zone map/unmap); change 4 reverted (no resolved win);
+  agg_stats/search p99 on C-logs is noise (g1-g5: the same binaries reverse sign). Site E's files
+  (src/index_resolver_lru.*, src/endpoint.*, src/manager.*) join the set; indexing-throughput
+  released the LRU, which it never changed. A 7-15% site can't clear a 0.64-0.86 s latency
+  phase's spread: this quest's deciding A/Bs may run a longer latency phase (a quest-local
+  measurement, named in each job); the gate's harness and the A3 table's procedure stay as the
+  quest file defines them, and changing those is the owner's call.
+- Lead, 2026-12-23 (site E's unit): option (a). Site E (index resolution: 22-28% of the count
+  classes' busy samples, 9-14% of search's in p5) is one change: its pieces land together and are
+  measured as one A/B with an A/A, because a 1-6% piece cannot resolve inside the spread and the
+  site can. Each piece keeps its own test and identity; the third-loser rule counts sites, not
+  pieces. A3's target stands (every class at most 0.8x X at p50 and p99).
+- Lead, 2026-12-23 (site E's files): src/database/wide_search.*, src/database/schemas_lru.* and
+  tests/test_endpoint.cc join the set. `pass_gates` lives in src/server/search_views.cc, which
+  indexing-throughput holds for S7: build it on this branch (gates decide landing, not starting);
+  it joins the set when indexing-throughput lands, and this quest lands after it.
+
+- Owner, 2026-12-23 (D224): A3's latency phase uses a C client under harness/latency/ (keep-alive
+  HTTP/1.1, the same request bodies and order as speed-floor's driver, p50/p99 per class). The
+  index phase and the gate's other phases stay on speed-floor's driver. Before/after reruns at
+  master and at this branch with the C client; the r4 per-stage split rerun with it.
 
 ## May land early
 

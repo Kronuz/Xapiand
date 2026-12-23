@@ -14,11 +14,9 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
 - A4 One encode: each document is encoded once on its way to strata; output identical.
 - A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
 - A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
-
 
 ## Contracts
 
@@ -30,6 +28,48 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
 - Lead, 2026-12-22 (A6 rows): A6 is the final table only, at the code that lands, on macOS and Linux. Step jobs (T2's test, mutant, suite, A/B and A/A, ids ending 7c6673, a39fa6, 027dae, 5529ec, 74f737, daed1c, 9e43ba) are step evidence cited by suffix in the perf doc, never A6's row. T3 is the stored record finished outside the write turn (finalise_write's encoding and zstd off the turn), covering most of A4; same proof shape as T2.
 - Lead, 2026-12-22 (T2): T1 names the serial stage: the index's write turn (`Shard::restore_slice`, shard.cc:1355) holds `take_turn` through the slice's prepare and each proposal; per-write leadership() hops are 25% of C-logs' wall. T2 is one leadership check per RESTORE slice, with one term comparison before proposing (a changed term fails the slice not_leader). src/database/shard.cc and src/database/pool.h join the set. Proof: identity checks, a value test counting leadership() calls per slice with a fails-without job, a term-change test, and the exclusive A/B with A/A. The correctness review covers leadership loss mid-slice.
 - Lead, 2026-12-22: starts after numeric-id-collision (landed 1ea51227f; it held tests/test_loop_yield.cc). First step is measurement: a fresh profile of master on both corpora (CPU per phase, allocations per site, pool lane occupancy), then steps in order of measured cost. The PoolExecutor open_for hunt row (pool.cc:742: flush-class segment builds run merge-class, one at a time per index) and the Linux VM rate (S at 0.645 of X on C-logs, memory-floor-linux) are the first suspects for A5 and A6; src/database/pool.* joins the file set when that step starts. msgpack-zone-decode has landed, so A3's msgpack work starts from it; a Kronuz/msgpack change is its own quest there. A5's cluster dependency is met (cluster landed).
+- Lead, 2026-12-23 (after group-commit-flush's design review, B1/B2): sharing flushes gains
+  about 1.000x on C-logs (the review's model, job ending 27fcc2: 4 in flight rarely overlap), so
+  the 14% commit flush is attacked at its cause. First answer, with file:line: why does each
+  restore request checkpoint, when journal-replaces-wal made the journal the WAL? If an
+  acknowledged write is durable through the log, the per-request checkpoint is redundant and the
+  group's own checkpoint schedule covers the index; that change is a durability change: a design
+  note and the lead's check before building, with a crash test that every acknowledged write
+  survives replay. Releasing the turn before `checkpoint()` is not built until B2's three hazards
+  (shard.cc:674 `modified`, pool.h:219 `committed_`, :647 the single `commit_flight_`) each have a
+  fix and a test.
+- Lead, 2026-12-23 (S7 design check, approved with conditions): a RESTORE without `?commit` ends
+  without its checkpoint and leaves it to the autocommit, so every write, PUT or RESTORE, is
+  acknowledged at the log's durability and `?commit` is the one opt-in to a checkpoint. Conditions:
+  1. The note states per platform what the log's sync gives an acknowledged write (macOS plain
+     syncs with F_BARRIERFSYNC, the checkpoint with F_FULLFSYNC; Linux and FreeBSD fdatasync), so
+     the durability change against today's RESTORE is stated honestly, not argued away.
+  2. The crash test is a power-loss model that drops unsynced writes (faultlab's faultfs), not only
+     SIGKILL, which the page cache survives: every acknowledged document is there at its version
+     after reopen, at ack=none and ack=quorum; the mutant skips replay past the checkpoint.
+  3. A failed RESTORE still answers its error; what it wrote is replayed or rolled back as a PUT's.
+  Build it on the branch now; src/server/search_views.cc joins the set when query-floor-wiki,
+  which holds it, lands or releases it. The note lands in docs/design with the T4 rows.
+- Lead, 2026-12-23 (T4 measured, reverted): the speculative encode before the turn gains 1.006x
+  docs/s on C-logs (job ending a6dd25; CPU per document 1.005, peak memory 0.989) and 1.031x on
+  C-wiki (041a4a) at 7.8% more CPU per document and 2.3% more peak memory: the load is bound by
+  request latency, and redone encodes on misses cost CPU. Per-index CPU decides (many-indexes
+  workload), so T4's code is reverted on the branch; its rows stay in docs/perf as a measured
+  loser. S7 (drop the per-RESTORE checkpoint) is the next step.
+- Lead, 2026-12-23 (S7 files and sync): search_views.cc (query-floor-wiki never changed it),
+  src/database/handler.*, src/cluster/groups.* (`set_journal_io`, a test seam) and CMakeLists.txt
+  (faultlab) join the set. S7's crash test: full flush and Linux syncs keep all 250 acknowledged
+  writes past the checkpoint at both ack levels; macOS plain keeps 0 of 250 with the checkpoint
+  whole. That is the journal's barrier ordering every PUT already has under D10 (owner), so a
+  RESTORE now answers like a PUT; the full-flush switch is the durable choice on macOS.
+- Lead, 2026-12-23 (S7 memory): land S7 as measured. Its peak rise (1.335 C-logs, 1.114 C-wiki) is a
+  transient in the first 0.30-0.35 s, before the first pressure checkpoint, bounded by the group log's
+  existing pressure point (8 MiB placed or 32,768 entries per shard, shared with PUT), so it scales
+  with shards written at once, not with a RESTORE's size; steady state is ~80 MiB against T3's 95-100.
+  A lower point trades the throughput back (probe 68add0d80: C-wiki 0.907 docs/s at 2 MiB). A strata
+  budget that releases the write buffer without a checkpoint is a hunt row, not this quest.
+
+Lead, 2026-12-23 (converge): split A3 into indexing-allocations.
 
 ## May land early
 

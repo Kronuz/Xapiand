@@ -39,6 +39,23 @@ wire or format change: `not_leader` is an existing answer.
   shard_map.cc; if it needs membership_root.cc's proposal answer (sites :710-714, :852-861), stop
   and ask the lead: cert-renewal holds membership_root.* now.
 
+- Lead, 2026-12-23 (ruling on Blocked on): Option R. `submit` returns `unplaced` when the writer
+  answers unavailable with no reply; everything past placement stays unknown; the attributes and
+  create answers carry it; `serve` answers it `not_leader` and the leader branch retries it with the
+  read retry's backoff. Option P (a role pre-check) is racy and rejected. Build the whole fix on the
+  branch now, membership_root.* included (gates decide landing, not starting): cert-renewal holds
+  those files for its cold path (`cold_issue`, a new function apart from `submit`), so the lead adds
+  membership_root.* to this set when cert-renewal lands, and this quest merges master then.
+  tests/cluster/CMakeLists.txt moved to cert-renewal (2026-12-23) and comes back with them.
+- Lead, 2026-12-23: A2's evidence is the unit test of `membership::placed` with mutant m2
+  (a placed write reported unplaced must FAIL it); the stopped-followers process test can't
+  separate m2, since such a write commits or is superseded. A superseded write stays unknown: it
+  is retry-safe, but turning it into unplaced is a separate change if a workload needs it.
+- Lead, 2026-12-23 (delete_twice regression): concurrent DELETEs of one index fail 8 of 20 at
+  the fix (probe 261223-074254-b9f98f) and 0 of 20 at master (261223-074255-b633b2): the second
+  answers 503 unknown in 4-5 ms. Fix round 2 root-causes it; a decided write answers its
+  decision. delete_twice x20 joins A1's evidence.
+
 ## May land early
 
 None.

@@ -68,6 +68,29 @@ void Node::bind(std::uint16_t port) {
 	}
 }
 
+void renew_from_copy(membership::RootRecords& root, NodeId node, const Identity& cluster, const std::string& name,
+					 RenewalRequest request, std::function<void(Renewal::Issued)> done) {
+	membership::RootRecords::Join join{{}, name, transport::key_pin(transport::join_detail::key_of(request.key).get())};
+	root.issue_from_copy(std::move(join), [node, cluster, key = std::move(request.key), done = std::move(done)](std::optional<membership::RootRecords::CopyIssue> c) {
+		Renewal::Issued out;
+		if (!c) {
+			out.why = "this replica is no voter leading or hearing no leader, or it is behind";
+		} else if (c->admission.refusal == "retired") {
+			out.retired = true;
+			out.why = "retired";
+		} else if (c->admission.node != node) {
+			out.why = c->admission.node ? "the copy names its key node " + std::to_string(c->admission.node) : c->admission.refusal;
+		} else {
+			try {
+				out.joined = sign_renewal(c->record, cluster, node, key);
+			} catch (const std::exception& e) {
+				out.why = e.what();
+			}
+		}
+		done(std::move(out));
+	});
+}
+
 void Node::listen(const std::function<void()>& opened) {
 	if (!running_ || !closed_.load()) {
 		throw std::logic_error("cluster node: listen() once, on a closed node that runs");
@@ -91,6 +114,7 @@ void Node::listen(const std::function<void()>& opened) {
 		if (on_members) {
 			on_members();   // its peer is shown from now on
 		}
+		renew();
 	});
 }
 
@@ -163,6 +187,7 @@ void Node::start() {
 				m.seeds.push_back(*a);
 		}
 	}
+	contacts_ = m.seeds;
 	m.timing = options_.timing;
 	m.dial = options_.dial;
 	m.boot = options_.boot;
@@ -277,6 +302,27 @@ void Node::start() {
 		shard_map_->changed(known, epoch, change);
 		joins_->found();
 	};
+	if (!options_.state.empty()) {
+		Renewal::Options r{options_.state, options_.node, options_.cluster, options_.name};
+		renewal_ = std::make_unique<Renewal>(home, task::scheduler_ref::of(groups_.scheduler(0)), writer_.io.get_executor(), std::move(r), options_.tls,
+											 [this] { return renewal_targets(); },
+											 [this](std::shared_ptr<asio::ssl::context> tls) {
+												 transport_->reload(tls);  // links, pins' CAs, the join port
+												 membership_->reload(tls);  // seed dials
+												 options_.tls = std::move(tls);
+											 });
+		renewal_->on_log = [this](bool warning, const std::string& line) {
+			if (on_renewal)
+				on_renewal(warning, line);
+		};
+		if (root_) {
+			renewal_->leads = [this] { return root_->leader() == options_.node; };
+			renewal_->cold_ready = [this] { return root_->leader() == 0; };
+			renewal_->local = [this](RenewalRequest request, std::function<void(Renewal::Issued)> done) {
+				renew_from_copy(*root_, options_.node, options_.cluster, options_.name, std::move(request), std::move(done));
+			};
+		}
+	}
 	departures_ = std::make_unique<Departures>(root_.get(), *membership_, options_.node, home, *client_,
 											   std::chrono::duration_cast<std::chrono::milliseconds>(options_.timing.interval));
 	departures_->save_marker = [this](std::function<void(bool)> saved) {
@@ -364,6 +410,9 @@ void Node::start() {
 	}
 	at_home([this] { departures_->start(); });  // before admission, which resumes a leave
 	membership_->start();
+	if (!closed_) {
+		at_home([this] { renew(); });  // a closed node renews once listen() serves its port
+	}
 	if (options_.multicast && !closed_) {
 		at_home([this] { multicast(); });
 	}
@@ -392,6 +441,36 @@ void Node::probe() {
 		if (!e && *alive)
 			probe();
 	});
+}
+
+// On the home loop: starts M8's renewal, once (Renewal::start is idempotent).
+void Node::renew() {
+	if (renewal_)
+		renewal_->start();
+}
+
+// On the home loop, the addresses a renewal round asks in turn: the root leader's, the other members', this
+// node's own (a cluster of one renews through itself), then the seeds and saved peers start() dialed.
+std::vector<PeerAddress> Node::renewal_targets() const {
+	std::vector<PeerAddress> out;
+	const auto add = [&](const PeerAddress& a) {
+		if (std::none_of(out.begin(), out.end(), [&](const PeerAddress& o) { return o.host == a.host && o.port == a.port; }))
+			out.push_back(a);
+	};
+	const auto& directory = membership_->directory();
+	const auto leader = membership_->leader();
+	if (const auto it = directory.find(leader); leader && it != directory.end())
+		if (const auto a = membership::parse_peer(it->second.peer))
+			add(*a);
+	for (const auto& [node, m] : directory)
+		if (node != options_.node)
+			if (const auto a = membership::parse_peer(m.peer))
+				add(*a);
+	if (!closed_)
+		add(address());
+	for (const auto& a : contacts_)
+		add(a);
+	return out;
 }
 
 // On the home loop: the other members' cluster addresses, saved on the writer thread when changed.
@@ -512,6 +591,8 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 		probe_timer_->cancel();
 		departures_->stop();
 		membership_->stop();
+		if (renewal_)
+			renewal_->stop();
 		if (seeds_)
 			seeds_->stop();
 	});
@@ -574,6 +655,7 @@ bool Node::unbind() {
 		}
 	seeds_.reset();
 	shard_map_.reset();
+	renewal_.reset();
 	joins_.reset();
 	departures_.reset();
 	membership_.reset();

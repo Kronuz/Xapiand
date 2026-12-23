@@ -284,6 +284,14 @@ class RootRecords final : public Root {
 		std::string refusal;
 	};
 	void admit(Join join, std::function<void(Admission)> done);
+	// M8's issue from the copy: at a voter replica that leads, or knows no leader ("A cold cluster"),
+	// and has applied all it knows committed, admit's predicate over its own copy, committing nothing,
+	// and the copy's cluster record; nullopt anywhere else. `done` runs on the home loop.
+	struct CopyIssue {
+		Admission admission;
+		ClusterRecord record;
+	};
+	void issue_from_copy(Join join, std::function<void(std::optional<CopyIssue>)> done);
 
   private:
 	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);
