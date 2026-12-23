@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261223-092017-ff5e1b 261223-092041-b82942 261223-092108-d7ca18 261223-092110-190ad1 261223-092111-7c8af4 261223-092112-3771a1 261223-092113-f5006a 261223-092115-ad1ae1 261223-092116-2160d2 261223-092231-b018a3
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,7 +42,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   test_node's two new cases pass. Queued: build 261223-092017-ff5e1b (bin/xapiand-S-286304f5f); profile p6 (light,
   head and E per class) 261223-092041-b82942; identity C-wiki 261223-092108-d7ca18, C-logs 261223-092110-190ad1
   (id6/); A/B ab/e (abroundn.sh 15) rounds 1-5 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a,
-  -092115-ad1ae1, -092116-2160d2 (after p6).
+  -092115-ad1ae1, -092116-2160d2 (after p6); suite (campaign verify --for A1) 261223-092231-b018a3. Local
+  test_node whole: 3556 checks pass.
 
 ## Next
 
