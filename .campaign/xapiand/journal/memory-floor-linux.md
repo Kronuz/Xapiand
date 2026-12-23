@@ -1,6 +1,6 @@
 # memory-floor-linux: journal
 
-State: waiting on jobs 261222-190156-43a86a 261222-190157-baed94 261222-190159-472925 261222-190201-3cfec5 261222-190202-11534e 261222-190205-e33be4
+State: ready for review
 Quest: .campaign/xapiand/quests/memory-floor-linux.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,7 +30,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the six jobs end: table under a "memory.peak" heading in docs/perf/memory-floor.md, Evidence A1 row.
+1. Lead: review A1. Also to the lead: in the VM, S indexes C-logs at 0.645 of X's docs/s (macOS: 1.75), not investigated.
 
 ## Blocked on
 
@@ -47,13 +47,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: measure jobs 261222-190156-43a86a, 261222-190157-baed94, 261222-190159-472925, 261222-190201-3cfec5, 261222-190202-11534e, 261222-190205-e33be4; table to come in `docs/perf/memory-floor.md` |
+| A1 | `docs/perf/memory-floor.md`, "Linux: cgroup v2 memory.peak at 8 MiB": jobs 261222-190156-43a86a, 261222-190157-baed94, 261222-190159-472925, 261222-190201-3cfec5, 261222-190202-11534e, 261222-190205-e33be4 (all exit 0). S/X memory.peak medians: C-wiki 0.554, C-logs 0.849; met on both |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Linux (VM: kernel 6.8.0-149, 4 vCPUs, 5.8 GiB) cgroup v2 memory.peak, median MiB: C-wiki S 373.2 against X 673.1
+(0.554); C-logs S 399.4 against X 470.3 (0.849). Anon maxima: 0.516 and 0.772. Written in `docs/perf/memory-floor.md`
+("Linux: cgroup v2 memory.peak at 8 MiB"). Open: S's C-logs docs/s is 0.645 of X's in the VM.
 
 ## Rulings I made
 
