@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: working: A/B harness fix (both arms as S); dry round next. Queued: 261222-235535-76d84a 261222-235537-ad87c0 261222-235540-b112f6 261222-235543-84561c 261222-235554-b653ab
+State: waiting on jobs 261223-023454-a5a81a 261223-023455-fbf2d0 261223-023456-885206 261223-023458-b93e92 261222-235540-b112f6 261222-235543-84561c 261222-235554-b653ab
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -136,6 +136,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   use the home's .scratch/xapiand/indexing-throughput/ (ab.sh, run.sh, capture.py, sx_summary.py); the committed
   copy is this branch's .scratch/indexing-throughput/harness/.
 
+- Harness fix proved: dry round 261223-022157-aa187e (strict, C-wiki 50,000, 1 round; 5,000 is not a prepared
+  sample, a30a55 failed on that) ran both arms: S = T3 9,463 docs/s, X = T2 8,095 (1.169), CPU-s/1k 0.2215 / 0.2208.
+  T3 jobs: turn tests 76d84a passed (491 checks, both corpora); mutant ad87c0 killed (8 FAIL at
+  test_indexing_restructure_turn.cc:343, `entries`). Exclusive at Xapiand:4cc0fdab7 (src as 9bf6c55c5), 5 rounds,
+  S = T3, X = T2 d9c80c016, out the home's .scratch/xapiand/indexing-throughput/ab-t3/: A/B C-logs a5a81a, C-wiki
+  fbf2d0; A/A C-logs 885206, C-wiki b93e92.
+
 ## Next
 
 1. T2 (step evidence, cited by suffix): 7c6673 passed, a39fa6 killed (802 reads), suite 027dae passed at
@@ -176,8 +183,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
-T3 jobs queued at Xapiand:96b64deb4 (cited so they stay): turn tests 261222-235535-76d84a; mutants
-261222-235537-ad87c0, 261222-235540-b112f6, 261222-235543-84561c; TSan 261222-235554-b653ab; suite 261222-235556-832b56 passed.
+T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
+queued: mutants 261222-235540-b112f6, 261222-235543-84561c; TSan 261222-235554-b653ab; suite 261222-235556-832b56
+passed. Exclusive at Xapiand:4cc0fdab7: A/B 261223-023454-a5a81a (C-logs), 261223-023455-fbf2d0 (C-wiki); A/A
+261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Dry round 261223-022157-aa187e passed; a30a55 failed
+(no 5,000 sample).
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
 mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
