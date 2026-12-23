@@ -16423,6 +16423,18 @@
         "todo": "7ff54e32"
       },
       "text": "to do, critical path first:\ntodo: answer consensus-founding-adopt (its journal waits on the lead: blocked on lead: pin cascade (msg-1338): consensus founding needs journal 9e507b4+; it asks: Lead, msg-1338: journal 9e507b4 (+completion c4d6fab, faultlab b07c702) in Xapiand's CMakeLists, or a strata pin quest first. Lead, msg-1337: add docs/mechanisms/cluster-membership.md (cluster-identity.md does not exist) and .scratch/consensus-founding-adopt/** to the file set; rule on the leaf's n\u2026; new): `campaign status consensus-founding-adopt`, answer it (`campaign message consensus-founding-adopt TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:42:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:42:00",
+      "by": "kronuz",
+      "closed": "src/cluster/groups.cc added to consensus-founding-adopt's file set (consensus 775a356's reader type at :285)",
+      "id": "msg-1340",
+      "text": "consensus-founding-adopt: file-set request: src/cluster/groups.cc. consensus 775a356 (in the pin range) changes HostTransportOptions::rpc.reader to return std::optional<FetchFile> (size + read); groups.cc:285 returns optional<string> and fails to build. Fix (local, uncommitted until you add the file): wrap the serve's bytes with ct::in_memory, read under serves_mutex_ as now. Rebuilding with -k 0 to find any other caller."
     }
   ],
   "pins": [
