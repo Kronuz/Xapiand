@@ -2221,42 +2221,53 @@ void test_root_write_handoff() {
 	std::atomic<bool> retired{false}, stop{false};
 	c[leaving].node->on_retired = [&] { retired = true; };
 	std::atomic<int> replaced{0}, created{0}, unknown{0}, other{0};
+	std::mutex misses_mutex;
+	std::vector<std::string> misses;  // each unknown or other: which ask, and how long it took
+	const auto miss = [&](std::atomic<int>& count, const char* what, rpc::Clock::time_point since) {
+		++count;
+		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(rpc::Clock::now() - since).count();
+		std::lock_guard lock(misses_mutex);
+		misses.push_back(std::string(what) + " in " + std::to_string(ms) + " ms");
+	};
 	// One writer of h, so each replace is at the stamp its read named: an unknown, a conflict or a wrong record fails.
 	std::thread replacer([&] {
 		for (int i = 0; !stop.load(); ++i) {
+			auto since = rpc::Clock::now();
 			const auto read = await(loop, map.stamped("h", within()));
 			if (retired.load())
 				break;  // a retired node asks through no root of its own
 			if (read.outcome != Outcome::present || !read.record || read.record->shards.empty()) {
-				++(read.outcome == Outcome::unknown ? unknown : other);
+				miss(read.outcome == Outcome::unknown ? unknown : other, read.outcome == Outcome::unknown ? "read unknown" : "read other", since);
 				continue;
 			}
+			since = rpc::Clock::now();
 			const auto mine = "w" + std::to_string(i);
 			const strata::placement::namespace_stamp stamp{read.record->shards.front().group, read.version};
 			const auto a = await(loop, map.replace_attributes("h", stamp, mine, within()));
 			if (retired.load())
 				break;
 			if (a.outcome == Wrote::unknown)
-				++unknown;
+				miss(unknown, "replace unknown", since);
 			else if (a.outcome == Wrote::applied && a.current.record && a.current.record->attributes == mine && a.current.version > read.version &&
 					 a.current.record->shards.front().group == h->shards.front().group)
 				++replaced;
 			else
-				++other;
+				miss(other, a.outcome == Wrote::conflict ? "replace conflict" : "replace other", since);
 		}
 	});
 	// Creates of fresh paths, each answering its own record: one shard, a group h does not have.
 	std::thread creator([&] {
 		for (int i = 0; !stop.load(); ++i) {
+			const auto since = rpc::Clock::now();
 			const auto r = await(loop, map.create("c" + std::to_string(i), 1, 1, cluster::unrequested));
 			if (retired.load())
 				break;
 			if (!r)
-				++unknown;
+				miss(unknown, "create unknown", since);
 			else if (r->shards.size() == 1 && r->shards.front().group != h->shards.front().group)
 				++created;
 			else
-				++other;
+				miss(other, "create other", since);
 		}
 	});
 	std::promise<rpc::DepartureAnswer> left;
@@ -2274,6 +2285,8 @@ void test_root_write_handoff() {
 	std::printf("root_write_handoff: node %llu left (%s): %d replaced, %d created, %d unknown, %d other\n",
 				static_cast<unsigned long long>(leaving), rpc::name(answer.state), replaced.load(), created.load(), unknown.load(),
 				other.load());
+	for (const auto& m : misses)
+		std::printf("  %s\n", m.c_str());
 	CHECK_GT(replaced.load(), 0);
 	CHECK_GT(created.load(), 0);
 	CHECK_EQ(unknown.load(), 0);
