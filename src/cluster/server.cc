@@ -243,6 +243,10 @@ struct Server::Impl {
 			if (out)
 				out(ServerOptions::Level::warning, "cluster: multicast unavailable: " + why);
 		};
+		c.on_renewal = [out](bool warning, const std::string& line) {
+			if (out)
+				out(warning ? ServerOptions::Level::warning : ServerOptions::Level::notice, line);
+		};
 	}
 
 	// The refusal's line: what happened and what to do (M7).
