@@ -224,6 +224,38 @@ Ranked next steps, C-logs (upper bounds 1 / (1 - share), lower on this latency-b
 4. **A3's allocations and the two mutexes off the turn**: CPU per document and request latency, so docs/s through the
    latency bound above.
 
+## indexing-throughput T4: the record finalised before the turn (measured, reverted)
+
+T4 (code Xapiand:ae14bbd6d) finalised, in K chores before `restore_slice` took the turn, the record of each write
+placement found no document for at a predicted version 1; the turn kept it when prepare decided version 1 and
+finalised the rest as T3 does. Against T3 with master merged (Xapiand:55f81c9ad), both arms as the harness's S,
+exclusive, 5 rounds, order alternated, A/A of T4 against itself beside each A/B (jobs 261223-041623-a6dd25 and
+261223-041624-041a4a A/B, 261223-041625-e9f66a and 261223-041626-652549 A/A). CPU per 1,000 documents as in T1.
+
+| Corpus | T4 docs/s (5 rounds) | T3 docs/s | T4/T3 docs/s | A/A docs/s | T4/T3 CPU-s/1k | A/A CPU | T4/T3 peak | A/A peak |
+|---|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 21,982 (21,771-22,564) | 21,844 (21,147-22,201) | 1.006 | 1.020 | 1.005 (0.1191 / 0.1186) | 0.969 | 0.989 | 0.962 |
+| C-wiki 50,000 | 10,201 (10,082-10,388) | 9,893 (9,791-10,017) | 1.031 | 1.010 | **1.078** (0.2378 / 0.2207) | 0.997 | 1.023 | 0.972 |
+
+A loser: C-logs gains nothing outside its A/A's 2.0%, and C-wiki's 3.1% costs 7.8% more CPU per document and
+2.3% more peak memory. The load is bound by request latency (T3's profile above), so a shorter turn buys little,
+while every encode redone on a miss is extra CPU; per-index CPU decides on the many-indexes workload. T4's code is
+reverted on the branch (its `entries` input of a new key written twice in one RESTORE stays: it tests T3).
+
+The profile at T4 (`prof.sh`, strict, job 261223-041641-01c0ff; timed runs 21,877 and 22,569 C-logs docs/s on 2.58
+and 2.64 cores) has 5.8% more busy samples than T3's (18,335 against 17,328): `finalise_write` in the turn falls
+from 1,543 to 556, and the speculation shows as "other" (1,050 to 2,887). Off the turn, the two mutexes T3 named
+still show on C-logs and not on C-wiki, which brings its own ids:
+
+| C-logs samples under | T3 busy | T3 waiting | T4 busy | T4 waiting |
+|---|---|---|---|---|
+| `UUIDGenerator::operator()` (`cuuid_v6::generate`) | 62 (0.36%) | 273 | 76 (0.41%) | 203 |
+| `Node::get_node` | 34 (0.20%) | 188 | 26 (0.14%) | 69 |
+
+Shares are of all busy samples. With about 3.6 requests in flight over 6,238 sampled ticks, their busy and waiting
+samples together are about 1.2% and 0.4% of the requests' time: taking both off the path bounds at about 1.016x
+C-logs docs/s and 0.5% of its CPU, below the A/A's noise.
+
 ## Phase 1, S2: the one walk, the plan as its memo
 
 The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds

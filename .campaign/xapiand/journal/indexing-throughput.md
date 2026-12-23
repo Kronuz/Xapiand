@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs ec2f02 cc0bb0 a6dd25 041a4a e9f66a 652549 01c0ff
+State: working (S7)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -68,18 +68,34 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   indexing-pipeline.md with the T4 rows, so the queued A4 jobs keep counting; src/server/search_views.cc would join
   the set. No turn is released early, so B2's hazards are not touched.
 
+- msg-6 (lead: S7 approved with three conditions; build it on the branch): building S7 below, after T4's rows and
+  revert. T4's TSan 261223-041603-ec2f02 and suite 261223-041605-cc0bb0 ran (or run) at Xapiand:ae14bbd6d, code now
+  reverted: moot, not waited on and not cited.
+- T4 measured loser (lead's Decision 2026-12-23): rows in docs/perf/indexing-restructure.md ("indexing-throughput
+  T4"): C-logs 1.006 docs/s, 1.005 CPU/1k, 0.989 peak (A/A e9f66a 1.020, 0.969, 0.962); C-wiki 1.031, 1.078, 1.023
+  (A/A 652549 1.010, 0.997, 0.972). Code reverted with `git revert` of Xapiand:ae14bbd6d (no fixups followed it):
+  src/ is T3's (55f81c9ad) again. Kept: `entries`'s input of a new key written twice in one RESTORE (it tests T3's
+  prepare); dropped: the speculated arm and `guess` (T4 only). Local: turn tests 459 checks pass (quiet light).
+- T5 plan from profile 261223-041641-01c0ff (perf doc, T4 section): `UUIDGenerator`'s mutex and `Node::get_node`'s
+  still show on C-logs only (C-wiki names its ids): 76 busy + 203 waiting and 26 + 69 samples, about 1.2% and 0.4%
+  of request time. Expected gain at most about 1.016x C-logs docs/s, 0 on C-wiki, 0.5% CPU: below the A/A's noise.
+  Plan: a per-thread UUID generator state (cuuid_v6 node and clock sequence per worker, no shared mutex) and the
+  local node read once per request (an atomic shared pointer load instead of `get_node`'s lock). Built only after
+  S7 and only if S7's profile raises their share; otherwise it joins A3's allocation work as CPU per document.
+
 ## Next
 
-1. When the jobs end: rows in docs/perf/indexing-restructure.md ("indexing-throughput T4": docs/s and CPU per
-   document, A/A beside, hits on both corpora), and the profile's turn and worker shares beside T3's.
-2. T5 from the profile: if UUIDGenerator's mutex (`cuuid_v6::generate`) and `Node::get_node`'s still show on the
-   workers, plan taking them off the path here, and build it if it touches no format or durability.
+1. S7: the design section in docs/design/indexing-pipeline.md (per-platform sync table), the view change (a RESTORE
+   without `?commit` ends without its checkpoint; refresh levels kept), the power-loss crash test on faultfs (index
+   files and journal), the failed-RESTORE test; then the jobs: crash test + mutant, view test + fails-without, TSan,
+   suite, exclusive A/B against T3 (55f81c9ad) with A/A, both corpora.
 
 ## Blocked on
 
-- Lead: design check of S7 (msg-5; note in .scratch/indexing-throughput/s7-restore-checkpoint.md): a RESTORE without
-  `?commit` leaves the checkpoint to the autocommit. Up to 1.16x C-logs (14.0% of wall). Needs
-  src/server/search_views.cc in the set. Recommend yes, with the crash test first.
+- Lead: src/server/search_views.cc (held by query-floor-wiki) and src/cluster/groups.{h,cc} (a test seam: the journal
+  host on another IO, a test's faultfs, as DatabasePool::set_index_io does for index files) join the set. Built on
+  the branch meanwhile (gates decide landing). Recommend yes: faultfs under the journal is the only way to drop the
+  log's unsynced writes, which condition 2 requires.
 
 ## Evidence
 
@@ -92,7 +108,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-041557-163dcf (turn tests, both corpora: passed, 529 checks), 261223-041559-e9b510 (M1: killed, 2 FAIL at test_indexing_restructure_turn.cc:348 `entries`), 261223-041601-3fdef7 (M2: killed, 1 FAIL at :348), 261223-041603-ec2f02 (TSan), 261223-041605-cc0bb0 (suite): the last two queued at Xapiand:ae14bbd6d |
+| A4 | <rerun at S7's head: T4's jobs ran reverted code (163dcf passed, e9b510 and 3fdef7 killed T4 mutants; ec2f02, cc0bb0 moot)> |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
@@ -101,8 +117,9 @@ passed. Exclusive at Xapiand:4cc0fdab7, all measured: A/B 261223-023454-a5a81a (
 A/A 261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Mutant 261222-235540-b112f6 killed. Dry round 261223-022157-aa187e passed; a30a55 failed
 (no 5,000 sample).
 
-T4 step evidence, pending (exclusive, S = T4, X = Xapiand:55f81c9ad): A/B 261223-041623-a6dd25 (C-logs),
-261223-041624-041a4a (C-wiki); A/A 261223-041625-e9f66a, 261223-041626-652549; profile 261223-041641-01c0ff.
+T4 step evidence (exclusive, S = T4, X = Xapiand:55f81c9ad), measured, in the perf doc: A/B 261223-041623-a6dd25
+(C-logs), 261223-041624-041a4a (C-wiki); A/A 261223-041625-e9f66a, 261223-041626-652549; profile 261223-041641-01c0ff.
+T4 code jobs at Xapiand:ae14bbd6d, moot after the revert: 163dcf, e9b510, 3fdef7, ec2f02, cc0bb0.
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
 mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
