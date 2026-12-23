@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: waiting on jobs (lead): F1 rerun and the suite at bc2feea46 (master merged); pool review APPROVE at b42eb1fe1; CI green at 338db47a2
+State: waiting on jobs (lead): suite 261222-184036-eb53d7 at 1c016c483 (d550ee timed out at load 35, 5 of 248 run); F1 rerun 505036 passed; pool review APPROVE at b42eb1fe1; CI green at 338db47a2
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
