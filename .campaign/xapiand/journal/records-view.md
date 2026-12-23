@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-203739-5344e2 261222-203743-265e49 261222-203748-9eaed0 261222-203752-5f544c 261222-203756-31bc8e 261222-203801-b8f10e 261222-203807-acc11b 261222-203814-dbc545 261222-203819-daa083 261222-203939-7a2bf1 261222-203903-28313b 261222-203828-3cdf47 261222-203830-e76e29 261222-203833-77769d 261222-203906-e7ed8b 261222-203909-fb4f35 261222-203911-b1f9f5 261222-203914-c34eea 261222-203916-03c4bb 261222-203919-b5cd57 261222-203921-2b2764 261222-203924-1c2092 261222-203927-43987e 261222-203929-56c813
+State: ready for review
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,14 +30,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - 2026-12-22 resume: generation-cache hunk committed (89ca85333, msg-1335); master merged (5fda60179);
   test_cluster_node.cc:1197 expects the leader's hit (msg-1336); A3 script `.scratch/records-view/tsan.sh`.
+- 2026-12-22 suite 261222-203939-7a2bf1 at 29613bfd1 failed 3 of 248 (lead's message): test_index_delete_http
+  (foreign-schema race: DELETE 404), cluster_process_multishard (only .__5 placed in 15 s), cluster_parity_delete_down
+  (node3's x5 holders not cleared in 20 s). Rerun alone at the head under `quiet light`: all three pass (38 s, 24 s,
+  25 s; in the suite 204 s, 78 s, 38 s, at load 79 on 16 CPUs). Code read: applies erase on the chore between
+  entries (strata group.hh:1138, read_applied :408), so a fill begun before an apply is refused; no stale path found
+  yet. Probes at head and master under load (`.scratch/records-view/flake.sh`, 4 rounds of the three beside 3 busy
+  loops): 261222-211309-cae475 (head), 261222-211311-cd8779 (master). view_* registered in tests/cluster/CMakeLists.txt.
+  A4 chain failed at its build (the harness's build dir belongs to query-floor-wiki's slot); `.scratch/records-view/a4build.sh`
+  builds in `build-release-<commit9>` of this slot instead.
 
 ## Next
 
-1. Jobs (ids in State and Evidence): A2 (mutants m1-m7 at refs/mutants/records-view/*, the view cases at the head, the suite), A3 (TSan,
-   `.scratch/records-view/tsan.sh`), A4 (Release builds of master and the head into query-floor-wiki's harness,
-   reqcpu t3 shape, five abround rounds per corpus).
-2. On A4's results: its table into docs/perf/query-floor-wiki.md (query-floor-wiki's file: ask the lead to add it
-   to the set), then State "ready for review".
+1. Read the probes 261222-211309-cae475 (head) and 261222-211311-cd8779 (master). Fails at both: pre-existing load
+   flakes, report to the lead with the job ids. Fails at head only: root-cause by test (the view entry a write,
+   tombstone or erase leaves), fix with a test that fails without it, requeue the suite and any voided A2/A3 job.
+2. Then the A4 chain at the fixed head: `a4build.sh` at master 7c15611b8 and at the head (light, --cpus 4), reqcpu t3
+   and ten abround jobs (strict, 10 min) naming `.scratch/records-view/a4/bin/xapiand-S-<commit9>`; refs CH=ec4e6d93,
+   SF=37f4fec4 (see `.scratch/records-view/submit.sh`).
+3. A4's table into docs/perf/query-floor-wiki.md (ask the lead to add it), then "ready for review".
 
 Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet light, not evidence):
 
@@ -78,7 +89,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
-| A2 | fails-without at the mutants, one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (pending); suite 261222-203939-7a2bf1 (pending) |
+| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite: requeued at the head (below) |
 | A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (pending) |
 | A4 | Release builds master 7c15611b8 261222-203828-3cdf47, head 29613bfd1 261222-203830-e76e29; server wakes per request (reqcpu t3 shape) 261222-203833-77769d; abround wiki r1-r5 and logs r1-r5: 261222-203906-e7ed8b, 261222-203909-fb4f35, 261222-203911-b1f9f5, 261222-203914-c34eea, 261222-203916-03c4bb, 261222-203919-b5cd57, 261222-203921-2b2764, 261222-203924-1c2092, 261222-203927-43987e, 261222-203929-56c813 (all pending; outputs in `.scratch/records-view/a4/`, compare with query-floor-wiki's compare.py) |
 

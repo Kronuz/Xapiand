@@ -86,7 +86,8 @@ add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURC
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install drop read patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove)
+foreach(c place join leave restart install drop read patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove
+		view_schema_replace view_tombstone view_erase view_fill_race view_hit_no_post view_lead_loss view_close view_bound view_readers)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
 	set_tests_properties(cluster_shard_map_${c} PROPERTIES TIMEOUT 120)
 endforeach()
