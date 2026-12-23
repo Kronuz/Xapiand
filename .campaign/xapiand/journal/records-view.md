@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set)
+State: ready for review
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,19 +28,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `lookup_until`). Tests `view_*` in test_shard_map.cc. msg-1335 (generation-cache pin, CMakeLists.txt) and msg-1336
   (test_cluster_node.cc:1197 asserts the leader caches nothing) sent to the lead.
 
+- 2026-12-22 resume: generation-cache hunk committed (89ca85333, msg-1335); master merged (5fda60179);
+  test_cluster_node.cc:1197 expects the leader's hit (msg-1336); A3 script `.scratch/records-view/tsan.sh`.
+
 ## Next
 
-1. Lead: msg-1335 (generation-cache at cb12102 on master's CMakeLists.txt: Declare beside lru_cache, MakeAvailable,
-   its source dir on include_directories; the worktree carries exactly that hunk uncommitted) and msg-1336.
-2. Then: merge master; test_cluster_node.cc:1197 becomes "the leader's hit answers the record"; run
-   `.scratch/records-view/mkmutants.sh` (refs/mutants/records-view/m1..m7 on HEAD) and queue, per row of the
-   table below, `--for A2 --fails-without --commit <mutant>` with `build/bin/xapiand_cluster_test_shard_map <case>`;
-   `campaign verify records-view --for A2`; the A3 TSan job (build-tsan, `-fsanitize=thread` C/CXX/linker flags,
-   TSAN_OPTIONS halt_on_error=1, targets xapiand_cluster_test_shard_map and _node, cases view_* and the cluster
-   ctest -R '^cluster_(shard_map|server)').
-3. A4: Release builds of master and the head into the query-floor-wiki harness (.scratch/xapiand/query-floor-wiki
-   in the home: reqcpu.sh, t3 shape of job 261221-204413-578a5a; compare.py, five strict rounds with X); the numbers
-   go into docs/perf/query-floor-wiki.md, which is query-floor-wiki's file: ask the lead to add it.
+1. Jobs: A2 (mutants m1-m7 at refs/mutants/records-view/*, the view cases at the head, the suite), A3 (TSan,
+   `.scratch/records-view/tsan.sh`), A4 (Release builds of master and the head into query-floor-wiki's harness,
+   reqcpu t3 shape, five abround rounds per corpus).
+2. On A4's results: its table into docs/perf/query-floor-wiki.md (query-floor-wiki's file: ask the lead to add it
+   to the set), then State "ready for review".
 
 Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet light, not evidence):
 
@@ -54,13 +51,20 @@ Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet li
 | m6 `close` skips the clear | view_close | 3 FAIL |
 | m7 no bound check | view_bound | 6 FAIL |
 
-Local runs at cc67bd085: test_shard_map 665 checks pass (view_readers: 1.34 M reads over 200 replaces, none stale);
+Local runs at records-view:5fda60179 (master merged): test_shard_map 665 checks pass (view_readers 1.44 M reads, none
+stale); test_node 102 pass; test_server placement 26 pass (:1197 the leader's hit). Earlier, at cc67bd085: test_shard_map 665 checks pass (view_readers: 1.34 M reads over 200 replaces, none stale);
 cluster ctest: cluster_server_placement fails only at test_cluster_node.cc:1197 (msg-1336, by design D1).
 
 ## Blocked on
 
-Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is
-queued and the branch is not pushed (CI would fail at configure).
+Nothing. msg-1335 answered: the generation-cache hunk is its own commit (records-view:89ca85333), as the lead's
+Decision of 2026-12-22 rules. msg-1336 answered: test_cluster_node.cc:1197 now expects the leader's hit to answer
+the record (`cached(c[1]) == 1`). The lead's note (msg-1 for records-view: State off "blocked on lead") answered:
+the rulings are in, State moved.
+
+Lead, not blocking: the view cases (`view_*`) are not in tests/cluster/CMakeLists.txt's shard_map ctest list
+(outside the set), so the suite does not run them; an A2 job runs the binary with every case at the head. Adding
+them to the foreach list there is a one-line change for whoever owns that file.
 
 ## Evidence
 

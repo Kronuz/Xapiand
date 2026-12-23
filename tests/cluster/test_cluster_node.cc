@@ -1194,7 +1194,7 @@ void test_placement() {
 	CHECK(a.has_value());
 	CHECK(agree({&c[2], &c[3]}, "a"));
 	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
-	CHECK_EQ(cached(c[1]), 0u);  // the root leader reads its records
+	CHECK_EQ(cached(c[1]), 1u);  // the leader's hit answers the record
 	CHECK(!read(c[3], "missing").has_value());
 	CHECK(await(loop, c[3].node->shard_map().indexes("", cluster::unrequested)) == (std::vector<std::string>{"a"}));
 
