@@ -16551,6 +16551,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1346"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:31:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:31:35",
+      "by": "campaign",
+      "closed": "a fresh contributor is reading both jobs and filling T1's rows, then T2",
+      "id": "msg-1349",
+      "settles": {
+        "todo": "cbbc67b0"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-throughput (its journal waits on jobs 261222-220949-17372c and 261222-220953-a132a6, which passed 2 min ago; new): `campaign status indexing-throughput`, read them, or park it with a reason"
     }
   ],
   "pins": [
