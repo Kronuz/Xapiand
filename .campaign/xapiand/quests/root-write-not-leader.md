@@ -47,6 +47,10 @@ wire or format change: `not_leader` is an existing answer.
   those files for its cold path (`cold_issue`, a new function apart from `submit`), so the lead adds
   membership_root.* to this set when cert-renewal lands, and this quest merges master then.
   tests/cluster/CMakeLists.txt moved to cert-renewal (2026-12-23) and comes back with them.
+- Lead, 2026-12-23: A2's evidence is the unit test of `membership::placed` with mutant m2
+  (a placed write reported unplaced must FAIL it); the stopped-followers process test can't
+  separate m2, since such a write commits or is superseded. A superseded write stays unknown: it
+  is retry-safe, but turning it into unplaced is a separate change if a workload needs it.
 
 ## May land early
 
