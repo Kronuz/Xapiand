@@ -1,6 +1,6 @@
 # Indexing allocations: a document borrows its storage
 
-> Status: DESIGN, revision 1, for quest indexing-allocations (owner D223: in the first release), for the `design`
+> Status: DESIGN, revision 2, for quest indexing-allocations (owner D223: in the first release), for the `design`
 > lens. Baseline: master at indexing-throughput's merge-base (Xapiand:fda5726eb), Release, speed-floor's load
 > (`--processors 4 --shards 1`, 4 senders of 1,000-document RESTOREs), every allocation counted by count_interpose and
 > attributed to its first return address in the executable and that frame's caller. Jobs: 261223-114700-822810 (the
@@ -13,13 +13,14 @@
 
 | Corpus | Master (A3's base) | A3: 5x below | This design, after S6 |
 |---|---|---|---|
-| C-logs 200,000 | 295.2 per document | **59.0** | about 55 |
-| C-wiki 50,000 | 455.3 per article | **91.1** | about 83 |
+| C-logs 200,000 | 295.2 per document | **59.0** | about 54 |
+| C-wiki 50,000 | 455.3 per article | **91.1** | about 82 |
 
 Counted, not sampled, with identical output: the identity harness (`xapiand_test_indexing_restructure`, prepare
 digests against the goldens) and the turn tests (`xapiand_test_indexing_restructure_turn`, both corpora) at every
 step; the steps that change JC's apply and merges (S5, S6) add the index's digests after a full load of each corpus,
-against master's. The C-logs margin is thin (about 4 per document); "The remainder" names the reserves.
+against master's. The margins (about 5 / 9 per document) are the size of their known uncertainties; "The remainder"
+states them, and S7 is the step that covers them.
 
 ## Where every allocation comes from
 
@@ -30,7 +31,7 @@ C-wiki article); the rest differs by 3.3 and 10.1 per document, unattributed (th
 
 | Layer | C-logs | C-wiki | Largest sites | Shape |
 |---|---|---|---|---|
-| MsgPack tree (`_init_map`, `Body`, zones) | 76.1 | 65.2 | a map's index 48.0 / 36.1 (hash nodes 19 / 14, two `Body`s per key 24 / 18, buckets 5 / 4); scalar zones 6.0 / 8.0; `finalise_write` 14 / 10 | node |
+| MsgPack tree (`_init_map`, `Body`, zones) | 76.1 | 65.2 | a map's index 48.0 / 36.1 (hash nodes 19 / 14, two `Body`s per key 24 / 18, buckets 5 / 4); scalar zones 6.0 / 8.0; `finalise_write`'s map 22 / 16 (its 8 / 6 nodes and bucket inside the index's) | node |
 | `StrataDocument` build, prepare side | 56.4 | 52.7 | `add_value` 6, `field_of` 10, `intern` growth 8.2, `add_posting` 4.1 / 7.4, `Document::field` 4, `group` 4, `get_data` 2 | grown, node |
 | JC: prospect transaction (`append_write`, `fill`) | 37.6 | 99.8 | a `std::string` per term over 22 bytes 23.0 / 7.9; a positions vector per term 6.6 / 82.8 | node, copy |
 | JC: second `StrataDocument` (`apply_entry`) | 31.4 | 31.8 | values map 7.0 / 3.1, fields 6.0 / 4.0, `intern` 8.3 / 11.3, nodes 4.1 / 7.4 | copy, grown |
@@ -73,7 +74,7 @@ inverse, a cycle, and L4 excludes it.
 
 | Scope | Storage | Lives | Holds |
 |---|---|---|---|
-| Generation | One region per pending generation: `DocIndexer::_region`, beside `_pending` (handler.h:547); 64 KiB blocks from the heap, each chore bump-allocating in a block of its own | From the swap that opens it (handler.cc:3487) to the flush chore that clears its generation (:3496) | The generation's prepared documents: `StrataDocument`, record, log form |
+| Generation | One region per pending generation: `DocIndexer::_region`, declared before `_pending` and `_pending_terms` (handler.h:547-548) so it is destroyed after them; 64 KiB blocks from the heap, each chore bump-allocating in a block of its own and handing its unused tail back when its round ends | From the swap that opens it (handler.cc:3487) to the flush chore that clears its generation (:3496) | The generation's prepared documents: `StrataDocument`, record, log form |
 | Frame | `Schema::index`'s coroutine frame | Across its suspensions | `Fields` (index.cc:107, read at :387) |
 | Thread | `thread_local` scratch, taken and released inside one synchronous section | The thread | The document builder, the walk's temporaries, `Data`'s packer, term strings |
 | Entry | `ShardApplication::resolved_` (shard_group.h:147-157) and a member arrays object beside it | From entry e's `effects` (shard_group.cc:248) to entry e+1's | JC's views: the command's bytes (`decode_entry` or the staging reads, :262-290), its arrays |
@@ -92,13 +93,16 @@ Lifetime rules, the contracts between the layers:
   generation's `_pending`, or in `run[at, stop)` and pended before the next swap. Its mechanisms:
   1. The swap rotates the region with the pending set and clears `_pending_terms` in the same statements
      (handler.cc:3487-3489), before apply_pending's first `co_await`; the region moves into apply_pending's frame and
-     is released after `objs.clear()` in the same flush chore (:3496).
+     is released after `objs.clear()` in the same flush chore (:3496). The swap runs whenever the charge reached
+     the bound, documents pending or none (apply_pending's empty check, :3484, tests both), so a region whose rounds
+     accepted nothing is still released.
   2. The one overlap of a round with an apply, `when_all(apply_pending(), pull_round(round))` (:3668), swaps before
      the round prepares: task's `when_all` resumes its children in order, each to its first suspension. A round
      reads `_region` when it starts, and no other swap runs during a round.
   3. The round's stragglers, objects past `stop` that a chore prepared before a schema change cut the round
      (:3576-3593, `accept` :3609-3634), are dropped right after each `accept` (:3657, :3673), while their region is
-     still the current one; the next round prepares them again anyway.
+     still the current one; the next round prepares them again. Their bytes stay in the region until its release
+     and are charged with the round's growth (Limits).
   4. The inline path (`take_one`'s `prepare_inline`: a script's objects and stored reads, :3715-3752) prepares into
      the heap: the document is copied out of the builder into whatever resource its caller names (D3).
   5. In Debug, `pend` asserts that a region document's resource is the current region.
@@ -149,22 +153,26 @@ Mechanism, inside msgpack, no caller changes:
 1. **The map's index is one block.** The first search of a k-key map makes one `make_shared` block holding its 2k
    child `Body`s and an open-addressing table of `uint32_t` slots (keys hashed as now, iteration in the object's
    order as now). The parent `Body` holds the block's one owning `shared_ptr` (replacing `map`,
-   msgpack_class.h:573). A map grown by `_put` or `emplace` past its block chains a block twice the size for the new
-   bodies; bodies never move.
+   msgpack_class.h:573). A first block holds at least 8 keys, so a small map grown by `_put` or `emplace` (5 and 2
+   per C-logs document land on indexed maps) stays one block. A map grown past its block chains a block twice the
+   size for the new bodies; bodies never move.
 2. **Links inside a block are borrowed (L4).** A value's `_key` (msgpack_class.h:590, set at msgpack_init.h:54) and
    the table's entries point into the block and own nothing: a raw `Body*`, or an alias with no owner. A handle that
    leaves the block owns it: copying a borrowed handle (the iterator's `operator*`, msgpack_class.h:530-548, returns
    one by reference) makes an owning alias, `shared_ptr<Body>(block.shared_from_this(), body)`, through a `Body`'s
-   back pointer to its block. `_parent` stays a `weak_ptr` (msgpack_class.h:587). So the block is owned by its
-   parent's handle and by copies held outside, never by itself, and its bodies' `_zone` holds no cycle.
+   back pointer to its block. `_parent` stays a `weak_ptr` (msgpack_class.h:587), taken from the enclosing block's
+   owning alias: a nested map's children get a `weak_ptr` into the block's control block, which locks while the block
+   lives (path updates and root lookups, msgpack_init.h:516, :625, need it). So the block is owned by its parent's
+   handle and by copies held outside, never by itself, and its bodies' `_zone` holds no cycle.
 3. **A scalar needs no zone.** A `Body` over a nil, boolean, integer or float keeps the object inline (`_root`,
    msgpack_class.h:586) and creates its zone on the first write that needs storage.
 
 Contract: unchanged public API and iteration order; a `Body` never moves; a child or key held past its map keeps
 its block alive, and a dropped map frees its block. Test, in msgpack's counting test (a counting `operator new` in
-its binary): one allocation for a k-key map's first search, at most log2(k) + 1 for k `_put`s, none for a scalar;
-index a map, iterate it, drop it, and allocations equal frees; a key copied out of an iteration and a child kept
-after the parent stay readable under ASan, and their block goes when they go.
+its binary): one allocation for a k-key map's first search, one for up to 8 `_put`s into a new map and at most
+1 + log2(k / 8) for k past that, none for a scalar; index a map, iterate it, drop it, and allocations equal frees; a
+key copied out of an iteration and a child kept after the parent stay readable under ASan, and their block goes
+when they go; a value inside a nested map modified after its first search updates the root's path.
 
 The walk over raw `msgpack::object`s with no tree (indexing-pipeline.md S1's intent) stays a later option (Q2).
 
@@ -175,8 +183,8 @@ The walk over raw `msgpack::object`s with no tree (indexing-pipeline.md S1's int
 1. **Built in scratch, copied once.** From `index_fields` (index.cc:387) to `co_return` (:402) the walk fills the
    thread's builder, a `StrataDocument` over the thread's scratch resource. At :402 it is copied into the resource
    its caller names: the generation's region for `prepare_plain`, the heap for the inline path (L1.4). The copy is
-   pmr's allocator-extended copy, so every container is exact: the region holds no growth garbage, and `held_bytes`
-   (document.h:172) still states what the write holds.
+   pmr's allocator-extended copy, so every container is exact: a document leaves no growth garbage, and `held_bytes`
+   (document.h:172) still states what the write holds. The bound charges the region's growth instead (Limits).
 2. `values_` becomes a flat vector of (slot, offset, size) over the document's bytes, sorted on insert (documents
    carry 2-10 values); `DocField::name` becomes an (offset, size) in the same bytes. `map_values` (schema.h:584)
    becomes a flat (slot, bytes) list in the walk's scratch, sorted and deduplicated when the document's values are
@@ -189,7 +197,9 @@ The walk over raw `msgpack::object`s with no tree (indexing-pipeline.md S1's int
    documents, its capacity kept across generations and cleared at the swap (L1.1).
 
 The region's blocks are 64 KiB; a chore takes one under the region's lock and bump-allocates in it, so the lock is
-taken once per block, not per container. A document larger than a block takes a block of its own size.
+taken once per block, not per container. A document larger than a block takes a block of its own size. When a
+chore's `pull` returns, it hands its block's unused tail back to the region, and the next chore to need storage
+takes a returned tail before a new block: the region holds at most `width` partial tails at any time.
 
 ## D4. JC applies from the entry: views in prospect's document (prospect and strata quests, then src/engine/strata)
 
@@ -252,14 +262,21 @@ today's). strata's `merge_plan` hash (3.3 / 1.6) stays in the remainder.
 
 ## Limits
 
-- **The regions' peak.** Let P be the pending bound, `PENDING_BYTES` × children (handler.cc:2989, :3506); R one
-  round's prepared bytes (`width` chores, :3038, each preparing for `PREPARE_SLICE`, :2905); B the 64 KiB block. A
-  region is charged by `pend` exactly as master charges a document (`held_bytes`, :3509), since the copy-out leaves no
-  growth garbage, so a generation stops filling within one round past P. At most two regions are live: the one
-  applying and the one a round fills meanwhile (:3668); the filling one becomes the applying one only after the
-  `when_all` joins. Peak: 2 × (P + R + `width` × B) per open indexer, next to the group log's 8 MiB / 32,768 entries
-  per shard. Over P, pending writes flush; they never fail. No new byte account: `_pending_bytes` against
-  `pending_bound` is the account, as memory-floor made it.
+- **The regions' peak.** Let P be the pending bound, `PENDING_BYTES` × children (handler.cc:2989, :3506); B the
+  64 KiB block; R the bytes one round copies into the region: every document its `width` chores prepare (:3038,
+  each for `PREPARE_SLICE`, :2905, or `seams.objects_per_prepare` objects), stragglers and documents prepared again
+  included, and the tails a chore skips when a document does not fit its block (each smaller than that document).
+  The charge is the region's growth, not each document's `held_bytes`: `pend_range` (:3641), once per round, adds to
+  `_pending_bytes` the bytes of the blocks the region took from the heap since its last charge, so block tails and
+  dropped or re-prepared documents (:3576-3593, :3609-3634) are charged when taken; `pend` keeps charging only what
+  lives outside the region (`sizeof(Admitted)` and the body's zone chunk, :3509). A generation's charge is under P
+  before its last round, and that round grows the region by at most R plus one open tail per chore, so a region
+  holds at most P + R + `width` × B by construction, for any round size and any rate of schema changes. The tails
+  chores hand back (D3) keep a short round from spending a block per chore, so generations do not shrink. At most
+  two regions are live: the one applying and the one a round fills meanwhile (:3668); the filling one becomes the
+  applying one only after the `when_all` joins. Peak: 2 × (P + R + `width` × B) per open indexer, next to the group
+  log's 8 MiB / 32,768 entries per shard. Over P, pending writes flush; they never fail. No new byte account:
+  `_pending_bytes` against `pending_bound` is the account, as memory-floor made it.
 - **Thread scratch** keeps its capacity up to 1 MiB per scratch and shrinks to its first block after a document
   that grew it past that (the reset checks capacity). 1 MiB holds the largest C-wiki article's walk; a larger
   document still indexes and pays the allocations once. Lucene's per-thread byte and int block pools recycle fixed
@@ -276,13 +293,14 @@ step's first commit, so it fails before the step by construction (`--fails-witho
 
 | Step | Owner, files | After | Rows it removes | Test that fails before it |
 |---|---|---|---|---|
-| S0. indexing-throughput: T2 (one leadership check per turn), F1 (the version patched into the packed record) | its quest | 282.0 / 418.0 | `finalise_write`'s rows: tree 14 / 10, record 6.3 / 6.5; `leadership` 4 / 4 | its jobs |
-| S1. D2 | **Kronuz/msgpack quest**: msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 233.0 / 377.9 | a map's index 48.0 / 36.1 to 5 / 4 blocks; scalar zones 6.0 / 8.0 | D2's counting test: allocations equal frees, the kept key and child under ASan |
-| S2. D3.2's `map_values`, D3.4, D3.5, L2 | Xapiand: src/database/schema/index.cc, value.cc, schema.h, src/multivalue/generate_terms.cc, src/database/data.{h,cc}, handler.{h,cc} (`finish_prepared`, `_pending_terms`), tests/test_indexing_restructure.cc, the probe (counts_all.sh, sites_all.py) beside it | 202.7 / 356.2 | walk nodes 12 / 4, `_pending_terms` 2 / 2, id strings 2 / 2.1; record 14.3 / 14.5 to 2 / 2; term generation 2 / 1 | the harness's counted mode: the prepare and `take` per document at the bound; a scripted prepare that suspends in `call_script` and resumes on another worker, scratch guards on (Debug) |
-| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region`, the rotation, the stragglers, `pend`), shard.cc (`serialize_into`), tests | 146.3 / 303.5 | `StrataDocument` 56.4 / 52.7 to about 1; the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) and a fixed round (`seams.objects_per_prepare`) keeps the live regions' peak at or under 2 × (P + R + `width` × B), and fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) |
+| S0. indexing-throughput: T2 (one leadership check per turn), F1 (the version patched into the packed record) | its quest | 274.0 / 412.0 | `finalise_write`'s rows: tree 22 / 16 (its map's two `Body`s per key, 7 / 5 hash nodes and a bucket), record 6.3 / 6.5; `leadership` 4 / 4 | its jobs |
+| S1. D2 | **Kronuz/msgpack quest**: msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 232.0 / 376.9 | a map's index, net of S0's map, 40.0 / 30.1 to 4 / 3 blocks (the 8-key first block); scalar zones 6.0 / 8.0 | D2's counting test: allocations equal frees, 8 `_put`s in one block, the kept key and child under ASan, a nested map modified after its search |
+| S2. D3.2's `map_values`, D3.4, D3.5, L2 | Xapiand: src/database/schema/index.cc, value.cc, schema.h, src/multivalue/generate_terms.cc, src/database/data.{h,cc}, handler.{h,cc} (`finish_prepared`, `_pending_terms`), tests/test_indexing_restructure.cc, the probe (counts_all.sh, sites_all.py) beside it | 201.7 / 355.2 | walk nodes 12 / 4, `_pending_terms` 2 / 2, id strings 2 / 2.1; record 14.3 / 14.5 to 2 / 2; term generation 2 / 1 | the harness's counted mode: the prepare and `take` per document at the bound; a scripted prepare that suspends in `call_script` and resumes on another worker, scratch guards on (Debug) |
+| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation, the tails, the growth charge in `pend_range`), shard.cc (`serialize_into`), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1; the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending |
 | S4. D4, library half | **prospect quest** (reader.hh, values.hh, its ~36 test files) and **strata quest** (core/reader.hh, command.hh, index.hh, index_apply.hh, index_turns.hh, group/group.hh, placement/root.hh, ~40 test, fuzz and bench files) | unchanged | none: the bridge still owns its copies | prospect: a document poisoned after `apply` under ASan; a counted apply of N documents, none per term. strata: a non-inverting index (`flush_threads = 2`) applies poisoned documents and flushes under ASan, digests equal to an inverting index's; a logged index replays after reopen under ASan; N entries refill one transaction with none after the first; a retried entry refills |
-| S5. D4, Xapiand half | Xapiand: src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, document.cc, values.h, CMakeLists.txt (strata :752 and prospect :758 in one commit) | 77.3 / 171.9 | JC 69.0 / 131.6 to about 0 | a shard_group apply of N entries counted at the bound; a document whose positions outgrow the first capacity under ASan; turn tests and index digests unchanged |
-| S6. D5 | **prospect quest**, with S4 or after (merge.hh, reader.hh's `positions_reader`) | 54.6 / 82.8 | merges' positions 22.7 / 89.1 | a counted merge of two segments, none per posting; the merged segment's bytes equal today's |
+| S5. D4, Xapiand half | Xapiand: src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, document.cc, values.h, CMakeLists.txt (strata :752 and prospect :758 in one commit) | 76.3 / 170.9 | JC 69.0 / 131.6 to about 0 | a shard_group apply of N entries counted at the bound; a document whose positions outgrow the first capacity under ASan; turn tests and index digests unchanged |
+| S6. D5 | **prospect quest**, with S4 or after (merge.hh, reader.hh's `positions_reader`) | 53.6 / 81.8 | merges' positions 22.7 / 89.1 | a counted merge of two segments, none per posting; the merged segment's bytes equal today's |
+| S7. Conditional: runs if A3's count after S6 is above 55 / 83 | **Kronuz/task quest** (task_asio.hh: a recycling allocator associated with the posted resumption); Xapiand: handler.{h,cc} (`take`'s frames and lambdas kept in the indexer across batches), the pin | about 45 / 73 | the asio post 4.6 / 5.0; `take`'s frames and lambdas 3.8 / 4.0 | the counted mode: the post and `take` rows under 1 per document |
 
 Landing order (intermediate states work):
 
@@ -291,23 +309,33 @@ Landing order (intermediate states work):
    would break the bridge until S5. S4 merges to strata's and prospect's mains only when S5's branch bumps both pins
    in one commit, with the suite run on that branch first; the lead tells the quests that bump strata before then.
 3. S6 changes no type Xapiand reads; it joins S5's pin bump or a later one.
+4. S7 is decided by the counting job after S6; its task change lands in Kronuz/task and Xapiand bumps the pin.
 
 ## The remainder
 
-After S6, about 55 / 83 per document; A3's bar is 59.0 / 91.1.
+After S6, about 54 / 82 per document; A3's bar is 59.0 / 91.1.
 
 | Rows | C-logs | C-wiki | Why it stays |
 |---|---|---|---|
 | HTTP, JSON, reactor | 12.8 | 15.5 | the asio post per document, rapidjson's per-line pool (indexing-pipeline.md S1's Xapiand half) |
-| MsgPack tree's rest | 13.0 | 14.9 | one block per indexed map (5 / 4), the request's decode zone, the data object, `document_id_of`'s reads |
+| MsgPack tree's rest | 12.0 | 13.9 | one block per indexed map (4 / 3), the request's decode zone, the data object, `document_id_of`'s reads |
 | Other | 9.3 | 11.6 | unsymbolized zone pairs, a deque block, chore functions |
 | Schema walk's rest | 8.0 | 16.0 | coroutine frames (`Schema::index` 2, `take`'s 3.8 / 4.0), `Fields` 1 (L2), `take`'s id copies 0 / 5, id strings before the last suspension 0 / 2, unlisted 1.2 / 1.5 |
 | Merges' rest | 5.9 | 9.5 | strata's `merge_plan` hash, the builders' `competitive` and position writers, at this run's checkpoint timing |
 | Journal, endpoint | 2.6 | 8.7 | `write_document`'s command vector and copies, `do_replace_term` |
 | Write buffer, `StrataDocument` blocks, the zstd context | 2.9 | 6.3 | already amortized; zstd's context per record is the compressors library's |
 
-Reserves, if a step lands short of its rows on C-logs: the asio post's handler (4.6), `take`'s frames (3.8), the
-`merge_plan` hash (3.3). Each is a site fix of one shape, not a new mechanism.
+The margins, 5.4 / 9.3, are about the size of three known uncertainties:
+
+1. The base run's request path was 3.3 / 10.1 per document above the job's, unattributed (its binary is gone).
+   Carried over, the count after S6 is about 57 / 92, over C-wiki's bar.
+2. The timing rows: the asio post and `take`'s frames vary with round and post timing, and the merges with
+   checkpoint timing (the proof's median of three handles the merges only).
+3. S0's rows rest on indexing-throughput's own measurement of F1 and T2.
+
+S7 is named for them: it removes the post and `take`'s rows (8.4 / 9.0), most of the run-to-run delta with them,
+and runs if the count after S6 is above 55 / 83. Past S7, the `merge_plan` hash (3.3 / 1.6) is the next site fix.
+S1's 8-key first block covers the one shape a chained block would add: a small map grown by `_put`.
 
 ## Proof of A3
 
@@ -357,3 +385,15 @@ What the design review (CHANGES, B1-B4, N1-N10) changed:
 
 The recount also corrects revision 0's totals: about 55 / 83 after S6, not 29 / 46. Revision 0 counted S0's rows
 twice and took the walk, the record and the merges to about 2 each, which their rows do not support.
+
+## Revision 2
+
+What re-check 1 (CHANGES, B5, N11-N14) changed:
+
+| Finding | Change |
+|---|---|
+| B5 | Limits: `pend_range` charges the region's growth once per round (block tails, stragglers and re-prepared documents included); `pend` charges only what lives outside the region; the peak bound holds by construction. D3: a chore hands its block's unused tail back when its round ends. L1.1: the swap runs when the charge reaches the bound with nothing pending. L1.3: stragglers' bytes are charged. S3's peak test runs with `objects_per_prepare = 1` and with a schema change in every round. |
+| N11 | D2.2: `_parent` comes from the enclosing block's owning alias; S1's test modifies a nested map after its search. |
+| N12 | D1: `_region` is declared before `_pending` and `_pending_terms`; S3 destroys an indexer with writes pending under ASan. |
+| N13 | D2.1 and S1: an 8-key minimum first block. The remainder states the margin's three uncertainties; S7 (the asio post, `take`'s frames and lambdas) is a named step, run if the count after S6 is above 55 / 83. |
+| N14 | `finalise_write`'s map (8 / 6) moves from S1's rows to S0's: S0 274.0 / 412.0, S1 232.0 / 376.9 (4 / 3 blocks), each later step 1 / 1 lower, S6 53.6 / 81.8, S7 about 45 / 73. |

@@ -24,10 +24,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   msgpack in-block links borrowed (L4); strata's contract for the write buffer, hooks, replay, core key/stored (D4,
   L5); `Fields` in the frame, L2 table; N1-N10 folded; recount: about 55 / 83 after S6 (not 29 / 46). Mapping in the
   design's "Revision 1".
+- Re-check 1 CHANGES (B5, N11-N14). Revision 2: the bound charges region growth once per round in `pend_range`
+  (tails, stragglers, re-prepares), chores hand tails back, swap with nothing pending; S3 peak test at
+  `objects_per_prepare = 1` and a schema change every round; `_parent` from the block's owning alias (N11);
+  `_region` declared first (N12); 8-key first block, margin uncertainties, conditional S7 (post, `take`) (N13);
+  `finalise_write`'s map in S0 (N14): S0 274.0 / 412.0 ... S6 53.6 / 81.8. Mapping in "Revision 2".
 
 ## Next
 
-1. Design re-check (lens `design`) of revision 1, against B1-B4; then the lead files the msgpack (S1) and
+1. Design re-check (lens `design`) of revision 2, against B5 and N11-N14; then the lead files the msgpack (S1) and
    prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
 
 ## Blocked on
