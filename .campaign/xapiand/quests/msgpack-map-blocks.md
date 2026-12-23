@@ -5,7 +5,12 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A MessagePack map's bodies (keys and values) live in one block per map instead of one heap node per
+element, as Xapiand's design docs/design/indexing-allocations.md (D2, S1; accepted at Xapiand:03517404c)
+specifies: links inside a block do not own it (a value body's `_key`, msgpack_class.h:590,
+msgpack_init.h:54), only a handle copied out of the block owns it; a nested body's `_parent` is taken
+from the enclosing block's owning alias (msgpack_init.h:516, :625; msgpack_ctor.h:133); a map's first
+block holds 8 keys; growth by `_put` chains blocks. Behavior and the wire format are unchanged.
 
 ## Acceptance criteria
 
@@ -14,7 +19,10 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 A counting test: decoding, modifying (including a nested map changed after a search) and destroying maps of 1, 8, 9 and 1,000 keys allocates one block per map plus chained growth, and allocations equal frees; fails without the change.
+- A2 The existing test suite and fuzz corpus pass unchanged (decode, encode, modify, compare byte for byte), and ASan/UBSan is clean.
+- A3 Xapiand's indexing count at S1 (indexing-allocations, its counted mode) moves by the design's S1 delta: a map's index 40.0 / 30.1 to about 4 / 3 per document on C-logs / C-wiki, measured after the pin moves.
+- A4 [ci] CI green on msgpack's main at the landed commit.
 
 ## Contracts
 
