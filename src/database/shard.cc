@@ -24,6 +24,7 @@
 #include "database/shard.h"
 
 #include <algorithm>              // for std::move
+#include <array>                  // for std::array
 #include <cassert>                // for assert
 #include <cstdint>                // for std::uint64_t
 #include <exception>              // for std::exception_ptr
@@ -97,27 +98,236 @@ expected_version(const engine::Document& doc)
 }
 
 
+// The end of the `n` msgpack values at `p`, or nullptr when they run past `end` or hold an encoding the MsgPack
+// tree would not write back as it is (not the shortest form, a float32, a bin or an ext): the tree decides those.
+static const char*
+skip_values(const char* p, const char* end, std::uint64_t n)
+{
+	auto read = [&](int bytes, std::uint64_t& v) {
+		if (end - p < bytes) {
+			return false;
+		}
+		v = 0;
+		for (int i = 0; i < bytes; ++i) {
+			v = (v << 8) | static_cast<unsigned char>(*p++);
+		}
+		return true;
+	};
+	while (n > 0) {
+		if (p >= end) {
+			return nullptr;
+		}
+		const auto c = static_cast<unsigned char>(*p++);
+		--n;
+		std::uint64_t v = 0, skip = 0;
+		if (c <= 0x7f || c >= 0xe0) {
+			continue;                                         // fixint
+		} else if (c <= 0x8f) {
+			n += 2 * (c & 0x0f);                              // fixmap
+			continue;
+		} else if (c <= 0x9f) {
+			n += c & 0x0f;                                    // fixarray
+			continue;
+		} else if (c <= 0xbf) {
+			skip = c & 0x1f;                                  // fixstr
+		} else {
+			switch (c) {
+				case 0xc0: case 0xc2: case 0xc3:              // nil, false, true
+					continue;
+				case 0xcb:                                    // float64
+					skip = 8;
+					break;
+				case 0xcc: case 0xcd: case 0xce: case 0xcf: { // uint8-64, written only past the shorter forms
+					const int bytes = 1 << (c - 0xcc);
+					if (!read(bytes, v) || (bytes == 1 ? v < 0x80 : v >> (4 * bytes) == 0)) {
+						return nullptr;
+					}
+					continue;
+				}
+				case 0xd0: case 0xd1: case 0xd2: case 0xd3: { // int8-64: negative, past the shorter forms
+					const int bytes = 1 << (c - 0xd0);
+					if (!read(bytes, v)) {
+						return nullptr;
+					}
+					const auto d = static_cast<std::int64_t>(v << (64 - 8 * bytes)) >> (64 - 8 * bytes);
+					const auto shorter = bytes == 1 ? std::int64_t{-32} : -(std::int64_t{1} << (4 * bytes - 1));
+					if (d >= shorter) {
+						return nullptr;
+					}
+					continue;
+				}
+				case 0xd9:                                    // str8, 16, 32
+					if (!read(1, skip) || skip < 32) {
+						return nullptr;
+					}
+					break;
+				case 0xda:
+					if (!read(2, skip) || skip < 0x100) {
+						return nullptr;
+					}
+					break;
+				case 0xdb:
+					if (!read(4, skip) || skip < 0x10000) {
+						return nullptr;
+					}
+					break;
+				case 0xdc: case 0xde:                         // array16, map16
+					if (!read(2, v) || v < 16) {
+						return nullptr;
+					}
+					n += c == 0xde ? 2 * v : v;
+					continue;
+				case 0xdd: case 0xdf:                         // array32, map32
+					if (!read(4, v) || v < 0x10000) {
+						return nullptr;
+					}
+					n += c == 0xdf ? 2 * v : v;
+					continue;
+				default:
+					return nullptr;
+			}
+		}
+		if (static_cast<std::uint64_t>(end - p) < skip) {
+			return nullptr;
+		}
+		p += skip;
+	}
+	return p;
+}
+
+
+// What patch_version found in a record's main object.
+enum class Patched { absent, patched, other };
+
+
+// The packed `object` with its top-level `_version` value replaced by `version` into `out`, the bytes the MsgPack tree
+// writes for that edit; `absent` when it has no `_version`, `other` when only the tree can say (not a map of distinct
+// string keys, or an encoding skip_values refuses).
+static Patched
+patch_version(std::string_view object, std::uint64_t version, std::string& out)
+{
+	const char* p = object.data();
+	const char* end = p + object.size();
+	if (p == end) {
+		return Patched::other;
+	}
+	const auto c = static_cast<unsigned char>(*p++);
+	std::uint64_t pairs = 0;
+	if (c >= 0x80 && c <= 0x8f) {
+		pairs = c & 0x0f;
+	} else if (c == 0xde || c == 0xdf) {
+		const int bytes = c == 0xde ? 2 : 4;
+		if (end - p < bytes) {
+			return Patched::other;
+		}
+		for (int i = 0; i < bytes; ++i) {
+			pairs = (pairs << 8) | static_cast<unsigned char>(*p++);
+		}
+		if (pairs < (c == 0xde ? 16U : 0x10000U)) {
+			return Patched::other;
+		}
+	} else {
+		return Patched::other;
+	}
+	std::array<std::string_view, 64> keys;
+	if (pairs > keys.size()) {
+		return Patched::other;
+	}
+	const char* value = nullptr;
+	const char* value_end = nullptr;
+	for (std::uint64_t k = 0; k < pairs; ++k) {
+		const char* key = p;
+		if (p == end) {
+			return Patched::other;
+		}
+		const auto kc = static_cast<unsigned char>(*key);
+		if (!((kc >= 0xa0 && kc <= 0xbf) || (kc >= 0xd9 && kc <= 0xdb))) {
+			return Patched::other;   // a key that is not a string: the tree throws
+		}
+		p = skip_values(p, end, 1);
+		if (p == nullptr) {
+			return Patched::other;
+		}
+		const std::size_t header = kc <= 0xbf ? 1 : 1 + (std::size_t{1} << (kc - 0xd9));
+		keys[k] = std::string_view(key + header, static_cast<std::size_t>(p - key) - header);
+		for (std::uint64_t j = 0; j < k; ++j) {
+			if (keys[j] == keys[k]) {
+				return Patched::other;   // a repeated key: the tree keeps the last value in the first's place
+			}
+		}
+		const char* at = p;
+		p = skip_values(p, end, 1);
+		if (p == nullptr) {
+			return Patched::other;
+		}
+		if (keys[k] == VERSION_FIELD_NAME) {
+			value = at;
+			value_end = p;
+		}
+	}
+	if (p != end) {
+		return Patched::other;
+	}
+	if (value == nullptr) {
+		return Patched::absent;
+	}
+	struct Sink {
+		std::string& s;
+		void write(const char* data, std::size_t size) { s.append(data, size); }
+	};
+	out.clear();
+	out.reserve(object.size() + 8);
+	out.append(object.data(), static_cast<std::size_t>(value - object.data()));
+	Sink sink{out};
+	msgpack::packer<Sink>(sink).pack_uint64(version);
+	out.append(value_end, static_cast<std::size_t>(end - value_end));
+	return Patched::patched;
+}
+
+
 // Completes a document the engine is about to write: embeds its new version in the stored data, compressing the
-// record once, and clears the shards slot.
+// record once, and clears the shards slot. The version is patched into the packed object; the MsgPack tree edits
+// the objects patch_version leaves to it (and all of them under the test seam).
 static void
 finalise_write(engine::Document& doc, engine::WriteResult& info)
 {
-	bool data_modified = false;
 	Data data(doc.get_data());
-	auto data_obj = data.get_obj();
-	auto it = data_obj.find(VERSION_FIELD_NAME);
-	if (it != data_obj.end()) {
-		auto& value = it.value();
-		value = info.version;
-		data_modified = true;
-	}
 	doc.add_value(DB_SLOT_SHARDS, "");  // remove shards slot
 	const auto* main_locator = data.get("");
-	if (data_modified || (main_locator != nullptr && main_locator->type == Locator::Type::inplace)) {   // prepare leaves it raw
-		data.set_obj(data_obj);
-		data.flush();
-		doc.set_data(data.serialize());
+	const bool raw = main_locator != nullptr && main_locator->type == Locator::Type::inplace;   // prepare leaves it raw
+	std::string patched;
+	auto found = Patched::other;
+	if (main_locator != nullptr && !ShardEndpoint::seam_finalise_tree.load(std::memory_order_relaxed)) {
+		found = patch_version(main_locator->data(), info.version, patched);
 	}
+	switch (found) {
+		case Patched::patched:
+			data.update("", std::move(patched));
+			break;
+		case Patched::absent:
+			if (!raw) {
+				return;
+			}
+			data.update("", std::string(main_locator->data()));
+			break;
+		case Patched::other: {
+			bool data_modified = false;
+			auto data_obj = data.get_obj();
+			auto it = data_obj.find(VERSION_FIELD_NAME);
+			if (it != data_obj.end()) {
+				auto& value = it.value();
+				value = info.version;
+				data_modified = true;
+			}
+			if (!data_modified && !raw) {
+				return;
+			}
+			data.set_obj(data_obj);
+			break;
+		}
+	}
+	data.flush();
+	doc.set_data(data.serialize());
 }
 
 

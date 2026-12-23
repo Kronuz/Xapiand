@@ -286,9 +286,11 @@ public:
 	// (tests only): finalise in prepare, as a write that is not deferred does; a deferred write whose encode throws
 	// (its index in the slice, -1 none); an encode chore that fails as a cancelled one does (its index, -1 none);
 	// and every write the slices batch, encoded
-	// alone with its docid cleared, into `seam_tapped` while `seam_tap` is set.
+	// alone with its docid cleared, into `seam_tapped` while `seam_tap` is set. `seam_finalise_tree` edits every
+	// record's version through the MsgPack tree, the reference the packed patch is checked against.
 	static inline std::atomic<unsigned> encode_chores{4};
 	static inline std::atomic<bool> seam_finalise_in_prepare{false};
+	static inline std::atomic<bool> seam_finalise_tree{false};
 	static inline std::atomic<int> seam_encode_throws_at{-1};
 	static inline std::atomic<int> seam_encode_chore_fails{-1};
 	static inline std::atomic<bool> seam_tap{false};

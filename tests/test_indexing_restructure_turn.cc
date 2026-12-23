@@ -277,13 +277,16 @@ long field_of(const std::string& text, const std::string& name) {
 	return digit == std::string::npos ? -1 : std::strtol(text.c_str() + digit, nullptr, 10);
 }
 
-// One way to encode: the chores at most, and finalise in prepare (as before T3) or after it.
+// One way to encode: the chores at most, finalise in prepare (as before T3) or after it, and the version patched into
+// the packed record or edited through the MsgPack tree (the reference).
 struct Arm {
 	const char* name;
 	unsigned chores;
 	bool in_prepare;
+	bool tree;
 };
-constexpr Arm ARMS[] = {{"in prepare", 1, true}, {"deferred, 1 chore", 1, false}, {"deferred, 4 chores", 4, false}};
+constexpr Arm ARMS[] = {{"in prepare", 1, true, false}, {"deferred, 1 chore", 1, false, false}, {"deferred, 4 chores", 4, false, false},
+	{"deferred, 4 chores, tree", 4, false, true}};
 
 // The writes the RESTOREs of `bodies` batch into a new index named `index`, under `arm`, each encoded alone with its
 // docid cleared: the entries' bounds and docids follow the slices' timing, not the encode.
@@ -291,6 +294,7 @@ std::vector<std::string> entries_of(const Arm& arm, const std::string& index, co
 	CHECK_TRUE(put_index(index, schema));
 	ShardEndpoint::encode_chores = arm.chores;
 	ShardEndpoint::seam_finalise_in_prepare = arm.in_prepare;
+	ShardEndpoint::seam_finalise_tree = arm.tree;
 	{
 		std::lock_guard<std::mutex> lk(ShardEndpoint::seam_tap_mtx);
 		ShardEndpoint::seam_tapped.clear();
@@ -307,6 +311,7 @@ std::vector<std::string> entries_of(const Arm& arm, const std::string& index, co
 	ShardEndpoint::seam_tap = false;
 	ShardEndpoint::encode_chores = 4;
 	ShardEndpoint::seam_finalise_in_prepare = false;
+	ShardEndpoint::seam_finalise_tree = false;
 	std::lock_guard<std::mutex> lk(ShardEndpoint::seam_tap_mtx);
 	return std::exchange(ShardEndpoint::seam_tapped, {});
 }
@@ -370,14 +375,23 @@ std::vector<std::string> corpus_bodies(const std::string& path, std::size_t n, s
 	return bodies;
 }
 
-// The batched writes are the same bytes whether the records finalise in prepare, in one deferred chore or in four:
-// string ids, replaces of existing keys and a key repeated in one RESTORE, an old one and a new one; new numeric ids
-// with explicit ones among them; the speed-floor corpora when named.
+// The batched writes are the same bytes whether the records finalise in prepare, in one deferred chore or in four,
+// with the version patched or edited through the tree: string ids, replaces of existing keys and a key repeated in one
+// RESTORE, an old one and a new one; a key written by 300 RESTOREs (versions in every integer width to 300) with values
+// of every JSON type; new numeric ids with explicit ones among them; the speed-floor corpora when named.
 void test_the_entries_are_identical_across_encodes() {
 	std::string replaced = ndjson(100, 300);
 	replaced += "{\"_id\": \"d5\", \"level\": \"warn\", \"n\": -5}\n{\"_id\": \"d5\", \"level\": \"error\", \"n\": -6}\n";
 	replaced += "{\"_id\": \"e1\", \"level\": \"warn\", \"n\": -1}\n{\"_id\": \"e1\", \"level\": \"error\", \"n\": -2}\n";
 	check_arms("keys", "", {ndjson(0, 300), replaced});
+	std::vector<std::string> rewritten;
+	for (int i = 0; i < 300; ++i) {
+		rewritten.push_back("{\"_id\": \"v\", \"neg\": " + std::to_string(-1 - 1LL * i * i * i) + ", \"x\": " + std::to_string(0.5 + i * 1.5) +
+			", \"ok\": " + (i % 2 ? "true" : "false") + ", \"none\": null, \"s\": \"" + std::string(static_cast<std::size_t>(i), 's') +
+			"\", \"a\": [1, 2, 3, " + std::to_string(300 * i) + "], \"o\": {\"k\": " + std::to_string(70000 * i) + "}}\n");
+	}
+	check_arms("versions", "", rewritten);
+	CHECK_EQ(count_of("turnidversions0"), long{1});
 	std::string numeric;
 	for (int i = 0; i < 300; ++i) {
 		numeric += i % 50 == 7 ? "{\"_id\": " + std::to_string(1000 + i) + ", \"n\": " + std::to_string(i) + "}\n" : "{\"n\": " + std::to_string(i) + "}\n";
