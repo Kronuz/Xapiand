@@ -417,6 +417,7 @@ ShardMap::serve(rpc::Service& service)
 			}
 			answer(std::move(request), [this, call](Answer a, bool unplaced) {
 				if (unplaced) {
+					served_unplaced_.fetch_add(1, std::memory_order_relaxed);
 					// Refused before it was proposed: this replica does not lead, whatever the copy says; the asker asks again.
 					const NodeId hint = remote_.leader ? remote_.leader() : 0;
 					call->post([call, hint = hint == self_ ? 0 : hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
