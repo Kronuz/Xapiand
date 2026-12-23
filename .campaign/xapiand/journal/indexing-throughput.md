@@ -65,6 +65,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   1 s (busy 3 s, forced 8-10 s), so within a run the log's bound is what cuts. Breakdown queued: 261223-082301-63f097
   (MallocStackLogging, the high-water mark's live allocations, S7 and T3 on C-logs 200000, light).
 
+- S7 peak named (perf doc, "indexing-throughput S7"): heap at the high-water mark, job 261223-091833-aef7cf
+  (63f097 failed on relative binary paths, rerun as aef7cf): S7 - T3 = write buffer +9.7 MiB, consensus log
+  +3.4 MiB, merges +3.0, the rest -0.3 (full MSL slows the server 40-80x, so composition, not size). Bound: the
+  log's pressure checkpoint, 8 MiB placed per shard (or 32,768 entries), PUT and RESTORE alike; about 30 MiB
+  per written shard at the cut (the 38 MiB drop at the first cut); scales with shards written at once, not
+  RESTORE size. So lead's step 2's condition (unbounded or RESTORE-sized) does not hold; the trade is stated.
+- Probe of the bound (causal check and the trade's slope): commit Xapiand:68add0d80 on branch
+  probe/indexing-throughput/log-quarter (never landed; `log_bytes_(LOG_BYTES / 4)`: pressure at 2 MiB), exclusive
+  against T3, 5 rounds: A/B C-logs 261223-095114-9415e7, C-wiki 261223-095117-446ce8; A/A C-logs
+  261223-095120-0b9b07, C-wiki 261223-095122-0ff9d0.
+
 ## Next
 
 1. 63f097: name what the peak holds (write buffer, retained log entries, turn batches, allocator); state the bound
@@ -92,8 +103,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-063750-66b12e (turn tests), 261223-063801-0b4fee (TSan), 261223-063804-7a5905 (suite): queued at Xapiand:2f2e8cf60 |
+| A4 | 261223-063750-66b12e (turn tests), 261223-063801-0b4fee (TSan, 481 + 10,610 checks), 261223-063804-7a5905 (suite): passed at Xapiand:2f2e8cf60 |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
+
+S7 step evidence at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
+261223-063756-978de9 killed (`survive`: 0 of 250 at full and Linux, 4 of 6,008 checks failed); M-close
+261223-063759-bf119c killed (`closing`: group_checkpoints moved, 2 of 16 failed). Measurements: as in Doing.
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
 mutant 261222-235543-84561c killed; TSan 261222-235554-b653ab passed; suite 261222-235556-832b56

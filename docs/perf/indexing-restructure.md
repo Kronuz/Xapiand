@@ -256,6 +256,66 @@ Shares are of all busy samples. With about 3.6 requests in flight over 6,238 sam
 samples together are about 1.2% and 0.4% of the requests' time: taking both off the path bounds at about 1.016x
 C-logs docs/s and 0.5% of its CPU, below the A/A's noise.
 
+## indexing-throughput S7: a RESTORE ends without its checkpoint
+
+S7 (code Xapiand:aa02789cc, design in docs/design/indexing-pipeline.md, "S7") against T3 with master merged
+(Xapiand:55f81c9ad), both arms as the harness's S, exclusive, 5 rounds, order alternated, A/A of S7 against itself
+beside each A/B. C-logs A/B 261223-074624-eb3a74 (the valid rerun of 261223-063814-70228d, which the laptop's CPU
+limit stopped, exit 124), C-wiki 261223-063815-1fc3d0; A/A 261223-063817-f00e56 and 261223-063818-13f9d1. Peak is
+the server's sampled `phys_footprint` (100 Hz).
+
+| Corpus | S7 docs/s (5 rounds) | T3 docs/s | S7/T3 docs/s | A/A docs/s | S7/T3 CPU-s/1k | A/A CPU | S7/T3 peak | A/A peak |
+|---|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 26,910 (25,300-27,990) | 21,910 (21,730-22,250) | **1.228** | 1.013 | 0.965 (0.1123 / 0.1163) | 0.986 | **1.335** (145.2 / 108.8 MiB) | 0.968 |
+| C-wiki 50,000 | 10,760 (10,300-10,950) | 9,897 (9,340-9,952) | **1.087** | 1.007 | 0.994 (0.2183 / 0.2197) | 1.000 | **1.114** (134.3 / 120.6 MiB) | 1.006 |
+
+The throughput win clears both A/As: 22.8% more documents a second on C-logs, 8.7% on C-wiki, at 3.5% and 0.6%
+less CPU per document. So does a peak rise: 33.5% (36.4 MiB) and 11.4% (13.7 MiB).
+
+### What the peak holds, and its bound
+
+The peak is a transient. In every round of both arms the footprint jumps from 10 to about 90 MiB in the load's
+first 30 ms (four clients' first 1,000-document requests decoded and encoded at once), and the peak comes 0.30 to
+0.35 s after the load starts (S7 at 1.96-2.25 s, T3 at 1.83-3.01 s). T3 checkpoints at the end of every request
+(every 1,000 documents) and stays near 100-110 MiB. S7 climbs until the first pressure checkpoint cuts, then drops
+38 MiB within 70 ms (C-logs r2: 145 to 107 MiB at 2.02-2.11 s). After that it sawtooths every 0.3 s at lower
+crests (119, 101, 96 MiB) and settles near 80 MiB, below T3's 95-100 MiB at 3-4 s. T3 builds a segment per request,
+so it holds more segments and runs more merges.
+
+The heap at the high-water mark (job 261223-091833-aef7cf: C-logs 200,000 under full `MallocStackLogging`,
+`malloc_history -highWaterMark`, bucketed by stack with harness/hwm_buckets.py) differs between the arms in two
+buckets only:
+
+| Live at the high-water mark, MiB | S7 | T3 | S7 - T3 |
+|---|---|---|---|
+| Write buffer (`group::write` into the index: prospect `tuple_buffer` chunks) | 11.7 | 2.0 | +9.7 |
+| Consensus log (`Core::take_staged`, `persist`: entries retained until a checkpoint cuts) | 5.2 | 1.8 | +3.4 |
+| Merges (strata background) | 37.8 | 34.8 | +3.0 |
+| Encode (`Schema::index`, terms), request bodies, group apply, turn log, threads, other | 91.5 | 91.8 | -0.3 |
+| Total | 146.2 | 130.4 | +15.8 |
+
+Full stack logging slows the server 40-80 times (655 and 329 docs/s), so these absolute numbers come from another
+regime than the A/B's. The composition is the finding: the extra memory is the index's write buffer and the
+group log's entries that wait for the next checkpoint. The turn's batches, the request bodies and the allocator
+are the same in both arms.
+
+What bounds them: the group log's pressure checkpoint (src/database/shard_group.cc `propose_entry`,
+`ShardGroup::pressed`; docs/mechanisms/journal-durability.md, "The log's bound"). Every in-turn proposal, PUT or
+RESTORE alike, checkpoints before its turn passes on once the shard's retained log reaches half its bound:
+`LOG_BYTES / 2` = 8 MiB placed, or 32,768 entries. Nothing else cuts within a run. Xapiand configures no strata
+indexing budget (src/engine/strata/shard.cc `index_options`: no `budget`, so `buffer_share` is unlimited), and the
+autocommit debounces for 1 s (3 s busy) and is forced only at 8-10 s. So per shard being written:
+
+- The retained log holds at most 8 MiB plus one turn's proposals.
+- The write buffer holds those entries' documents: 2.2 bytes of buffer per log byte at the high-water mark
+  (11.7 / 5.2), about 18 MiB at the cut.
+- The cut's segment build (strata's flush working set, 26% of the buffer) overlaps the next turn.
+
+That makes about 30 MiB per actively written shard, which matches the 38 MiB drop at the first cut. It scales with
+the number of shards written at once, not with a RESTORE's size: a RESTORE of any length is cut every 8 MiB of log,
+as a stream of PUTs already is. T3's per-request checkpoint bounded a RESTORE more tightly, by its request size.
+Under S7 a RESTORE meets the bound a PUT stream has always had.
+
 ## Phase 1, S2: the one walk, the plan as its memo
 
 The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds
