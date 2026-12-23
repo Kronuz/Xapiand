@@ -32299,6 +32299,8 @@
     "group-commit-flush": {
       "accepted": {},
       "after": [],
+      "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+      "branch": "quest/xapiand/group-commit-flush",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -32329,6 +32331,7 @@
         "docs/mechanisms/parallel-ingest.md",
         "docs/perf/group-commit-flush.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/group-commit-flush",
       "landed": [],
       "lenses": [
         "correctness"
@@ -32338,9 +32341,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Concurrent commits in one index group share one device flush",
-      "updated": "2026-12-23T03:46:02"
+      "updated": "2026-12-23T03:47:08",
+      "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
       "accepted": {},
