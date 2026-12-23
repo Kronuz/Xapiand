@@ -16459,6 +16459,21 @@
       "closed": "ruled in records-view's Decisions: generation-cache hunk rides the branch, CMakeLists.txt joins after consensus-founding-adopt lands; test_cluster_node.cc added",
       "id": "msg-1336",
       "text": "records-view needs tests/cluster/test_cluster_node.cc in its set: test_placement asserts 'CHECK_EQ(cached(c[1]), 0u); // the root leader reads its records' (test_cluster_node.cc:1197), which D1 (the leader keeps the view too, every role) makes false by design; that line becomes a check that the leader's hit answers the record. The design's four tests there (view_lead_gain, view_install, view_damaged, view_write_answer; Q2) need it too. Without it the cluster suite fails at my head. Recommend: add it (I touch only test_placement's line and add the four cases). msg-1335 (generation-cache FetchContent + link) still stands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T20:29:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T20:29:08",
+      "by": "campaign",
+      "closed": "answered in records-view's Decisions (msg-1335/1336 closed); a fresh contributor is resuming and will move State off blocked",
+      "id": "msg-1341",
+      "settles": {
+        "todo": "931a4c13"
+      },
+      "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
     }
   ],
   "pins": [
