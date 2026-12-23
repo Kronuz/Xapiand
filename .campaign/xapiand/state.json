@@ -16474,6 +16474,21 @@
         "todo": "931a4c13"
       },
       "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T20:34:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T20:34:30",
+      "by": "campaign",
+      "closed": "answered records-view by quest message; its fresh contributor is building and will set State",
+      "id": "msg-1342",
+      "settles": {
+        "todo": "81242098"
+      },
+      "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
     }
   ],
   "pins": [
