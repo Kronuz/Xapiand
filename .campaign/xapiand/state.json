@@ -146,6 +146,21 @@
       ],
       "evidence": 17
     },
+    "indexing-throughput": {
+      "at": 1798051434.61149,
+      "base": {
+        "correctness": 0,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T12:43:55",
+          "was": "converge indexing-throughput: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-throughput --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "split A3 into indexing-allocations"
+        }
+      ],
+      "evidence": 6
+    },
     "memory-floor": {
       "at": 1797488359.390475,
       "base": {},
@@ -35804,6 +35819,68 @@
       "title": "strata's basic_index: mechanisms with their own state become member classes (index-restructure's step 2)",
       "updated": "2026-11-24T02:59:59"
     },
+    "indexing-allocations": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/schema.*",
+        "src/database/schema/dispatch.h",
+        "src/database/schema/feed.cc",
+        "src/database/schema/fields.cc",
+        "src/database/schema/handlers.h",
+        "src/database/schema/properties.cc",
+        "src/database/schema/reserved.h",
+        "src/database/schema/specification.cc",
+        "src/database/schema/types.cc",
+        "src/database/schema/update.cc",
+        "src/database/schema/value.cc",
+        "src/database/schema/walk.h",
+        "src/database/schema/**/*",
+        "src/multivalue/generate_terms.*",
+        "tests/test_indexing_restructure*",
+        "docs/design/indexing-pipeline.md",
+        "docs/perf/indexing-restructure.md",
+        "docs/mechanisms/indexing-pipeline.md",
+        "src/serialize_exact.h",
+        "src/serialize_exact.cc",
+        "src/engine/document.h",
+        "src/engine/document.cc",
+        "src/database/schema/plan.*",
+        "src/database/schema/index.cc",
+        "tests/test_loop_yield.cc",
+        "src/database/shard.cc",
+        "src/database/pool.h",
+        ".scratch/indexing-throughput/**",
+        "src/server/search_views.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "src/cluster/groups.h",
+        "src/cluster/groups.cc",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "design",
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
+      "updated": "2026-12-23T12:43:55"
+    },
     "indexing-restructure": {
       "accepted": {
         "correctness": {
@@ -36226,7 +36303,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T06:41:07",
+      "updated": "2026-12-23T12:43:55",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
