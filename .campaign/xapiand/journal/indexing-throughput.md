@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8
+State: waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8 6d9ff3 649cc2
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,7 +70,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-124222-9746d6 (turn tests), 261223-124227-2b85f0 (TSan), 261223-124229-07a710 (suite); fails without: 261223-124224-d4fb19 (F1's mutant), all passed at Xapiand:89e543902; suite again at the head: 261223-152205-0bfcc8 |
+| A4 | 261223-152426-6d9ff3 (turn tests), 261223-152426-649cc2 (TSan), 261223-152205-0bfcc8 (suite): reruns queued at Xapiand:9ff44cdd4 (the crash test changed); fails without: 261223-124224-d4fb19 (F1's mutant, holds). At Xapiand:89e543902 9746d6, 2b85f0, 07a710 passed |
 | A5 | 261223-152158-9ded3f (crash test, shards arm), 261223-152200-0e8a1c (TSan), 261223-152205-0bfcc8 (suite); fails without: 261223-152203-9c37f4 (one child): queued at Xapiand:5f37f5c1a |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
@@ -108,6 +108,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Messages
+
+- msg-6 (S7 approved with three conditions; build on the branch): built and measured as S7 (history: "S7 code", "S7
+  results"); the three conditions are met in docs/design/indexing-pipeline.md "S7" (per-platform table), the crash
+  test (faultfs power cut, both acks, M-replay killed) and the turn test `failed`; the lead ruled its memory trade.
 
 - msg-2 (T3 option 1 with conditions): done in T3 (Xapiand:9bf6c55c5, master merged); rows in the perf doc's T3 section.
 - msg-4 (design checks ruled; build T4, T5 if the mutexes show): T4 built, measured a loser and reverted (Decision
