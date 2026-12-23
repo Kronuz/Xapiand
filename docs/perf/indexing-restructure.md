@@ -316,6 +316,30 @@ the number of shards written at once, not with a RESTORE's size: a RESTORE of an
 as a stream of PUTs already is. T3's per-request checkpoint bounded a RESTORE more tightly, by its request size.
 Under S7 a RESTORE meets the bound a PUT stream has always had.
 
+### The bound's probe: the log's pressure point at a quarter (measured, not landed)
+
+To check that the pressure point causes the peak and to measure the trade's slope, a probe commit
+(Xapiand:68add0d80, branch probe/indexing-throughput/log-quarter, never landed) opens the groups with
+`LOG_BYTES / 4`, so the pressure checkpoint cuts at 2 MiB placed instead of 8 MiB. Same method as above, against T3:
+A/B 261223-095114-9415e7 (C-logs) and 261223-095117-446ce8 (C-wiki), A/A of the probe 261223-095120-0b9b07 and
+261223-095122-0ff9d0.
+
+| Corpus | probe docs/s | T3 docs/s | probe/T3 docs/s | A/A docs/s | probe/T3 CPU-s/1k | A/A CPU | probe/T3 peak | A/A peak |
+|---|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 21,690 (21,370-21,980) | 21,970 (21,650-22,220) | 0.987 | 0.996 | 1.030 (0.1197 / 0.1162) | 1.008 | 1.114 (123.5 / 110.9 MiB) | 0.965 |
+| C-wiki 50,000 | 8,809 (8,683-8,863) | 9,711 (9,566-9,849) | **0.907** | 0.972 | **1.091** (0.2435 / 0.2233) | 1.006 | 0.912 (108.0 / 118.4 MiB) | 0.967 |
+
+The peak follows the pressure point. C-logs' extra over T3 falls from 36.4 to 12.6 MiB, and C-wiki's peak drops
+below T3's. The throughput follows it too: at 2 MiB the checkpoints come about as often as T3's per-request ones
+on C-logs (0.987x, inside its A/A) and more often on C-wiki, whose documents are larger (1.1 KB of JSON each, against C-logs' 135 B)
+(0.907x docs/s at 9.1% more CPU per document). Any pressure point tight enough to bring the peak within T3's A/A
+also brings back T3's checkpoint rate, and with it T3's throughput. Each checkpoint costs two device flushes
+(`sync_and_commit`). So the trade stands as measured at the 8 MiB bound: 1.228x and 1.087x docs/s for a 33.5%
+and 11.4% higher transient peak, about 30 MiB per written shard. Releasing the write buffer without a checkpoint
+(a strata indexing budget whose flush builds a segment and skips the device flush) would remove the write buffer's
+share of the extra (9.7 of 15.8 MiB at the high-water mark) without the flushes' cost. That is a separate design: it sets the node-wide budget the
+many-indexes workload needs, and it is not built here.
+
 ## Phase 1, S2: the one walk, the plan as its memo
 
 The architecture ruling (reviews/indexing-restructure-architecture.md) keeps today's walk as the only walk and folds

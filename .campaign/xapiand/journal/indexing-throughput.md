@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -76,14 +76,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   against T3, 5 rounds: A/B C-logs 261223-095114-9415e7, C-wiki 261223-095117-446ce8; A/A C-logs
   261223-095120-0b9b07, C-wiki 261223-095122-0ff9d0.
 
+- Probe measured, a loser as a setting, a proof as a cause (perf doc, "The bound's probe"): C-logs 0.987 docs/s,
+  1.030 CPU/1k, 1.114 peak (A/A 0b9b07 0.996, 1.008, 0.965); C-wiki 0.907, 1.091, 0.912 (A/A 0ff9d0 0.972, 1.006,
+  0.967). The peak tracks the pressure point (C-logs extra 36.4 -> 12.6 MiB); so does the checkpoint rate, and
+  with it T3's throughput. No pressure point keeps both; the trade is stated at 8 MiB. Branch
+  probe/indexing-throughput/log-quarter is the probe's only home (the lead may delete it).
+
 ## Next
 
-1. 63f097: name what the peak holds (write buffer, retained log entries, turn batches, allocator); state the bound
-   in bytes and what it scales with; S7 rows and the bound in docs/perf/indexing-restructure.md and the S7 design
-   section. If it scales with the RESTORE size, design the one byte budget (lead's step 2).
+1. Lead rules on the peak trade (Blocked on). S7's evidence reruns at the docs head (the set's docs count as code).
 2. Then a profile at S7 decides T5 (plan above) against A3's allocation work.
 
 ## Blocked on
+
+- Lead: S7's memory trade. Measured: 1.228x / 1.087x docs/s for a 33.5% / 11.4% higher transient peak, bounded by
+  the log's pressure checkpoint (8 MiB placed per shard, PUT and RESTORE alike; about 30 MiB per written shard),
+  not by RESTORE size; settled footprint lower than T3's. A tighter pressure point gives the throughput back
+  (probe). Options: (a) land S7 as measured, the bound named (recommended: a RESTORE gets a PUT stream's bound);
+  (b) S7 plus a strata indexing budget whose flush releases the write buffer without a checkpoint (the
+  9.7 of 15.8 MiB share; node-wide, a new design for the many-indexes workload, its own quest); (c) revert S7.
 
 - Lead: src/server/search_views.cc (held by query-floor-wiki), src/database/handler.{h,cc} (`DocIndexer::commit`
   honors the autocommit flag: `take` is private, so the view cannot write pending alone), CMakeLists.txt (one
