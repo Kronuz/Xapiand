@@ -16800,6 +16800,21 @@
         "todo": "26e2dc73"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: site E's files (src/index_resolver_lru.*, src/endpoint.*, src/manager.cc and .h) in the set; index_resolver_lru.* is in indexing-throughput's set (Blocked on); it asks: - For the lead (file set): site E needs src/index_resolver_lru.h/.cc, src/endpoint.h/.cc and src/manager.h/.cc. `campaign check` shows no overlap for these except src/index_resolver_lru.*, which is in indexing-throughput's set: options (a) widen this set after indexing-throughput lands or narrows;\u2026; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T07:45:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T07:45:53",
+      "by": "campaign",
+      "closed": "query-floor-wiki resumed by a fresh contributor reading E1",
+      "id": "msg-1361",
+      "settles": {
+        "todo": "6ab53739"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-063716-93df47, 261223-063719-dd791c, 261223-063722-0ff83d, 261223-063725-4a06fd, 261223-063729-f7895e, 261223-063733-d86ef0, 261223-063740-5f8648, 261223-063747-54ee0a, 261223-063751-d81e7d and 261223-063759-4bc9c6, which ended (done, failed) 3 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
