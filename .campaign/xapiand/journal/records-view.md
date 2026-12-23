@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review
+State: waiting on jobs 261222-211309-cae475 261222-211311-cd8779 261222-212242-c17166 261222-203903-28313b
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -89,9 +89,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
-| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite: requeued at the head (below) |
-| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (pending) |
-| A4 | Release builds master 7c15611b8 261222-203828-3cdf47, head 29613bfd1 261222-203830-e76e29; server wakes per request (reqcpu t3 shape) 261222-203833-77769d; abround wiki r1-r5 and logs r1-r5: 261222-203906-e7ed8b, 261222-203909-fb4f35, 261222-203911-b1f9f5, 261222-203914-c34eea, 261222-203916-03c4bb, 261222-203919-b5cd57, 261222-203921-2b2764, 261222-203924-1c2092, 261222-203927-43987e, 261222-203929-56c813 (all pending; outputs in `.scratch/records-view/a4/`, compare with query-floor-wiki's compare.py) |
+| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-212242-c17166 at 993f35e41 (pending; view_* now registered) |
+| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (pending, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
+| A4 | failed at its first build (the harness build dir is query-floor-wiki's slot's); the chain below was skipped and is requeued after the suite fixes: Release builds master 7c15611b8 261222-203828-3cdf47, head 29613bfd1 261222-203830-e76e29; server wakes per request (reqcpu t3 shape) 261222-203833-77769d; abround wiki r1-r5 and logs r1-r5: 261222-203906-e7ed8b, 261222-203909-fb4f35, 261222-203911-b1f9f5, 261222-203914-c34eea, 261222-203916-03c4bb, 261222-203919-b5cd57, 261222-203921-2b2764, 261222-203924-1c2092, 261222-203927-43987e, 261222-203929-56c813 (all pending; outputs in `.scratch/records-view/a4/`, compare with query-floor-wiki's compare.py) |
 
 ## Result
 
