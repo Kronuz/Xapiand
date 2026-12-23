@@ -128,3 +128,105 @@ condition.
 | N8 | new | no | gap | The real-world skew path (consensus refusing `issued` on the renewer's own clock) is untested: the injected clock reaches only Renewal's second check, so the `issued` annotation (cert_renewal.cc:78-79) runs in no test. Optional: a consensus-side clock hook, or accept it as a log line | test_cert_renewal.cc | | |
 
 Session: a subagent of the lead, not a session titled `xapiand · reviewer cert-renewal design`.
+
+## Converge ruling review (Commit: 3dad24a5c)
+
+Commit: 3dad24a5c
+Verdict: APPROVE
+Date: 2026-12-23
+
+Scope: the lead's converge ruling (Xapiand:974f2476f): the class is renewal admission at every
+signer; the exchange at a leader, the copy at a leader and the copy at a leaderless voter go through
+`prepare_admit` plus `Renewal::issued()`; no further code rounds; N1 (copy reads applied, exchange
+reads pending) is a follow-up. Code at 3dad24a5c is 5714f0fd1 plus Xapiand:494510f42's allowlist
+rows (`git diff --stat 5714f0fd1 3dad24a5c`: the journal and harness/async_allowlist.tsv only).
+Read the whole renewal mechanism (cert_renewal.{cc,h}), its wiring (node.cc, membership_root.cc,
+joins.cc, identity.cc, server.cc), consensus's `Issuer` and `join`
+(.deps/consensus-src/include/consensus/transport/admission_join.h), and both docs.
+
+### Evidence I relied on
+
+The correctness re-check's jobs at f7973f200 (same code as 5714f0fd1): A1 261223-045625-76f00b and
+A3 261223-045627-a08b6c passed; mutants 9a3c94 (no `leads`), 3a6e94 (Membership not reloaded),
+b19488 (renew_from_copy without its retired and node checks), 587945 (no not-newer guard), fea925
+(reload stops) each failed their case. They prove each path's behavior; this review asks only
+whether the boundary is right. Still queued at this head and not a condition of this verdict
+(landing waits on them): A2 crash 246ac3 / 910774, TSan 7f70b2, A1 920846 / 4f592b, A3 8190be, CI.
+
+### What I checked myself
+
+No probes: every question settled by reading. Nothing under `.scratch/xapiand/review-cert-renewal-design/`.
+
+1. Every path that signs or installs a node certificate (grep of `ct::Issuer`, `found_node`,
+   `sign_renewal`, `save_joined`, `Joined::save`, `reload` over src/):
+   - Founding: `found_cluster` signs node 1 with `ct::found_node` (identity.cc:318) and saves it
+     (:322). The root of trust, before any root records exist; `prepare_admit` reserves node 1 for
+     it (membership_root.cc:229). Not an admission path by construction.
+   - Join: `join_cluster` → `join_exchange` (identity.cc:466) → a member's `Joins::answer`, relayed
+     to the root leader (joins.cc:74-85) → the leader's `Issuer` (joins.cc:113) whose assign hook
+     re-checks `leads()` and calls `RootRecords::admit` → `submit(prepare_admit)` over
+     `sp::view(ix, pending)` (membership_root.cc:959, :703); saved by `save_joined` (identity.cc:468).
+     The joiner checks the answer in consensus's `join` (admission_join.h:946-952, 962-964).
+   - Renewal exchange (relaying member or leader): `Renewal::round` → `exchange` → `join_exchange`
+     (cert_renewal.cc:64), the same Joins/Issuer/`prepare_admit` path as a join, with an empty
+     secret; the answer goes through `issued()` (cert_renewal.cc:211).
+   - Copy at the leader: `leads` (node.cc:319) → `from_copy` (cert_renewal.cc:196-197) → `local` =
+     `renew_from_copy` (node.cc:71-92) → `RootRecords::issue_from_copy` → `prepare_admit` over the
+     applied copy (membership_root.cc:966-987, :978) → `sign_renewal`'s `Issuer` (identity.cc:388-414)
+     → `issued()` (cert_renewal.cc:232).
+   - Copy at a leaderless voter: every target failed and `cold_ready` (node.cc:320) →
+     `from_copy` (cert_renewal.cc:212-215), then identical to the leader's copy path.
+   - Cold start (a node past R or past notAfter at start): `Renewal::start` → `arm` → `wait` →
+     `round` at once (cert_renewal.cc:126-159); no path of its own, it reaches one of the three above.
+     Open nodes start at node.cc:414, a closed founder at `listen()` (node.cc:117).
+   - Seed rejoin: installs, never signs. Every installer of a renewed context is the one `reload`
+     (node.cc:309-313: transport, Membership's seed dials, `options_.tls`). The server's
+     `identity.tls` is read only by `make_node` (server.cc:161), called once (server.cc:728); a
+     founder opens in place (`open_port` → `listen`, server.cc:607), so no stale copy is reinstalled.
+
+   So there are three signers (`found_node`, the Joins `Issuer`, `sign_renewal`'s `Issuer`). Every
+   signer except the founding one gets its node from `prepare_admit`, and every renewal answer goes
+   through `issued()`. The design holds because each caller fails closed: the exchange signs only
+   for `a.node` (joins.cc:124-128), and the copy signs only when `admission.node == node`
+   (node.cc:81-85). A refusal added to `prepare_admit` later, or a new record state, leaves node 0
+   and is refused on both paths without a code change. Only `retired` is special-cased, the same
+   way at both ends (cert_renewal.cc:67-68 and node.cc:78-80, both → stopped). That is the
+   boundary the ruling claims, and I found no signer outside it that a further instance fix would
+   have to patch.
+
+2. N1 does not break "one admission". It is one predicate (`prepare_admit`) read at two
+   snapshots, not two predicates. The removal guarantee does not rest on the admission's
+   snapshot. It rests on M5's pins: the renewed certificate carries the same key, which every
+   node refuses once the removal commits. The exchange path has the same race one step earlier: a
+   removal proposed just after its `prepare_admit` read (design "Two races end well";
+   docs/mechanisms/cert-renewal.md:95-97). `issue_from_copy` signs only at a voter that has applied
+   everything it knows committed (membership_root.cc:970), so the copy is read before the removal
+   commits, just as the exchange's pending read is. Under the trusted-cluster model (honest leader,
+   no compromised nodes) a window of one commit latency gains nothing. A follow-up is the right
+   home. At a leader, passing the writer's `pending` view would make the two reads identical. A
+   leaderless voter has no pending to read, so its view is already the freshest it can have.
+
+3. Lifecycle (armed, due, saving, backoff, stopped). I walked every transition in
+   cert_renewal.cc:126-301 against docs/mechanisms/cert-renewal.md:56-71. All are described
+   except C3 and C4 below. Timer cancels and `!alive` drops return without a transition and only
+   follow `stop()` (the "any | stop()" row). The `state_ != due` / `!= saving` guards
+   (cert_renewal.cc:190, 203, 225, 264) can be false while alive only after `stop()`.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| C1 | no | gap | this branch | The ruling names N1 a follow-up quest, but nothing records it: hunt.md has no cert-renewal row, and .campaign/xapiand/quests/ has only cert-renewal.md and cert-ca-replace.md. | grep of hunt.md and quests/ | A hunt row, or a quest: at a leader, `issue_from_copy` prepares over the writer's pending view (membership_root.cc:976-978 vs :703). | one admission predicate at every signer | |
+| C2 | no | nit | this branch | The design doc's M8 lifecycle disagrees with the code and the mechanism doc. (a) "reload throws → stopped, logged as an error" (docs/design/cluster-membership.md:331), but the code backs off with a warning (cert_renewal.cc:273-276; mechanism doc :68). (b) "Who signs" (:268) and the table have no row for the leader's in-process path (`leads`, cert_renewal.cc:196). (c) "a closed node never renews" (:306), but a closed founder renews at `listen()` (node.cc:117). | file:line as given | Point the design's table at docs/mechanisms/cert-renewal.md, so the table exists in one place, or correct the three rows. | | R6 and R1 fixes |
+| C3 | no | nit | this branch | An undocumented exit: `arm` goes to stopped when the certificate's validity does not read (cert_renewal.cc:145-149). That happens at `start` and after every reload (cert_renewal.cc:279). Neither table has the row. | cert_renewal.cc:145-149 | Add "armed: the certificate's times do not read → stopped, logged". | | |
+| C4 | no | nit | this branch | The copy path's `token` refusal (an unknown key in the copy, node.cc:82) backs off from 1 s doubling with a plain failure line (cert_renewal.cc:233-234). The doc's `token` row instead says it backs off at the cap with M7's `unknown` log (mechanism doc :25, :66, :70). At a root leader every round takes the copy path (cert_renewal.cc:196), so the documented row never applies there. | node.cc:76-86; cert_renewal.cc:212-234 | Have `Issued` carry `unknown` and call `failed(..., true)` as the exchange does, or document the difference. | | R1 fix |
+| C5 | no | nit | this branch | For quest cert-ca-replace: the copy path ignores the request's token, which pins the CA in the renewer's saved `ca.pem` (node.cc:73 uses only `request.key`). It writes `record.ca` as the new `ca.pem` (identity.cc:413), so consensus's checks on the renewer's side (the leaf chains to the pinned CA, admission_join.h:946-952, 962-964) do not run. The two are equivalent while the cluster has one CA. Design step 3 has the leader renew in process under the bundle's first CA, so the gap is that quest's to decide. | node.cc:71-73; identity.cc:388-414 | None here; note it in cert-ca-replace's quest file. | | |
+
+## Not run
+
+No probe jobs. A2's crash, TSan and the A1/A3 reruns at 3dad24a5c are queued or running (listed
+above); they are landing conditions, not this verdict's. CI at 3dad24a5c is running. Not checked:
+the copy path's read of the index on the group's chore while the writer applies (correctness and
+TSan's), the join pool under a cold cluster's simultaneous renewals, and CA replacement (quest
+cert-ca-replace). Session: a subagent of the lead, not a session titled
+`xapiand · reviewer cert-renewal design`.
