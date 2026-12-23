@@ -853,11 +853,11 @@ void test_view_erase() {
 
 // A fill whose stripe an erase moved while it was asked is refused.
 void test_view_fill_race() {
+	Reader reader;  // outlives the root, whose home loop posts into it until close joins it
 	Root root;
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	REQUIRE(root.create("p", 1, 1));
-	Reader reader;
 	Hold hold(root);
 	auto read = reader.start(map.stamped("p", soon()));
 	reader.drain();  // the miss read the generations and posted its ask
@@ -870,12 +870,12 @@ void test_view_fill_race() {
 
 // A hit answers on the reader's thread: the home loop held, a held record still answers.
 void test_view_hit_no_post() {
+	Reader reader;  // outlives the root, whose home loop posts into it until close joins it
 	Root root;
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
 	REQUIRE(root.create("p", 1, 1));
 	REQUIRE(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::present);
-	Reader reader;
 	Hold hold(root);
 	auto read = reader.start(map.stamped("p", soon()));
 	auto shards = reader.start(map.shards("p", soon()));
@@ -1007,6 +1007,7 @@ void test_view_damaged() {
 // Readers on four threads against an applying root: no reader's version falls, and a read begun after the k-th replace
 // answered names it or a later one.
 void test_view_readers() {
+	std::vector<std::unique_ptr<Reader>> readers;  // outlive the root, whose home loop posts into them until close joins it
 	Root root;
 	CHECK(root.add(1));
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
@@ -1017,7 +1018,6 @@ void test_view_readers() {
 	std::atomic<bool> stop{false};
 	std::atomic<int> fell{0}, stale{0}, unknown{0};
 	std::atomic<std::uint64_t> reads{0};
-	std::vector<std::unique_ptr<Reader>> readers;
 	std::vector<std::thread> loops;
 	for (int t = 0; t != 4; ++t) {
 		readers.push_back(std::make_unique<Reader>());
