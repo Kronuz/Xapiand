@@ -50035,7 +50035,8 @@
         "tests/test_node.cc",
         "src/database/wide_search.*",
         "src/database/schemas_lru.*",
-        "tests/test_endpoint.cc"
+        "tests/test_endpoint.cc",
+        "harness/latency/**"
       ],
       "landed": [
         {
@@ -50082,7 +50083,7 @@
       "until": [
         "owner"
       ],
-      "updated": "2026-12-23T11:55:44",
+      "updated": "2026-12-23T14:16:15",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
