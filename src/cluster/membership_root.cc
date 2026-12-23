@@ -54,19 +54,27 @@ namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
-// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
-template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
-	std::promise<T> p;
-	auto f = p.get_future();
+// The root group's command bound, its consensus command_bytes: strata's namespace commands prepare nothing above it,
+// and a path is created only when its leave row fits in it.
+constexpr sp::command_bound ROOT_COMMAND{64 * 1024};
+
+// Runs `work` on `on`: the future answers its end, rethrowing its error. The promise is shared, so a
+// waiter that stops waiting leaves it to the work's end.
+template <class T> auto spawned(task::scheduler_ref on, task::task<T> work) {
+	auto p = std::make_shared<std::promise<T>>();
+	auto f = p->get_future();
 	if constexpr (std::is_void_v<T>) {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e) { e ? p.set_exception(e) : p.set_value(); });
+		task::spawn(on, std::move(work), [p](std::exception_ptr e) { e ? p->set_exception(e) : p->set_value(); });
 	} else {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e, std::optional<T> v) {
-			e ? p.set_exception(e) : p.set_value(std::move(*v));
+		task::spawn(on, std::move(work), [p](std::exception_ptr e, std::optional<T> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
 		});
 	}
-	return f.get();
+	return f;
 }
+
+// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
+template <class T> T blocking(task::scheduler_ref on, task::task<T> work) { return spawned(on, std::move(work)).get(); }
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
@@ -523,7 +531,7 @@ struct RootRecords::Group {
 		c.options.configuration.cluster = cluster;
 		c.options.configuration.configuration[0] = 'R';
 		c.options.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
-		c.options.limits.command_bytes = 64 * 1024;
+		c.options.limits.command_bytes = ROOT_COMMAND.bytes;
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
@@ -566,8 +574,9 @@ struct RootRecords::Group {
 	}
 
 	// It closes at a checkpoint, then the transport stops carrying it; `erase` then deletes its
-	// journal rows, so another incarnation can open here later. The transport carries the close: a
-	// checkpoint refused behind a learner's install flight waits for that flight's answer.
+	// journal rows, so another incarnation can open here later. A closing group never waits on a
+	// peer: a checkpoint refused behind a learner's install flight (Busy) closes the row uncovered,
+	// and the reopen replays the log.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		std::exception_ptr failed;
@@ -721,7 +730,7 @@ struct RootRecords::Group {
 		if (!sp::valid_path(path)) {
 			co_return std::nullopt;
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf); });
+		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); });
 		if (o == Outcome::failed) {
 			co_return std::nullopt;
 		}
@@ -1358,40 +1367,70 @@ void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
 	});
 }
 
-void RootRecords::close() {
+bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	if (closed_.exchange(true)) {
-		return;
+		return !left_.load();
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
-		return;
+		return true;
 	}
+	const auto past = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+	const auto in_time = [deadline](auto& f) {
+		if (deadline == std::chrono::steady_clock::time_point::max()) {
+			f.wait();  // no deadline: no time arithmetic near the clock's end
+			return true;
+		}
+		return f.wait_until(deadline) == std::future_status::ready;
+	};
+	const auto leave = [this] {
+		left_ = true;
+		return false;
+	};
 	while (changing_.load()) {
+		if (past()) {
+			return leave();  // the join or drop under way keeps its group on the work thread
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));  // a join or drop under way ends first
 	}
-	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after.
-	std::promise<std::unique_ptr<Group>> quiet;
-	auto at_home = quiet.get_future();
-	asio::post(home_, [this, &quiet] {
+	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after. The
+	// promises are shared: a wait that ends at the deadline leaves them to a step that answers later. The
+	// home step hands the group over unowned, so one it hands to a waiter that left stays on its loop.
+	auto quiet = std::make_shared<std::promise<Group*>>();
+	auto at_home = quiet->get_future();
+	asio::post(home_, [this, quiet] {
 		*alive_ = false;
 		timer_.reset();
 		if (group_) {
 			group_->closed = true;
 		}
-		quiet.set_value(std::move(group_));
+		quiet->set_value(group_.release());
 	});
-	auto g = at_home.get();
+	if (!in_time(at_home)) {
+		return leave();  // the home loop's step takes the group when it runs, and leaves it on its loop
+	}
+	std::unique_ptr<Group> g(at_home.get());
 	if (!g) {
-		return;
+		return true;
+	}
+	auto done = spawned(g->loop->scheduler(), g->close());
+	if (!in_time(done)) {
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the journal holds what it committed
+		return leave();
 	}
 	try {
-		blocking(g->loop->scheduler(), g->close());
+		done.get();
 	} catch (const std::exception&) {
 	}
 	while (g->inflight.load()) {
+		if (past()) {
+			static_cast<void>(g.release());  // a step under way still uses it
+			return leave();
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	g->index->close();
+	return true;
 }
 
 void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {

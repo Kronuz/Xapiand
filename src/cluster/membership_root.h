@@ -175,8 +175,12 @@ class RootRecords final : public Root {
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
-	// stopped: closes the group at a checkpoint covering everything committed.
-	void close();
+	// stopped: closes the group at a checkpoint covering everything committed. False when `deadline`
+	// came first (a checkpoint behind a learner's install flight): the group is left on its loop,
+	// unclosed and never destroyed, its journal holding what it committed: the loops, Groups and this
+	// object must outlive the process. Its own checkpoint's I/O needs time too: no caller passes a
+	// deadline already spent.
+	bool close(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 	NodeId leader() const override { return snapshot_.leader; }
 	std::uint64_t version() const override { return snapshot_.version; }
@@ -278,7 +282,7 @@ class RootRecords final : public Root {
 	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked
 	std::vector<rpc::RootMember> named_;  // the home loop's: the last list named() heard
 	bool refreshing_ = false, repairing_ = false, opened_ = false;
-	std::atomic<bool> changing_{false}, closed_{false};  // a join or drop under way; close() ran
+	std::atomic<bool> changing_{false}, closed_{false}, left_{false};  // a join or drop under way; close() ran; it left the group
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 

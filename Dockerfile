@@ -38,7 +38,6 @@ RUN set -ex \
     ninja-build \
     pkg-config \
     libasio-dev \
-    libzstd-dev \
     uuid-dev \
     zlib1g-dev \
     libcap-dev \
@@ -72,7 +71,6 @@ RUN set -ex \
     ca-certificates \
     libuuid1 \
     zlib1g \
-    libzstd1 \
     libcap2 \
     libssl3t64 \
   && rm -rf /var/lib/apt/lists/* \

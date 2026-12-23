@@ -504,9 +504,9 @@ void Node::stop() {
 	unbind();
 }
 
-void Node::quiesce() {
+bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	if (!running_)
-		return;
+		return !root_left_;
 	at_home([this] {
 		*probe_alive_ = false;
 		probe_timer_->cancel();
@@ -521,19 +521,20 @@ void Node::quiesce() {
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
 	if (root_ && !closed_)
-		root_->close();  // on the loops, which still run; the closed node's own root serves its drain until unbind()
+		root_left_ = !root_->close(deadline);  // on the loops, which still run; the closed node's own root serves its drain until unbind()
 	running_ = false;
 	quiesced_ = true;
+	return !root_left_;
 }
 
-void Node::unbind() {
-	if (running_)
-		return;  // quiesce() first
+bool Node::unbind() {
+	if (running_ || root_left_)
+		return !root_left_;  // quiesce() first; a left root keeps the transport and the loops
 	if (!quiesced_) {
 		if (transport_)
 			groups_.unbind();  // a start that failed before its loops' work began
 		root_.reset();
-		return;
+		return true;
 	}
 	quiesced_ = false;
 	if (root_ && closed_)
@@ -580,6 +581,7 @@ void Node::unbind() {
 	service_.reset();
 	client_.reset();
 	transport_.reset();
+	return true;
 }
 
 task::task<IndexShards> Node::shards(std::string index, rpc::Clock::time_point deadline) {

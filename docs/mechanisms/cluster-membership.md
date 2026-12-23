@@ -52,8 +52,8 @@ reached.
 | Event | `leading` | `leader L` | `contact C` | `nobody` |
 |---|---|---|---|---|
 | tick | records and admits itself; no keepalive | keepalive to L | keepalive to C | members and seeds by turns, members first: the next member after the last one asked becomes the contact and is asked; on the other turn the next seed (`--seed`, or `dial()` for a multicast one) is dialed, authenticated against the pins, a refusal reported (`on_refused`). With no member, the seeds every tick; with no seed, the members |
-| answer from X naming X | | leader X; counts for standing | leader X | |
-| answer from X naming Y, another node | | leader Y, asked at once | leader Y, asked at once | |
+| answer from X naming X | | leader X, heard: named in this node's answers; counts for standing | leader X, heard | |
+| answer from X naming Y, another node | | leader Y, asked at once; not named in this node's answers until Y answers it as the leader | leader Y, asked at once; not named until Y answers | |
 | answer from X naming none or this node | | X is L, which no longer leads (stepped down, removed): no leader; the next member after L is the contact, asked at once | the next member after X is the contact; with none, `nobody` | |
 | miss from X | | no leader; the next member after L is the contact, asked at once (at most two hurried asks a tick); with none, `nobody`, the seeds dialed | the next member after C, asked at once; with none, `nobody`, the seeds dialed | |
 | its replica names a new leader R (adopted once per change) | | leader R | leader R | leader R |
@@ -69,8 +69,11 @@ root keeps its directory and may have no seed), and an answer naming none from t
 member. So its tick asks the members before the seeds, never the seeds alone; two nodes that found
 each other first still reach the seeds on every other tick.
 
-What a keepalive answers, as the leader's name: `leading`, this node; else its replica's leader;
-else the leader it knows; else none. Tests: `cluster_node_leader_none` (a leader that answers
+What a keepalive answers, as the leader's name, only on that leader's own evidence: `leading`, this
+node; else its replica's leader; else the leader it knows once that leader answered this node as the
+leader; else none. A leader learned by redirect is asked, never echoed before it answers, so two
+members never hand a stale leader back and forth; a node whose replica stops leading names none at
+once, not at its next tick. Tests: `cluster_node_leader_none` (a leader that answers
 naming none is left), `cluster_node_leaders_crossed` (two nodes naming each other: hurried asks
 bounded, the real leader followed), `cluster_server_root_leave_early` (a leader removed from the
 root finds the new one before the sweep counts it down).
@@ -100,7 +103,7 @@ which every node record write bumps, is the directory's version. Members are the
 | `open()` | once the loops and `Groups` run, before the cluster port serves: the group recovers what its journal holds and elects itself; the transport stores it and serves its installs; the records are read once, so the first tick answers from them |
 | `record(node)` | prepared at the leader through `strata::group::writer` from the records plus its own pending commands: a new node at its own id, the directory's counter moved past it, with a zero load record; a known one updated in place; a retired one refused; an unchanged one skipped. A full log takes a checkpoint and one more try |
 | every 250 ms, and after a record | the leader the Driver knows, and at the leader the records once applied (`read_applied`), copied to the home loop; a copy never goes back to an older version. At the leader the read also takes the nodes its checkpoint is being installed at (`installs_needed`); each change of that set is logged (`cluster: root install under way to node N`, then `no root install under way`) |
-| `close()` | while the loops run: the refresh timer goes on the home loop, the group closes at a checkpoint covering everything committed, then the transport forgets it, then its index. The transport carries the close: a checkpoint consensus refuses behind a learner's install flight (`Busy`) waits for that flight's answer, which comes only as a frame, so forgetting first left the close waiting for the flight's 60 s timeout, then the next flight's |
+| `close()` | while the loops run: the refresh timer goes on the home loop, the group closes, then the transport forgets it, then its index. A closing group never waits on a peer (strata f7b035b4): its checkpoints repeat until one covers the commit index, and one consensus refuses behind a learner's install flight (`Busy`) ends them, the row closing uncovered; the log stays in the journal and the reopen replays it. The close takes the stop's deadline (`close(deadline)`): at an open node's quiesce it is the process stop's bound less the HTTP stop's two graces (src/manager.cc, 5 s of the 35 s, shared with the control drain; Stop 1 sizes the graces from what is left), 250 ms at least. A closed node's own root closes at unbind with no deadline: it serves no cluster port, so no learner's flight holds it, and its checkpoint's own I/O (about 0.5 s on APFS) must not be cut by a stop deadline already spent. The deadline bounds the home step and the group's own close: one not done by then leaves the group on its loop, unclosed and never destroyed, its journal holding everything committed: the close answers false, the stop logs `The cluster's root close did not end by the stop's deadline`, unbinds nothing and exits as an abandoned stop (75) (tests/cluster/test_cluster_node.cc close_home_late). A learner's held install flight no longer reaches it: the leader exits 0 at once and the next leader installs the learner (tests/cluster/test_root_close.py) |
 
 Root's calls answer from that copy on the home loop, so a tick never waits on the group.
 

@@ -883,7 +883,8 @@ required_spc_t::flags_t::flags_t()
 	  has_index(false),
 	  has_namespace(false),
 	  has_partial_paths(false),
-	  static_foreign(false) { }
+	  static_foreign(false),
+	  document_keys(false) { }
 
 
 std::string

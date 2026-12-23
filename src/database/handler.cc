@@ -2844,14 +2844,22 @@ propose_abort(const ProposeEntry& propose, std::uint64_t id)
  *
  */
 
-// One admitted object of a RESTORE stream and what its prepare left.
+// One admitted object of a RESTORE stream and what its prepare left. `prepared` is the prepare's own tuple, moved in:
+// a default one would hold a zone of its own and receive a copy. A pending write holds no `obj`: its parsed body
+// stays in the run, whose next round's chores free it, or with the update it came from (docs/perf/memory-floor.md).
 struct DocIndexer::Admitted {
 	std::size_t idx;
-	MsgPack obj;
-	std::tuple<std::string, engine::Document, MsgPack> prepared;
+	std::optional<MsgPack> obj;
+	std::optional<std::tuple<std::string, engine::Document, MsgPack>> prepared;
 	std::exception_ptr error;                      // the prepare's failure: the object's result
 	std::shared_ptr<const MsgPack> changed;        // the schema its prepare left, when it changed the schema
 	int offers = 0;                                // its schema changes refused so far
+
+	// The prepared document's key: empty with no prepare (none yet, or a failed one) or one that left nothing.
+	const std::string& term() const noexcept {
+		static const std::string none;
+		return prepared ? std::get<0>(*prepared) : none;
+	}
 };
 
 
@@ -2972,9 +2980,11 @@ merges_stored(const MsgPack& obj)
 }
 
 
-// The data of the pending writes, per child that writes them, past which they are written: a few log entries' worth
-// per shard, so the batch commands they make are full, and the prepared documents a RESTORE holds stay bounded.
-constexpr std::size_t PENDING_BYTES = 4 * COMMAND_ENTRY_BYTES;
+// The bytes the pending writes hold, per child that writes them, past which they are written: what bounds the
+// prepared documents a RESTORE holds, and still a log entry's worth or more of batch commands per shard (a document
+// holds a few times its serialized bytes). Each flush is a proposal of its own with a fixed cost: at 8 MiB a C-logs
+// request of 1,000 documents takes two (docs/perf/memory-floor.md).
+constexpr std::size_t PENDING_BYTES = 8 * COMMAND_ENTRY_BYTES;
 
 
 // The prepare of a plain `index` object against `schema`, in a chore: DatabaseHandler::prepare once its schema is
@@ -3077,8 +3087,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// Prepares an object on the loop, reading the stored document as its prepare needs.
 	const auto prepare_inline = [this](Admitted& one) -> task::task<void> {
 		one.error = nullptr;   // a chore's failure in an earlier round is not this prepare's
+		one.prepared.reset();
 		try {
-			one.prepared = co_await db_handler.prepare_document(one.obj, one.idx + 1);
+			one.prepared.emplace(co_await db_handler.prepare_document(*one.obj, one.idx + 1));
 		} catch (...) {
 			one.error = std::current_exception();
 		}
@@ -3086,8 +3097,8 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 
 	// Records a write's outcome, `error` or `info` (its docid in the multi-db): the object's result.
 	const auto record = [this, &put, &put_error](Admitted& one, std::exception_ptr error, engine::WriteResult info) -> task::task<void> {
-		auto& term_id = std::get<0>(one.prepared);
-		auto& data_obj = std::get<2>(one.prepared);
+		auto& term_id = std::get<0>(*one.prepared);
+		auto& data_obj = std::get<2>(*one.prepared);
 		const MsgPack* id = nullptr;   // the object's own id, or `unserialized`
 		std::optional<MsgPack> unserialized;
 		auto index_errors = co_await co_catch_http_errors([&]() -> task::task<void> {
@@ -3146,9 +3157,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		}
 		++_prepared;
 
-		auto& term_id = std::get<0>(one.prepared);
-		auto& doc = std::get<1>(one.prepared);
-		auto& data_obj = std::get<2>(one.prepared);
+		auto& term_id = std::get<0>(*one.prepared);
+		auto& doc = std::get<1>(*one.prepared);
+		auto& data_obj = std::get<2>(*one.prepared);
 		if (!term_id.empty()) {
 			std::exception_ptr error;
 			engine::WriteResult info;
@@ -3191,8 +3202,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		std::unordered_map<std::string, std::size_t> term_at;
 		for (auto j = from; j < to; ++j) {
 			auto& one = objs[j];
-			if (!one.error && !std::get<0>(one.prepared).empty()) {
-				const auto& term = std::get<0>(one.prepared);
+			if (const auto& term = one.term(); !one.error && !term.empty()) {
 				if (term_at.emplace(term, terms.size()).second) {
 					terms.push_back(term);
 				}
@@ -3285,10 +3295,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		std::vector<std::unordered_set<std::string>> seen(n_shards);
 		for (auto j = from; j < to; ++j) {
 			auto& one = objs[j];
-			if (one.error || std::get<0>(one.prepared).empty()) {
+			const auto& term = one.term();
+			if (one.error || term.empty()) {
 				continue;
 			}
-			const auto& term = std::get<0>(one.prepared);
 			const auto k = term_at[term];
 			if (failed[k]) {
 				placement_error[j - from] = failed[k];
@@ -3305,9 +3315,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			if (found[k].first != 0) {
 				shard = found[k].first - 1;
 				write.shard_did = found[k].second;
-				write.doc = std::move(std::get<1>(one.prepared));
+				write.doc = std::move(std::get<1>(*one.prepared));
 			} else {
-				write.doc = std::move(std::get<1>(one.prepared));
+				write.doc = std::move(std::get<1>(*one.prepared));
 				if (n_shards > 1) {
 					// A new one goes to the shard its id's bucket names.
 					shard = id_shard(term, n_shards);
@@ -3398,7 +3408,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			} else if (w_shard == n_shards) {
 				co_await apply(one);   // a failed prepare, or an object with nothing to write
 			} else if (auto& write = subruns[w_shard][w_pos]; write.missed) {
-				std::get<1>(one.prepared) = std::move(write.doc);
+				std::get<1>(*one.prepared) = std::move(write.doc);
 				deferred.push_back(j);
 				continue;
 			} else {
@@ -3431,7 +3441,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			stats.largest_range.store(to - from, std::memory_order_relaxed);
 		}
 		const auto new_numeric = [&](std::size_t j) {
-			return n_shards > 1 && !objs[j].error && std::get<0>(objs[j].prepared) == NEW_NUMERIC_KEY;
+			return n_shards > 1 && !objs[j].error && objs[j].term() == NEW_NUMERIC_KEY;
 		};
 		auto i = from;
 		while (i < to) {
@@ -3472,15 +3482,17 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		}
 	};
 
-	// A prepared object joins the pending writes; true when they reached their bound.
+	// A prepared object joins the pending writes, its parsed body left in `one`; true when they reached their bound.
+	// It counts what the write holds: its document, its key and its prepared body, whose zone holds at least the
+	// chunk a zone takes when it is made (its later chunks and its maps' key indexes are not counted).
 	const auto bound_seam = seams.pending_bytes.load(std::memory_order_relaxed);
 	const auto pending_bound = bound_seam != 0 ? bound_seam : PENDING_BYTES * std::max<std::size_t>(1, children);
-	const auto pend = [this, pending_bound](Admitted&& one) {
-		if (const auto& term = std::get<0>(one.prepared); !one.error && !term.empty()) {
-			_pending_bytes += std::get<1>(one.prepared).get_data().size();
+	const auto pend = [this, pending_bound](Admitted& one) {
+		if (const auto& term = one.term(); !one.error && !term.empty()) {
+			_pending_bytes += sizeof(Admitted) + std::get<1>(*one.prepared).held_bytes() + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE;
 			_pending_terms.insert(term);
 		}
-		_pending.push_back(std::move(one));
+		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers});
 		return _pending_bytes >= pending_bound;
 	};
 
@@ -3491,6 +3503,8 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		std::string origin;
 		std::atomic<std::size_t> next{0};
 		std::atomic<std::size_t> changed{0};   // the first object whose prepare changed the schema
+		std::atomic<std::size_t> free_next{0};   // the objects pended before the round, whose parsed bodies its
+		std::size_t free_to = 0;                 // chores free in [free_next, free_to)
 	};
 
 	// Starts a round at `from` on the current schema; false when the schema has a script, whose objects all read
@@ -3515,6 +3529,12 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// The round's chores. They touch nothing loop-bound, so they overlap the apply of the objects before them.
 	const auto pull_round = [&](Round& round) -> task::task<void> {
 		const auto pull = [&] {
+			std::size_t freed = 0;
+			for (auto k = round.free_next.fetch_add(1, std::memory_order_relaxed); k < round.free_to; k = round.free_next.fetch_add(1, std::memory_order_relaxed)) {
+				run[k].obj.reset();
+				++freed;
+			}
+			stats.freed_in_rounds.fetch_add(freed, std::memory_order_relaxed);
 			Schema own(round.snapshot, nullptr, round.origin);
 			const auto until = std::chrono::steady_clock::now() + PREPARE_SLICE;
 			const auto count = seams.objects_per_prepare.load(std::memory_order_relaxed);   // a test's fixed range
@@ -3526,8 +3546,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 				}
 				auto& one = run[j];
 				one.error = nullptr;
+				one.prepared.reset();
 				try {
-					one.prepared = prepare_plain(own, placement, one.obj, one.idx + 1);
+					one.prepared.emplace(prepare_plain(own, placement, *one.obj, one.idx + 1));
 				} catch (...) {
 					one.error = std::current_exception();
 				}
@@ -3587,7 +3608,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		const auto pend_range = [&](std::size_t from, std::size_t to) {
 			bool full = false;
 			for (auto j = from; j < to; ++j) {
-				full = pend(std::move(run[j])) || full;
+				full = pend(run[j]) || full;
 			}
 			return full;
 		};
@@ -3607,7 +3628,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			if (!plain) {
 				break;
 			}
-			if (pend_range(at, stop)) {
+			const bool full = pend_range(at, stop);
+			round.free_next = at;   // a whole body chunk can be one run: its pending objects' bodies go now
+			round.free_to = stop;
+			if (full) {
 				co_await task::when_all(apply_pending(), pull_round(round));
 			} else {
 				co_await pull_round(round);
@@ -3658,17 +3682,17 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			co_return;
 		}
 		Admitted one{*idx, std::move(obj), {}, {}, {}};
-		const auto key = co_await merge_key(one.obj);
+		const auto key = co_await merge_key(*one.obj);
 		// Its read sees every earlier write of its id: a new id's document (no key yet) could be it too.
 		if (key.empty() || _pending_terms.contains(key) || _pending_terms.contains(std::string(NEW_NUMERIC_KEY))) {
 			co_await apply_pending();
 		}
 		co_await prepare_inline(one);
-		const auto& term = std::get<0>(one.prepared);
+		const auto& term = one.term();
 		if (!one.error && !term.empty() && term == key) {
 			// An update joins the pending writes. Its term is the key read before its prepare: a pending write set
 			// the schema's id type, so the two can differ only with nothing pending.
-			if (pend(std::move(one))) {
+			if (pend(one)) {
 				co_await apply_pending();
 			}
 			co_return;
@@ -3698,6 +3722,27 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	if (close) {
 		co_await apply_pending();
 	}
+}
+
+
+size_t
+DocIndexer::pending() const noexcept
+{
+	return _pending.size();
+}
+
+
+size_t
+DocIndexer::pending_held_bytes() const noexcept
+{
+	return _pending_bytes;
+}
+
+
+size_t
+DocIndexer::pending_bodies() const noexcept
+{
+	return static_cast<size_t>(std::count_if(_pending.begin(), _pending.end(), [](const Admitted& one) { return one.obj.has_value(); }));
 }
 
 
