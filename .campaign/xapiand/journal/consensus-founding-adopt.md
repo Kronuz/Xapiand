@@ -1,6 +1,6 @@
 # consensus-founding-adopt: journal
 
-State: ready for review
+State: waiting on jobs 261222-204552-fd17a5 261222-204557-c23be8
 Quest: .campaign/xapiand/quests/consensus-founding-adopt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,7 +37,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | the diff at 3b735eec3: identity.cc's make_ca, csr_der, pem_of and the Issuer round trip gone; found_cluster calls consensus's fresh_identity, found_ca, found_node; publish is transport::publish; consensus pin bc89f1a (CMakeLists.txt:751), with journal 9e507b4, completion c4d6fab, faultlab b07c702 (msg-1) |
+| A2 | suite 261222-204552-fd17a5 (build-test at 3b735eec3, pending); probe 261222-204557-c23be8 (master 5836c74f0 vs head, pending; passes only when the one change is the leaf notBefore -5 min -> -60 min) |
+| A3 | CI on the pushed branch at 3b735eec3 (pending) |
+
+Other jobs: 261222-204214-aeaf8d (build-test at a51737ab0, superseded by fd17a5) and the deferred --long probe of the three-build version (superseded by c23be8): not cancelled, per the lead's instruction; lead may cancel both.
 
 ## Result
 
