@@ -18739,9 +18739,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-23T04:03:50",
+      "updated": "2026-12-23T04:04:52",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
