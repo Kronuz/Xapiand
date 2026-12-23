@@ -1,6 +1,6 @@
 # memory-floor-linux: journal
 
-State: working
+State: working: S built and X building in the VM under a light hold (iteration, until 19:12); measured rounds next as exclusive jobs
 Quest: .campaign/xapiand/quests/memory-floor-linux.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,7 +17,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   builds (`vm/build.sh`, g++-13 Release, -G Ninja, CMake defaults incl. LTO), or runs `vm/measure.sh` (each server
   in its own cgroup v2 dir under /sys/fs/cgroup/mf via `vm/cgwrap.sh`; memory.peak read after it stops; sampler
   of anon/file at 20 Hz) and copies `out/CORPUS/rows.tsv` back. VM shut down on every exit.
-- Iterating under a light hold (VM up): configure both arms in the VM.
+- Iterating under a light hold (VM up): both arms configured (deps fetched in the VM), S built
+  (-j2: -j4 OOMs cc1plus in the 6 GiB VM), X building. Dry run of S on 2,000 articles in a cgroup: memory.peak
+  121.7 MiB, anon max 51.7, file max 66.5 (page cache of the index is charged to the cgroup); the harness's
+  own cgroup peak agrees. Needed `umask 022`: the server refuses a group-writable journal directory.
 
 ## Next
 
