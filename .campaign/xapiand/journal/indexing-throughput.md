@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-212148-414319 261222-212159-b35464 261222-212200-9f2fc2 261222-212201-4e8cb4 261222-212203-29353f 261222-212215-0ef2a2 261222-212216-1be2b8
+State: waiting on jobs 261222-220949-17372c 261222-220953-a132a6 (T1 section written in docs/perf/indexing-restructure.md; these fill its two pending rows and confirm the ranking)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,7 +27,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read the jobs, write the T1 section in docs/perf/indexing-restructure.md, State "T1 done: ranked steps in docs/perf/indexing-restructure.md", push.
+1. When 17372c and a132a6 end: fill "Pending rows" in the T1 section (stage split, per-thread running share: which thread caps C-logs; master's allocation sites), recheck the ranking, State "T1 done: ranked steps in docs/perf/indexing-restructure.md".
 
 ## Blocked on
 
@@ -47,6 +47,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | <A1> | <from `campaign brief`> |
 
 ## Result
+
+T1 (docs/perf/indexing-restructure.md, "indexing-throughput T1"): S/X docs/s 1.575 on C-logs and 2.832 on C-wiki
+(exclusive, 5 rounds, b35464 and 9f2fc2), CPU per document 0.588 and 0.430 of X's; C-logs short of 2x by 27% while
+using under 2 of 16 threads. open_for: forwarding changes neither concurrency (at most 2 background items, one build,
+never at the slot cap) nor docs/s at 16, 8 or 4 workers (0ef2a2, 1be2b8). Ranked steps: the serial stage capping
+C-logs first; allocation churn, one encode, builds and merges, open_for after it. Other jobs examined: 414319 (build
+and smoke, passed); 4e8cb4 and 29353f failed in the harness (`closing_floor` not on the profiler's path), requeued as
+17372c and a132a6.
 
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed

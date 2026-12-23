@@ -1,7 +1,103 @@
 # Indexing restructure: measurements
 
-> Status: CURRENT (2026-12-17). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
+> Status: CURRENT (2026-12-22). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
 > base, the two steps that made it cheaper, the step rows that led there, and the baseline allocation sites.
+> indexing-throughput T1 (2026-12-22): master against X, the pool's lanes, and the ranked steps; two rows pending.
+
+## indexing-throughput T1: master against X, the lanes, the ranked steps
+
+Master at Xapiand:dcebf9f8f (`src/` equal to master after numeric-id-collision and memory-floor-linux), Release
+(AppleClang, x86_64, LTO), against X (v1.0.0-alpha.11, speed-floor's build-X). Speed-floor's load:
+`harness/closing_floor.py run` at Xapiand:37f4fec42 over the closing harness at Xapiand:ec4e6d937,
+`--processors 4 --shards 1`, 4 senders of 1,000-document RESTORE batches, C-logs' first 200,000 lines and C-wiki's
+first 50,000 articles. Host: Intel Core i9-9980HK (8 cores, 16 threads), 32 GiB, macOS 15. Scripts: the home's
+`.scratch/xapiand/indexing-throughput/` (`sx.sh`, `capture.py` with the server's user plus system CPU at the stop,
+`lanes.sh` and `lanes.patch`, `prof.sh`, `counts.sh`).
+
+### Documents a second and CPU per document, S against X
+
+Exclusive, 5 rounds per corpus, S first in odd rounds (jobs 261222-212159-b35464 C-logs, 261222-212200-9f2fc2 C-wiki).
+CPU is the whole server's, start to stop (load, commit and settled merges), per 1,000 documents.
+
+| Corpus | S docs/s (5 rounds) | X docs/s | S/X docs/s | S CPU-s/1k | X CPU-s/1k | S/X CPU |
+|---|---|---|---|---|---|---|
+| C-logs 200,000 | 12,730 (12,400-13,120) | 8,085 (7,984-8,182) | **1.575** | 0.142 | 0.242 | 0.588 |
+| C-wiki 50,000 | 6,856 (6,637-6,898) | 2,421 (2,363-2,604) | **2.832** | 0.249 | 0.581 | 0.430 |
+
+C-wiki meets the quest's 2x; C-logs misses it by 27% (2x is 16,170 docs/s). S's C-logs load spends 28 CPU-seconds
+in about 16 s of wall: under 2 of the host's 16 threads are busy on average, so C-logs is not short of CPU but
+waits on a serial stage. Footprint peaks in the same rows: S/X 0.755 (C-logs) and 0.889 (C-wiki).
+
+### The pool's lanes: does forwarding open_for change concurrency?
+
+From code (strata be39b21bc, workpool 406d2f37c): an index opens its segment builds' group with
+`open_for(work_kind::flush)` (index_merge.hh:117), its own group beside the merges', the scan runs' and the
+deletes'. `PoolExecutor` (src/database/pool.cc:742) does not override `open_for`, so the builds' group is a
+merge-class group; it is still its own group, and `work_pool_executor(pool, 1)` caps every group at one running item.
+Forwarding `open_for` changes the class (flush picks go ahead of queued merges unless a merge has aged 100 ms), not the
+width: one build per index at a time either way. The class matters only when the background slots are full, at
+threads minus the one reserved worker. The work pool has the hardware's thread count (manager.cc:531 passes 0;
+16 here), not `--processors`.
+
+The counted run (lanes.patch: every background item counted by its group's kind, with its wait from post to start,
+its run time, and the most running at once; `XAPIAND_PROBE_OPEN_FOR=1` forwards `open_for`,
+`XAPIAND_PROBE_WORK_THREADS` sets the pool's width): strict, one round per row, jobs 261222-212215-0ef2a2 (C-logs)
+and 261222-212216-1be2b8 (C-wiki).
+
+| Corpus | Workers x processors | open_for | docs/s | most running (all) | builds: items, run s, most at once, longest wait |
+|---|---|---|---|---|---|
+| C-logs | 16 x 4 | default | 12,556 | 2 | 58, 0.97, 1, 0.06 ms |
+| C-logs | 16 x 4 | forwarded | 12,947 | 2 | 59, 0.95, 1, 0.04 ms |
+| C-logs | 8 x 8 | default | 11,829 | 2 | 100, 1.03, 1, 2.4 ms |
+| C-logs | 8 x 8 | forwarded | 13,269 | 2 | 52, 0.95, 1, 0.03 ms |
+| C-logs | 4 x 4 | default | 12,547 | 2 | 52, 0.96, 1, 0.48 ms |
+| C-logs | 4 x 4 | forwarded | 12,521 | 2 | 52, 0.97, 1, 0.03 ms |
+| C-wiki | 16 x 4 | default | 6,657 | 2 | 23, 1.44, 1, 0.04 ms |
+| C-wiki | 16 x 4 | forwarded | 6,946 | 2 | 20, 1.38, 1, 0.03 ms |
+| C-wiki | 8 x 8 | default | 7,009 | 2 | 20, 1.35, 1, 0.02 ms |
+| C-wiki | 8 x 8 | forwarded | 6,565 | 2 | 21, 1.47, 1, 0.02 ms |
+| C-wiki | 4 x 4 | default | 6,771 | 2 | 22, 1.42, 1, 0.03 ms |
+| C-wiki | 4 x 4 | forwarded | 6,762 | 2 | 22, 1.39, 1, 0.93 ms |
+
+The answer: no, on 8 workers or on 4. The background never runs more than two items at once (one build and one
+merge-class item) and never reaches its slot cap (`starts_at_cap` 0 in every row, the cap 3 at 4 workers), so there is
+no queue for the class to reorder; the longest wait of any build is 2.4 ms. The docs/s differences are single rounds
+in both directions (C-logs 8x8 +12%, C-wiki 8x8 -6%), inside the round-to-round spread of the exclusive rows. Segment
+builds hold 0.95-1.0 worker-seconds per 200,000 C-logs documents (0.005 CPU-s/1k, 3% of S's CPU) and 1.4 per 50,000
+C-wiki articles (0.028, 11%); merge-class items 2.2-3.7 s and 1.1-1.4 s. The fix is still right (builds are the
+foreground's), but it buys nothing on this load; the Linux VM's 0.645 (memory-floor-linux) is not explained by it.
+
+### Pending rows
+
+- CPU per phase (`prof.sh`: per-thread CPU every 10 ms and a 1 ms `sample` split by stage: NDJSON decode, prepare,
+  `Schema::index`, the log's encode, JC's apply, segment build, merge): job 261222-220949-17372c.
+- Allocations per document by site at master (`counts.sh`, count_interpose as in the baseline below): job
+  261222-220953-a132a6.
+
+The first runs of both (261222-212201-4e8cb4, 261222-212203-29353f) failed in the harness (`closing_floor` not on
+the profiler's path), not in the code.
+
+### Ranked steps
+
+The ranking orders by what can move C-logs' docs/s, the corpus short of 2x. Shares come from the rows above. Where a
+pending row decides, the step says so, and the earlier profiles it leans on are named.
+
+1. **The serial stage that caps C-logs (A5, A6).** C-logs keeps under 2 threads busy while 14 idle, so its rate is
+   one thread's: the shard's writer (JC's apply of the logged writes and the commit) or the per-request round trip. The
+   pending profile names the thread and its running share. Expected gain: up to the 27% C-logs lacks, and only by
+   taking work off that thread or splitting it per shard (A5's parallel per-shard write, which a `--shards 1` load does
+   not exercise); none from CPU cuts elsewhere.
+2. **Allocation churn and the msgpack tree on the request path (A3).** The baseline counts 465 allocations per C-logs
+   document, about 96 of them `MsgPack::_init_map` and 40 the per-document zone; the e2 profile put the stored tree's
+   emplaces at 17% of `Schema::index`, and `Schema::index` is about 0.013 CPU-s/1k of S's 0.142 (9%). A 5x cut in
+   allocations is worth a few percent of S's CPU unless the allocations sit on step 1's thread; the pending count job
+   gives master's sites.
+3. **One encode (A4).** The document is encoded for the log and again for the write buffer; its share is the pending
+   profile's "write encoding" stage. Expected gain: that share on the writer's thread, if step 1's thread is the writer.
+4. **Segment builds and merges.** 3% (C-logs) and 11% (C-wiki) of S's CPU for builds, at most one running; merges
+   about 8% and 11%. They run beside the writer and never queue, so they cost CPU, not docs/s, on one shard.
+5. **Forwarding `open_for`.** Measured above: no change in concurrency or docs/s on 16, 8 or 4 workers. A one-line
+   correctness fix (flush-class builds), with no expected throughput gain on this load.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 
