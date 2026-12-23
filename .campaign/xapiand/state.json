@@ -16646,6 +16646,28 @@
         ]
       },
       "text": "consensus-founding-adopt landed: unlocks cert-renewal (until consensus-founding-adopt met: `campaign set cert-renewal status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T03:32:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T03:32:59",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1354",
+      "items": {
+        "cert-renewal": "cert-renewal (until records-view met: `campaign set cert-renewal status=active`)",
+        "query-floor-wiki": "query-floor-wiki (until records-view met: `campaign set query-floor-wiki status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "query-floor-wiki"
+        ]
+      },
+      "text": "records-view landed: unlocks cert-renewal (until records-view met: `campaign set cert-renewal status=active`); query-floor-wiki (until records-view met: `campaign set query-floor-wiki status=active`)"
     }
   ],
   "pins": [
@@ -49156,17 +49178,12 @@
       "needs": [
         "query-floor"
       ],
-      "parked": "2026-12-21T21:48:36",
       "provides": [],
-      "reason": "site R (two root-record reads per request, 14-35% of busy samples) is quest records-view; the next sites (H http_lib buffer, E endpoint resolve) and the final A3 table come after it",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "until": [
-        "records-view"
-      ],
-      "updated": "2026-12-21T21:48:36",
+      "updated": "2026-12-23T03:33:52",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
