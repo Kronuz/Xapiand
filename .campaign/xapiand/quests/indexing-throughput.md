@@ -26,6 +26,7 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
 
 ## Decisions
 
+- Lead, 2026-12-22 (T2): T1 names the serial stage: the index's write turn (`Shard::restore_slice`, shard.cc:1355) holds `take_turn` through the slice's prepare and each proposal; per-write leadership() hops are 25% of C-logs' wall. T2 is one leadership check per RESTORE slice, with one term comparison before proposing (a changed term fails the slice not_leader). src/database/shard.cc and src/database/pool.h join the set. Proof: identity checks, a value test counting leadership() calls per slice with a fails-without job, a term-change test, and the exclusive A/B with A/A. The correctness review covers leadership loss mid-slice.
 - Lead, 2026-12-22: starts after numeric-id-collision (landed 1ea51227f; it held tests/test_loop_yield.cc). First step is measurement: a fresh profile of master on both corpora (CPU per phase, allocations per site, pool lane occupancy), then steps in order of measured cost. The PoolExecutor open_for hunt row (pool.cc:742: flush-class segment builds run merge-class, one at a time per index) and the Linux VM rate (S at 0.645 of X on C-logs, memory-floor-linux) are the first suspects for A5 and A6; src/database/pool.* joins the file set when that step starts. msgpack-zone-decode has landed, so A3's msgpack work starts from it; a Kronuz/msgpack change is its own quest there. A5's cluster dependency is met (cluster landed).
 
 ## May land early
