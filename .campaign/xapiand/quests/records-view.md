@@ -49,6 +49,8 @@ format. `Server::record`, `Server::read` and ShardMap's read API keep their sign
   src/cluster/membership_root.*, src/cluster/node.cc, src/cluster/server.cc,
   tests/cluster/test_shard_map.cc) join the set after root-close-deadline lands, which holds them.
 
+Lead, 2026-12-23 (converge): ruling: records-view's six evidence rounds are not one defect class: (1) load reruns of cluster tests that fail before this branch too (delete_down, index_delete_http, multishard, delete_writers: hunt row, Xapiand:54fd25c82); (2) one design gap at the root's leader branch, fixed in shard_map.cc with root_read_handoff and its killed mutant m8 (4ef3a3); (3) the correctness review's G1, the design's own named tests M8-M11 not built, closed by tests only (ddd3015b7) with a fails-without job per transition. No mechanism changes in round 3; the view's design (records-view.md rev 2) stands. Lands on G1's four mutant jobs, the suite at the head, and A4's table.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None: concurrency, reviewed whole.
