@@ -96,3 +96,61 @@ reading settled every question.
   are outside the file set. The lead's ruling covers the first two. The last needs adding.
 - Session note: I ran as a subagent, not as a session titled `xapiand · reviewer
   root-write-not-leader correctness`.
+
+## Re-check (fix round 1, 610c7a8c8)
+
+Commit: 610c7a8c8
+Verdict: APPROVE
+Date: 2026-12-23
+
+Scope: `git diff 15ff91abc 610c7a8c8` (shard_map.cc/.h, test_cluster_node.cc, journal) and each mutant
+against 610c7a8c8. The jobs' commits, 650fb1411 and 7ddcc375c, differ from 610c7a8c8 only in the journal.
+All eight jobs were still queued when I wrote this, so nothing here rests on their results. The lead
+checks them before accepting: 24b358 and 822a3c must pass, and fc5a95, 456442 and 65dd9b must fail with
+FAIL lines that name what each mutant removes.
+
+What I checked, by reading:
+
+1. Q1, the test. root_write_handoff now has a second side, `far` (test_cluster_node.cc:2219). It is the
+   node that is not leaving, and the test waits until its copy names the leaving node as leader
+   (:2220). Each side has one stamped replacer and one creator. Both go through that node's own
+   `ShardMap` (:2243, :2265). `far` does not lead, so `lookup_from` sends its asks with `ask` to the
+   leaving node's `serve` (shard_map.cc:337-343).
+   - Every answer is checked by value. A replace must show the writer's own attributes, a version past
+     the read stamp, and the side's group. A create must return one shard in a group that neither h nor
+     g has. Any unknown or other answer fails the run.
+   - `CHECK_GT(served, 0u)` (:2317) shows that the leaving node's `serve` reached the branch in that run.
+   - `served_unplaced_` is a relaxed `std::atomic` with one `fetch_add` (shard_map.cc:420), read only by
+     the accessor (shard_map.h:156). The test is its only reader. It takes no lock and controls no
+     branch, so there is no race and no change in behavior on any thread.
+2. Q2, the mutants.
+   - m4 (597b755c3) removes only the four lines of serve's not_leader answer. It keeps the counter.
+     An unplaced answer falls through to `!a`, which is `unavailable` (shard_map.cc:426). `again_after`
+     does not retry a write on `unavailable` (shard_map.cc:273-282), so `far` counts an unknown. The
+     counter still runs under m4, so the mutant fails on that unknown and not on the coverage check.
+   - m1 (a39d57ba1) changes one line, the leader branch's `unplaced ||` (shard_map.cc:328). `serve`
+     is untouched.
+   - m3 (42ad1ec84) changes the two read-back sites to `index_at(path, false)` (membership_root.cc:790,
+     884). A failed write already read at the leader (`decided` false), so m3 reverts exactly the
+     read-from-own-records fix.
+   - All three are tagged `fails_without` and the command is unchanged. m4's spec says "A1 ... (F1)".
+
+| ID | Status | Blocking | Kind | Introduced | Where | Probe | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| F1 | closed | no | gap | this branch | test_cluster_node.cc:2219-2317; shard_map.cc:419-424 | fc5a95 (m4), 24b358 (head), pending | unplaced is retried on every path | |
+| N1 | closed | no | gap | this branch | membership_root.cc:790, 884 | 456442 (m3), pending | decided answer read where decided | |
+| N5 | new | no | nit | this branch | test_cluster_node.cc:2317 | none | | 1 |
+
+- F1 is closed once fc5a95 fails and 24b358 passes. Both sites in the class now have a test and a
+  mutant of their own: the leader branch has m1 (65dd9b) and `serve` has m4 (fc5a95).
+- N1 is closed once 456442 fails.
+- N5: `CHECK_GT(served, 0u)` is a timing-dependent coverage check that fails the run. review.md says
+  such a check reports what it reached and never fails. It also makes each passing run show that the
+  branch ran. The options, for the owner: keep it, or print the count and rely on m4 for the proof. If
+  24b358 shows a run that fails only on this check, that is a flake, not a defect.
+- Note: the comment on `served_unplaced_` says the home loop counts it. The answer callback may run on
+  the root's thread. I did not trace it, and the atomic makes it race-free either way.
+
+Not run: no probes; reading settled Q1-Q3. The results of 24b358, fc5a95, 456442, 65dd9b, 822a3c (TSan),
+0aa6e6 (verify), d4e6e4 (A2) and 6e5a55 (A3) were all queued at writing. I ran as a subagent, not as a
+session titled `xapiand · reviewer root-write-not-leader correctness`.
