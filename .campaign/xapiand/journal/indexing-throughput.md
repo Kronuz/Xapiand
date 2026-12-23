@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: blocked on lead: T2 needs src/database/shard.cc and src/database/pool.h in the file set (msg to lead); T1 done; probe jobs 261222-223718-0103b1 261222-223719-4ac0e0 measure T2's gain
+State: ready for review (T2 at Xapiand:b0ed1f27c; msg-1 approved the plan and the file set)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,16 +48,30 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
     a test that a term change mid-slice fails the slice not_leader; exclusive A/B with A/A beside it, 5 rounds, both
     corpora, at named commits (master merge and the fix).
 
+- msg-1 (lead): T2 approved as planned, shard.cc and pool.h in the set; master merged. T2 code: `ready_in_turn_`
+  (pool.h) set by `restore_slice` after its `ensure_ready()`, cleared before the proposals; one `leadership()` term
+  comparison before proposing (a moved term fails every batch unproposed with NotLeader and skips the trailing id
+  counter command); `ShardEndpoint::leadership_reads` and `seam_term_moves` for tests. Test:
+  tests/test_indexing_restructure_turn.cc (reads per N-write RESTORE; a moved term fails the slice unwritten).
+
+- Probes 0103b1 / 4ac0e0 (strict, one_ready.patch env switch, S only, rounds 2-3 per arm; round 1's default line
+  missing from the log): C-logs default 12,723 / 12,500, one check per turn 19,090 / 18,653 / 18,557 (about 1.48x);
+  C-wiki 6,821 / 6,499 against 8,184 / 7,851 / 8,168 (about 1.22x). Above T1's 1.33x bound on C-logs: the hops'
+  far side on JL also shortened the proposals.
+- T2 code Xapiand:b0ed1f27c (base for the A/B: the master merge Xapiand:7de01410f). Local turn test (quiet light,
+  Release, LTO off): 2 leadership reads for a 400-write RESTORE; a moved term fails the slice unwritten, the next
+  RESTORE writes; 11 checks pass.
+
 ## Next
 
-1. When the lead answers (file set): build T2 per the plan above, tests first; then the exclusive A/B + A/A.
+1. Jobs: the turn test plain and `--fails-without` (ensure_ready's `ready_in_turn_` test removed), the identity
+   suites (`campaign verify`), and the exclusive A/B with A/A per corpus (ab.sh: S = T2, X = base; A/A T2 twice).
+2. When they pass: T2's rows in docs/perf/indexing-restructure.md, a short note in docs/mechanisms/indexing-pipeline.md.
 2. When 0103b1 and 4ac0e0 end: put their docs/s in the T1 section's step 1 and in this plan.
 
 ## Blocked on
 
-- T2 needs src/database/shard.cc and src/database/pool.h (ShardEndpoint's flag) in the file set; asked the lead.
-  Options: (a) add both (recommended: the step lives there); (b) run step 2 or A3 first, within the set (A3 cannot
-  move C-logs' docs/s: its allocations are off the turn).
+Nothing (msg-1 answered the file-set request).
 
 ## Evidence
 
@@ -88,4 +102,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- T2: a term moved since the turn's ready point fails the slice's writes with NotLeader, unproposed, as a refusal
+  at the proposal would; the ready point runs again at the next turn's `ensure_ready()`.
+- T2: the per-turn flag is cleared before the proposals, so only the prepare's writes skip the check.
