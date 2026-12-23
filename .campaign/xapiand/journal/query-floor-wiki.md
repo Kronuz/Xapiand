@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working: site E whole (msg-4): E1 restored with its test, unbuilt; the other pieces next
+State: working: site E whole (msg-4): E1 + the in-set pieces (Endpoint parse, recorded endpoints) building; widening asked (Blocked on)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -54,6 +54,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
+- For the lead (site E's files): two of the pieces msg-4 names live outside the set. `pass_gates` (p5 1.0-2.9%, and
+  the request's second Endpoint parse and second root-record read) is in src/server/search_views.cc, the third parse
+  in src/database/wide_search.{h,cc}; the schema lookup (`SchemasLRU::_update` validates the cached schema and builds
+  its key on every request, 1.9-2.5%) in src/database/schemas_lru.{h,cc}; the Endpoint parse's own tests in
+  tests/test_endpoint.cc. Options: (a) widen the set to those five, so site E is whole as ruled (recommended);
+  (b) site E = the in-set pieces only (E1, the Endpoint parse in src/endpoint.cc, the recorded endpoints in
+  src/manager.cc), the rest a later site. Building the in-set pieces meanwhile; their tests sit in tests/test_node.cc.
 - For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
 
 ## Evidence
