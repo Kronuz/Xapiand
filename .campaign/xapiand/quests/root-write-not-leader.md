@@ -51,6 +51,10 @@ wire or format change: `not_leader` is an existing answer.
   (a placed write reported unplaced must FAIL it); the stopped-followers process test can't
   separate m2, since such a write commits or is superseded. A superseded write stays unknown: it
   is retry-safe, but turning it into unplaced is a separate change if a workload needs it.
+- Lead, 2026-12-23 (delete_twice regression): concurrent DELETEs of one index fail 8 of 20 at
+  the fix (probe 261223-074254-b9f98f) and 0 of 20 at master (261223-074255-b633b2): the second
+  answers 503 unknown in 4-5 ms. Fix round 2 root-causes it; a decided write answers its
+  decision. delete_twice x20 joins A1's evidence.
 
 ## May land early
 
