@@ -16504,6 +16504,26 @@
         "todo": "f8e770b0"
       },
       "text": "to do, critical path first:\ntodo: land numeric-id-collision (nothing keeps it from landing; new): `campaign land numeric-id-collision`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T21:05:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T21:05:43",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1344",
+      "items": {
+        "indexing-throughput": "frees tests/test_loop_yield.cc for indexing-throughput"
+      },
+      "settles": {
+        "start": [
+          "indexing-throughput"
+        ]
+      },
+      "text": "numeric-id-collision landed: unlocks frees tests/test_loop_yield.cc for indexing-throughput"
     }
   ],
   "pins": [
@@ -35170,6 +35190,8 @@
     "indexing-throughput": {
       "accepted": {},
       "after": [],
+      "base": "d7f75000a80b661ae924d28941eaec734bcb00ed",
+      "branch": "quest/xapiand/indexing-throughput",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -35217,9 +35239,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-21T12:26:02"
+      "updated": "2026-12-22T21:08:49",
+      "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
       "accepted": {},
