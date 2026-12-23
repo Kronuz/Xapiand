@@ -41672,6 +41672,8 @@
     "msgpack-map-blocks": {
       "accepted": {},
       "after": [],
+      "base": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+      "branch": "quest/xapiand/msgpack-map-blocks",
       "checks": [
         {
           "cmd": "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -41695,6 +41697,7 @@
         "test/**",
         "docs/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/msgpack-map-blocks",
       "landed": [],
       "lenses": [
         "correctness"
@@ -41704,9 +41707,10 @@
       "provides": [],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T15:30:48"
+      "updated": "2026-12-23T15:31:05",
+      "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
