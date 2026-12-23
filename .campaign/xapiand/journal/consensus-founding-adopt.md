@@ -14,7 +14,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Pin consensus f6bc278 -> bc89f1a (newest main; e2f9550 founding, 7c51134 publish by system_error, bc89f1a hellos). Other pins unchanged: journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer; Xapiand's declarations win). Head build at journal 811d0ce FAILS: consensus 2d12b22/a875102 (before founding) use journal::Format/judge/Unsupported (journal 42c656b+); asked the lead (msg-1338). Pins moved per msg-1 (f7abf1bc9); master merged. groups.cc:285 reader adapted to consensus 775a356's FetchFile (f9fbe1a10). Local: full build green at head (strata on journal 9e507b4 included); founding tests join, clusters, resolve, root_id, first_token, state_files pass; probe at head prints the expected fields.
 - identity.cc: make_ca, csr_der, pem_of and found_cluster's own CA/leaf path deleted; found_cluster calls ct::fresh_identity, found_ca("Xapiand cluster", 10 y), found_node(prefix, 1, {}, now + 1 y), certificate_pem/key_pem; publish wraps ct::publish; hex = ct::identity_hex; node_prefix = ct::node_prefix(cluster, "xapiand").
-- Probe .scratch/consensus-founding-adopt/probe.{cc,cmake,sh}: builds founding_probe at master, at master's code with head's consensus pin ("pin"), and at head; prints CA and leaf fields (subject, issuer, SANs, KU, EKU, BC, validity relative to start, key, modes); passes when pin == head.
+- Probe .scratch/consensus-founding-adopt/probe.{cc,cmake,sh}: `probe.sh build` (the job's --build) builds founding_probe at master and head, `probe.sh run` founds with each and prints CA and leaf fields (subject, issuer, serial, key, SANs, KU, EKU, BC, SKI/AKI, validity relative to start, file modes); passes when they differ only in the leaf notBefore, -5 min -> -60 min.
 
 ## Next
 
@@ -50,5 +50,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Pin bc89f1a, the newest consensus main: carries the quest's Decisions' bc89f1a and 7c51134; no caller of identity.cc's publish catches std::invalid_argument (grep src/cluster), so 7c51134 needs no change.
 - cluster::node_prefix and cluster::hex stay as the one place binding the application segment "xapiand" (joins.cc and the tests call them); their bodies are consensus's node_prefix and identity_hex.
 - groups.cc's reader wraps the serve's bytes with consensus's in_memory: bytes read under serves_mutex_ as before, one copy at read, consensus's helper.
-- Probe's pin side is master's code with head's CMakeLists.txt (which differs from master's in pins alone; the probe prints that diff).
+- Probe compares master and head only (a pins-only third build would pass the 30 min cap of a criterion job); af5b530's backdate is read from consensus's sign_leaf: min(3600, life / 12).
 - Node 1's leaf keeps the Issuer's default year (found_node until = now + 365 d), so it lives as a joiner's.
