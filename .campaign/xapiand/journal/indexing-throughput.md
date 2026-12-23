@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 163dcf e9b510 3fdef7 ec2f02 cc0bb0 a6dd25 041a4a e9f66a 652549 01c0ff
+State: waiting on jobs ec2f02 cc0bb0 a6dd25 041a4a e9f66a 652549 01c0ff
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -92,7 +92,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-041557-163dcf (turn tests, both corpora), 261223-041559-e9b510 (M1, fails without), 261223-041601-3fdef7 (M2, fails without), 261223-041603-ec2f02 (TSan), 261223-041605-cc0bb0 (suite): pending at Xapiand:ae14bbd6d |
+| A4 | 261223-041557-163dcf (turn tests, both corpora: passed, 529 checks), 261223-041559-e9b510 (M1: killed, 2 FAIL at test_indexing_restructure_turn.cc:348 `entries`), 261223-041601-3fdef7 (M2: killed, 1 FAIL at :348), 261223-041603-ec2f02 (TSan), 261223-041605-cc0bb0 (suite): the last two queued at Xapiand:ae14bbd6d |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
