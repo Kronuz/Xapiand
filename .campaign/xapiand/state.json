@@ -49249,8 +49249,7 @@
         "src/cluster/membership_root.*",
         "src/cluster/node.cc",
         "src/cluster/server.cc",
-        "tests/cluster/test_shard_map.cc",
-        "CMakeLists.txt"
+        "tests/cluster/test_shard_map.cc"
       ],
       "landed": [],
       "lenses": [
@@ -49264,7 +49263,7 @@
       "risk": "high",
       "status": "active",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-22T19:17:27",
+      "updated": "2026-12-22T19:19:30",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
