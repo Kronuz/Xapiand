@@ -42133,7 +42133,56 @@
       "worktree": ""
     },
     "numeric-id-collision": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-22T20:57:41",
+          "base": "c7e5b6c9d42c9feaa8217a3f2a3c6c3063a1391a",
+          "blobs": {
+            "docs/design/one-id.md": "100644:2a82a49c45284e1cc292022e9f09abba7630abc4",
+            "docs/mechanisms/document-ids-and-versions.md": "100644:6253390cc44c009afa1639090b3d38f7727f1663",
+            "docs/mechanisms/placement.md": "100644:c8da3b890adda7bb7e350d1984b6bc48bbd98183",
+            "src/database/handler.cc": "100644:e9122b5db5af34fda13984baa590a84f6ff3fe7c",
+            "src/database/handler.h": "100644:8ec32e211c55a2e8897360f2ec7e5e368929178c",
+            "tests/test_loop_yield.cc": "100644:5e3fd4399c46def1520b469bc2f03ac88a86acf1",
+            "tests/test_node.cc": "100644:6c7fc4d3b5877adfe2aa4e9ce8c5ce0ed22a00b7"
+          },
+          "by": "review",
+          "commit": "bf6379b45adee1712d3e6b89b4b28c12baf9364c",
+          "criteria": "bec80824630bec6e",
+          "diffs": {
+            "docs/design/one-id.md": "39cabf7cba78b327",
+            "docs/mechanisms/document-ids-and-versions.md": "99d7030fa0e2791f",
+            "docs/mechanisms/placement.md": "aeb09bf7de7c1d25",
+            "src/database/handler.cc": "6a29953484d5392a",
+            "src/database/handler.h": "7d7fd05e53b9ec62",
+            "tests/test_loop_yield.cc": "ecd323ddae40606f",
+            "tests/test_node.cc": "340c96f529998bcf"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "bash -c 'mkdir -p run && cd run && ../build/bin/xapiand_test_loop_yield test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone'",
+                  "commit": "7585c10a83db4f727916280e7c1c1a13aa1218af",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261222-192312-042a8c",
+                  "level": "light",
+                  "seconds": 5.0,
+                  "state": "done",
+                  "what": "F1: E4 and script path test"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "83da82bace8b822b3bfaf9588b510f7dfe56d649",
+          "reviewed": "d904722407384d2f6de7445a93bf762ddb79c54c",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "7b22cae68dcd9cde4205ff7f4c6f20b6d8258f57",
       "branch": "quest/xapiand/numeric-id-collision",
@@ -42169,7 +42218,7 @@
       "risk": "high",
       "status": "active",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T19:12:49",
+      "updated": "2026-12-22T20:57:41",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
