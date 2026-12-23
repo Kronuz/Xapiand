@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for review (re-review; fix round at Xapiand:610c7a8c8: jobs 24b358 fc5a95 456442 65dd9b 822a3c 0aa6e6; A2 and A3 rerun at this head by the lead)
+State: working (fix round 2: delete_twice regression, cause named below; merged master at 040d4b6c9)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -85,6 +85,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Mutants on 610c7a8c8: m4-serve-unavailable (597b755c3), m3-read-at-leader (42ad1ec84: `index_at(path, false)` at
   create_index and replace_attributes, N1), m1-leader-no-retry (a39d57ba1: ebe1d33b6's leader-branch half; its serve half is
   m4). The earlier m1 job 261223-062636-947120 (ebe1d33b6, both sites) stops counting once shard_map.cc changed.
+
+- Fix round 2 (delete_twice regression, probes b9f98f 8 of 20 at the fix, b633b2 0 of 20 at master). Cause, from the
+  code at 610c7a8c8: the second DELETE's root write is refused at prepare, `version_conflict`, against the first's
+  tombstone while that is still pending. strata's writer prepares from the applied records plus this leader's commands
+  not applied yet (`sp::view(ix, pending)`, membership_root.cc:704; group/submit.hh at strata:be39b21b), so the refusal
+  is decided in 4-5 ms, before the first commits. 15ff91abc then reads the answer from this replica's applied records
+  only (`index_at(path, decided)`, membership_root.cc:883-884, `own`): they still hold the record at the caller's
+  stamp, so `moved` is false and :893-894 answer `AttributesAnswer{}`, unknown. Master read it back at the leader
+  (`index_at(path)`, master:852), a read index whose round lets the first commit, so it read the tombstone: conflict,
+  index_delete re-read it and answered 404. Not the unknown/unplaced boundary itself: the boundary is right (nothing
+  was placed); the read-back of a decided refusal is read where the refusal's cause is not yet visible.
+  Same class at create (:790-794): a create refused because the path exists only in a pending create reads it absent
+  and answers no record ("did not commit"), where master read the record.
+  Class: a refusal decided against this leader's writes in flight is answered only once its records show them.
+  Fix: such a refusal (version_conflict whose own read still shows no conflict) answers unplaced: nothing was placed,
+  so the ask is retried with the read retry's backoff; the retry's prepare refuses against the applied record (conflict
+  naming it) or, if the in-flight write was lost, applies.
 
 ## Next
 
