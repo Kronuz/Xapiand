@@ -16963,6 +16963,26 @@
         "todo": "19b394de"
       },
       "text": "to do, critical path first:\ntodo: review indexing-throughput (its journal says waiting on jobs 9746d6 d4fb19 2b85f0 07a710 6f6203 3df372 a7edd9 194913 02325a; then launch its design and correctness review; new): `campaign set indexing-throughput status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T16:12:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T16:12:32",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1369",
+      "items": {
+        "consensus-snapshot-progress": "frees CMakeLists.txt for consensus-snapshot-progress"
+      },
+      "settles": {
+        "start": [
+          "consensus-snapshot-progress"
+        ]
+      },
+      "text": "consensus-rotate landed: unlocks frees CMakeLists.txt for consensus-snapshot-progress"
     }
   ],
   "pins": [
@@ -26290,6 +26310,8 @@
     "consensus-snapshot-progress": {
       "accepted": {},
       "after": [],
+      "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+      "branch": "quest/xapiand/consensus-snapshot-progress",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -26320,6 +26342,7 @@
         "test/driver_install_test.cc",
         "CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
       "landed": [],
       "lenses": [
         "correctness"
@@ -26329,9 +26352,10 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T14:53:37"
+      "updated": "2026-12-23T16:13:52",
+      "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
       "accepted": {},
