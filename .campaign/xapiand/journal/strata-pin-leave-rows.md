@@ -1,6 +1,6 @@
 # strata-pin-leave-rows: journal
 
-State: ready for review (lead): pool fix at b42eb1fe1 (test 3a76bb passes, mutant 21660c fails); CI at 338db47a2 running; correctness review of the transition pool next
+State: waiting on jobs (lead): F1 rerun and the suite at bc2feea46 (master merged); pool review APPROVE at b42eb1fe1; CI green at 338db47a2
 Quest: .campaign/xapiand/quests/strata-pin-leave-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
