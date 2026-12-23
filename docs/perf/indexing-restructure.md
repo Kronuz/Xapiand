@@ -4,6 +4,7 @@
 > base, the two steps that made it cheaper, the step rows that led there, and the baseline allocation sites.
 > indexing-throughput T1 (2026-12-22): master against X, the pool's lanes, the serial stage (the index's write turn),
 > allocations per site, and the ranked steps.
+> T2 and T3 (2026-12-23): one leadership check per turn; the RESTORE slice's encode in parallel chores in the turn.
 
 ## indexing-throughput T1: master against X, the lanes, the ranked steps
 
@@ -147,6 +148,45 @@ does. Expected gains are the turn's shares above, as an upper bound on the docs/
 5. **Allocation churn (A3).** About 170 of C-logs' 293 allocations per document sit outside the turn, on the workers
    that are 86% idle: CPU per document (A6's row), not docs/s, on this load.
 6. **Segment builds, merges, `open_for`.** Off the turn; measured above.
+
+## indexing-throughput T2: one leadership check per turn
+
+Code Xapiand:b0ed1f27c. Its exclusive A/B against the master merge never ran validly (the harness started the second
+binary with `--solo`, which strata rejects: job 261222-231437-5529ec), so T2's rows are the strict probes: master at
+Xapiand:43e748df7 with `one_ready.patch`, an environment switch that skips a RESTORE slice's per-write `leadership()`
+after its `ensure_ready()`, as T2's `ready_in_turn_` does. Same load as T1, S only, 3 rounds per arm, order
+alternated (jobs 261222-223718-0103b1 C-logs, 261222-223719-4ac0e0 C-wiki).
+
+| Corpus | a check per write, docs/s (3 rounds) | one per turn, docs/s | ratio of medians |
+|---|---|---|---|
+| C-logs 200,000 | 12,723 (12,500-12,828) | 18,653 (18,557-19,090) | **1.466** |
+| C-wiki 50,000 | 6,499 (6,271-6,821) | 8,168 (7,851-8,184) | **1.257** |
+
+Both exceed T1's bounds (1.33x and 1.19x): the hops' far side, on the group's loop, also shortened the proposals.
+The probe does not capture CPU. T2's code is T3's X arm below: 0.113 CPU-s per 1,000 C-logs documents and 0.222
+per 1,000 C-wiki articles, against master's 0.142 and 0.249 in T1 (another job and day: 20% and 11% less, not an
+A/B). A strict probe with no A/A beside it: the rounds' spread is the only noise bound.
+
+## indexing-throughput T3: the slice's encode in parallel chores in the turn
+
+T3 (code Xapiand:9bf6c55c5, measured at Xapiand:4cc0fdab7, `src/` the same) against T2 (Xapiand:d9c80c016). Both
+arms run as the harness's S (same flags, two binaries; `RUN_AS_S` in `run.sh`). Exclusive, 5 rounds, order
+alternated, A/A of T3 against itself beside each A/B (jobs 261223-023454-a5a81a and 261223-023455-fbf2d0 A/B,
+261223-023456-885206 and 261223-023458-b93e92 A/A). CPU as in T1, per 1,000 documents.
+
+| Corpus | T3 docs/s (5 rounds) | T2 docs/s | T3/T2 docs/s | A/A docs/s | T3 CPU-s/1k | T2 CPU-s/1k | T3/T2 CPU | A/A CPU |
+|---|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 21,780 (21,440-22,280) | 18,760 (18,280-19,060) | **1.161** | 1.004 | 0.117 | 0.113 | 1.035 | 1.014 |
+| C-wiki 50,000 | 9,731 (9,241-9,803) | 8,325 (8,025-8,617) | **1.169** | 0.983 | 0.2245 | 0.2215 | 1.014 | 0.998 |
+
+T3 gains 16% on C-logs and 17% on C-wiki, well outside the A/A's 0.4% and 1.7%; it falls short of the plan's
+1.41x and 1.29x. CPU per document rises 3.5% on C-logs (its A/A: 1.4%) and 1.4% on C-wiki (within its
+A/A's spread): the same encode on other workers plus K chore hand-offs per slice. Footprint peaks: S/X 0.986 and
+1.031 (A/A 1.058 and 0.955: noise). Index bytes at the stop follow the merges' timing in both arms and share a range
+(C-logs 217.7 to 234.5 MB, C-wiki 191.0 to 219.4 MB); the entries' bytes are pinned by the turn test instead.
+
+Against speed-floor's X in T1 (another job): C-logs about 21,780 / 8,085 = 2.69x, C-wiki 9,731 / 2,421 = 4.02x.
+What the turn still holds after T3 is unmeasured: the next profile names it before a T4.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 

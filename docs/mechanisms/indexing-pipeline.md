@@ -165,3 +165,6 @@ Proof: tests/test_indexing_restructure_turn.cc. `once` and `moved` cover step 1.
 batched write, encoded alone with its docid cleared, matches byte for byte with finalise in prepare, deferred in 1
 chore and deferred in 4, on keys, numeric ids and both corpora's first 2,000 lines. Whole entries are not compared:
 their bounds and prepare's docids follow the slices' timing, and differ between two runs of the same arm. `throws` and `cancelled` cover the failure edges.
+
+Measured (docs/perf/indexing-restructure.md, T2 and T3): one check per turn gave 1.47x C-logs and 1.26x C-wiki
+docs/s; the parallel encode another 1.16x and 1.17x, at 3.5% and 1.4% more CPU per document.

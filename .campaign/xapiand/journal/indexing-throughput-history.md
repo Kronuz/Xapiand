@@ -1,0 +1,106 @@
+# indexing-throughput: journal history
+
+Doing entries trimmed from the journal, oldest first.
+
+- T1 (performance, measurement only) at Xapiand:dcebf9f8f (master + campaign start). Scripts in the home's
+  .scratch/xapiand/indexing-throughput/ (sx.sh/run.sh/capture.py/sx_summary.py from memory-floor-wiki, capture
+  extended with the server's user+system CPU at the stop; prof.sh and counts.sh over closing_profile.py from
+  indexing-restructure, stage list gains `run_build` and `run_merge`; lanes.sh with lanes.patch, a probe of
+  PoolExecutor: per-kind item counts, wait and run time, max running, env switches for open_for forwarding and the
+  work pool's thread count). Jobs: 414319 build + smoke (light); b35464 S/X C-logs 5 rounds and 9f2fc2 C-wiki
+  (exclusive); 4e8cb4 profile (strict); 29353f allocation counts (light); 0ef2a2 / 1be2b8 lane probe C-logs /
+  C-wiki (strict, slot xapiand-indexing-throughput-probe).
+
+- open_for from code (strata be39b21bc, workpool 406d2f37c): build_group_ is its own group (index_merge.hh:117);
+  work_pool_executor's per_group (1 in pool.cc:742) caps it at one build per index either way; the class only orders
+  picks when the background slots (threads - reserve 1) are full. The work pool has hardware_concurrency workers
+  (manager.cc:531 passes 0), not --processors.
+
+
+- T1 rows filled (17372c, a132a6 passed at dcebf9f8f): the serial stage is the index's write turn, not a thread
+  (busiest thread JL at 25% running). `Shard::restore_slice` (shard.cc:1355) holds `take_turn` through the slice's
+  prepare on one worker and through each proposal's quorum and apply; parts sum to about 93% of C-logs' wall:
+  finalise_write's log encoding 16.8%, its zstd 11.0%, per-write leadership() hops 20.4% blocked + 4.6% busy, JL 9.0%,
+  log F_FULLFSYNC 4.6%, JC02 apply 13.9%, commit F_FULLFSYNC 7.8%. Allocations: 292.6/doc C-logs, 484.9 C-wiki.
+  Re-ranked: one leadership check per turn first, the stored record finished outside the turn second.
+
+- T2 plan, one leadership check per turn:
+  - Mechanism: `ensure_ready()` returns at once when the endpoint's current turn already ran it (a turn-scoped flag set
+    by `restore_slice` after its own `ensure_ready()`, cleared when the slice's turn ends). Today
+    `do_replace_term` and `write_document` each await `leadership()` per write: two schedule_on round trips to the
+    group's loop. Only RESTORE's slice sets the flag; single writes keep their check.
+  - Identical: documents, ids, terms, index bytes, log entries (no byte is computed differently; only a read of the
+    leader term is skipped). Leadership lost mid-slice is still refused at the proposal (propose/propose_entry at a
+    non-leader), as a loss between today's last check and the proposal is; to keep a re-election in a new term from
+    proposing writes prepared before its ready point, the slice compares `leadership().term` with `ready_term_` once
+    before proposing and fails the slice not_leader on a change (one hop per slice, not two per write).
+  - Expected (T1 shares): up to 1.33x C-logs docs/s (12,730 to about 16,900, 2x is 16,170), up to 1.19x C-wiki.
+    Probe jobs 0103b1 (C-logs) and 4ac0e0 (C-wiki) measure it with an env switch (one_ready.patch), 3 rounds each.
+  - Proof: identity by the existing identity checks (tests/test_indexing_restructure*) plus a value test that counts
+    `leadership()` calls in one RESTORE slice of N writes (1 with the fix, 2N+1 without: `--fails-without` on it);
+    a test that a term change mid-slice fails the slice not_leader; exclusive A/B with A/A beside it, 5 rounds, both
+    corpora, at named commits (master merge and the fix).
+
+
+- msg-1 (lead): T2 approved as planned, shard.cc and pool.h in the set; master merged. T2 code: `ready_in_turn_`
+  (pool.h) set by `restore_slice` after its `ensure_ready()`, cleared before the proposals; one `leadership()` term
+  comparison before proposing (a moved term fails every batch unproposed with NotLeader and skips the trailing id
+  counter command); `ShardEndpoint::leadership_reads` and `seam_term_moves` for tests. Test:
+  tests/test_indexing_restructure_turn.cc (reads per N-write RESTORE; a moved term fails the slice unwritten).
+
+
+- Probes 0103b1 / 4ac0e0 (strict, one_ready.patch env switch, S only, rounds 2-3 per arm; round 1's default line
+  missing from the log): C-logs default 12,723 / 12,500, one check per turn 19,090 / 18,653 / 18,557 (about 1.48x);
+  C-wiki 6,821 / 6,499 against 8,184 / 7,851 / 8,168 (about 1.22x). Above T1's 1.33x bound on C-logs: the hops'
+  far side on JL also shortened the proposals.
+
+- T2 code Xapiand:b0ed1f27c (base for the A/B: the master merge Xapiand:7de01410f). Local turn test (quiet light,
+  Release, LTO off): 2 leadership reads for a 400-write RESTORE; a moved term fails the slice unwritten, the next
+  RESTORE writes; 11 checks pass.
+
+
+- 7c6673 passed at Xapiand:d9c80c016 (2 leadership reads for 400 writes; a moved term fails the slice unwritten;
+  11 checks). Master merged (Xapiand:b8daa937f: the quest file's A6 Decision).
+
+- T3 plan, the stored record finished outside the write turn. Finding from code (shard.cc:99, index.cc:356-381,
+  strata/shard.cc:917-944, handler.cc:3323): the stored record cannot be finished before the turn with identical
+  bytes. Every document's record holds `_version: nil` (Schema::index adds it), which `finalise_write` sets to
+  prepare's `stored + 1`, read from the index under the turn; a new numeric id (`NEW_NUMERIC_KEY`, all of C-logs:
+  its lines carry no `_id`, the closing harness adds one only for an `id_field`, i.e. C-wiki) is issued into `_id`
+  under the turn from `id_high_`. zstd compresses the whole record, so neither value can be patched in afterwards.
+  A speculative encode before the turn (predict version 1 for a key placement did not find) would hit on C-wiki
+  and miss on every C-logs write, the corpus short of 2x.
+  - What the turn must decide is cheap: key lookup, docid, version, issued id. What it encodes is not: finalise_write
+    (decode, set `_version`, encode, zstd) 21.3% of T1's C-logs wall (2,633 of 12,355 ticks, zstd 1,359) and the
+    command's `Document::serialize` 4.8% (597). Mechanism (parallel encode in the turn): the slice's ordering pass
+    stays as today but defers the encode: `write_document`'s batched path passes no `finalise` to `eng.prepare`
+    and hands back the PreparedWrite, the document and its blobs; then the deferred writes, split into K contiguous
+    runs, encode concurrently as K chores of the index's own WorkGroup (width 0: any free worker, under the pool's
+    flush cap), each `finalise_write(doc, prepared.result)` then `command_write(prepared, &doc)`; then one pass in
+    input order adds them to the RestoreBatcher and closes the commands (as `close` does now), and the proposals run
+    as today. `task::when_all` over the K `chores.run` tasks; no new pool or state.
+  - Identical by construction: the same two functions on the same inputs, assembled in input order. The deferral only
+    moves finalise_write after the engine's `set_key` and `stamp_version`; they touch disjoint fields (finalise:
+    `data_` and slot DB_SLOT_SHARDS; stamp: `version_` and slot DB_SLOT_VERSION; set_key: `key_`) and
+    `StrataDocument::serialize` reads `values_`, a std::map, in slot order, so the bytes do not depend on the order.
+    Ids, docids, versions and the id counter are decided in the ordering pass as now; entries are proposed in the
+    same order after the whole prepare, as now, so a crash mid-slice loses or keeps the same entries. Census builds
+    count the document before finalise (diagnostic only).
+  - Where it can differ (both off the success path): (1) finalise_write throws for write i (bad_alloc; a malformed
+    record our own handler never builds): today the write fails before `do_replace_term`'s tail, so an explicit
+    numeric key does not raise `id_high_`; deferred, the tail ran, so the slice's carried id counter can be higher
+    than today's (never lower: no id is reused); (2) an encode chore cancelled at teardown (IndexChores::cancel_all):
+    the slice proposes the encoded prefix up to it (today the cut falls at an ordering chore), and its writes'
+    issued ids stay taken, as a failed write's are. Raising the counter only after the encode would change the ids
+    later auto-id writes in the same slice get, so it stays in the ordering pass.
+  - Expected (T1 shares, after T2's measured 1.48x / 1.22x): the encode is about 39% of C-logs' wall after T2 and
+    30% of C-wiki's; at K = 4 the turn keeps a quarter of it: about 1.41x C-logs (about 26,000 docs/s from T2's
+    18,700; 2x X is 16,170) and 1.29x C-wiki; at most 1.63x / 1.43x as K grows. CPU per document about the same
+    (the same work on other threads, plus K chore hand-offs per slice).
+  - Proof: a value test that encodes one RESTORE sub-run both ways (K = 1 serial, today's order, and K = 4) and
+    compares every log entry byte for byte, with auto ids, explicit numeric ids, replaces of existing keys and a
+    repeated key (the identity tests do not pin entry bytes today); `--fails-without` on a mutant that skips the
+    deferred finalise_write (records left raw); the identity tests; the exclusive A/B with A/A, 5 rounds, both
+    corpora, at named commits (T2's head and T3's).
+
+
