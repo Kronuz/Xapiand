@@ -87,6 +87,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   test 261223-105602-cef47c, TSan 261223-105602-2cf8c8; mutants (--fails-without, --for A6) M-replay
   261223-105612-79ca14, M-close 261223-105615-9ddfec.
 
+- Master merged (Xapiand:ef3d3113e, clean, 35 files, none in src/database or src/engine). Profile at S7 queued at
+  ef3d3113e, out the home's .scratch/xapiand/indexing-throughput/: counts (light) S7 261223-114651-4bf78f
+  (counts-s7), master fda5726eb 261223-114700-822810 (counts-master, A3's baseline); prof.sh (strict)
+  261223-114711-7a865f (prof-s7); S7 against X (exclusive, 5 rounds, sx-s7) C-logs 261223-114712-384506, C-wiki
+  261223-114714-7ed86f (after 384506).
+
 ## Next
 
 1. Merge origin/master; build; profile at S7 (merged) on both corpora: CPU per phase, allocations per document by
@@ -110,6 +116,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A4 | 261223-105602-1085a3 (turn tests), 261223-105602-2cf8c8 (TSan), 261223-105601-aacd25 (suite): passed at Xapiand:917da32c5 |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
+
+Profile at S7 (pending, measurements at Xapiand:ef3d3113e): 261223-114651-4bf78f, 261223-114700-822810,
+261223-114711-7a865f, 261223-114712-384506, 261223-114714-7ed86f.
 
 S7 step evidence at Xapiand:917da32c5 (all passed or killed): T2 turn test 261223-105601-58e17f, crash test
 261223-105602-cef47c, M-replay 261223-105612-79ca14 and M-close 261223-105615-9ddfec killed (--for A6, step evidence).
