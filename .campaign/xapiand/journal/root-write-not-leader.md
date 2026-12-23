@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: blocked on lead: the fix needs membership_root.cc/.h (cert-renewal holds them); ruling asked under Blocked on
+State: blocked on lead: the fix needs membership_root.cc/.h (cert-renewal holds them); ruling asked under Blocked on; probe 261223-034253-0b1247 queued (A1 test at the unfixed code)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,7 +70,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <no evidence yet> |
+| A2 | <no evidence yet> |
+| A3 | <no evidence yet> |
+| A4 | <no evidence yet> |
+
+Probes (no criterion): 261223-034253-0b1247, root_write_handoff x5 at ada5fea38 (unfixed): builds the
+test and should fail (reproduces N1); a pass means the test misses the window and needs widening.
 
 ## Result
 
