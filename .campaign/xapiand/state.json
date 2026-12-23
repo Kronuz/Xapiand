@@ -49698,6 +49698,65 @@
     },
     "records-view": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-23T03:23:34",
+          "base": "5b7d673d7ca5ada3cc9e3d23617d9b8c70dd1928",
+          "blobs": {
+            "CMakeLists.txt": "100644:5963e0f245e8b8c2f508213ab97c3ec2a874360d",
+            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea",
+            "docs/mechanisms/shard-groups.md": "100644:f42d3437b038353fd243e9d2f54f324d16b56303",
+            "docs/perf/query-floor-wiki.md": "100644:68545f2b7fb3a13cd659707afff26e37ec687ba1",
+            "src/cluster/membership_root.cc": "100644:3d571cdbf1ede899a6729a6f5b08c9e57b526f8e",
+            "src/cluster/membership_root.h": "100644:e0558b368e7fe8a98eeb1dce6be4353cde0194e4",
+            "src/cluster/shard_map.cc": "100644:642cab3c4f7ff5c25445500d86e4f38aa36eb216",
+            "src/cluster/shard_map.h": "100644:99cf30bd0ebfca38004aa1778420d0f4bb92bb64",
+            "tests/cluster/CMakeLists.txt": "100644:2409434fefe93a905982f78f8a90cab175990bd5",
+            "tests/cluster/test_cluster_node.cc": "100644:02f4ce3f200f901a32eff2362a473d5703b3b5ae",
+            "tests/cluster/test_shard_map.cc": "100644:638e4e3c2de6a257cf42beb948b49734758b6e25"
+          },
+          "by": "review",
+          "commit": "4e819711d4d0cf82785184fbdd5d423d358a62e3",
+          "criteria": "269d7cf74eaccaf0",
+          "diffs": {
+            "CMakeLists.txt": "0dd7003c7d85035e",
+            "docs/design/records-view.md": "a4e639d9283428d5",
+            "docs/mechanisms/shard-groups.md": "63adf0247b974b44",
+            "docs/perf/query-floor-wiki.md": "124cac013aecac45",
+            "src/cluster/membership_root.cc": "03e3a31a9e7af398",
+            "src/cluster/membership_root.h": "d2fb7ddba2724be4",
+            "src/cluster/shard_map.cc": "ff61dc27439abe47",
+            "src/cluster/shard_map.h": "b70c034af006299d",
+            "tests/cluster/CMakeLists.txt": "f63c53811740baca",
+            "tests/cluster/test_cluster_node.cc": "347a3ec0018520d1",
+            "tests/cluster/test_shard_map.cc": "e6991376edc57a5d"
+          },
+          "findings": {
+            "G1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_shard_map && build/bin/xapiand_cluster_test_server view_lead_gain && build/bin/xapiand_cluster_test_server view_write_answer && build/bin/xapiand_cluster_test_server root_read_handoff'",
+                  "commit": "55dfa6e69c709ccb18ab723ed3a970bfc3f953b6",
+                  "docs": [
+                    "docs/perf/query-floor-wiki.md"
+                  ],
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-005947-43c7e4",
+                  "level": "light",
+                  "seconds": 108.5,
+                  "state": "done",
+                  "what": "A2 G1 and N2 tests at the head, every shard_map case"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "19eaf376137e54d36bea30078577eb98fef76393",
+          "reviewed": "349b313a365cad57ebe438560e1f0050517419b7",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-23T01:01:12",
           "base": "215b4326fb915aba1da6a9da0e7ebafe082a48e1",
@@ -49775,7 +49834,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-23T01:01:12",
+      "updated": "2026-12-23T03:23:34",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
