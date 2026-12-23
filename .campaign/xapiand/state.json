@@ -18625,7 +18625,10 @@
         "tests/test_cert_renewal*",
         "docs/mechanisms/cert-renewal.md",
         "docs/design/cluster-membership.md",
-        "src/cluster/CMakeLists.txt"
+        "src/cluster/CMakeLists.txt",
+        "src/cluster/node.*",
+        "src/cluster/membership_node.*",
+        "src/cluster/membership_root.*"
       ],
       "landed": [],
       "lenses": [
@@ -18637,17 +18640,12 @@
         "cluster",
         "consensus-founding-adopt"
       ],
-      "parked": "2026-12-21T16:42:15",
       "provides": [],
-      "reason": "the wiring step needs src/cluster/node.cc and membership_root.*, held by records-view; one-delete and the consensus repin have landed",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Node certificates renew before they expire (M8)",
-      "until": [
-        "records-view"
-      ],
-      "updated": "2026-12-22T22:29:33",
+      "updated": "2026-12-23T03:33:50",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
