@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 58e17f aacd25 1085a3 cef47c 2cf8c8 79ca14 9ddfec
+State: working (Next 2: merge master, profile at S7, rank T5 against A3)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -89,24 +89,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead rules on the peak trade (Blocked on). S7's evidence reruns at the docs head (the set's docs count as code).
-2. Then a profile at S7 decides T5 (plan above) against A3's allocation work.
+1. Merge origin/master; build; profile at S7 (merged) on both corpora: CPU per phase, allocations per document by
+   site (counted; master at the merge-base is A3's baseline), S7 against X in docs/s.
+2. Rank T5 against A3's allocation work with the arithmetic; build the top step only if contained.
 
 ## Blocked on
 
-- Lead: S7's memory trade. Measured: 1.228x / 1.087x docs/s for a 33.5% / 11.4% higher transient peak, bounded by
-  the log's pressure checkpoint (8 MiB placed per shard, PUT and RESTORE alike; about 30 MiB per written shard),
-  not by RESTORE size; settled footprint lower than T3's. A tighter pressure point gives the throughput back
-  (probe). Options: (a) land S7 as measured, the bound named (recommended: a RESTORE gets a PUT stream's bound);
-  (b) S7 plus a strata indexing budget whose flush releases the write buffer without a checkpoint (the
-  9.7 of 15.8 MiB share; node-wide, a new design for the many-indexes workload, its own quest); (c) revert S7.
-
-- Lead: src/server/search_views.cc (held by query-floor-wiki), src/database/handler.{h,cc} (`DocIndexer::commit`
-  honors the autocommit flag: `take` is private, so the view cannot write pending alone), CMakeLists.txt (one
-  faultlab link line) and src/cluster/groups.{h,cc} (a test seam: the journal host on another IO, a test's faultfs,
-  as DatabasePool::set_index_io does for index files) join the set. Built on
-  the branch meanwhile (gates decide landing). Recommend yes: faultfs under the journal is the only way to drop the
-  log's unsynced writes, which condition 2 requires.
+- Nothing. S7's memory trade ruled by the lead (2026-12-23: land as measured); the files joined the set.
 
 ## Evidence
 
@@ -119,10 +108,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-105602-1085a3 (turn tests), 261223-105602-2cf8c8 (TSan), 261223-105601-aacd25 (suite): queued at Xapiand:917da32c5 (passed at 2f2e8cf60 as 66b12e, 0b4fee, 7a5905) |
+| A4 | 261223-105602-1085a3 (turn tests), 261223-105602-2cf8c8 (TSan), 261223-105601-aacd25 (suite): passed at Xapiand:917da32c5 |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
-S7 step evidence at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
+S7 step evidence at Xapiand:917da32c5 (all passed or killed): T2 turn test 261223-105601-58e17f, crash test
+261223-105602-cef47c, M-replay 261223-105612-79ca14 and M-close 261223-105615-9ddfec killed (--for A6, step evidence).
+Earlier at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
 261223-063756-978de9 killed (`survive`: 0 of 250 at full and Linux, 4 of 6,008 checks failed); M-close
 261223-063759-bf119c killed (`closing`: group_checkpoints moved, 2 of 16 failed). Measurements: as in Doing.
 
