@@ -85,6 +85,7 @@ struct query_field_t {
 	bool synonyms = false;
 	bool commit = false;
 	bool unique_doc = false;
+	bool count = false;      // a count: no hits, whatever the body's offset and limit
 	std::string collapse;
 	engine::doccount collapse_max = 1;
 	std::vector<std::string> query;

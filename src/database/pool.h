@@ -464,8 +464,10 @@ class DatabasePool {
 	task::task<IndexPin> pinned(const std::string& key, bool use, strata::open_intent intent, task::cancel_token cancel);
 
 	// The host's workers: one pool for every index, each index a group on it; the catalog's chores and the
-	// indexes' background work run on the executor over it.
+	// indexes' background work run on the executor over it. The catalogs' transitions run on threads of their own,
+	// since one blocks its thread until the group's open or close ends, which waits on that work.
 	std::unique_ptr<WorkPool> work_pool_;
+	std::unique_ptr<WorkPool> transition_pool_;
 	std::unique_ptr<strata::executor> executor_;
 
 	// Where tasks started by a timer run (the control loop); null runs them to their end on the calling thread.
@@ -759,20 +761,14 @@ public:
 	// removes the files, and finds no index there. Nested indexes, directories of its path, stay. Raises not_found
 	// when there is no index there, and invalid without a journal or with another IO (set_index_io). `cancel` and
 	// `bound` end only the wait for the first pin: once the close begins, the deletion runs to its end. The root's
-	// record goes after the replica (drop_record).
-	task::task<void> drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {});
-	// The drop's local steps, the root's record left as it is: a leave's (D5), and each replica of an index delete.
-	// `only_group` keys it: a replica of another group at the key answers not found. Its pin's wait ends by `bound`
-	// (not_available) or `cancel`.
+	// record is the delete's (index_delete::run), never touched here. `only_group` keys it: a replica of another group
+	// at the key answers not found.
 	task::task<void> drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	// drop_local's halves. begin_drop: the pin's wait (by `bound` or `cancel`), then the index is handed back marked
 	// dropping, so its next open deletes it: nothing is dropped before it returns, and the drop is decided once it has.
 	// end_drop: waits, unrequested, for that open (the deletion's own) to end.
 	task::task<void> begin_drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel = {}, std::uint64_t only_group = 0);
 	task::task<void> end_drop(const std::string& key);
-	// Erases `index`'s record at the root, once its replicas are dropped (D7's order); none for a node-local index or
-	// a pool with no records. Raises not_available when the root does not answer by `bound`'s deadline.
-	task::task<void> drop_record(const std::string& index, cluster::WaitBound bound);
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;
@@ -795,6 +791,11 @@ public:
 	// Shutdown: no new use. join() is called until it returns true; it runs on a thread that may wait (the main
 	// thread), never on a loop. Every root that holds a pin is destroyed before (C24).
 	void finish();
+
+	// Whether finish() ran: the pool opens nothing again, so its closes stage their table records (clean-close (c)).
+	bool finishing() const noexcept {
+		return finished_.load();
+	}
 
 	// Awaits the catalog's shutdown until `wakeup`: every index committed and closed. True once it ended.
 	bool join(std::chrono::steady_clock::time_point wakeup);

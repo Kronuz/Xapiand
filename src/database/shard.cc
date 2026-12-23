@@ -360,7 +360,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		auto* eng = &dynamic_cast<engine::strata::Shard&>(*engine_);
 		group_->app.applied = [eng] { eng->applied_by_group(); };
 		group_->app.freed = [this] {
-			// A position of the commits with no turn: the next commit's checkpoint unlinks the freed file.
+			// A position of the commits with no turn: it owes a checkpoint; the next write's, or the reopen, unlinks the file.
 			freed_.fetch_add(1);
 			applied_.fetch_add(1);
 			modified.store(true);
@@ -474,6 +474,8 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 
 // The catalog's close_payload, before the index's close: the group checkpoints what it applied and keeps its closed
 // record for a reopen in this process. A throw (fenced, a failed checkpoint) leaves its log and last bundle standing.
+// A finishing pool's close stages its table record, which the journal host's stop commits with the others'
+// (docs/mechanisms/clean-close.md (c)): a clean group's close then writes and syncs nothing.
 void
 ShardEndpoint::close_group()
 {
@@ -491,7 +493,7 @@ ShardEndpoint::close_group()
 			entry.group_chores_off();
 		}
 	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
-	group.close_blocking();
+	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
 }
 
@@ -572,7 +574,7 @@ ShardEndpoint::commit_blocking()
 	InlineEngine inline_engine(*this, "the catalog's commit chore runs on a worker");
 	engine::sync_wait(do_commit(*engine_));
 	if (freed_.load() != freed_covered_) {
-		modified.store(true);   // a freed file waits for the group's checkpoint, which commit_group runs
+		modified.store(true);   // a freed file owes a group checkpoint (commit_group's); strata unlinks it one later
 		return;
 	}
 	committed_ = applied_.load();

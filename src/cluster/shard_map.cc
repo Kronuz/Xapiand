@@ -113,7 +113,7 @@ installs_of(cs::Identity cluster, const sp::namespace_record& record, NodeId sel
 ShardMap::ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
 				   Remote remote, std::size_t capacity)
 	: root_(root), self_(self), up_(std::move(up)), home_(std::move(home)), remote_(std::move(remote)),
-	  capacity_(std::max<std::size_t>(1, capacity))
+	  capacity_(std::max<std::size_t>(1, capacity)), view_(root ? root->view() : std::make_shared<membership::RecordsView>())
 {
 }
 
@@ -140,20 +140,16 @@ ShardMap::changed(std::uint64_t known, std::uint64_t epoch, const rpc::RootChang
 		if (change.paths.empty()) {
 			return;  // no namespace command applied: records, placements and answers in flight all stand
 		}
-		++generation_;  // an answer in flight may predate a change: used, not kept
 		for (const auto& path : change.paths) {
 			placed_.erase(path);
-			if (const auto it = cache_.find(path); it != cache_.end()) {
-				lru_.erase(it->second);
-				cache_.erase(it);
-			}
+			view_->erase(membership::ViewKey{path});  // an answer in flight may predate the change: used, not kept
 		}
 		return;
 	}
 	drops_[std::size_t(whole)].fetch_add(1, std::memory_order_relaxed);
-	++generation_;
-	cache_.clear();
-	lru_.clear();
+	if (whole != Whole::lead) {
+		view_->clear();  // a lost lead is RootRecords::take's clear, the view's one role clear
+	}
 	placed_.clear();
 }
 
@@ -162,30 +158,27 @@ void
 ShardMap::forget(const std::string& index) const
 {
 	placed_.erase(index);
-	if (const auto it = cache_.find(index); it != cache_.end()) {
-		++generation_;
-		lru_.erase(it->second);
-		cache_.erase(it);
-	}
+	view_->erase(membership::ViewKey{index});
 }
 
 
 void
-ShardMap::keep(const std::string& index, const sp::namespace_record& r, std::uint64_t version, std::uint64_t generation) const
+ShardMap::fill(const membership::ViewKey& key, const membership::RootRead& r, Generation at) const
 {
-	if (generation != generation_) {
-		return;  // asked before a drop: what it heard may be what the drop was for
+	using Outcome = membership::RootRead::Outcome;
+	if (r.outcome == Outcome::absent) {
+		view_->erase(key);
+		return;
 	}
-	if (const auto it = cache_.find(index); it != cache_.end()) {
-		lru_.erase(it->second);
-		cache_.erase(it);
+	if (r.outcome != Outcome::present) {
+		return;
 	}
-	lru_.emplace_front(index, Stamped{r, version});
-	cache_[index] = lru_.begin();
-	if (cache_.size() > capacity_) {
-		cache_.erase(lru_.back().first);
-		lru_.pop_back();
+	if (view_->size() >= capacity_ && !view_->get(key)) {
+		bounded_.fetch_add(1, std::memory_order_relaxed);
+		view_->clear();  // a miss reads the record again; the clear refuses this fill too
+		return;
 	}
+	view_->try_insert(key, std::make_shared<const membership::Kept>(membership::Kept{*r.record, r.version}), at);
 }
 
 
@@ -254,18 +247,13 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)});
 			});
 			break;
-		case rpc::PlacementRequest::Op::drop:
-			root->drop_index(std::move(request.path), [root, done = std::move(done)](bool dropped) {
-				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, {}, dropped});
-			});
-			break;
 	}
 }
 
 
 namespace {
 
-// Whether a failed ask of the root leader is asked again: a read always; a write (create, drop, attributes) only when
+// Whether a failed ask of the root leader is asked again: a read always; a write (create, attributes) only when
 // the root certainly did not take it (not sent, not started, refused by a node that does not lead), never after a
 // timeout, whose outcome is unknown.
 bool
@@ -305,12 +293,39 @@ void
 ShardMap::lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					   std::function<void(Answer)> done) const
 {
+	using Op = rpc::PlacementRequest::Op;
+	if (request.op == Op::create || request.op == Op::attributes) {
+		// Writes erase, never insert: every fill begun before the answer is refused, one begun after reads past it.
+		done = [view = view_, key = membership::ViewKey{request.path}, done = std::move(done)](Answer a) mutable {
+			view->erase(key);
+			done(std::move(a));
+		};
+	}
+	lookup_from(std::move(request), until, backoff, std::move(done));
+}
+
+
+void
+ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+					  std::function<void(Answer)> done) const
+{
 	asio::post(home_, [this, alive = alive_, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
 		if (!*alive) {
 			return;
 		}
 		if (leads()) {
-			answer(std::move(request), std::move(done));
+			// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask is.
+			auto retry = request;
+			answer(std::move(request), [this, alive, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a) mutable {
+				if (!*alive) {
+					return;
+				}
+				if (!a && again_after(retry.op, std::nullopt)) {
+					again(std::move(retry), until, backoff, std::move(done));
+					return;
+				}
+				done(std::move(a));
+			});
 			return;
 		}
 		if (!remote_.client) {
@@ -340,7 +355,7 @@ ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std
 		if (!*alive) {
 			return;
 		}
-		lookup_until(std::move(request), until, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(done));
+		lookup_from(std::move(request), until, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(done));
 	});
 }
 
@@ -468,25 +483,18 @@ foundings_of(const sp::namespace_record& record, NodeId self)
 task::task<std::optional<sp::namespace_record>>
 ShardMap::record(std::string index, WaitBound bound) const
 {
+	membership::ViewKey key{std::move(index)};
+	auto held = view_->get_with_generation(key);
+	if (held.value) {
+		co_return (*held.value)->record;
+	}
 	const auto* self = this;
 	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), bound, done = std::move(done)]() mutable {
-			if (!self->leads()) {
-				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
-					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
-					done(std::optional(it->second->second.record));
-					return;
-				}
-			}
-			const auto generation = self->generation_;
-			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0}, bound,
-						 [self, index, generation, done = std::move(done)](Answer a) mutable {
-							 auto r = decoded(a);
-							 if (r && !self->leads()) {
-								 self->keep(index, *r, a->version, generation);
-							 }
-							 done(std::move(r));
-						 });
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::record, key.path, 0, 0};
+		self->lookup(std::move(request), bound, [self, key = std::move(key), at = held.generation, done = std::move(done)](Answer a) mutable {
+			auto r = read_of(a);
+			self->fill(key, r, at);
+			done(std::move(r.record));
 		});
 	});
 }
@@ -495,31 +503,21 @@ ShardMap::record(std::string index, WaitBound bound) const
 task::task<membership::RootRead>
 ShardMap::stamped(std::string index, rpc::Clock::time_point deadline) const
 {
+	membership::ViewKey key{std::move(index)};
+	auto held = view_->get_with_generation(key);
+	if (held.value) {
+		const auto& kept = **held.value;
+		co_return membership::RootRead{membership::RootRead::Outcome::present, 0, kept.record, kept.version};
+	}
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), deadline, done = std::move(done)]() mutable {
-			if (!self->leads()) {
-				if (const auto it = self->cache_.find(index); it != self->cache_.end() && it->second->second.version != 0) {
-					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
-					const auto& kept = it->second->second;
-					done(membership::RootRead{membership::RootRead::Outcome::present, 0, kept.record, kept.version});
-					return;
-				}
-			}
-			const auto generation = self->generation_;
-			self->lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
-						 [self, index, generation, done = std::move(done)](Answer a) mutable {
-							 auto r = read_of(a);
-							 if (!self->leads()) {   // what the root answered replaces what the cache holds
-								 if (r.outcome == membership::RootRead::Outcome::present) {
-									 self->keep(index, *r.record, r.version, generation);
-								 } else if (r.outcome == membership::RootRead::Outcome::absent) {
-									 self->forget(index);
-								 }
-							 }
-							 done(std::move(r));
-						 });
-		});
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::record, key.path, 0, 0};
+		self->lookup_until(std::move(request), deadline, std::chrono::milliseconds(100),
+						   [self, key = std::move(key), at = held.generation, done = std::move(done)](Answer a) mutable {
+							   auto r = read_of(a);
+							   self->fill(key, r, at);
+							   done(std::move(r));
+						   });
 	});
 }
 
@@ -529,30 +527,19 @@ ShardMap::replace_attributes(std::string index, sp::namespace_stamp read, std::s
 {
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::AttributesAnswer)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), read, attributes = std::move(attributes), deadline, done = std::move(done)]() mutable {
-			rpc::PlacementRequest request{rpc::PlacementRequest::Op::attributes, index, 0, 0};
-			request.version = read.version;
-			request.group = read.group;
-			request.attributes = std::move(attributes);
-			const auto generation = self->generation_;
-			self->lookup_until(std::move(request), deadline, std::chrono::milliseconds(100), [self, index, generation, done = std::move(done)](Answer a) mutable {
-				using Outcome = membership::AttributesAnswer::Outcome;
-				membership::AttributesAnswer out;
-				const auto current = read_of(a);
-				if (current.outcome == membership::RootRead::Outcome::unknown) {
-					self->forget(index);
-					done(std::move(out));
-					return;
-				}
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::attributes, std::move(index), 0, 0};
+		request.version = read.version;
+		request.group = read.group;
+		request.attributes = std::move(attributes);
+		self->lookup_until(std::move(request), deadline, std::chrono::milliseconds(100), [done = std::move(done)](Answer a) mutable {
+			using Outcome = membership::AttributesAnswer::Outcome;
+			membership::AttributesAnswer out;
+			const auto current = read_of(a);
+			if (current.outcome != membership::RootRead::Outcome::unknown) {
 				out.outcome = a->conflict ? Outcome::conflict : Outcome::applied;
 				out.current = current;
-				if (current.record && !self->leads()) {
-					self->keep(index, *current.record, current.version, generation);
-				} else if (!current.record) {
-					self->forget(index);
-				}
-				done(std::move(out));
-			});
+			}
+			done(std::move(out));
 		});
 	});
 }
@@ -561,21 +548,15 @@ ShardMap::replace_attributes(std::string index, sp::namespace_stamp read, std::s
 task::task<membership::RootRead>
 ShardMap::read(std::string index, WaitBound bound) const
 {
+	membership::ViewKey key{std::move(index)};
+	const auto at = view_->generation();
 	const auto* self = this;
 	co_return co_await task::await_asio<void(membership::RootRead)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), bound, done = std::move(done)]() mutable {
-			const auto generation = self->generation_;
-			self->lookup({rpc::PlacementRequest::Op::record, index, 0, 0}, bound, [self, index, generation, done = std::move(done)](Answer a) mutable {
-				auto r = read_of(a);
-				if (!self->leads()) {   // what the root answered replaces what the cache holds
-					if (r.outcome == membership::RootRead::Outcome::present) {
-						self->keep(index, *r.record, r.version, generation);
-					} else if (r.outcome == membership::RootRead::Outcome::absent) {
-						self->forget(index);
-					}
-				}
-				done(std::move(r));
-			});
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::record, key.path, 0, 0};
+		self->lookup(std::move(request), bound, [self, key = std::move(key), at, done = std::move(done)](Answer a) mutable {
+			auto r = read_of(a);
+			self->fill(key, r, at);
+			done(std::move(r));
 		});
 	});
 }
@@ -586,32 +567,8 @@ ShardMap::create(std::string index, std::size_t shards, std::uint32_t rf, WaitBo
 {
 	const auto* self = this;
 	co_return co_await task::await_asio<void(std::optional<sp::namespace_record>)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), shards, rf, bound, done = std::move(done)]() mutable {
-			const auto generation = self->generation_;
-			self->lookup({rpc::PlacementRequest::Op::create, index, shards, rf}, bound,
-						 [self, index, generation, done = std::move(done)](Answer a) mutable {
-							 auto r = decoded(a);
-							 if (r && !self->leads()) {
-								 self->keep(index, *r, 0, generation);  // a create answers no version
-							 }
-							 done(std::move(r));
-						 });
-		});
-	});
-}
-
-
-task::task<bool>
-ShardMap::drop(std::string index, WaitBound bound) const
-{
-	const auto* self = this;
-	co_return co_await task::await_asio<void(bool)>([&](auto done) {
-		asio::post(home_, [self, index = std::move(index), bound, done = std::move(done)]() mutable {
-			self->lookup({rpc::PlacementRequest::Op::drop, index, 0, 0}, bound, [self, index, done = std::move(done)](Answer a) mutable {
-				self->forget(index);
-				done(a && a->done);
-			});
-		});
+		self->lookup({rpc::PlacementRequest::Op::create, std::move(index), shards, rf}, bound,
+					 [done = std::move(done)](Answer a) mutable { done(decoded(a)); });
 	});
 }
 
@@ -672,23 +629,9 @@ ShardMap::read_index(const std::string& index, const WaitBound& bound)
 		case Outcome::absent:
 			return {RecordRead::Outcome::absent, r.index, {}};
 		case Outcome::unknown:
-		case Outcome::closed:
 			break;
 	}
 	return {};
-}
-
-
-bool
-ShardMap::drop_index(const std::string& index, const WaitBound& bound)
-{
-	const auto a = blocking({rpc::PlacementRequest::Op::drop, index, 0, 0}, bound.deadline());
-	asio::post(home_, [this, alive = alive_, index] {
-		if (*alive) {
-			forget(index);
-		}
-	});
-	return a && a->done;
 }
 
 
@@ -710,36 +653,27 @@ ShardMap::shards(std::string_view index, rpc::Clock::time_point deadline) const
 		return tombstoned(r.attributes) ? IndexShards{IndexShards::Outcome::absent}
 										: IndexShards{IndexShards::Outcome::present, replicas_of(r)};
 	};
+	membership::ViewKey key{std::string(index)};
+	auto held = view_->get_with_generation(key);
+	if (held.value) {
+		co_return of((*held.value)->record);
+	}
 	const auto* self = this;
 	co_return co_await task::await_asio<void(IndexShards)>([&](auto done) {
-		asio::post(home_, [self, of, index = std::string(index), deadline, done = std::move(done)]() mutable {
-			if (!self->leads()) {
-				if (const auto it = self->cache_.find(index); it != self->cache_.end()) {
-					self->lru_.splice(self->lru_.begin(), self->lru_, it->second);
-					done(of(it->second->second.record));
-					return;
-				}
-			}
-			const auto generation = self->generation_;
-			self->lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
-						 [self, of, index, generation, done = std::move(done)](Answer a) mutable {
-							 const auto r = read_of(a);
-							 using Outcome = membership::RootRead::Outcome;
-							 if (r.outcome == Outcome::present) {
-								 if (!self->leads()) {
-									 self->keep(index, *r.record, r.version, generation);
-								 }
-								 done(of(*r.record));
-							 } else if (r.outcome == Outcome::absent) {
-								 if (!self->leads()) {
-									 self->forget(index);
-								 }
-								 done(IndexShards{IndexShards::Outcome::absent});
-							 } else {
-								 done(IndexShards{});
-							 }
-						 });
-		});
+		rpc::PlacementRequest request{rpc::PlacementRequest::Op::record, key.path, 0, 0};
+		self->lookup_until(std::move(request), deadline, std::chrono::milliseconds(100),
+						   [self, of, key = std::move(key), at = held.generation, done = std::move(done)](Answer a) mutable {
+							   const auto r = read_of(a);
+							   self->fill(key, r, at);
+							   using Outcome = membership::RootRead::Outcome;
+							   if (r.outcome == Outcome::present) {
+								   done(of(*r.record));
+							   } else if (r.outcome == Outcome::absent) {
+								   done(IndexShards{IndexShards::Outcome::absent});
+							   } else {
+								   done(IndexShards{});
+							   }
+						   });
 	});
 }
 
@@ -787,6 +721,11 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 			   [this, index, shards, rf, nodes, local, bound, deadline, done = std::move(done)](Answer a) mutable {
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
+					   if (tombstoned(read.record->attributes)) {
+						   // A writer that skips the view's gate (a foreign schema's save, --restore) passes the tombstone here.
+						   done({Placement::Outcome::deleted, "Index " + index + " is being deleted: its holders have not dropped their replicas yet"});
+						   return;
+					   }
 					   if (owed_.contains(index)) {
 						   found_all(std::move(index), *read.record, read.index, local, bound, deadline, std::move(done));
 						   return;

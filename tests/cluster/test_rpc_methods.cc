@@ -72,7 +72,7 @@ void test_codec() {
 	CHECK(rpc::KeepaliveAnswer::decode(paths.encode()) == paths);
 	using Op = rpc::PlacementRequest::Op;
 	for (const auto& r : {rpc::PlacementRequest{Op::record, "twitter/user", 0, 0}, rpc::PlacementRequest{Op::paths, "", 0, 0, max64},
-						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::drop, "twitter/user", 0, 0}})
+						  rpc::PlacementRequest{Op::create, "a", max64, 0xffffffffu}, rpc::PlacementRequest{Op::tombstones, "twitter/user", 0, 0}})
 		CHECK(rpc::PlacementRequest::decode(r.encode()) == r);
 	rpc::PlacementRequest replace{Op::attributes, "twitter", 0, 0};
 	replace.version = max64;

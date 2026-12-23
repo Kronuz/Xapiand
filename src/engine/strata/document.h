@@ -71,6 +71,7 @@ public:
 	std::string get_data() const override;
 	std::string serialize() const override;
 	void terms(const TermSink& sink) const override;
+	std::size_t held_bytes() const noexcept override;
 #ifdef ENGINE_CENSUS
 	std::size_t census_values() const override;
 #endif

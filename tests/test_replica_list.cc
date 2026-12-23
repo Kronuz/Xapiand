@@ -148,7 +148,6 @@ struct Records final : cluster::IndexRecords {
 		return std::vector<cluster::Founding>(1);
 	}
 	cluster::RecordRead read_index(const std::string&, const cluster::WaitBound&) override { return {}; }
-	bool drop_index(const std::string&, const cluster::WaitBound&) override { return true; }
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 

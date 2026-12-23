@@ -68,7 +68,7 @@ jobs:
           release: "14.3"
           usesh: true
           prepare: |
-            pkg install -y cmake ninja git pkgconf zstd asio bash python3 curl node24 npm-node24
+            pkg install -y cmake ninja git pkgconf asio bash python3 curl node24 npm-node24
           run: |
             set -eux
             # The pinned newman (harness/package.json), installed as root before the suite runs as nobody.
@@ -127,7 +127,7 @@ jobs:
           usesh: true
           envs: 'TAG'
           prepare: |
-            pkg install -y cmake ninja git pkgconf zstd asio
+            pkg install -y cmake ninja git pkgconf asio
           run: |
             set -eux
             cmake -G Ninja -B build \

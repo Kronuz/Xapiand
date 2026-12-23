@@ -733,6 +733,24 @@ rethrow_pin_failure(const std::string& path)
 	}
 }
 
+// The pool's executor. An index's background work and the replica list run on groups of one item at a time (an
+// index's merges spread across indexes); the catalogs' groups, on lanes(), run up to one item per transition thread.
+// A transition blocks its thread until the group's open or close ends, and those wait on segment builds that run on
+// the work pool, so the transitions never take a worker (strata group-catalog.md, "The lanes").
+class PoolExecutor final : public strata::executor {
+public:
+	PoolExecutor(WorkPool& pool, WorkPool& transitions) : background_(pool, 1), lanes_(transitions, transitions.threads()) {}
+	std::unique_ptr<group> open() override { return background_.open(); }
+	std::uint64_t now() override { return background_.now(); }
+	bool sleep_until(std::uint64_t t, const task::cancel_token& stop) override { return background_.sleep_until(t, stop); }
+	bool checkpoint(const task::cancel_token& stop) override { return background_.checkpoint(stop); }
+	strata::executor& lanes() noexcept { return lanes_; }
+
+private:
+	strata::work_pool_executor background_;
+	strata::work_pool_executor lanes_;
+};
+
 }  // namespace
 
 
@@ -740,7 +758,7 @@ IndexCatalog::host
 DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 {
 	IndexCatalog::host h;
-	h.exec = executor_.get();
+	h.exec = &static_cast<PoolExecutor&>(*executor_).lanes();
 	h.budget = budget_.get();
 	h.timer = [timer = timer_.get()](std::uint64_t delay_ns, std::function<void()> fn) { timer->after(delay_ns, std::move(fn)); };
 	// The key is the index's path; strata's files are in its "strata" directory (x-pool D6).
@@ -863,7 +881,13 @@ DatabasePool::DatabasePool(engine::AsioHost& timers, size_t database_pool_size, 
 	options.threads = work_threads;
 	options.block_guard = &engine::check_may_block;
 	work_pool_ = std::make_unique<WorkPool>(options);
-	executor_ = std::make_unique<strata::work_pool_executor>(*work_pool_, 1);
+	// As wide as the work pool, as the transitions were on it; nothing else runs there, so no worker is reserved.
+	WorkPool::Options transitions = options;
+	transitions.threads = work_pool_->threads();
+	transitions.reserve = 0;
+	transitions.name_format = "T{:02}";
+	transition_pool_ = std::make_unique<WorkPool>(transitions);
+	executor_ = std::make_unique<PoolExecutor>(*work_pool_, *transition_pool_);
 	timer_ = std::make_shared<Timer>(timers);
 	budget_ = std::make_unique<strata::resource_budget>();
 	// A warm index holds one descriptor, so the pool keeps no more open than the descriptors' soft cap (D11).
@@ -1629,14 +1653,14 @@ DatabasePool::finish_tombstoned(const std::string& path, std::uint64_t group)
 	namespace fs = std::filesystem;
 	const auto at = fs::path(dropped_directory()) / strings::format("{:016x}", group);
 	if (!fs::exists(at) && fs::is_directory(fs::path(path) / "strata")) {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
 		if (!fs::is_directory(at.parent_path())) {
 			fs::create_directories(at.parent_path());
 			sync_directory(at.parent_path().parent_path());
 		}
 		move_files(path, group);
 	} else {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}", repr(path), group);
 	}
 	finish_moved(path, group);
 }
@@ -1743,42 +1767,6 @@ DatabasePool::wake_index(std::string path)
 		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), exc.what());
 	} catch (const engine::Error& error) {   // no std::exception: a detached task lets nothing escape
 		L_WARNING("The index {} did not wake for its group's frame: {}", repr(path), error.description());
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel)
-{
-	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
-
-	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
-	try {
-		co_await drop_local(endpoint, bound, std::move(cancel));
-	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::not_found) {
-			throw;
-		}
-		missing = std::current_exception();
-	}
-	co_await drop_record(std::string(unsharded_path(endpoint.path).first), bound);
-	if (missing) {
-		std::rethrow_exception(missing);
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
-{
-	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
-	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
-		bool dropped = false;
-		IndexChores chores(*work_pool_);
-		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index, bound); });
-		if (!dropped) {
-			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
-		}
 	}
 }
 
@@ -1987,7 +1975,7 @@ DatabasePool::register_indexes()
 			continue;
 		}
 		if (gates_.deleting(index)) {
-			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
+			continue;   // a start's pending delete drops its files; recording it again would outlive them
 		}
 		if (!records->record_index(index, cluster::unrequested)) {
 			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.

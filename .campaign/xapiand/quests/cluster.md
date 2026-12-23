@@ -123,6 +123,7 @@ new learner only once it is known up after that.
 
 ## Decisions
 
+- Lead, 2026-12-22: step 4 takes strata-pin-leave-rows' A2-A4: an index delete records each shard group's membership at its drop (D7's drop entry, whose apply records the membership in force; the erase carries those as at_drop), tested by values with an empty-at_drop mutant; a create or delete past `command_bound` is refused with a named error (a test at the bound and one byte past); reconcile.md says how at_drop is read. Analysis: strata-pin-leave-rows' journal, Blocked on 4.
 - Lead, 2026-11-30: B7's async-check rows for Node's start and stop landed on master (Xapiand:71f521028);
   merge master. B8 (`GET /` listing the directory from `node_obj` in `src/server/search_views.cc`) waits for
   more-like-this, which holds that file: the lead adds it to this file set when more-like-this lands. B4 waits
