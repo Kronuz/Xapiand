@@ -691,11 +691,14 @@ struct RootRecords::Group {
 		co_return s;
 	}
 
-	enum class Outcome { applied, skipped, refused, failed };
+	// unplaced: refused before it was proposed (this replica does not lead, or is not ready), so nothing of it can
+	// commit; failed: anything else that did not apply, its outcome unknown once it was proposed.
+	enum class Outcome { applied, skipped, refused, failed, unplaced };
 
 	// Proposes the command `prepare` makes from the records at this leader; a full log is cut by a
-	// checkpoint and the command prepared once more.
-	template <class Prepare> task::task<Outcome> submit(Prepare prepare) {
+	// checkpoint and the command prepared once more. Unplaced is answered failed unless `apart`.
+	template <class Prepare> task::task<Outcome> submit(Prepare prepare, bool apart = false) {
+		const auto unplaced = apart ? Outcome::unplaced : Outcome::failed;
 		co_await task::schedule_on{loop->scheduler()};
 		for (int attempt = 0;; ++attempt) {
 			try {
@@ -707,11 +710,14 @@ struct RootRecords::Group {
 				if (sub.refused) {
 					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
-				const bool applied = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
+				if (!sub.reply) {
+					co_return unplaced;  // deposed or not ready before its propose: the writer placed nothing
+				}
+				const bool applied = sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
 				co_return applied ? Outcome::applied : Outcome::failed;
 			} catch (const cs::rejected& e) {
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
-					co_return Outcome::failed;
+					co_return unplaced;  // Core's refusal of a read or a propose: nothing placed
 				}
 			}
 			co_await group->checkpoint();  // the log is full: a checkpoint cuts it
@@ -757,19 +763,19 @@ struct RootRecords::Group {
 	}
 
 	// An index placed when first created; an existing one answers its record.
-	task::task<std::optional<sp::namespace_record>> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
+	task::task<CreateAnswer> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
 		if (!sp::valid_path(path)) {
-			co_return std::nullopt;
+			co_return CreateAnswer{};
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); });
-		if (o == Outcome::failed) {
-			co_return std::nullopt;
+		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); }, true);
+		if (o == Outcome::failed || o == Outcome::unplaced) {
+			co_return CreateAnswer{std::nullopt, o == Outcome::unplaced};
 		}
 		auto r = (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
 		if (r && cluster::tombstoned(r->attributes)) {
-			co_return std::nullopt;  // its delete still drops its replicas: no create until it is gone
+			co_return CreateAnswer{};  // its delete still drops its replicas: no create until it is gone
 		}
-		co_return r;
+		co_return CreateAnswer{std::move(r)};
 	}
 
 	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
@@ -848,7 +854,10 @@ struct RootRecords::Group {
 		const bool erase = attributes == cluster::tombstone({});
 		const auto o = co_await submit([&](const sp::view& v) {
 			return erase ? prepare_erase_at(v, path, read) : sp::replace_attributes(v, path, read, attributes);
-		});
+		}, true);
+		if (o == Outcome::unplaced) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}};
+		}
 		auto current = co_await index_at(std::move(path));
 		if (current.outcome == RootRead::Outcome::unknown) {
 			co_return AttributesAnswer{};
@@ -1358,10 +1367,9 @@ template <class T, class Work, class Done> void RootRecords::run(T fallback, Wor
 }
 
 // A write's answer refreshes the copy first, so the root epoch keepalives answer moves at once.
-void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf,
-							   std::function<void(std::optional<sp::namespace_record>)> done) {
-	run(std::optional<sp::namespace_record>{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
-		[this, done = std::move(done)](std::optional<sp::namespace_record> r) {
+void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done) {
+	run(CreateAnswer{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
+		[this, done = std::move(done)](CreateAnswer r) {
 			refresh();
 			done(std::move(r));
 		});

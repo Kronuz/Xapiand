@@ -117,6 +117,13 @@ from 100 ms doubling to 1 s, while no leader is known or the ask failed, until t
 (not sent, not started, refused by a node that does not lead), never after a timeout. Only then does the read answer
 unknown: a leader killed or stalled mid-request is not "the root did not answer".
 
+The root copy names its leader up to a refresh after the replica's role moved, so a node may serve as leader
+while its replica no longer leads. A write there is refused before it is proposed: the root's `submit` answers it
+*unplaced* (the group's writer placed nothing: deposed or not ready at its read or propose, or a consensus refusal),
+apart from *failed* (proposed, outcome unknown). The node serves an unplaced write as `not_leader`, and at the
+coordinator itself it is asked again with the same backoff: nothing of it can commit, so the next leader's answer is
+its outcome. A proposed write whose outcome is unknown still answers unknown and is never asked again.
+
 ### The records view
 
 Every node, the root leader and a closed node of one included, keeps the records it read in one records view
