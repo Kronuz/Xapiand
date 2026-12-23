@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review
+State: waiting on jobs 261222-203739-5344e2 261222-203743-265e49 261222-203748-9eaed0 261222-203752-5f544c 261222-203756-31bc8e 261222-203801-b8f10e 261222-203807-acc11b 261222-203814-dbc545 261222-203819-daa083 261222-203939-7a2bf1 261222-203903-28313b 261222-203828-3cdf47 261222-203830-e76e29 261222-203833-77769d 261222-203906-e7ed8b 261222-203909-fb4f35 261222-203911-b1f9f5 261222-203914-c34eea 261222-203916-03c4bb 261222-203919-b5cd57 261222-203921-2b2764 261222-203924-1c2092 261222-203927-43987e 261222-203929-56c813
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,7 +33,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs: A2 (mutants m1-m7 at refs/mutants/records-view/*, the view cases at the head, the suite), A3 (TSan,
+1. Jobs (ids in State and Evidence): A2 (mutants m1-m7 at refs/mutants/records-view/*, the view cases at the head, the suite), A3 (TSan,
    `.scratch/records-view/tsan.sh`), A4 (Release builds of master and the head into query-floor-wiki's harness,
    reqcpu t3 shape, five abround rounds per corpus).
 2. On A4's results: its table into docs/perf/query-floor-wiki.md (query-floor-wiki's file: ask the lead to add it
@@ -78,9 +78,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A2 | fails-without at the mutants, one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (pending); suite 261222-203939-7a2bf1 (pending) |
+| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (pending) |
+| A4 | Release builds master 7c15611b8 261222-203828-3cdf47, head 29613bfd1 261222-203830-e76e29; server wakes per request (reqcpu t3 shape) 261222-203833-77769d; abround wiki r1-r5 and logs r1-r5: 261222-203906-e7ed8b, 261222-203909-fb4f35, 261222-203911-b1f9f5, 261222-203914-c34eea, 261222-203916-03c4bb, 261222-203919-b5cd57, 261222-203921-2b2764, 261222-203924-1c2092, 261222-203927-43987e, 261222-203929-56c813 (all pending; outputs in `.scratch/records-view/a4/`, compare with query-floor-wiki's compare.py) |
 
 ## Result
 
