@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: working (Next 2: merge master, profile at S7, rank T5 against A3)
+State: ready for review (F1 at Xapiand:d5c831e67; its jobs next)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,11 +93,38 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261223-114711-7a865f (prof-s7); S7 against X (exclusive, 5 rounds, sx-s7) C-logs 261223-114712-384506, C-wiki
   261223-114714-7ed86f (after 384506).
 
+- Profile at S7 measured (perf doc, "the profile at S7 and the ranked plan"): S/X docs/s 3.445 C-logs (384506), 4.256
+  C-wiki (7ed86f), CPU 0.451 / 0.374 of X's: 2x holds on macOS. Allocations per doc: master 295.2 / 455.3 (822810,
+  A3's baseline; 5x = 59.0 / 91.1), S7 278.3 / 418.4 (4bf78f). CPU (7a865f): MsgPack map index 10.8% + teardown 8.0%
+  of C-logs busy; JC02 apply 11.4% (its allocation/free ~4.2%); finalise_write's tree 4.1%; UUID + get_node 0.7% busy,
+  3.0% of request time. Load latency-bound: a request's CPU is 78% of its latency.
+- F1 built (Xapiand:d5c831e67): finalise_write splices `_version` into the packed object (shortest uint, as the packer
+  writes it); objects the tree would rewrite (repeated or non-string keys, non-shortest forms, float32, bin, ext)
+  take the tree. `seam_finalise_tree` forces the tree; the turn test's entries gain that arm, byte-compared with the
+  patched arms over keys, numeric ids, a key written by 300 RESTOREs and both corpora. Local (quiet light, build-t2):
+  `entries` 1,259 checks pass, every arm identical (versions 300 writes, logs and wiki 2,000 each).
+
 ## Next
 
-1. Merge origin/master; build; profile at S7 (merged) on both corpora: CPU per phase, allocations per document by
-   site (counted; master at the merge-base is A3's baseline), S7 against X in docs/s.
-2. Rank T5 against A3's allocation work with the arithmetic; build the top step only if contained.
+1. F1's jobs: turn tests (A4), the mutant (`pack_fix_uint64`: `entries` must FAIL), TSan, suite; counts at F1; exclusive
+   A/B against S7 merged (Xapiand:ef3d3113e) with A/A, both corpora. Then F1's rows in the perf doc.
+
+## For the lead
+
+The ranked plan from the profile at S7 (perf doc, "Ranked steps"; upper bounds, C-logs / C-wiki):
+
+1. MsgPack map index without per-key bodies: a Kronuz/msgpack quest. -57 / -42 allocations per doc, up to -15% / -7.7%
+   CPU, up to 1.18x / 1.08x docs/s. `_init_map` makes two `make_shared<Body>` and a hash node per key searched.
+2. strata op viewing term bytes and positions: a strata quest, then src/engine/strata `fill`. -30 / -91 allocations
+   (`positions_into`'s vector per term is 82.8 per C-wiki article), -4.2% / -4.6% CPU on JC02, up to 1.04x / 1.05x.
+3. StrataDocument arena: src/engine/strata/document.cc (outside the set). -53 / -51 allocations.
+4. F1 (built, this quest): -28 / -22 allocations, -4.1% / -2.4% CPU, up to 1.043x / 1.025x docs/s.
+5. T5: Kronuz/cuuid (`UUIDGenerator`'s mutex is the library's) plus src/node.h: 0 allocations, -0.7% CPU, up to 1.031x
+   C-logs, nothing on C-wiki. Smallest; neither half in the set.
+
+All five leave about 131 / 227 allocations per doc: 2.2x / 2.0x below master, short of A3's 5x (59.0 / 91.1). A3 needs
+rows 1-3 (two other-repository quests and a file-set extension) plus string copies (34 / 44) and the zone and record
+(23). docs/s is 3.4x / 4.3x X on macOS already; A6's Linux row is the open throughput question.
 
 ## Blocked on
 
@@ -170,6 +197,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
 
 ## Rulings I made
+
+- Profile at S7: the ranking counts Kronuz/msgpack, strata and Kronuz/cuuid changes as other quests (the quest file says
+  so for msgpack), so F1 is the top step inside this quest's files, and the one built.
+- F1: the tree stays as the fallback for every object the packed patch cannot prove the tree would write back as it
+  is; the seam forces it for the identity arm. No unit test of bin, ext or float32 objects: they take the tree path.
 
 - S7: refresh=true and wait_for keep the closing checkpoint: it is what refreshes a RESTORE before its answer; making
   them the slices' own refresh is a separate step. `?commit` RESTOREs keep DB_DISABLE_AUTOCOMMIT, as before.

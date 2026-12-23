@@ -5,6 +5,7 @@
 > indexing-throughput T1 (2026-12-22): master against X, the pool's lanes, the serial stage (the index's write turn),
 > allocations per site, and the ranked steps.
 > T2 and T3 (2026-12-23): one leadership check per turn; the RESTORE slice's encode in parallel chores in the turn.
+> The profile at S7 (2026-12-23): S against X, CPU per phase, allocations per site against master, the ranked plan.
 
 ## indexing-throughput T1: master against X, the lanes, the ranked steps
 
@@ -339,6 +340,111 @@ and 11.4% higher transient peak, about 30 MiB per written shard. Releasing the w
 (a strata indexing budget whose flush builds a segment and skips the device flush) would remove the write buffer's
 share of the extra (9.7 of 15.8 MiB at the high-water mark) without the flushes' cost. That is a separate design: it sets the node-wide budget the
 many-indexes workload needs, and it is not built here.
+
+## indexing-throughput: the profile at S7 and the ranked plan
+
+S7 with master merged (Xapiand:ef3d3113e), Release, T1's host and harness (speed-floor's load, `--processors 4
+--shards 1`, 4 senders of 1,000-document RESTOREs). Scripts as T1's, out the home's
+`.scratch/xapiand/indexing-throughput/` (`counts-s7`, `counts-master`, `prof-s7`, `sx-s7`); the grouping and the
+call-tree splits by `.scratch/indexing-throughput/harness/site_groups.py`, `site_callers.py`, `under.py`, `above.py`.
+
+### Documents a second against X
+
+Exclusive, 5 rounds, S first in odd rounds (jobs 261223-114712-384506 C-logs, 261223-114714-7ed86f C-wiki):
+
+| Corpus | S docs/s (median, 5 rounds) | X docs/s | S/X docs/s | S CPU-s/1k | X CPU-s/1k | S/X CPU | S/X peak |
+|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 27,370 (26,860-27,740) | 7,945 (7,843-7,981) | **3.445** | 0.1105 | 0.2452 | 0.451 | 1.003 |
+| C-wiki 50,000 | 10,540 (10,180-10,860) | 2,477 (2,406-2,521) | **4.256** | 0.2209 | 0.5913 | 0.374 | 1.043 |
+
+The outcome's 2x holds on both corpora on macOS, by 72% and 113%. What is left is Linux (A6's final table), A3's
+allocations and A5.
+
+### CPU per phase
+
+`prof.sh`, strict (job 261223-114711-7a865f): timed runs C-logs 27,478 and 26,838 docs/s on 3.0 and 2.9 cores, request
+p50 108 and 118 ms with 3.9 in flight; C-wiki 9,946 and 9,818 on 2.2 cores, p50 384 and 407 ms. Shares of busy samples
+under `sample` (17,285 C-logs, 8,429 C-wiki):
+
+| Phase | C-logs | C-wiki |
+|---|---|---|
+| Schema::index: field mapping and the data object | 19.1% | 4.0% |
+| Schema::index: term generation | 14.4% | 18.9% |
+| strata apply to the write buffer (`JC02`, in the turn) | 11.4% | 12.7% |
+| other DocIndexer | 10.0% | 3.4% |
+| `finalise_write` without zstd (in the turn's encode chores) | 8.8% | 7.2% |
+| freeing request objects (MsgPack trees, batches) | 6.7% | 3.1% |
+| HTTP and reactors | 6.0% | 9.3% |
+| zstd of the stored record | 5.1% | 7.0% |
+| background merge, segment builds (off the turn) | 7.9% | 21.0% |
+| commit's segment build (`JC02`) | 2.5% | 3.2% |
+| device flushes | 0.1% | 0.3% |
+
+S7 took the commit's `F_FULLFSYNC` off (T3's 14.0% of wall). No thread is the cap: `JC02` is the busiest at 49% of the
+wall on C-logs (apply 40%), the workers at 13-22%. The load is bound by request latency: a request's CPU (109 ms per
+1,000 C-logs documents) is 78% of its mean latency (3.86 x 1,000 / 27,478 s = 140 ms), so CPU taken off a request's
+path shortens its latency almost one for one, and docs/s gains up to 1 / (1 - share).
+
+Across phases, MsgPack's map index is the largest single cost on C-logs: `MsgPack::_init_map` holds 1,871 samples
+(10.8%) and the maps' teardown 1,383 (8.0%; the two overlap where a tree is freed inside an index build). C-wiki: 347
+and 301 (7.7% together). `_init_map` makes two `make_shared<Body>` and one hash node per key of a map the first time it
+is searched: `document_id_of` (443 samples), the object build's `_put` and `emplace` (496, 277), `finalise_write` (264).
+
+### Allocations per document by site
+
+`counts.sh`, light, count_interpose (every allocation, by its first return address in the executable): S7 job
+261223-114651-4bf78f, master at the merge-base (Xapiand:fda5726eb, A3's baseline) job 261223-114700-822810.
+
+| Stage (top-60 sites) | master C-logs | S7 C-logs | master C-wiki | S7 C-wiki |
+|---|---|---|---|---|
+| all allocations | **295.2** | **278.3** | **455.3** | **418.4** |
+| MsgPack tree (two `Body` and a hash node per indexed key) | 63.1 | 64.0 | 49.1 | 49.1 |
+| StrataDocument build (`intern`, `field_of`, values, postings, `positions_into`) | 58.7 | 59.7 | 133.0 | 134.0 |
+| string copies | 34.1 | 34.2 | 44.5 | 44.5 |
+| write buffer append (`append_write`'s term strings) | 27.0 | 28.0 | 10.9 | 11.9 |
+| apply on `JC02` (`apply_entry`) | 24.1 | 20.1 | 19.5 | 16.5 |
+| background merges | 14.2 | 8.1 | 79.3 | 61.0 |
+| Data record, msgpack zone | 23.1 | 23.1 | 22.1 | 23.1 |
+| other listed, unlisted | 51.0 | 41.2 | 96.8 | 78.3 |
+
+A3's 5x is 59.0 per C-logs document and 91.1 per C-wiki article. S7 is 1.06x and 1.09x below master, all of it
+fewer checkpoints (merges and apply). The top sites, with who owns them:
+
+1. `positions_into` from `append_write` (src/engine/strata/shard.cc `fill`): a `std::vector` of positions per term
+   of every write, 82.8 per C-wiki article, 6.6 per C-logs document; and `append_write`'s term strings beside it
+   (23.0 and 7.9). Both are fields of strata's transaction op (`prospect::inverted_plugin::field_part`), so the fix
+   is a strata API (an op that views the document's term bytes and positions): its own quest in strata.
+2. MsgPack's map index (Kronuz/msgpack `MsgPack::_init_map`): 19.0 keys per C-logs document indexed, three
+   allocations each (57.0); 14.0 and 42.1 on C-wiki. A Kronuz/msgpack change (a map's index and its key and
+   value bodies in one allocation, or no index for small maps): its own quest in that repository.
+3. StrataDocument's build (src/engine/strata/document.cc: `intern`, `field_of`, `add_value`, `add_posting`,
+   engine::Document::field): 53 per C-logs document and 51 per C-wiki article besides positions; Xapiand, outside
+   the quest's file set.
+4. `finalise_write`'s second decode of the stored object (src/database/shard.cc): 7 keys indexed again (21), its
+   zone, serialize and record (about 7 more); in the set: F1 below.
+
+### Ranked steps
+
+Expected gains are upper bounds from the shares above: CPU per document by the samples removed, docs/s by
+1 / (1 - share) on this latency-bound load, allocations by the counted sites.
+
+| Step | Owner | allocations per doc, C-logs / C-wiki | CPU, C-logs / C-wiki | docs/s bound, C-logs / C-wiki |
+|---|---|---|---|---|
+| MsgPack map index without per-key bodies | Kronuz/msgpack quest | -57 / -42 | up to -15% / -7.7% | 1.18x / 1.08x |
+| strata op viewing terms and positions | strata quest, then src/engine/strata | -30 / -91 | -4.2% / -4.6% (JC02's allocation and free samples in apply) | 1.04x / 1.05x |
+| StrataDocument arena | src/engine/strata (outside the set) | -53 / -51 | not split out | - |
+| F1: the version patched into the packed record | this quest, src/database/shard.cc | -28 / -22 | -4.1% / -2.4% | 1.043x / 1.025x |
+| T5: per-thread UUID state, the local node read once | Kronuz/cuuid (the mutex is `UUIDGenerator`'s) and src/node.h | 0 / 0 | -0.7% / 0 | 1.031x / 1.0x (wait 1.9% + 0.8% of busy) |
+
+T5 grew since T4 (its waits were 1.6% of request time, now 3.0%: more requests a second meet the same two mutexes)
+but stays the smallest, and neither half is in the set. F1's 21 tree allocations are also the MsgPack row's, so the
+rows together remove about 147 per C-logs document and 191 per C-wiki article, leaving about 131 and 227: 2.2x and
+2.0x below master, short of A3's 5x. The rest is string copies (34,
+44), the per-document msgpack zone and the record (23), and the request's other sites; A3 needs every row above
+plus those.
+
+F1 is the top step this quest can take inside its files, and the only one that is: one mechanism, 230 lines with
+its test. Its rows are below once measured.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 
