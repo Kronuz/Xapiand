@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review (T2 at Xapiand:b0ed1f27c; msg-1 approved the plan and the file set)
+State: waiting on jobs 261222-231358-7c6673 261222-231405-a39fa6 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -64,8 +64,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs: the turn test plain and `--fails-without` (ensure_ready's `ready_in_turn_` test removed), the identity
-   suites (`campaign verify`), and the exclusive A/B with A/A per corpus (ab.sh: S = T2, X = base; A/A T2 twice).
+1. Jobs at Xapiand:d9c80c016 (code of b0ed1f27c): turn test 7c6673 (--for A6) and its mutant a39fa6
+   (--fails-without: ensure_ready's `ready_in_turn_` test removed; expect about 801 reads); gate build-test 027dae;
+   exclusive 5 rounds, ab.sh (S = T2 build-ninja, X = base Xapiand:7de01410f build-base; A/A = T2 twice): A/B
+   C-logs 5529ec, C-wiki 74f737; A/A C-logs daed1c, C-wiki 9e43ba. Outputs in the home's
+   .scratch/xapiand/indexing-throughput/ab-t2/.
 2. When they pass: T2's rows in docs/perf/indexing-restructure.md, a short note in docs/mechanisms/indexing-pipeline.md.
 2. When 0103b1 and 4ac0e0 end: put their docs/s in the T1 section's step 1 and in this plan.
 
@@ -84,7 +87,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A6 | pending: T2 step 7c6673, a39fa6 (mutant), 027dae; A/B 5529ec, 74f737 with A/A daed1c, 9e43ba (a step's row, not the final table) |
 
 ## Result
 
