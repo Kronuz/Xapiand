@@ -5,32 +5,44 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A stamp-conditioned root write (create, attributes, delete) asked while the root copy's `leads()`
+lags its replica, or while the leader stalls, is retried to its deadline like a read is, so the
+caller gets the write's real outcome instead of an unknown that was never proposed. Today
+`serve` (src/cluster/shard_map.cc:415) answers every root non-answer as `unavailable`, which
+writes do not retry, and the leader branch (shard_map.cc:323) retries reads only; `create` fails
+once as `Placement::Outcome::unknown` (shard_map.cc:755-759). This is the cause of
+cluster_parity_delete_writers' 503 (hunt row, about 2 failures in 100 suite runs on master;
+records-view's converge design check, N1, in reviews/records-view-design.md).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A write refused before it was proposed is retried: `serve` answers `not_leader` when its
+  replica does not lead (or the root write's answer reports "not proposed" apart from unknown), and
+  writes retry it with the read retry's backoff to their deadline; a stamp-conditioned replace
+  asked again is safe. A test reuses `root_read_handoff`'s fixture with `replace_attributes` and
+  `create` through the handoff, checks every answer's value (the record's version and attributes,
+  none unknown), and has a --fails-without job.
+- A2 A write whose proposal was made and whose outcome is unknown still answers unknown (never
+  retried into a double apply): a test at the proposal boundary with a --fails-without job.
+- A3 cluster_parity_delete_writers passes 20 of 20 runs under the suite's load (a probe job beside
+  busy loops declaring --cpus), against its failure at master (jobs ending cb65fe, 940d7b, 0d1457).
+- A4 The suite passes at the landed code; TSan on the shard_map and server cluster tests.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes the root's leader state (`leads()`) and the read retry's backoff in shard_map.cc. No
+wire or format change: `not_leader` is an existing answer.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-23: opened from records-view's converge design check (N1). The fix stays in
+  shard_map.cc; if it needs membership_root.cc's proposal answer (sites :710-714, :852-861), stop
+  and ask the lead: cert-renewal holds membership_root.* now.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The fix and its tests (src/cluster/shard_map.*, tests/cluster/*; implementation, strong, high).
