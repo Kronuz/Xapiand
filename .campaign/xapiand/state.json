@@ -35931,7 +35931,26 @@
       "updated": "2026-11-24T02:59:59"
     },
     "indexing-allocations": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-23T15:30:25",
+          "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
+          "blobs": {
+            "docs/design/indexing-allocations.md": "100644:2904f761300ec8b9a1ede83f038251636a683892"
+          },
+          "by": "review",
+          "commit": "03517404c0f6b523ac44b43c5acd731f6e91532c",
+          "criteria": "cf0c35e395af9452",
+          "diffs": {
+            "docs/design/indexing-allocations.md": "7fb7403dd0fac4c9"
+          },
+          "findings": {},
+          "note": "",
+          "review": "2584e2e48e53cb478f51f835cd1d6855794d88f1",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "indexing-throughput"
       ],
@@ -35961,7 +35980,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-23T15:27:45",
+      "updated": "2026-12-23T15:30:25",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
