@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: ready for review (round 3, the wiring step, code at b541acd6a)
+State: waiting on jobs 261223-040144-233ddd 261223-040147-2d6fb5 261223-040149-8132b8 261223-040152-9333d5 261223-040155-c1a5ec 261223-040158-05f838 261223-040240-12cc8d
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,13 +42,17 @@ Mutants at b541acd6a: `mutant/cert-renewal/no-renewal` (e0dce3039, renew() start
 
 ## Evidence
 
+Round 3, code at b541acd6a (head c3998733e); branch pushed for CI (build-test, ASan, TSan).
+
 | Criterion | Evidence |
 |---|---|
-| A1 | partial, unit level only: 261217-031407-7c3d3e (renew, skew, issued at 137af1d84); D1 mutant `--fails-without` 261217-031412-b2d27b (mutant/cert-renewal/no-skew-check, 5aa31c5b8). The criterion's process case and its mutants are the wiring step's |
-| A2 | <no evidence yet: the wiring step's `crash` case> |
-| A3 | 261217-031403-4ec453 (exchange process case and the retired unit case, at 137af1d84; join_exchange changed the path since 261217-015338-75c2dd passed at 1f4846ed5) |
-| A5 | [artifact] docs/mechanisms/cert-renewal.md at f618e9803: the exchange, when, clock skew, the lifecycle table, overlap, races, kill rows, evidence; the wiring step adds its node rows |
-| D1 test | 261217-012118-2bb076 (renew, skew; passed at cca4f7a2e), rerun in 261217-031407-7c3d3e |
+| A1 | 261223-040144-233ddd (unit renew/skew/issued/retired, process links and cold); fails without: 261223-040152-9333d5 (no-renewal, links), 261223-040155-c1a5ec (retry-10min, links), 261223-040158-05f838 (cold-off, cold), 261223-040240-12cc8d (D1 no-skew-check-3 at b541acd6a, skew) |
+| A2 | 261223-040147-2d6fb5 (crash: kills at R-3 s .. R+1.5 s, restart past notAfter renews); overlap in A3's `exchange` |
+| A3 | 261223-040149-8132b8 (retired unit, exchange process) |
+| A5 | [artifact] docs/mechanisms/cert-renewal.md at b541acd6a: adds the Node rows, the not-newer row and the process cases |
+
+Round 2's jobs (261217-031403-4ec453, 261217-031407-7c3d3e, 261217-031412-b2d27b) ran older code;
+superseded by the rows above.
 
 ## Result
 
