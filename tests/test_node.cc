@@ -2513,18 +2513,48 @@ static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
 }
 
-// A read of an index the root records takes its endpoints from the record: it reads no settings, even uncached.
-static void test_a_read_of_a_recorded_index_reads_no_settings() {
-	Watchdog watchdog("recorded read");
-	create_index("recorded_read", 2);
-	const auto written = endpoints_of("recorded_read");
-	manager()->index_settings_resolver->invalidate_settings("recorded_read");
-	const auto loads_before = manager()->index_settings_resolver->loads();
-	std::vector<cluster::ShardReplicas> recorded;
-	const auto read = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("recorded_read"), false, nullptr, false, &recorded));
-	CHECK(read == written);
-	CHECK_EQ(recorded.size(), 2u);
-	CHECK_EQ(manager()->index_settings_resolver->loads() - loads_before, 0u);
+// The endpoints a read resolves are the ones its shards' paths parse to, on this node: every shard's for the index, only
+// the named one's for a shard.
+static void test_a_read_names_the_shards_its_paths_parse_to() {
+	Watchdog watchdog("read shards");
+	create_index("read_one", 1);
+	create_index("read_two", 2);
+	const auto read = [](const std::string& path) {
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), false));
+	};
+	const auto parsed = [](std::initializer_list<const char*> paths) {
+		Endpoints endpoints;
+		for (const auto* path : paths) {
+			endpoints.add(Endpoint(path));
+		}
+		return endpoints;
+	};
+	CHECK(read("read_one") == parsed({"read_one"}));
+	CHECK(read("./read_two/") == parsed({"read_two/.__1", "read_two/.__2"}));
+	CHECK(read("read_two/.__2") == parsed({"read_two/.__2"}));
+	for (const auto& endpoint : read("read_two")) {
+		CHECK_EQ(endpoint.node_name, Node::get_local_node()->lower_name());
+		CHECK(endpoint.query.empty());
+	}
+}
+
+// A read follows its index's settings when they change: an index deleted and created again with another shard count
+// reads the new count's endpoints.
+static void test_a_read_follows_a_shard_count_change() {
+	Watchdog watchdog("shard count change");
+	create_index("count_change", 2);
+	const auto read = [] {
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("count_change"), false));
+	};
+	CHECK_EQ(read().size(), 2u);
+	CHECK_EQ(call("DELETE", "/count_change/").status, 204);
+	const std::string three = R"({"_settings":{"number_of_shards":3,"number_of_replicas":0}})";
+	CHECK(eventually([&] { return success(call("PUT", "/count_change/", three)); }, 20s));
+	Endpoints expected;
+	for (const auto* path : {"count_change/.__1", "count_change/.__2", "count_change/.__3"}) {
+		expected.add(Endpoint(path));
+	}
+	CHECK(read() == expected);
 }
 
 // Growing from one (docs/design/shard-group-host/schema-record.md): the attributes a cluster of one's index moves into
@@ -4624,7 +4654,8 @@ int main(int argc, char** argv) {
 		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
 		{"test_a_cluster_schema_put_keeps_the_records_other_fields", test_a_cluster_schema_put_keeps_the_records_other_fields},
 		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
-		{"test_a_read_of_a_recorded_index_reads_no_settings", test_a_read_of_a_recorded_index_reads_no_settings},
+		{"test_a_read_names_the_shards_its_paths_parse_to", test_a_read_names_the_shards_its_paths_parse_to},
+		{"test_a_read_follows_a_shard_count_change", test_a_read_follows_a_shard_count_change},
 		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},

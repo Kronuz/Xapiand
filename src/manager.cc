@@ -1748,7 +1748,7 @@ XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, bo
 
 
 // The endpoints of an index's `shards` as the root records them: the index itself for one, `.__n` for each of more,
-// or only `endpoint`'s own shard when it names one.
+// or only `endpoint`'s own shard when it names one. `index` is `endpoint`'s normal path, and so is each shard's.
 static Endpoints
 recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size_t shards)
 {
@@ -1758,7 +1758,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 	for (std::size_t n = 1; n <= shards; ++n) {
 		auto path = shards == 1 ? index : strings::format("{}/.__{}", index, n);
 		if (!sharded || path == endpoint.path) {
-			endpoints.add(Endpoint(path, local));
+			endpoints.add(Endpoint::normal(std::move(path), local));
 		}
 	}
 	return endpoints;
@@ -1832,12 +1832,6 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	}
 	if (writable && !recorded.empty()) {
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
-	} else if (!recorded.empty() && settings == nullptr && !creates) {
-		// A plain read of a recorded index: the record names its endpoints, and the node's settings change nothing.
-		if (recorded_out != nullptr) {
-			*recorded_out = recorded;
-		}
-		co_return recorded_endpoints(endpoint, index, recorded.size());
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
