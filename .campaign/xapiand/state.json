@@ -25580,7 +25580,7 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [
         "consensus:transport-reload",
@@ -25590,7 +25590,7 @@
       "risk": "high",
       "status": "planned",
       "title": "consensus: rotating reload (drain, no call aborted) and join over a set of pins",
-      "updated": "2026-12-23T09:50:07"
+      "updated": "2026-12-23T09:51:00"
     },
     "consensus-rpc-lane": {
       "accepted": {},
