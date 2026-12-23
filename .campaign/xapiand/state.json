@@ -16815,6 +16815,26 @@
         "todo": "6ab53739"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-063716-93df47, 261223-063719-dd791c, 261223-063722-0ff83d, 261223-063725-4a06fd, 261223-063729-f7895e, 261223-063733-d86ef0, 261223-063740-5f8648, 261223-063747-54ee0a, 261223-063751-d81e7d and 261223-063759-4bc9c6, which ended (done, failed) 3 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T08:39:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T08:39:03",
+      "by": "campaign",
+      "closed": "cert-ca-replace set planned",
+      "id": "msg-1362",
+      "items": {
+        "cert-ca-replace": "cert-ca-replace (until cert-renewal met: `campaign set cert-ca-replace status=planned`)"
+      },
+      "settles": {
+        "start": [
+          "cert-ca-replace"
+        ]
+      },
+      "text": "cert-renewal landed: unlocks cert-ca-replace (until cert-renewal met: `campaign set cert-ca-replace status=planned`)"
     }
   ],
   "pins": [
