@@ -32376,9 +32376,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Concurrent commits in one index group share one device flush",
-      "updated": "2026-12-23T03:47:41",
+      "updated": "2026-12-23T04:01:19",
       "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
