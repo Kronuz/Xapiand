@@ -481,12 +481,13 @@ FetchContent_Declare(cli11     GIT_REPOSITORY https://github.com/CLIUtils/CLI11.
 FetchContent_Declare(constexpr_phf GIT_REPOSITORY https://github.com/Kronuz/constexpr-phf.git GIT_TAG 4b669b6c065e209f503e5f3ec839a0634dd13edf)
 FetchContent_Declare(split        GIT_REPOSITORY https://github.com/Kronuz/split.git        GIT_TAG d48a28e50a915f772f254a6641cda100029bb31f)
 FetchContent_Declare(lru_cache    GIT_REPOSITORY https://github.com/Kronuz/lru-cache.git    GIT_TAG df0ebc885c3e72e139a35dd4e34f5c731f02b4bd)
+FetchContent_Declare(generation_cache GIT_REPOSITORY https://github.com/Kronuz/generation-cache.git GIT_TAG cb1210226e8b53ce602456aa1b3f66fc7eb36aad)  # generation-cache main: erase, stripe generations
 FetchContent_Declare(errno_names  GIT_REPOSITORY https://github.com/Kronuz/errno-names.git  GIT_TAG cfe571a744b7bbf39d1a5992506b19c6cfce0b4b)
 FetchContent_Declare(base_x       GIT_REPOSITORY https://github.com/Kronuz/base-x.git        GIT_TAG b45a2d431f65d78d09befdaf0ecf877026909d05)
 FetchContent_Declare(located_exception GIT_REPOSITORY https://github.com/Kronuz/located-exception.git GIT_TAG 0c7e5df8b367dd09c7137d711544789f9451dd0b)
 # sortable: the exact number codec (docs/design/sortable-encoding.md).
 FetchContent_Declare(sortable     GIT_REPOSITORY https://github.com/Kronuz/sortable.git     GIT_TAG 224be3f3c8f5850691c662be5c044ba7e0ae17b2)
-FetchContent_MakeAvailable(constexpr_phf split lru_cache errno_names base_x located_exception sortable)
+FetchContent_MakeAvailable(constexpr_phf split lru_cache generation_cache errno_names base_x located_exception sortable)
 
 # Header-only libs, included by name ("phf.hh", "split.h", "lru.h", "error.hh"
 # +"errnos.h", "uinteger_t.hh", "base_x.hh", "sortable.hh"), so put their source dirs
@@ -495,6 +496,7 @@ include_directories(
 	"${constexpr_phf_SOURCE_DIR}"
 	"${split_SOURCE_DIR}"
 	"${lru_cache_SOURCE_DIR}"
+	"${generation_cache_SOURCE_DIR}"
 	"${errno_names_SOURCE_DIR}"
 	"${base_x_SOURCE_DIR}"
 	"${located_exception_SOURCE_DIR}"
