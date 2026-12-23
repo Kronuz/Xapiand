@@ -444,7 +444,30 @@ rows together remove about 147 per C-logs document and 191 per C-wiki article, l
 plus those.
 
 F1 is the top step this quest can take inside its files, and the only one that is: one mechanism, 230 lines with
-its test. Its rows are below once measured.
+its test.
+
+## indexing-throughput F1: the version patched into the packed record
+
+F1 (code Xapiand:d5c831e67) against S7 with master merged (Xapiand:ef3d3113e), both arms as the harness's S,
+exclusive, 5 rounds, order alternated, A/A of F1 against itself beside each A/B. C-logs A/B 261223-124243-3df372,
+C-wiki 261223-124244-a7edd9; A/A 261223-124246-194913 and 261223-124247-02325a. Allocations counted by job
+261223-124242-6f6203 (light, the same count as the S7 profile's 261223-114651-4bf78f).
+
+| Corpus | F1 docs/s (5 rounds) | S7 docs/s | F1/S7 docs/s | A/A docs/s | F1/S7 CPU-s/1k | A/A CPU | F1/S7 peak | A/A peak |
+|---|---|---|---|---|---|---|---|---|
+| C-logs 200,000 | 27,790 (27,470-29,240) | 27,600 (26,330-27,800) | 1.007 | 1.005 | **0.978** (0.1079 / 0.1103) | 0.999 | 0.984 (139.2 / 141.4 MiB) | 0.983 |
+| C-wiki 50,000 | 10,170 (10,030-10,290) | 10,230 (9,823-10,480) | 0.994 | 0.998 | 0.993 (0.2271 / 0.2287) | 0.999 | 1.027 (141.4 / 137.7 MiB) | 0.952 |
+
+| Corpus | allocations per document, S7 | F1 | F1/S7 |
+|---|---|---|---|
+| C-logs | 278.3 | 250.7 | 0.901 (-27.6) |
+| C-wiki | 418.4 | 396.6 | 0.948 (-21.8) |
+
+F1 removes the allocations the ranking named (-28 / -22 counted, as expected) and 2.2% of the CPU per C-logs
+document, past its A/A's 0.1%; C-wiki's 0.7% is near its A/A. Documents a second do not move on either corpus: the
+load is bound by request latency, so the CPU comes back as CPU per document (the many-indexes measure), not as
+throughput. Peak memory is within the A/As' spread (0.952 to 0.983) on C-logs and 2.7% above S7 on C-wiki, where its
+A/A spread is 4.8%.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 
