@@ -26266,14 +26266,14 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
       "status": "planned",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T14:53:32"
+      "updated": "2026-12-23T14:53:37"
     },
     "consensus-spki-pin": {
       "accepted": {},
