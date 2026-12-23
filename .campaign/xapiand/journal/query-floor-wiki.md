@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: blocked on lead: site E's unit (D198): every site left is smaller than E1, which neither instrument resolved
+State: working: site E whole (msg-4): E1 restored with its test, unbuilt; the other pieces next
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,22 +34,26 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   win in latency (ab/e1) or CPU (t7, t8): reverted at Xapiand:eafa425e7 (src = Xapiand:3a438929b's). Docs "r3"
   (ab/e1 per class and per round, t7/t8, what is left: site E split from p5 by `esplit.py`).
 
+- Site E whole (msg-4, lead's option a): E1 restored (revert of Xapiand:eafa425e7) and its parked test applied and
+  registered in tests/test_node.cc (test_a_read_of_a_recorded_index_reads_no_settings), committed unbuilt, no jobs.
+
 ## Next
 
-1. On the lead's ruling (Blocked on): build site E whole (E1 cherry-picked from Xapiand:aa1b7aaae, the request's own
-   Endpoint parse and normalize_path, the schema lookup, pass_gates), each piece with its identity check and its test
-   (E1's parked patch, with a record-change check added), then one `abroundn.sh 15` A/B, five rounds, head vs E.
-2. Then the A3 table at the gate's procedure: speed-floor's driver under `strict`, five rounds (abround's 3 runs per
-   arm), one `exclusive` final run, C-wiki and C-logs agg, at the branch with master merged.
+1. Build and run E1's test under `quiet light` in the worktree (own -G Ninja build dir); add its record-change check
+   (after a record change, e.g. a shard-count rewrite as test_a_stale_shard_count_is_rewritten_from_the_record does,
+   a plain read returns the new record's endpoints).
+2. The rest of site E, one commit per piece, each with a value-checking test and an identity check: the request's
+   own Endpoint parse and normalize_path (`Endpoint::` 1.5-5.1%, `normalize_path` 0.4-1.9% of p5's busy samples), the
+   schema lookup (`Schema::` + `SchemasLRU` 1.9-4.6%), pass_gates (1.0-2.9%), the rest of `resolve_index`. Docs "r3",
+   "What is left"; `esplit.py p5/head/<class>.sample.txt` splits it.
+3. Then one A/B, head (`bin/xapiand-S-3a438929b`) vs E, `abroundn.sh 15` five rounds with X beside each arm (the A/A),
+   identity C-wiki and C-logs (`idcheck.sh`), `--fails-without` on E1's test at E1 reverted, the suite via
+   `campaign verify --for A1`. Site E counts as one site for the third-loser rule (change 4's site M is the first
+   loser).
+4. Then the A3 table at the gate's procedure (five strict rounds of abround's 3 runs, one exclusive), master merged.
 
 ## Blocked on
 
-- For the lead (D198's unit): p5 puts all of site E at 22-28% of the count classes' busy samples and 9-14% of the
-  search classes'; its largest single piece (E1, 5-6.5%) leaned 5-8% faster and did not resolve in five rounds of the
-  longer phase; the rest are 1-5% each. Options: (a) site E as one change, its pieces landed together and measured as
-  one A/B (D198's "one change" read as one site); (b) piece by piece as now: each unresolvable, the third loser stops
-  the quest; (c) stop here and report the floor where it stands (head, ab/e1: p50 `and` 0.92-1.01, phrase 0.94-0.97,
-  phrase p99 1.00; term and or meet). Recommendation: (a).
 - For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
 
 ## Evidence
@@ -97,10 +101,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   (Xapiand:aa1b7aaae, src/manager.cc); its A/B runs `abroundn.sh 15` (15 latency runs per arm, about 5x abround's
   phase), named in each job. State is off "blocked".
 
-- msg-3 (lead: tests/test_node.cc in the set; apply E1's parked test with a fails-without job): not applied, since
-  E1 did not resolve (ab/e1, t8) and is reverted at Xapiand:eafa425e7; a test of a reverted change proves nothing.
-  The patch stays parked; it goes in with E1 if the lead rules site E whole (Blocked on, option a), with the
-  record-change check added.
+- msg-3 (lead: tests/test_node.cc in the set; apply E1's parked test with a fails-without job): applied with E1's
+  return under msg-4 (tests/test_node.cc); its fails-without job runs with site E's A/B (Next 3), since E1 alone did
+  not resolve (ab/e1, t8) and was reverted at Xapiand:eafa425e7 in between.
+
+- msg-4 (lead: option a, site E as one change measured as one A/B; the third-loser rule counts sites): building it;
+  E1 and its test are back on the branch (Next 1-3). State is off "blocked".
 
 ## Rulings I made
 

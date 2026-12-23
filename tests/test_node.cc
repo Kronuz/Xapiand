@@ -2513,6 +2513,20 @@ static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
 }
 
+// A read of an index the root records takes its endpoints from the record: it reads no settings, even uncached.
+static void test_a_read_of_a_recorded_index_reads_no_settings() {
+	Watchdog watchdog("recorded read");
+	create_index("recorded_read", 2);
+	const auto written = endpoints_of("recorded_read");
+	manager()->index_settings_resolver->invalidate_settings("recorded_read");
+	const auto loads_before = manager()->index_settings_resolver->loads();
+	std::vector<cluster::ShardReplicas> recorded;
+	const auto read = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("recorded_read"), false, nullptr, false, &recorded));
+	CHECK(read == written);
+	CHECK_EQ(recorded.size(), 2u);
+	CHECK_EQ(manager()->index_settings_resolver->loads() - loads_before, 0u);
+}
+
 // Growing from one (docs/design/shard-group-host/schema-record.md): the attributes a cluster of one's index moves into
 // its record are the schema its metadata holds after a change, its default `.xapiand/indexes` link resolved inline.
 static void test_metadata_attributes_hold_the_changed_schema() {
@@ -4610,6 +4624,7 @@ int main(int argc, char** argv) {
 		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
 		{"test_a_cluster_schema_put_keeps_the_records_other_fields", test_a_cluster_schema_put_keeps_the_records_other_fields},
 		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
+		{"test_a_read_of_a_recorded_index_reads_no_settings", test_a_read_of_a_recorded_index_reads_no_settings},
 		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},
