@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-225655-4ef3a3 261222-225659-0d1457 261222-214456-5058ce 261222-225701-e33771 261222-225703-59dde9 261222-225705-0083e4 261222-225707-0f82d1 261222-225708-627f61 261222-225710-f80740 261222-225712-04dab5 261222-225713-e3e96b 261222-225715-f1c64b 261222-225717-e8b883 261222-225718-589f32 261222-225720-1ca8c2
+State: ready for review
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,16 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- 2026-12-21 A1: wrote docs/design/records-view.md from the code at Xapiand:ac882fcf5 (shard_map.*, membership_root.*,
-  node.cc, server.cc, manager.cc, schemas_lru.cc; consensus f6bc278, strata 85c64fb). D1-D10, lifecycle table, Q1-Q2.
-- 2026-12-21 design review (reviews/records-view-design.md, CHANGES): revision 2 of the doc, 186 lines (was 187).
-  F1 (a) damaged clear at the refresh (D4, row, `view_damaged`/M10); (b) writes erase, never insert (D3, row,
-  `view_write_answer`/M11); (c) `read` folded into the miss row (D7). F5 `take` is the one role clear, `Whole::lead`
-  kept for `placed_` and the epoch (D6). F6 both window sentences corrected. F8 `ViewKey` seeded XXH64; `placed_`
-  stays the home loop's (D1, D2). F2 stripe generations, F7 counted clear and release outside the lock: in scope of
-  the library quest. F3 in scope via D3's write erase. D2's "as today" replaced by today's rule (shard_map.cc:143,
-  :162-170) and the hit cost (72.9-125 ns against 76-91 us).
 
 - 2026-12-22 implementation: the view built (membership_root.h `RecordsView`/`ViewKey`/`Kept`; RootChanges::applied
   erases, RootApp::decode clears, `take` clears on a lead move or the damaged edge, `drop` and `close` clear;
@@ -69,10 +59,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (63-176 reads present, 0 unknown); test_shard_map 665, server placement 26, root_leave 12 pass. Mutant
   refs/mutants/records-view/m8-leader-read-once (the leader branch answers once).
 
+- 2026-12-23 fix round 1 (reviews/records-view-correctness.md, CHANGES at 349b313a3): master merged
+  (e49b47635). G1's four transitions get a value-checking test each, committed at records-view:ddd3015b7 (tests only,
+  src/ unchanged): `view_install`, `view_damaged` (test_shard_map.cc, the lone voter reopened: a stale record
+  planted in the view before open, or after open over strata's damage marker `root/records/rd`);
+  `view_lead_gain` (test_cluster_node.cc, root of 3: stale records planted at both followers, the leader stopped,
+  the new leader's view lacks it and answers the root's version; then its last peer stopped, CheckQuorum steps it
+  down with its replica kept, the record planted again is gone and the read unknown); `view_write_answer`
+  (test_cluster_node.cc, node 2 with no replica: fill, replace through its map, the next read names the replace's
+  version and "W"). N2: `root_read_handoff` checks every present read names h's group and attributes. Locally (quiet
+  light) each of the reviewer's mutants fails its test: role_clear 7 FAIL lines (gain and loss each fail), install_clear
+  4, damaged_clear 4, write_erase 4; at the fix test_shard_map 680 checks, view_lead_gain 19, view_write_answer 11,
+  root_read_handoff 7, placement 26 pass. Mutant commits refs/mutants/records-view/m9-role-clear,
+  m10-install-clear, m11-damaged-clear, m12-write-erase (`.scratch/records-view/mkg1.sh`).
+
 ## Next
 
-1. Read 261222-225655-4ef3a3 (m8 fails-without, root_read_handoff) and the suite 261222-225659-0d1457 at
-   records-view:a7e05f1c5; a failure in multishard, index_delete_http or delete_down is the lead's hunt row.
+1. Read the fix round's jobs (Fix round 1 table below); then `campaign accept` is the lead's.
 2. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json via reqcpu.py's table; wiki/, logs/ via
    `python3 /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki/compare.py .scratch/records-view/a4/wiki master head`):
    the table into docs/perf/query-floor-wiki.md, then "ready for review".
