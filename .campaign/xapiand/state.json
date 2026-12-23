@@ -42294,8 +42294,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T21:05:43",
-      "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
+      "updated": "2026-12-22T21:07:05",
+      "worktree": ""
     },
     "numeric-range": {
       "accepted": {},
