@@ -32,9 +32,16 @@
 //              nothing, a certificate outside the bundle (C5), another key, another node
 //   sign       sign_renewal signs with the record's signer at each step and answers no CA
 //   founder    founder_record refuses ca.key beside two CAs
+//   rules      D8's invariant over every (step, leaf) cell; the start cells (N15's token clause
+//              within W0); W; the keepalive report; issuer_index; D7's save source, each row
+//   trust      save_trust erases ca.key first, then writes ca.pem; a failed erase leaves ca.pem
+//   renewal    a Renewal on a frozen clock: the start cells' due time, a trusting directory arms
+//              at R, a resigning one is due at apply + u x W with the start's u; a trust write
+//              saves and loads the bundle and reports trusts and signed; N15's settled directory
 //   xapiand_cluster_test_ca_replace [case]
 
 #include "cluster/ca_replace.h"
+#include "cluster/cert_renewal.h"
 #include "cluster/identity.h"
 #include "cluster/rpc_methods.h"
 #include "cluster/tokens.h"
@@ -45,7 +52,10 @@
 #include <iterator>    // for std::istreambuf_iterator
 #include <unistd.h>    // for getpid
 
+#include <asio/io_context.hpp>
 #include <consensus/transport/founding.h>  // for found_ca, found_node, fresh_identity
+
+#include "task_asio.hh"  // for task::asio_scheduler
 
 namespace {
 
@@ -324,6 +334,209 @@ void test_founder() {
 	std::filesystem::remove_all(dir);
 }
 
+
+void test_rules() {
+	using std::chrono::milliseconds;
+	const milliseconds w(1000);
+	// D8's invariant: trusting never; a leaf under the signer never; resigning u x W; settled at once.
+	for (const bool under : {false, true}) {
+		CHECK(!cluster::invariant_due(CaStep::trusting, under, 0.5, w));
+		CHECK(cluster::invariant_due(CaStep::resigning, under, 0.5, w) == (under ? std::nullopt : std::optional(milliseconds(500))));
+		CHECK(cluster::invariant_due(CaStep::settled, under, 0.5, w) == (under ? std::nullopt : std::optional(milliseconds(0))));
+	}
+	// The start cells: 1, under no CA: at once; 1's token clause (N15) and 2: u x W0; 3: armed at R.
+	CHECK(cluster::start_due(1, std::nullopt, false, 0.5, w) == milliseconds(0));
+	CHECK(cluster::start_due(2, std::nullopt, true, 0.5, w) == milliseconds(0));
+	CHECK(cluster::start_due(1, 0, true, 0.25, w) == milliseconds(250));
+	CHECK(cluster::start_due(2, 1, false, 0.25, w) == milliseconds(250));  // finding D8: [B, A], leaf A
+	CHECK(!cluster::start_due(2, 0, false, 0.25, w));
+	CHECK(!cluster::start_due(1, 0, false, 0.25, w));
+	CHECK(cluster::renewal_window(3, milliseconds(10000), std::chrono::microseconds(20000)) == milliseconds(10000));
+	CHECK(cluster::renewal_window(100000, milliseconds(10000), std::chrono::microseconds(20000)) == milliseconds(2000000));
+	// D4's report: G under the first CA, G - 1 under the second, 0 under neither or before a directory.
+	CHECK(cluster::ca_report(2, 0) == (cluster::CaReport{2, 2}));
+	CHECK(cluster::ca_report(2, 1) == (cluster::CaReport{2, 1}));
+	CHECK(cluster::ca_report(2, std::nullopt) == (cluster::CaReport{2, 0}));
+	CHECK(cluster::ca_report(0, 0) == cluster::CaReport{});
+	const Fixture f;
+	const std::vector<std::string> both{f.b.certificate, f.a.certificate};
+	const auto a = cluster::pem_certificate(f.under_a.certificate), b = cluster::pem_certificate(f.under_b.certificate);
+	CHECK(cluster::issuer_index(a.get(), both) == std::optional<std::size_t>(1));
+	CHECK(cluster::issuer_index(b.get(), both) == std::optional<std::size_t>(0));
+	CHECK(!cluster::issuer_index(b.get(), {f.a.certificate}));
+	// D7's source: the applied directory's; else the saved bundle, the token's CA first only when outside it and offered (N11); else the offer.
+	const std::vector<std::string> only_a{f.a.certificate};
+	CHECK(cluster::save_source(both, only_a, f.b.pin, f.b.certificate) == both);
+	CHECK(cluster::save_source(std::nullopt, both, std::nullopt, f.a.certificate) == both);
+	CHECK(cluster::save_source(std::nullopt, both, f.a.pin, f.b.certificate + f.a.certificate) == both);  // a token older than the replacement
+	CHECK(cluster::save_source(std::nullopt, only_a, f.b.pin, f.b.certificate + f.a.certificate) == both);  // the token flow (D10)
+	CHECK(cluster::save_source(std::nullopt, only_a, f.b.pin, f.a.certificate) == only_a);
+	CHECK(cluster::save_source(std::nullopt, std::nullopt, std::nullopt, f.b.certificate + f.a.certificate) == both);  // a join
+}
+
+void test_trust() {
+	const Fixture f;
+	const auto dir = std::filesystem::current_path() / ("test_ca_replace_trust." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	write(dir / "node.key", f.under_a.key);
+	write(dir / "node.pem", f.under_a.certificate);
+	write(dir / "ca.pem", f.a.certificate);
+	write(dir / "ca.key", f.a.key);
+	const std::vector<std::string> both{f.b.certificate, f.a.certificate};
+	auto id = cluster::save_trust(dir, both);
+	CHECK(id.tls != nullptr);
+	CHECK_EQ(id.node, 2u);
+	CHECK_EQ(read(dir / "ca.pem"), f.b.certificate + f.a.certificate);
+	CHECK(!std::filesystem::exists(dir / "ca.key"));  // N4: erased before the first ca.pem rewrite
+	// A failed erase fails the write: ca.pem untouched.
+	write(dir / "ca.pem", f.a.certificate);
+	write(dir / "ca.key" / "held", "x");  // a directory with a file: remove() throws
+	CHECK(!refusal([&] { cluster::save_trust(dir, both); }).empty());
+	CHECK_EQ(read(dir / "ca.pem"), f.a.certificate);
+	std::filesystem::remove_all(dir / "ca.key");
+	CHECK(has(refusal([&] { cluster::save_trust(dir, {f.a.certificate, f.a.certificate}); }), "twice"));
+	CHECK(has(refusal([&] { cluster::save_trust(dir, {}); }), "no CA"));
+	CHECK_EQ(read(dir / "ca.pem"), f.a.certificate);
+	std::filesystem::remove_all(dir);
+}
+
+// A Renewal on loops this thread polls, its wall clock frozen at `now`; reloads counted, each applied at once.
+struct Harness {
+	asio::io_context home, writer;
+	task::asio_scheduler scheduler{home.get_executor()};
+	std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+	int reloads = 0, rotated = 0, warnings = 0;
+	std::unique_ptr<cluster::Renewal> renewal;
+	Harness(const std::filesystem::path& dir, const cluster::Identity& cluster, std::optional<ct::Fingerprint> token_pin = std::nullopt) {
+		cluster::Renewal::Options o;
+		o.state = dir;
+		o.node = 2;
+		o.cluster = cluster;
+		o.name = "two";
+		o.now = [this] { return now; };
+		o.bundle = cluster::read_bundle(dir);
+		o.token_pin = token_pin;
+		o.floor = std::chrono::minutes(10);
+		o.per_member = std::chrono::seconds(1);
+		auto id = cluster::load_identity(dir);
+		renewal = std::make_unique<cluster::Renewal>(home.get_executor(), task::scheduler_ref::of(scheduler), writer.get_executor(), o, id->tls,
+													 [] { return std::vector<cluster::PeerAddress>{}; },
+													 [this](std::shared_ptr<asio::ssl::context>, bool rotate, std::chrono::milliseconds, std::function<void()> applied) {
+														 ++reloads;
+														 rotated += rotate;
+														 applied();
+													 });
+		renewal->on_log = [this](bool warning, const std::string& line) {
+			std::printf("  %s%s\n", warning ? "warning: " : "", line.c_str());
+			warnings += warning;
+		};
+		renewal->start();
+		poll();
+	}
+	~Harness() {
+		renewal->stop();
+		renewal.reset();
+	}
+	void poll() {
+		for (int i = 0; i != 8; ++i) {
+			writer.restart();
+			writer.poll();
+			home.restart();
+			home.poll();
+		}
+	}
+	// The current wait's end, as an offset from `from`.
+	std::chrono::milliseconds after(std::chrono::system_clock::time_point from) const {
+		return std::chrono::duration_cast<std::chrono::milliseconds>(renewal->until() - from);
+	}
+};
+
+rpc::DirectoryCa ca_at(std::vector<std::string> cas, std::uint64_t generation, CaStep step) {
+	return {std::move(cas), generation, step};
+}
+
+void test_renewal() {
+	using std::chrono::milliseconds;
+	const Fixture f;
+	const auto dir = std::filesystem::current_path() / ("test_ca_replace_renewal." + std::to_string(::getpid()));
+	const std::vector<std::string> both{f.b.certificate, f.a.certificate};
+	const milliseconds w0 = std::chrono::minutes(10);
+	const auto setup = [&](const std::string& bundle, const ct::Joined& leaf) {
+		std::filesystem::remove_all(dir);
+		write(dir / "node.key", f.under_a.key);
+		write(dir / "node.pem", leaf.certificate);
+		write(dir / "ca.pem", bundle);
+	};
+	{
+		// Start cell 2 (finding D8): [B, A], leaf A, no directory: due within W0 by the draw.
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster);
+		const auto start = h.now;
+		const auto renew = h.renewal->until();
+		const auto d = h.after(start);
+		CHECK(d >= milliseconds(0) && d < w0);
+		const double u = double(d.count()) / double(w0.count());
+		// A trusting directory applied before the draw fires: armed at R; trusts 2, signed 1 (leaf under the second CA).
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		CHECK(h.renewal->until() > renew);
+		CHECK(h.renewal->report() == (cluster::CaReport{2, 1}));
+		CHECK_EQ(h.reloads, 0);  // the same bundle: nothing written
+		const auto at_r = h.renewal->until();
+		// A resigning one: due at apply + u x W, the same u; W = max(W0, 1000 x 1 s).
+		h.now += std::chrono::minutes(1);
+		const auto apply = h.now;
+		h.renewal->trust(ca_at(both, 2, CaStep::resigning), 1000);
+		const auto e = h.after(apply), want = milliseconds(std::int64_t(1000000 * u));
+		CHECK(e < at_r - apply);
+		CHECK(e - want <= milliseconds(2) && want - e <= milliseconds(2));
+		// A later directory of the same step keeps the event: the due time does not move.
+		h.now += std::chrono::seconds(5);
+		h.renewal->trust(ca_at(both, 2, CaStep::resigning), 1000);
+		CHECK(h.after(apply) == e);
+		CHECK_EQ(h.warnings, 0);
+	}
+	{
+		// N15: [B], leaf B, token pin A: due within W0; then a settled directory: armed at R, no warning.
+		setup(f.b.certificate, f.under_b);
+		Harness h(dir, f.cluster, f.a.pin);
+		const auto d = h.after(h.now);
+		CHECK(d >= milliseconds(0) && d < w0);
+		h.renewal->trust(ca_at({f.b.certificate}, 2, CaStep::settled), 4);
+		h.poll();
+		CHECK(h.after(h.now) > w0);
+		CHECK(h.renewal->report() == (cluster::CaReport{2, 2}));
+		CHECK_EQ(h.warnings, 0);
+		CHECK(h.renewal->state() == cluster::Renewal::State::armed);
+	}
+	{
+		// Start cell 3, then a trust write: [A] with ca.key, leaf A; a trusting directory [B, A] is saved and loaded.
+		setup(f.a.certificate, f.under_a);
+		write(dir / "ca.key", f.a.key);
+		Harness h(dir, f.cluster);
+		const auto renew = h.renewal->until();
+		CHECK(h.after(h.now) > w0);
+		CHECK(h.renewal->report() == cluster::CaReport{});
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate + f.a.certificate);
+		CHECK(!std::filesystem::exists(dir / "ca.key"));
+		CHECK_EQ(h.reloads, 1);
+		CHECK_EQ(h.rotated, 0);  // trusting adds a CA: no link moves
+		CHECK(h.renewal->report() == (cluster::CaReport{2, 1}));
+		CHECK(h.renewal->until() == renew);
+		CHECK_EQ(h.warnings, 0);
+		// A failed trust write (ca.key a full directory) keeps the old file and report, and warns.
+		write(dir / "ca.key" / "held", "x");
+		h.renewal->trust(ca_at({f.b.certificate}, 2, CaStep::settled), 4);
+		h.poll();
+		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate + f.a.certificate);
+		CHECK(h.renewal->report() == (cluster::CaReport{2, 1}));
+		CHECK(h.warnings >= 1);
+	}
+	std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -332,7 +545,8 @@ int main(int argc, char** argv) {
 		void (*run)();
 	};
 	const Case cases[] = {{"record", test_record}, {"directory", test_directory}, {"keepalive", test_keepalive}, {"bundle", test_bundle},
-						  {"save", test_save},	   {"sign", test_sign},			  {"founder", test_founder}};
+						  {"save", test_save},	   {"sign", test_sign},			  {"founder", test_founder},	 {"rules", test_rules},
+						  {"trust", test_trust},   {"renewal", test_renewal}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

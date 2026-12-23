@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::all_of
 #include <charconv>   // for std::from_chars
+#include <tuple>      // for std::tie
 #include <utility>    // for std::move
 
 #include <asio/ip/tcp.hpp>
@@ -606,6 +607,8 @@ void Membership::keepalive(NodeId to) {
 	k.admitting = presenting();
 	k.number = number_;
 	k.root_known = root_epoch_;
+	if (ca_report)
+		std::tie(k.trusts, k.signed_by) = ca_report();
 	client_.unary(to, rpc::Method::keepalive, k.encode(), {}, rpc::Clock::now() + options_.timing.interval,
 				  [this, to, known = k.root_known](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 					  std::optional<rpc::KeepaliveAnswer> answer;

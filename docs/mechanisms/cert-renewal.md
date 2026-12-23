@@ -20,8 +20,10 @@ one save, the exchange's and the root copy's alike: it refuses, saving nothing, 
 does not chain to a CA of the bundle it is given on this node's clock, whose key is not `node.key`'s,
 or that names another cluster or node; then it writes it as a join's (`Joined::save`: `node.key`,
 `ca.pem` as that bundle, then `node.pem`, each by rename and synced) and loads it back. A renewal
-gives it the saved `ca.pem`, so `ca.pem` stays byte-equal; a join gives it the offer's CAs, the
-issuing one first. `sign_renewal` (the copy path) answers the certificate alone, never a CA.
+gives it the applied directory's bundle, else the saved `ca.pem` byte-equal (`save_source`); a join
+gives it the offer's CAs, the issuing one first. During a CA replacement the Renewal also writes
+each applied directory's bundle and rotates links after a renewal under another CA:
+`docs/mechanisms/ca-replace.md`. `sign_renewal` (the copy path) answers the certificate alone, never a CA.
 
 | Request | Admission answers | The renewer |
 |---|---|---|

@@ -161,6 +161,8 @@ class Membership {
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	// ca-replace.md D4: the `trusts` and `signed` each keepalive carries; none sends 0 and 0.
+	std::function<std::pair<std::uint64_t, std::uint64_t>()> ca_report;
 	std::function<void(NodeId)> on_leader;  // the root leader this node knows moved (0: none)
 	std::function<void(NodeId, bool)> on_leader_asked;  // the root leader answered this node's keepalive, or any node missed one
 	// The root epoch the root leader answers moved from `known`, with what changed in between (path invalidation).

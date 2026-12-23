@@ -421,6 +421,22 @@ NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joi
 	return std::move(*id);
 }
 
+NodeIdentity save_trust(const std::filesystem::path& dir, const std::vector<std::string>& bundle) {
+	if (bundle.empty())
+		throw std::runtime_error("cluster: the trusted bundle is not saved: no CA");
+	try {
+		bundle_pins(bundle, "the trusted bundle");
+	} catch (const std::runtime_error& e) {
+		throw std::runtime_error(std::string("cluster: the trusted bundle is not saved: ") + e.what());
+	}
+	erase_ca_key(dir);
+	publish(dir, "ca.pem", bundle_text(bundle));
+	auto id = load_identity(dir);
+	if (!id)
+		throw std::runtime_error("cluster: the trusted bundle is saved, but " + (dir / "node.pem").string() + " does not load");
+	return std::move(*id);
+}
+
 ct::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem) {
 	const CaEntry* signer = record.signer();
 	const auto ca = signer ? pem_certificate(signer->certificate) : jd::Certificate();

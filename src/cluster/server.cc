@@ -173,6 +173,12 @@ struct Server::Impl {
 		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
 		n.boot = options.boot;
 		n.state = state;
+		if (!options.token.empty()) {
+			try {
+				n.token_pin = kronuz::consensus::transport::decode_join_token(options.token).ca;  // resolve_identity read it already
+			} catch (const std::exception&) {
+			}
+		}
 		n.replicas = [this] { return replicas.load(); };
 		n.writes = [this] { return writes.load(); };
 		n.searches = [this] { return searches.load(); };

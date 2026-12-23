@@ -48,6 +48,7 @@ struct Exchanged {
 	std::optional<ct::Joined> joined;
 	std::string why;
 	bool retired = false, unknown = false;
+	std::size_t asked = 0, ca = 0;  // endpoints asked, and those that answered `ca`
 };
 
 std::string named(const asio::ip::tcp::endpoint& at) {
@@ -60,6 +61,7 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 	Exchanged out;
 	out.why = "no member to ask";
 	for (const auto& at : endpoints) {
+		++out.asked;
 		try {
 			out.joined = co_await join_exchange(executor, loop, at, request.cluster, request.pins, {}, request.key, name, node, bound);
 			co_return out;
@@ -70,6 +72,7 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 				co_return out;
 			}
 			out.unknown = e.fault == ct::JoinFault::token;  // the root holds no node with this key
+			out.ca += e.fault == ct::JoinFault::ca;
 			out.why = named(at) + ": " + e.what();
 			if (e.fault == ct::JoinFault::issued)  // consensus checks the issued certificate on this node's clock and CA
 				out.why += " (clock skew past the issuer's backdate, min(1 h, L/12), or a CA this node does not hold)";
@@ -97,6 +100,34 @@ std::optional<std::chrono::system_clock::time_point> valid_until(const std::stri
 	return times ? std::optional(times->expires) : std::nullopt;
 }
 
+// The SPKI pin of the CA of `cas` whose key signed `leaf`, nullopt for none.
+std::optional<ct::Fingerprint> issuer_pin(const X509* leaf, const std::vector<std::string>& cas) {
+	const auto i = issuer_index(leaf, cas);
+	if (!i)
+		return std::nullopt;
+	const auto ca = pem_certificate(cas[*i]);
+	return ca ? std::optional(ct::key_pin(ca.get())) : std::nullopt;
+}
+
+std::shared_ptr<X509> held(X509* certificate) {
+	if (!certificate || X509_up_ref(certificate) != 1)
+		return nullptr;
+	return std::shared_ptr<X509>(certificate, X509_free);
+}
+
+X509* leaf_of(const std::shared_ptr<asio::ssl::context>& tls) {
+	return tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr;
+}
+
+std::string pins_text(const std::vector<std::string>& cas) {
+	std::string out;
+	for (const auto& pem : cas) {
+		const auto c = pem_certificate(pem);
+		out += (out.empty() ? "" : ", ") + (c ? bundle_detail::pin_hex(ct::key_pin(c.get())) : std::string("?"));
+	}
+	return out;
+}
+
 std::string utc(std::chrono::system_clock::time_point at) {
 	const std::time_t t = std::chrono::system_clock::to_time_t(at);
 	std::tm tm{};
@@ -109,10 +140,10 @@ std::string utc(std::chrono::system_clock::time_point at) {
 } // namespace
 
 Renewal::Renewal(asio::any_io_executor home, task::scheduler_ref tasks, asio::any_io_executor writer, Options options,
-				 std::shared_ptr<asio::ssl::context> tls, std::function<std::vector<PeerAddress>()> targets,
-				 std::function<void(std::shared_ptr<asio::ssl::context>)> reload)
+				 std::shared_ptr<asio::ssl::context> tls, std::function<std::vector<PeerAddress>()> targets, Reload reload)
 	: home_(home), writer_(std::move(writer)), tasks_(tasks), options_(std::move(options)), targets_(std::move(targets)),
-	  reload_(std::move(reload)), tls_(std::move(tls)), timer_(home), random_(std::random_device{}()) {}
+	  reload_(std::move(reload)), tls_(std::move(tls)), timer_(home), random_(std::random_device{}()), file_(options_.bundle),
+	  loaded_bundle_(options_.bundle), trust_timer_(home) {}
 
 Renewal::~Renewal() {
 	*alive_ = false;
@@ -127,16 +158,136 @@ void Renewal::start() {
 	if (started_)
 		return;
 	started_ = true;
-	arm(std::exchange(tls_, nullptr));
+	const auto tls = std::exchange(tls_, nullptr);
+	leaf_ = held(leaf_of(tls));
+	arm(tls);
 	if (times_ && times_->begins > options_.now())
 		log(true, "cluster: node " + std::to_string(options_.node) + "'s certificate is valid from " + utc(times_->begins) +
 					  ", ahead of this node's clock: clock skew");
+	if (state_ != State::armed || options_.bundle.empty())
+		return;
+	// D8 "At start": no directory applied, so the saved bundle, the leaf and the token's pin decide.
+	const auto pins = bundle_pins(options_.bundle, "ca.pem");
+	const bool token_outside = options_.token_pin && std::find(pins.begin(), pins.end(), *options_.token_pin) == pins.end();
+	const auto issuer = issuer_index(leaf_.get(), options_.bundle);
+	if (const auto due = start_due(options_.bundle.size(), issuer, token_outside, draw(options_.bundle), options_.floor)) {
+		log(false, "cluster: node " + std::to_string(options_.node) + " renews within " + std::to_string(due->count()) + " ms of its start: " +
+					   (!issuer ? "its certificate is under no CA of its ca.pem" : token_outside ? "its token pins a CA outside its ca.pem"
+																							 : "its certificate is not under its ca.pem's first CA"));
+		wait(std::min(times_->renew, options_.now() + *due));
+	}
+}
+
+double Renewal::draw(const std::vector<std::string>& bundle) {
+	const auto first = bundle.empty() ? ct::join_detail::Certificate() : pem_certificate(bundle.front());
+	const auto pin = first ? ct::key_pin(first.get()) : ct::Fingerprint{};
+	if (!draw_ || draw_->first != pin)
+		draw_.emplace(pin, std::uniform_real_distribution<double>(0.0, 1.0)(random_));
+	return draw_->second;
+}
+
+std::chrono::milliseconds Renewal::window() const {
+	return renewal_window(members_, options_.floor, options_.per_member);
+}
+
+void Renewal::trust(rpc::DirectoryCa ca, std::size_t members) {
+	if (state_ == State::stopped || !ca.generation || ca.cas.empty())
+		return;
+	if (!applied_ || applied_->generation != ca.generation || applied_->step != ca.step)
+		true_since_.reset();
+	applied_ = std::move(ca);
+	members_ = members;
+	if (applied_->cas != file_ || applied_->cas != loaded_bundle_) {
+		write_trust();  // the invariant runs once every loop loaded it
+		return;
+	}
+	if (loaded_generation_ != applied_->generation)
+		loaded(loaded_bundle_, applied_->generation, leaf_.get());
+	evaluate(options_.now());
+}
+
+// D8's invariant over the applied directory and the current leaf; a due round or a save keeps its own course.
+void Renewal::evaluate(std::chrono::system_clock::time_point event) {
+	if (!applied_ || !times_ || (state_ != State::armed && state_ != State::backoff))
+		return;
+	const bool under = issuer_index(leaf_.get(), applied_->cas) == std::optional<std::size_t>(0);
+	const auto due = invariant_due(applied_->step, under, draw(applied_->cas), window());
+	if (!due) {
+		true_since_.reset();
+		if (state_ == State::armed && until_ != times_->renew)
+			wait(times_->renew);
+		return;
+	}
+	if (!true_since_)
+		true_since_ = event;
+	const auto at = std::min(*true_since_ + *due, times_->renew);
+	if (state_ == State::armed || at < until_)
+		wait(at);
+}
+
+// D5's trust write on the writer: ca.key erased, the applied bundle saved as ca.pem, the identity
+// loaded back; retried, 1 s doubling to 5 min, while the held bundle differs from the file.
+void Renewal::write_trust() {
+	if (writing_ || !applied_ || state_ == State::stopped)
+		return;
+	writing_ = true;
+	trust_timer_.cancel();
+	asio::post(writer_, [this, home = home_, alive = alive_, bundle = applied_->cas, generation = applied_->generation, state = options_.state]() mutable {
+		std::shared_ptr<asio::ssl::context> tls;
+		std::string error;
+		try {
+			tls = save_trust(state, bundle).tls;
+		} catch (const std::exception& e) {
+			error = e.what();
+		}
+		asio::post(home, [this, alive, tls = std::move(tls), error = std::move(error), bundle = std::move(bundle), generation]() mutable {
+			if (!*alive)
+				return;
+			writing_ = false;
+			if (tls) {
+				file_ = bundle;
+				try {
+					if (reload_)
+						reload_(tls, false, options_.drain_by, [this, alive, bundle, generation, leaf = held(leaf_of(tls))] {
+							if (!*alive)
+								return;
+							loaded(bundle, generation, leaf.get());
+							evaluate(options_.now());
+						});
+				} catch (const std::exception& e) {
+					error = std::string("it does not reload: ") + e.what();
+				}
+			}
+			if (!error.empty()) {
+				log(true, "cluster: node " + std::to_string(options_.node) + " trusts CA generation " + std::to_string(report_.trusts) +
+							  ", not " + std::to_string(generation) + ": " + error + "; next try in " + std::to_string(trust_pause_.count()) + " ms");
+				trust_timer_.expires_after(trust_pause_);
+				trust_pause_ = std::min<std::chrono::milliseconds>(trust_pause_ * 2, std::chrono::minutes(5));
+				trust_timer_.async_wait([this, alive](const asio::error_code& e) {
+					if (!e && *alive)
+						write_trust();
+				});
+				return;
+			}
+			trust_pause_ = std::chrono::milliseconds(1000);
+			if (applied_ && applied_->cas != file_)
+				write_trust();
+		});
+	});
+}
+
+// What every loop loaded: the report a keepalive carries (D4).
+void Renewal::loaded(std::vector<std::string> bundle, std::uint64_t generation, X509* leaf) {
+	loaded_bundle_ = std::move(bundle);
+	loaded_generation_ = applied_ && applied_->cas == loaded_bundle_ ? applied_->generation : generation;
+	report_ = ca_report(loaded_generation_, issuer_index(leaf, loaded_bundle_));
 }
 
 void Renewal::stop() {
 	*alive_ = false;
 	state_ = State::stopped;
 	timer_.cancel();
+	trust_timer_.cancel();
 }
 
 // The current certificate's times, a fresh jitter for it, and the wait for its R.
@@ -154,6 +305,7 @@ void Renewal::arm(const std::shared_ptr<asio::ssl::context>& tls) {
 }
 
 void Renewal::wait(std::chrono::system_clock::time_point until) {
+	until_ = until;
 	const auto now = options_.now();
 	if (until <= now) {
 		round();
@@ -170,11 +322,15 @@ void Renewal::wait(std::chrono::system_clock::time_point until) {
 void Renewal::round() {
 	state_ = State::due;
 	auto targets = targets_ ? targets_() : std::vector<PeerAddress>{};
-	asio::post(writer_, [this, home = home_, alive = alive_, targets = std::move(targets), state = options_.state, cluster = options_.cluster]() mutable {
+	asio::post(writer_, [this, home = home_, alive = alive_, targets = std::move(targets), state = options_.state, cluster = options_.cluster,
+						 token_pin = options_.token_pin]() mutable {
 		// A read and a resolve may block: off the loop, touching nothing of `this` until home.
 		Prepared p;
 		try {
 			p.request = renewal_request(state, cluster);
+			// D10: a token's CA outside the bundle is pinned too, so a member under it answers.
+			if (token_pin && std::find(p.request->pins.begin(), p.request->pins.end(), *token_pin) == p.request->pins.end())
+				p.request->pins.push_back(*token_pin);
 		} catch (const std::exception& e) {
 			p.error = e.what();
 		}
@@ -209,8 +365,12 @@ void Renewal::round() {
 								log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + x->why + ")");
 							} else if (x->joined) {
 								issued(std::move(*x->joined));
-							} else if (x->unknown || !local || !cold_ready || !cold_ready()) {
-								failed(x->why, x->unknown);
+							} else if (const bool all_ca = x->asked && x->ca == x->asked; all_ca || x->unknown || !local || !cold_ready || !cold_ready()) {
+								auto why = std::move(x->why);
+								if (all_ca)  // D8: every member is under a CA this node does not pin
+									why += "; every member answered ca: this node pins " + pins_text(file_) +
+										   (options_.token_pin ? ", its token " + bundle_detail::pin_hex(*options_.token_pin) : std::string());
+								failed(why, x->unknown || all_ca, all_ca);
 							} else {
 								from_copy(std::move(request), std::move(x->why));  // every target failed at a root voter hearing no leader
 							}
@@ -251,34 +411,56 @@ void Renewal::issued(ct::Joined joined) {
 		return;
 	}
 	state_ = State::saving;
+	std::optional<std::vector<std::string>> applied;
+	if (applied_)
+		applied = applied_->cas;
 	asio::post(writer_, [this, home = home_, alive = alive_, joined = std::move(joined), state = options_.state, node = options_.node,
-						 cluster = options_.cluster]() mutable {
+						 cluster = options_.cluster, applied = std::move(applied), token_pin = options_.token_pin]() mutable {
 		std::shared_ptr<asio::ssl::context> tls;
+		std::vector<std::string> bundle;
 		std::string error;
 		try {
-			tls = save_joined(state, joined, cluster, node, read_bundle(state)).tls;  // ca.pem byte-equal (ca-replace.md D7 row 2)
+			// D7's source: the applied directory's bundle, else ca.pem (the token's CA first, D10), else the offer.
+			bundle = save_source(applied, applied ? std::nullopt : std::optional(read_bundle(state)), token_pin, joined.ca);
+			tls = save_joined(state, joined, cluster, node, bundle).tls;
 		} catch (const std::exception& e) {
 			error = e.what();
 		}
-		asio::post(home, [this, alive, tls = std::move(tls), error = std::move(error)] {
+		asio::post(home, [this, alive, tls = std::move(tls), bundle = std::move(bundle), error = std::move(error)] {
 			if (!*alive || state_ != State::saving)
 				return;
 			if (!tls) {
 				failed(error, false);
 				return;
 			}
+			file_ = bundle;
+			auto leaf = held(leaf_of(tls));
+			auto known = loaded_bundle_;
+			known.insert(known.end(), bundle.begin(), bundle.end());
+			const bool rotate = issuer_pin(leaf_.get(), known) != issuer_pin(leaf.get(), bundle);  // D9: links made on the old leaf move
+			const std::uint64_t generation = applied_ && applied_->cas == bundle ? applied_->generation : 0;
 			try {
 				if (reload_)
-					reload_(tls);
+					reload_(tls, rotate, options_.drain_by, [this, alive, bundle, generation, loaded_leaf = leaf] {
+						if (!*alive)
+							return;
+						loaded(bundle, generation, loaded_leaf.get());
+						evaluate(options_.now());
+					});
 			} catch (const std::exception& e) {
 				// The node runs on its old certificate; the next round saves and reloads a newer one.
 				failed(std::string("the renewed certificate does not reload: ") + e.what(), false, true);
 				return;
 			}
 			++renewed_;
+			leaf_ = std::move(leaf);
+			true_since_.reset();  // the save is the invariant's event
 			arm(tls);
 			log(false, "cluster: node " + std::to_string(options_.node) + " renewed its certificate until " +
-						   (times_ ? utc(times_->expires) : std::string("?")));
+						   (times_ ? utc(times_->expires) : std::string("?")) + (rotate ? ", under another CA: its links rotate" : ""));
+			if (applied_ && applied_->cas != file_)
+				write_trust();  // a directory applied while it saved
+			evaluate(options_.now());
 		});
 	});
 }

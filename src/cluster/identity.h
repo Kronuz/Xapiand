@@ -158,6 +158,11 @@ task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_exec
 NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,
 						 NodeId node, const std::vector<std::string>& bundle);
 
+// ca-replace.md D5, a trust write: `dir`'s ca.key erased first (the directory synced; a failed
+// erase throws, ca.pem untouched), then `bundle` published as ca.pem (crash-whole by rename), then
+// the identity loaded back with it. Throws naming the refusal: a bundle bundle_pins refuses, none.
+NodeIdentity save_trust(const std::filesystem::path& dir, const std::vector<std::string>& bundle);
+
 // M8's issue from the root's copy: node `node`'s certificate for its saved key (`key_pem`), signed in process by
 // `record`'s signer (ClusterRecord::signer) through the Issuer a root leader uses, for certificate_lifetime(). The
 // caller has admitted the key as `node` (RootRecords::issue_from_copy). The answer holds the certificate alone, no CA:

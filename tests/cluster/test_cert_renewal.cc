@@ -163,9 +163,11 @@ struct Renewer {
 			renewal = std::make_unique<cluster::Renewal>(
 				home.io.get_executor(), task::scheduler_ref::of(home.scheduler), writer.io.get_executor(), o, f.two.tls,
 				[port, asks] { return asks.from_copy ? std::vector<cluster::PeerAddress>{} : std::vector<cluster::PeerAddress>{{"127.0.0.1", port}}; },
-				[this, throws = asks.throws](std::shared_ptr<asio::ssl::context>) {
+				[this, throws = asks.throws](std::shared_ptr<asio::ssl::context>, bool, std::chrono::milliseconds, std::function<void()> applied) {
 					if (++reloads <= throws)
 						throw std::runtime_error("test: the reload throws");
+					if (applied)
+						applied();
 				});
 			renewal->on_log = [this](bool warning, const std::string& line) {
 				std::printf("  %s%s\n", warning ? "warning: " : "", line.c_str());

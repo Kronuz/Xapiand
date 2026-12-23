@@ -252,6 +252,8 @@ void Node::start() {
 			root_->named(membership_->root_members());
 		save_peers();
 		save_removed();
+		if (renewal_)
+			renewal_->trust(membership_->ca(), members);  // ca-replace.md D8: ca.pem follows the directory's bundle
 		if (on_directory)
 			on_directory(version, members);
 		if (on_members)
@@ -304,13 +306,21 @@ void Node::start() {
 	};
 	if (!options_.state.empty()) {
 		Renewal::Options r{options_.state, options_.node, options_.cluster, options_.name};
+		r.bundle = read_bundle(options_.state);
+		r.token_pin = options_.token_pin;
 		renewal_ = std::make_unique<Renewal>(home, task::scheduler_ref::of(groups_.scheduler(0)), writer_.io.get_executor(), std::move(r), options_.tls,
 											 [this] { return renewal_targets(); },
-											 [this](std::shared_ptr<asio::ssl::context> tls) {
-												 transport_->reload(tls);  // links, pins' CAs, the join port
+											 [this](std::shared_ptr<asio::ssl::context> tls, bool rotate, std::chrono::milliseconds drain_by,
+													std::function<void()> applied) {
+												 // links (rotated after a renewal under another CA, D9), pins' CAs, the join port
+												 transport_->reload(tls, transport::Reload{rotate, drain_by, std::move(applied)});
 												 membership_->reload(tls);  // seed dials
 												 options_.tls = std::move(tls);
 											 });
+		membership_->ca_report = [this] {
+			const auto r = renewal_->report();
+			return std::pair(r.trusts, r.signed_by);
+		};
 		renewal_->on_log = [this](bool warning, const std::string& line) {
 			if (on_renewal)
 				on_renewal(warning, line);

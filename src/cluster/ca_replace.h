@@ -26,9 +26,12 @@
 
 #pragma once
 
-#include <algorithm>    // for std::find
+#include <algorithm>    // for std::find, std::max
 #include <cctype>       // for std::isspace
+#include <chrono>       // for std::chrono::milliseconds
+#include <cstdint>      // for std::uint64_t
 #include <memory>       // for std::unique_ptr
+#include <optional>     // for std::optional
 #include <stdexcept>    // for std::runtime_error
 #include <string>       // for std::string
 #include <string_view>  // for std::string_view
@@ -39,6 +42,8 @@
 #include <consensus/transport/admission_join.h>  // for join_detail::Certificate
 #include <consensus/transport/founding.h>        // for certificate_pem
 #include <consensus/transport/tls.h>             // for key_pin, Fingerprint
+
+#include "cluster/tokens.h"  // for CaStep
 
 namespace cluster {
 
@@ -137,6 +142,84 @@ inline std::string bundle_text(const std::vector<std::string>& cas) {
 	for (const auto& pem : cas)
 		text += pem;
 	return text;
+}
+
+// The position in `cas` of the CA whose key signed `leaf` (its signature alone, no validity), or
+// nullopt for none: "the leaf is under" that CA.
+inline std::optional<std::size_t> issuer_index(const X509* leaf, const std::vector<std::string>& cas) {
+	if (!leaf)
+		return std::nullopt;
+	for (std::size_t i = 0; i < cas.size(); ++i) {
+		const auto ca = pem_certificate(cas[i]);
+		if (ca && X509_verify(const_cast<X509*>(leaf), X509_get0_pubkey(ca.get())) == 1)
+			return i;
+	}
+	return std::nullopt;
+}
+
+// D4: what a keepalive reports of the loaded state: `trusts`, the generation of the loaded
+// directory bundle (0 before one); `signed_by`, G under its first CA, G - 1 under its second, else 0.
+struct CaReport {
+	std::uint64_t trusts = 0, signed_by = 0;
+	bool operator==(const CaReport&) const = default;
+};
+inline CaReport ca_report(std::uint64_t generation, std::optional<std::size_t> issuer) {
+	if (!generation)
+		return {};
+	const std::uint64_t by = !issuer ? 0 : *issuer == 0 ? generation : *issuer == 1 ? generation - 1 : 0;
+	return {generation, by};
+}
+
+// D1: the renewal window W, max(`floor`, members x `per_member`).
+inline std::chrono::milliseconds renewal_window(std::size_t members, std::chrono::milliseconds floor, std::chrono::microseconds per_member) {
+	return std::max(floor, std::chrono::duration_cast<std::chrono::milliseconds>(per_member * std::int64_t(members)));
+}
+
+// D8's invariant after a trust, save or load with a directory applied: a round's delay after the
+// event that made it true, or nullopt for "armed at R". `under_signer`: the loaded leaf is under the
+// bundle's first CA; `u` in [0, 1) is the signer pin's draw.
+inline std::optional<std::chrono::milliseconds> invariant_due(CaStep step, bool under_signer, double u, std::chrono::milliseconds w) {
+	if (step == CaStep::trusting || under_signer)
+		return std::nullopt;
+	if (step == CaStep::settled)
+		return std::chrono::milliseconds(0);
+	return std::chrono::milliseconds(std::int64_t(double(w.count()) * u));
+}
+
+// D8 "At start", no directory applied: cell 1, the leaf under no CA of the bundle: at once; cell 1's
+// token clause (N15) and cell 2, two CAs and the leaf not under the first: u x W0 after the start;
+// cell 3: nullopt, armed at R.
+inline std::optional<std::chrono::milliseconds> start_due(std::size_t bundle, std::optional<std::size_t> issuer, bool token_outside, double u,
+														  std::chrono::milliseconds w0) {
+	if (!issuer)
+		return std::chrono::milliseconds(0);
+	if (token_outside || (bundle == 2 && *issuer != 0))
+		return std::chrono::milliseconds(std::int64_t(double(w0.count()) * u));
+	return std::nullopt;
+}
+
+// D7's bundle source for a save, in order: the applied directory's; else the saved ca.pem,
+// byte-equal, unless the token's pin is outside it and `offer` (Joined::ca, PEM) holds that CA:
+// then [the token's CA, the saved first]; else the offer's.
+inline std::vector<std::string> save_source(const std::optional<std::vector<std::string>>& applied,
+											const std::optional<std::vector<std::string>>& saved,
+											const std::optional<kronuz::consensus::transport::Fingerprint>& token_pin, std::string_view offer) {
+	if (applied)
+		return *applied;
+	const auto offered = [&] { return offer.empty() ? std::vector<std::string>{} : split_bundle(offer, "the member's offer"); };
+	if (!saved)
+		return offered();
+	if (!token_pin)
+		return *saved;
+	const auto pins = bundle_pins(*saved, "the saved bundle");
+	if (std::find(pins.begin(), pins.end(), *token_pin) != pins.end())
+		return *saved;
+	for (const auto& pem : offered()) {
+		const auto c = pem_certificate(pem);
+		if (c && kronuz::consensus::transport::key_pin(c.get()) == *token_pin)
+			return {pem, saved->front()};
+	}
+	return *saved;
 }
 
 } // namespace cluster

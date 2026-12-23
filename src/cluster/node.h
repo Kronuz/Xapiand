@@ -105,6 +105,8 @@ struct NodeOptions {
 	// M7: the state directory whose `admission` file this boot presents and saves offers to;
 	// empty, the boot is not admitted (tests of other mechanisms).
 	std::filesystem::path state;
+	// ca-replace.md D10: the CA pin of the token the run command carries, if any; a renewal pins it too.
+	std::optional<kronuz::consensus::transport::Fingerprint> token_pin;
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
 	std::function<ReplicaCalls*()> replicas;
