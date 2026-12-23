@@ -111,7 +111,9 @@ runs an hour ahead: consensus refuses the answer `issued`, the round logs it as 
 is saved), `retired` (after the node's removal the renewal stops, refused `retired`), `copy` (the
 cold path through the founder's copy: an active copy signs; after the node's removal it is refused
 `retired`, the renewal stops, nothing saved), `seed-rejoin` (a joined `cluster::Node` renews, and
-past its first notAfter Membership's own seed dial reaches the founder with no `tls` refusal),
+past its first notAfter Membership's own seed dial reaches the founder with no refusal, its context
+the saved node.pem's; the dial alone cannot tell, since under TLS 1.3 the dialer's handshake ends
+before the seed judges its certificate),
 `not-newer` (an issuer caching its answers an hour: the first renewal saves, every later round is
 logged "no newer" a backoff apart, nothing saved) and `reload-throws` (a reload that throws warns,
 backs off, and the next round renews).

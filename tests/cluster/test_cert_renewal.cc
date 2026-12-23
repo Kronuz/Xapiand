@@ -33,7 +33,8 @@
 //   copy     node 2's cold path through node 1's copy of the root: an active copy signs; after node 2's
 //            removal the copy refuses it `retired`, the renewal stops, nothing saved (D3)
 //   seed-rejoin  node 2 as a cluster::Node renews through node 1; past its first notAfter, Membership's
-//            seed dial (nobody()'s seed turn) reaches node 1 with no `tls` refusal (D2)
+//            seed dial (nobody()'s seed turn) reaches node 1 with no refusal, presenting node.pem as
+//            saved (D2)
 //   not-newer  a member whose issuer caches its answer an hour: the first renewal saves, every later
 //            round gets the same certificate, logged "no newer", backing off, nothing saved (R4)
 //   reload-throws  the first reload throws: a warning, a backoff, and the next round renews (R6)
@@ -55,6 +56,7 @@
 #include <unistd.h>    // for getpid
 
 #include <openssl/pem.h>
+#include <openssl/ssl.h>
 
 namespace {
 
@@ -381,6 +383,14 @@ void test_seed_rejoin() {
 		std::lock_guard hold(mutex);
 		CHECK_EQ(refusals.size(), before);
 	}
+	// The dialer's handshake ends before the seed judges its certificate (TLS 1.3), so the dial alone
+	// cannot show which one it presented: the context Membership dials with is the renewed one.
+	const auto dials = two->at_home([&] {
+		const auto& tls = two->membership().tls();
+		return cluster::renewal_times(tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr, 0.0);
+	});
+	const auto saved = times_in(f.dir / "two");
+	CHECK(dials && saved && dials->expires == saved->expires && dials->expires > first->expires);
 	two.reset();
 	groups.reset();
 }
