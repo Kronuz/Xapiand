@@ -52439,7 +52439,42 @@
       "worktree": ""
     },
     "root-write-not-leader": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-23T13:58:45",
+          "base": "2c0f784269ad857d843d83a682b9a8312725e8a8",
+          "blobs": {
+            "docs/mechanisms/shard-groups.md": "100644:6f5dc0b75167ce81845efec79d1153da95cb8593",
+            "src/cluster/membership_root.cc": "100644:d256be6a3ce6d16c3612ba3b3e78c975501111b8",
+            "src/cluster/membership_root.h": "100644:1f570094b45be52f0e640dd719f4c9870311454c",
+            "src/cluster/shard_map.cc": "100644:1a623ed168214ee996446ed740d41425f3c61522",
+            "src/cluster/shard_map.h": "100644:7d1c4ec8b7e1a565e57f0b02181ec49d47f9c2d6",
+            "tests/cluster/CMakeLists.txt": "100644:6dbd9bb9c22b989146e840996d2f9a64d080c8cc",
+            "tests/cluster/test_cluster_node.cc": "100644:50eaf4eb05c9acc7d56121d64b191237e0364798",
+            "tests/cluster/test_cluster_parity_placement.cc": "100644:b4aae94a22f97a0c147ed045dd2d7a6c4350dd91",
+            "tests/cluster/test_shard_map.cc": "100644:fa0af2c19a9d8e3193101c5bdb7cac31443a36dd"
+          },
+          "by": "review",
+          "commit": "8737e3105357c5246b48cd709560dd0f412d3632",
+          "criteria": "1458ffe30acf7da6",
+          "diffs": {
+            "docs/mechanisms/shard-groups.md": "64ffb9991d3157d6",
+            "src/cluster/membership_root.cc": "7f8d28c7fb6bf375",
+            "src/cluster/membership_root.h": "bc7f951b3e640578",
+            "src/cluster/shard_map.cc": "6ef6fa65081ebf02",
+            "src/cluster/shard_map.h": "3120771f7766c536",
+            "tests/cluster/CMakeLists.txt": "6c5ab81a0f376e22",
+            "tests/cluster/test_cluster_node.cc": "43c49968806a1e8b",
+            "tests/cluster/test_cluster_parity_placement.cc": "ddc4111d0ea7d1c3",
+            "tests/cluster/test_shard_map.cc": "99934988f98c4973"
+          },
+          "findings": {},
+          "note": "",
+          "review": "20eb47ba844f931ddb27d4253e7446e183b1dadb",
+          "reviewed": "78c845d4f79197357b32e8e9d01713bbf394f3b9",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "8c264056a245ea8eb93996a1e4112a6a9be56e5b",
       "branch": "quest/xapiand/root-write-not-leader",
@@ -52472,7 +52507,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root writes at a non-leading replica are retried, not answered unknown",
-      "updated": "2026-12-23T08:39:35",
+      "updated": "2026-12-23T13:58:45",
       "worktree": "../Xapiand-wt/xapiand/root-write-not-leader"
     },
     "scheduler-lazy-rearm": {
