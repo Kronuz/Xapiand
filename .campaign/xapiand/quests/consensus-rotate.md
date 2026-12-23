@@ -47,6 +47,12 @@ Existing `reload(tls)` without rotate keeps today's behavior.
   the count in `find` alone is equivalent, since `pump` never dials while the lane's link is set,
   host_transport.h:1045-1047). N14, if the held-reads run shows `refused` above 0, the fix is
   `wins` refusing a hello for the lane until the old link ends.
+- Lead, 2026-12-23 (fix round 2, R12): A2's terms check reads the terms after node 3 has taken
+  the leader's term (asserted, `joined`) and just before the reload (groups_test.cc:1738-1748 at
+  consensus:7fa6d4a). That is the right window: an election 1 and 2 hold while node 3 is cut off
+  (sanitizer CI slows heartbeats past the election timeout) is not the rotation's, and any term the
+  rotation moves still moves after this read and fails :1803. K1's 15 s transfer bound is paired
+  with `transfers_timed_out == 0`, so a restart can no longer hide inside the bound.
 
 ## May land early
 
