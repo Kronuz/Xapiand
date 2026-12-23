@@ -1,11 +1,15 @@
-# indexing-allocations: Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)
+# indexing-allocations: allocations per document cut 5x across msgpack, strata and the engine bridge (split from indexing-throughput)
 
 Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
 (status, branch, checks, reviews) is in `state.json`: `campaign status indexing-allocations`.
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Indexing a document allocates at least 5x less than master at indexing-throughput's merge-base
+(295.2 allocations per document on C-logs, 455.3 on C-wiki; job 261223-114700-822810), counted, with
+identical output. indexing-throughput's ranked plan (docs/perf/indexing-restructure.md, "the profile at
+S7 and the ranked plan") reaches only 2.2x / 2.0x site by site, so this quest starts with a design for a
+per-document arena or equivalent across Kronuz/msgpack, strata and src/engine/strata.
 
 ## Acceptance criteria
 
@@ -24,7 +28,11 @@ quest depending on it can start before it lands.>
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-23: split from indexing-throughput by converge (its outcome, 2x X, holds on macOS at
+  3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
+  own quests in those repositories.
+- Open for the owner: release scope. Default: kept in first-release until he rules; the lead recommends
+  after the release, since it is a new cross-repository design and v0.4.0 parity does not need it.
 
 ## May land early
 
