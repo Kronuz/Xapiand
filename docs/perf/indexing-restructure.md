@@ -280,7 +280,7 @@ first 30 ms (four clients' first 1,000-document requests decoded and encoded at 
 (every 1,000 documents) and stays near 100-110 MiB. S7 climbs until the first pressure checkpoint cuts, then drops
 38 MiB within 70 ms (C-logs r2: 145 to 107 MiB at 2.02-2.11 s). After that it sawtooths every 0.3 s at lower
 crests (119, 101, 96 MiB) and settles near 80 MiB, below T3's 95-100 MiB at 3-4 s. T3 builds a segment per request,
-so it holds more segments and runs more merges.
+S7 one per cut; why the settled levels differ is not profiled.
 
 The heap at the high-water mark (job 261223-091833-aef7cf: C-logs 200,000 under full `MallocStackLogging`,
 `malloc_history -highWaterMark`, bucketed by stack with harness/hwm_buckets.py) differs between the arms in two

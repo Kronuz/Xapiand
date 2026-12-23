@@ -388,7 +388,7 @@ C-logs' first cut. It scales with the shards written at once, not with a RESTORE
 tightly, by its request (1,000 documents under speed-floor's driver); S7 gives it the bound a PUT stream already
 has. The cost shows as a transient: the first cycle overlaps the load's start, so the peak is 33.5% higher on
 C-logs and 11.4% on C-wiki, while the settled footprint is lower than T3's (about 80 against 95-100 MiB on
-C-logs), because S7 builds fewer and larger segments and merges less.
+C-logs; T3 builds a segment per request, S7 one per cut: why the settled level differs is not profiled).
 
 ## Allocation ownership on the hot path
 
