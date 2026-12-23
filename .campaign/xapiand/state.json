@@ -16384,6 +16384,18 @@
         ]
       },
       "text": "set records-view: unlocks frees src/cluster/identity.cc, src/cluster/identity.h, CMakeLists.txt, docs/mechanisms/cluster-identity.md for consensus-founding-adopt"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:25:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:25:31",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1337",
+      "text": "consensus-founding-adopt: file-set request. (1) docs/mechanisms/cluster-identity.md does not exist; the founding text that names the old path is docs/mechanisms/cluster-membership.md:490 ('signed by consensus's Issuer as any join's'): please add docs/mechanisms/cluster-membership.md. (2) The A2 probe lives at .scratch/consensus-founding-adopt/** (probe.cc, probe.cmake, probe.sh): please add that glob. Pin: consensus bc89f1a (newest main), building against master's journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer ones; iterating to confirm, no other pin moved yet). Finding for your ruling: consensus af5b530 (inside the pin range) backdates leaves by min(1 h, valid/12), so node 1's leaf notBefore moves from now-5 min (master) to now-60 min at the new pin, for joiners too; the probe proves attribution with a third build (master's code at the new pin) that must equal head."
     }
   ],
   "pins": [
