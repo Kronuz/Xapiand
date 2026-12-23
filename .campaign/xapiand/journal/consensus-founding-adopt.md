@@ -1,6 +1,6 @@
 # consensus-founding-adopt: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-founding-adopt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
