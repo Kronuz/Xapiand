@@ -42,3 +42,16 @@ Doing entries trimmed from the journal, oldest first.
 - p2 (done): agg path is AggregationMatchSpy::see (62% of busy); per-document bucket key formatting (std::format of
   a long double in HistogramAggregation, src/aggregations/bucket_numeric.h:201) ~23%; ValuesHandler::values ~18%.
 
+- e1 (done) and p3 (done): change 1 removes ~unpacker's madvise (685 -> 0 samples, busy -9%, p99 and/count 1.66 ->
+  0.71 in p3), but e1's harness rounds read it 0.97-1.18x master at p50, inside X's A/A (0.90-1.12). The master
+  rebuild (same source as the bump) ran and/count at S/X 0.94 where the bump binary ran 1.13 in e6: suspect a
+  build-to-build spread as large as the "regression". docs "Change 1".
+
+- Change 2 (Xapiand:83c4af6df): SegmentDocView::data() decodes into a thread_local stored_frame. Change 3
+  (Xapiand:4f2474b18): HistogramAggregation formats a bucket's key once per run (A2b).
+
+- Queued: build c2 261221-152049-c649c1 -> build c3 261221-152051-db7b07 -> e2 (C-wiki, arms fix2, bump, master
+  rebuild, c1, c2 in the same rounds: the build-to-build A/A beside each change) 261221-152053-c7d818,
+  -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b -> e3 (C-logs agg subset, c2 vs c3)
+  261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712.
+

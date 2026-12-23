@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review (r1: site R is worth building, 20-42% of every C-wiki p50 class, a regression since one-delete's 5809a2908; option 2 designed in docs, its files under Blocked on)
+State: waiting on jobs 261223-033911-29e64c 261223-033914-69472f 261223-033939-4cf485 261223-033940-406906 261223-033941-391e12 261223-033943-c6a930 261223-033944-873d11 261223-033945-e0afe5 261223-033946-9e6d8c (r2: re-profile after records-view; agg_stats p99 attribution)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,16 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- e1 (done) and p3 (done): change 1 removes ~unpacker's madvise (685 -> 0 samples, busy -9%, p99 and/count 1.66 ->
-  0.71 in p3), but e1's harness rounds read it 0.97-1.18x master at p50, inside X's A/A (0.90-1.12). The master
-  rebuild (same source as the bump) ran and/count at S/X 0.94 where the bump binary ran 1.13 in e6: suspect a
-  build-to-build spread as large as the "regression". docs "Change 1".
-- Change 2 (Xapiand:83c4af6df): SegmentDocView::data() decodes into a thread_local stored_frame. Change 3
-  (Xapiand:4f2474b18): HistogramAggregation formats a bucket's key once per run (A2b).
-- Queued: build c2 261221-152049-c649c1 -> build c3 261221-152051-db7b07 -> e2 (C-wiki, arms fix2, bump, master
-  rebuild, c1, c2 in the same rounds: the build-to-build A/A beside each change) 261221-152053-c7d818,
-  -152055-187cd2, -152057-536f6d, -152100-03bc84, -152102-c8ce9b -> e3 (C-logs agg subset, c2 vs c3)
-  261221-152103-08de5f, -152105-fe65ed, -152107-bd044b, -152109-d97ee1, -152112-530712.
 - e2 rounds 2-5 and e3 rounds 1-5 above were invalidated: round 2 (-152055-187cd2) ended exit 124 at ~280 s, not the
   10 min cap: quiet's "met CPU speed limit 60%" note, so the rest skipped. Resubmitted (same binaries, commit
   4f2474b18, refs SF/CH as before) as one --after chain after the done e2 round 1 -c7d818: each round K split into
@@ -79,6 +69,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   t3/t4 per request) and "Site R, option 2" (view shape, publication, reclamation, fill and invalidation rules, the
   lifecycle table, what a schema change, a delete and a leader change answer, the files). Verdict: build R as option 2;
   after it `and`/count (0.87) and phrase (0.96-0.99 at p50, 0.90-0.96 at p99) still miss: H and E next.
+- r2 (2026-12-23): records-view landed (Xapiand:323a72792); merged master (Xapiand:3a438929b, src equal to master's).
+  Queued: builds head 261223-033911-29e64c (bin/xapiand-S-3a438929b), master before the view ef6a1f134
+  261223-033914-69472f (the second parent of records-view's last master merge: `git diff ef6a1f134 a7e05f1c5 -- src`
+  is the view only); in slot qfw-meas (binaries by path, no slot build between): p5 profclass head vs X
+  261223-033939-4cf485, t5 reqcpu head vs X 261223-033940-406906; g1-g5 abq.sh C-logs agg subset, arms m0 7c15611b8,
+  m1 ef6a1f134, view a7e05f1c5 (records-view's A4 binaries): 261223-033941-391e12, -033943-c6a930, -033944-873d11,
+  -033945-e0afe5, -033946-9e6d8c. view/m1 names the view's share of agg_stats p99, m1/m0 master's pins.
 
 ## Next
 
