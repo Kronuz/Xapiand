@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review
+State: waiting on jobs 261223-164808-e369f8 261223-164811-c62cc5 261223-164814-856d95 261223-164817-c05130
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,10 +42,10 @@ a line in Detent's docs/LIBRARY_BOUNDARIES.md (lead's, other repository).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending> |
-| A2 | <pending> |
-| A3 | <pending> |
-| A4 | <pending> |
+| A1 | 261223-164808-e369f8 (non-transport suites, Release, at c928ab6; snapshot_progress_steady); 261223-164811-c62cc5 (fails-without at mutant progress-never-stamped, consensus:cc75e6e) |
+| A2 | 261223-164808-e369f8 (snapshot_progress_stalled/silent, first_flight gone/corrupt, driver_install orphan); 261223-164814-856d95 (fails-without at mutant progress-every-tick, consensus:4580865) |
+| A3 | 261223-164817-c05130 (ASan/UBSan, -j4 x20: groups rotate-sender/receiver/held at their current 15 s, snapshot_progress_*, first_flight_*) |
+| A4 | CI on quest/xapiand/consensus-snapshot-progress at c928ab6 (pushed) |
 
 ## Result
 
