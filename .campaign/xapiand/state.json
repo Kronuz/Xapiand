@@ -16310,6 +16310,21 @@
         "todo": "d7c5fcca"
       },
       "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its jobs ended: waiting on jobs (lead): F1 rerun and the suite at bc2feea46 (master merged); pool review APPROVE at b42eb1fe1; CI green at 338db47a2; new): `campaign status strata-pin-leave-rows`, or park it with a reason\ntodo: resume memory-floor-linux (nothing moved it for 65 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T18:42:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T18:42:18",
+      "by": "campaign",
+      "closed": "memory-floor-linux is working in the VM; asked its contributor to set State and push",
+      "id": "msg-1331",
+      "settles": {
+        "todo": "283a0b65"
+      },
+      "text": "to do, critical path first:\ntodo: resume memory-floor-linux (nothing moved it for 66 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
     }
   ],
   "pins": [
