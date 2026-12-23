@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: waiting on jobs 261223-045625-76f00b 261223-045651-246ac3 261223-045627-a08b6c 261223-045630-9a3c94 261223-045633-3a6e94 261223-045636-b19488 261223-045639-587945 261223-045643-fea925 261223-045653-7f70b2
+State: ready for review (R7 fixed by the lead at Xapiand:494510f42, async allowlist rows; A2 and TSan rerun at this head)
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
