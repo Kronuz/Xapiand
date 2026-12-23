@@ -39,6 +39,14 @@ wire or format change: `not_leader` is an existing answer.
   shard_map.cc; if it needs membership_root.cc's proposal answer (sites :710-714, :852-861), stop
   and ask the lead: cert-renewal holds membership_root.* now.
 
+- Lead, 2026-12-23 (ruling on Blocked on): Option R. `submit` returns `unplaced` when the writer
+  answers unavailable with no reply; everything past placement stays unknown; the attributes and
+  create answers carry it; `serve` answers it `not_leader` and the leader branch retries it with the
+  read retry's backoff. Option P (a role pre-check) is racy and rejected. Build the whole fix on the
+  branch now, membership_root.* included (gates decide landing, not starting): cert-renewal holds
+  those files for its cold path (`cold_issue`, a new function apart from `submit`), so the lead adds
+  membership_root.* to this set when cert-renewal lands, and this quest merges master then.
+
 ## May land early
 
 None.
