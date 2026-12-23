@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-040946-fd33e8 261223-040949-fec737 261223-040952-932d87 261223-040954-189f61 261223-041047-ccce01 261223-041050-5e9369 261223-041052-a9225a 261223-041055-1a9c79 261223-041057-e0d8e2 261223-041059-4a057d 261223-041101-d790aa 261223-043256-f77cd3 261223-043257-3fce5a 261223-043258-c32df4 261223-043259-6001d1 261223-043300-cbfca8
+State: blocked on lead: site E's files (src/index_resolver_lru.*, src/endpoint.*, src/manager.cc and .h) in the set; index_resolver_lru.* is in indexing-throughput's set (Blocked on)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -66,32 +66,36 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   ab/nm rounds 1-5 (head, nomed): 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1,
   -043300-cbfca8.
 
+- r2 read (2026-12-23; all 17 jobs exit 0, strict, no CPU speed-limit note; docs "r2": ab/nm, ab/c4, g1-g5, Next
+  site). ab/nm (f77cd3, 3fce5a, c32df4, 6001d1, cbfca8) does not confirm t6: nomed/head p50 per class 1.08-1.30 at the
+  median, per-round gmean 1.13/1.27/1.22/0.90/1.18 against X/X 0.87-1.09; MallocMediumZone=0 trades the medium
+  madvise for large-zone map/unmap, so it is no clean bound. Site M dropped (msg-1). ab/c4 (a9225a, 1a9c79, e0d8e2,
+  4a057d, d790aa): c4/head p50 medians 0.88-0.98, per round 0.82/0.90/0.85/1.13/1.37 against X/X 0.92-1.18: not
+  resolved; identity ccce01 0/876, 5e9369 0/1290. Change 4 reverted (Xapiand:a18664ece, src = master's). g1-g5 (391e12,
+  fd33e8, fec737, 932d87, 189f61): agg_stats/search p99 view/m0 0.902 on A4's own binaries, view/m1 0.944, m1/m0 0.984:
+  A4's 10% loss is noise (labelled in docs "A4"); every arm meets 0.8 on both A2b cells. Each arm's latency phase is
+  0.64-0.86 s a run: 7-15% sites sit inside the harness's spread. Scripts: perround.py, esplit.py (quest scratch).
+
 ## Next
 
-Plan (r2, site M: medium frees per request; docs "r2"). Mechanism: a buffer of 32 KiB or more made and freed per
-request ends in libmalloc's free_medium, which madvises the freed pages back; X does none. Four sites share the cause:
-(M1) Request::decode's rapidjson pool chunk, change 4, in the set; (M2) MsgPack::to_string's buffer in
-write_http_response, src/msgpack.cc, outside the set; (M3) http_lib's body scratch freed at each idle wait and (M4)
-AsioResponseWriter's body, both in the http repository (A4). Identical: every DOM, response and byte; only where the
-memory comes from. Expected: M1 alone 10% of busy samples on and/search and phrase/count in p5 (0.02-0.05 ms server
-CPU), less if the madvise moves to the next site; all four, t6's bound: client p50 15-19% lower on `and` and
-phrase/count, enough for `and` (0.90-0.92 in A4) to reach 0.8 if ab/nm confirms it.
+Site E, resolve (docs "r2", "Next site, after M"): +0.032 ms on and/count, +0.043 on phrase/count over X in p5;
+`resolve_index` 9-11% of the count classes' busy samples.
 
-1. g1-g5 done: `compare.py ab/g m1 view logs` (the view's share of agg_stats/search p99) and `compare.py ab/g m0 m1
-   logs` (master's pins); write the cause in docs "r2". g1 alone: view/m1 0.95 at p99, 1.16 at p50 (one round).
-2. Change 4: id4/{wiki,logs}/idcheck.json differ 0; `compare.py ab/c4 head c4 wiki`; keep or revert by D198; if kept,
-   `campaign verify query-floor-wiki --for A1` (suite) and the docs row.
-3. `compare.py ab/nm head nomed wiki`: the class's bound, for the lead's ruling on M2-M4 (Blocked on).
-4. Then E (resolve, schema, pool: +0.008-0.043 ms over X in p5).
+1. Once the set holds E's files: profile-guided change E1, `IndexResolverLRU::resolve_index_endpoints` answers a
+   request without copying the index's IndexSettings (shard vector) or rebuilding Endpoints from strings per request
+   (shared, immutable settings and endpoints per index, replaced on change); identity (C-wiki, C-logs) and server CPU
+   (reqcpu, unsampled, head vs E1 vs X) beside a strict A/B with X's A/A, five rounds.
+2. Then E2 (Endpoint/normalize_path per request), then http io (http library, a request quest).
 
 ## Blocked on
 
-- For the lead (file set, A4; recommendation: take M2-M4 if ab/nm confirms t6): M2 needs src/msgpack.cc (and its
-  header) in the set: MsgPack::to_string writes into a per-thread buffer kept across calls, the string returned as
-  now. M3 and M4 are the http repository's: serve_connection_body keeps its 64 KiB body scratch for the connection
-  (freed when the connection ends), and AsioResponseWriter reuses its body buffer; each lands in http with its own
-  test, then Xapiand's http_lib pin moves in one commit. Memory cost: one 64 KiB block per reactor thread (M1, M2) and
-  per open connection (M3).
+- For the lead (file set): site E needs src/index_resolver_lru.h/.cc, src/endpoint.h/.cc and src/manager.h/.cc.
+  `campaign check` shows no overlap for these except src/index_resolver_lru.*, which is in indexing-throughput's set:
+  options (a) widen this set after indexing-throughput lands or narrows; (b) share it with a one-writer ruling;
+  (c) move site E to indexing-throughput. Recommendation: (a) if indexing-throughput lands soon, else (b) with E1
+  confined to resolve_index_endpoints. Also for the lead (instrument, the owner's gate): each arm's timed latency phase
+  is 0.64-0.86 s a run, so a 7-15% site cannot clear the round-to-round spread (the same head binary reads `and` p50
+  S/X 0.90 in ab/nm, 0.98-1.00 in ab/c4); a longer latency phase would decide the remaining sites.
 - A2's p4 (261221-192302-b820a3) raced in the slot per `campaign brief`; p5 (r2) supersedes it as the profile at the
   current head (its jobs run in their own slot, qfw-meas). Site R's earlier entries are closed: records-view landed.
 
@@ -107,8 +111,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
-| A3 (r2 change 4, pending) | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
-| A2 (r2, pending) | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; class bound ab/nm 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1, -043300-cbfca8; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
+| A3 (r2 change 4, done: not resolved, reverted at Xapiand:a18664ece; docs "ab/c4") | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
+| A2 (r2, done; docs "r2") | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; class bound ab/nm 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1, -043300-cbfca8; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
 | A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; site R's share, docs "Probe r1": build 261221-204357-52a89d, identity 261221-204408-8aaad5, 261221-204411-3c61c6, t3 261221-204413-578a5a, A/B r1 261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99, t4 261221-214006-f062b1; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
 | (build) | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b = the merged head's src) |
 | A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
@@ -122,7 +126,17 @@ Examined, not evidence: p4's first run 261221-180650-9a556b (exit 125, the slot 
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
+## Messages
+
+- msg-1 (lead: site M conditional on ab/nm): ab/nm does not confirm t6 (nomed slower at p50 on every class at the
+  median, four of five rounds), so site M is dropped as ruled: no src/msgpack.cc request, no http quest request for
+  M3/M4. Change 4 is reverted (its A/B resolves no win). Next site ranked: E, resolve (Next, Blocked on).
+
 ## Rulings I made
+
+- Change 4 reverted rather than kept on CPU grounds: the lead's rule for this round keeps it only on a measured A/B
+  win, and no server-CPU job measured it; it carries 64 KiB per reactor thread.
+- g1-g5's verdict reads view/m0 (A4's own pair) beside view/m1 and m1/m0; noise, since the same binaries reverse sign.
 
 - r2 measurement jobs run in their own slot (qfw-meas): they read binaries by absolute path, so no slot build moves
   under them. MallocMediumZone=0 is a probe only (a bound): a process-wide allocator policy is not the change.
