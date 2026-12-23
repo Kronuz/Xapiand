@@ -32331,10 +32331,30 @@
         "docs/mechanisms/parallel-ingest.md",
         "docs/perf/group-commit-flush.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-23T03:47:41",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "design",
+              "durability"
+            ]
+          ],
+          "reason": "durability is the dominant risk and its reviewer carries correctness; design reviews T1's note before code; no acceptances exist yet",
+          "voided": [],
+          "weakened": [
+            "lens correctness removed"
+          ]
+        }
+      ],
       "journal": "../Xapiand-wt/xapiand/group-commit-flush",
       "landed": [],
       "lenses": [
-        "correctness"
+        "design",
+        "durability"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -32343,7 +32363,7 @@
       "risk": "high",
       "status": "active",
       "title": "Concurrent commits in one index group share one device flush",
-      "updated": "2026-12-23T03:47:08",
+      "updated": "2026-12-23T03:47:41",
       "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
