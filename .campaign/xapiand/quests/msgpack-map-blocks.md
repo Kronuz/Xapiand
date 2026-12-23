@@ -31,6 +31,7 @@ quest depending on it can start before it lands.>
 
 ## Decisions
 
+- Lead, 2026-12-23 (fix round 1, journal R6, R7): R6 accepted: eager reclaim through a per-slot `away` count on the moved-out handle's deleter, and a parent anchor that expires with the parent, replace the earlier ruling's means (reclaim before chaining, `_lent` as a list); its cost (one allocation per handle moved out of a map, one anchor per array stored in a block) is counted in A1's test and reported. R7 is held for the design check of the lifecycle table (docs/mechanisms/map-blocks.md at msgpack:3d557ce): a slot pinned by a move deeper into its own tree is a documented limit only if the check finds no bounded alternative.
 <Decisions made, and by whom; open questions, naming the owner or the lead.>
 
 ## May land early
