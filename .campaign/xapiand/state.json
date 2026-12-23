@@ -49699,7 +49699,7 @@
     "records-view": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-23T03:23:34",
+          "at": "2026-12-23T03:31:08",
           "base": "5b7d673d7ca5ada3cc9e3d23617d9b8c70dd1928",
           "blobs": {
             "CMakeLists.txt": "100644:5963e0f245e8b8c2f508213ab97c3ec2a874360d",
@@ -49716,7 +49716,7 @@
           },
           "by": "review",
           "commit": "4e819711d4d0cf82785184fbdd5d423d358a62e3",
-          "criteria": "269d7cf74eaccaf0",
+          "criteria": "6f905a5a3ae155e6",
           "diffs": {
             "CMakeLists.txt": "0dd7003c7d85035e",
             "docs/design/records-view.md": "a4e639d9283428d5",
@@ -49837,7 +49837,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-23T03:31:02",
+      "updated": "2026-12-23T03:31:08",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
