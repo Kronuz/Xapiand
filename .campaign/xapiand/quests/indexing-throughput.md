@@ -58,6 +58,12 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
   request latency, and redone encodes on misses cost CPU. Per-index CPU decides (many-indexes
   workload), so T4's code is reverted on the branch; its rows stay in docs/perf as a measured
   loser. S7 (drop the per-RESTORE checkpoint) is the next step.
+- Lead, 2026-12-23 (S7 files and sync): search_views.cc (query-floor-wiki never changed it),
+  src/database/handler.*, src/cluster/groups.* (`set_journal_io`, a test seam) and CMakeLists.txt
+  (faultlab) join the set. S7's crash test: full flush and Linux syncs keep all 250 acknowledged
+  writes past the checkpoint at both ack levels; macOS plain keeps 0 of 250 with the checkpoint
+  whole. That is the journal's barrier ordering every PUT already has under D10 (owner), so a
+  RESTORE now answers like a PUT; the full-flush switch is the durable choice on macOS.
 
 ## May land early
 
