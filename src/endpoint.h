@@ -72,10 +72,6 @@ public:
 
 	Endpoint(std::string_view uri, const std::shared_ptr<const Node>& node = nullptr);
 
-	// The endpoint `Endpoint(path, node)` parses to, for a `path` already in normal form (an endpoint's own, or a
-	// shard's `.__n` of it): set, not parsed.
-	static Endpoint normal(std::string path, const std::shared_ptr<const Node>& node = nullptr);
-
 	Endpoint& operator=(const Endpoint& other) = default;
 	Endpoint& operator=(Endpoint&& other) = default;
 

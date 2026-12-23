@@ -1748,7 +1748,7 @@ XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, bo
 
 
 // The endpoints of an index's `shards` as the root records them: the index itself for one, `.__n` for each of more,
-// or only `endpoint`'s own shard when it names one. `index` is `endpoint`'s normal path, and so is each shard's.
+// or only `endpoint`'s own shard when it names one.
 static Endpoints
 recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size_t shards)
 {
@@ -1758,7 +1758,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 	for (std::size_t n = 1; n <= shards; ++n) {
 		auto path = shards == 1 ? index : strings::format("{}/.__{}", index, n);
 		if (!sharded || path == endpoint.path) {
-			endpoints.add(Endpoint::normal(std::move(path), local));
+			endpoints.add(Endpoint(path, local));
 		}
 	}
 	return endpoints;

@@ -774,7 +774,6 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 			bool retry = !rebuild;
 			rebuild = false;
 
-			// Each shard's path is the endpoint's normal path, or its `.__n`: normal too, so it is set, not parsed.
 			const auto n_shards = index_settings.shards.size();
 			size_t shard_num = 0;
 			for (const auto& shard : index_settings.shards) {
@@ -783,7 +782,7 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 					Endpoint node_endpoint;
 					for (const auto& name : shard.nodes) {
 						const auto node = Node::get_node(name);
-						node_endpoint = Endpoint::normal(path, node);
+						node_endpoint = Endpoint(path, node);
 						if (writable) {
 							if (Node::is_active(node)) {
 								L_SHARDS("Active writable node used (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");

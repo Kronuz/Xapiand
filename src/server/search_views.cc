@@ -2957,13 +2957,13 @@ url_resolve(Request& request)
 // holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
 // gates are taken in path order, so two requests cannot wait on each other's.
 static task::task<std::vector<std::string>>
-pass_gates(Request& request, const std::vector<Endpoint>& named, bool writes)
+pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 {
 	auto& pool = *XapiandManager::manager(true)->database_pool;
 	auto& gates = pool.gates();
 	std::vector<std::string> paths;
-	for (const auto& endpoint : named) {
-		std::string path(unsharded_path(endpoint.path).first);
+	for (const auto& name : names) {
+		std::string path(unsharded_path(Endpoint(name).path).first);
 		if (!index_path::internal(path)) {
 			paths.push_back(std::move(path));
 		}
@@ -3026,16 +3026,14 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 {
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
-	const auto paths = co_await expand_paths(request, query_field.patterns);
-	// Each name is parsed once: the gates, the resolve and the search read its endpoint.
-	std::vector<Endpoint> named(paths.begin(), paths.end());
+	auto paths = co_await expand_paths(request, query_field.patterns);
 	const bool writable = query_field.writable || creates;
-	const auto deleted = co_await pass_gates(request, named, writable);
+	const auto deleted = co_await pass_gates(request, paths, writable);
 	if (!deleted.empty()) {
-		std::erase_if(named, [&](const Endpoint& endpoint) {
-			return std::find(deleted.begin(), deleted.end(), unsharded_path(endpoint.path).first) != deleted.end();
+		std::erase_if(paths, [&](const std::string& name) {
+			return std::find(deleted.begin(), deleted.end(), unsharded_path(Endpoint(name).path).first) != deleted.end();
 		});
-		if (named.empty()) {
+		if (paths.empty()) {
 			if (query_field.patterns) {
 				static_cast<std::vector<Endpoint>&>(request.endpoints).clear();   // a search or a count found nothing
 				co_return 0;
@@ -3053,26 +3051,26 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		// A request that creates its index places it at the root (the create's coordinator); nothing else does, so a
 		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
 		std::vector<Endpoint> resolved;
-		for (const auto& endpoint : named) {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, writable, settings, creates,
-																		   named.size() == 1 ? recorded : nullptr, bound_of(request));
+		for (const auto& path : paths) {
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
+																		   paths.size() == 1 ? recorded : nullptr, bound_of(request));
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
 			resolved.insert(resolved.end(), endpoints.begin(), endpoints.end());
 		}
-		if (recorded != nullptr && named.size() == 1) {
+		if (recorded != nullptr && paths.size() == 1) {
 			(void)relayed_shard(request, *recorded);   // a stale relay is refused before anything opens
 		}
 		std::sort(resolved.begin(), resolved.end());
 		resolved.erase(std::unique(resolved.begin(), resolved.end()), resolved.end());
 		static_cast<std::vector<Endpoint>&>(request.endpoints) = std::move(resolved);
 	} else {
-		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(named, query_field.writable, settings, budget, bound_of(request));
+		static_cast<std::vector<Endpoint>&>(request.endpoints) = co_await wide_search::resolve(paths, query_field.writable, settings, budget, bound_of(request));
 	}
 	L_HTTP("Endpoint: -> {}", request.endpoints.to_string());
 
-	co_return named.size();
+	co_return paths.size();
 }
 
 

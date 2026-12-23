@@ -105,16 +105,16 @@ pins()
 
 
 task::task<std::vector<Endpoint>>
-resolve(const std::vector<Endpoint>& named, bool writable, const MsgPack* settings, task::budget* budget, cluster::WaitBound bound)
+resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* settings, task::budget* budget, cluster::WaitBound bound)
 {
 	std::vector<Endpoint> resolved;
-	resolved.reserve(named.size());
-	auto* const yields = named.size() > 1 ? budget : nullptr;
-	for (const auto& endpoint : named) {
+	resolved.reserve(paths.size());
+	auto* const yields = paths.size() > 1 ? budget : nullptr;
+	for (const auto& path : paths) {
 		if (yields != nullptr) {
 			co_await yields->checkpoint();
 		}
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, writable, settings, false, nullptr, bound);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, false, nullptr, bound);
 		if (endpoints.empty()) {
 			throw engine::Error(engine::errc::network, "Endpoint node not available");
 		}
