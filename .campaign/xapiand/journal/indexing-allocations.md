@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,10 +15,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Design step (strong, high): docs/design/indexing-allocations.md. Full by-layer count at the A3 baseline
   (Xapiand:fda5726eb) queued as job 261223-142415-3b03b8 (probe, .scratch/xapiand/indexing-allocations/:
   counts_all.sh, sites_all.py classify every count_interpose site, not the top 60).
+- Job 261223-142415-3b03b8 done: 306.3 / 438.5 per document (merges vary by run: 28.6 vs 14.2 on C-logs); layers in
+  the design's table (reclassified on the job's binary with the fixed layer order). Design written: class = every
+  layer owns a per-document copy (node per element, grown from empty, copy at hand-off); mechanism = four scopes
+  (batch region, thread scratch, entry views, write buffer) and flat structures; steps S0-S6 reach about 29 / 46.
 
 ## Next
 
-1. Write the design from the job's layers; State ready for review; push.
+1. Design review (lens `design`) of docs/design/indexing-allocations.md; then the lead files the msgpack (S1) and
+   prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
 
 ## Blocked on
 
@@ -35,7 +40,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A3 | not yet: the design step proves nothing; A3's counting job runs at the landed head (design, "Proof of A3") |
+
+## Rulings I made
+
+- The layer table uses job 261223-142415-3b03b8 (every site) beside the base run 261223-114700-822810 (top 60);
+  merges are counted in A3 as written, raised as Q3.
 
 ## Result
 
