@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: waiting on jobs 261223-041754-dcb933 261223-041834-53ae72 (probes: the fix leaves a residual unknown; see Doing)
+State: working (probe 261223-051207-4aaea6 at 15ff91abc: the read-back fix)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,12 +57,29 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   own apply shows as a conflict there. Probe 261223-041834-53ae72 runs root_write_handoff x10 at
   m2-placed-as-unplaced (912d23c7e) to see whether that check kills m2. If it does not, A2 needs a
   partition seam in the test fixture (a lead ruling: new scope).
+- dcb933 (8 runs at 7e4c99d58): 4 failed, misses "create unknown" 305-510 ms (4), "replace unknown" 417 ms (1), no
+  read unknowns, no conflicts; all during node 1's leave. Named from code: candidate (b). The leave transfers the
+  lead; an entry placed before the transfer is on the target (consensus refuses proposals while transferring, Busy,
+  which is unplaced), the new leader commits it, and the old leader's propose completes applied as a follower; then
+  create_index/replace_attributes read the record back with `index_at`, which answers unknown off the leader (role
+  check) or during the transfer (the read index is refused Busy). Superseded (another term's entry at the placement)
+  needs the target to lack the entry, which the transfer rules out; closed needs the group closing first.
+- Fix (15ff91abc): a decided write (applied, or refused at prepare) reads its answer from the replica's own applied
+  records on the chore (`Group::own`, as the snapshot's cold read does), whatever its role; a refusal it cannot read
+  answers unplaced (nothing placed). A failed (placed, unknown) one still reads at the leader and stays unknown.
+- 53ae72 (m2 at 912d23c7e, 10 runs): 6 failed, all on the same residual unknowns, 0 conflicts: the no-conflict check
+  does not kill m2. The end-to-end plan (followers stopped) cannot either: a placed write at the leader waits with no
+  deadline until it commits (applied, the followers restarted) or is superseded (a follower elected; definitely not
+  committed, so m2's retry is right there); the truly unknown endings (closed, compacted, fenced) need a fault seam.
+  So A2 is pinned where the boundary is drawn: `membership::placed(placements, replied, accepted)` (strata's own
+  placement count; unplaced only with none and no reply), used by `submit`, unit-tested by value in
+  cluster_shard_map_placed_boundary. m2 rebuilt against it (d20f37f78); m1 rebuilt on 15ff91abc (ebe1d33b6).
 
 ## Next
 
-1. Read dcb933's misses and 7b8540; fix or ask the lead (see Doing); then the evidence round: A1 plain job and
-   --fails-without at m1 (5577e0022, rebuilt on 122a5ffd1), A2 per 7b8540, A3 20-run probe beside busy
-   loops (--cpus; needs the `xapiand` target), TSan on cluster_server/shard_map tests, `campaign verify`.
+1. If 4aaea6 passes: the evidence round: A1 root_write_handoff plain + --fails-without at m1 (ebe1d33b6), A2
+   placed_boundary plain + --fails-without at m2 (d20f37f78), A3 20-run probe beside busy loops (--cpus; needs the
+   `xapiand` target), TSan on cluster_server/shard_map tests, `campaign verify`.
 
 ## Blocked on
 
@@ -99,9 +116,9 @@ Probes (no criterion):
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
 - 261223-035122-fbfd85 at 8e650d6f8: build failed (create_index's test callers); superseded by 1542d3.
 - 261223-041231-1542d3, 261223-041754-dcb933, 261223-041834-53ae72: see Doing.
-- Mutant refs: refs/mutants/root-write-not-leader/m1-ignore-unplaced (5577e0022: the shard map neither
-  retries nor serves unplaced, for A1) and m2-placed-as-unplaced (912d23c7e: every unapplied write,
-  proposed or not, answers unplaced, for A2).
+- Mutant refs (rebuilt on 15ff91abc): refs/mutants/root-write-not-leader/m1-ignore-unplaced (ebe1d33b6: the shard
+  map neither retries nor serves unplaced, for A1) and m2-placed-as-unplaced (d20f37f78: `placed` answers every
+  write that did not apply accepted unplaced, placed ones included, for A2). Earlier: 5577e0022, 912d23c7e.
 
 ## Result
 
@@ -113,5 +130,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 - root_write_handoff runs one writer of h, so any conflict is a failure (a retry after its own apply would
   show as one); creates go on a second thread to put more asks in the lag window.
+- A2's test is the boundary function's unit test, not an end-to-end run (see Doing, 53ae72): no fault seam reaches a
+  placed write that ends unknown before its ask's deadline. A superseded write is placed but certainly not committed;
+  it stays unknown (the ruling: placed stays unknown), though a retry would be safe: the lead may widen unplaced to it.
+- tests/cluster/CMakeLists.txt (moved to cert-renewal) keeps two edits on the branch: root_write_handoff and
+  placed_boundary registered as ctest cases. It comes back with membership_root.*.
 - tests/cluster/test_cluster_parity_placement.cc:98 changed (one line, outside the file set): it called
   `create_index` with the old callback and would not build. Lead: add it to the set with membership_root.*.
