@@ -12,33 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A2: an end-to-end proposed-but-unknown write isn't reproducible here: with no partition seam, a
-  placed write that can't commit waits until it is superseded or closed, past the ask's 2 s. The
-  boundary rests on the consensus/strata contract (a refusal of a read or a propose places nothing,
-  DRIVER.md "Staged proposals"), plus root_write_handoff's no-conflict check. A retry after the write's
-  own apply shows as a conflict there. Probe 261223-041834-53ae72 runs root_write_handoff x10 at
-  m2-placed-as-unplaced (912d23c7e) to see whether that check kills m2. If it does not, A2 needs a
-  partition seam in the test fixture (a lead ruling: new scope).
-- dcb933 (8 runs at 7e4c99d58): 4 failed, misses "create unknown" 305-510 ms (4), "replace unknown" 417 ms (1), no
-  read unknowns, no conflicts; all during node 1's leave. Named from code: candidate (b). The leave transfers the
-  lead; an entry placed before the transfer is on the target (consensus refuses proposals while transferring, Busy,
-  which is unplaced), the new leader commits it, and the old leader's propose completes applied as a follower; then
-  create_index/replace_attributes read the record back with `index_at`, which answers unknown off the leader (role
-  check) or during the transfer (the read index is refused Busy). Superseded (another term's entry at the placement)
-  needs the target to lack the entry, which the transfer rules out; closed needs the group closing first.
-- Fix (15ff91abc): a decided write (applied, or refused at prepare) reads its answer from the replica's own applied
-  records on the chore (`Group::own`, as the snapshot's cold read does), whatever its role; a refusal it cannot read
-  answers unplaced (nothing placed). A failed (placed, unknown) one still reads at the leader and stays unknown.
-- 53ae72 (m2 at 912d23c7e, 10 runs): 6 failed, all on the same residual unknowns, 0 conflicts: the no-conflict check
-  does not kill m2. The end-to-end plan (followers stopped) cannot either: a placed write at the leader waits with no
-  deadline until it commits (applied, the followers restarted) or is superseded (a follower elected; definitely not
-  committed, so m2's retry is right there); the truly unknown endings (closed, compacted, fenced) need a fault seam.
-  So A2 is pinned where the boundary is drawn: `membership::placed(placements, replied, accepted)` (strata's own
-  placement count; unplaced only with none and no reply), used by `submit`, unit-tested by value in
-  cluster_shard_map_placed_boundary. m2 rebuilt against it (d20f37f78); m1 rebuilt on 15ff91abc (ebe1d33b6).
-- Probe 261223-051207-4aaea6 at 15ff91abc: root_write_handoff 0 of 8 runs failed, 0 unknown, 0 other (3 replaced,
-  3-4 created a run; at 7e4c99d58: 4 of 8 failed); placed_boundary, attributes, view_write_answer, root_read_handoff pass.
-
 - Review fix round 1 (correctness CHANGES at 15ff91abc). F1: root_write_handoff now also writes from node 2 (stays;
   its copy names the leaving leader), replacing its own path g at its stamp and creating fresh paths, values checked as
   before; `ShardMap::served_unplaced()` counts the asks `serve` answered unplaced and the test requires it above zero.
