@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-040941-063d8d 261223-040944-d490a3 261223-040946-fd33e8 261223-040949-fec737 261223-040952-932d87 261223-040954-189f61 (r2: change 4 build; t6; g2-g5)
+State: waiting on jobs 261223-040941-063d8d 261223-040944-d490a3 261223-040946-fd33e8 261223-040949-fec737 261223-040952-932d87 261223-040954-189f61 261223-041047-ccce01 261223-041050-5e9369 261223-041052-a9225a 261223-041055-1a9c79 261223-041057-e0d8e2 261223-041059-4a057d 261223-041101-d790aa
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -88,6 +88,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261223-040941-063d8d (bin/xapiand-S-46360a214), t6 261223-040944-d490a3 (reqcpu: view a7e05f1c5, head, head with
   MallocMediumZone=0 = the class's upper bound, X), g2-g5 261223-040946-fd33e8, -040949-fec737, -040952-932d87,
   -040954-189f61.
+- Change 4's proof, queued after build 063d8d: identity (c4 loads, then c4 and head answer) C-wiki
+  261223-041047-ccce01, C-logs 261223-041050-5e9369 (id4/); A/B rounds 1-5 (abround.sh ab/c4, head and c4 each
+  against X) 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa.
 
 ## Next
 
@@ -126,6 +129,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
+| A3 (r2 change 4, pending) | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
 | A2 (r2, pending) | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
 | A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; site R's share, docs "Probe r1": build 261221-204357-52a89d, identity 261221-204408-8aaad5, 261221-204411-3c61c6, t3 261221-204413-578a5a, A/B r1 261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99, t4 261221-214006-f062b1; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
 | (build) | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b = the merged head's src) |
