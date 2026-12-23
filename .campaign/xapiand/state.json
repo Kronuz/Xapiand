@@ -50072,18 +50072,12 @@
       "needs": [
         "query-floor"
       ],
-      "parked": "2026-12-23T11:55:44",
       "provides": [],
-      "question": "A3's latency instrument for the sub-0.4 ms classes: a C client for the latency phase (lead's recommendation), S/X on the server window only, or A3 ruled unmet for those classes",
-      "reason": "the Python driver is half of each request in both arms, so 0.8 at the client needs S's server window cut 44-61% (r4, docs/perf/query-floor-wiki.md)",
       "repo": ".",
       "risk": "normal",
-      "status": "blocked",
+      "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "until": [
-        "owner"
-      ],
-      "updated": "2026-12-23T14:16:15",
+      "updated": "2026-12-23T14:16:32",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
