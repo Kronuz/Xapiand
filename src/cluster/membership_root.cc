@@ -37,11 +37,24 @@
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
 #include "cluster/tombstone.h"        // for cluster::tombstoned, cluster::tombstone_holders
+#include "hashes.hh"                  // for xxh64
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
 #include "strata/group/submit.hh"     // for strata::group::writer
 #include "strata/placement/repair.hh" // for strata::placement::drain
 #include "strata/placement/root.hh"   // for strata::placement::root, view
 #include "task.hh"                    // for task::blocking_scheduler
+
+std::size_t std::hash<cluster::membership::ViewKey>::operator()(const cluster::membership::ViewKey& key) const noexcept {
+	static const std::uint64_t seed = [] {
+		try {
+			std::random_device entropy;
+			return (std::uint64_t(entropy()) << 32) ^ entropy();
+		} catch (...) {
+			return std::uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+		}
+	}();
+	return static_cast<std::size_t>(xxh64::hash(std::string_view(key.path), seed));
+}
 
 namespace cluster::membership {
 
@@ -447,18 +460,25 @@ void RootChanges::applied(std::uint64_t index, bool command, std::string_view by
 			// strata refuses it at apply: it changed nothing
 		}
 	}
+	std::vector<std::string> paths;
+	if (c) {
+		for (const auto& w : c->writes) {
+			if (auto path = sp::path_of(w.key)) {
+				if (view) {
+					view->erase(ViewKey{*path});
+				}
+				paths.push_back(std::move(*path));
+			}
+		}
+	}
 	std::lock_guard<std::mutex> hold(mtx_);
 	if (last_ == 0 || index != last_ + 1) {
 		ring_.clear();
 		floor_ = index - 1;
 	}
 	last_ = index;
-	if (c) {
-		for (const auto& w : c->writes) {
-			if (auto path = sp::path_of(w.key)) {
-				ring_.emplace_back(index, std::move(*path));
-			}
-		}
+	for (auto& path : paths) {
+		ring_.emplace_back(index, std::move(path));
 	}
 	while (ring_.size() > CHANGES) {
 		floor_ = ring_.front().first;
@@ -485,12 +505,20 @@ rpc::RootChange RootChanges::since(std::uint64_t known, std::uint64_t epoch) con
 	return change;
 }
 
-// The root's application, its change ring fed as every entry applies (strata's `advance`, at every replica).
+// The root's application, its change ring fed and its records view emptied by path as every entry applies (strata's
+// `advance`, at every replica), the whole view by an install's decode.
 struct RootApp : sp::root {
 	RootChanges* changes = nullptr;
 	void advance(state& s, const sg::entry& e) const {
 		sp::root::advance(s, e);
 		changes->applied(e.index, e.kind == cs::EntryKind::Command, e.command);
+	}
+	state decode(std::string_view bytes) const {
+		auto s = sp::root::decode(bytes);
+		if (changes->view) {
+			changes->view->clear();
+		}
+		return s;
 	}
 };
 static_assert(sg::application<RootApp>);
@@ -499,6 +527,7 @@ struct RootRecords::Group {
 	using group_type = sg::group<RootApp>;
 	using index_type = group_type::index_type;
 
+	std::shared_ptr<RecordsView> view;  // outlives the group, whose chore erases from it
 	Groups& groups;
 	cs::GroupId id;
 	sg::loop* loop;
@@ -518,9 +547,11 @@ struct RootRecords::Group {
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
-	Group(Groups& groups_, cs::GroupId id_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
-		: groups(groups_), id(id_), loop(&groups_.loop_of(id)), self(self_), incarnation(incarnation_), cluster(cluster_),
+	Group(Groups& groups_, cs::GroupId id_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_,
+		  std::shared_ptr<RecordsView> view_)
+		: view(std::move(view_)), groups(groups_), id(id_), loop(&groups_.loop_of(id)), self(self_), incarnation(incarnation_), cluster(cluster_),
 		  chore(groups_.chore()) {
+		changes.view = view.get();
 		std::filesystem::create_directories(root / "records");
 		group_type::config c;
 		c.id = id;
@@ -1051,7 +1082,7 @@ void RootRecords::open(bool found) {
 	if (!incarnation) {
 		return;  // no replica here: the directory names this node when the root adds it
 	}
-	group_ = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
+	group_ = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_, view_);
 	try {
 		blocking(group_->loop->scheduler(), group_->open());
 	} catch (const sg::group_fenced&) {
@@ -1099,7 +1130,8 @@ void RootRecords::arm() {
 	});
 }
 
-void RootRecords::take(RootSnapshot s) {
+void RootRecords::take(RootSnapshot s, bool damaged) {
+	const bool led = snapshot_.leader == self_;
 	peers_ = s.peers;
 	if (s.installing != installing_) {
 		installing_ = s.installing;
@@ -1117,6 +1149,11 @@ void RootRecords::take(RootSnapshot s) {
 	} else {
 		snapshot_.leader = s.leader;
 	}
+	// The view's one role clear: this node gained or lost the lead, or its replica turned damaged (it applies nothing).
+	if (led != (snapshot_.leader == self_) || (damaged && !damaged_)) {
+		view_->clear();
+	}
+	damaged_ = damaged;
 }
 
 ColdAnswer RootRecords::cold(NodeId node, std::uint64_t number) {
@@ -1145,13 +1182,14 @@ void RootRecords::refresh() {
 	auto* g = group_.get();
 	const bool local = Clock::now() - cold_asked_ < std::chrono::seconds(2);
 	task::spawn(g->loop->scheduler(), g->read(local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
-		asio::post(home_, [this, alive, s = std::move(s)]() mutable {
+		const bool damaged = g->group->damaged();
+		asio::post(home_, [this, alive, s = std::move(s), damaged]() mutable {
 			if (!*alive) {
 				return;
 			}
 			refreshing_ = false;
 			if (s) {
-				take(std::move(*s));
+				take(std::move(*s), damaged);
 				repair();
 			}
 		});
@@ -1229,7 +1267,7 @@ void RootRecords::join(std::uint64_t incarnation) {
 		std::unique_ptr<Group> g;
 		try {
 			save_incarnation(directory_, incarnation);
-			g = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
+			g = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_, view_);
 			blocking(g->loop->scheduler(), g->open());
 		} catch (const std::exception&) {
 			g.reset();  // tried again at the next list
@@ -1255,6 +1293,7 @@ void RootRecords::drop() {
 	std::shared_ptr<Group> g(std::move(group_));
 	g->closed = true;
 	snapshot_ = RootSnapshot{};
+	view_->clear();
 	asio::post(work_, [this, alive = alive_, g] {
 		while (g->inflight.load()) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1373,6 +1412,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
+		view_->clear();
 		return true;
 	}
 	const auto past = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
@@ -1404,6 +1444,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 		if (group_) {
 			group_->closed = true;
 		}
+		view_->clear();
 		quiet->set_value(group_.release());
 	});
 	if (!in_time(at_home)) {

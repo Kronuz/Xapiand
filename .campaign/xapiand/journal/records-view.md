@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: ready for review: design revision 2 closes F1 (blocking), F5, F6, F8; decides F2, F3, F7 (all in scope)
+State: working: implementation round 1 (D1-D10 built; A2 tests in test_shard_map.cc)
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,6 +21,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   stays the home loop's (D1, D2). F2 stripe generations, F7 counted clear and release outside the lock: in scope of
   the library quest. F3 in scope via D3's write erase. D2's "as today" replaced by today's rule (shard_map.cc:143,
   :162-170) and the hit cost (72.9-125 ns against 76-91 us).
+
+- 2026-12-22 implementation: the view built (membership_root.h `RecordsView`/`ViewKey`/`Kept`; RootChanges::applied
+  erases, RootApp::decode clears, `take` clears on a lead move or the damaged edge, `drop` and `close` clear;
+  ShardMap reads on the caller's thread, fills at the miss's generations, every write's answer erases in
+  `lookup_until`). Tests `view_*` in test_shard_map.cc. msg-1335 (generation-cache pin, CMakeLists.txt) and msg-1336
+  (test_cluster_node.cc:1197 asserts the leader caches nothing) sent to the lead.
 
 ## Next
 
