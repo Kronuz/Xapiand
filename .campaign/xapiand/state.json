@@ -41807,9 +41807,9 @@
       "provides": [],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T16:06:37",
+      "updated": "2026-12-23T16:25:10",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
