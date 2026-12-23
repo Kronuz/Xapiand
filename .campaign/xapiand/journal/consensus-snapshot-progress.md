@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,8 +20,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Build and run snapshot_progress_test + snapshot_first_flight_test + driver_install_test locally
-   under quiet light; then commit, push, submit A1/A2 (fails-without at both mutants), A3 ASan x20.
+1. Code at consensus:c928ab6; local runs passed (steady 6250 ms = 3.1x, one flight, 0 TimedOut;
+   stalled/silent released 2000 ms after the last Credit; first_flight first/gone/corrupt pass).
+   Submit A1/A2 suite, the two mutants, A3 ASan x20; push; CI for A4.
 
 ## Blocked on
 
