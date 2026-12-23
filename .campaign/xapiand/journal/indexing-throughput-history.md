@@ -104,3 +104,46 @@ Doing entries trimmed from the journal, oldest first.
     corpora, at named commits (T2's head and T3's).
 
 
+- msg-2 (lead, T3 option 1 approved with conditions): master merged (Xapiand's quest-file Decision). Correction to
+  the plan: C-logs does not take new numeric ids. Its index has no `_id` type, so Schema::index mints a UUID per
+  document outside the turn (index.cc:195-218); only an index whose `_id` is integer, positive or floating issues
+  ids under the turn. Option 2 (a speculative encode before the turn) would therefore hit on both corpora on this
+  load and miss only on replaces and issued ids. Option 1 stays: it is identical for every write, replaces and
+  issued ids included, and needs no prediction. Option 2 goes to the lead only if option 1 measures short.
+
+- T3 code: `DeferredWrite` (shard.cc; declared in pool.h). `do_replace_term` with a deferred write passes no
+  `finalise` to prepare, and `write_document` keeps the prepared write and blobs. `restore_slice` runs the ordering
+  chores, then `encode_chore` x K (K = min(encode_chores = 4, n/32 rounded up); contiguous runs; `task::when_all` in
+  the turn's coroutine, so no loop thread blocks), then one chore that batches in input order and closes the commands.
+  Seams for tests: `seam_finalise_in_prepare` (finalise inside prepare, the order before T3),
+  `seam_encode_throws_at`, `seam_encode_chore_fails` (throws task::cancelled, which is what a cancelled chore's
+  awaiter gets), `seam_tap` (copies every entry). Tests in tests/test_indexing_restructure_turn.cc: `entries`
+  checks byte-identical entries across in-prepare, 1 chore and 4 chores, on keys (replaces, a repeated key), numeric
+  ids (issued and explicit), and the C-logs and C-wiki first 2,000 lines via XAPIAND_IR_LOGS/WIKI. `throws` and
+  `cancelled`: the failed writes are reported, the count drops by the failed ones, every id is written once at
+  version 1, and the next RESTORE's ids lie above every id issued before.
+
+
+- T3 code Xapiand:9bf6c55c5. Local (quiet light, build-t2 Release): turn tests 491 checks pass. `entries` compares
+  writes, not whole entries: an A/A of the in-prepare arm showed entry bounds differ between two runs of the same arm
+  (590,119 against 707,180 bytes for entry 0 of C-logs: the slices' bounds follow timing), so the tap encodes each
+  batched write alone with its docid cleared. Every write matches across the three arms: keys 602, numeric 602,
+  C-logs 2,000, C-wiki 2,000.
+
+
+- A/B harness broken for strata against strata: run.sh hands ab.sh's second binary to closing_floor.py as arm X,
+  which it starts with `--solo`; strata's xapiand rejects the flag (exit 109 in 0.6 s). It failed T2's A/B 5529ec and
+  T3's e5dd56; the lead cancelled 0d1e81, 413444, cac367. Fix: run.sh takes RUN_AS_S=1 (ab.sh exports it): each arm
+  runs as the harness's S with its own capture wrapper and --out, then moves to X's place for sx_summary.py. The jobs
+  use the home's .scratch/xapiand/indexing-throughput/ (ab.sh, run.sh, capture.py, sx_summary.py); the committed
+  copy is this branch's .scratch/indexing-throughput/harness/.
+
+
+- Harness fix proved: dry round 261223-022157-aa187e (strict, C-wiki 50,000, 1 round; 5,000 is not a prepared
+  sample, a30a55 failed on that) ran both arms: S = T3 9,463 docs/s, X = T2 8,095 (1.169), CPU-s/1k 0.2215 / 0.2208.
+  T3 jobs: turn tests 76d84a passed (491 checks, both corpora); mutant ad87c0 killed (8 FAIL at
+  test_indexing_restructure_turn.cc:343, `entries`). Exclusive at Xapiand:4cc0fdab7 (src as 9bf6c55c5), 5 rounds,
+  S = T3, X = T2 d9c80c016, out the home's .scratch/xapiand/indexing-throughput/ab-t3/: A/B C-logs a5a81a, C-wiki
+  fbf2d0; A/A C-logs 885206, C-wiki b93e92.
+
+

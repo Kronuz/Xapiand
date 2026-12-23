@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review
+State: waiting on jobs 163dcf e9b510 3fdef7 ec2f02 cc0bb0 a6dd25 041a4a e9f66a 652549 01c0ff
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,44 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- msg-2 (lead, T3 option 1 approved with conditions): master merged (Xapiand's quest-file Decision). Correction to
-  the plan: C-logs does not take new numeric ids. Its index has no `_id` type, so Schema::index mints a UUID per
-  document outside the turn (index.cc:195-218); only an index whose `_id` is integer, positive or floating issues
-  ids under the turn. Option 2 (a speculative encode before the turn) would therefore hit on both corpora on this
-  load and miss only on replaces and issued ids. Option 1 stays: it is identical for every write, replaces and
-  issued ids included, and needs no prediction. Option 2 goes to the lead only if option 1 measures short.
-- T3 code: `DeferredWrite` (shard.cc; declared in pool.h). `do_replace_term` with a deferred write passes no
-  `finalise` to prepare, and `write_document` keeps the prepared write and blobs. `restore_slice` runs the ordering
-  chores, then `encode_chore` x K (K = min(encode_chores = 4, n/32 rounded up); contiguous runs; `task::when_all` in
-  the turn's coroutine, so no loop thread blocks), then one chore that batches in input order and closes the commands.
-  Seams for tests: `seam_finalise_in_prepare` (finalise inside prepare, the order before T3),
-  `seam_encode_throws_at`, `seam_encode_chore_fails` (throws task::cancelled, which is what a cancelled chore's
-  awaiter gets), `seam_tap` (copies every entry). Tests in tests/test_indexing_restructure_turn.cc: `entries`
-  checks byte-identical entries across in-prepare, 1 chore and 4 chores, on keys (replaces, a repeated key), numeric
-  ids (issued and explicit), and the C-logs and C-wiki first 2,000 lines via XAPIAND_IR_LOGS/WIKI. `throws` and
-  `cancelled`: the failed writes are reported, the count drops by the failed ones, every id is written once at
-  version 1, and the next RESTORE's ids lie above every id issued before.
-
-- T3 code Xapiand:9bf6c55c5. Local (quiet light, build-t2 Release): turn tests 491 checks pass. `entries` compares
-  writes, not whole entries: an A/A of the in-prepare arm showed entry bounds differ between two runs of the same arm
-  (590,119 against 707,180 bytes for entry 0 of C-logs: the slices' bounds follow timing), so the tap encodes each
-  batched write alone with its docid cleared. Every write matches across the three arms: keys 602, numeric 602,
-  C-logs 2,000, C-wiki 2,000.
-
-- A/B harness broken for strata against strata: run.sh hands ab.sh's second binary to closing_floor.py as arm X,
-  which it starts with `--solo`; strata's xapiand rejects the flag (exit 109 in 0.6 s). It failed T2's A/B 5529ec and
-  T3's e5dd56; the lead cancelled 0d1e81, 413444, cac367. Fix: run.sh takes RUN_AS_S=1 (ab.sh exports it): each arm
-  runs as the harness's S with its own capture wrapper and --out, then moves to X's place for sx_summary.py. The jobs
-  use the home's .scratch/xapiand/indexing-throughput/ (ab.sh, run.sh, capture.py, sx_summary.py); the committed
-  copy is this branch's .scratch/indexing-throughput/harness/.
-
-- Harness fix proved: dry round 261223-022157-aa187e (strict, C-wiki 50,000, 1 round; 5,000 is not a prepared
-  sample, a30a55 failed on that) ran both arms: S = T3 9,463 docs/s, X = T2 8,095 (1.169), CPU-s/1k 0.2215 / 0.2208.
-  T3 jobs: turn tests 76d84a passed (491 checks, both corpora); mutant ad87c0 killed (8 FAIL at
-  test_indexing_restructure_turn.cc:343, `entries`). Exclusive at Xapiand:4cc0fdab7 (src as 9bf6c55c5), 5 rounds,
-  S = T3, X = T2 d9c80c016, out the home's .scratch/xapiand/indexing-throughput/ab-t3/: A/B C-logs a5a81a, C-wiki
-  fbf2d0; A/A C-logs 885206, C-wiki b93e92.
 
 - T3 measured (exclusive, 5 rounds, both arms as S): A/B a5a81a C-logs 21,780 against T2 18,760 docs/s (1.161,
   A/A 885206 1.004), CPU-s/1k 0.117 / 0.113 (1.035, A/A 1.014); fbf2d0 C-wiki 9,731 / 8,325 (1.169, A/A b93e92 0.983),
@@ -103,13 +65,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   replaces are the misses; prepare decides version 1 for both e1 writes, as T3 did, and e1 lands at 2); issued ids 0/0;
   off 0. Local (quiet light, build-t2): all turn tests pass, 4 arms identical (keys 604, numeric 602, C-logs 2,000,
   C-wiki 2,000 writes); guess 14 checks.
+- T4 jobs at Xapiand:ae14bbd6d: turn tests 261223-041557-163dcf (A4, both corpora); mutant M1 261223-041559-e9b510
+  (version check dropped: replaces keep a version-1 record, `entries` must fail); mutant M2 261223-041601-3fdef7
+  (issued-id writes speculated: the record misses its issued `_id`, `entries` must fail); TSan 261223-041603-ec2f02
+  (--cpus 4); suite 261223-041605-cc0bb0 (campaign verify). Exclusive, S = T4, X = T3 at Xapiand:55f81c9ad (T3 with
+  master merged, T4's parent), 5 rounds, both arms as S, out the home's .scratch/xapiand/indexing-throughput/ab-t4/:
+  A/B C-logs 261223-041623-a6dd25, C-wiki 261223-041624-041a4a; A/A C-logs 261223-041625-e9f66a, C-wiki
+  261223-041626-652549. Profile 261223-041641-01c0ff (strict, prof.sh, out prof-t4/). An invalid (exit 124) strict or
+  exclusive round is rerun once.
 
 ## Next
 
-1. T4: local turn tests (all five + guess) and the three mutants locally once; commit, State "ready for review", then
-   jobs: turn tests (both corpora), mutants M1 (version check) and M2 (issued-id guard), TSan, the suite, the
-   exclusive A/B against T3 (Xapiand:9bf6c55c5) with A/A, both corpora, 5 rounds.
-2. Profile at T4 (T1's method); T5 plan for UUIDGenerator's and Node::get_node's mutexes if they still show.
+1. When the jobs end: rows in docs/perf/indexing-restructure.md ("indexing-throughput T4": docs/s and CPU per
+   document, A/A beside, hits on both corpora), and the profile's turn and worker shares beside T3's.
+2. T5 from the profile: if UUIDGenerator's mutex (`cuuid_v6::generate`) and `Node::get_node`'s still show on the
+   workers, plan taking them off the path here, and build it if it touches no format or durability.
 
 ## Blocked on
 
@@ -160,6 +130,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- T4: the speculation is the record (`finalised_record`), not the whole `command_write`: the serialize needs the
+  engine's stamp (`StrataDocument::stamp`), which `engine::Document::Native` does not offer and src/engine/strata is
+  outside the set. It moves `finalise_write` (22.0% of the encode's 33.6% busy) off the turn; `command_write` (5.0%)
+  stays in the turn's encode chores.
+- T4: speculated are writes with no placed docid, not NEW_NUMERIC_KEY, naming no stored blob: the turn changes no
+  other write's record before finalising it (issue_id, stage_blobs), so the version is the one input compared in the
+  turn. The stored-blob guard has no mutant: no RESTORE test input names a stored blob.
+- T4: the A/B baseline is Xapiand:55f81c9ad (T3 with master merged, T4's parent), not 9bf6c55c5, so master's merge
+  is in both arms.
 
 - T3: K = min(4, n/32 rounded up), contiguous runs; one batching chore after the encode. If the batching chore fails,
   every encoded write fails with its error and no command is proposed; the trailing id counter still logs the ids.
