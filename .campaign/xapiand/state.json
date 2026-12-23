@@ -32321,12 +32321,12 @@
       ],
       "consumes": [],
       "files": [
-        "include/strata/group/group.hh",
-        "include/strata/group/submit.hh",
-        "src/group/**",
-        "tests/group/**",
+        "include/strata/group/**",
+        "include/strata/core/index_flush.hh",
+        "test/group/**",
         "docs/design/group-commit-flush.md",
         "docs/mechanisms/group-commit-flush.md",
+        "docs/mechanisms/parallel-ingest.md",
         "docs/perf/group-commit-flush.md"
       ],
       "landed": [],
@@ -32340,7 +32340,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Concurrent commits in one index group share one device flush",
-      "updated": "2026-12-23T03:45:43"
+      "updated": "2026-12-23T03:46:02"
     },
     "group-core": {
       "accepted": {},
