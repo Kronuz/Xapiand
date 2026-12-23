@@ -206,3 +206,124 @@ consensus at bc89f1a (the `CMakeLists.txt:753` pin, copied under
 No job and no executable model ran. D7 and D8 both follow from the cited code, so neither is a
 dispute that reading could not settle. Still not checked: `NodePins::verifies` under the second CA
 of a same-subject pair (now consensus C9), and strata's own consensus pin.
+
+## Re-check (revision 3, bc2f7d31d)
+
+Commit: bc2f7d31d
+Verdict: APPROVE
+Date: 2026-12-23
+
+This is the converge round. Revision 3 closes D7, D8, N11 and N12, and it breaks nothing approved
+earlier. Four non-blocking notes remain, N13 to N16. Two of them are test specifications the
+consensus quest must carry: C2's mutant is equivalent (N13), and C11 needs a forced interleaving
+(N14). The other two settle by unit tests or by the lead's wording (N15, N16). None is a defect
+that cuts a node or aborts a call.
+
+### Evidence I relied on
+
+None. This is a design round with no jobs (`campaign status cert-ca-replace`: 0 of 4 criteria).
+Between 8203997c6 and bc2f7d31d only the note and the journal changed. I read consensus at
+bc89f1a, the pin at `CMakeLists.txt:753`. The copies under
+`.scratch/xapiand/review-cert-ca-replace-design/consensus/` match `git show bc89f1a:` byte for
+byte (cmp).
+
+### What I checked myself
+
+- **D7, the break-before-make walk (note D9 "The stall"; "Consensus quest" item 1, steps 1-5).**
+  Each step matches the pinned code.
+  1. `Lane::drain` sends Drain and ends only own calls not yet sent (`not_processed(~0)`,
+     rpc.h:462-469). At the peer, `drained_by_peer` sets `peer_drained_` and ends its calls above
+     the id (rpc.h:851-868), so `draining()` is true at both ends (rpc.h:472).
+  2. A call placed while the lane drains goes to `pending` (host_transport.h:1477-1481). The old
+     link keeps the slot: `pump` only feeds while the host lane's `link` is set and never dials
+     (:1045-1047), and `find` and `wins` still count the open connection (links.h:165-168,
+     :497-499).
+  3. `drained()` needs this end's Drain and an empty call table, served calls included
+     (rpc.h:470). `feed` then calls `connection.close()` (host_transport.h:1146-1148), and the
+     peer answers close_notify with its own once its queue is out (connection.h:167-173, :348).
+  4. `ended` clears the host lane, closes the now-empty rpc lane (:1207-1213, :1643-1649) and
+     pumps a redial when calls are pending (:1214-1217). `open_rpc` hands the pending calls to the
+     new lane (:1529-1533).
+  5. `drain_by` is armed only at the end that sent Drain (`start_drain`, :1546). `expire_rpc`
+     aborts the connection at that time (:1823-1824), and the peer then ends on the failed
+     connection. A call queued past its own deadline ends `timed_out` (:1806-1818).
+
+  The bound is right: `drain_by` (30 s) + `dial` (5 s, links.h:22) + `redial` (200 ms, :345), plus
+  one handshake. The `redial` term is reached exactly when this end's dial reaches a peer that
+  still counts its old link: `wins` refuses it, the dial is `lost`, and `dial_after` is set
+  (:1065-1068). After a graceful close the peer has already ended, so no spacing is added. Xapiand's
+  30 s has its reason (write deadlines grow by a second per MiB, note D9), and rotate-stall's mutant
+  at 5 s makes it load-bearing.
+
+  C2's checks (answered after the held call, the new link after the old one ended) test the
+  ordering. Its mutant does not (N13). C11's checks (byte-equal snapshot, matched frame counts,
+  `refused` 0, no term change) are values, and its `abort()` mutant loses the frames of the last
+  `feed`. Its claim that "the old link's frames are never refused" is not exact at the end that sent
+  Drain (N14). rotate-stall checks values and has a load-bearing mutant. Its pass condition overlaps
+  the lead's trigger (N16).
+- **D8, the start cells (note D8 "At start", decision D1 row 4, D10 row 2).**
+  - I walked [B, A] with an A leaf through a restart at each step. At `trusting` and `resigning`
+    the node links, since peers trust [B, A]. Its first directory replaces the unfired due time:
+    armed at R, or apply + u × W with the same draw. If the start round fires first, it re-signs
+    under A, which is harmless.
+  - After `settled(B)` no peer accepts the A leaf (`Links::reload`, `reserve` → `current`,
+    links.h:149-156, :519-528), so no directory arrives. Cell 2 fires at start + u × W₀. The round
+    pins [B, A] (D6), and a member under B answers by key pin, since the join exchange authenticates
+    neither end in TLS (admission_join.h:30-34). `save_joined` takes D7's row 2, the saved [B, A],
+    so the leaf under B is in the bundle. The node reloads and links, and its first directory
+    writes [B]. Row 4 and D10 row 2 hold, with no token.
+  - A2 `down-during` keeps node 4 down through `resigning` and restarts it after settle. Its mutant
+    (the membership-only start) leaves node 4 cut. Both match round 2's counterexample.
+  - Keying the draw by signer pin is sound. It is known at start, and a later reuse of an old pin
+    only reuses one node's uniform u.
+  - A whole-cluster restart mid-`resigning` fires most rounds within W₀, before any directory. The
+    join pool's refusals and the backoff bound that load, as the note states (slower, not wrong).
+- **N11.** D7 row 2 adds the token's CA only when its pin is outside the saved bundle and the offer
+  holds it: the result is [token's CA, saved first], at most two CAs, none repeated. The saved
+  bundle is otherwise byte-equal. The record, the directory and `read_bundle` each refuse two CAs
+  with one SPKI pin, `ca replace` refuses a key already in the bundle (D11), and D13's same-key
+  reissue stays refused (N6). One decoder per format still holds, each with one more refusal and
+  its unit test.
+- **N12.** Both deadlines run on the driving leader's steady clock. They count from its own commit,
+  or from its `full_at` after an election. A new leader therefore starts fresh, and each election
+  lengthens a step by at most one 10 min term. Steps never end early, and a leader whose wall
+  clock runs ahead cuts nobody. When a leader regains the lead without restarting, it counts from
+  its own commit, which is real elapsed time and so still safe. The total is bounded only by the
+  number of elections. A root that changes leader more than once every 10 min has a larger
+  problem, and the operator can retire a down member, which removes it from `trusting`'s wait.
+  This is acceptable as Q3 ruled. There is a fake-steady-clock unit test, and the election case is
+  A3 `partition-K3` and `partition-K5`.
+- **Earlier properties.**
+  - K1 to K6 are unchanged.
+  - One admission: rev 3 adds no signing or saving path. D7 row 2 still goes through `save_joined`,
+    and the start round goes through the exchange's `admit`.
+  - D1 to D6 stay closed. Decision D1's wait sets, D7's source order, the pair check and W's
+    measurement are untouched.
+  - The Renewal invariant now excludes start, which the cells answer. Every other event (trust,
+    save, load, the first directory) is still covered.
+
+### Status of re-check 2's findings
+
+| ID | Status | Where |
+|---|---|---|
+| D7 | closed | note D9 "Break-before-make", "The stall"; consensus item 1 steps 1-5; C2, C11; A1 `rotate-stall`. Test notes N13, N14 |
+| D8 | closed | note D8 "At start", cells 1-3; D1 behind-table row 4; D10 row 2; A2 `down-during` and its mutant; unit start cells |
+| N11 | closed | D7 row 2; D5 `read_bundle`; the D2 and D3 decoders; unit tests |
+| N12 | closed | decision D1 "Deadlines"; `ca_since` display only; fake-steady-clock unit test |
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| N13 | no | gap | this branch | C2's mutant is equivalent: "the draining link stops counting in `find` at Drain". Every Bulk dial goes through `pump`, which only feeds while the host lane's `link` is set (host_transport.h:1045-1047, :1061). `lane.link` clears only in `ended` (:1207-1209). With `find` mutated, nobody dials, the held call is answered `ok`, and C2 passes, so its fails-without job would not fail. | host_transport.h:1042-1061, :1085-1087, :1207-1217 | The mutant also has to make the redial: at Drain, the rotation pumps a dial while the old link drains (`pump` ignores a draining `lane.link`, and `find` and `wins` skip it). `established` then resets the lane, and `open_rpc` closes the draining lane (:1184-1189, :1512-1514), so the held call ends `connection_aborted`. Carry it into the consensus quest's C2. | link rotation without aborts | round 2 (finding D7's fix) |
+| N14 | no | gap | this branch | At the end that sent Drain, `find` stops counting the old link at `feed`'s `close()` (`draining()` is `closing_`, connection.h:94; links.h:165-168), not at `ended`. From step 3 on, `wins` there admits the peer's redial. The peer dials once its own connection ends, right after it sends close_notify (:1214-1217), while this end still reads the old stream up to that close_notify. If the new link is established first, frames the peer put before its close_notify are refused as stale (:1264-1266). Consensus item 1 claims the opposite ("never refused as stale, since the new link exists only after the old one ended"). The race is narrow (a TCP and TLS handshake against reading at most the credit window), so reading cannot settle it. | connection.h:94, :348; links.h:165-168, :497-499; host_transport.h:1146-1148, :1214-1217, :1264-1266 | Settle it by test as a criterion: C11's receiver-side run with a hook that holds the old connection's reads at the end that sent Drain until the redial's hellos complete. Checks: `refused` 0 and the frame counts match. If it fails, `wins` refuses a hello while the slot's old link has not ended, which keeps break-before-make, and that hooked run is the fails-without test. | link rotation without aborts | round 2 (finding D7's fix) |
+| N15 | no | gap | this branch | Start cell 1's token clause ("the token's pin outside the bundle: at once") also fires for a node renewed and settled under B, holding [B], whose run command still carries a token from before the replacement (pin A). D7 row 2 itself calls that run command the common case. Every such restart, at every node after every replacement, runs one needless renewal at the leader (an O(N) `prepare_admit` scan, finding D6), or, per failure row "a token older than the node's CA", backs off at the cap with a warning while linked. The node is never cut. | note D8 cell 1; D10 "The token flow" (`... answer ca: backoff at the cap`); failure rows | Make cell 1's token clause due within [0, W₀) like cell 2, and let the first applied directory replace it. The token-flow node ([A], leaf A, token B) cannot link, so its round still fires, and the old-token node links and skips the round. Unit start cell: [B], leaf B, token pin A, then a settled directory: armed at R, no round, no warning. Alternatively keep it and state its cost. | Renewal answers every step | round 1 (N3's fix) |
+| N16 | no | nit | this branch | A1 `rotate-stall` fails on any `timed_out` or refused call, and the lead's trigger opens make-before-break on the same observation. One result cannot both fail A1, so the quest does not land, and open a follow-up. Also, the p99 clause (above twice the outside p99) fires by construction once 1% of in-window calls queue behind a 64 MiB stream. | quest file Decisions (make-before-break trigger); note §Tests A1 `rotate-stall` | The lead's call. Either a `timed_out` or refused call fails A1, which makes make-before-break a prerequisite (say so), or rotate-stall drops it from its checks and leaves it to the trigger. Define the p99 sample (calls to the rotating pair only, or all pairs) so the trigger measures cost, not the queue. | link rotation without aborts | round 2 (finding D7's ruling) |
+
+### Not run
+
+No job and no executable model ran. N13 and N15 follow from the cited code. N14 is a timing race,
+settled by the hooked C11 run named above, as an implementation criterion and not as another text
+round. Still not checked: `NodePins::verifies` under the second CA of a same-subject pair
+(consensus C9); the cap of the renewal backoff under a whole-cluster restart mid-`resigning`
+(cert_renewal.cc:286-292); strata's own consensus pin.
