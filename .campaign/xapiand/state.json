@@ -49758,12 +49758,13 @@
           "verdict": "CHANGES"
         },
         "design": {
-          "at": "2026-12-23T01:01:12",
-          "base": "215b4326fb915aba1da6a9da0e7ebafe082a48e1",
+          "at": "2026-12-23T03:31:02",
+          "base": "5b7d673d7ca5ada3cc9e3d23617d9b8c70dd1928",
           "blobs": {
             "CMakeLists.txt": "100644:5963e0f245e8b8c2f508213ab97c3ec2a874360d",
             "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea",
             "docs/mechanisms/shard-groups.md": "100644:f42d3437b038353fd243e9d2f54f324d16b56303",
+            "docs/perf/query-floor-wiki.md": "100644:68545f2b7fb3a13cd659707afff26e37ec687ba1",
             "src/cluster/membership_root.cc": "100644:3d571cdbf1ede899a6729a6f5b08c9e57b526f8e",
             "src/cluster/membership_root.h": "100644:e0558b368e7fe8a98eeb1dce6be4353cde0194e4",
             "src/cluster/shard_map.cc": "100644:642cab3c4f7ff5c25445500d86e4f38aa36eb216",
@@ -49773,12 +49774,13 @@
             "tests/cluster/test_shard_map.cc": "100644:638e4e3c2de6a257cf42beb948b49734758b6e25"
           },
           "by": "review",
-          "commit": "e44b811e944fbbcc1df473d749a42bca20a375b4",
-          "criteria": "269d7cf74eaccaf0",
+          "commit": "4e819711d4d0cf82785184fbdd5d423d358a62e3",
+          "criteria": "6f905a5a3ae155e6",
           "diffs": {
             "CMakeLists.txt": "0dd7003c7d85035e",
             "docs/design/records-view.md": "a4e639d9283428d5",
             "docs/mechanisms/shard-groups.md": "63adf0247b974b44",
+            "docs/perf/query-floor-wiki.md": "124cac013aecac45",
             "src/cluster/membership_root.cc": "03e3a31a9e7af398",
             "src/cluster/membership_root.h": "d2fb7ddba2724be4",
             "src/cluster/shard_map.cc": "ff61dc27439abe47",
@@ -49788,7 +49790,7 @@
             "tests/cluster/test_shard_map.cc": "e6991376edc57a5d"
           },
           "findings": {},
-          "note": "converge ruling check APPROVE at ddd3015b7; N1 (write sibling of the leader gap, on main) goes to the hunt row",
+          "note": "",
           "review": "00bb70ecef4a3a036006c57b8fdc4e9fcdd6f87f",
           "reviewed": "",
           "verdict": "APPROVE"
@@ -49835,7 +49837,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-23T03:29:16",
+      "updated": "2026-12-23T03:31:02",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
