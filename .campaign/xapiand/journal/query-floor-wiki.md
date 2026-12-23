@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261223-103148-7d7e5b 261223-103155-eabaaa 261223-103254-326971
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 1. When t9 and p7 end: tabulate docs "r4" (per stage, head against X, with job ids), then the third-site answer under
    "For the lead" (one site that can reach 0.8 on and/count and phrase by its measured share, or none, with the
    arithmetic). Do not build it.
-2. The suite at Xapiand:ecac0a647 (the kept node walk and its two read tests): its result goes in the A1 row.
+2. The suite 261223-103254-326971 at Xapiand:ecac0a647 (the kept node walk, its two read tests): the A1 row.
 
 ## Blocked on
 
@@ -42,6 +42,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
+| A1 (r3 revert, kept node walk) | 261223-103254-326971 (running) |
 | A2 (r4, per stage) | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa (running) |
 | A3 (r3 site E, done: not resolved, reverted at Xapiand:ecac0a647; docs "ab/e") | identity 261223-092108-d7ca18, 261223-092110-190ad1; A/B ab/e 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a, -092115-ad1ae1, -092116-2160d2 |
 | A2 (r3 site E) | profile p6 261223-092041-b82942; build 261223-092017-ff5e1b |
