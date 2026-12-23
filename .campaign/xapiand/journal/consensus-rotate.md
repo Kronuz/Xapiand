@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: ready for review; waiting on jobs 261223-103951-a62005 261223-103953-32392d 261223-103955-de2a12 261223-103958-0a6b3d 261223-104001-328053 261223-104004-aea6d7 261223-104006-f7e56d 261223-104009-10b8f1 261223-104012-14265c 261223-104015-f09950 261223-104018-ef1dc2 261223-104021-0819be 261223-104024-3d24e0 261223-104027-d0afd4 and CI at consensus:4666a27
+State: ready for review (fix round 1 at consensus:54e6eae)
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
