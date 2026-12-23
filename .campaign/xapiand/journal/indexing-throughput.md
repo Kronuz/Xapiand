@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 66b12e 071bd3 978de9 bf119c 0b4fee 7a5905 70228d 1fc3d0 f00e56 13f9d1
+State: working
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -50,10 +50,26 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   .scratch/xapiand/indexing-throughput/ab-s7/: A/B C-logs 261223-063814-70228d, C-wiki 261223-063815-1fc3d0; A/A
   C-logs 261223-063817-f00e56, C-wiki 261223-063818-13f9d1. An invalid (exit 124) round is rerun once.
 
+- S7 results (lead's step, 2026-12-23): exclusive A/B against T3 (Xapiand:55f81c9ad): C-logs 261223-074624-eb3a74
+  (valid rerun of 70228d, which hit the CPU limit, exit 124) docs/s 1.228, CPU/1k 0.965, peak 1.335 (A/A f00e56
+  1.013, 0.986, 0.968); C-wiki 1fc3d0 1.087, 0.994, 1.114 (A/A 13f9d1 1.007, 1.000, 1.006). Code jobs: turn tests
+  66b12e passed, suite 7a5905 passed, crash test 071bd3 passed (survive 250/250 full and Linux at both acks; macOS
+  plain 0/250 with the checkpoint whole; 10,610 checks).
+- S7 peak, first read of the footprint timelines (100 Hz, eb3a74 r1-r5): the peak is a transient 0.30-0.35 s after
+  the load starts in every round of both arms (S 145 MiB at 2.02 s, X 108 MiB); both jump 10 -> 90 MiB in the
+  load's first 30 ms; S then climbs to its peak and drops at 2.04 s, then sawtooths every ~0.3 s at lower crests
+  (119, 101, 96 MiB) and settles near 80 MiB, under X's 95-100 MiB at 3-4 s. The bound I read in the code: the
+  group log's pressure checkpoint (shard_group.cc:1053, `pressed()`: LOG_BYTES / 2 = 8 MiB placed or 32,768
+  entries, per shard, every in-turn proposal, PUT and RESTORE alike); no strata buffer budget is configured
+  (engine/strata/shard.cc `index_options`: no `budget`, `buffer_share` unlimited), and the autocommit debounce is
+  1 s (busy 3 s, forced 8-10 s), so within a run the log's bound is what cuts. Breakdown queued: 261223-082301-63f097
+  (MallocStackLogging, the high-water mark's live allocations, S7 and T3 on C-logs 200000, light).
+
 ## Next
 
-1. When S7's jobs end: rows in docs/perf/indexing-restructure.md ("indexing-throughput S7": docs/s, CPU per
-   document, peak, A/A beside), the A4 row from 66b12e, 0b4fee, 7a5905; a loser is reverted as T4 was.
+1. 63f097: name what the peak holds (write buffer, retained log entries, turn batches, allocator); state the bound
+   in bytes and what it scales with; S7 rows and the bound in docs/perf/indexing-restructure.md and the S7 design
+   section. If it scales with the RESTORE size, design the one byte budget (lead's step 2).
 2. Then a profile at S7 decides T5 (plan above) against A3's allocation work.
 
 ## Blocked on
@@ -113,6 +129,14 @@ Cross-job against X: about 2.69x C-logs, 4.02x C-wiki. Open: T3 short of plan; w
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+
+## Messages
+
+- msg-2 (T3 option 1 with conditions): done in T3 (Xapiand:9bf6c55c5, master merged); rows in the perf doc's T3 section.
+- msg-4 (design checks ruled; build T4, T5 if the mutexes show): T4 built, measured a loser and reverted (Decision
+  2026-12-23); T5 planned above, built only if S7's profile raises the mutexes' share.
+- msg-5 (why each RESTORE checkpoints when the journal is the WAL): answered by S7's design section in
+  docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
 
 ## Rulings I made
 
