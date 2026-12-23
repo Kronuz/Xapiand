@@ -18357,15 +18357,15 @@
       ],
       "parked": "2026-12-21T16:42:15",
       "provides": [],
-      "reason": "its consensus repin (008482d) needs a newer journal and rides strata-pin-leave-rows' pin commit; node.*, membership_* come to it then",
+      "reason": "needs consensus-founding-adopt (its founding API) before it starts; strata-pin-leave-rows' pin is in",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
       "until": [
-        "strata-pin-leave-rows"
+        "consensus-founding-adopt"
       ],
-      "updated": "2026-12-22T04:28:39",
+      "updated": "2026-12-22T19:19:22",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
