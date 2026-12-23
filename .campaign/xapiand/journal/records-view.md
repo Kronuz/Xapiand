@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261223-005341-809739 261223-005345-671172 261223-005348-35f5fc 261223-005351-76469f 261223-005947-43c7e4 261223-005949-e12a4e 261223-005952-0e9557 261222-225705-0083e4 261222-225707-0f82d1 261222-225708-627f61 261222-225710-f80740 261222-225712-04dab5 261222-225713-e3e96b 261222-225715-f1c64b 261222-225717-e8b883 261222-225718-589f32 261222-225720-1ca8c2
+State: waiting on jobs 261223-005947-43c7e4 261223-023126-3e3c2a 261223-023127-903b0b
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,12 +33,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   fixed at records-view:26fa179fc (Reader first; `Root::close` joins the home thread). Locally the three pass (4, 6,
   207 checks). The A3 TSan rerun at the head runs all three under TSan.
 
+- 2026-12-23 documentation + evidence step: master merged (records-view:52883a8c4, the accepted design re-check and
+  the converge ruling). A4's table written into docs/perf/query-floor-wiki.md ("A4 (records-view)"), from the chain at
+  records-view:a7e05f1c5; `git diff --stat a7e05f1c5 HEAD -- src` is empty at the head, so it measures the head's
+  server. Headline: wakeups per request 7.6-14.6 -> 1.3-3.4; C-wiki p50 1.18-1.66x faster than master on every class
+  (and/count S/X 1.40 -> 0.92, phrase/count 1.54 -> 0.86); C-logs within X's A/A except agg_stats/search p99 10% slower.
+  The quest's "identity unchanged" had no job in the chain: queued idcheck probes master vs head (wiki 3e3c2a, logs
+  903b0b). G1 closed: m9-m12 failed with FAIL lines, suite and TSan passed at 55dfa6e69.
+
 ## Next
 
-1. Read the fix round's jobs (Fix round 1 table below); then `campaign accept` is the lead's.
-2. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json via reqcpu.py's table; wiki/, logs/ via
-   `python3 /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki/compare.py .scratch/records-view/a4/wiki master head`):
-   the table into docs/perf/query-floor-wiki.md, then "ready for review".
+1. When 43c7e4 (G1/N2 tests at the head) and the identity probes 3e3c2a, 903b0b pass: State "ready to land" (the
+   identity line in query-floor-wiki.md's A4 loses "pending"). If an idcheck fails, its idcheck.json under
+   `.scratch/records-view/a4/id/` names the differing query.
 
 Fix round 1 (reviews/records-view-correctness.md). Each test passes at the head (A2 job below) and fails at its mutant:
 
@@ -94,9 +101,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f |
-| A2 | fix round 1 (the table under Next): G1 mutants m9-m12 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f (pending); the G1/N2 tests and every shard_map case at the head 261223-005947-43c7e4 (pending); suite at the head 261223-005949-e12a4e (pending). Earlier: fails-without at the mutants (all 8 killed; m8-leader-read-once: 261222-225655-4ef3a3 (done, killed)), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); suite 261222-234756-d47f66 at 349b313a3 (passed; it replaces 0d1457, which failed only cluster_parity_delete_writers, the lead's hunt row, Xapiand:54fd25c82); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
-| A3 | at the head 261223-005952-0e9557 (pending; reruns 45f004, which passed at 349b313a3). TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
-| A4 | chain at master 7c15611b8 and head a7e05f1c5 (pending): builds 261222-214456-5058ce, 261222-225701-e33771; server wakes per request (reqcpu t3) 261222-225703-59dde9; wiki r1-r5 261222-225705-0083e4, 261222-225707-0f82d1, 261222-225708-627f61, 261222-225710-f80740, 261222-225712-04dab5; logs r1-r5 261222-225713-e3e96b, 261222-225715-f1c64b, 261222-225717-e8b883, 261222-225718-589f32, 261222-225720-1ca8c2 (the chain at 98d3130e2 cancelled by the lead) |
+| A2 | fix round 1 (the table under Next): G1 mutants m9-m12, fails-without, each failed with FAIL lines: 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f; the G1/N2 tests and every shard_map case at the head 261223-005947-43c7e4 (pending); suite at 55dfa6e69 261223-005949-e12a4e (passed). Earlier: m1-m8 fails-without, all killed: 261222-225655-4ef3a3 (m8), 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (m1-m7); suite 261222-234756-d47f66 at 349b313a3 (passed) |
+| A3 | TSan at 55dfa6e69 261223-005952-0e9557 (passed); `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`) |
+| A4 | [artifact] `docs/perf/query-floor-wiki.md`, "A4 (records-view)": master 7c15611b8 vs head a7e05f1c5 (src/ identical to the head), builds ending 5058ce, e33771; server wakes per request ending 59dde9; C-wiki r1-r5 ending 0083e4, 0f82d1, 627f61, f80740, 04dab5; C-logs r1-r5 ending 1cc24d, 5ae296, e8b883, 589f32, 1ca8c2 (1cc24d and 5ae296 rerun e3e96b and f1c64b, which met the CPU speed limit: invalid, excluded); identity ending 3e3c2a (wiki), 903b0b (logs) (pending) |
 
 Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47, master 261222-211311-cd8779; with c17166's leader_down: head 261222-222617-680312, master 261222-222619-a4b59b; all four passed every round; cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
@@ -114,8 +121,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   a lone voter's open sets its snapshot as leader (membership_root.cc:1105-1110), so `take` sees no gain; it runs in
   a root of three, which also gives the loss with the replica kept (its last peer stopped). The planted record is a
   stale `Kept` (attributes "stale", version + 1000), the fill a pre-transition read would have left.
-- A4 is not rerun: this round changed tests/ and the journal only, src/ is identical to a7e05f1c5's, so the chain at
-  a7e05f1c5 measures the head's server. The tool marks its builds "ran other code" (the commit moved, not src/).
+- A4 is not rerun: this round changed tests/ and the journal only, src/ is identical to a7e05f1c5's (`git diff --stat
+  a7e05f1c5 HEAD -- src` empty at records-view:52883a8c4), so the chain at a7e05f1c5 measures the head's server. The
+  tool marks its builds "ran other code" (the commit moved, not src/) and the rounds "raced" (d47f66, the suite, ran in
+  the slot between the build and the rounds; the rounds run the copied binaries in `.scratch/records-view/a4/bin/`,
+  which no later job rebuilt): the lead's to accept.
+- A4's identity: the quest names "identity unchanged" and the chain had no identity job, so I queued `idcheck.sh`
+  probes (no `--for`) of master's and the head's binaries over both kept sets rather than assume it.
 - The leader-branch retry reuses `again_after(op, nullopt)`: reads are asked again to their deadline, a refused
   write (create, attributes) keeps its unknown outcome, the follower branch's one rule.
 
