@@ -42,6 +42,11 @@ D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies:
   indexing-throughput holds for S7: build it on this branch (gates decide landing, not starting);
   it joins the set when indexing-throughput lands, and this quest lands after it.
 
+- Owner, 2026-12-23 (D224): A3's latency phase uses a C client under harness/latency/ (keep-alive
+  HTTP/1.1, the same request bodies and order as speed-floor's driver, p50/p99 per class). The
+  index phase and the gate's other phases stay on speed-floor's driver. Before/after reruns at
+  master and at this branch with the C client; the r4 per-stage split rerun with it.
+
 ## May land early
 
 Each change with its identity test once it is measured.
