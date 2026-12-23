@@ -40,6 +40,18 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
   survives replay. Releasing the turn before `checkpoint()` is not built until B2's three hazards
   (shard.cc:674 `modified`, pool.h:219 `committed_`, :647 the single `commit_flight_`) each have a
   fix and a test.
+- Lead, 2026-12-23 (S7 design check, approved with conditions): a RESTORE without `?commit` ends
+  without its checkpoint and leaves it to the autocommit, so every write, PUT or RESTORE, is
+  acknowledged at the log's durability and `?commit` is the one opt-in to a checkpoint. Conditions:
+  1. The note states per platform what the log's sync gives an acknowledged write (macOS plain
+     syncs with F_BARRIERFSYNC, the checkpoint with F_FULLFSYNC; Linux and FreeBSD fdatasync), so
+     the durability change against today's RESTORE is stated honestly, not argued away.
+  2. The crash test is a power-loss model that drops unsynced writes (faultlab's faultfs), not only
+     SIGKILL, which the page cache survives: every acknowledged document is there at its version
+     after reopen, at ack=none and ack=quorum; the mutant skips replay past the checkpoint.
+  3. A failed RESTORE still answers its error; what it wrote is replayed or rolled back as a PUT's.
+  Build it on the branch now; src/server/search_views.cc joins the set when query-floor-wiki,
+  which holds it, lands or releases it. The note lands in docs/design with the T4 rows.
 
 ## May land early
 
