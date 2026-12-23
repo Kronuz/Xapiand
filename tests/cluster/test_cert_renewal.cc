@@ -232,8 +232,9 @@ struct IssuerMember {
 	std::unique_ptr<ct::Issuer> issuer;
 	Host host{1};
 
-	IssuerMember(Founded& f, std::chrono::seconds ahead, std::chrono::seconds retry = 1s) : ca_key(jd::key_of(f.record.ca_key)) {
-		std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(f.record.ca.data(), int(f.record.ca.size())), BIO_free);
+	IssuerMember(Founded& f, std::chrono::seconds ahead, std::chrono::seconds retry = 1s) : ca_key(jd::key_of(f.record.cas.at(0).key)) {
+		const auto& pem = f.record.cas.at(0).certificate;
+		std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
 		const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
 		issuer = std::make_unique<ct::Issuer>(ca.get(), ca_key.get(), cluster::node_prefix(f.cluster),
 			[](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> { co_return ct::Issuer::Assignment{2, ct::JoinFault::refused, {}}; }, 12s, retry);

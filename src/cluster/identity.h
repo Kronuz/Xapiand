@@ -126,30 +126,42 @@ struct RenewalTimes {
 };
 std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter);
 
-// M8: what a renewal sends, read from `dir`: the saved key, and a token of `cluster` pinning the
-// saved CA with no secret, which the root's admission answers by the key's pin alone. Throws
-// naming the file.
+// docs/design/ca-replace.md D5: the CAs `dir`'s ca.pem holds, newest first, one PEM entry each.
+// Throws naming the file for none, past max_bundle, one CA twice, or anything but certificates.
+std::vector<std::string> read_bundle(const std::filesystem::path& dir);
+
+// M8: what a renewal sends, read from `dir`: the saved key, and the pins of every CA of the saved
+// bundle (ca-replace.md D5, D6), with no secret: the root's admission answers it by the key's pin
+// alone. Throws naming the file.
 struct RenewalRequest {
-	kronuz::consensus::transport::JoinToken token;
+	Identity cluster{};
+	std::vector<kronuz::consensus::transport::Fingerprint> pins;
 	std::string key;  // PEM
 };
 RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster);
 
-// A join's or a renewal's exchange with the member at `at` (consensus's `join`, bounded by `limit`),
-// asking to be `node` (0: a new node); throws std::runtime_error when an asked node gets another.
+// A join's or a renewal's exchange with the member at `at` (consensus's `join` over `pins`, with
+// `secret`, bounded by `limit`), asking to be `node` (0: a new node); throws std::runtime_error when
+// an asked node gets another.
 task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop,
-															   asio::ip::tcp::endpoint at, kronuz::consensus::transport::JoinToken token,
+															   asio::ip::tcp::endpoint at, Identity cluster,
+															   std::vector<kronuz::consensus::transport::Fingerprint> pins, std::string secret,
 															   std::string key, std::string detail, NodeId node = 0,
 															   std::chrono::milliseconds limit = std::chrono::milliseconds(10000));
 
-// A join's or a renewal's answer saved (Joined::save: node.pem last) and loaded back; throws unless
-// it loads as a node of `cluster`, and as `node` when one is given.
+// ca-replace.md D7, every path's one save: `joined`'s certificate saved with `bundle` as ca.pem
+// (Joined::save: node.pem last) and loaded back. Refuses, saving nothing, a bundle bundle_pins
+// refuses, a certificate that does not chain to a CA of `bundle` on this node's clock, whose key
+// is not the saved node.key's, or that names another cluster, or another node than `node` when one
+// is given. The caller picks `bundle`: the applied directory's, else the saved ca.pem, else the
+// offer's (Joined::ca).
 NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,
-						 NodeId node = 0);
+						 NodeId node, const std::vector<std::string>& bundle);
 
 // M8's issue from the root's copy: node `node`'s certificate for its saved key (`key_pem`), signed in process by
-// `record`'s CA and key through the Issuer a root leader uses, for certificate_lifetime(). The
-// caller has admitted the key as `node` (RootRecords::issue_from_copy). Throws naming what failed.
+// `record`'s signer (ClusterRecord::signer) through the Issuer a root leader uses, for certificate_lifetime(). The
+// caller has admitted the key as `node` (RootRecords::issue_from_copy). The answer holds the certificate alone, no CA:
+// its save checks it against the node's own bundle (ca-replace.md D7). Throws naming what failed.
 kronuz::consensus::transport::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem);
 
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root

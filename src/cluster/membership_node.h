@@ -75,6 +75,8 @@ class Root {
 	virtual std::vector<NodeId> retired() const { return {}; }
 	// The root group's members as its records hold them (A10); none for a root that keeps no list.
 	virtual std::vector<rpc::RootMember> root_members() const { return {}; }
+	// The cluster record's CAs as the directory carries them (docs/design/ca-replace.md D3).
+	virtual rpc::DirectoryCa ca() const { return {}; }
 	// What a node's record holds: its keepalive's name, HTTP and cluster ports, and the pin its first
 	// join recorded.
 	struct Record {
@@ -183,6 +185,8 @@ class Membership {
 	// The root group's members the applied directory names (A10).
 	const std::vector<rpc::RootMember>& root_members() const noexcept { return root_members_; }
 	const std::set<NodeId>& retired() const noexcept { return retired_; }
+	// The applied directory's CAs (docs/design/ca-replace.md D3), served on with it.
+	const rpc::DirectoryCa& ca() const noexcept { return ca_; }
 	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
 	// This node's own liveness: `up` while it leads the root or the root leader answered its
 	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
@@ -201,7 +205,7 @@ class Membership {
 	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);
 	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
-			   const std::vector<NodeId>& retired);
+			   const std::vector<NodeId>& retired, rpc::DirectoryCa ca);
 	void sweep();
 	void lead();
 	// This leader's election, as its `duplicate` answers name it (never 0); liveness_ is set.
@@ -248,6 +252,7 @@ class Membership {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::vector<rpc::RootMember> root_members_;                // applied with it
 	std::set<NodeId> retired_;                                 // the applied directories' retired lists, served on (M5, S7)
+	rpc::DirectoryCa ca_;                                      // applied with it
 	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port

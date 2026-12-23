@@ -61,7 +61,7 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 	out.why = "no member to ask";
 	for (const auto& at : endpoints) {
 		try {
-			out.joined = co_await join_exchange(executor, loop, at, request.token, request.key, name, node, bound);
+			out.joined = co_await join_exchange(executor, loop, at, request.cluster, request.pins, {}, request.key, name, node, bound);
 			co_return out;
 		} catch (const JoinRefused& e) {
 			if (e.fault == ct::JoinFault::refused && e.reason == "retired") {
@@ -256,7 +256,7 @@ void Renewal::issued(ct::Joined joined) {
 		std::shared_ptr<asio::ssl::context> tls;
 		std::string error;
 		try {
-			tls = save_joined(state, joined, cluster, node).tls;
+			tls = save_joined(state, joined, cluster, node, read_bundle(state)).tls;  // ca.pem byte-equal (ca-replace.md D7 row 2)
 		} catch (const std::exception& e) {
 			error = e.what();
 		}

@@ -115,6 +115,12 @@ RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
 		s.version = d->version;
+		try {
+			const auto r = decode_cluster_record(d->record.attributes);
+			s.ca = {r.bundle(), r.ca_generation, r.step()};
+		} catch (const std::runtime_error&) {
+			// Served without CAs: the record's own readers (a join, a mint) refuse it by name.
+		}
 	}
 	s.root = root_of(v);
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
@@ -886,19 +892,22 @@ struct RootRecords::Group {
 		});
 	}
 
-	// Writes `r` when the root holds no CA yet; true once it holds one.
-	// True once the record holds `r`'s CA: written now, or held already.
+	// Writes `r` when the root holds no CA yet; true once the record holds `r`'s CA, written now or
+	// held already.
 	task::task<bool> found(ClusterRecord r) {
 		bool held = false;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (!cur.ca.empty()) {
-					held = cur.ca == r.ca;
+				if (!cur.cas.empty()) {
+					held = !r.cas.empty() && std::any_of(cur.cas.begin(), cur.cas.end(), [&](const CaEntry& c) {
+						return c.certificate == r.cas[0].certificate;
+					});
 					return false;
 				}
 				cur.name = r.name;
-				cur.ca = r.ca;
-				cur.ca_key = r.ca_key;
+				cur.cas = r.cas;
+				cur.ca_generation = r.ca_generation;
+				cur.ca_since = r.ca_since;
 				return true;
 			});
 		});
@@ -909,7 +918,7 @@ struct RootRecords::Group {
 		std::optional<MintedToken> minted;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (cur.ca.empty()) {
+				if (cur.cas.empty()) {
 					return false;  // nothing to join before founding wrote the CA
 				}
 				minted = mint_token(cur, now, ttl, uses);

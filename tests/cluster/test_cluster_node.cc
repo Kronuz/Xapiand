@@ -1708,7 +1708,7 @@ void test_clusters() {
 	std::filesystem::remove_all(dir);
 	auto a = cluster::found_cluster(dir / "a", "a"), b = cluster::found_cluster(dir / "b", "b");
 	CHECK(a.identity.cluster != b.identity.cluster);
-	CHECK(a.record.ca != b.record.ca);
+	CHECK(a.record.cas != b.record.cas);
 	Member one, two;
 	const auto start = [&](Member& m, cluster::Founded& f, const char* root) {
 		cluster::NodeOptions o;

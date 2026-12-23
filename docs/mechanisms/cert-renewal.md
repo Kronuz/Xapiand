@@ -7,17 +7,21 @@ How a node keeps a valid certificate past its lifetime with no operator step. Th
 ## The exchange
 
 A renewal is the join exchange (consensus's DTJN0002, `Joins` on every member) with the node's
-saved `node.key` and an empty secret. `renewal_request` reads the key and builds a token of the
-node's cluster pinning the CA in its own `ca.pem`, so the node checks the member's leaf chains to
-that CA before it sends anything. The member relays the request to the root leader (`join`
+saved `node.key` and an empty secret. `renewal_request` reads the key and the pins of every CA in
+the node's own `ca.pem` (a bundle of one or two, `read_bundle`, docs/design/ca-replace.md D5), so
+the node checks the member's leaf chains to one of them before it sends anything. The member relays the request to the root leader (`join`
 method), whose admission command (`prepare_admit`) finds the key's pin recorded for the node and
 answers that node before any token check: nothing is committed and no token use is spent. The
-leader's `Issuer` signs a certificate for the same node and key with the cluster record's CA key.
-The exchange with one member is `join_exchange` and the save is `save_joined`, the pair
-`join_cluster` uses too: `join_exchange` runs consensus's `join` and refuses an answer naming
-another node than the one asked; `save_joined` writes it as a join's (`Joined::save`: `node.key`,
-`ca.pem`, then `node.pem`, each by rename and synced) and loads it back as this node of this
-cluster.
+leader's `Issuer` signs a certificate for the same node and key with the cluster record's signer
+(`ClusterRecord::signer`). The exchange with one member is `join_exchange` and the save is
+`save_joined`, the pair `join_cluster` uses too: `join_exchange` runs consensus's `join` over the
+pins and refuses an answer naming another node than the one asked. `save_joined` is every path's
+one save, the exchange's and the root copy's alike: it refuses, saving nothing, a certificate that
+does not chain to a CA of the bundle it is given on this node's clock, whose key is not `node.key`'s,
+or that names another cluster or node; then it writes it as a join's (`Joined::save`: `node.key`,
+`ca.pem` as that bundle, then `node.pem`, each by rename and synced) and loads it back. A renewal
+gives it the saved `ca.pem`, so `ca.pem` stays byte-equal; a join gives it the offer's CAs, the
+issuing one first. `sign_renewal` (the copy path) answers the certificate alone, never a CA.
 
 | Request | Admission answers | The renewer |
 |---|---|---|

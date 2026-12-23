@@ -90,6 +90,16 @@ foreach(c renew skew issued retired copy seed-rejoin not-newer reload-throws)
 	set_tests_properties(cluster_cert_renewal_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# CA replacement's formats and saves (docs/design/ca-replace.md D2-D7): the record, the directory, ca.pem, save_joined.
+add_executable(xapiand_cluster_test_ca_replace test_ca_replace.cc)
+target_include_directories(xapiand_cluster_test_ca_replace PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_ca_replace PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_ca_replace)
+foreach(c record directory keepalive bundle save sign founder)
+	add_test(NAME cluster_ca_replace_${c} COMMAND xapiand_cluster_test_ca_replace ${c})
+	set_tests_properties(cluster_ca_replace_${c} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
 # drops, and index patterns over the records (src/index_pattern.cc).
 add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURCE_DIR}/src/index_pattern.cc")

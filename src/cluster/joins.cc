@@ -27,6 +27,7 @@
 #include <asio/post.hpp>
 #include <openssl/pem.h>
 
+#include "cluster/ca_replace.h"  // for pem_certificate
 #include "cluster/identity.h"  // for node_prefix, certificate_lifetime, issuer_retry
 #include "task_asio.hh"        // for task::await_asio
 
@@ -37,11 +38,6 @@ namespace jd = kronuz::consensus::transport::join_detail;
 using Admission = membership::RootRecords::Admission;
 
 namespace {
-
-jd::Certificate pem_certificate(const std::string& pem) {
-	std::unique_ptr<BIO, decltype(&BIO_free)> in(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
-	return jd::Certificate(in ? PEM_read_bio_X509(in.get(), nullptr, nullptr, nullptr) : nullptr);
-}
 
 // A refusal the joiner answers by asking again (identity.h's join_unavailable).
 ct::JoinAnswer unavailable(std::string_view why) {
@@ -100,15 +96,16 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 	root_->cluster_record([this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
-		if (!r || r->ca.empty()) {
+		const CaEntry* signer = r ? r->signer() : nullptr;
+		if (!signer) {
 			found();
 			done(unavailable("the root holds no CA yet"));
 			return;
 		}
-		if (!issuer_ || r->ca != ca_) {
+		if (!issuer_ || signer->certificate != ca_) {
 			try {
-				const auto ca = pem_certificate(r->ca);
-				auto key = jd::key_of(r->ca_key);
+				const auto ca = pem_certificate(signer->certificate);
+				auto key = jd::key_of(signer->key);
 				const auto lifetime = certificate_lifetime();
 				issuer_ = std::make_shared<ct::Issuer>(ca.get(), key.get(), node_prefix(cluster_), [this](const JoinRequest& j) -> task::task<ct::Issuer::Assignment> {
 					membership::RootRecords::Join join{j.secret, j.detail, j.key};
@@ -127,7 +124,7 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 						co_return ct::Issuer::Assignment{0, ct::JoinFault::refused, std::string(join_unavailable) + "the root did not commit the admission"};
 					co_return ct::Issuer::Assignment{0, a.refusal == "token" ? ct::JoinFault::token : ct::JoinFault::refused, a.refusal};
 				}, lifetime, issuer_retry(lifetime));  // joins and renewals (M8) alike
-				ca_ = r->ca;
+				ca_ = signer->certificate;
 			} catch (const std::exception& e) {
 				issuer_.reset();
 				done(ct::join_refusal(ct::JoinFault::refused, std::string("the root's CA: ") + e.what()));
@@ -203,12 +200,12 @@ void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t use
 	root_->cluster_record([this, alive = alive_, ttl, uses, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
-		if (!r || r->ca.empty()) {
+		if (!r || r->cas.empty()) {
 			found();
 			done(std::nullopt);
 			return;
 		}
-		const auto ca = pem_certificate(r->ca);
+		const auto ca = pem_certificate(r->cas.front().certificate);
 		if (!ca) {
 			done(std::nullopt);
 			return;

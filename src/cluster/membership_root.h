@@ -99,6 +99,7 @@ struct RootSnapshot {
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
+	rpc::DirectoryCa ca;                                // the cluster record's CAs, certificates only (ca-replace.md D3)
 	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
 	std::vector<NodeId> installing;  // at the leader: the nodes its checkpoint is being installed at
 	bool local = false;         // no leader: `admissions` is this replica's own applied copy
@@ -219,6 +220,7 @@ class RootRecords final : public Root {
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	std::vector<NodeId> retired() const override { return snapshot_.retired; }
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
+	rpc::DirectoryCa ca() const override { return snapshot_.ca; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;
 	ColdAnswer cold(NodeId node, std::uint64_t number) override;

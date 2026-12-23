@@ -177,7 +177,7 @@ void Membership::serve() {
 			return;
 		}
 		post([this, call] {
-			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}};
+			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}, ca_};
 			for (const auto& [node, member] : directory_) {
 				answer.members.push_back(member);
 			}
@@ -453,7 +453,7 @@ void Membership::tick() {
 			});
 		}
 		if (root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired(), root_->ca());
 		}
 		if (const auto epoch = root_->epoch(); epoch != root_epoch_) {
 			root_moved(epoch, root_->changes(root_epoch_, epoch));
@@ -752,7 +752,7 @@ void Membership::fetch(NodeId from, std::uint64_t known) {
 					  post([this, answer = std::move(answer)] {
 						  fetching_ = false;
 						  if (answer && answer->version > version_) {
-							  apply(answer->version, answer->members, answer->root, answer->retired);
+							  apply(answer->version, answer->members, answer->root, answer->retired, answer->ca);
 						  }
 					  });
 				  });
@@ -781,7 +781,7 @@ void Membership::route(const rpc::DirectoryAnswer::Member& m) {
 }
 
 void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
-					   const std::vector<NodeId>& retired) {
+					   const std::vector<NodeId>& retired, rpc::DirectoryCa ca) {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> next;
 	for (const auto& m : members) {
 		next.emplace(m.node, m);
@@ -815,6 +815,7 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	}
 	directory_ = std::move(next);
 	root_members_ = std::move(root);
+	ca_ = std::move(ca);
 	for (const NodeId peer : gate_.peers()) {
 		pass(peer, gate_.admitted(peer, admitted_boot(peer)));
 	}
@@ -875,7 +876,7 @@ void Membership::record(NodeId node, Root::Record r) {
 		}
 		recording_.erase(node);
 		if (version && running_ && leading() && root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired(), root_->ca());
 		}
 	});
 }

@@ -38,6 +38,8 @@
 
 #include <consensus/transport/founding.h>  // for found_ca, found_node, node_prefix, publish
 
+#include "cluster/ca_replace.h"  // for split_bundle, bundle_pins, bundle_text
+
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "reactor_tls.h"         // for reactor::tls::configure
@@ -216,6 +218,10 @@ std::string read_file(const std::filesystem::path& path) {
 }
 
 // Runs `t` to its end on a loop of its own.
+std::int64_t unix_ms() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
 template <class T> T run(std::function<task::task<T>(asio::any_io_executor, task::scheduler_ref)> make) {
 	asio::io_context io;
 	task::asio_scheduler scheduler{io.get_executor()};
@@ -312,12 +318,13 @@ Founded found_cluster(const std::filesystem::path& dir, std::string name) {
 	const auto ca = ct::found_ca(cluster, "Xapiand cluster", std::chrono::hours(24 * 365 * 10));
 	Founded f;
 	f.record.name = std::move(name);
-	f.record.ca = ct::certificate_pem(ca.certificate.get());
-	f.record.ca_key = ct::key_pem(ca.key.get());
+	f.record.cas = {{ct::certificate_pem(ca.certificate.get()), ct::key_pem(ca.key.get())}};
+	f.record.ca_generation = 1;
+	f.record.ca_since = unix_ms();
 	// Node 1's key and certificate, for the lifetime the Issuer gives a joiner's (M8 renews it).
 	const auto joined = ct::found_node(ca.certificate.get(), ca.key.get(), node_prefix(cluster), 1, {},
 									   std::chrono::system_clock::now() + certificate_lifetime());
-	publish(dir, "ca.key", f.record.ca_key);
+	publish(dir, "ca.key", f.record.cas[0].key);
 	auto io = identity_io(dir);
 	joined.save(io);
 	auto loaded = load_identity(dir);
@@ -357,27 +364,56 @@ std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter
 	return RenewalTimes{*begins, *begins + life * 2 / 3 - j, *begins + life * 5 / 6, *ends};
 }
 
-RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster) {
-	const auto ca_path = dir / "ca.pem";
-	const auto ca_text = read_file(ca_path);
-	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(ca_text.data(), int(ca_text.size())), BIO_free);
-	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
-	if (!ca)
-		throw std::runtime_error("cluster: " + ca_path.string() + " holds no certificate");
-	return {ct::JoinToken{cluster, ct::key_pin(ca.get()), {}}, read_file(dir / "node.key")};
+std::vector<std::string> read_bundle(const std::filesystem::path& dir) {
+	const auto path = dir / "ca.pem";
+	return split_bundle(read_file(path), path.string());
 }
 
-task::task<ct::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop, asio::ip::tcp::endpoint at,
-									 ct::JoinToken token, std::string key, std::string detail, NodeId node, std::chrono::milliseconds limit) {
-	auto joined = co_await ct::join(executor, loop, at, std::move(token), std::move(key), std::move(detail), node, limit);
+RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster) {
+	return {cluster, bundle_pins(read_bundle(dir), (dir / "ca.pem").string()), read_file(dir / "node.key")};
+}
+
+task::task<ct::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop, asio::ip::tcp::endpoint at, Identity cluster,
+									 std::vector<ct::Fingerprint> pins, std::string secret, std::string key, std::string detail, NodeId node,
+									 std::chrono::milliseconds limit) {
+	auto joined = co_await ct::join(executor, loop, at, cluster, std::move(pins), std::move(secret), std::move(key), std::move(detail), node, limit);
 	if (node && joined.node != node)
 		throw std::runtime_error("issued for node " + std::to_string(joined.node));
 	co_return joined;
 }
 
-NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joined, const Identity& cluster, NodeId node) {
+NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joined, const Identity& cluster, NodeId node,
+						 const std::vector<std::string>& bundle) {
+	const auto refused = [&](const std::string& why) {
+		return std::runtime_error("cluster: the issued certificate is not saved: " + why);
+	};
+	if (bundle.empty())
+		throw refused("no CA to check it against");
+	try {
+		bundle_pins(bundle, "its bundle");
+	} catch (const std::runtime_error& e) {
+		throw refused(e.what());
+	}
+	const auto certificate = pem_certificate(joined.certificate);
+	if (!certificate)
+		throw refused("it does not read");
+	if (std::none_of(bundle.begin(), bundle.end(), [&](const std::string& pem) {
+			const auto ca = pem_certificate(pem);
+			return ca && jd::chains_to(certificate.get(), nullptr, ca.get());
+		}))
+		throw refused("it does not chain to a CA of this node's bundle, valid on its clock");
+	const auto saved = jd::key_of(read_file(dir / "node.key"));
+	if (!saved || EVP_PKEY_eq(X509_get0_pubkey(certificate.get()), saved.get()) != 1)
+		throw refused("its key is not " + (dir / "node.key").string() + "'s");
+	const auto names = certificate_names(certificate.get(), "the issued certificate");
+	if (!names.error.empty())
+		throw refused(names.error);
+	if (names.cluster != cluster || (node && names.node != node))
+		throw refused("it names node " + std::to_string(names.node) + " of cluster " + hex(names.cluster));
+	auto checked = joined;
+	checked.ca = bundle_text(bundle);
 	auto io = identity_io(dir);
-	joined.save(io);
+	checked.save(io);
 	auto id = load_identity(dir);
 	if (!id || id->cluster != cluster || (node && id->node != node))
 		throw std::runtime_error("cluster: the saved identity does not load as node " + std::to_string(node ? node : joined.node) +
@@ -386,9 +422,9 @@ NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joi
 }
 
 ct::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem) {
-	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(record.ca.data(), int(record.ca.size())), BIO_free);
-	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
-	const auto ca_key = record.ca_key.empty() ? jd::Key() : jd::key_of(record.ca_key);
+	const CaEntry* signer = record.signer();
+	const auto ca = signer ? pem_certificate(signer->certificate) : jd::Certificate();
+	const auto ca_key = !signer || signer->key.empty() ? jd::Key() : jd::key_of(signer->key);
 	const auto key = jd::key_of(key_pem);
 	jd::Request csr(X509_REQ_new());
 	if (!ca || !ca_key || !key || !csr || X509_REQ_set_pubkey(csr.get(), key.get()) != 1 || X509_REQ_sign(csr.get(), key.get(), EVP_sha256()) <= 0)
@@ -409,7 +445,7 @@ ct::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, No
 	});
 	if (answer.fault || answer.node != node)
 		throw std::runtime_error("cluster: a renewal from the root's copy: the issuer refused (" + answer.reason + ")");
-	return ct::Joined{node, key_pem, ct::certificate_pem(jd::certificate_of(answer.certificate).get()), record.ca};
+	return ct::Joined{node, key_pem, ct::certificate_pem(jd::certificate_of(answer.certificate).get()), {}};
 }
 
 void erase_ca_key(const std::filesystem::path& dir) {
@@ -420,14 +456,19 @@ void erase_ca_key(const std::filesystem::path& dir) {
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name) {
 	if (!std::filesystem::exists(dir / "ca.key"))
 		return std::nullopt;
+	// ca.key lives only beside the one CA its key signed: a rewrite of ca.pem erases it first (ca-replace.md D5).
+	const auto cas = read_bundle(dir);
+	if (cas.size() != 1)
+		throw std::runtime_error("cluster: " + (dir / "ca.key").string() + " is damaged: it is beside " + std::to_string(cas.size()) +
+								 " CAs in " + (dir / "ca.pem").string() + ", not its one");
 	ClusterRecord r;
 	r.name = std::move(name);
-	r.ca = read_file(dir / "ca.pem");
-	r.ca_key = read_file(dir / "ca.key");
+	r.cas = {{cas[0], read_file(dir / "ca.key")}};
+	r.ca_generation = 1;
+	r.ca_since = unix_ms();
 	// The root records both for every member: a damaged one is refused here, never recorded (S7).
-	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(r.ca.data(), int(r.ca.size())), BIO_free);
-	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
-	const auto key = jd::key_of(r.ca_key);
+	const auto ca = pem_certificate(cas[0]);
+	const auto key = jd::key_of(r.cas[0].key);
 	if (!ca || X509_verify(ca.get(), X509_get0_pubkey(ca.get())) != 1)
 		throw std::runtime_error("cluster: " + (dir / "ca.pem").string() + " is damaged: it is not a certificate its own key signed");
 	if (!key || X509_check_private_key(ca.get(), key.get()) != 1)
@@ -463,9 +504,10 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 				}
 				const asio::ip::tcp::endpoint at(addresses.front(), seed.port);
 				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
-					return join_exchange(executor, loop, at, token, key, detail);
+					return join_exchange(executor, loop, at, token.cluster, {token.ca}, token.secret, key, detail);
 				});
-				auto id = save_joined(dir, joined, token.cluster);
+				// A join has no saved bundle: the offer's CAs, the issuing one first (ca-replace.md D7 row 3).
+				auto id = save_joined(dir, joined, token.cluster, 0, split_bundle(joined.ca, "the member's offer"));
 				if (named)
 					*named = detail;
 				return id;

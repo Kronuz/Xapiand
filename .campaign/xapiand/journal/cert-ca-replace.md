@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: ready for review
+State: working
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,14 +16,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Design revision 1 (answers review round 1, CHANGES at d0d04c164): note revision 2 closes D1-D6, folds Q1-Q7, answers N1-N10. No code, no jobs; claims by reading, file:line cited.
 - Design revision 2 (answers re-check 2, CHANGES at 8203997c6; the lead's D7/D8 rulings and converge ruling, 2026-12-23): note revision 3 closes D7, D8, N11, N12. Last text round. Consensus cites checked against the bc89f1a copies in .scratch/xapiand/review-cert-ca-replace-design/consensus/. No code, no jobs.
 
+- Implementation step 1 (formats; design APPROVE at bc2f7d31d, N13-N16; consensus-rotate landed at consensus:c9620a7): master merged; consensus pin bumped to c9620a7 and `join` callers adapted (cluster, pin set, secret); D2 record v3 (`cas`, `ca_generation`, `ca_since`, derived `step()`, `signer()`); D3 directory `c`/`g`/`s` through RootSnapshot and Membership (`Root::ca()`, `Membership::ca()`); D4 keepalive `t`/`s` fields (sent 0 until D8 fills them); D5 `read_bundle`, `renewal_request` pins every CA; D7 `save_joined(..., bundle)` with the C5 checks, `sign_renewal` answers the certificate alone, joins sign with `signer()`; `src/cluster/ca_replace.h` (bundle primitives, header-only); unit tests tests/cluster/test_ca_replace.cc (record, directory, keepalive, bundle, save, sign, founder).
+
 ## Next
 
-1. The lead re-runs the design review of docs/design/ca-replace.md revision 3 (lens `design`).
-2. After it passes: the lead opens the consensus quest (note section "Consensus quest", proposed id consensus-rotate); then the renewal-rate measurement and kill-point model (first steps 2); then D2-D13 here.
+1. Build and run the step-1 unit tests and the touched suites (cert_renewal, membership, rpc_methods, cluster_node) in the worktree; commit; queue A-tagged evidence only once a criterion's test exists.
+2. Step 2: D8 (Renewal `trust(Bundle)`, the invariant and start cells, keepalive `trusts`/`signed`), D5's trust write with `ca.key` erase, consensus `Reload{rotate, drain_by 30 s, applied}` on an issuer change (D9), D10 token pin; unit tests on a fake clock.
+3. Step 3: D1 driver at the root leader (`ca_replace.cc`, steady-clock deadlines, keepalive table per node), D11 CLI and routes, D12 mint refusal; then A1-A3 cluster tests (test_ca_replace.py) and docs/mechanisms/ca-replace.md (A4); the renewal-rate measurement (docs/perf/ca-replace-renewal-rate.md) sets W.
 
 ## Blocked on
 
-Nothing for this round. Q8 and Q9 ruled by the lead (2026-12-23). The lead: rule the make-before-break trigger the note proposes (D9: p99 during a rotation above twice the p99 outside it, or any call `timed_out`/refused); open the consensus quest (lands first, now with C2 rewritten and C11) and widen this quest's file set to the note's list (adds docs/perf/ca-replace-rotation-stall.md).
+Nothing blocks step 1. The lead widens the file set to the files this step edits outside it (built ahead, as the assignment says): `CMakeLists.txt` (the consensus pin), `src/cluster/membership_root.h` and `.cc` (RootSnapshot::ca, collect, found(), mint's founding check), `tests/cluster/CMakeLists.txt` (the test_ca_replace target), `tests/cluster/test_cluster_node.cc` (one line: `record.cas`). Step 3 will also need `src/cluster/CMakeLists.txt` (ca_replace.cc in a library).
 
 ## Evidence
 
