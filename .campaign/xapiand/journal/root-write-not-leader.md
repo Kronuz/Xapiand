@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: working: option R built (Xapiand:8e650d6f8); probe 261223-035122-fbfd85 checks it before the evidence round
+State: waiting on jobs 261223-041754-dcb933 261223-041247-7b8540 (probes: the fix leaves a residual unknown; see Doing)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,9 +36,33 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   paths (its own one-shard record), no unknown, no other. Uncompiled locally (no .deps here); a probe job
   at this unfixed commit builds it and should reproduce N1.
 
+- Option R built: Xapiand:8e650d6f8 (fix), 122a5ffd1 (test callers take CreateAnswer; one of them,
+  tests/cluster/test_cluster_parity_placement.cc:98, is outside the file set: see Rulings), 7e4c99d58
+  (diagnostics). Pushed.
+- Probe 261223-041231-1542d3 at 122a5ffd1: the fix builds; root_read_handoff, view_write_answer,
+  shard_map attributes and parity_placement pass. root_write_handoff fails 3 of 5 runs, now with 1-2
+  unknowns a run (unfixed: 2-64), no conflicts. So unplaced removed most unknowns but not all. Open
+  question: what the remaining ones are. Candidates: (a) an ask from the leaving node to the new leader
+  timing out at 2 s (unknown, correct under A2); (b) an applied write whose after-read fails as the lead
+  moves (create_index/replace_attributes answer unknown though decided); (c) a stamped read unknown;
+  (d) a Group exception (closed when the leaving node drops its replica). The test now prints each
+  miss with its latency: probe 261223-041754-dcb933 (root_write_handoff x8 at 7e4c99d58) tells them
+  apart. If (a) or (d), the test's expectation is wrong for that window and the lead rules whether A1
+  allows a timed-out ask; if (b), the fix is an after-read retry inside create_index/replace_attributes
+  (membership_root.cc, beside submit).
+- A2: an end-to-end proposed-but-unknown write isn't reproducible here: with no partition seam, a
+  placed write that can't commit waits until it is superseded or closed, past the ask's 2 s. The
+  boundary rests on the consensus/strata contract (a refusal of a read or a propose places nothing,
+  DRIVER.md "Staged proposals"), plus root_write_handoff's no-conflict check. A retry after the write's
+  own apply shows as a conflict there. Probe 261223-041247-7b8540 runs root_write_handoff x10 at
+  m2-placed-as-unplaced (912d23c7e) to see whether that check kills m2. If it does not, A2 needs a
+  partition seam in the test fixture (a lead ruling: new scope).
+
 ## Next
 
-1. Once fbfd85 passes: A1 plain job + --fails-without at m1; A2 job (see Doing); A3 20-run probe; TSan; verify; push.
+1. Read dcb933's misses and 7b8540; fix or ask the lead (see Doing); then the evidence round: A1 plain job and
+   --fails-without at m1 (5577e0022, rebuilt on 122a5ffd1), A2 per 7b8540, A3 20-run probe beside busy
+   loops (--cpus; needs the `xapiand` target), TSan on cluster_server/shard_map tests, `campaign verify`.
 
 ## Blocked on
 
@@ -73,10 +97,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 Probes (no criterion):
 - 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
-- 261223-035122-fbfd85 at 8e650d6f8 (fix): root_write_handoff x5, root_read_handoff, view_write_answer,
-  shard_map attributes. Pending.
-- Mutant refs: refs/mutants/root-write-not-leader/m1-ignore-unplaced (f9e85fa63: the shard map neither
-  retries nor serves unplaced, for A1) and m2-placed-as-unplaced (b990d70e7: every unapplied write,
+- 261223-035122-fbfd85 at 8e650d6f8: build failed (create_index's test callers); superseded by 1542d3.
+- 261223-041231-1542d3, 261223-041754-dcb933, 261223-041247-7b8540: see Doing.
+- Mutant refs: refs/mutants/root-write-not-leader/m1-ignore-unplaced (5577e0022: the shard map neither
+  retries nor serves unplaced, for A1) and m2-placed-as-unplaced (912d23c7e: every unapplied write,
   proposed or not, answers unplaced, for A2).
 
 ## Result
@@ -89,3 +113,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 - root_write_handoff runs one writer of h, so any conflict is a failure (a retry after its own apply would
   show as one); creates go on a second thread to put more asks in the lag window.
+- tests/cluster/test_cluster_parity_placement.cc:98 changed (one line, outside the file set): it called
+  `create_index` with the old callback and would not build. Lead: add it to the set with membership_root.*.
