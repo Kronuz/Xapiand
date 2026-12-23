@@ -733,7 +733,7 @@ void test_departure_voters() {
 	{
 		std::promise<bool> p;
 		auto* root = c[lead].node->root();
-		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.has_value()); }); });
+		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.record.has_value()); }); });
 		CHECK(p.get_future().get());
 	}
 	const auto names = [](const Departure& d, const std::string& what) { return d.reason.find(what) != std::string::npos; };
