@@ -99,28 +99,32 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The lead rules on site R (Blocked on): widen the set to option 2's files; the lifecycle table in docs/perf "Site R,
-   option 2" goes through the `design` lens before any code, then moves to docs/mechanisms/shard-groups.md.
-2. After R: H (http repository, A4) and E (Endpoint parses and resolve), re-profiled at R's head.
+Plan (r2, site M: medium frees per request; docs "r2"). Mechanism: a buffer of 32 KiB or more made and freed per
+request ends in libmalloc's free_medium, which madvises the freed pages back; X does none. Four sites share the cause:
+(M1) Request::decode's rapidjson pool chunk, change 4, in the set; (M2) MsgPack::to_string's buffer in
+write_http_response, src/msgpack.cc, outside the set; (M3) http_lib's body scratch freed at each idle wait and (M4)
+AsioResponseWriter's body, both in the http repository (A4). Identical: every DOM, response and byte; only where the
+memory comes from. Expected: M1 alone 10% of busy samples on and/search and phrase/count in p5 (0.02-0.05 ms server
+CPU), less if the madvise moves to the next site; all four, t6's bound: client p50 15-19% lower on `and` and
+phrase/count, enough for `and` (0.90-0.92 in A4) to reach 0.8 if ab/nm confirms it.
+
+1. g1-g5 done: `compare.py ab/g m1 view logs` (the view's share of agg_stats/search p99) and `compare.py ab/g m0 m1
+   logs` (master's pins); write the cause in docs "r2". g1 alone: view/m1 0.95 at p99, 1.16 at p50 (one round).
+2. Change 4: id4/{wiki,logs}/idcheck.json differ 0; `compare.py ab/c4 head c4 wiki`; keep or revert by D198; if kept,
+   `campaign verify query-floor-wiki --for A1` (suite) and the docs row.
+3. `compare.py ab/nm head nomed wiki`: the class's bound, for the lead's ruling on M2-M4 (Blocked on).
+4. Then E (resolve, schema, pool: +0.008-0.043 ms over X in p5).
 
 ## Blocked on
 
-- For the lead (file set, design; recommendation option 2): site R is a regression on master since one-delete's
-  Xapiand:5809a2908 (Server::record no longer answers `closed`: a closed cluster of one reads its own root through
-  ShardMap::stamped, two reads a request). r1/t4: head 1.58x X on `and`/count p50 where the pre-merge build read
-  0.98; the probe restores it. Option 2 (docs "Site R, option 2") needs: src/cluster/shard_map.{h,cc},
-  src/cluster/membership_root.{h,cc}, src/cluster/node.cc, src/cluster/server.cc, tests/cluster/test_shard_map.cc,
-  docs/mechanisms/shard-groups.md. Option 1 (one read carried from pass_gates to the schema load: search_views.cc,
-  manager.cc, schemas_lru.cc) halves the hops on one node only. Open for the design lens: whether cs::Driver exposes
-  its role change on the group's loop.
-- The lead may want one-delete's owner told: the regression is on master now, and option 2 is its fix.
-- A4, if the lead takes site H next (http repository): http_asio.h `serve_connection_body` keeps its 64 KiB body
-  scratch for the connection instead of freeing it at each idle wait (0-9% of S's busy samples in p4). It lands in
-  http with its own test first; Xapiand's http_lib pin moves after.
-- A2's p4 (261221-192302-b820a3) raced in the slot per `campaign brief`; r1 and t4 measure site R's share without
-  `sample`, the lead decides whether p4 is rerun. The tool also flags r1's identity jobs as raced in the slot: they run
-  the fixed binaries under the quest's scratch bin/ by absolute path, which no slot job rebuilds, so the race changes
-  no input they read.
+- For the lead (file set, A4; recommendation: take M2-M4 if ab/nm confirms t6): M2 needs src/msgpack.cc (and its
+  header) in the set: MsgPack::to_string writes into a per-thread buffer kept across calls, the string returned as
+  now. M3 and M4 are the http repository's: serve_connection_body keeps its 64 KiB body scratch for the connection
+  (freed when the connection ends), and AsioResponseWriter reuses its body buffer; each lands in http with its own
+  test, then Xapiand's http_lib pin moves in one commit. Memory cost: one 64 KiB block per reactor thread (M1, M2) and
+  per open connection (M3).
+- A2's p4 (261221-192302-b820a3) raced in the slot per `campaign brief`; p5 (r2) supersedes it as the profile at the
+  current head (its jobs run in their own slot, qfw-meas). Site R's earlier entries are closed: records-view landed.
 
 ## Evidence
 
@@ -150,6 +154,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- r2 measurement jobs run in their own slot (qfw-meas): they read binaries by absolute path, so no slot build moves
+  under them. MallocMediumZone=0 is a probe only (a bound): a process-wide allocator policy is not the change.
+- Change 4 is built before ab/nm reads: M1 is the class's one site inside the set, its proof is its own A/B.
 
 - Probe r1 runs uncommitted code (a scratch patch applied in the job's checkout): src/cluster is outside the set, and an
   upper bound needs no landing; no suite for it, identity only, since its bodies are what the bound assumes.
