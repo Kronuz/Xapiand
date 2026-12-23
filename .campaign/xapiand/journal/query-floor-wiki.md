@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: blocked on lead: r4's third-site answer (For the lead)
+State: working
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,13 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
+- r5 (D224): master merged (Xapiand:a87d28b5a); latclient and its driver shim under harness/latency/ (README.md).
 - r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
   (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
   261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
 
 ## Next
 
-1. The lead rules on "For the lead" below; no third site is built.
+1. r5 (D224): latclient under harness/latency/ (C client, keep-alive HTTP/1.1, the driver's plan); identity
+   (request bytes and responses against the driver's client), the per-stage split with it, A3's rounds master
+   against head with an A/A (head twice), five strict and one exclusive, C-wiki and C-logs; docs "r5".
 
 ## For the lead
 
