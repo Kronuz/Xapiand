@@ -1832,12 +1832,6 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	}
 	if (writable && !recorded.empty()) {
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
-	} else if (!recorded.empty() && settings == nullptr && !creates) {
-		// A plain read of a recorded index: the record names its endpoints, and the node's settings change nothing.
-		if (recorded_out != nullptr) {
-			*recorded_out = recorded;
-		}
-		co_return recorded_endpoints(endpoint, index, recorded.size());
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
