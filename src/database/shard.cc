@@ -360,7 +360,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		auto* eng = &dynamic_cast<engine::strata::Shard&>(*engine_);
 		group_->app.applied = [eng] { eng->applied_by_group(); };
 		group_->app.freed = [this] {
-			// A position of the commits with no turn: the next commit's checkpoint unlinks the freed file.
+			// A position of the commits with no turn: it owes a checkpoint; the next write's, or the reopen, unlinks the file.
 			freed_.fetch_add(1);
 			applied_.fetch_add(1);
 			modified.store(true);
@@ -574,7 +574,7 @@ ShardEndpoint::commit_blocking()
 	InlineEngine inline_engine(*this, "the catalog's commit chore runs on a worker");
 	engine::sync_wait(do_commit(*engine_));
 	if (freed_.load() != freed_covered_) {
-		modified.store(true);   // a freed file waits for the group's checkpoint, which commit_group runs
+		modified.store(true);   // a freed file owes a group checkpoint (commit_group's); strata unlinks it one later
 		return;
 	}
 	committed_ = applied_.load();

@@ -39,6 +39,7 @@ format. `Server::record`, `Server::read` and ShardMap's read API keep their sign
 
 ## Decisions
 
+- Lead, 2026-12-22 (msg-1335, msg-1336): the generation-cache dependency (cb12102, declared beside lru_cache, MakeAvailable, its source dir on the include path) is committed on this branch now, so jobs and CI build it; CMakeLists.txt joins the file set once consensus-founding-adopt, which holds it for its pins, lands, and this quest lands after it. tests/cluster/test_cluster_node.cc joins the set: :1197's expectation becomes the leader's hit answering the record.
 - Lead, 2026-12-21: option 2 of query-floor-wiki's site R (a records view any thread reads), not
   a per-request memo or a carried read: it removes both hops on every node, closed or clustered.
   One-delete's removal of the `closed` answer stays: a closed node's delete goes through its own
