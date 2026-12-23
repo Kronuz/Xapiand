@@ -32296,6 +32296,52 @@
       "updated": "2026-11-23T01:16:36",
       "worktree": ""
     },
+    "group-commit-flush": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "none",
+          "minutes": 1,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "none",
+          "minutes": 1,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "include/strata/group/submit.hh",
+        "src/group/**",
+        "tests/group/**",
+        "docs/design/group-commit-flush.md",
+        "docs/mechanisms/group-commit-flush.md",
+        "docs/perf/group-commit-flush.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "Concurrent commits in one index group share one device flush",
+      "updated": "2026-12-23T03:45:43"
+    },
     "group-core": {
       "accepted": {},
       "after": [
