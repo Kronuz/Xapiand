@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-231437-5529ec 261222-235535-76d84a 261222-235537-ad87c0 261222-235540-b112f6 261222-235543-84561c 261222-235554-b653ab 261222-235556-832b56 261222-235648-ea6013 261222-235650-fe233e 261222-235651-a895d8 261222-235652-78a8ab
+State: working: A/B harness fix (both arms as S); dry round next. Queued: 261222-235535-76d84a 261222-235537-ad87c0 261222-235540-b112f6 261222-235543-84561c 261222-235554-b653ab
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -129,6 +129,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   batched write alone with its docid cleared. Every write matches across the three arms: keys 602, numeric 602,
   C-logs 2,000, C-wiki 2,000.
 
+- A/B harness broken for strata against strata: run.sh hands ab.sh's second binary to closing_floor.py as arm X,
+  which it starts with `--solo`; strata's xapiand rejects the flag (exit 109 in 0.6 s). It failed T2's A/B 5529ec and
+  T3's e5dd56; the lead cancelled 0d1e81, 413444, cac367. Fix: run.sh takes RUN_AS_S=1 (ab.sh exports it): each arm
+  runs as the harness's S with its own capture wrapper and --out, then moves to X's place for sx_summary.py. The jobs
+  use the home's .scratch/xapiand/indexing-throughput/ (ab.sh, run.sh, capture.py, sx_summary.py); the committed
+  copy is this branch's .scratch/indexing-throughput/harness/.
+
 ## Next
 
 1. T2 (step evidence, cited by suffix): 7c6673 passed, a39fa6 killed (802 reads), suite 027dae passed at
@@ -168,6 +175,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
+
+T3 jobs queued at Xapiand:96b64deb4 (cited so they stay): turn tests 261222-235535-76d84a; mutants
+261222-235537-ad87c0, 261222-235540-b112f6, 261222-235543-84561c; TSan 261222-235554-b653ab; suite 261222-235556-832b56 passed.
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
 mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
