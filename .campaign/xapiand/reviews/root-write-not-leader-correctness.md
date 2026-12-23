@@ -154,3 +154,101 @@ What I checked, by reading:
 Not run: no probes; reading settled Q1-Q3. The results of 24b358, fc5a95, 456442, 65dd9b, 822a3c (TSan),
 0aa6e6 (verify), d4e6e4 (A2) and 6e5a55 (A3) were all queued at writing. I ran as a subagent, not as a
 session titled `xapiand · reviewer root-write-not-leader correctness`.
+
+## Re-check (fix round 2, 78c845d4f)
+
+Commit: 78c845d4f
+Verdict: APPROVE
+Date: 2026-12-23
+
+Scope: `git diff 040d4b6c9 78c845d4f` (membership_root.cc create_index and replace_attributes, test
+root_write_inflight, its ctest row, journal), plus the docs paragraph at 7e2ab3b0c (the jobs' commit; it differs
+from 78c845d4f only in docs and journal; the branch head 8737e3105 adds nothing under src or tests). Each mutant was
+diffed against 7e2ab3b0c. I read strata's writer and placement at strata:be39b21b (Xapiand's pin). I ran no probe:
+the questions were settled by reading, together with the contributor's probes at 78c845d4f.
+
+Evidence relied on: 261223-095241-e1f255 (root_write_inflight x5 at 78c845d4f): 0 of 5 failed. Each run printed
+"12 applied, 84 conflicts, 0 unknown; 96 creates answered the record, 0 no record; 0 wrong". In
+261223-093607-7d3b66 (78c845d4f), delete_twice failed 0 of 20 (at 610c7a8c8, b9f98f failed 8 of 20) and handoff
+0 of 3. That job exited 1 only because its inflight half used a wrong binary path. Its log shows three
+"FAIL: twice" lines, but they are stale: twice.log is appended and not cleared, and the lines match b9f98f's
+byte for byte, timings included (N7). Every tagged job of this round (eac9cd running; a4c887, 9a95ee, 7652b3,
+25a63a, 814a95, 46cdd0, 52e41e, 25dbb3, 4a8f5a, 34caa9, 71c797, b9045c queued) had no result at writing. This
+verdict does not rest on them. The lead checks them before accepting (see Not run).
+
+What I checked, by reading:
+
+1. Q1. Which refusals are newly unplaced, and is a retry safe for each?
+   - In `replace_attributes`, `Outcome::refused` comes only from a refusal at prepare (strata submit.hh:73). An
+     apply-time conflict comes back `failed`: `placed(1, true, false)` is unknown (membership_root.cc:714). The
+     writer never resubmits a replace, because `proposal(c, false)` makes the caller's condition the answer
+     (strata root.hh:393). So a refused replace always has placements 0, and nothing of it was placed.
+   - strata's `replace_attributes` refuses only for `invalid`, which the path check above it already rules out,
+     or for a stamp mismatch (root.hh:385). The prepare reads the applied records plus this leader's pending
+     writes. `own()` reads the same replica's applied records later, on the chore, at an equal or later applied
+     index. Versions only grow, and an erase followed by a create gets a new version. So if the prepare refused
+     against an applied record, the own read shows `moved`, and the answer is a conflict (:895). Only a refusal
+     that rests on a pending write still reads the caller's stamp. That is exactly the set :900 now answers
+     unplaced.
+   - Writes that were decided are never retried. `applied` never reaches :900's unplaced: its `o != applied`
+     term is false. A refusal against an applied record answers a conflict.
+   - The second DELETE: it is refused against the first DELETE's pending tombstone, so it answers unplaced. After
+     the backoff (100 ms; the commit took 4-5 ms), its prepare refuses against the applied tombstone. The answer
+     is a conflict naming the tombstone, then index_delete re-reads and answers 404. If the erase came first, the
+     conflict names no record, which also ends in 404.
+   - A create racing a create: create is `chosen` and can resubmit. A resubmit runs only after an apply-time
+     conflict, which wrote nothing. `exists` takes the last prepare's verdict (:784), so `!read.record && exists`
+     (:796) means the refusal rested on a pending create. Once that create applies, the retry answers its
+     record. If the record was erased in between, the retry creates the path afresh. Both are valid
+     linearizations, and the caller had seen no answer yet.
+   - A leader change between the refusal and the retry. The new leader prepares only past its ready point, which
+     lies past its term's first entry. By then, every entry of the old leader's that can still commit is applied
+     there, so the retry sees it. Any other entry can never commit. `pending` is filtered by term (submit.hh:120).
+     A write still in the log at the same leader, whose propose threw (dropped at :88, so no longer pending), is
+     caught by the retry's apply-time condition. For a create, the resubmit catches it.
+   - The retry bound. Both paths go through `again`, which ends at the request's deadline (shard_map.cc:354).
+     For `unrequested`, that deadline is 30 s. If the other write stays pending, for example with no quorum, the
+     caller gets unknown or 503 at the deadline. That answer is honest, because the other write's outcome is
+     itself unknown. Remote asks are retried too: `serve` answers not_leader with hint 0 when the copy names
+     itself, and `again_after` retries not_leader. With a stale hint, there is one redirect and then the backoff.
+   - Deterministic refusals now retried: `prepare_erase_at`'s "not a tombstone" refusal at the caller's stamp is
+     the only one. No caller reaches it: index_delete refuses an empty-holder record before any write
+     (index_delete.cc:745-747), and the leave acks only a tombstone's stamp. Nothing new joins N3.
+   - A retried ask that was in fact sent: `timed_out` and `aborted` are never retried (shard_map.cc again_after;
+     rpc.h:95-96). So a retry never meets its own earlier attempt in `pending`.
+2. Q2. Fix round 1's property and Decision A2.
+   - shard_map.cc is unchanged since 610c7a8c8. `serve`'s unplaced branch, `served_unplaced_` and
+     root_write_handoff's `CHECK_GT(served, 0u)` stay. m1 (82c41d85b, job 46cdd0) and m4 (0ac188cd7, job 52e41e)
+     are rebuilt on the new code, unchanged.
+   - A2 is unchanged: `failed` sets `decided` false. It reads at the leader and answers unknown unless the record
+     moved (:889-900, same as 610c7a8c8). An applied write whose read fails is still unknown. m2 is rebuilt
+     (74e451947, job 4a8f5a) against placed_boundary.
+3. Q3. The tests and mutants.
+   - root_write_inflight checks values. Each round has exactly one applier. Every other replace is a conflict
+     whose record carries the applier's attributes, a version past the read stamp, and the same group
+     (test_cluster_node.cc:2387). All 8 creates answer one record. There are no unknowns and no missing records
+     (:2414-2417). Writers on node 2 go through `serve`, so both sites are exercised.
+   - m5 (82aa37397) restores unknown for a refusal still at the stamp (:900 with `&& !known`). That is exactly
+     610c7a8c8's behavior. It should fail on "replace k at node N unknown", CHECK_EQ(unknown, 0) (:2414).
+   - m6 (86ceada49) drops the `exists` arm. It should fail on "create k answered no record", CHECK_EQ(absent, 0)
+     (:2415).
+   - m3 (313fd95ff) is the same two lines on the moved code.
+   - These are the expected FAIL lines. None of these jobs had run when I wrote this.
+
+| ID | Blocking | Kind | Introduced | Finding (file:line) | Probe | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| N6 | no | nit | this branch | Two comments describe unplaced only as "does not lead / not ready", but it now also covers a refusal against this leader's in-flight write: shard_map.cc:421 and membership_root.cc:694-695. Behavior is right; the comments are stale. | reading | unplaced only when nothing placed | 2 |
+| N7 | no | nit | this branch | 7d3b66 appends to twice.log without clearing it, in a slot checkout it shares with b9f98f. Its log shows b9f98f's three FAIL lines under "0 of 20". The count comes from exit codes, so the result stands. 9a95ee clears the file first. | 7d3b66 log:8115-8118 vs b9f98f log | | |
+| N8 | no | nit | this branch | If the other write stays pending (no quorum), a refused write is now retried until the request's deadline. It then answers unknown or 503, instead of answering at once. The answer is the same and honest, just later. | reading: shard_map.cc:354 | | 2 |
+
+- N4 (main) still stands. A `failed` create answers no record, which reads as "did not commit", even though the
+  write may commit at the next leader. This round only makes the race more visible.
+
+Not run: no probes of my own. I did not build a forced leader change between the refusal and the retry; the
+ready-point and apply-condition argument in Q1 rests on reading strata:be39b21b. The lead must see these
+before accepting: eac9cd, a4c887, 9a95ee, 25dbb3, 34caa9, 71c797
+(TSan; root_write_inflight is in its ctest set) and b9045c pass. 7652b3 (m5) must fail with "unknown" lines and
+CHECK_EQ(unknown, 0). 25a63a (m6) must fail with "answered no record" and CHECK_EQ(absent, 0). 814a95 (m3), 46cdd0
+(m1), 52e41e (m4) and 4a8f5a (m2) must fail with FAIL lines naming what each removes. Note: 814a95 is m3 but runs
+root_write_handoff, as before. I ran as a subagent, not as a session titled `xapiand · reviewer
+root-write-not-leader correctness`.
