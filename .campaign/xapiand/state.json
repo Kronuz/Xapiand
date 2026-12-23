@@ -17058,6 +17058,21 @@
         "todo": "03f3e173"
       },
       "text": "to do, critical path first:\ntodo: review indexing-throughput (its journal says waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8 6d9ff3 649cc2; then launch its design and correctness review; new): `campaign set indexing-throughput status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T17:56:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T17:56:44",
+      "by": "campaign",
+      "closed": "indexing-throughput resumed: design+correctness review running at f86ba3cdb; A6 contributor queuing macOS and Linux rounds",
+      "id": "msg-1375",
+      "settles": {
+        "todo": "5c90f976"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-throughput (its jobs ended: waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8 6d9ff3 649cc2; new): `campaign status indexing-throughput`, or park it with a reason"
     }
   ],
   "pins": [
