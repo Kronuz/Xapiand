@@ -16913,6 +16913,26 @@
         "todo": "5452ab73"
       },
       "text": "to do, critical path first:\ntodo: finish consensus-rotate (nothing moved it for 63 min: ready for review; waiting on jobs 261223-115748-6c99b6 261223-115753-3e954a 261223-115758-2eca64 261223-115804-d8ee72 261223-115810-523b6a 261223-115606-c1f8f0 261223-115612-4cf102 261223-115619-98f354 261223-115625-ea0854 261223-104024-3d24e0 261223-104027-d0afd4 and CI at consensus:18887dc; to land: criteria without evidence at 18887dc7dfef: A5 (A5: CI at 18887dc7dfef: failed: CI (failure); `campaign status consensus-rotate` lists them); new): `campaign status consensus-rotate`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T14:17:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T14:17:09",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1366",
+      "items": {
+        "indexing-allocations": "frees docs/design/indexing-allocations.md for indexing-allocations"
+      },
+      "settles": {
+        "start": [
+          "indexing-allocations"
+        ]
+      },
+      "text": "set indexing-allocations: unlocks frees docs/design/indexing-allocations.md for indexing-allocations"
     }
   ],
   "pins": [
@@ -35839,6 +35859,8 @@
       "after": [
         "indexing-throughput"
       ],
+      "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
+      "branch": "quest/xapiand/indexing-allocations",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -35861,9 +35883,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-23T14:17:09"
+      "updated": "2026-12-23T14:17:44",
+      "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
       "accepted": {
