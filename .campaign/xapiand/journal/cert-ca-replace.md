@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: working
+State: working (step 2 committed at 95267128d; step 3 next, see Next)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,12 +21,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read probe job 261223-170018-8dab4a (cluster ca_replace, cert_renewal, rpc, membership, node, server suites at Xapiand:e9fc2c49b); a failure there is step 1's to fix first. Then step 2: D8 (Renewal `trust(Bundle)`, the invariant and start cells, keepalive `trusts`/`signed`), D5's trust write with `ca.key` erase, consensus `Reload{rotate, drain_by 30 s, applied}` on an issuer change (D9), D10 token pin; unit tests on a fake clock.
-2. Step 3: D1 driver at the root leader (`ca_replace.cc`, steady-clock deadlines, keepalive table per node), D11 CLI and routes, D12 mint refusal; then A1-A3 cluster tests (test_ca_replace.py) and docs/mechanisms/ca-replace.md (A4); the renewal-rate measurement (docs/perf/ca-replace-renewal-rate.md) sets W.
+Step 1 and step 2 are committed (step 2 at Xapiand:95267128d). Step 3 is next, for a fresh contributor:
+
+1. Read probe 261223-173519-a0174a (cluster ca_replace, cert_renewal, rpc, membership, node, server at 95267128d; it replaces the step 1 probe 261223-170018-8dab4a). A failure there is step 2's to fix first; the known load-sensitive flakes (cert_renewal_process_exchange, cert_renewal_process_crash, departure_voters, process_removed, process_three) are named and not chased. The worktree's `build/` was last built at the `event-moves` mutant: rebuild before you use it.
+2. D1 driver at the root leader (`src/cluster/ca_replace.cc`, a library in src/cluster/CMakeLists.txt): the keepalive table keeps each node's `trusts`/`signed_by` (`Membership::heard`, rpc::Keepalive already carries them); the leader counts itself from `Renewal::report()`; steady-clock deadlines from the step's commit or `full_at` (unit test on a fake steady clock, N12); the three commands through the root's cluster-record write (`membership_root.*`, held: build ahead, list the edit under Blocked on). `trusting` revokes every token.
+3. D11 routes and CLI (server.cc, control.*, opts.cc): `GET /:cluster/ca`, `POST /:cluster/ca/:replace[?ca=PATH]` (D11's file refusals), `GET /:cluster/ca/:local` (Renewal report, bundle pins, leaf issuer pin, Links `unverified`, NodePins `unverified`, transport `rotated`/`rotate_aborted`). D12: mint answers 409 `in progress` unless settled.
+4. Test switches in node.cc: W override (Renewal::Options floor and per_member), the two deadlines, holds at each step and before a renewal's save.
+5. A1 `live` and `rotate-stall` (N16: fails on any refused or `rotate_aborted` call; reports the in-window p99 in docs/perf/ca-replace-rotation-stall.md), A2 `blip`, `down-before`, `down-during`, `late-save`, A3 `crash-K1`..`K6`, `crash-save`, `partition-K3/K5`, `cold`, in tests/cluster/test_ca_replace.py; the renewal-rate measurement sets `per_member` (docs/perf/ca-replace-renewal-rate.md). Extend docs/mechanisms/ca-replace.md with the driver and the failure rows (A4).
+6. Then State "ready for review" and queue the held step 2 mutants with the round's evidence (each `--quest cert-ca-replace --fails-without --cpus 4 --build "<the probe's cmake line> --target xapiand_cluster_test_ca_replace"`): `--for A2 --commit fd7e85c50 -- build/bin/xapiand_cluster_test_ca_replace renewal` (membership-only start), `--for A3 --commit 6cc5e2dfa -- ... trust` (trust write keeps ca.key), `--for A1 --commit 9c01f86de -- ... renewal` (every directory moves the event). Mutant branches `mutant/cert-ca-replace/*`, off 95267128d.
 
 ## Blocked on
 
-Nothing blocks step 1. The lead widens the file set to the files this step edits outside it (built ahead, as the assignment says): `CMakeLists.txt` (the consensus pin), `src/cluster/membership_root.h` and `.cc` (RootSnapshot::ca, collect, found(), mint's founding check), `tests/cluster/CMakeLists.txt` (the test_ca_replace target), `tests/cluster/test_cluster_node.cc` (one line: `record.cas`). Step 3 will also need `src/cluster/CMakeLists.txt` (ca_replace.cc in a library).
+Nothing blocks step 3. Edits outside the file set, built ahead as assigned (the lead widens the set when indexing-throughput and root-write-not-leader land): step 1's `CMakeLists.txt` (the consensus pin), `src/cluster/membership_root.h`/`.cc`, `tests/cluster/test_cluster_node.cc` (one line); `tests/cluster/CMakeLists.txt` (step 1's target; step 2 adds the `rules trust renewal` cases to its foreach).
 
 ## Evidence
 
@@ -43,6 +49,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A3 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A4 | <docs/mechanisms/ca-replace.md, written with the code> |
+
+Step 2 (local, quiet light, worktree build at 95267128d): xapiand_cluster_test_ca_replace 131 checks passed (cases rules, trust, renewal new). Mutants, each failing as it must (local; their jobs are held until the round is ready for review, Next 6): `membership-only-start` (fd7e85c50) renewal 4 of 25 FAILED, test_ca_replace.cc:477/482/492/504; `no-ca-key-erase` (6cc5e2dfa) trust FAIL :390; `event-moves` (9c01f86de) renewal 1 of 25 FAILED, :496. Probe 261223-173519-a0174a queued at 95267128d.
 
 Other jobs: 261223-170018-8dab4a, a probe (no `--for`) of the touched cluster suites at Xapiand:e9fc2c49b. Locally (quiet light, worktree build): xapiand_cluster_test_ca_replace 70 checks, xapiand_cluster_test_cert_renewal 64, xapiand_cluster_test_rpc_methods 264, all passed.
 
@@ -73,6 +81,13 @@ Other jobs: 261223-170018-8dab4a, a probe (no `--for`) of the touched cluster su
 Design round: docs/design/ca-replace.md revision 3 (D1-D13, the Renewal invariant and its start cells, the renewal-rate measurement plan, the rotation-stall report, the consensus quest brief with C1-C11, kill points, failure rows, tests, file set). No measurement made.
 
 ## Rulings I made
+
+- Step 2: "the leaf is under CA X" is X's key verifying the leaf's signature (`issuer_index`, no validity check), so an expired leaf still names its issuer.
+- Step 2: a trust write that throws retries on its own timer (1 s doubling to 5 min) while the held bundle differs from ca.pem; the round's state machine (armed, due, saving, backoff) is unchanged, as in cert-renewal.
+- Step 2: the invariant's event is kept while the directory's generation and step stay, and reset by a save; in backoff the invariant only brings a round earlier, never later.
+- Step 2: `per_member` (W's c) is 20 ms provisionally, r = 100/s, below the design's 111/s floor, until the renewal-rate measurement sets it.
+- Step 2: a trust write's reload never rotates (adding or dropping a CA keeps every renewed link verifying); only a save whose leaf's issuer changed rotates.
+- Step 2: the token pin is read in server.cc's make_node from the run command's token; a token resolve_identity accepted decodes, so a decode failure there leaves no pin.
 
 - Step 1 (implementation): the directory answer allows no CA only at generation 0, settled (a root before founding writes the record); D3's "count outside 1..2" otherwise holds. The record and the directory also refuse two CAs at generation 1 and one CA at generation 0 (generation 0 iff no CA).
 - Step 1: the keepalive's `t`/`s` and the directory's `c`/`g`/`s` are required keys (no release holds the old formats); the C++ field for `signed` is `signed_by` (a keyword).
