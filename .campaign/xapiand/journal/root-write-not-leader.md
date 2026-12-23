@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: working (fix round 2: delete_twice regression, cause named below; merged master at 040d4b6c9)
+State: ready for review (fix round 2 at Xapiand:78c845d4f; evidence being queued)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
