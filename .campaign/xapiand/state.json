@@ -36346,7 +36346,8 @@
         "src/database/handler.cc",
         "src/cluster/groups.h",
         "src/cluster/groups.cc",
-        "CMakeLists.txt"
+        "CMakeLists.txt",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -36386,7 +36387,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T12:43:55",
+      "updated": "2026-12-23T15:26:36",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
