@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-214412-cbcd47 261222-211311-cd8779 261222-222617-680312 261222-222619-a4b59b 261222-212242-c17166 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
+State: waiting on jobs 261222-224215-2cf413 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -50,15 +50,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `lookup_from`'s `leads()` branch answers once, so a node just elected whose `applied` read refuses (role not yet
   Leader in the driver, or `read_applied` throws before its term commits) answers unknown with no retry, while a
   follower's read retries to the deadline (`again_after`: a read always). Not a view transition: `read` never hits.
+- 2026-12-22 probes read: 0 failures in 10 runs per test at head (cbcd47, 680312) and at master (cd8779, a4b59b);
+  leader_down 6 runs each. Job history over ~95 suite passes: test_index_delete_http failed in 6 suites, 5 at master
+  ancestors (e.g. 7b894bae8, dacf41); delete_down 4, incl. b1bd44 at 3c728f202 (in master); multishard only 7a2bf1;
+  leader_down only c17166 (96eb3e, a TSan run where every process test failed, not counted). Sent as hunt rows with
+  the leader_down code path and its fix candidate: msg-1351 (lead's ruling wanted on (3)/(4)). Suite requeued at the
+  head: 261222-224215-2cf413.
 
 ## Next
 
-1. Read the probes 261222-214412-cbcd47 (head 98d3130e2) and 261222-211311-cd8779 (master 7c15611b8). Fails at both:
-   pre-existing load flakes, a hunt-row request per test to the lead (`campaign message records-view`) with numbers.
-   Fails at head only: root-cause (lifecycle table: entry, writer, reader, missed transition), fix, fails-without test,
-   requeue the suite.
-2. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json, wiki/, logs/): the table into
-   docs/perf/query-floor-wiki.md, then "ready for review".
+1. msg-1351's ruling: hunt rows for multishard and leader_down, or the leader-branch read retry here (shard_map.cc
+   `lookup_from`: a read answered nullopt while `leads()` goes to `again()` to the deadline, with a fails-without test
+   on a root whose new leader refuses its first reads).
+2. Suite 261222-224215-2cf413 at the head; a failure in one of the four: compare with the hunt rows above.
+3. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json via reqcpu.py's table; wiki/, logs/ via
+   `python3 /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/query-floor-wiki/compare.py .scratch/records-view/a4/wiki master head`):
+   the table into docs/perf/query-floor-wiki.md, then "ready for review".
 
 Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet light, not evidence):
 
@@ -99,11 +106,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
-| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-212242-c17166 at 993f35e41 (pending; view_* now registered) |
+| A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-224215-2cf413 at the head (pending); 261222-212242-c17166 at 993f35e41 failed 1 of 257 (leader_down, msg-1351) |
 | A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
 | A4 | chain at master 7c15611b8 and head 98d3130e2 (pending): builds 261222-214456-5058ce, 261222-214457-2affbd; server wakes per request (reqcpu t3) 261222-214554-53cca8; wiki r1-r5 261222-214555-d7a5dc, 261222-214556-a9f058, 261222-214557-534637, 261222-214558-ffad89, 261222-214558-dd5740; logs r1-r5 261222-214559-5e93d9, 261222-214600-0a9f0b, 261222-214602-5b2a73, 261222-214603-8a8af3, 261222-214604-b900b0 |
 
-Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47 (pending), master 261222-211311-cd8779 (pending); with c17166's leader_down: head 261222-222617-680312 (pending), master 261222-222619-a4b59b (pending); cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
+Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47, master 261222-211311-cd8779; with c17166's leader_down: head 261222-222617-680312, master 261222-222619-a4b59b; all four passed every round; cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
 ## Result
 
