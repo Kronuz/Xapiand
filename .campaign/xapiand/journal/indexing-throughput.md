@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review (F1 at Xapiand:d5c831e67; its jobs next)
+State: waiting on jobs 9746d6 d4fb19 2b85f0 07a710 6f6203 3df372 a7edd9 194913 02325a
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -104,6 +104,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   patched arms over keys, numeric ids, a key written by 300 RESTOREs and both corpora. Local (quiet light, build-t2):
   `entries` 1,259 checks pass, every arm identical (versions 300 writes, logs and wiki 2,000 each).
 
+- F1 jobs at Xapiand:89e543902: turn tests 261223-124222-9746d6 (A4, both corpora); mutant 261223-124224-d4fb19
+  (`pack_fix_uint64`, `entries` must FAIL); TSan 261223-124227-2b85f0; suite 261223-124229-07a710 (campaign verify);
+  counts 261223-124242-6f6203 (counts-f1). Exclusive, S = F1, X = S7 merged (Xapiand:ef3d3113e), 5 rounds, out the
+  home's .scratch/xapiand/indexing-throughput/ab-f1, chained: A/B C-logs 261223-124243-3df372, C-wiki
+  261223-124244-a7edd9; A/A C-logs 261223-124246-194913, C-wiki 261223-124247-02325a.
+
 ## Next
 
 1. F1's jobs: turn tests (A4), the mutant (`pack_fix_uint64`: `entries` must FAIL), TSan, suite; counts at F1; exclusive
@@ -141,10 +147,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-105602-1085a3 (turn tests), 261223-105602-2cf8c8 (TSan), 261223-105601-aacd25 (suite): passed at Xapiand:917da32c5 |
+| A4 | 261223-124222-9746d6 (turn tests), 261223-124227-2b85f0 (TSan), 261223-124229-07a710 (suite); fails without: 261223-124224-d4fb19 (F1's mutant): queued at Xapiand:89e543902 (S7's 1085a3, 2cf8c8, aacd25 passed at 917da32c5) |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
-Profile at S7 (pending, measurements at Xapiand:ef3d3113e): 261223-114651-4bf78f, 261223-114700-822810,
+F1 measurements (pending, at Xapiand:89e543902): 261223-124242-6f6203, 261223-124243-3df372, 261223-124244-a7edd9,
+261223-124246-194913, 261223-124247-02325a.
+
+Profile at S7 (measured, at Xapiand:ef3d3113e, in the perf doc): 261223-114651-4bf78f, 261223-114700-822810,
 261223-114711-7a865f, 261223-114712-384506, 261223-114714-7ed86f.
 
 S7 step evidence at Xapiand:917da32c5 (all passed or killed): T2 turn test 261223-105601-58e17f, crash test
