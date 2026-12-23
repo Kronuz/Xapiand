@@ -66,3 +66,108 @@ Together these cover the strata-close left path (`!in_time(done)`, which release
 - ASan or TSan of the probes: the fds count shows F1's destruction directly. The use-after-free that follows it in a
   process is argued from membership_root.cc:565 and strata group.hh:229, not run.
 - A process-level reproduction of F2 (a closed cluster of one whose Stop 1 uses the whole budget).
+
+## Re-check (fix round 1)
+
+Commit: 1c9f2a659
+Verdict: APPROVE
+Date: 2026-12-21
+
+Scope: `git diff 1e043d242..1c9f2a659 -- src tests docs`, questions 1-3 of the lead's re-check. The round's jobs ran at
+Xapiand:72415125a, which differs from 1c9f2a659 only in the journal (`git diff --stat 72415125a 1c9f2a659 -- src tests
+docs` is empty). I wrote no probe: neither question left a suspicion that code reading and the jobs below do not settle.
+
+Evidence I relied on:
+
+- 261221-193326-b152cd (plain): `close_home_late: close answered 0 in 201 ms; records fds 1 before, 1 after the home
+  step ran`; `closed_unbind: quiesce 1, unbind 1 in 54 ms; records fds 1 before, -1 after`.
+- 261221-193330-44d40c (mutant Xapiand:bc31d1b3a, the home step moves a `unique_ptr<Group>` into the promise again):
+  FAIL test_cluster_node.cc:1917 `CHECK(after == before)`, fds 1 to -1. It reverts exactly F1's fix.
+- 261221-193335-c8f3b3 (mutant Xapiand:bf55528c9, unbind closes the closed root with `now()`): FAIL
+  test_cluster_node.cc:1943 `CHECK(after == -1)`, fds 1 to 1. It reverts exactly F2's fix.
+- 261221-193338-d81e68 (TSan): held_learner x3 exits 75 in 7.1 to 7.2 s, tokens kept, no sanitizer report in any node
+  log; root_close_in_flight x3 exits 0 in 2.1 to 2.4 s; close_home_late and closed_unbind pass.
+- 261221-193322-3b1c3f (held_learner, plain): `node1 exits 75 ... (75 in 5.9 s)`; `the root keeps what it committed
+  before the stop (['1', '2'], then ['1', '2'])`.
+- 261221-195603-6f6ed7 (build and full ctest at 1c9f2a659): 238 of 238 passed.
+
+### Status of the findings
+
+| ID | Status | Evidence | Class | Regression |
+|---|---|---|---|---|
+| F1 | closed | membership_root.cc:1394-1407: the home step hands `group_.release()` through a shared `promise<Group*>`; a waiter that left drops only the future, so nothing owns the Group and it stays on its loop. The other left paths, read at membership_root.cc:1385-1428: the `changing_` path leaves before posting the home step, so `*alive_` stays true and a join's late home step installs its group in `group_` (1232-1240), which RootRecords keeps for the life of the process. A drop under way destroys its group only after its own `close(true)`, as on main (1250-1270). The strata-close path (1412-1415) and the `inflight` path (1421-1424) `release()`. A second close answers false (1366-1367). Fails-without: close_home_late, b152cd against 44d40c. | a left close never destroys what still runs on the loops | close_home_late |
+| F2 | closed | node.cc:530-541, server.cc:762-768, manager.cc:1652-1654. A closed node is node 1 with no `open` file (server.cc:722); `listen()` sets `closed_` false before any joiner can dial (node.cc:71-85), and quiesce stops the control socket first, so no token create runs during the stop. A closed node's root is therefore a lone voter with no learner and no install flight. Its close without a deadline waits only for local work: no join is under way (`group_` is set at open), the home loop runs, and strata's checkpoint is local I/O. This is the quest base's own `root_->close()` call in unbind (Xapiand:8c0c37eaf), restored. Fails-without: closed_unbind, b152cd against c8f3b3. | no caller passes an expired deadline to the root's close | closed_unbind |
+| F3 | closed | tests/cluster/test_root_close.py, test_held_learner: `code == EX_TEMPFAIL and took < STOP_BUDGET`. Passed at 3b1c3f and under TSan at d81e68. | the left stop's exit is the abandoned one, 75 | held_learner |
+| F4 | open, on its ruling | tests/cluster/CMakeLists.txt:78 and 105 at 1c9f2a659 register neither held_learner nor the new close_home_late and closed_unbind. The ruling defers registration to one-zstd's landing. The journal's step for it (Blocked on 2) names `cluster_server_close_expired_idle`, a case that no longer exists. test_cluster_node.cc's `main` runs nothing for an unknown name and returns 0 ("OK: 0 checks passed"), so that ctest would pass vacuously while closed_unbind stayed out of the suite. The registration must name `close_home_late` and `closed_unbind`. | a fix's test runs in the suite | |
+| N1 | closed | manager.cc:1518-1520 and 1549-1551 now say that the close and the control drain share the slice ahead of the graces, and that Stop 1 sizes the graces from what is left. | | |
+| N2 | open (main) | The closed root's close in unbind now takes no deadline. Its other waits are unchanged: the transport drain (up to 10 s per loop, then a throw), the writer join and the loop barriers (node.cc:542-575), all on the quest base too. | | |
+| N3 | closed | held_learner compares `token list` before the SIGTERM and after the restart (3b1c3f, d81e68). | | |
+| N4 | open | Under TSan root_close_in_flight closes in 2.1 to 2.4 s, against its bound of about 5 s. Not measured under load. | | |
+
+On question 2 (the Stop's overall budget): the deadline still bounds quiesce (an open node's root) and Stops 1 to 3.
+After Stop 3, a closed node's unbind is bounded as on the quest base: by local I/O for its own root's checkpoint, then
+by the drains' 10 s throws (N2). This round adds no wait that the base lacks. The round-0 deadline on that call was
+what turned an idle close into exit 75 (F2).
+
+New findings: none blocking.
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| N5 | no | gap | this branch | The journal's F4 step registers a case name that does not exist. This is a note on F4's closure, folded into its row above. | journal Blocked on 2; test_cluster_node.cc `main` | Name `close_home_late` and `closed_unbind` in the cluster_server foreach | a fix's test runs in the suite | |
+
+Not run:
+
+- The `changing_` left path (a join or drop under way at the deadline): argued from membership_root.cc:1232-1270, not
+  probed.
+- ASan of close_home_late and closed_unbind: the TSan run (d81e68) and the descriptor counts are all I have.
+- held_learner and root_close_in_flight under load (N4).
+
+## Re-check (F4)
+
+Commit: 8ee57d3dc465
+Verdict: APPROVE
+Date: 2026-12-22
+
+Scope: `git diff 1c9f2a659 8ee57d3dc -- harness/async_allowlist.tsv tests/cluster/CMakeLists.txt
+tests/cluster/test_cluster_process.py tests/cluster/test_root_close.py`. The quest's own commits in that range are
+Xapiand:aaafffbaa (the allowlist row) and Xapiand:1c69b4453 (registrations and the move). The rest of the diff came
+from master: the `LZ4_OBJ` removals (Xapiand:a9ee01905, one-zstd) and the `pool.cc sleep_until` allowlist row. The final
+merge Xapiand:8ee57d3dc changes only tests/cluster/test_node.cc against 1c69b4453, and none of these files. I wrote no
+probe; reading the code and the jobs below settle all three questions.
+
+Evidence I relied on:
+
+- 261222-024758-d076b5 (build and full ctest at 1c69b4453, exit 0): 246 of 246 passed, including
+  `cluster_server_close_home_late` (0.53 s), `cluster_server_closed_unbind` (0.35 s), `cluster_root_close_in_flight`
+  (16.35 s) and `cluster_root_close_held_learner` (86.43 s, inside its TIMEOUT 300).
+- CI run 51014070540 at 1c69b4453: success (build, unit, sanitizers; ci.yml runs `async_check`).
+
+### Status of the findings
+
+| ID | Status | Evidence | Class | Regression |
+|---|---|---|---|---|
+| F4 | closed | tests/cluster/CMakeLists.txt:78 adds `close_home_late closed_unbind` to the cluster_server foreach (TIMEOUT 120, SKIP_RETURN_CODE 77). Both names are in test_cluster_node.cc's case table (test_cluster_node.cc:2063, defined at 1901 and 1932), and `close_expired_idle` appears nowhere, so neither test passes vacuously (N5 closed). tests/cluster/CMakeLists.txt:111-114 registers `cluster_root_close_held_learner` and `cluster_root_close_in_flight` through test_root_close.py, with TIMEOUT 300, SKIP_RETURN_CODE 77 and CLUSTER_TEST_SERVER. Both names are keys of its `cases` dict. `root_close_in_flight` is gone from the cluster_process foreach, together with its TIMEOUT override. | a fix's test runs in the suite | close_home_late, closed_unbind, held_learner, in_flight |
+| N5 | closed | As F4: the registration names the existing cases. | a fix's test runs in the suite | closed_unbind |
+
+On question 2 (the move): test_root_close.py's `test_in_flight` matches the removed `test_root_close_in_flight` line
+for line. The differences are the `t.` prefix on `ROUNDS`, `held_install`, `hung`, `ROOT_CLOSE_LEFT` and `check`, and
+the label `in_flight` in its messages and in `held_install`'s `case` argument, which held_install uses only in its
+prints. All five names are defined at module level in test_cluster_process.py: `ROUNDS` and `ROOT_CLOSE_LEFT` at
+3402-3403, `held_install` at 3417, `hung` at 145 and `check` at 173. `signal` and `time` are imported by
+test_root_close.py at 24 and 27. `ROUNDS` is never reassigned. `t.check` and `t.hung` write to `t.FAILURES` and
+`t.HUNG`, which `t.run_case` and `t.rounds` read, so the failure accounting is unchanged. One thing is added:
+test_root_close.py's harness, the same `t.run_case` and `t.rounds` path. `git grep root_close_in_flight` at 8ee57d3dc,
+outside .campaign/, returns nothing: the docstring entry, the function and the `cases` key are all removed from
+test_cluster_process.py.
+
+On question 3 (the allowlist): harness/async_allowlist.tsv:90 is the journal's row (Blocked on 1), and it matches the
+same text once whitespace is normalized. Its count is 5. async_check strips comments before it matches (async_check.py:69,
+128), so the `<future>` include comment at membership_root.cc:29 is not a hit. The `wait` rule's hits in
+membership_root.cc are `std::promise` at 60, 1177 and 1394, `f.wait()` at 1376 and `f.wait_until(deadline)` at 1379.
+That is 5, all covered by the anchor, and the file has no other `wait`-rule hit (no `std::future`, `.join()`,
+`condition_variable` or `drain(`). The note's "close() for its home step and the group's close up to its deadline"
+fits 1376-1394. CI's strict check passed at 1c69b4453, and the merge after it does not touch the file.
+
+New findings: none.
+
+Not run: nothing new. N2 (main) and N4 (in_flight under load) stay as recorded above.

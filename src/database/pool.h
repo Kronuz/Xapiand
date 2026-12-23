@@ -464,8 +464,10 @@ class DatabasePool {
 	task::task<IndexPin> pinned(const std::string& key, bool use, strata::open_intent intent, task::cancel_token cancel);
 
 	// The host's workers: one pool for every index, each index a group on it; the catalog's chores and the
-	// indexes' background work run on the executor over it.
+	// indexes' background work run on the executor over it. The catalogs' transitions run on threads of their own,
+	// since one blocks its thread until the group's open or close ends, which waits on that work.
 	std::unique_ptr<WorkPool> work_pool_;
+	std::unique_ptr<WorkPool> transition_pool_;
 	std::unique_ptr<strata::executor> executor_;
 
 	// Where tasks started by a timer run (the control loop); null runs them to their end on the calling thread.

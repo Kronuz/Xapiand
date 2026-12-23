@@ -235,9 +235,9 @@ private:
 	// in the others, from the published views or (written) as the writes left them.
 	task::task<engine::docid> find_docid_term(const std::string& term, bool written);
 
-	// The active shard with the fewest documents as the writes left them, where a new numeric id goes, and the largest
-	// of the shards' id counters, which the new id goes above; the routed_shard, if any, with no floor.
-	task::task<std::pair<size_t, std::uint64_t>> least_used_shard();
+	// Where a new numeric id goes, as an explicit id does: the shard its bucket names, for the first id above `floor`
+	// and every shard's counter whose shard is active; and that raised floor. The routed_shard, if any, with `floor`.
+	task::task<std::pair<size_t, std::uint64_t>> new_id_shard(std::uint64_t floor);
 
 	// Pins the indexes [begin, end) of the endpoints and searches them: one batch of a wide search.
 	task::task<engine::BatchResult> search_batch(size_t begin, size_t end, const engine::SearchRequest& request);
@@ -351,10 +351,10 @@ public:
 	task::task<void> delete_document(std::string_view document_id, engine::rev document_ver, bool commit = false);
 	task::task<void> delete_document_term(const std::string& term, engine::rev document_ver, bool commit = false);
 
-	task::task<engine::WriteResult> add_document(engine::Document&& doc, bool commit = false, bool version = true);
 	// `upload`, if any, is the streamed blob the document names: the document must go to its shard.
 	task::task<engine::WriteResult> replace_document(engine::docid did, engine::Document&& doc, bool commit = false, bool version = true, bool must_exist = false, const UploadedBlob* upload = nullptr);
-	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit = false, bool version = true, const UploadedBlob* upload = nullptr);
+	// A new numeric id (NEW_NUMERIC_KEY) goes above `id_floor`: the largest explicit numeric id written after it.
+	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit = false, bool version = true, const UploadedBlob* upload = nullptr, std::uint64_t id_floor = 0);
 
 	task::task<MsgPack> get_document_info(std::string_view document_id, bool raw_data, bool human);
 
@@ -479,6 +479,7 @@ struct DocIndexerStats {
 	std::atomic<std::size_t> serial_after_join{0};
 	std::atomic<std::size_t> deferred{0};
 	std::atomic<std::size_t> children{0};   // the cap of the latest parallel run
+	std::atomic<std::size_t> freed_in_rounds{0};   // parsed bodies a run's prepare chores freed before its end
 
 	void reset() noexcept {
 		largest_range = 0;
@@ -487,6 +488,7 @@ struct DocIndexerStats {
 		serial_after_join = 0;
 		deferred = 0;
 		children = 0;
+		freed_in_rounds = 0;
 	}
 };
 
@@ -540,7 +542,8 @@ class DocIndexer {
 	// The prepared objects not yet written, in input order: the plain runs and the updates of an id. Written together,
 	// so their batch commands fill log entries and share the group's syncs: before an update of a pending id or any
 	// other stored read is prepared, at their bound, and at the commit. Kept across batches: a body chunk holds a few
-	// objects. `_pending_terms` are their keys, `_pending_bytes` their documents' data.
+	// objects. Each holds what its prepare left, not its parsed object. `_pending_terms` are their keys,
+	// `_pending_bytes` what they hold in memory (their bound's measure).
 	std::vector<Admitted> _pending;
 	std::unordered_set<std::string> _pending_terms;
 	size_t _pending_bytes = 0;
@@ -598,6 +601,12 @@ public:
 
 	// The results, one per object in input order, as one array: an object not yet recorded is an empty map.
 	MsgPack results() const;
+
+	// The writes pending, the bytes they hold as their bound counts them, and those of them that hold their parsed
+	// object (tests: none does).
+	size_t pending() const noexcept;
+	size_t pending_held_bytes() const noexcept;
+	size_t pending_bodies() const noexcept;
 };
 
 

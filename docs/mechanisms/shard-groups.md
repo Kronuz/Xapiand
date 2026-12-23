@@ -52,16 +52,19 @@ One journal host, `cluster::Groups` at `.xapiand/groups`, runs the root and ever
 
 ### The process stop
 
-A group closes while the transport carries it, then is forgotten: strata's close checkpoints, consensus refuses a
-checkpoint past a leader's install flight (`Busy`) until the flight's answer arrives, so a group whose transport is
-cut first waits out the install timeout (60 s). The root's `Group::close` and the shard's `close_group` close first,
-then forget. At the process stop `XapiandManager::join` keeps that order for every group: `cluster::Server::quiesce`
-stops membership and the seeds and closes an open node's root (its root reads answer unknown after), the HTTP side
-drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only then `Server::unbind` closes
-a closed cluster of one's own root, which served the drain's writes, creates and deletes, and drains the transport
-and unbinds it (it quiesces first if no quiesce ran). Whether the root can be read is decided in one place,
-`Server::Impl::root()` (index-delete.md, "The root read's states"). `Server::stop` (a test) runs both halves at
-once.
+A group closes, then is forgotten: strata's close checkpoints until one covers the commit index, and one consensus
+refuses past a leader's install flight (`Busy`) ends them, the row closing uncovered and the reopen replaying the
+log (strata f7b035b4), so a close never waits on a peer. A shard's close blocks its catalog transition's thread until
+the close's seal, whose segment builds the pool's workers run, has committed; so the transitions run on threads of
+their own (`PoolExecutor` in src/database/pool.cc), and closes past the workers' count still end
+(`test_closes_past_the_workers_end`). The root's `Group::close` and the shard's `close_group` close first, then
+forget. At the process stop `XapiandManager::join` keeps that order for every group:
+`cluster::Server::quiesce` stops membership and the seeds and closes an open node's root (its root reads answer
+unknown after), the HTTP side drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only
+then `Server::unbind` closes a closed cluster of one's own root, which served the drain's writes, creates and
+deletes, and drains the transport and unbinds it (it quiesces first if no quiesce ran). Whether the root can be read
+is decided in one place, `Server::Impl::root()` (index-delete.md, "The root read's states"). `Server::stop` (a test)
+runs both halves at once.
 
 ### The root view
 
@@ -112,14 +115,40 @@ the `placement` method (record, paths, create, attributes, tombstones); a node t
 leader it knows, and the asker follows that once. An ask that gets no answer is asked again, after a backoff
 from 100 ms doubling to 1 s, while no leader is known or the ask failed, until the caller's bound passes (below; each ask at most 2 s): a read always, a write (create, attributes) only when the root certainly did not take it
 (not sent, not started, refused by a node that does not lead), never after a timeout. Only then does the read answer
-unknown: a leader killed or stalled mid-request is not "the root did not answer". Records heard this way are kept in an LRU of at most
-65,536 (about 100 bytes each at rf 3, under 8 MiB); absent indexes and path lists are never kept.
+unknown: a leader killed or stalled mid-request is not "the root did not answer".
 
-Each kept record carries its version, so `stamped` answers its stamp (version, first shard's group) from the cache;
-a record kept from a create carries no version and is read again there. The `attributes` op replaces a record's
+### The records view
+
+Every node, the root leader and a closed node of one included, keeps the records it read in one records view
+(`membership::RecordsView`, docs/design/records-view.md): a `generation_cache::Cache` of immutable `Kept` records
+(record and version) keyed by path under a seeded XXH64. `record`, `stamped` and `shards` read it on the caller's
+thread under a shared hold and post to the home loop only on a miss; `read` always asks the root and fills.
+`RootRecords` owns the view and its group's chore holds it; a node with no root records has the map's own.
+
+A fill takes the view's generations at its miss; its answer, on the home loop, inserts a present record only if no
+erase of its stripe (64 by hash) and no clear came since, erases on absent, and keeps nothing on unknown. Writes
+erase and never insert: a create's or an `attributes` answer empties its path whatever it answered, so every fill
+begun before it is refused and one begun after reads past the write. The `attributes` op replaces a record's
 application attributes (R-P2b's schema, docs/design/shard-group-host/schema-record.md) only at the stamp the
-caller read: the root answers the record as read after it, applied or `conflict`, and the asker keeps it. A
-delete and re-create restarts the version under another group id, so the old stamp is refused.
+caller read: the root answers the record as read after it, applied or `conflict`. A delete and re-create restarts
+the version under another group id, so the old stamp is refused.
+
+| Event | Writer (thread) | What it does |
+|---|---|---|
+| a hit | the reader (any thread) | a reference to the held record; `stamped` answers it at root index 0 |
+| a miss, or any `read` | the reader, then the home loop | asks the root; the answer fills as above |
+| a write's answer (create, attributes, placement's create) | home loop | erases the path |
+| this replica applies a namespace write | the chore, in `advance` (`RootChanges::applied`) | erases each path, before strata publishes the entry and answers its writer |
+| this replica installs a checkpoint | the chore (`RootApp::decode`) | clears |
+| this node gains or loses the root's lead, or its replica turns damaged | home loop (`RootRecords::take`, every 250 ms) | clears |
+| a leading replica drops, the root closes | home loop (`drop`, `close`) | clears |
+| a keepalive names paths; a whole drop (`floor`, `paths`, `back`) | home loop (`changed`) | erases them; clears |
+| `forget(index)`: a redirect, an unknown group or an incarnation mismatch | home loop | erases the path |
+| an insert at 65,536 records | home loop | clears, counted by `bounded()` |
+
+An erased or cleared record is freed by its last reader, after the lock: no lock outlives a lookup. The guarantee is
+this node's (what its replica applied, or a keepalive told it), not linearizable: a node with no replica, or a
+damaged follower, serves a changed record up to one refresh and one keepalive (750 ms), as before.
 
 The root epoch is the root group's applied index as the leader's records were last read: every root
 command moves it, a leader's election too. The root leader answers each keepalive with it, and a node
@@ -131,23 +160,10 @@ wrote, by applied index. A keepalive carries `root_known`, the epoch the node's 
 the paths changed in `(root_known, root_epoch]`, or a whole drop: `floor` when `root_known` is behind the ring (a new
 leader's empty ring too), `paths` past 256 of them. The node forgets the named paths (record and placement), or
 drops every record when the answer is whole, when the new epoch is lower (`back`), or when it stops leading the
-root (`lead`); `ShardMap::drops()` counts the whole drops by reason. A member's stop, a liveness record or a token
-moves the epoch with no path: every cached record and placed index stays.
-
-| Cache event | What it does | What a lookup answers after |
-|---|---|---|
-| miss | asks the root leader; keeps the answer if no drop came since the ask | the record, or none (not kept) |
-| hit | moves the record to the front | the kept record |
-| full | drops the least recently used | a miss for it |
-| the root epoch moves, its paths named | drops those records and their placements, moves the generation | a miss for them |
-| the root epoch moves, no path named | nothing | the kept records |
-| the root epoch moves, a whole drop (floor, paths, back, lead) | drops every record and placement, moves the generation | a miss for all |
-| `forget(index)`: a redirect, an unknown group or an incarnation mismatch | drops that record, moves the generation | a miss for it |
-| no root leader known, or the ask fails | nothing kept | none |
-
-The generation makes an answer asked before a drop and heard after it a one-time answer: it is returned,
-never kept. A record changed at the root reaches a node within one refresh (250 ms) and one keepalive
-(500 ms); until then a route on it meets a redirect or an unknown group, which `forget` turns into a miss.
+root (`lead`, which drops the placements; the view's role clear is `take`'s); `ShardMap::drops()` counts the whole
+drops by reason. A member's stop, a liveness record or a token moves the epoch with no path: every viewed record and
+placed index stays. A record changed at the root reaches a node with no replica within one refresh (250 ms) and one
+keepalive (500 ms); until then a route on it meets a redirect or an unknown group, which `forget` turns into a miss.
 `create(index, shards, rf)` from any node runs at the root leader, so two nodes creating one index on first
 write read one placement (R27).
 
@@ -164,7 +180,9 @@ group recreated at a new incarnation never meets its old replicas.
 
 Tests: `tests/cluster/test_shard_map.cc` (`cluster_shard_map_*`): rf 3, 2 and 5 on three nodes, a joined
 node taking the next shard, a leaving node taking none, the records and paths read back equal after the
-root group reopens, and the installs. `tests/cluster/test_cluster_node.cc placement`
+root group reopens, and the installs; `view_*` for the records view's transitions (a schema replaced, a tombstone, an
+erase, a refused fill, a hit with the home loop held, a lead lost, a close, the bound, four readers against 200
+applies). `tests/cluster/test_cluster_node.cc placement`
 (`cluster_server_placement`): four `cluster::Node`s over TLS read what the root leader reads after a create
 from a non-root node, a record replaced at the root, a join, a leave and the root's restart.
 
@@ -335,12 +353,11 @@ placed (`relayed_shard`, src/server/search_views.cc): the serving node never pla
 its record lacks (a sender's stale record, an index deleted and created again) is refused 503 before anything
 opens, so a stale relay never creates an unrecorded index or answers from other shards.
 
-A follower's shard map caches records and placements (`placed_`); the root's changes, which reach it as it asks the
-leader, drop what they name. The leader hears no change of its own records, so it never caches them: it reads its
-records for every placement and route.
+Every node's shard map keeps records in the records view; a follower also caches placements (`placed_`), which the
+root's changes drop as they reach it. The leader keeps no placements: it reads its records for every placement.
 
 In a cluster an index's endpoints are the root record's shards (`resolve_index_endpoints_impl`, src/manager.cc):
-`Server::shards` reads them from the shard map, cached, so a node that never saw the create resolves the same
+`Server::shards` reads them from the shard map's view, so a node that never saw the create resolves the same
 shard count as every other node, not the default 5 its own metadata would give. The node's metadata
 (`.xapiand/indexes`) follows the record: a write saves the record's shard count there when the node has none
 saved. A count saved for an index the root has since replaced stays as it is, and the record's endpoints serve.

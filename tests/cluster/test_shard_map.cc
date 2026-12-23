@@ -52,8 +52,10 @@
 #include "test_harness.h"
 
 #include <algorithm>   // for std::sort
+#include <atomic>      // for std::atomic
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
+#include <fstream>     // for std::ofstream
 #include <future>      // for std::promise
 #include <set>         // for std::set
 #include <thread>      // for std::thread
@@ -98,13 +100,17 @@ struct Root {
 	}
 	// The home loop runs before the group opens and after it closes; the group runs on the host's loop.
 	void open() {
+		make();
+		records->open(true);
+		records->start();
+	}
+	// The records constructed, their group not yet opened: open(true) and start() are the caller's.
+	void make() {
 		io.restart();
 		work.emplace(io.get_executor());
 		thread = std::thread([this] { io.run(); });
 		groups = std::make_unique<cluster::Groups>(dir / "journal");
 		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor(), io.get_executor());
-		records->open(true);
-		records->start();
 	}
 	void close() {
 		if (!records)
@@ -741,6 +747,315 @@ void test_departure_remove() {
 	std::printf("departure_remove: %s; nodes 2 (forced) and 3 (down) retired\n", up.reason.c_str());
 }
 
+// A thread of its own that reads the map, so a test can hold the home loop while it reads.
+struct Reader {
+	asio::io_context io;
+	task::asio_scheduler scheduler{io.get_executor()};
+	asio::executor_work_guard<asio::io_context::executor_type> work{io.get_executor()};
+	std::thread thread{[this] { io.run(); }};
+	~Reader() {
+		work.reset();
+		thread.join();
+	}
+	template <class T> std::future<T> start(task::task<T> t) {
+		auto p = std::make_shared<std::promise<T>>();
+		auto f = p->get_future();
+		task::spawn(task::scheduler_ref::of(scheduler), std::move(t), [p](std::exception_ptr e, std::optional<T> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
+		});
+		return f;
+	}
+	template <class T> T await(task::task<T> t) { return start(std::move(t)).get(); }
+	// Everything posted to this thread before ran: a task started before has reached its first wait.
+	void drain() {
+		std::promise<void> p;
+		auto f = p.get_future();
+		asio::post(io, [&p] { p.set_value(); });
+		f.get();
+	}
+};
+
+// Holds the home loop until release(): what a read posts there waits.
+struct Hold {
+	std::promise<void> gate;
+	explicit Hold(Root& root) {
+		std::promise<void> held;
+		auto f = held.get_future();
+		asio::post(root.io, [this, &held] {
+			held.set_value();
+			gate.get_future().wait();
+		});
+		f.get();
+	}
+	void release() { gate.set_value(); }
+};
+
+auto soon() { return cluster::rpc::Clock::now() + std::chrono::seconds(6); }
+
+// An attributes replace committed through the root's records, not the map: only this replica's apply empties the view.
+membership::AttributesAnswer replace_at_root(Root& root, const std::string& path, sp::namespace_stamp read, std::string attributes) {
+	return root.call<membership::AttributesAnswer>([&](auto done) { root.records->replace_attributes(path, read, std::move(attributes), done); });
+}
+
+// The records view (docs/design/records-view.md): a schema replaced at the root is what the next stamped() names.
+void test_view_schema_replace() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	const auto first = root.await(map.stamped("p", soon()));
+	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(map.cached(), 1u);
+	const auto replaced = replace_at_root(root, "p", first.stamp(), "S");
+	REQUIRE(replaced.outcome == membership::AttributesAnswer::Outcome::applied);
+	const auto now = root.await(map.stamped("p", soon()));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(now.version, replaced.current.version);
+	CHECK_EQ(now.record->attributes, std::string("S"));
+	std::printf("view_schema_replace: version %llu, then %llu\n", (unsigned long long)first.version, (unsigned long long)now.version);
+}
+
+// A tombstone applied at the root: the shards read absent, the record names its holder.
+void test_view_tombstone() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	CHECK(root.await(map.shards("p", soon())).outcome == cluster::IndexShards::Outcome::present);
+	const auto first = root.await(map.stamped("p", soon()));
+	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
+	REQUIRE(replace_at_root(root, "p", first.stamp(), cluster::tombstone({2})).outcome == membership::AttributesAnswer::Outcome::applied);
+	CHECK(root.await(map.shards("p", soon())).outcome == cluster::IndexShards::Outcome::absent);
+	const auto now = root.await(map.stamped("p", soon()));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK(cluster::tombstone_holders(now.record->attributes) == std::optional(std::vector<std::uint64_t>{2}));
+	std::printf("view_tombstone: absent shards, holder 2\n");
+}
+
+// The last ack's erase applied at the root: the record reads absent and the view holds nothing.
+void test_view_erase() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	const auto first = root.await(map.stamped("p", soon()));
+	REQUIRE(first.outcome == membership::RootRead::Outcome::present);
+	const auto marked = replace_at_root(root, "p", first.stamp(), cluster::tombstone({1}));
+	REQUIRE(marked.outcome == membership::AttributesAnswer::Outcome::applied);
+	const auto held = root.await(map.stamped("p", soon()));
+	REQUIRE(held.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(map.cached(), 1u);
+	REQUIRE(replace_at_root(root, "p", held.stamp(), cluster::tombstone({})).outcome == membership::AttributesAnswer::Outcome::applied);
+	CHECK(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::absent);
+	CHECK_EQ(map.cached(), 0u);
+	std::printf("view_erase: absent, none held\n");
+}
+
+// A fill whose stripe an erase moved while it was asked is refused.
+void test_view_fill_race() {
+	Reader reader;  // outlives the root, whose home loop posts into it until close joins it
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	Hold hold(root);
+	auto read = reader.start(map.stamped("p", soon()));
+	reader.drain();  // the miss read the generations and posted its ask
+	root.records->view()->erase(membership::ViewKey{"p"});
+	hold.release();
+	CHECK(read.get().outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(map.cached(), 0u);
+	std::printf("view_fill_race: the fill refused\n");
+}
+
+// A hit answers on the reader's thread: the home loop held, a held record still answers.
+void test_view_hit_no_post() {
+	Reader reader;  // outlives the root, whose home loop posts into it until close joins it
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	REQUIRE(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::present);
+	Hold hold(root);
+	auto read = reader.start(map.stamped("p", soon()));
+	auto shards = reader.start(map.shards("p", soon()));
+	const bool answered = read.wait_for(std::chrono::seconds(1)) == std::future_status::ready &&
+		shards.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+	CHECK(answered);
+	hold.release();
+	CHECK(read.get().outcome == membership::RootRead::Outcome::present);
+	CHECK(shards.get().outcome == cluster::IndexShards::Outcome::present);
+	std::printf("view_hit_no_post: answered with the home loop held\n");
+}
+
+// A leading replica dropped (the root's members no longer name it): the view holds nothing it read as leader.
+void test_view_lead_loss() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	REQUIRE(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::present);
+	root.call<bool>([&](auto done) {
+		root.records->named({cluster::RootMember{1, 2, 0}});
+		done(true);
+	});
+	CHECK(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::unknown);
+	CHECK_EQ(map.cached(), 0u);
+	std::printf("view_lead_loss: unknown once dropped\n");
+}
+
+// The root closed: its records read unknown and the view holds nothing.
+void test_view_close() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	REQUIRE(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::present);
+	CHECK(root.records->close());
+	CHECK(root.await(map.stamped("p", soon())).outcome == membership::RootRead::Outcome::unknown);
+	CHECK_EQ(map.cached(), 0u);
+	std::printf("view_close: unknown once closed\n");
+}
+
+// The view's bound: an insert at it clears the view, counted; every answer stays right.
+void test_view_bound() {
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor(), {}, 2);
+	for (const char* p : {"a", "b", "c"})
+		REQUIRE(root.create(p, 1, 1));
+	for (int round = 0; round != 2; ++round)
+		for (const char* p : {"a", "b", "c"}) {
+			const auto r = root.await(map.stamped(p, soon()));
+			CHECK(r.outcome == membership::RootRead::Outcome::present && r.record == root.at(p));
+			CHECK_LE(map.cached(), 2u);
+		}
+	CHECK_GE(map.bounded(), 1u);
+	std::printf("view_bound: at most 2 held, %llu clears\n", (unsigned long long)map.bounded());
+}
+
+// Puts in the view a record of `path` the root never held, as a fill from before a transition would hold it.
+bool plant(Root& root, const membership::RootRead& real) {
+	auto stale = *real.record;
+	stale.attributes = "stale";
+	const auto& view = root.records->view();
+	return view->try_insert(membership::ViewKey{"p"}, std::make_shared<const membership::Kept>(membership::Kept{stale, real.version + 1000}), view->generation());
+}
+
+membership::RootRead index_at(Root& root, const std::string& path) {
+	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, done); });
+}
+
+bool held(Root& root) { return root.records->view()->get(membership::ViewKey{"p"}).has_value(); }
+
+// Until `ok()` or 5 s, polled every 50 ms.
+template <class Ok> bool within5s(Ok ok) {
+	for (int i = 0; i != 100 && !ok(); ++i)
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	return ok();
+}
+
+// An install's decode empties the view: recovery's adopt decodes the close's checkpoint as an install's activation does,
+// and a record held from before it is not served.
+void test_view_install() {
+	Root root;
+	CHECK(root.add(1));
+	REQUIRE(root.create("p", 1, 1));
+	const auto real = index_at(root, "p");
+	REQUIRE(real.outcome == membership::RootRead::Outcome::present);
+	root.close();
+	root.make();
+	REQUIRE(plant(root, real));
+	root.records->open(true);
+	CHECK(!held(root));  // before start(): no refresh has run, only the decode
+	root.records->start();
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	const auto now = root.await(map.stamped("p", soon()));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(now.version, real.version);
+	CHECK(now.record == real.record);
+	std::printf("view_install: version %llu after the decode (planted %llu)\n", (unsigned long long)now.version,
+				(unsigned long long)(real.version + 1000));
+}
+
+// A replica that turns damaged (strata's marker, found at open: adopt_damaged) applies nothing: the refresh that first
+// reports it empties the view, and a read answers unknown, never the record held from before.
+void test_view_damaged() {
+	Root root;
+	CHECK(root.add(1));
+	REQUIRE(root.create("p", 1, 1));
+	const auto real = index_at(root, "p");
+	REQUIRE(real.outcome == membership::RootRead::Outcome::present);
+	root.close();
+	{
+		std::ofstream marker(root.dir / "root" / "records" / "rd");
+		marker << "test_shard_map: view_damaged";
+	}
+	root.make();
+	root.records->open(true);
+	REQUIRE(plant(root, real));
+	root.records->start();
+	CHECK(within5s([&] { return !held(root); }));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	const auto now = root.await(map.stamped("p", cluster::rpc::Clock::now() + std::chrono::seconds(1)));
+	CHECK(now.outcome == membership::RootRead::Outcome::unknown);
+	CHECK(!now.record.has_value());
+	std::printf("view_damaged: planted %llu, held %d after the refresh, the read %s\n", (unsigned long long)(real.version + 1000), int(held(root)),
+				now.outcome == membership::RootRead::Outcome::unknown ? "unknown" : "answered");
+}
+
+// Readers on four threads against an applying root: no reader's version falls, and a read begun after the k-th replace
+// answered names it or a later one.
+void test_view_readers() {
+	std::vector<std::unique_ptr<Reader>> readers;  // outlive the root, whose home loop posts into them until close joins it
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	REQUIRE(root.create("p", 1, 1));
+	auto cur = root.await(map.stamped("p", soon()));
+	REQUIRE(cur.outcome == membership::RootRead::Outcome::present);
+	std::atomic<std::uint64_t> published{cur.version};
+	std::atomic<bool> stop{false};
+	std::atomic<int> fell{0}, stale{0}, unknown{0};
+	std::atomic<std::uint64_t> reads{0};
+	std::vector<std::thread> loops;
+	for (int t = 0; t != 4; ++t) {
+		readers.push_back(std::make_unique<Reader>());
+		loops.emplace_back([&, r = readers.back().get(), t] {
+			std::uint64_t last = 0;
+			while (!stop.load()) {
+				const auto floor = published.load();
+				if (t % 2) {
+					static_cast<void>(r->await(map.shards("p", soon())));
+				}
+				const auto read = r->await(map.stamped("p", soon()));
+				if (read.outcome != membership::RootRead::Outcome::present) {
+					++unknown;
+					continue;
+				}
+				fell += read.version < last;
+				stale += read.version < floor;
+				last = read.version;
+				++reads;
+			}
+		});
+	}
+	for (int k = 0; k != 200; ++k) {
+		const auto answer = replace_at_root(root, "p", cur.stamp(), "A" + std::to_string(k));
+		REQUIRE(answer.outcome == membership::AttributesAnswer::Outcome::applied);
+		cur = answer.current;
+		published = cur.version;
+	}
+	stop = true;
+	for (auto& l : loops)
+		l.join();
+	CHECK_EQ(fell.load(), 0);
+	CHECK_EQ(stale.load(), 0);
+	CHECK_EQ(unknown.load(), 0);
+	CHECK_GT(reads.load(), 200u);
+	std::printf("view_readers: %llu reads over 200 replaces, none stale\n", (unsigned long long)reads.load());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -751,7 +1066,12 @@ int main(int argc, char** argv) {
 	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
-						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove}};
+						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
+						 {"view_schema_replace", test_view_schema_replace}, {"view_tombstone", test_view_tombstone},
+						 {"view_erase", test_view_erase}, {"view_fill_race", test_view_fill_race}, {"view_hit_no_post", test_view_hit_no_post},
+						 {"view_lead_loss", test_view_lead_loss}, {"view_close", test_view_close}, {"view_bound", test_view_bound},
+						 {"view_readers", test_view_readers}, {"view_install", test_view_install},
+						 {"view_damaged", test_view_damaged}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

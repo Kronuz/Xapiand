@@ -733,6 +733,24 @@ rethrow_pin_failure(const std::string& path)
 	}
 }
 
+// The pool's executor. An index's background work and the replica list run on groups of one item at a time (an
+// index's merges spread across indexes); the catalogs' groups, on lanes(), run up to one item per transition thread.
+// A transition blocks its thread until the group's open or close ends, and those wait on segment builds that run on
+// the work pool, so the transitions never take a worker (strata group-catalog.md, "The lanes").
+class PoolExecutor final : public strata::executor {
+public:
+	PoolExecutor(WorkPool& pool, WorkPool& transitions) : background_(pool, 1), lanes_(transitions, transitions.threads()) {}
+	std::unique_ptr<group> open() override { return background_.open(); }
+	std::uint64_t now() override { return background_.now(); }
+	bool sleep_until(std::uint64_t t, const task::cancel_token& stop) override { return background_.sleep_until(t, stop); }
+	bool checkpoint(const task::cancel_token& stop) override { return background_.checkpoint(stop); }
+	strata::executor& lanes() noexcept { return lanes_; }
+
+private:
+	strata::work_pool_executor background_;
+	strata::work_pool_executor lanes_;
+};
+
 }  // namespace
 
 
@@ -740,7 +758,7 @@ IndexCatalog::host
 DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 {
 	IndexCatalog::host h;
-	h.exec = executor_.get();
+	h.exec = &static_cast<PoolExecutor&>(*executor_).lanes();
 	h.budget = budget_.get();
 	h.timer = [timer = timer_.get()](std::uint64_t delay_ns, std::function<void()> fn) { timer->after(delay_ns, std::move(fn)); };
 	// The key is the index's path; strata's files are in its "strata" directory (x-pool D6).
@@ -863,7 +881,13 @@ DatabasePool::DatabasePool(engine::AsioHost& timers, size_t database_pool_size, 
 	options.threads = work_threads;
 	options.block_guard = &engine::check_may_block;
 	work_pool_ = std::make_unique<WorkPool>(options);
-	executor_ = std::make_unique<strata::work_pool_executor>(*work_pool_, 1);
+	// As wide as the work pool, as the transitions were on it; nothing else runs there, so no worker is reserved.
+	WorkPool::Options transitions = options;
+	transitions.threads = work_pool_->threads();
+	transitions.reserve = 0;
+	transitions.name_format = "T{:02}";
+	transition_pool_ = std::make_unique<WorkPool>(transitions);
+	executor_ = std::make_unique<PoolExecutor>(*work_pool_, *transition_pool_);
 	timer_ = std::make_shared<Timer>(timers);
 	budget_ = std::make_unique<strata::resource_budget>();
 	// A warm index holds one descriptor, so the pool keeps no more open than the descriptors' soft cap (D11).

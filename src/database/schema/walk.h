@@ -63,6 +63,7 @@
 #include "random.hh"                              // for random_int
 #include "reserved/schema.h"                      // for RESERVED_
 #include "script.h"                               // for Script
+#include "serialize_exact.h"                      // for exact_unchanged
 #include "serialize_list.h"                       // for StringList
 #include "split.h"                                // for Split
 #include "stopper.h"                              // for stopWordsFingerprint, checkStopWords
@@ -205,16 +206,16 @@ Schema::restart_namespace_specification()
 }
 
 
-struct FedSpecification : MsgPack::Data {
+struct FedSpecification : SchemaCache {
 	specification_t specification;
 
-	FedSpecification(specification_t  specification) : specification(std::move(specification)) { }
+	FedSpecification(specification_t  specification) : SchemaCache(Kind::fed), specification(std::move(specification)) { }
 };
 
 
 template <typename T>
 inline bool
-Schema::feed_subproperties(T& properties, std::string_view meta_name)
+Schema::feed_subproperties(T& properties, std::string_view meta_name, bool cached)
 {
 	L_CALL("Schema::feed_subproperties({}, {})", properties->to_string(), repr(meta_name));
 
@@ -224,8 +225,11 @@ Schema::feed_subproperties(T& properties, std::string_view meta_name)
 	}
 
 	properties = &it.value();
-	const auto data = std::static_pointer_cast<const FedSpecification>(properties->get_data());
-	if (data) {
+	// The cache holds the field as fed under its parent's specification from the schema alone.
+	cached = cached && !specification.flags.document_keys;
+	const auto cache = cached ? std::static_pointer_cast<const SchemaCache>(properties->get_data()) : nullptr;
+	if (cache && cache->kind == SchemaCache::Kind::fed) {
+		const auto* data = static_cast<const FedSpecification*>(cache.get());
 		// This is the feed cache
 		auto local_prefix_uuid = specification.local_prefix.uuid;
 		auto prefix = specification.prefix;
@@ -251,7 +255,9 @@ Schema::feed_subproperties(T& properties, std::string_view meta_name)
 
 	dispatch_feed_properties(*properties);
 
-	properties->set_data(std::make_shared<const FedSpecification>(specification));
+	if (cached) {
+		properties->set_data(std::make_shared<const FedSpecification>(specification));
+	}
 
 	return true;
 }

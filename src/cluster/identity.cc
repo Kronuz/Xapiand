@@ -32,8 +32,9 @@
 
 #include <asio/io_context.hpp>
 #include <openssl/pem.h>
-#include <openssl/rand.h>
 #include <openssl/x509v3.h>
+
+#include <consensus/transport/founding.h>  // for found_ca, found_node, node_prefix, publish
 
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
@@ -55,13 +56,15 @@ jn::PosixIO identity_io(const std::filesystem::path& dir) {
 	return jn::PosixIO(dir, jn::PosixIOOptions{jn::FlushMode::full, true, true});
 }
 
-// Publishes `bytes` as `name` in `dir`, owner-only and crash-whole (join_detail::publish).
+// Publishes `bytes` as `name` in `dir`, owner-only and crash-whole (transport::publish).
 void publish(const std::filesystem::path& dir, const char* name, std::string_view bytes) {
 	auto io = identity_io(dir);
-	const jd::IdentityFile file{name, bytes, true};
-	jd::publish(io, {&file, 1});
+	const ct::IdentityFile file{name, bytes, true};
+	ct::publish(io, {&file, 1});
 }
 
+// The SPIFFE application segment the certificates' URIs name: spiffe://<cluster>/xapiand/node/<id>.
+constexpr std::string_view application = "xapiand";
 constexpr std::string_view uri_scheme = "spiffe://", uri_node = "/xapiand/node/";
 
 int hex_digit(char c) {
@@ -229,66 +232,14 @@ template <class T> T run(std::function<task::task<T>(asio::any_io_executor, task
 	return std::move(*value);
 }
 
-jd::Certificate make_ca(EVP_PKEY* key, const Identity& cluster) {
-	jd::Certificate c(X509_new());
-	unsigned char serial[16];
-	if (!c || RAND_bytes(serial, sizeof serial) != 1)
-		throw std::runtime_error("cluster: the CA certificate");
-	serial[0] &= 0x7f;
-	std::unique_ptr<BIGNUM, decltype(&BN_free)> bn(BN_bin2bn(serial, sizeof serial, nullptr), BN_free);
-	X509_set_version(c.get(), 2);
-	BN_to_ASN1_INTEGER(bn.get(), X509_get_serialNumber(c.get()));
-	X509_gmtime_adj(X509_getm_notBefore(c.get()), -3600);
-	X509_gmtime_adj(X509_getm_notAfter(c.get()), 10L * 365 * 24 * 3600);
-	X509_set_pubkey(c.get(), key);
-	std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> subject(X509_NAME_new(), X509_NAME_free);
-	const auto cn = "Xapiand cluster " + hex(cluster);
-	X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>(cn.c_str()), -1, -1, 0);
-	X509_set_subject_name(c.get(), subject.get());
-	X509_set_issuer_name(c.get(), subject.get());
-	for (auto [nid, value] : {std::pair{NID_basic_constraints, "critical,CA:TRUE"}, {NID_key_usage, "critical,keyCertSign,cRLSign"},
-							  {NID_subject_key_identifier, "hash"}}) {
-		X509V3_CTX ctx;
-		X509V3_set_ctx(&ctx, c.get(), c.get(), nullptr, nullptr, 0);
-		X509_EXTENSION* ext = X509V3_EXT_conf_nid(nullptr, &ctx, nid, value);
-		const bool added = ext && X509_add_ext(c.get(), ext, -1);
-		X509_EXTENSION_free(ext);
-		if (!added)
-			throw std::runtime_error("cluster: the CA certificate's extensions");
-	}
-	if (!X509_sign(c.get(), key, EVP_sha256()))
-		throw std::runtime_error("cluster: signing the CA certificate");
-	return c;
-}
-
-std::string csr_der(EVP_PKEY* key) {
-	jd::Request csr(X509_REQ_new());
-	std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> subject(X509_NAME_new(), X509_NAME_free);
-	if (!csr || !subject || X509_REQ_set_pubkey(csr.get(), key) != 1 ||
-		X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("founder"), -1, -1, 0) != 1 ||
-		X509_REQ_set_subject_name(csr.get(), subject.get()) != 1 || X509_REQ_sign(csr.get(), key, EVP_sha256()) <= 0)
-		throw std::runtime_error("cluster: the founder's request");
-	return jd::der(csr.get());
-}
-
-std::string pem_of(X509* c) {
-	return jd::pem([&](BIO* b) { return PEM_write_bio_X509(b, c); });
-}
-
 } // namespace
 
 std::string hex(const Identity& cluster) {
-	static constexpr char digits[] = "0123456789abcdef";
-	std::string out;
-	for (char c : cluster) {
-		out += digits[static_cast<unsigned char>(c) >> 4];
-		out += digits[static_cast<unsigned char>(c) & 15];
-	}
-	return out;
+	return ct::identity_hex(cluster);
 }
 
 std::string node_prefix(const Identity& cluster) {
-	return std::string(uri_scheme) + hex(cluster) + std::string(uri_node);
+	return ct::node_prefix(cluster, application);
 }
 
 CertificateNames certificate_names(const X509* cert, const std::string& what) {
@@ -355,30 +306,16 @@ std::optional<NodeIdentity> load_identity(const std::filesystem::path& dir) {
 }
 
 Founded found_cluster(const std::filesystem::path& dir, std::string name) {
+	const auto cluster = ct::fresh_identity();
+	const auto ca = ct::found_ca(cluster, "Xapiand cluster", std::chrono::hours(24 * 365 * 10));
 	Founded f;
-	Identity cluster{};
-	if (RAND_bytes(reinterpret_cast<unsigned char*>(cluster.data()), int(cluster.size())) != 1)
-		throw std::runtime_error("cluster: the cluster id");
-	cluster[0] |= 1;  // never the zero id
-	jd::Key ca_key(EVP_EC_gen("P-256"));
-	if (!ca_key)
-		throw std::runtime_error("cluster: the CA key");
-	auto ca = make_ca(ca_key.get(), cluster);
 	f.record.name = std::move(name);
-	f.record.ca = pem_of(ca.get());
-	f.record.ca_key = jd::pem([&](BIO* b) { return PEM_write_bio_PrivateKey(b, ca_key.get(), nullptr, nullptr, 0, nullptr, nullptr); });
-	// Node 1's key and certificate, signed as any join's, by an issuer that names it node 1.
-	const auto key_pem = ct::fresh_join_key();
-	jd::Key key = jd::key_of(key_pem);
-	ct::Issuer issuer(ca.get(), ca_key.get(), node_prefix(cluster), [](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> {
-		co_return ct::Issuer::Assignment{1};
-	});
-	ct::JoinRequest request{cluster, {}, 1, {}, csr_der(key.get()), {}};
-	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) { return issuer.issue(request); });
-	if (answer.fault)
-		throw std::runtime_error("cluster: founding: node 1's certificate refused");
+	f.record.ca = ct::certificate_pem(ca.certificate.get());
+	f.record.ca_key = ct::key_pem(ca.key.get());
+	// Node 1's key and certificate, for the year the Issuer gives a joiner's.
+	const auto joined = ct::found_node(ca.certificate.get(), ca.key.get(), node_prefix(cluster), 1, {},
+									   std::chrono::system_clock::now() + std::chrono::hours(24 * 365));
 	publish(dir, "ca.key", f.record.ca_key);
-	ct::Joined joined{1, key_pem, pem_of(jd::certificate_of(answer.certificate).get()), f.record.ca};
 	auto io = identity_io(dir);
 	joined.save(io);
 	auto loaded = load_identity(dir);

@@ -47,6 +47,7 @@
 
 #include <asio/steady_timer.hpp>
 
+#include "generation_cache.hh"        // for generation_cache::Cache
 #include "cluster/groups.h"           // for Groups
 #include "cluster/membership_node.h"  // for Root
 #include "cluster/tokens.h"           // for ClusterRecord, MintedToken
@@ -62,6 +63,31 @@ namespace cluster::membership {
 
 // Now, in Unix milliseconds: tokens' expiries.
 std::int64_t unix_ms();
+
+// A records view's key: an index path, hashed by XXH64 under a per-process seed (paths are client-chosen).
+struct ViewKey {
+	std::string path;
+	bool operator==(const ViewKey&) const = default;
+};
+
+}  // namespace cluster::membership
+
+template <>
+struct std::hash<cluster::membership::ViewKey> {
+	std::size_t operator()(const cluster::membership::ViewKey& key) const noexcept;
+};
+
+namespace cluster::membership {
+
+// One record as a records view holds it: immutable, freed by its last reader.
+struct Kept {
+	strata::placement::namespace_record record;
+	std::uint64_t version = 0;
+};
+
+// The root's index records as this node last read them (docs/design/records-view.md): any thread reads it; a fill
+// inserts at the generations its lookup read, and every change this node applies or hears of erases or clears.
+using RecordsView = generation_cache::Cache<ViewKey, std::shared_ptr<const Kept>>;
 
 // Root's answers, a copy of the records the home loop reads.
 struct RootSnapshot {
@@ -121,6 +147,8 @@ class RootChanges {
 	// last one (the first applied here, or past an installed checkpoint) starts the ring over: its floor is the one
 	// before it.
 	void applied(std::uint64_t index, bool command, std::string_view bytes);
+	// Set before the group opens: the view each applied path is erased from, before the entry is published.
+	RecordsView* view = nullptr;
 	// The paths changed in (known, epoch]; `floor` when `known` is behind what the ring holds (or none applied here
 	// yet), `paths` past PATHS of them.
 	rpc::RootChange since(std::uint64_t known, std::uint64_t epoch) const;
@@ -175,8 +203,14 @@ class RootRecords final : public Root {
 	// From any thread: refreshes the copy every `refresh` on the home loop until close().
 	void start();
 	// Blocking, from a thread that is not a loop, while the loops run and once the membership
-	// stopped: closes the group at a checkpoint covering everything committed.
-	void close();
+	// stopped: closes the group at a checkpoint covering everything committed. False when `deadline`
+	// came first (a checkpoint behind a learner's install flight): the group is left on its loop,
+	// unclosed and never destroyed, its journal holding what it committed: the loops, Groups and this
+	// object must outlive the process. Its own checkpoint's I/O needs time too: no caller passes a
+	// deadline already spent.
+	bool close(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
+	// The records view its replica's applies, installs and role changes empty; the shard map reads and fills it.
+	const std::shared_ptr<RecordsView>& view() const noexcept { return view_; }
 
 	NodeId leader() const override { return snapshot_.leader; }
 	std::uint64_t version() const override { return snapshot_.version; }
@@ -256,7 +290,7 @@ class RootRecords final : public Root {
 	struct Group;
 	void refresh();
 	void arm();
-	void take(RootSnapshot s);
+	void take(RootSnapshot s, bool damaged);
 	void repair();
 	void join(std::uint64_t incarnation);
 	void drop();
@@ -278,7 +312,9 @@ class RootRecords final : public Root {
 	Clock::time_point cold_asked_{};  // the home loop's: the last cold() asked
 	std::vector<rpc::RootMember> named_;  // the home loop's: the last list named() heard
 	bool refreshing_ = false, repairing_ = false, opened_ = false;
-	std::atomic<bool> changing_{false}, closed_{false};  // a join or drop under way; close() ran
+	bool damaged_ = false;  // the home loop's: the last refresh found the replica damaged
+	const std::shared_ptr<RecordsView> view_ = std::make_shared<RecordsView>();
+	std::atomic<bool> changing_{false}, closed_{false}, left_{false};  // a join or drop under way; close() ran; it left the group
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 

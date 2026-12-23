@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Indexing a document costs a fraction of today's CPU and allocations, and documents for different shards index concurrently, so Xapiand indexes at least twice X's documents per second on C-wiki and C-logs on macOS and Linux, measured on speed-floor's driver. The baseline is docs/perf/indexing-restructure.md (465 allocations per C-logs document, `MsgPack::_init_map` and the per-document msgpack zone on top) plus a fresh profile on master; each step is kept only on its own before/after.
 
 ## Acceptance criteria
 
@@ -22,19 +22,20 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Changes no wire, disk or public API format: documents, ids, terms and index bytes are identical (the identity checks of indexing-restructure). Consumes strata's segment builds through the database pool (src/database/pool.cc).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-22 (T3 ruling): option 1. The deferred writes' encode and zstd run as K parallel chores inside the turn (lookup, docid, version and numeric id stay serial under it); bytes identical on every success path. The two failure edges (a finalise_write throw, teardown cancelling a chore) may leave the id counter higher, never lower: an id gap on a failed write is accepted, an id reused or lowered is not. Required: the turn awaits the chores without blocking a loop thread; identity checks on both corpora; a test per failure edge showing no id is reused and the slice reports the failure; TSan on the turn tests; exclusive A/B with A/A. The quest's review covers this concurrency.
+- Lead, 2026-12-22 (A6 rows): A6 is the final table only, at the code that lands, on macOS and Linux. Step jobs (T2's test, mutant, suite, A/B and A/A, ids ending 7c6673, a39fa6, 027dae, 5529ec, 74f737, daed1c, 9e43ba) are step evidence cited by suffix in the perf doc, never A6's row. T3 is the stored record finished outside the write turn (finalise_write's encoding and zstd off the turn), covering most of A4; same proof shape as T2.
+- Lead, 2026-12-22 (T2): T1 names the serial stage: the index's write turn (`Shard::restore_slice`, shard.cc:1355) holds `take_turn` through the slice's prepare and each proposal; per-write leadership() hops are 25% of C-logs' wall. T2 is one leadership check per RESTORE slice, with one term comparison before proposing (a changed term fails the slice not_leader). src/database/shard.cc and src/database/pool.h join the set. Proof: identity checks, a value test counting leadership() calls per slice with a fails-without job, a term-change test, and the exclusive A/B with A/A. The correctness review covers leadership loss mid-slice.
+- Lead, 2026-12-22: starts after numeric-id-collision (landed 1ea51227f; it held tests/test_loop_yield.cc). First step is measurement: a fresh profile of master on both corpora (CPU per phase, allocations per site, pool lane occupancy), then steps in order of measured cost. The PoolExecutor open_for hunt row (pool.cc:742: flush-class segment builds run merge-class, one at a time per index) and the Linux VM rate (S at 0.645 of X on C-logs, memory-floor-linux) are the first suspects for A5 and A6; src/database/pool.* joins the file set when that step starts. msgpack-zone-decode has landed, so A3's msgpack work starts from it; a Kronuz/msgpack change is its own quest there. A5's cluster dependency is met (cluster landed).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Behavior-preserving steps with identical output and their own before/after (a step that is slower is reverted, not landed).
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 Profile master: CPU per phase, allocations per site, pool lanes, both corpora, macOS (Linux in our VM for the lane question); a ranked list of steps with expected gains (performance, strong, high).
+T2 onward: the ranked steps, one at a time, each with identity and a before/after.

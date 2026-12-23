@@ -434,6 +434,24 @@ StrataDocument::get_data() const
 }
 
 
+std::size_t
+StrataDocument::held_bytes() const noexcept
+{
+	// A map node holds its value and the tree's three links and color.
+	constexpr std::size_t value_node = sizeof(std::map<valueno, std::string>::value_type) + 4 * sizeof(void*);
+	auto bytes = sizeof(*this) + fields_.capacity() * sizeof(DocField) + terms_.capacity() * sizeof(DocTerm) +
+		table_.capacity() * sizeof(std::uint32_t) + nodes_.capacity() * sizeof(Node) + slot_.capacity() * sizeof(std::uint32_t) +
+		Document::heap_bytes(bytes_) + Document::heap_bytes(data_) + Document::heap_bytes(key_);
+	for (const auto& field : fields_) {
+		bytes += Document::heap_bytes(field.name);
+	}
+	for (const auto& [slot, value] : values_) {
+		bytes += value_node + Document::heap_bytes(value);
+	}
+	return bytes;
+}
+
+
 // format, written version, key, key frequency, data, values (slot, bytes), fields (name, kind, terms (term, wdf,
 // positions as increasing deltas)).
 std::string
