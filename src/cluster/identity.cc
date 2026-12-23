@@ -385,6 +385,33 @@ NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joi
 	return std::move(*id);
 }
 
+ct::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem) {
+	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(record.ca.data(), int(record.ca.size())), BIO_free);
+	const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
+	const auto ca_key = record.ca_key.empty() ? jd::Key() : jd::key_of(record.ca_key);
+	const auto key = jd::key_of(key_pem);
+	jd::Request csr(X509_REQ_new());
+	if (!ca || !ca_key || !key || !csr || X509_REQ_set_pubkey(csr.get(), key.get()) != 1 || X509_REQ_sign(csr.get(), key.get(), EVP_sha256()) <= 0)
+		throw std::runtime_error("cluster: a renewal from the root's copy: its CA, the CA's key or node " + std::to_string(node) + "'s key");
+	unsigned char* der = nullptr;
+	const int n = i2d_X509_REQ(csr.get(), &der);
+	if (n <= 0)
+		throw std::runtime_error("cluster: a renewal from the root's copy: the request");
+	std::string request(reinterpret_cast<const char*>(der), std::size_t(n));
+	OPENSSL_free(der);
+	// The Issuer a root leader signs with (Joins::issue), its assignment the copy's admission.
+	const auto lifetime = certificate_lifetime();
+	ct::Issuer issuer(ca.get(), ca_key.get(), node_prefix(cluster), [node](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> {
+		co_return ct::Issuer::Assignment{node};
+	}, lifetime, issuer_retry(lifetime));
+	const auto answer = run<ct::JoinAnswer>([&](asio::any_io_executor, task::scheduler_ref) {
+		return issuer.issue(ct::JoinRequest{cluster, {}, node, {}, std::move(request), {}});
+	});
+	if (answer.fault || answer.node != node)
+		throw std::runtime_error("cluster: a renewal from the root's copy: the issuer refused (" + answer.reason + ")");
+	return ct::Joined{node, key_pem, ct::certificate_pem(jd::certificate_of(answer.certificate).get()), record.ca};
+}
+
 void erase_ca_key(const std::filesystem::path& dir) {
 	if (std::filesystem::remove(dir / "ca.key"))
 		identity_io(dir).sync_directory();

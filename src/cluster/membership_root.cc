@@ -963,6 +963,29 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
+	task::task<std::optional<RootRecords::ColdIssue>> cold_issue(RootRecords::Join join, std::int64_t now) {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(id);
+		const auto* m = state ? cs::find_member(state->membership, incarnation) : nullptr;
+		if (!m || !cs::voting(m->role) || state->role == cs::Role::Leader || state->leader || group->applied() < state->committed) {
+			co_return std::nullopt;
+		}
+		std::optional<RootRecords::ColdIssue> out;
+		try {
+			co_await task::schedule_on{chore};  // the copy, read between two entries as the local read does
+			const sp::view v(*index);
+			RootRecords::ColdIssue c;
+			prepare_admit(v, join, now, c.admission);
+			const auto d = v.directory();
+			c.record = decode_cluster_record(d ? d->record.attributes : std::string());
+			out = std::move(c);
+		} catch (const std::exception&) {
+			out.reset();
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		co_return out;
+	}
+
 	task::task<std::optional<RootRecords::Replica>> replica() {
 		co_await task::schedule_on{loop->scheduler()};
 		const auto state = loop->driver().state(id);
@@ -1501,6 +1524,11 @@ void RootRecords::admit(Join join, std::function<void(Admission)> done) {
 			}
 			done(std::move(a));
 		});
+}
+
+void RootRecords::cold_issue(Join join, std::function<void(std::optional<ColdIssue>)> done) {
+	run(std::optional<ColdIssue>{}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.cold_issue(std::move(join), now); },
+		std::move(done));
 }
 
 AdmissionRecord RootRecords::admission(NodeId node) const {

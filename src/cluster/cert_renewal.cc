@@ -90,6 +90,13 @@ std::optional<std::chrono::system_clock::time_point> valid_from(const std::strin
 	return times ? std::optional(times->begins) : std::nullopt;
 }
 
+std::optional<std::chrono::system_clock::time_point> valid_until(const std::string& pem) {
+	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
+	const std::unique_ptr<X509, decltype(&X509_free)> c(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
+	const auto times = renewal_times(c.get(), 0.0);
+	return times ? std::optional(times->expires) : std::nullopt;
+}
+
 std::string utc(std::chrono::system_clock::time_point at) {
 	const std::time_t t = std::chrono::system_clock::to_time_t(at);
 	std::tm tm{};
@@ -228,6 +235,11 @@ void Renewal::issued(ct::Joined joined) {
 		const auto ahead = from ? std::chrono::duration_cast<std::chrono::milliseconds>(*from - now).count() : 0;
 		failed("clock skew: the issued certificate is valid from " + (from ? utc(*from) : std::string("?")) + ", " +
 				   std::to_string(ahead) + " ms ahead of this node's clock; nothing saved", false);
+		return;
+	}
+	// An answer no later than the current certificate (an issuer's cached one) would arm a renewal already due.
+	if (const auto t = valid_until(joined.certificate); times_ && (!t || *t <= times_->expires)) {
+		failed("the issuer answered a certificate no newer than this node's (until " + (t ? utc(*t) : std::string("?")) + "); nothing saved", false);
 		return;
 	}
 	state_ = State::saving;

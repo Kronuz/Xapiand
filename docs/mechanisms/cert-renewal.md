@@ -60,6 +60,7 @@ resolution and saves on the node's writer thread.
 | due | issued for this node | saving, on the writer |
 | due | refused `retired` | stopped |
 | due | issued but not yet valid on this node's clock | backoff, logged as clock skew |
+| due | issued no later than the current certificate (an issuer's cached answer) | backoff; nothing saved |
 | due | every target failed, at a node whose `cold_ready` holds (a root voter hearing no leader) | `cold`: the root's admission over its copy and an Issuer, in process; issued, `retired` or backoff as above |
 | due | refused `token`, every target failed, or the files unreadable | backoff |
 | saving | saved and loaded | `reload` with the new context (every holder: the transport and Membership's seed dials), armed at its R |
@@ -67,6 +68,15 @@ resolution and saves on the node's writer thread.
 | saving | the save threw | backoff |
 | backoff | the timer: 1 s doubling to min(5 min, L/24); `token` waits the cap | due |
 | any | `stop()` | stopped; an answer in flight is dropped |
+
+`cluster::Node` owns the Renewal when it has a state directory. It starts once the node serves its
+cluster port (a closed founder at `listen()`), stops beside the membership in `quiesce()`, and is
+destroyed after the writer thread joins. Its `reload` hands the new context to the transport (links,
+pins' CAs, the join port) and to `Membership::reload` (seed dials). Its cold path asks
+`RootRecords::cold_issue`, which runs `prepare_admit` over the replica's own copy on the group's
+chore, committing nothing, only at a voter that knows no leader and has applied all it knows
+committed; an admitted key gets `sign_renewal` (identity.*): the leader's Issuer over the copy's CA
+and key, in process.
 
 A round's targets, in order: the root leader's cluster address, the other members, this node's own
 port, then the seeds and saved peers; a node expired at start has no links, so no directory yet.
@@ -100,3 +110,10 @@ is saved) and `retired` (after the node's removal the renewal stops, refused `re
 cluster of four: a member's key renews at a relaying member and at the leader with its token used
 up; a stranger's key is refused `token`; the old and the renewed certificate both get a hello; after
 `node remove`, the removed key's renewal is refused `retired` and its dial closes after 0 bytes.
+
+`links` runs three nodes at a 30 s lifetime over four lifetimes, a node restarted each lifetime,
+writes and counts on a 3-shard index at every node each second: every node.pem renews at least three
+times (new serial, later notBefore, the CA as issuer, its own key, valid L + L/12) and nothing is
+refused. `crash` SIGKILLs a node at offsets around R and checks each restart's node.pem and writes,
+then starts it past its notAfter and sees it renew. `cold` kills the root leader and one voter: the
+surviving follower renews from its copy.

@@ -46,6 +46,7 @@
 #include <asio/steady_timer.hpp>
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
+#include "cluster/cert_renewal.h"     // for Renewal
 #include "cluster/departure.h"        // for Departures
 #include "cluster/groups.h"           // for Groups
 #include "cluster/membership_node.h"  // for Membership
@@ -155,6 +156,7 @@ class Node {
 	// M7: a boot check's refusal, of `peer`'s hello carrying `boot` (`here`), or of this boot's hello by `peer`.
 	std::function<void(NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here)> on_boot_refused;
 	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
+	std::function<void(bool warning, const std::string&)> on_renewal;  // M8: a certificate renewal's log line
 
 	std::uint16_t port() const { return port_.load(); }
 	PeerAddress address() const { return {options_.bind, port_.load()}; }
@@ -223,6 +225,8 @@ class Node {
 	void save_removed();
 	// On the home loop: one probe tick (routed-write.md, Reachability), then the next one armed.
 	void probe();
+	void renew();
+	std::vector<PeerAddress> renewal_targets() const;
 
 	Groups& groups_;
 	NodeOptions options_;
@@ -250,6 +254,8 @@ class Node {
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
+	std::unique_ptr<Renewal> renewal_;  // M8, with a state directory: started once the node serves its port
+	std::vector<PeerAddress> contacts_;  // the seeds and saved peers start() dials, a renewal's last targets
 	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
 	bool root_left_ = false;  // the root's close was left at a deadline: the node stays as it is
 };

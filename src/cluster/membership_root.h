@@ -284,6 +284,14 @@ class RootRecords final : public Root {
 		std::string refusal;
 	};
 	void admit(Join join, std::function<void(Admission)> done);
+	// M8's cold path ("A cold cluster"): at a voter replica that knows no leader and has applied all
+	// it knows committed, admit's predicate over its own copy, committing nothing, and the copy's
+	// cluster record; nullopt anywhere else. `done` runs on the home loop.
+	struct ColdIssue {
+		Admission admission;
+		ClusterRecord record;
+	};
+	void cold_issue(Join join, std::function<void(std::optional<ColdIssue>)> done);
 
   private:
 	template <class T, class Work, class Done> void run(T fallback, Work work, Done done);

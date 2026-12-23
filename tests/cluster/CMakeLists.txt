@@ -119,9 +119,9 @@ if (Python3_FOUND)
 		set_tests_properties(cluster_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77
 			ENVIRONMENT "CLUSTER_TEST_SERVER=$<TARGET_FILE:xapiand_cluster_test_server>")
 	endforeach()
-	foreach(c exchange)  # certificate renewal as processes (test_cert_renewal.py)
+	foreach(c exchange links crash cold)  # certificate renewal as processes (test_cert_renewal.py)
 		add_test(NAME cluster_cert_renewal_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cert_renewal.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
-		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
 	endforeach()
 	# A root leader's stop with its checkpoint's install in flight (test_root_close.py): rounds of up to 60 s.
 	foreach(c held_learner in_flight)
