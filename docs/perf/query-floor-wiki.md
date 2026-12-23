@@ -185,3 +185,119 @@ Five strict rounds of the C-logs agg subset (`q/logs.agg.jsonl`), change 2 again
 2. Change 2 (the per-thread stored frame): kept. No p50 effect; p99 of the search classes 3-23% lower, inside the
    spread; its CPU is measured in t2. It keeps at most one frame (dropped past 1 MiB) per reading thread.
 3. Change 3 (a histogram bucket's key once per run): kept, a measured win (above).
+
+## A4 (records-view): a request reads the records on its own thread
+
+The records view (docs/design/records-view.md) answers a request's root records from the node's own replica, on the
+request's thread, where master hops to the root's home thread for each. Arms: master at Xapiand:7c15611b8 (the
+branch's base) and the view at records-view:a7e05f1c5, both Release, AppleClang, x86_64 (builds ending 5058ce and
+e33771); the branch's later commits change tests and the journal only (`git diff --stat a7e05f1c5 HEAD -- src` is
+empty). X is v1.0.0-alpha.11 as above. Host as in Method. Scripts in query-floor-wiki's scratch: `reqcpu.sh`,
+`abround.sh`, `compare.py`, `idcheck.sh`.
+
+### Server wakes per request (t3's measure)
+
+Job ending 59dde9, strict: a closed cluster of one over C-wiki's first 50,000 documents, each class one block of its
+kept-set queries, 20 times each at concurrency 1; the server process's wakeups and CPU per request from
+`proc_pid_rusage` around the block. Means per request; client and `Response-Time` at p50, ms.
+
+| Class | wakeups: master / view / X | server CPU ms: master / view / X | Response-Time p50: master / view / X | client p50: master / view / X |
+|---|---|---|---|---|
+| floor (GET of a missing id) | 7.62 / 1.26 / 1.14 | 0.623 / 0.113 / 0.121 | 0.226 / 0.071 / 0.077 | 0.408 / 0.220 / 0.224 |
+| term/count | 8.38 / 2.79 / 1.69 | 0.228 / 0.121 / 0.400 | 0.234 / 0.083 / 0.370 | 0.414 / 0.242 / 0.585 |
+| term/search | 8.59 / 2.94 / 1.35 | 0.670 / 0.399 / 0.940 | 0.558 / 0.338 / 0.741 | 0.801 / 0.566 / 1.079 |
+| and/count | 14.26 / 1.83 / 1.91 | 0.307 / 0.184 / 0.256 | 0.286 / 0.133 / 0.148 | 0.452 / 0.300 / 0.360 |
+| and/search | 9.71 / 1.76 / 1.23 | 0.561 / 0.459 / 0.459 | 0.498 / 0.375 / 0.302 | 0.733 / 0.638 / 0.587 |
+| phrase/count | 14.22 / 2.48 / 2.91 | 0.290 / 0.206 / 0.159 | 0.301 / 0.150 / 0.121 | 0.459 / 0.322 / 0.276 |
+| phrase/search | 14.57 / 2.76 / 2.78 | 0.361 / 0.250 / 0.239 | 0.336 / 0.173 / 0.165 | 0.507 / 0.345 / 0.332 |
+| or/count | 9.11 / 2.80 / 1.31 | 0.398 / 0.187 / 0.880 | 0.350 / 0.148 / 0.502 | 0.571 / 0.298 / 0.790 |
+| or/search | 14.05 / 3.36 / 1.68 | 0.738 / 0.551 / 2.168 | 0.690 / 0.468 / 1.038 | 0.920 / 0.739 / 1.342 |
+
+- Wakeups per request fall from 7.6-14.6 to 1.3-3.4 on every class, inside the design's 1-4, beside X's 1.1-2.9.
+- Server CPU per request: the floor 0.623 -> 0.113 ms (5.5x less); every query class 1.2-2.1x less.
+- One run per arm (no spread): the five rounds below are the latency evidence.
+
+### C-wiki and C-logs against X, five strict rounds
+
+Speed-floor's driver over the kept sets (C-wiki's first 50,000 documents, C-logs' first 200,000), 3 runs per arm per
+round, master and the view rotating so each leads in turn, each against X in the same round. Per class: S's and X's
+median ms over the rounds; S/X per round and the view over master per round (each S against the other S in the same
+round), median (min-max); X A/A is X beside master over X beside the view, the instrument's resolution.
+
+C-wiki, jobs ending 0083e4, 0f82d1, 627f61, f80740, 04dab5:
+
+| Class | master S ms | view S ms | X ms | master S/X | view S/X | view/master | view against master | X A/A |
+|---|---|---|---|---|---|---|---|---|
+| p50 term/count | 0.451 | 0.250 | 0.567 | 0.75 (0.73-0.84) | 0.44 (0.43-0.57) | 0.60 (0.53-0.71) | 1.66x faster | 1.00 (0.95-1.07) |
+| p50 term/search | 0.745 | 0.511 | 0.973 | 0.74 (0.71-0.79) | 0.55 (0.51-0.63) | 0.74 (0.64-0.83) | 1.35x faster | 1.00 (0.96-1.09) |
+| p50 and/count | 0.483 | 0.363 | 0.358 | 1.40 (1.33-1.44) | 0.92 (0.88-1.03) | 0.72 (0.64-0.75) | 1.40x faster | 0.94 (0.88-1.03) |
+| p50 and/search | 0.640 | 0.522 | 0.558 | 1.17 (1.14-1.23) | 0.90 (0.85-0.99) | 0.80 (0.73-0.82) | 1.26x faster | 1.04 (0.91-1.06) |
+| p50 phrase/count | 0.466 | 0.303 | 0.330 | 1.54 (1.22-1.59) | 0.86 (0.74-1.04) | 0.65 (0.55-0.75) | 1.53x faster | 0.99 (0.80-1.00) |
+| p50 phrase/search | 0.501 | 0.342 | 0.386 | 1.46 (1.18-1.55) | 0.83 (0.76-1.07) | 0.70 (0.56-0.79) | 1.44x faster | 0.95 (0.86-1.01) |
+| p50 or/count | 0.456 | 0.347 | 0.744 | 0.62 (0.60-0.83) | 0.45 (0.39-0.51) | 0.76 (0.58-0.79) | 1.32x faster | 0.93 (0.86-1.08) |
+| p50 or/search | 0.772 | 0.676 | 1.395 | 0.57 (0.56-0.71) | 0.45 (0.42-0.50) | 0.85 (0.67-0.91) | 1.18x faster | 0.92 (0.87-1.03) |
+| p99 term/count | 0.568 | 0.435 | 0.945 | 0.65 (0.55-0.88) | 0.50 (0.34-0.99) | 0.77 (0.42-1.68) | 1.30x faster | 0.98 (0.91-1.08) |
+| p99 term/search | 1.042 | 0.823 | 2.238 | 0.42 (0.37-0.56) | 0.36 (0.33-0.51) | 0.74 (0.61-1.24) | 1.35x faster | 1.02 (0.84-1.18) |
+| p99 and/count | 0.799 | 0.624 | 1.428 | 0.59 (0.54-0.82) | 0.41 (0.40-0.47) | 0.77 (0.55-0.90) | 1.31x faster | 0.90 (0.86-0.97) |
+| p99 and/search | 1.567 | 1.295 | 2.038 | 0.80 (0.66-0.83) | 0.60 (0.54-0.63) | 0.90 (0.79-0.96) | 1.11x faster | 0.92 (0.82-1.01) |
+| p99 phrase/count | 0.748 | 0.660 | 0.522 | 1.37 (1.15-1.66) | 1.20 (1.10-1.22) | 0.88 (0.66-1.20) | 1.13x faster | 0.97 (0.70-1.44) |
+| p99 phrase/search | 0.826 | 0.685 | 0.841 | 1.05 (0.92-2.22) | 0.79 (0.60-0.98) | 0.79 (0.31-0.87) | 1.26x faster | 0.95 (0.87-1.07) |
+| p99 or/count | 0.849 | 0.650 | 3.218 | 0.26 (0.20-0.35) | 0.17 (0.13-0.22) | 0.75 (0.52-0.90) | 1.34x faster | 0.84 (0.78-0.98) |
+| p99 or/search | 1.294 | 1.136 | 10.7 | 0.13 (0.11-0.18) | 0.10 (0.08-0.13) | 0.88 (0.55-1.07) | 1.14x faster | 0.86 (0.85-1.15) |
+
+C-logs, jobs ending 1cc24d, 5ae296, e8b883, 589f32, 1ca8c2. Rounds 1 and 2 first ran as the jobs ending e3e96b and
+f1c64b; both met the CPU speed limit (quiet's exit 124), so their results are invalid and excluded: rounds 1 and 2 are
+their reruns, which rewrote the same output files.
+
+| Class | master S ms | view S ms | X ms | master S/X | view S/X | view/master | view against master | X A/A |
+|---|---|---|---|---|---|---|---|---|
+| p50 agg_histogram/search | 75.0 | 70.7 | 125.3 | 0.59 (0.52-0.63) | 0.56 (0.53-0.60) | 0.97 (0.87-1.05) | 1.03x faster | 1.02 (0.97-1.07) |
+| p50 agg_stats/search | 60.2 | 63.6 | 80.0 | 0.77 (0.65-0.80) | 0.76 (0.63-0.90) | 1.03 (0.98-1.20) | 3% slower | 0.99 (0.82-1.02) |
+| p50 agg_terms/search | 81.8 | 78.5 | 97.2 | 0.82 (0.69-0.90) | 0.81 (0.72-0.89) | 0.95 (0.88-1.07) | 1.05x faster | 1.00 (0.98-1.06) |
+| p50 range_size/count | 7.19 | 6.90 | 10.4 | 0.70 (0.65-0.72) | 0.66 (0.60-0.70) | 0.94 (0.85-0.98) | 1.06x faster | 1.02 (1.01-1.03) |
+| p50 range_size/search | 12.1 | 11.0 | 19.1 | 0.64 (0.56-0.64) | 0.57 (0.51-0.64) | 0.89 (0.79-0.99) | 1.13x faster | 1.05 (0.95-1.06) |
+| p50 range_time/count | 5.25 | 4.84 | 8.50 | 0.59 (0.51-0.83) | 0.58 (0.54-0.69) | 0.91 (0.70-1.15) | 1.09x faster | 1.04 (1.00-1.17) |
+| p50 range_time/search | 8.95 | 8.80 | 16.1 | 0.55 (0.50-0.76) | 0.53 (0.47-0.59) | 0.99 (0.68-1.07) | 1.01x faster | 1.02 (0.88-1.05) |
+| p50 sort_size/count | 0.815 | 0.632 | 51.1 | 0.02 (0.01-0.02) | 0.01 (0.01-0.01) | 0.80 (0.65-0.81) | 1.25x faster | 0.98 (0.84-1.03) |
+| p50 sort_size/search | 25.7 | 26.4 | 80.8 | 0.32 (0.27-0.38) | 0.31 (0.29-0.33) | 1.10 (0.84-1.24) | 10% slower | 0.96 (0.90-1.05) |
+| p50 sort_time/count | 0.807 | 0.607 | 59.5 | 0.01 (0.01-0.02) | 0.01 (0.01-0.02) | 0.69 (0.56-1.20) | 1.45x faster | 1.00 (0.94-1.27) |
+| p50 sort_time/search | 42.0 | 40.0 | 88.9 | 0.47 (0.40-0.52) | 0.45 (0.42-0.55) | 0.96 (0.82-1.06) | 1.05x faster | 1.00 (0.90-1.15) |
+| p50 term_range/count | 0.707 | 0.542 | 1.545 | 0.46 (0.40-0.49) | 0.34 (0.28-0.38) | 0.75 (0.71-0.86) | 1.34x faster | 0.97 (0.82-1.07) |
+| p50 term_range/search | 1.411 | 1.264 | 1.889 | 0.75 (0.57-0.82) | 0.67 (0.58-0.77) | 0.93 (0.84-1.06) | 1.07x faster | 1.00 (0.91-1.24) |
+| p99 agg_histogram/search | 92.3 | 83.8 | 152.7 | 0.54 (0.53-0.64) | 0.56 (0.43-0.60) | 0.94 (0.76-1.12) | 1.06x faster | 1.02 (0.99-1.05) |
+| p99 agg_stats/search | 71.4 | 78.5 | 97.7 | 0.75 (0.62-0.83) | 0.76 (0.65-0.82) | 1.10 (1.02-1.19) | 10% slower | 0.97 (0.81-1.02) |
+| p99 agg_terms/search | 97.9 | 93.3 | 119.3 | 0.75 (0.68-0.90) | 0.77 (0.58-0.87) | 0.94 (0.86-1.03) | 1.06x faster | 0.98 (0.91-1.24) |
+| p99 range_size/count | 22.5 | 19.6 | 26.3 | 0.74 (0.61-0.81) | 0.75 (0.68-0.83) | 0.89 (0.71-1.09) | 1.13x faster | 1.19 (1.07-1.29) |
+| p99 range_size/search | 38.2 | 39.6 | 53.7 | 0.68 (0.63-0.89) | 0.78 (0.69-0.82) | 0.99 (0.85-1.09) | 1.01x faster | 1.07 (0.96-1.27) |
+| p99 range_time/count | 18.7 | 19.6 | 30.0 | 0.62 (0.56-0.68) | 0.65 (0.55-0.68) | 0.97 (0.83-1.22) | 1.03x faster | 1.01 (0.85-1.16) |
+| p99 range_time/search | 32.6 | 30.2 | 68.2 | 0.45 (0.44-0.53) | 0.42 (0.38-0.47) | 0.92 (0.85-1.01) | 1.08x faster | 1.00 (0.86-1.09) |
+| p99 sort_size/count | 20.2 | 20.4 | 81.6 | 0.23 (0.21-0.27) | 0.25 (0.21-0.26) | 1.03 (0.88-1.17) | 3% slower | 1.01 (0.81-1.14) |
+| p99 sort_size/search | 56.5 | 59.8 | 118.2 | 0.47 (0.43-0.50) | 0.47 (0.43-0.57) | 1.03 (0.93-1.17) | 3% slower | 1.00 (0.85-1.21) |
+| p99 sort_time/count | 19.6 | 20.0 | 89.9 | 0.22 (0.20-0.24) | 0.20 (0.19-0.24) | 1.02 (0.78-1.11) | 2% slower | 0.97 (0.86-1.20) |
+| p99 sort_time/search | 72.4 | 72.4 | 125.9 | 0.56 (0.49-0.60) | 0.51 (0.49-0.68) | 1.01 (0.87-1.08) | 1% slower | 1.03 (0.84-1.18) |
+| p99 term_range/count | 17.1 | 18.3 | 29.3 | 0.60 (0.54-0.86) | 0.57 (0.51-0.77) | 1.06 (0.75-1.11) | 6% slower | 0.99 (0.82-1.21) |
+| p99 term_range/search | 30.7 | 31.6 | 63.9 | 0.48 (0.42-0.53) | 0.49 (0.47-0.64) | 1.08 (0.90-1.15) | 8% slower | 1.02 (0.98-1.18) |
+
+- C-wiki: the view is faster than master on every class at p50, 1.18-1.66x, every round of every class below 1 (medians
+  0.60-0.85 against X's A/A medians of 0.92-1.04), and 1.11-1.35x at p99. Master's `and` and phrase at p50 ran
+  1.17-1.54x X's time; the view's run 0.83-0.92x. The saving is a fixed 0.10-0.23 ms per request at p50, the root hop t3
+  counts.
+- C-wiki against D198's 0.8x: term and `or` meet at p50 and p99; `and` meets at p99 (0.41-0.60) and misses at p50 by
+  13-15% (0.90-0.92); phrase misses at p50 by 4-8% (0.83-0.86) and phrase/count at p99 by 50% (1.20x X's time, every
+  round 1.10-1.22: X's p99 0.522 ms against the view's 0.660).
+- C-logs: most classes take 5-80 ms, where a fixed 0.1-0.2 ms saving is under 3%, inside X's A/A (0.96-1.07 at p50,
+  0.97-1.19 at p99). The count classes that finish under 1.6 ms show it: sort_size/count 1.25x, sort_time/count 1.45x,
+  term_range/count 1.34x faster at p50. The losses: agg_stats/search p50 3% slower (0.98-1.20, inside the A/A) and p99
+  10% slower (1.02-1.19, every round above 1, outside the A/A's 0.81-1.02); sort_size/search p50 10% slower (0.84-1.24,
+  inside the spread); term_range p99 6-8% slower (inside). The view changes no aggregation or sort code: agg_stats' p99
+  is a measured loss with no mechanism found. Every C-logs class stays at or under 0.82x X at p50 and 0.78x at p99 in
+  both arms.
+- Identity: the view's binary loads each kept set, then the view and master answer it in turn, bodies compared with
+  timing keys dropped (`idcheck.sh`, the view first): 0 of 876 C-wiki and 0 of 1290 C-logs responses differ (jobs
+  ending 59c3dc, d3d77f). Loading with master first fails: the view's binary refuses master's data dir at open ("The
+  replica list '.xapiand/groups.replicas' is damaged: an owned manifest names its generation's start", exit 65; jobs
+  ending 3e3c2a, 903b0b, 41ec4a). That is journal 9e507b4's manifest format (its CHANGELOG: no reader for the older
+  layout), pinned on master by Xapiand:f7abf1bc9 after 7c15611b8, not the view.
+- The arms differ by more than the view: 7c15611b8 predates master's pins of consensus bc89f1a, journal 9e507b4 and
+  completion c4d6fab (Xapiand:f7abf1bc9), which the view's commit carries. The wakeup drop is the view's root hop by
+  its mechanism; the latency columns hold both changes.

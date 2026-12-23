@@ -1194,7 +1194,7 @@ void test_placement() {
 	CHECK(a.has_value());
 	CHECK(agree({&c[2], &c[3]}, "a"));
 	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
-	CHECK_EQ(cached(c[1]), 0u);  // the root leader reads its records
+	CHECK_EQ(cached(c[1]), 1u);  // the leader's hit answers the record
 	CHECK(!read(c[3], "missing").has_value());
 	CHECK(await(loop, c[3].node->shard_map().indexes("", cluster::unrequested)) == (std::vector<std::string>{"a"}));
 
@@ -2126,6 +2126,174 @@ void test_socket() {
 	std::printf("socket: 0600, its owner's routes, another uid 403, a long request 400, gone at stop\n");
 	std::filesystem::remove_all(dir);
 }
+// The root leader's copy names it for up to a refresh after its replica handed the lead off (its leave): a record
+// read at it in that window is asked again, as a failed ask of a gone leader is, and never answers unknown.
+void test_root_read_handoff() {
+	using Outcome = membership::RootRead::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	constexpr NodeId size = 4;
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all;
+	for (NodeId n = 1; n <= size; ++n) {
+		c.start(n);
+		all.insert(n);
+	}
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
+	const auto lead = [&]() -> NodeId {
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				return n;
+		return 0;
+	};
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = lead()) != 0 && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == leaving; },
+				bounds::root_election + bounds::leader_change));
+	if (leaving == 0)
+		return;
+	const auto h = await(loop, c[leaving].node->shard_map().create("h", 1, 1, cluster::unrequested));
+	REQUIRE(h);
+	std::atomic<bool> retired{false}, stop{false};
+	c[leaving].node->on_retired = [&] { retired = true; };
+	std::atomic<int> present{0}, unknown{0}, other{0};
+	std::thread reader([&] {
+		while (!stop.load()) {
+			const auto r = await(loop, c[leaving].node->shard_map().read("h", cluster::unrequested));
+			if (retired.load())
+				break;  // a retired node reads through no root of its own
+			++(r.outcome == Outcome::present ? present : unknown);
+			// h's record: its shard's group and attributes (a leave may move its members, never its group).
+			if (r.outcome == Outcome::present &&
+				!(r.record && r.record->attributes == h->attributes && r.record->shards.size() == h->shards.size() &&
+				  r.record->shards.front().group == h->shards.front().group))
+				++other;
+		}
+	});
+	std::promise<rpc::DepartureAnswer> left;
+	c[leaving].node->at_home([&] { c[leaving].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
+	const auto answer = left.get_future().get();
+	// The lead moved, and the leaving node's copy names the new leader: its window passed.
+	CHECK(until([&] {
+		const NodeId now = lead();
+		return retired.load() || (now != 0 && now != leaving && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == now);
+	}, bounds::root_growth));
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+	stop = true;
+	reader.join();
+	std::printf("root_read_handoff: node %llu left (%s): %d reads present, %d unknown\n", static_cast<unsigned long long>(leaving),
+				rpc::name(answer.state), present.load(), unknown.load());
+	CHECK_GT(present.load(), 0);
+	CHECK_EQ(unknown.load(), 0);
+	CHECK_EQ(other.load(), 0);
+}
+
+// The root's lead moving, its replicas staying (root of 3): `take` empties the view of the node that gains the lead
+// and of the one that loses it. A record planted in each follower's view is gone at the new leader once it reads
+// itself leader, which then answers the root's record; with its last peer stopped it steps down, and the record
+// planted again is gone there too, its read unknown.
+void test_view_lead_gain() {
+	using Outcome = membership::RootRead::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	constexpr NodeId size = 3;
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all;
+	for (NodeId n = 1; n <= size; ++n) {
+		c.start(n);
+		all.insert(n);
+	}
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
+	const auto leads = [&](NodeId n) { return c[n].node->at_home([&] { return c[n].node->root()->leader(); }) == n; };
+	const auto lead = [&]() -> NodeId {
+		for (NodeId n = 1; n <= size; ++n)
+			if (c[n].node && leads(n))
+				return n;
+		return 0;
+	};
+	NodeId first = 0;
+	CHECK(until([&] { return (first = lead()) != 0; }, bounds::root_election + bounds::leader_change));
+	REQUIRE(first != 0);
+	REQUIRE(await(loop, c[first].node->shard_map().create("p", 1, 1, cluster::unrequested)));
+	const auto real = at_root<membership::RootRead>(c[first], [](auto& root, auto done) { root.index_at("p", done); });
+	REQUIRE(real.outcome == Outcome::present);
+	// Past two refreshes every replica applied the create, so nothing later erases p.
+	std::this_thread::sleep_for(600ms);
+	const auto key = membership::ViewKey{"p"};
+	const auto plant = [&](NodeId n) {
+		auto stale = *real.record;
+		stale.attributes = "stale";
+		const auto& view = c[n].node->root()->view();
+		return view->try_insert(key, std::make_shared<const membership::Kept>(membership::Kept{stale, real.version + 1000}), view->generation());
+	};
+	const auto held = [&](NodeId n) { return c[n].node->root()->view()->get(key).has_value(); };
+	std::vector<NodeId> followers;
+	for (NodeId n = 1; n <= size; ++n)
+		if (n != first) {
+			REQUIRE(plant(n));
+			followers.push_back(n);
+		}
+	c.stop(first);
+	NodeId next = 0;
+	CHECK(until([&] {
+		for (const auto n : followers)
+			if (leads(n))
+				return (next = n) != 0;
+		return false;
+	}, bounds::root_election + bounds::leader_change));
+	REQUIRE(next != 0);
+	CHECK(!held(next));
+	const auto gained = await(loop, c[next].node->shard_map().stamped("p", cluster::rpc::Clock::now() + std::chrono::seconds(6)));
+	REQUIRE(gained.outcome == Outcome::present);
+	CHECK_EQ(gained.version, real.version);
+	CHECK(gained.record == real.record);
+
+	// The loss: node `next`'s last peer stopped, CheckQuorum steps it down; its replica stays.
+	const NodeId peer = followers[0] == next ? followers[1] : followers[0];
+	REQUIRE(plant(next));
+	c.stop(peer);
+	CHECK(until([&] { return !leads(next); }, bounds::root_election + bounds::leader_change));
+	CHECK(c[next].node->root()->replica().has_value());
+	CHECK(!held(next));
+	const auto lost = await(loop, c[next].node->shard_map().stamped("p", cluster::rpc::Clock::now() + std::chrono::seconds(1)));
+	CHECK(lost.outcome == Outcome::unknown);
+	CHECK(!lost.record.has_value());
+	std::printf("view_lead_gain: node %llu gained the lead (version %llu, planted %llu), then lost it\n",
+				static_cast<unsigned long long>(next), static_cast<unsigned long long>(gained.version),
+				static_cast<unsigned long long>(real.version + 1000));
+}
+
+// A write's answer at a coordinator holding no replica (node 2; node 1 alone hosts the root) empties the path in its
+// view: a read right after names the write's version and attributes, not the record its fill held from before.
+void test_view_write_answer() {
+	using Outcome = membership::RootRead::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	auto& two = c[2];
+	auto& map = two.node->shard_map();
+	const auto soon = [] { return cluster::rpc::Clock::now() + std::chrono::seconds(6); };
+	const auto cached = [&] { return two.node->at_home([&] { return map.cached(); }); };
+	const auto epoch = [&](Member& m) { return m.node->at_home([&] { return m.node->membership().root_epoch(); }); };
+	REQUIRE(two.node->root() == nullptr || !two.node->root()->replica());
+	REQUIRE(await(loop, map.create("w", 1, 1, cluster::unrequested)));
+	// Past two root refreshes node 2's epoch is at or past the create, so no later keepalive names w.
+	std::this_thread::sleep_for(600ms);
+	CHECK(until([&] { return epoch(two) == epoch(c[1]); }, bounds::record_change));
+	const auto held = await(loop, map.stamped("w", soon()));
+	REQUIRE(held.outcome == Outcome::present);
+	CHECK_EQ(cached(), 1u);
+	const auto answer = await(loop, map.replace_attributes("w", held.stamp(), "W", soon()));
+	REQUIRE(answer.outcome == membership::AttributesAnswer::Outcome::applied);
+	const auto now = await(loop, map.stamped("w", soon()));
+	REQUIRE(now.outcome == Outcome::present);
+	CHECK_EQ(now.version, answer.current.version);
+	CHECK_NE(now.version, held.version);
+	CHECK(now.record->attributes == "W");
+	std::printf("view_write_answer: version %llu, then %llu at the answer\n", (unsigned long long)held.version,
+				(unsigned long long)now.version);
+}
+
 } // namespace
 
 // The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
@@ -2143,7 +2311,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
