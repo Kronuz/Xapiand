@@ -35610,7 +35610,13 @@
         "tests/test_loop_yield.cc",
         "src/database/shard.cc",
         "src/database/pool.h",
-        ".scratch/indexing-throughput/**"
+        ".scratch/indexing-throughput/**",
+        "src/server/search_views.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "src/cluster/groups.h",
+        "src/cluster/groups.cc",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -35650,7 +35656,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T06:29:27",
+      "updated": "2026-12-23T06:41:07",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
