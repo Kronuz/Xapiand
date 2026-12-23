@@ -870,3 +870,87 @@ divides by X over X):
   identity unchanged (journal, "Rulings I made"): `resolve_nodes` built a vector of vectors only for its one caller
   to walk; the caller now reads each name's node as it walks the shard. Endpoint::normal, the relative-name parse and
   the parse-once go; tests/test_endpoint.cc returns to the head's.
+
+## r4: where a ~0.35 ms request's time goes, per stage, against X
+
+Arms: the A/B's head arm (`bin/xapiand-S-3a438929b`; the branch head Xapiand:ecac0a647 differs from it only by the kept
+node walk) and X, C-wiki 50k, the harness's own client (http.client, keep-alive, concurrency 1). Two strict jobs, both
+exit 0 with no CPU speed-limit note:
+
+- t9 (job 261223-103148-7d7e5b, `reqstage.sh`/`reqstage.py`): each arm loaded once, then the kept set run S, X, X, S
+  (passes a and b), 30 runs per query. Per request: the client's wall split into send, wait and read, the client
+  thread's own CPU, the server's Response-Time (the `Request`'s construction to the status line: resolve, open,
+  search, response built and serialized) and Operation-Time (open, body and query parse, search, hits built); per class
+  block, the server process's CPU (`proc_pid_rusage`). Read with `r4read.py t9 CLASS...`.
+- p7 (job 261223-103155-eabaaa, `profclass.sh` as p5): macOS `sample` at 1 ms for 8 s per class; `phases2.py`'s
+  buckets grouped into the request's stages by `r4phases.py p7 head x CLASS...`.
+
+### Wall per request (t9, mean of passes a and b, ms, S / X)
+
+| Stage | floor | and/count | phrase/count | phrase/search | and/search | term/count |
+|---|---|---|---|---|---|---|
+| client p50 | 0.268 / 0.260 | 0.340 / 0.371 | 0.355 / 0.340 | 0.400 / 0.385 | 0.604 / 0.611 | 0.300 / 0.555 |
+| client mean | 0.273 / 0.268 | 0.352 / 0.432 | 0.368 / 0.345 | 0.436 / 0.412 | 0.633 / 0.681 | 0.323 / 0.550 |
+| the driver's own CPU (build, send, parse the reply) | 0.155 / 0.148 | 0.172 / 0.185 | 0.175 / 0.169 | 0.177 / 0.170 | 0.191 / 0.191 | 0.181 / 0.181 |
+| outside the server's window (loopback, wakes, read and header parse, write) | 0.029 / 0.033 | 0.032 / 0.041 | 0.044 / 0.031 | 0.058 / 0.034 | 0.084 / 0.085 | 0.043 / 0.053 |
+| server window: routing and resolve, serialize (Response-Time - Operation-Time) | 0.090 / 0.088 | 0.040 / 0.047 | 0.038 / 0.044 | 0.046 / 0.055 | 0.067 / 0.066 | 0.041 / 0.039 |
+| server window: open, parse, search, hits (Operation-Time) | - | 0.108 / 0.160 | 0.112 / 0.102 | 0.155 / 0.154 | 0.293 / 0.340 | 0.058 / 0.278 |
+| server CPU per request, unsampled (whole process) | 0.135 / 0.143 | 0.203 / 0.267 | 0.206 / 0.196 | 0.266 / 0.262 | 0.429 / 0.490 | 0.160 / 0.384 |
+
+The floor is the harness's GET of a missing id (its server window is all routing and the not-found answer). X's
+and/count pass a ran slow (client mean 0.513 against 0.350 in pass b); its other classes agree across passes within
+0.05 ms.
+
+### Server CPU per request by stage (p7, under `sample`, ms, S / X)
+
+| Stage | floor | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|
+| accept, read and HTTP parse, write | 0.093 / 0.025 | 0.060 / 0.037 | 0.105 / 0.062 | 0.065 / 0.034 | 0.078 / 0.036 |
+| routing and resolve (records, resolver, schema, pool) | 0.021 / 0.025 | 0.069 / 0.021 | 0.045 / 0.031 | 0.061 / 0.024 | 0.057 / 0.043 |
+| parse (request body, query) | 0.002 / 0.005 | 0.026 / 0.026 | 0.027 / 0.024 | 0.021 / 0.027 | 0.023 / 0.036 |
+| query (engine: postings, collect) | 0.002 / 0.025 | 0.048 / 0.073 | 0.113 / 0.128 | 0.070 / 0.051 | 0.090 / 0.037 |
+| hits' stored fetch | 0.002 / 0.000 | 0.001 / 0.000 | 0.036 / 0.020 | 0.001 / 0.000 | 0.010 / 0.002 |
+| serialize, metrics and access log | 0.004 / 0.007 | 0.014 / 0.006 | 0.064 / 0.054 | 0.015 / 0.005 | 0.029 / 0.015 |
+| loop, allocator and the rest | 0.006 / 0.068 | 0.022 / 0.080 | 0.101 / 0.146 | 0.017 / 0.055 | 0.052 / 0.095 |
+| server CPU per request (under `sample`) | 0.130 / 0.154 | 0.240 / 0.243 | 0.490 / 0.466 | 0.249 / 0.197 | 0.339 / 0.263 |
+
+p5 (same binaries and method, job ending 4cf485) against p7, S's cells that move by more than 0.03 ms: and/count's
+http stage 0.128 -> 0.060 (which free pays libmalloc's `madvise` moves between runs, r2), and/search's loop row 0.174
+-> 0.101, the engine on phrase/count 0.037 -> 0.070 and phrase/search 0.048 -> 0.090. Routing and resolve holds within
+0.011 ms on every class (and/count 0.058-0.069, phrase/count 0.061-0.066).
+
+### What 0.8 needs
+
+- Half of every fast class's client time is the driver's own Python CPU, the same in both arms: 0.172-0.177 ms of
+  0.352-0.436 on `and`/count and phrase, 0.155 of the floor's 0.273. Loopback and the server's work outside its window
+  add 0.03-0.06 ms. What Xapiand's request path can still move is the rest: 0.180 ms on and/count, 0.193 on
+  phrase/count, 0.259 on phrase/search.
+- The target, from ab/e's head medians (the A3 instrument): and/count 0.367 against 0.8 x 0.345 = 0.276, a cut of
+  0.091 ms; phrase/count 0.347 against 0.255, 0.092 ms; phrase/search 0.381 against 0.294, 0.087 ms. That is 51%, 48%
+  and 34% of the movable part, and 61%, 61% and 44% of S's whole server window (0.148, 0.150, 0.200 ms).
+- phrase/count's target, 0.255 ms, is below the floor at the same client: a GET of a missing id costs 0.268 ms on S and
+  0.260 on X. and/count's, 0.276, is 3% above it. Meeting 0.8 on these classes means a full query answered in about
+  the time either server takes to answer that a document does not exist.
+- In server CPU S already matches X on and/count (0.240 / 0.243 under `sample`, 0.203 / 0.267 unsampled) and is 1.05x on
+  phrase/count unsampled. The largest single stage S spends on these classes is routing and resolve: 0.058-0.069 ms
+  under `sample` on and/count (p5, p7; 21-29%), 0.061-0.066 on phrase/count; scaled by t9's unsampled CPU, 0.043-0.058
+  and 0.050-0.058 ms. The engine on phrase/count reads 0.037-0.070 across p5 and p7, the http stage 0.060-0.128 on
+  and/count, both moving between runs. Removed whole, routing and resolve is about half of the 0.091 ms cut; brought to
+  X's own cost (X spends 0.018-0.024 there) it frees 0.036-0.048 ms. The engine against X's: +0.019 at most on
+  phrase/count (p7), -0.018 in p5. The http stage, in the http library: +0.023-0.086 over X on and/count, +0.030-0.031
+  on phrase/count.
+- The server's CPU per request exceeds its wall on the request's path (and/count 0.203 ms of CPU against a 0.148 ms
+  window plus 0.032 outside it): the access log, metrics, teardown and other threads run beside or after the reply.
+  A CPU cut is therefore an upper bound on the client-time cut it buys.
+
+### Answer: no single site in Xapiand's request path can reach 0.8 on these classes
+
+The largest stage, routing and resolve, is 0.043-0.058 ms unsampled on and/count against a 0.091 ms cut: removed
+entirely it reaches S/X (0.367 - 0.058) / 0.345 = 0.90 at best, not 0.8; brought to X's cost (0.036-0.048 freed),
+0.92-0.96. phrase/count needs 0.092 ms against 0.050-0.058 there: (0.347 - 0.058) / 0.319 = 0.91 at zero. Every other
+stage is smaller or moves between profiles by more than its excess over X. Even S's whole excess over X on every stage
+combined is several sites in three components (routing and resolve in Xapiand, the http library's stage, the engine on
+phrase, plus serialize and the log): 0.06-0.14 ms of CPU on and/count, 0.08-0.11 on phrase/count. Taken whole it would
+bring S/X to 0.66-0.86 and 0.75-0.85, only if every CPU microsecond were on the reply's path, which t9 shows it is not.
+The 0.8 target on and/count and phrase at this client asks a full query to cost about what a missing-id GET costs, the
+floor of both servers; half of every such request is the driver's own Python CPU, which neither server can move.
