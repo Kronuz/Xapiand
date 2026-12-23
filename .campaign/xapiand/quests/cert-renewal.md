@@ -31,6 +31,7 @@ records. Changes the certificate's lifetime handling; no HTTP API change.
 
 ## Decisions
 
+- Lead, 2026-12-22: one-delete and consensus-founding-adopt (the consensus repin) have landed. The wiring step needs src/cluster/node.cc and membership_root.*, which records-view holds (active, in its suite round), so cert-renewal waits for records-view and then takes node.*, membership_node.* and membership_root.* into its set; its branch merges master first.
 - D195 (owner, 2026-12-08): its own quest, after cluster, required before the first release.
 
 - Lead, 2026-12-17 (B1-B3): B1 (a): consensus's `Issuer` takes seconds (quest consensus-issuer-seconds), then Xapiand repins consensus; until it lands, jobs build against it with FETCHCONTENT_SOURCE_DIR_CONSENSUS. B2: src/cluster/CMakeLists.txt and tests/cluster/CMakeLists.txt added; `src/cluster/node.*` is one-delete's (73 changed lines): renewal lives in cert_renewal.*, tested by constructing it directly, and the node.* wiring is the last step, after one-delete lands (ordered). B3 (a): A4 (CA replacement, wire and disk formats) is its own quest, cert-ca-replace, after this one; still in the first release (D195).
