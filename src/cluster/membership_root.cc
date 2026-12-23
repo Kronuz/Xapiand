@@ -897,7 +897,7 @@ struct RootRecords::Group {
 		}
 		// Not read, or still at the caller's stamp: a refusal placed nothing (it rests on a write of this leader not
 		// applied yet), so it is asked again; a failed one is unknown.
-		co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
+		co_return decided && o != Outcome::applied && !known ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
