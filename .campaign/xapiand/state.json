@@ -16698,6 +16698,21 @@
         "todo": "6829f5b8"
       },
       "text": "to do, critical path first:\ntodo: answer cert-renewal (its journal waits on the lead: blocked on lead: wiring step waits for one-delete (node.*, membership_node.*, membership_root.*) and the consensus repin; it asks: - Nothing for this round. The wiring step needs `src/cluster/node.*`, `membership_node.*` and `membership_root.*` in the set (msg-2: the lead adds them when one-delete lands) and the consensus repin (consensus-issuer-seconds).; new): `campaign status cert-renewal`, answer it (`campaign message cert-renewal TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T03:44:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T03:44:32",
+      "by": "campaign",
+      "closed": "ruled option R (quest Decisions, msg-1 to root-write-not-leader); contributor resumed",
+      "id": "msg-1357",
+      "settles": {
+        "todo": "8fdef9fc"
+      },
+      "text": "to do, critical path first:\ntodo: answer root-write-not-leader (its journal waits on the lead: blocked on lead: the fix needs membership_root.cc/.h (cert-renewal holds them); ruling asked under Blocked on; probe 261223-034253-0b1247 queued (A1 test at the unfixed code); it asks: Lead: the fix needs membership_root.cc and membership_root.h (cert-renewal holds them). - Option R (recommended): `submit` returns a new `Outcome::unplaced` when the writer answers `next_step::unavailable` with no reply (deposed or unready before placing); everything past a placement stays `failed`\u2026; new): `campaign status root-write-not-leader`, answer it (`campaign message root-write-not-leader TEXT`), or park it with a reason"
     }
   ],
   "pins": [
