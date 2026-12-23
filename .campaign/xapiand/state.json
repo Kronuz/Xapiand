@@ -16983,6 +16983,21 @@
         ]
       },
       "text": "consensus-rotate landed: unlocks frees CMakeLists.txt for consensus-snapshot-progress"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T16:16:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T16:16:04",
+      "by": "campaign",
+      "closed": "cert-ca-replace resumed: design accepted at bc2f7d31d, implementation contributor launched (consensus-rotate landed)",
+      "id": "msg-1370",
+      "settles": {
+        "todo": "3b26715b"
+      },
+      "text": "to do, critical path first:\ntodo: resume cert-ca-replace (State 'ready for review' was set before the head bc2f7d31dfad: set State at bc2f7d31dfad; new): `campaign status cert-ca-replace`, or park it with a reason"
     }
   ],
   "pins": [
