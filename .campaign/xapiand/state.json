@@ -35587,6 +35587,18 @@
           "closed": "Answered in the journal (history): T2 built and measured, Xapiand:b0ed1f27c",
           "id": "msg-1",
           "text": "Lead: T2 approved as planned; src/database/shard.cc and src/database/pool.h are in the set (quest Decisions, T2 entry). Merge master, build it tests first, then the exclusive A/B with A/A. Set State off blocked and cite this message."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T03:34:45",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-23T03:34:45",
+          "by": "lead",
+          "closed": "Answered in the journal (history): T3 profiled at 0782d5, next steps ranked in docs/perf/indexing-restructure.md",
+          "id": "msg-3",
+          "text": "Lead: T3 lands as measured (1.16x C-logs, 1.17x C-wiki over T2; A/A 0.4%/1.7%). Approved: a strict profile of T3 on C-logs (T1's method), then rank the next step (option 2 encode-before-turn, commit fsync, apply, A3 allocations) with expected gains; stop for the lead only if it changes log bytes, entry order or durability."
         }
       ],
       "milestone": "first-release",
@@ -35596,7 +35608,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T04:22:33",
+      "updated": "2026-12-23T04:22:35",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
