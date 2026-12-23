@@ -16998,6 +16998,21 @@
         "todo": "3b26715b"
       },
       "text": "to do, critical path first:\ntodo: resume cert-ca-replace (State 'ready for review' was set before the head bc2f7d31dfad: set State at bc2f7d31dfad; new): `campaign status cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T16:21:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T16:21:10",
+      "by": "campaign",
+      "closed": "cert-ca-replace has a contributor at work on its implementation; the journal's State is the design round's and is rewritten by it",
+      "id": "msg-1371",
+      "settles": {
+        "todo": "821f1318"
+      },
+      "text": "to do, critical path first:\ntodo: resume cert-ca-replace (State 'ready for review' was set before the head bc2f7d31dfad: set State at bc2f7d31dfad; new): `campaign status cert-ca-replace`, or park it with a reason"
     }
   ],
   "pins": [
