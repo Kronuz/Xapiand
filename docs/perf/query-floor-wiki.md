@@ -1,5 +1,5 @@
-> Status: WORKING (2026-12-21) quest `query-floor-wiki`: changes 1-3 landed; probe r1 puts the root-record reads,
-> new on master since one-delete, at 20-42% of every C-wiki class's p50: site R (option 2, designed below) is next.
+> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; profile p5 puts per-request medium
+> frees (libmalloc's `madvise`) at 15-28% of S's samples on `and` and phrase: change 4 takes the request body's share.
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -514,3 +514,68 @@ their reruns, which rewrote the same output files.
 - The arms differ by more than the view: 7c15611b8 predates master's pins of consensus bc89f1a, journal 9e507b4 and
   completion c4d6fab (Xapiand:f7abf1bc9), which the view's commit carries. The wakeup drop is the view's root hop by
   its mechanism; the latency columns hold both changes.
+
+## r2: what is left after the records view
+
+Arms: the head at Xapiand:3a438929b (master with records-view landed; the branch's `src/` equals master's), built by
+job ending 29e64c; X as above. Host as in Method; every strict job below carries no CPU speed-limit note.
+
+### Profile p5 (job ending 4cf485, p4's method)
+
+S's ms / X's ms per request (S's share of its busy samples), `phases2.py` over p5:
+
+| Phase | floor | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|
+| open: cluster record read (hop to the root's home loop) | 0.003 / 0.000 (2%) | 0.004 / 0.000 (2%) | 0.005 / 0.000 (1%) | 0.005 / 0.000 (2%) | 0.006 / 0.000 (2%) |
+| response: medium free in http_lib (64 KiB body scratch, writer) | 0.000 / 0.000 (0%) | 0.074 / 0.000 (27%) | 0.039 / 0.000 (7%) | 0.013 / 0.000 (5%) | 0.050 / 0.000 (15%) |
+| other: medium free elsewhere (madvise) | 0.000 / 0.000 (0%) | 0.002 / 0.002 (1%) | 0.102 / 0.002 (19%) | 0.024 / 0.001 (10%) | 0.043 / 0.002 (13%) |
+| response: stored fetch (hits) | 0.002 / 0.000 (2%) | 0.001 / 0.000 (0%) | 0.032 / 0.026 (6%) | 0.000 / 0.000 (0%) | 0.010 / 0.003 (3%) |
+| postings: engine (S: prospect/termdict/strata; X: get_mset) | 0.002 / 0.019 (2%) | 0.039 / 0.104 (14%) | 0.096 / 0.147 (18%) | 0.037 / 0.055 (16%) | 0.048 / 0.053 (14%) |
+| parse/plan: query | 0.001 / 0.001 (1%) | 0.004 / 0.006 (2%) | 0.004 / 0.001 (1%) | 0.006 / 0.004 (3%) | 0.001 / 0.001 (0%) |
+| open: resolve, schema, pool | 0.026 / 0.027 (21%) | 0.054 / 0.022 (20%) | 0.039 / 0.031 (7%) | 0.061 / 0.018 (26%) | 0.045 / 0.034 (13%) |
+| response: build and serialize | 0.003 / 0.004 (2%) | 0.005 / 0.005 (2%) | 0.041 / 0.047 (8%) | 0.004 / 0.004 (2%) | 0.014 / 0.018 (4%) |
+| response: metrics and access log | 0.001 / 0.001 (1%) | 0.007 / 0.002 (3%) | 0.022 / 0.005 (4%) | 0.004 / 0.001 (2%) | 0.015 / 0.004 (4%) |
+| parse: request body | 0.001 / 0.003 (1%) | 0.016 / 0.019 (6%) | 0.011 / 0.017 (2%) | 0.014 / 0.017 (6%) | 0.020 / 0.026 (6%) |
+| loop: interrupter wake (other posts, timers) | 0.001 / 0.001 (1%) | 0.003 / 0.002 (1%) | 0.007 / 0.004 (1%) | 0.002 / 0.001 (1%) | 0.005 / 0.001 (1%) |
+| http: socket io and parse | 0.081 / 0.023 (65%) | 0.054 / 0.042 (20%) | 0.079 / 0.066 (15%) | 0.055 / 0.037 (23%) | 0.065 / 0.053 (19%) |
+| loop: timing calls | 0.002 / 0.023 (1%) | 0.004 / 0.017 (1%) | 0.012 / 0.050 (2%) | 0.004 / 0.023 (2%) | 0.006 / 0.034 (2%) |
+| other: exception unwind | 0.000 / 0.022 (0%) | 0.000 / 0.000 (0%) | 0.001 / 0.000 (0%) | 0.000 / 0.000 (0%) | 0.000 / 0.000 (0%) |
+| other: malloc/free | 0.000 / 0.004 (0%) | 0.001 / 0.010 (0%) | 0.008 / 0.018 (1%) | 0.001 / 0.009 (0%) | 0.002 / 0.016 (0%) |
+| other: view code | 0.000 / 0.011 (0%) | 0.000 / 0.012 (0%) | 0.030 / 0.060 (5%) | 0.000 / 0.011 (0%) | 0.004 / 0.025 (1%) |
+| loop: scheduler and the rest | 0.002 / 0.008 (1%) | 0.004 / 0.014 (2%) | 0.014 / 0.028 (3%) | 0.004 / 0.010 (2%) | 0.007 / 0.015 (2%) |
+| server CPU per request (under `sample`) | 0.125 / 0.146 | 0.272 / 0.256 | 0.541 / 0.503 | 0.234 / 0.191 | 0.341 / 0.285 |
+
+- The root-record reads, 14-35% of S's samples in p4, are 1-2% (0.003-0.006 ms): the view leaves no hop.
+- The largest cost X lacks is now medium frees, a block of 32 KiB or more allocated and freed per request, which
+  libmalloc ends with an `madvise` of the freed pages: the two medium-free rows together are 28% of `and`/count, 26%
+  of `and`/search, 15% of phrase/count and 28% of phrase/search (0.037-0.141 ms), against X's 1%. Their callers
+  (`callers.py`): http_lib's body scratch freed at the connection's idle wait (`serve_connection_body`, 928 of
+  and/count's 3,785 samples), http_lib's `AsioResponseWriter` body (212 on and/search), `Request::decode`'s rapidjson
+  pool chunk (329 on and/search, 373 on phrase/count) and `MsgPack::to_string`'s buffer in `write_http_response`
+  (238 on and/search). Which free pays the `madvise` moves between runs and classes (libmalloc decides per process,
+  as in A1), so the class is one cost: removing one site can move its `madvise` to the next.
+- Resolve, schema and pool (site E) is +0.008-0.043 ms over X; http socket io and parse +0.012-0.058 ms.
+- The engine stays cheaper than X's `get_mset` on every class (0.39-0.91x).
+
+### The class's bound: libmalloc's medium allocator off (t6, job ending d490a3)
+
+`reqcpu.py` as t3, one run per arm: records-view's binary (a7e05f1c5), the head, the head with `MallocMediumZone=0`
+(every block libmalloc would place in its medium zone goes to the small or large zone instead: no medium free, no
+`madvise` on one; `bin/xapiand-S-3a438929b-nomedium` in the scratch), and X. Per request, view / head / nomed / X:
+
+| Class | client p50: view / head / nomed / x | Response-Time p50 | server CPU ms | wakeups |
+|---|---|---|---|---|
+| floor | 0.221 / 0.223 / 0.219 / 0.333 | 0.073 / 0.074 / 0.072 / 0.106 | 0.119 / 0.374 / 0.116 / 0.175 | 1.06 / 1.31 / 1.24 / 1.05 |
+| term/search | 0.627 / 0.576 / 0.553 / 0.953 | 0.361 / 0.343 / 0.338 / 0.665 | 0.504 / 0.564 / 0.387 / 0.816 | 2.63 / 2.56 / 3.19 / 1.28 |
+| term/count | 0.233 / 0.233 / 0.269 / 0.595 | 0.080 / 0.090 / 0.093 / 0.355 | 0.149 / 0.125 / 0.132 / 0.407 | 2.68 / 2.54 / 1.79 / 1.48 |
+| and/search | 0.682 / 0.668 / 0.541 / 0.661 | 0.395 / 0.394 / 0.311 / 0.356 | 0.572 / 0.482 / 0.396 / 0.549 | 1.89 / 2.03 / 2.49 / 1.44 |
+| and/count | 0.333 / 0.334 / 0.285 / 0.419 | 0.143 / 0.165 / 0.130 / 0.159 | 0.272 / 0.213 / 0.175 / 0.292 | 1.95 / 2.16 / 2.74 / 1.45 |
+| or/search | 0.839 / 0.795 / 0.702 / 1.479 | 0.550 / 0.524 / 0.442 / 1.157 | 0.758 / 0.606 / 0.517 / 2.457 | 2.99 / 3.57 / 3.22 / 1.77 |
+| or/count | 0.342 / 0.335 / 0.325 / 0.803 | 0.152 / 0.183 / 0.153 / 0.520 | 0.285 / 0.222 / 0.202 / 0.903 | 1.96 / 2.88 / 2.28 / 1.33 |
+| phrase/search | 0.377 / 0.422 / 0.410 / 0.403 | 0.179 / 0.216 / 0.182 / 0.190 | 0.312 / 0.288 / 0.260 / 0.277 | 2.29 / 2.44 / 1.44 / 1.71 |
+| phrase/count | 0.283 / 0.335 / 0.283 / 0.349 | 0.128 / 0.169 / 0.125 / 0.149 | 0.196 / 0.206 / 0.168 / 0.202 | 2.49 / 2.60 / 2.26 / 1.79 |
+
+- The head and the view's binary agree within the run's noise: master after the view adds no cost.
+- With no medium frees, the client p50 of `and` and phrase/count is 15-19% lower than the head's (and/search 0.668
+  -> 0.541 ms, and/count 0.334 -> 0.285, phrase/count 0.335 -> 0.283) and server CPU 10-25% lower; phrase/search
+  moves 3%. One run: the five rounds of ab/nm are the latency evidence.
