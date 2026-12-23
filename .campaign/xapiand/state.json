@@ -18705,17 +18705,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-17T00:46:17",
       "provides": [],
-      "reason": "its design extends cert-renewal's M8 section (docs/design/cluster-membership.md, which cert-renewal holds) and its files (rpc_methods, tokens, control, ca.pem) widen once renewal's lifecycle is reviewed and landed",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "until": [
-        "cert-renewal"
-      ],
-      "updated": "2026-12-17T00:46:17"
+      "updated": "2026-12-23T08:39:39"
     },
     "cert-renewal": {
       "accepted": {
