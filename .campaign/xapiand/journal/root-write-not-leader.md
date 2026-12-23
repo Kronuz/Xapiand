@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for review
+State: ready for re-review; waiting on jobs 261223-070224-24b358 261223-070229-fc5a95 261223-070232-456442 261223-070425-65dd9b 261223-070234-822a3c 261223-070243-0aa6e6
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -83,7 +83,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Xapiand:610c7a8c8. Local (quiet light, worktree build): 0 of 10 runs failed, 1-4 asks served unplaced a run, 0 unknown;
   the serve-only mutant (not_leader answer removed, count kept) failed 3 of 3 locally on 1-30 unknowns a run at node 2.
   Mutants on 610c7a8c8: m4-serve-unavailable (597b755c3), m3-read-at-leader (42ad1ec84: `index_at(path, false)` at
-  create_index and replace_attributes, N1).
+  create_index and replace_attributes, N1), m1-leader-no-retry (a39d57ba1: ebe1d33b6's leader-branch half; its serve half is
+  m4). The earlier m1 job 261223-062636-947120 (ebe1d33b6, both sites) stops counting once shard_map.cc changed.
 
 ## Next
 
@@ -115,7 +116,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-070224-24b358 (root_write_handoff x10 at 610c7a8c8, queued); 261223-070229-fc5a95 (same at m4-serve-unavailable 597b755c3, --fails-without, queued); 261223-070232-456442 (same at m3-read-at-leader 42ad1ec84, --fails-without, queued); 261223-062636-947120 (same at m1-ignore-unplaced ebe1d33b6, --fails-without, earlier round) |
+| A1 | 261223-070224-24b358 (root_write_handoff x10 at 610c7a8c8, queued); 261223-070229-fc5a95 (same at m4-serve-unavailable 597b755c3, --fails-without, queued); 261223-070232-456442 (same at m3-read-at-leader 42ad1ec84, --fails-without, queued); 261223-070425-65dd9b (same at m1-leader-no-retry a39d57ba1, --fails-without, queued) |
 | A2 | 261223-062641-2c0213 (shard_map placed_boundary, at 15ff91abc); 261223-062646-43efd0 (same at m2-placed-as-unplaced d20f37f78, --fails-without) |
 | A3 | 261223-062657-a55369 (cluster_parity_delete_writers 20 rounds beside 4 busy loops, --cpus 8, at 15ff91abc) |
 | A4 | 261223-070234-822a3c (TSan: cluster_shard_map_* and cluster_server_* ctest, --cpus 4, at 610c7a8c8, queued); 261223-070243-0aa6e6 (build-test, campaign verify, at 610c7a8c8, queued); earlier round at 15ff91abc: 261223-062701-a266e7 (TSan), 261223-062704-699cdc (build-test) |
@@ -144,11 +145,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 | Finding | Commit | Job |
 |---|---|---|
-| F1 (serve's unplaced branch untested) | Xapiand:610c7a8c8 | 261223-070224-24b358 (root_write_handoff x10 at the fix); 261223-070229-fc5a95 (same at m4, --fails-without) |
+| F1 (serve's unplaced branch untested) | Xapiand:610c7a8c8 | 261223-070224-24b358 (root_write_handoff x10 at the fix); 261223-070229-fc5a95 (same at m4, --fails-without); 261223-070425-65dd9b (leader-branch site, m1, --fails-without) |
 | N1 (read-back fix had no tagged fails-without) | mutant m3 on Xapiand:610c7a8c8 (42ad1ec84) | 261223-070232-456442 (root_write_handoff x10 at m3, --fails-without) |
 
 Class (F1): unplaced is retried on every path. Sites: the leader branch (lookup_from, shard_map.cc:320-333; tested at the
-leaving node, m1), `serve` (shard_map.cc:418-425; tested at node 2, m4). `ask`'s retry on not_leader is the existing
+leaving node, m1-leader-no-retry), `serve` (shard_map.cc:418-425; tested at node 2, m4). `ask`'s retry on not_leader is the existing
 again_after rule; m4 shows a write it does not retry (unavailable) ends unknown.
 
 Follow-ups for the lead to record (left alone this round, as asked):
