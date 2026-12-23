@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: blocked on lead: site E's files (src/index_resolver_lru.*, src/endpoint.*, src/manager.cc and .h) in the set; index_resolver_lru.* is in indexing-throughput's set (Blocked on)
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -118,8 +118,19 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - msg-1 (lead: site M conditional on ab/nm): ab/nm does not confirm t6 (nomed slower at p50 on every class at the
   median, four of five rounds), so site M is dropped as ruled: no src/msgpack.cc request, no http quest request for
   M3/M4. Change 4 is reverted (its A/B resolves no win). Next site ranked: E, resolve (Next, Blocked on).
+- msg-2 (lead: site E's files in the set; deciding A/Bs may run a longer latency phase): building E as change E1
+  (Xapiand:aa1b7aaae, src/manager.cc); its A/B runs `abroundn.sh 15` (15 latency runs per arm, about 5x abround's
+  phase), named in each job. State is off "blocked".
 
 ## Rulings I made
+
+- E1's shape (p5's resolve_index tree): XapiandManager::resolve_index_endpoints_impl already answered a recorded
+  index's endpoints from the record (recorded_endpoints) and dropped the resolver's; a plain read (not writable, no
+  settings, no create) now skips the resolver. Identical by construction; the one difference is a failing settings read
+  (.xapiand/indexes), which no longer fails a read whose record answers. Writes and creates are untouched.
+- E1's test (a read of a recorded index reads no settings, even uncached: loads() unchanged, endpoints equal the
+  write's) is parked as .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch: tests/test_node.cc is
+  outside the set (Blocked on).
 
 - Change 4 reverted rather than kept on CPU grounds: the lead's rule for this round keeps it only on a measured A/B
   win, and no server-CPU job measured it; it carries 64 KiB per reactor thread.
