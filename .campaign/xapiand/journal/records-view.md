@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: working: implementation round 1 (D1-D10 built; A2 tests in test_shard_map.cc)
+State: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set)
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,15 +30,37 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: re-review revision 2 (lens `design`), F1 first; F3 and F4 are the lead's hunt rows (Introduced main).
-2. After acceptance and root-close-deadline's landing: the generation-cache `erase` quest (Q2), then build D1-D10.
+1. Lead: msg-1335 (generation-cache at cb12102 on master's CMakeLists.txt: Declare beside lru_cache, MakeAvailable,
+   its source dir on include_directories; the worktree carries exactly that hunk uncommitted) and msg-1336.
+2. Then: merge master; test_cluster_node.cc:1197 becomes "the leader's hit answers the record"; run
+   `.scratch/records-view/mkmutants.sh` (refs/mutants/records-view/m1..m7 on HEAD) and queue, per row of the
+   table below, `--for A2 --fails-without --commit <mutant>` with `build/bin/xapiand_cluster_test_shard_map <case>`;
+   `campaign verify records-view --for A2`; the A3 TSan job (build-tsan, `-fsanitize=thread` C/CXX/linker flags,
+   TSAN_OPTIONS halt_on_error=1, targets xapiand_cluster_test_shard_map and _node, cases view_* and the cluster
+   ctest -R '^cluster_(shard_map|server)').
+3. A4: Release builds of master and the head into the query-floor-wiki harness (.scratch/xapiand/query-floor-wiki
+   in the home: reqcpu.sh, t3 shape of job 261221-204413-578a5a; compare.py, five strict rounds with X); the numbers
+   go into docs/perf/query-floor-wiki.md, which is query-floor-wiki's file: ask the lead to add it.
+
+Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet light, not evidence):
+
+| Mutant | Case | Local result |
+|---|---|---|
+| m1 `RootChanges::applied` skips the erase | view_schema_replace, view_tombstone | 3 FAIL each |
+| m2 the erase skips erase-kind writes | view_erase | 3 FAIL |
+| m3 the fill takes the generation at its insert | view_fill_race | 2 FAIL |
+| m4 the hit posts (always a miss) | view_hit_no_post | 2 FAIL |
+| m5 `drop` skips the clear | view_lead_loss | 3 FAIL |
+| m6 `close` skips the clear | view_close | 3 FAIL |
+| m7 no bound check | view_bound | 6 FAIL |
+
+Local runs at cc67bd085: test_shard_map 665 checks pass (view_readers: 1.34 M reads over 200 replaces, none stale);
+cluster ctest: cluster_server_placement fails only at test_cluster_node.cc:1197 (msg-1336, by design D1).
 
 ## Blocked on
 
-Lead: Q2 of the design. The build needs files outside the planned set: `CMakeLists.txt` (generation-cache pin) and
-`tests/cluster/test_cluster_node.cc` (`view_lead_gain`, `view_install`, `view_damaged`, `view_write_answer`), plus a
-generation-cache library quest: `erase(key)`, stripe generations (F2), `clear()` destroying after release (F7).
-Recommendation: the library quest first, then widen this set by those two files.
+Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is
+queued and the branch is not pushed (CI would fail at configure).
 
 ## Evidence
 
@@ -71,5 +93,14 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   keepalive, so it would have no bound; the cost is one atomic load per 250 ms.
 - F3: a write's answer erases rather than a version guard in `try_insert`: a delete and re-create can repeat a
   version (membership_root.h:214), and the erase needs no library change.
+- D10's owner: `RootRecords` owns the view (`std::shared_ptr`), its group holds a copy for the chore, and a map with
+  no root records makes its own. node.h is outside the set, and shared ownership gives D10's lifetime (it outlives
+  both, built before any group opens, no atomic publication) with no Node member.
+- F9's "one rule for every write": `lookup_until` erases the path at every create or attributes answer, so the
+  map's `create`, `replace_attributes`, placement's create and found's `record_index` share it.
+- F7's `bound` count is `ShardMap::bounded()`, outside `rpc::RootChange::Whole` (no wire change); exporting it to
+  /:metrics needs server.h and manager.cc, outside the set: a follow-up for the lead.
+- `Whole::lead` in `changed` drops `placed_` and counts, but leaves the view to `take`'s clear (F5's one role clear).
+- m1 kills both the schema and the tombstone case: both are the same apply erase; no separate mechanism to mutate.
 - On the closed node a request's root reads are `pass_gates`' only: `ClusterSchemas::read` answers local there
   (manager.cc:158). The wiki's "twice a request" holds on an open node.
