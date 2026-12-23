@@ -47,7 +47,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | pending: measure jobs 261222-190156-43a86a, 261222-190157-baed94, 261222-190159-472925, 261222-190201-3cfec5, 261222-190202-11534e, 261222-190205-e33be4; table to come in `docs/perf/memory-floor.md` |
 
 ## Result
 
