@@ -111,6 +111,47 @@ void erase_ca_key(const std::filesystem::path& dir);
 // ca.pem is not self-signed or ca.key is not its key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
 
+// M8: the validity a signing process (the founder, a root leader) gives node certificates: 365
+// days; in a test build (XAPIAND_CLUSTER_TEST_SWITCHES), XAPIAND_CLUSTER_CERT_LIFETIME seconds.
+std::chrono::seconds certificate_lifetime();
+// M8: the issuer's retry window for `lifetime`, min(10 min, lifetime / 12): a renewal, at least
+// 7/12 of a lifetime after the last issue, is never answered with the certificate it replaces.
+std::chrono::seconds issuer_retry(std::chrono::seconds lifetime);
+
+// M8: when a certificate of validity L (notAfter - notBefore) renews: notBefore + 2/3 L - j, j =
+// `jitter` (in [0, 1)) times L/12; past `warn`, notBefore + 5/6 L, a failed renewal warns. nullopt
+// for a certificate whose times do not read.
+struct RenewalTimes {
+	std::chrono::system_clock::time_point begins, renew, warn, expires;
+};
+std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter);
+
+// M8: what a renewal sends, read from `dir`: the saved key, and a token of `cluster` pinning the
+// saved CA with no secret, which the root's admission answers by the key's pin alone. Throws
+// naming the file.
+struct RenewalRequest {
+	kronuz::consensus::transport::JoinToken token;
+	std::string key;  // PEM
+};
+RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster);
+
+// A join's or a renewal's exchange with the member at `at` (consensus's `join`, bounded by `limit`),
+// asking to be `node` (0: a new node); throws std::runtime_error when an asked node gets another.
+task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop,
+															   asio::ip::tcp::endpoint at, kronuz::consensus::transport::JoinToken token,
+															   std::string key, std::string detail, NodeId node = 0,
+															   std::chrono::milliseconds limit = std::chrono::milliseconds(10000));
+
+// A join's or a renewal's answer saved (Joined::save: node.pem last) and loaded back; throws unless
+// it loads as a node of `cluster`, and as `node` when one is given.
+NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,
+						 NodeId node = 0);
+
+// M8's issue from the root's copy: node `node`'s certificate for its saved key (`key_pem`), signed in process by
+// `record`'s CA and key through the Issuer a root leader uses, for certificate_lifetime(). The
+// caller has admitted the key as `node` (RootRecords::issue_from_copy). Throws naming what failed.
+kronuz::consensus::transport::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem);
+
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root
 // leader, or the leader did not answer or issue. The joiner waits and asks again.
 inline constexpr std::string_view join_unavailable = "unavailable: ";
