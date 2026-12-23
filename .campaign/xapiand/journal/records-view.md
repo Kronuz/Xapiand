@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-214412-cbcd47 261222-211311-cd8779 261222-212242-c17166 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
+State: waiting on jobs 261222-214412-cbcd47 261222-211311-cd8779 261222-222617-680312 261222-222619-a4b59b 261222-212242-c17166 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,6 +43,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (same spec, --cpus 6). A3 TSan 261222-203903-28313b passed. A4 chain requeued (`.scratch/records-view/a4submit.sh`):
   builds master 7c15611b8 261222-214456-5058ce, head 98d3130e2 261222-214457-2affbd; reqcpu t3 and ten abround rounds
   strict, --cpus 3 (S, X, driver), 10 min each (strict's cap; past rounds took 1.5-2.1 min).
+- 2026-12-22 lead: suite c17166 at 993f35e41 failed 1 of 257, cluster_parity_delete_leader_down (503 in 2.7 s, "The
+  root did not answer the delete: nothing is deleted"; the earlier three passed). Probes with it beside the three
+  (`.scratch/records-view/flake2.sh`, 6 rounds of the four at once, 3 busy loops): head 261222-222617-680312, master
+  261222-222619-a4b59b. Code read: the 503 is index_delete.cc:731, `Server::read` unknown. Suspect, same at master:
+  `lookup_from`'s `leads()` branch answers once, so a node just elected whose `applied` read refuses (role not yet
+  Leader in the driver, or `read_applied` throws before its term commits) answers unknown with no retry, while a
+  follower's read retries to the deadline (`again_after`: a read always). Not a view transition: `read` never hits.
 
 ## Next
 
@@ -96,7 +103,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
 | A4 | chain at master 7c15611b8 and head 98d3130e2 (pending): builds 261222-214456-5058ce, 261222-214457-2affbd; server wakes per request (reqcpu t3) 261222-214554-53cca8; wiki r1-r5 261222-214555-d7a5dc, 261222-214556-a9f058, 261222-214557-534637, 261222-214558-ffad89, 261222-214558-dd5740; logs r1-r5 261222-214559-5e93d9, 261222-214600-0a9f0b, 261222-214602-5b2a73, 261222-214603-8a8af3, 261222-214604-b900b0 |
 
-Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47 (pending), master 261222-211311-cd8779 (pending); cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
+Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47 (pending), master 261222-211311-cd8779 (pending); with c17166's leader_down: head 261222-222617-680312 (pending), master 261222-222619-a4b59b (pending); cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
 ## Result
 
