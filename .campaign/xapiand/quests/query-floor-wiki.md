@@ -37,6 +37,10 @@ D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies:
   measured as one A/B with an A/A, because a 1-6% piece cannot resolve inside the spread and the
   site can. Each piece keeps its own test and identity; the third-loser rule counts sites, not
   pieces. A3's target stands (every class at most 0.8x X at p50 and p99).
+- Lead, 2026-12-23 (site E's files): src/database/wide_search.*, src/database/schemas_lru.* and
+  tests/test_endpoint.cc join the set. `pass_gates` lives in src/server/search_views.cc, which
+  indexing-throughput holds for S7: build it on this branch (gates decide landing, not starting);
+  it joins the set when indexing-throughput lands, and this quest lands after it.
 
 ## May land early
 
