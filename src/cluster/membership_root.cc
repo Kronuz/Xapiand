@@ -793,7 +793,8 @@ struct RootRecords::Group {
 		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
 		// nothing, so one it cannot read, or whose record is a create in flight not applied yet, is asked again.
 		const auto read = co_await index_at(std::move(path), true);
-		if (read.outcome == RootRead::Outcome::unknown || (!read.record && exists && o != Outcome::applied)) {
+		(void)exists;
+		if (read.outcome == RootRead::Outcome::unknown) {
 			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
 		}
 		auto r = read.record;
