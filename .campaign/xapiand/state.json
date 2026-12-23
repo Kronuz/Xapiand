@@ -16340,6 +16340,30 @@
         "todo": "0c906a0d"
       },
       "text": "to do, critical path first:\ntodo: review numeric-id-collision (its journal says ready for review (round 1 at Xapiand:2f412b684; jobs 261222-174852-8f8bf5 test, 261222-174900-4bf1b2 mutant, 261222-174934-e2693a and 261222-174939-9963a8 20 rounds beside 8 busy, 261222-174918-45eb52 TSan, 261222-174953-669190 build-test); then launch its correctness review; required probes, the last round's Not run: correctness: - CI at the head (A4): still running when written. - The script-schema one-by-one path (handler.cc:3642-3646) was not probed: Lua scripting may be off in this build; F1's fix should cover it or the doc should name it. - Concurrent RESTOREs into one index, an inactive shard during a new id, and a leader change between placement and write were reasoned from code, not run.; new): `campaign set numeric-id-collision status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:15:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:15:51",
+      "by": "campaign",
+      "closed": "records-view active with a contributor; cert-renewal re-parked until consensus-founding-adopt; consensus-founding-adopt next",
+      "id": "msg-1333",
+      "items": {
+        "cert-renewal": "cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`)",
+        "consensus-founding-adopt": "consensus-founding-adopt",
+        "records-view": "records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "consensus-founding-adopt",
+          "records-view"
+        ]
+      },
+      "text": "strata-pin-leave-rows landed: unlocks consensus-founding-adopt; cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`); records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
     }
   ],
   "pins": [
