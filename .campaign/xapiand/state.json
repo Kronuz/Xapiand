@@ -16581,6 +16581,18 @@
         "todo": "195f74fd"
       },
       "text": "to do, critical path first:\ntodo: answer indexing-throughput (its journal waits on the lead: blocked on lead: T2 needs src/database/shard.cc and src/database/pool.h in the file set (msg to lead); T1 done; probe jobs 261222-223718-0103b1 261222-223719-4ac0e0 measure T2's gain; it asks: - T2 needs src/database/shard.cc and src/database/pool.h (ShardEndpoint's flag) in the file set; asked the lead. Options: (a) add both (recommended: the step lives there); (b) run step 2 or A3 first, within the set (A3 cannot move C-logs' docs/s: its allocations are off the turn).; new): `campaign status indexing-throughput`, answer it (`campaign message indexing-throughput TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:42:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:42:11",
+      "by": "records-view",
+      "closed": "recorded as a hunt row (cluster tests failing only in a loaded suite)",
+      "id": "msg-1351",
+      "text": "records-view hunt rows (load flakes, not reproduced at head or master). Probes, each beside 3 busy loops: head 261222-214412-cbcd47 + 261222-222617-680312, master 261222-211311-cd8779 + 261222-222619-a4b59b: 0 failures in 10 runs per test per commit (leader_down 6 per commit). Job history (~95 suite passes each): (1) test_index_delete_http failed in 6 suites, 5 at master-ancestor commits (e.g. memory-floor-wiki 7b894bae8, 261222-052554-dacf41): pre-existing. (2) cluster_parity_delete_down failed 4x, incl. 261217-024644-b1bd44 at 3c728f202 (in master): pre-existing. (3) cluster_process_multishard: only 7a2bf1 (1/~100; shards slow to found at load 79, every later write and read passed). (4) cluster_parity_delete_leader_down: only c17166 (1/95). For (4) a code path equal at master: 503 is index_delete.cc:731 (Server::read unknown) at 2.7 s = the follower's 100+200+400+800+1000 ms backoff; then the asker wins the election, lookup_from's leads() branch calls answer() once, and index_at's applied() refuses (driver role not yet Leader, or read_applied before its term commits) -> unknown with no retry, where a follower's read retries to the deadline (again_after: reads always). Not a view transition (read never hits the view). Fix candidate, in my set (shard_map.cc): a read answered nullopt in the leads() branch goes to again() until the deadline; its fails-without test needs a root whose new leader refuses reads (a 2-replica root test, not there today). Rule wanted: hunt rows for (3)/(4), or I take the (4) fix here. Suite requeued at the head."
     }
   ],
   "pins": [
