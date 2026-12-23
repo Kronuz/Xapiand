@@ -55,6 +55,7 @@
 #include <atomic>      // for std::atomic
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
+#include <fstream>     // for std::ofstream
 #include <future>      // for std::promise
 #include <set>         // for std::set
 #include <thread>      // for std::thread
@@ -99,13 +100,17 @@ struct Root {
 	}
 	// The home loop runs before the group opens and after it closes; the group runs on the host's loop.
 	void open() {
+		make();
+		records->open(true);
+		records->start();
+	}
+	// The records constructed, their group not yet opened: open(true) and start() are the caller's.
+	void make() {
 		io.restart();
 		work.emplace(io.get_executor());
 		thread = std::thread([this] { io.run(); });
 		groups = std::make_unique<cluster::Groups>(dir / "journal");
 		records = std::make_unique<membership::RootRecords>(*groups, dir / "root", 1, cluster_id(), io.get_executor(), io.get_executor());
-		records->open(true);
-		records->start();
 	}
 	void close() {
 		if (!records)
@@ -929,6 +934,76 @@ void test_view_bound() {
 	std::printf("view_bound: at most 2 held, %llu clears\n", (unsigned long long)map.bounded());
 }
 
+// Puts in the view a record of `path` the root never held, as a fill from before a transition would hold it.
+bool plant(Root& root, const membership::RootRead& real) {
+	auto stale = *real.record;
+	stale.attributes = "stale";
+	const auto& view = root.records->view();
+	return view->try_insert(membership::ViewKey{"p"}, std::make_shared<const membership::Kept>(membership::Kept{stale, real.version + 1000}), view->generation());
+}
+
+membership::RootRead index_at(Root& root, const std::string& path) {
+	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, done); });
+}
+
+bool held(Root& root) { return root.records->view()->get(membership::ViewKey{"p"}).has_value(); }
+
+// Until `ok()` or 5 s, polled every 50 ms.
+template <class Ok> bool within5s(Ok ok) {
+	for (int i = 0; i != 100 && !ok(); ++i)
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	return ok();
+}
+
+// An install's decode empties the view: recovery's adopt decodes the close's checkpoint as an install's activation does,
+// and a record held from before it is not served.
+void test_view_install() {
+	Root root;
+	CHECK(root.add(1));
+	REQUIRE(root.create("p", 1, 1));
+	const auto real = index_at(root, "p");
+	REQUIRE(real.outcome == membership::RootRead::Outcome::present);
+	root.close();
+	root.make();
+	REQUIRE(plant(root, real));
+	root.records->open(true);
+	CHECK(!held(root));  // before start(): no refresh has run, only the decode
+	root.records->start();
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	const auto now = root.await(map.stamped("p", soon()));
+	REQUIRE(now.outcome == membership::RootRead::Outcome::present);
+	CHECK_EQ(now.version, real.version);
+	CHECK(now.record == real.record);
+	std::printf("view_install: version %llu after the decode (planted %llu)\n", (unsigned long long)now.version,
+				(unsigned long long)(real.version + 1000));
+}
+
+// A replica that turns damaged (strata's marker, found at open: adopt_damaged) applies nothing: the refresh that first
+// reports it empties the view, and a read answers unknown, never the record held from before.
+void test_view_damaged() {
+	Root root;
+	CHECK(root.add(1));
+	REQUIRE(root.create("p", 1, 1));
+	const auto real = index_at(root, "p");
+	REQUIRE(real.outcome == membership::RootRead::Outcome::present);
+	root.close();
+	{
+		std::ofstream marker(root.dir / "root" / "records" / "rd");
+		marker << "test_shard_map: view_damaged";
+	}
+	root.make();
+	root.records->open(true);
+	REQUIRE(plant(root, real));
+	root.records->start();
+	CHECK(within5s([&] { return !held(root); }));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	const auto now = root.await(map.stamped("p", cluster::rpc::Clock::now() + std::chrono::seconds(1)));
+	CHECK(now.outcome == membership::RootRead::Outcome::unknown);
+	CHECK(!now.record.has_value());
+	std::printf("view_damaged: planted %llu, held %d after the refresh, the read %s\n", (unsigned long long)(real.version + 1000), int(held(root)),
+				now.outcome == membership::RootRead::Outcome::unknown ? "unknown" : "answered");
+}
+
 // Readers on four threads against an applying root: no reader's version falls, and a read begun after the k-th replace
 // answered names it or a later one.
 void test_view_readers() {
@@ -995,7 +1070,8 @@ int main(int argc, char** argv) {
 						 {"view_schema_replace", test_view_schema_replace}, {"view_tombstone", test_view_tombstone},
 						 {"view_erase", test_view_erase}, {"view_fill_race", test_view_fill_race}, {"view_hit_no_post", test_view_hit_no_post},
 						 {"view_lead_loss", test_view_lead_loss}, {"view_close", test_view_close}, {"view_bound", test_view_bound},
-						 {"view_readers", test_view_readers}};
+						 {"view_readers", test_view_readers}, {"view_install", test_view_install},
+						 {"view_damaged", test_view_damaged}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
