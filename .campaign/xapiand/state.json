@@ -18722,8 +18722,26 @@
         "docs/mechanisms/ca-replace.md",
         "docs/design/ca-replace.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-23T09:00:38",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "design",
+              "correctness"
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "landed": [],
       "lenses": [
+        "design",
         "correctness"
       ],
       "milestone": "first-release",
@@ -18731,9 +18749,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T08:41:24",
+      "updated": "2026-12-23T09:00:38",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
