@@ -12,39 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- E1 (Xapiand:aa1b7aaae, State at Xapiand:db49cd393): a plain read of a recorded index answers from the record and
-  skips the settings resolver (p5: IndexResolverLRU::resolve_index_endpoints 187-245 inclusive samples, 5-6.5% of the
-  count classes). Queued: build 261223-063716-93df47 (bin/xapiand-S-db49cd393); after it, identity e1 vs head C-wiki
-  261223-063719-dd791c, C-logs 261223-063722-0ff83d (id5/); t7 reqcpu head, e1, X 261223-063725-4a06fd (t7/); A/B
-  ab/e1 rounds 1-5 with the longer latency phase (abroundn.sh 15: 15 latency runs per arm, abround's 3) 261223-063729-f7895e,
-  -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d; suite 261223-063759-4bc9c6.
-
-- E1 read (2026-12-23; all E1 jobs ended; strict jobs exit 0). Identity dd791c 0/876, 0ff83d 0/1290. ab/e1
-  (f7895e, d86ef0, 5f8648, 54ee0a, d81e7d; 15 latency runs per arm, 2.1-2.6 s timed per arm): e1/head p50 gmean per
-  round 1.006/0.923/0.977/0.847/0.955 against X/X 1.067/0.975/0.979/0.993/1.038; drift-corrected 0.852-0.998, gmean
-  0.931; `and`+phrase p50 raw 0.813-0.966 (all five rounds below 1, both orders) against X/X 0.903-1.144. Leans 5-8%
-  faster, the size p5 predicts, but the median sits inside the A/A band: not resolved. t7 4a06fd (one run): CPU e1/head
-  0.90-1.40, mixed; head's own floor CPU read 0.151 here and 0.374 in t6: one run can't resolve it. Suite 4bc9c6:
-  only cluster_process_cold_lagging `node3 stops` (master flake, hunt.md line 709). Queued t8 (server CPU decides E1
-  under the keep rule): reqcpu x5 strict, arms head, e1 and hb (head again: the A/A), order rotating:
-  261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa (t8/r1-r5, `t8read.py`).
-
-- t8 read (all five exit 0, no speed-limit note): the head against itself (hb/head) spans 0.73-2.21 a round
-  (gmean over classes), e1/head 0.78-1.84: process CPU over a 20-run block cannot see a 5% site. E1 resolves no
-  win in latency (ab/e1) or CPU (t7, t8): reverted at Xapiand:eafa425e7 (src = Xapiand:3a438929b's). Docs "r3"
-  (ab/e1 per class and per round, t7/t8, what is left: site E split from p5 by `esplit.py`).
-
-- Site E whole (msg-4, lead's option a): E1 restored (revert of Xapiand:eafa425e7) and its parked test applied and
-  registered in tests/test_node.cc (test_a_read_of_a_recorded_index_reads_no_settings), committed unbuilt, no jobs.
-
-- Site E built (Xapiand:472edd54c the Endpoint parse, Xapiand:c34657904 the resolver's shard endpoints and E1
-  dropped, Xapiand:286304f5f one parse per name). Worktree (RelWithDebInfo, ASSERTS): test_endpoint 412 checks,
-  test_node's two new cases pass. Queued: build 261223-092017-ff5e1b (bin/xapiand-S-286304f5f); profile p6 (light,
-  head and E per class) 261223-092041-b82942; identity C-wiki 261223-092108-d7ca18, C-logs 261223-092110-190ad1
-  (id6/); A/B ab/e (abroundn.sh 15) rounds 1-5 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a,
-  -092115-ad1ae1, -092116-2160d2 (after p6); suite (campaign verify --for A1) 261223-092231-b018a3. Local
-  test_node whole: 3556 checks pass.
-
 - Site E read so far: build ff5e1b exit 0; identity d7ca18 0/876, 190ad1 0/1290; p6 b82942 (light): the parse's
   inclusive share halves on every class (1.0-1.7% -> 0.5-1.0%), the resolver's drops (0.6-1.3% -> 0.4-0.5%),
   pass_gates 1.0-2.1% -> 0.5-0.8%; all of E -1.4 to -3 points on the count classes, flat on search. Expected 1-3%,
