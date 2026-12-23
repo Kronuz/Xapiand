@@ -42,7 +42,6 @@
 #include <set>
 #include <string>
 #include <thread>
-#include <tuple>
 #include <vector>
 
 #include <arpa/inet.h>
@@ -282,10 +281,8 @@ struct Arm {
 	const char* name;
 	unsigned chores;
 	bool in_prepare;
-	bool speculate;
 };
-constexpr Arm ARMS[] = {{"in prepare", 1, true, false}, {"deferred, 1 chore", 1, false, false}, {"deferred, 4 chores", 4, false, false},
-	{"speculated, 4 chores", 4, false, true}};
+constexpr Arm ARMS[] = {{"in prepare", 1, true}, {"deferred, 1 chore", 1, false}, {"deferred, 4 chores", 4, false}};
 
 // The writes the RESTOREs of `bodies` batch into a new index named `index`, under `arm`, each encoded alone with its
 // docid cleared: the entries' bounds and docids follow the slices' timing, not the encode.
@@ -293,7 +290,6 @@ std::vector<std::string> entries_of(const Arm& arm, const std::string& index, co
 	CHECK_TRUE(put_index(index, schema));
 	ShardEndpoint::encode_chores = arm.chores;
 	ShardEndpoint::seam_finalise_in_prepare = arm.in_prepare;
-	ShardEndpoint::speculate = arm.speculate;
 	{
 		std::lock_guard<std::mutex> lk(ShardEndpoint::seam_tap_mtx);
 		ShardEndpoint::seam_tapped.clear();
@@ -310,7 +306,6 @@ std::vector<std::string> entries_of(const Arm& arm, const std::string& index, co
 	ShardEndpoint::seam_tap = false;
 	ShardEndpoint::encode_chores = 4;
 	ShardEndpoint::seam_finalise_in_prepare = false;
-	ShardEndpoint::speculate = true;
 	std::lock_guard<std::mutex> lk(ShardEndpoint::seam_tap_mtx);
 	return std::exchange(ShardEndpoint::seam_tapped, {});
 }
@@ -374,17 +369,13 @@ std::vector<std::string> corpus_bodies(const std::string& path, std::size_t n, s
 	return bodies;
 }
 
-// A new key written twice in one RESTORE: prepare decides version 1 for both, as without the speculation; the second
-// lands at 2.
-constexpr const char* NEW_TWICE = "{\"_id\": \"e1\", \"level\": \"warn\", \"n\": -1}\n{\"_id\": \"e1\", \"level\": \"error\", \"n\": -2}\n";
-
-// The batched writes are the same bytes whether the records finalise in prepare, in one deferred chore, in four, or
-// before the turn: string ids, replaces of existing keys (speculated misses), a key repeated in one RESTORE, an old
-// one and a new one; new numeric ids with explicit ones among them; the speed-floor corpora when named.
+// The batched writes are the same bytes whether the records finalise in prepare, in one deferred chore or in four:
+// string ids, replaces of existing keys and a key repeated in one RESTORE, an old one and a new one; new numeric ids
+// with explicit ones among them; the speed-floor corpora when named.
 void test_the_entries_are_identical_across_encodes() {
 	std::string replaced = ndjson(100, 300);
 	replaced += "{\"_id\": \"d5\", \"level\": \"warn\", \"n\": -5}\n{\"_id\": \"d5\", \"level\": \"error\", \"n\": -6}\n";
-	replaced += NEW_TWICE;
+	replaced += "{\"_id\": \"e1\", \"level\": \"warn\", \"n\": -1}\n{\"_id\": \"e1\", \"level\": \"error\", \"n\": -2}\n";
 	check_arms("keys", "", {ndjson(0, 300), replaced});
 	std::string numeric;
 	for (int i = 0; i < 300; ++i) {
@@ -405,35 +396,6 @@ std::string unnamed(int first, int n) {
 		body += "{\"n\": " + std::to_string(i) + "}\n";
 	}
 	return body;
-}
-
-std::pair<std::uint64_t, std::uint64_t> speculated() {
-	return {ShardEndpoint::speculated_hits.load(), ShardEndpoint::speculated_misses.load()};
-}
-
-// New documents keep their speculation and replaces of existing keys redo it; issued ids are never speculated, nor
-// anything with speculation off.
-void test_the_turn_keeps_a_speculation_only_at_version_one() {
-	std::string reply;
-	auto [hits, misses] = speculated();
-	CHECK_EQ(restore("turnguess", ndjson(0, 300), &reply), 200);
-	CHECK_EQ(speculated().first - hits, std::uint64_t{300});
-	CHECK_EQ(speculated().second - misses, std::uint64_t{0});
-	std::tie(hits, misses) = speculated();
-	CHECK_EQ(restore("turnguess", ndjson(100, 300) + NEW_TWICE, &reply), 200);   // 200 replaces, 100 new, e1 twice
-	CHECK_EQ(speculated().first - hits, std::uint64_t{102});
-	CHECK_EQ(speculated().second - misses, std::uint64_t{200});
-	CHECK_TRUE(http_call("GET", "/turnguess/e1", {}, "", &reply) == 200 && field_of(reply, "_version") == 2L && field_of(reply, "n") == -2L);
-	CHECK_TRUE(put_index("turnguessid", POSITIVE_IDS));
-	std::tie(hits, misses) = speculated();
-	CHECK_EQ(restore("turnguessid", unnamed(0, 100), &reply), 200);
-	CHECK_EQ(speculated().first - hits, std::uint64_t{0});
-	CHECK_EQ(speculated().second - misses, std::uint64_t{0});
-	ShardEndpoint::speculate = false;
-	CHECK_EQ(restore("turnguess", ndjson(1000, 100), &reply), 200);
-	ShardEndpoint::speculate = true;
-	CHECK_EQ(speculated().first - hits, std::uint64_t{0});
-	CHECK_EQ(count_of("turnguess"), 501L);
 }
 
 // A RESTORE of `n` unnamed documents fails `failed` of them through a seam; a second one of 20 lands above every id
@@ -507,10 +469,6 @@ int main(int argc, char** argv) {
 	if (std::string("entries").find(filter) != std::string::npos || filter.empty()) {
 		std::fprintf(stderr, "entries\n");
 		test_the_entries_are_identical_across_encodes();
-	}
-	if (std::string("guess").find(filter) != std::string::npos || filter.empty()) {
-		std::fprintf(stderr, "guess\n");
-		test_the_turn_keeps_a_speculation_only_at_version_one();
 	}
 	if (std::string("throws").find(filter) != std::string::npos || filter.empty()) {
 		std::fprintf(stderr, "throws\n");

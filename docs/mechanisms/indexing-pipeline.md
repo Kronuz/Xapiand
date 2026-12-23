@@ -140,10 +140,6 @@ correctness review's base-against-head differential and the accept set's far sid
 the serial stage of a RESTORE load, so the slice keeps in it only what must be decided in order, and runs the rest
 in parallel inside it.
 
-0. **Speculation, before the turn.** `speculate` finalises, in K chores like the encode's, the record of each write
-   that placement found no document for, that issues no new numeric id and that names no stored blob: the writes
-   whose record nothing changes until the encode finalises it. It assumes version 1, a new document's, and leaves
-   the documents untouched. A write or chore that fails stays unspeculated.
 1. **One leadership check per turn.** The slice runs `ensure_ready()` once and sets `ready_in_turn_`, so its
    writes skip their own `leadership()` hops. It clears the flag before proposing and compares the group's term
    once: a term that moved since the ready point fails every batch unproposed with NotLeader.
@@ -153,8 +149,7 @@ in parallel inside it.
 3. **Encode.** The deferred writes split into K contiguous runs of at least 32 writes, K at most
    `ShardEndpoint::encode_chores` (4). Each run is a chore of the index's own WorkGroup (width 0, so any free worker
    under the pool's flush cap). It runs `finalise_write` (writes `_version`, re-packs the record, zstd) and
-   `command_write`. A write prepare decided at version 1 takes its speculated record instead of `finalise_write`
-   (`speculated_hits`); any other speculated write is finalised here (`speculated_misses`). The turn's coroutine awaits them with `task::when_all`, so no loop thread blocks.
+   `command_write`. The turn's coroutine awaits them with `task::when_all`, so no loop thread blocks.
 4. **Batching.** One chore adds the encoded writes to `RestoreBatcher` in input order, closes the commands and
    encodes each entry. The proposals then run in input order, as before.
 
@@ -166,17 +161,10 @@ that fails (a cancelled one at teardown). Their issued ids stay taken: a gap, ne
 or trailing id counter logs them. If the batching chore fails, no command is proposed and the trailing counter
 still runs.
 
-A kept speculation is `finalise_write`'s own output: `finalised_record` is a function of the record and the version,
-the record is the one the encode would finalise (the turn changes a record only by issuing an id or staging a stored
-blob, both never speculated), and the version is compared in the turn. The docid prepare decides is not in the
-document's bytes: it is the command's own field, encoded with the entry.
-
-Proof: tests/test_indexing_restructure_turn.cc. `once` and `moved` cover step 1. `entries` covers steps 2 to 4:
-every batched write, encoded alone with its docid cleared, matches byte for byte with finalise in prepare, deferred
-in 1 chore, deferred in 4 and speculated, on keys (replaces of existing keys are the speculated misses), numeric ids
-and both corpora's first 2,000 lines. Whole entries are not compared: their bounds and prepare's docids follow the
-slices' timing, and differ between two runs of the same arm. `guess` counts the speculations kept and redone.
-`throws` and `cancelled` cover the failure edges.
+Proof: tests/test_indexing_restructure_turn.cc. `once` and `moved` cover step 1. `entries` covers steps 2 to 4: every
+batched write, encoded alone with its docid cleared, matches byte for byte with finalise in prepare, deferred in 1
+chore and deferred in 4, on keys, numeric ids and both corpora's first 2,000 lines. Whole entries are not compared:
+their bounds and prepare's docids follow the slices' timing, and differ between two runs of the same arm. `throws` and `cancelled` cover the failure edges.
 
 Measured (docs/perf/indexing-restructure.md, T2 and T3): one check per turn gave 1.47x C-logs and 1.26x C-wiki
 docs/s; the parallel encode another 1.16x and 1.17x, at 3.5% and 1.4% more CPU per document.
