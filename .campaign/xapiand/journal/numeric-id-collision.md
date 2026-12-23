@@ -1,6 +1,6 @@
 # numeric-id-collision: journal
 
-State: ready for review (fix round 1, F1 at Xapiand:a018b1b4a; jobs below)
+State: ready for review (fix round 1 at Xapiand:7585c10a8, F1 fix Xapiand:a018b1b4a; jobs 261222-192309-a00f78 A2 test, 261222-192312-042a8c F1 test, 261222-192315-46bd73 F1 mutant, 261222-192309-bd94c3 and 261222-192309-004ced rounds beside busy, 261222-192310-8581ca TSan, 261222-192319-090f05 build-test)
 Quest: .campaign/xapiand/quests/numeric-id-collision.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -130,10 +130,10 @@ exist: DocIndexer is handler.h:515 and handler.cc:3001-3725). Options:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Mechanism above; at the fix 261222-174852-8f8bf5 (pending: the lone-write test with the A2 and placement tests). Round 0: tests at Xapiand:afc4c0ab9, at-master probe 261222-012010-dfb8e5 failed as expected: 8 of 32 checks FAIL at test_loop_yield.cc:892 (total 1+n, want 2+n) and :894 (the new id's GET answers the explicit object) on all four placements; the lone-write test passed, 22 checks (ids 3 and 7) |
-| A2 | 261222-174852-8f8bf5 (A2 test, serial model, test_node placement tests at Xapiand:2f412b684, pending); mutant 261222-174900-4bf1b2 (`--fails-without` at Xapiand:3ad1e741f, handler.{cc,h} reverted to e086b6bba, pending) |
-| A3 | 261222-174934-e2693a + 261222-174939-9963a8 (whole test_loop_yield, 10 + 10 rounds beside 8 busy loops; a single 20-round job needs --long, which proves nothing), 261222-174918-45eb52 (TSan, halt_on_error), build-test 261222-174953-669190 (all pending) |
-| A4 | <no evidence yet> |
+| A1 | Mechanism above; fix round 1: 261222-192309-a00f78 (A2 test, lone write, placement tests at Xapiand:7585c10a8, pending) |
+| A2 | 261222-192309-a00f78 (rerun of 261222-174852-8f8bf5); F1 (E4 + script path): 261222-192312-042a8c at the fix, fails without: 261222-192315-46bd73 (Xapiand:1a5854eb8, handler.cc at d90472240; locally 24 of 92 FAIL, every case id 2); round 1 mutant 261222-174900-4bf1b2 (handler at e086b6bba) |
+| A3 | 261222-192309-bd94c3 + 261222-192309-004ced (10 + 10 rounds beside 8 busy), 261222-192310-8581ca (TSan), build-test 261222-192319-090f05 (all pending) |
+| A4 | CI at the pushed head |
 
 ## Result
 
