@@ -16295,6 +16295,21 @@
         "todo": "36f67299"
       },
       "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its journal waits on jobs 261222-161559-3a76bb and 261222-161602-21660c, which passed 69 min ago; new): `campaign status strata-pin-leave-rows`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T18:41:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T18:41:33",
+      "by": "campaign",
+      "closed": "strata-pin-leave-rows: suite requeued as eb53d7 (d550ee timed out at load 35); memory-floor-linux: its contributor is building both arms in the VM under a light hold until 19:02",
+      "id": "msg-1331",
+      "settles": {
+        "todo": "d7c5fcca"
+      },
+      "text": "to do, critical path first:\ntodo: resume strata-pin-leave-rows (its jobs ended: waiting on jobs (lead): F1 rerun and the suite at bc2feea46 (master merged); pool review APPROVE at b42eb1fe1; CI green at 338db47a2; new): `campaign status strata-pin-leave-rows`, or park it with a reason\ntodo: resume memory-floor-linux (nothing moved it for 65 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
     }
   ],
   "pins": [
