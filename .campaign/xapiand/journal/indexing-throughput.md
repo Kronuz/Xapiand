@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review
+State: waiting on jobs 261222-231437-5529ec 261222-235535-76d84a 261222-235537-ad87c0 261222-235540-b112f6 261222-235543-84561c 261222-235554-b653ab 261222-235556-832b56 261222-235648-ea6013 261222-235650-fe233e 261222-235651-a895d8 261222-235652-78a8ab
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -131,12 +131,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. T2 jobs at Xapiand:d9c80c016 (mutant a39fa6 killed: 802 reads): suite 027dae, exclusive A/B
-   C-logs 5529ec, C-wiki 74f737, A/A daed1c, 9e43ba (outputs in the home's .scratch/xapiand/indexing-throughput/ab-t2/).
-   When they end: T2's rows in docs/perf/indexing-restructure.md (S and X docs/s, CPU per doc, A/A spread, both
-   corpora) and the note in docs/mechanisms/indexing-pipeline.md; a failure is root-caused before T3.
-2. T3 after the lead's ruling (Blocked on): tests first (entry bytes K = 1 against K = 4), then the code, the
-   mutant, the A/B with A/A.
+1. T2 (step evidence, cited by suffix): 7c6673 passed, a39fa6 killed (802 reads), suite 027dae passed at
+   Xapiand:d9c80c016; A/B C-logs 5529ec running. 74f737, daed1c and 9e43ba were cancelled by the tool when the T3
+   commit moved the head. On the lead's word they are not rerun: T2's rows are the strict probes 0103b1 / 4ac0e0
+   plus 5529ec. When 5529ec ends: T2's rows in docs/perf/indexing-restructure.md (S and X docs/s, CPU per doc, both
+   corpora from the probes, the A/B on C-logs).
+2. T3 jobs at Xapiand:96b64deb4 (code 9bf6c55c5): turn tests 76d84a (--for A4, both corpora); mutants with
+   --fails-without: ad87c0 (deferred finalise skipped: `entries` must fail), b112f6 (a throwing encode's error
+   dropped: `throws`), 84561c (a failed chore's error dropped: `cancelled`); TSan b653ab (--cpus 4); suite 832b56;
+   exclusive, after 5529ec, S = T3 against X = T2 (Xapiand:d9c80c016), 5 rounds: A/B C-logs ea6013, C-wiki fe233e;
+   A/A C-logs a895d8, C-wiki 78a8ab (outputs in the home's .scratch/xapiand/indexing-throughput/ab-t3/).
+   When they end: T3's rows in docs/perf/indexing-restructure.md; a failure is root-caused. No code commit while the
+   exclusive jobs are queued (it cancels them); journal-only commits are safe.
+3. Afterwards: T3's measured effect against the plan's 1.41x / 1.29x; if it falls short, option 2 (encode before the
+   turn, which hits on both corpora: see msg-2) goes to the lead with numbers.
 
 ## Blocked on
 
@@ -162,7 +170,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
-mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae, A/B 5529ec (C-logs) and 74f737 (C-wiki) with A/A daed1c and 9e43ba pending.
+mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
+(C-logs) running; probes 0103b1, 4ac0e0. Cancelled by the head move, not rerun (lead): 74f737, daed1c, 9e43ba. My
+requeues of those (8204c9, 8a1fa4, 9f5e46) and the T3 A/Bs that waited on them (a18451, 8a6839, 4f8897, 3aa1b1) I
+cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for the same reason. T3: as in Next 2.
 
 ## Result
 
@@ -180,6 +191,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- T3: K = min(4, n/32 rounded up), contiguous runs; one batching chore after the encode. If the batching chore fails,
+  every encoded write fails with its error and no command is proposed; the trailing id counter still logs the ids.
+- T3: `entries` compares each batched write encoded alone with its docid cleared, not whole entries (whose bounds
+  and prepare's docids follow the slices' timing: an A/A of one arm differs there).
 - T2: a term moved since the turn's ready point fails the slice's writes with NotLeader, unproposed, as a refusal
   at the proposal would; the ready point runs again at the next turn's `ensure_ready()`.
 - T2: the per-turn flag is cleared before the proposals, so only the prepare's writes skip the check.
