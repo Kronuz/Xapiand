@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: ready for review (crash fix C1 at consensus:c9620a7)
+State: waiting on jobs 261223-142050-a82e57 261223-143305-756ce0 261223-142124-70ce8a 261223-142124-b792f2 261223-142125-d36226 and CI on quest/xapiand/consensus-rotate at consensus:c9620a7
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
@@ -29,6 +29,19 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
   before the Cluster and reaches no `c.nodes`; Node's own callbacks capture `this`.
   Fix (c9620a7, test only): before_start hands node 3 to the hook (`held_node`, set before
   `host.start()`), and the hook's and handlers' state is declared before the Cluster.
+  Local runs (ASan/UBSan RelWithDebInfo, rotate-held, `.scratch/held-crash/repeat.sh`, host load
+  70-100 on 16 CPUs):
+  - 7fa6d4a x45 (3 lanes): 37 pass; 3 null reference at :1679 (the crash); 5 `transfers_timed_out
+    == 0` (below).
+  - Probe widening the window (500 ms sleep after `host.start()` in Node's constructor, scratch
+    copies only): 7fa6d4a 5 of 5 null reference at the hook; 18887dc 5 of 5 at its :1659 (so
+    pre-existing on the branch since 63d57c7); c9620a7 0 of 5 (3 pass, 2 timeout asserts).
+  - c9620a7 x45 (3 lanes): 45 of 45 pass, 21-34 s each, no sanitizer report.
+  Observation for the lead (not this fix): `transfers_timed_out == 0` (groups_test.cc:1809) failed
+  in 7 runs, each 48-101 s long (ASan plus host load 70-100; passing runs 21-34 s): timed out 1-3,
+  sent == delivered, 6 of 7 sent 1878-3393 frames for the 1028-frame image (a restart after the
+  heal), one sent 1028 with 1 timeout. None among c9620a7's 45 runs.
+  Whether K1's bound should scale with the build (sanitizer) or this host's load is the lead's.
 
 ## Messages
 
@@ -38,14 +51,24 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Next
 
-1. Jobs at consensus:7fa6d4a and CI on the pushed branch decide A1-A5.
-2. Lead: rule R12 (where the terms are read); Xapiand's identity.cc:372 migrates at its pin bump (R6).
+1. Jobs at consensus:c9620a7 and CI decide A1-A5; 261223-133326-de8d2b is superseded by a82e57.
+2. Lead: the timeout observation under C1 (K1's 15 s bound under sanitizers on a loaded host).
 
 ## Blocked on
 
 Nothing.
 
 ## Evidence
+
+Crash fix C1 at consensus:c9620a7:
+
+| Criterion | Evidence |
+|---|---|
+| A1 | 261223-142124-70ce8a (rerun of 261223-133332-0e85ef) |
+| A2 | 261223-142044-ceb5df (passed: rotate-sender, rotate-receiver, rotate-held); 261223-142050-a82e57 (rotate-* x40 -j3, rotate-held under load); 261223-143305-756ce0 (rotate-held x40 ASan/UBSan); the local probe above is the before (no mutant: the crash is timing; the widened probe shows it 5 of 5) |
+| A3 | 261223-142124-b792f2 (rerun of 261223-133334-59749b) |
+| A4 | 261223-142125-d36226 (rerun of 261223-133337-447b02) |
+| A5 | CI on quest/xapiand/consensus-rotate at consensus:c9620a7 (pushed) |
 
 Fix round 2 at consensus:7fa6d4a (round 1's mutant jobs hold: the code they revert did not move):
 
