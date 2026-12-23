@@ -1,6 +1,6 @@
 # memory-floor-linux: journal
 
-State: ready for review
+State: ready for review (master merged at 123a1fd2b)
 Quest: .campaign/xapiand/quests/memory-floor-linux.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,7 +47,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `docs/perf/memory-floor.md`, "Linux: cgroup v2 memory.peak at 8 MiB": jobs 261222-190156-43a86a, 261222-190157-baed94, 261222-190159-472925, 261222-190201-3cfec5, 261222-190202-11534e, 261222-190205-e33be4 (all exit 0). S/X memory.peak medians: C-wiki 0.554, C-logs 0.849; met on both |
+| A1 | `docs/perf/memory-floor.md`, "Linux: cgroup v2 memory.peak at 8 MiB": from six exclusive VM jobs (ids ending 43a86a, baed94, 472925, 3cfec5, 11534e, e33be4, all exit 0, at the commits the table names). S/X memory.peak medians: C-wiki 0.554, C-logs 0.849; met on both |
 
 ## Result
 
