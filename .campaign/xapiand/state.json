@@ -18717,7 +18717,8 @@
       "files": [
         "src/cluster/ca_replace.*",
         "tests/cluster/test_ca_replace*",
-        "docs/mechanisms/ca-replace.md"
+        "docs/mechanisms/ca-replace.md",
+        "docs/design/ca-replace.md"
       ],
       "landed": [],
       "lenses": [
@@ -18730,7 +18731,7 @@
       "risk": "high",
       "status": "planned",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T08:39:39"
+      "updated": "2026-12-23T08:41:19"
     },
     "cert-renewal": {
       "accepted": {
