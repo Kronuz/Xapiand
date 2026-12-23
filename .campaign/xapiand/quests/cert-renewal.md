@@ -35,6 +35,10 @@ records. Changes the certificate's lifetime handling; no HTTP API change.
 - D195 (owner, 2026-12-08): its own quest, after cluster, required before the first release.
 
 - Lead, 2026-12-17 (B1-B3): B1 (a): consensus's `Issuer` takes seconds (quest consensus-issuer-seconds), then Xapiand repins consensus; until it lands, jobs build against it with FETCHCONTENT_SOURCE_DIR_CONSENSUS. B2: src/cluster/CMakeLists.txt and tests/cluster/CMakeLists.txt added; `src/cluster/node.*` is one-delete's (73 changed lines): renewal lives in cert_renewal.*, tested by constructing it directly, and the node.* wiring is the last step, after one-delete lands (ordered). B3 (a): A4 (CA replacement, wire and disk formats) is its own quest, cert-ca-replace, after this one; still in the first release (D195).
+- Lead, 2026-12-23 (correctness review R6): a reload that throws does not stop renewal: it logs
+  a warning and retries on the renewal's backoff, like a failed exchange; errors never end the
+  loop silently. D2's seed-rejoin case and D3's retired-copy case are due in this quest (review
+  R2, R3), not deferred.
 
 ## May land early
 
