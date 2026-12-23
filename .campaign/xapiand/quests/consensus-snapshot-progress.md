@@ -21,7 +21,6 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
 - A1 An image whose transfer takes at least 3x `snapshot_timeout` at a steady rate completes in one attempt (no `TimedOut` release, `transfers_timed_out == 0`): a driver or core test with a throttled channel; fails without the change.
 - A2 A transfer that stops making progress (no frame acknowledged, or no frame received, for `snapshot_timeout`) is still released on both sides and retried, as today: the existing timeout tests pass, plus a stalled-mid-transfer case.
 - A3 The rotate cases in test/transport/groups_test.cc no longer need a raised bound to finish under sanitizers; K1's 15 s returns to the default timing or the bound is shown unnecessary.
