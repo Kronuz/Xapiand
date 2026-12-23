@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-231405-a39fa6 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
+State: waiting on jobs 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -107,7 +107,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. T2 jobs at Xapiand:d9c80c016: mutant a39fa6 (--fails-without: expect about 801 reads), suite 027dae, exclusive A/B
+1. T2 jobs at Xapiand:d9c80c016 (mutant a39fa6 killed: 802 reads): suite 027dae, exclusive A/B
    C-logs 5529ec, C-wiki 74f737, A/A daed1c, 9e43ba (outputs in the home's .scratch/xapiand/indexing-throughput/ab-t2/).
    When they end: T2's rows in docs/perf/indexing-restructure.md (S and X docs/s, CPU per doc, A/A spread, both
    corpora) and the note in docs/mechanisms/indexing-pipeline.md; a failure is root-caused before T3.
@@ -137,7 +137,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
-mutant a39fa6, suite 027dae, A/B 5529ec (C-logs) and 74f737 (C-wiki) with A/A daed1c and 9e43ba pending.
+mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae, A/B 5529ec (C-logs) and 74f737 (C-wiki) with A/A daed1c and 9e43ba pending.
 
 ## Result
 
