@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Design round (assignment: design, lens `design`): docs/design/ca-replace.md, read at Xapiand f07f19a5c, consensus bc89f1a, reactor 886131b. No code, no jobs.
 
 ## Next
 
-1. <step>
+1. The lead runs the design review of docs/design/ca-replace.md; fold its findings by id.
+2. After it passes: consensus D6 and D9 on a consensus branch, then the measurement and model (first steps 2), then D2-D13 here.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing for this round. Q1-Q7 in docs/design/ca-replace.md are the owner's, each with a recommended answer; Q1 (consensus drain contract) also touches consensus's shared-library owners.
 
 ## Evidence
 
@@ -33,14 +34,20 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | <no evidence yet: design round> |
+| A2 | <no evidence yet: design round> |
+| A3 | <no evidence yet: design round> |
+| A4 | <docs/mechanisms/ca-replace.md, written with the code> |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Design round: docs/design/ca-replace.md (D1-D13, kill-point table, failure rows, tests, file set, Q1-Q7). No measurement made.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Four steps (settled, trusting, resigning, settled) instead of M8's five: trust before signing makes A1 hold by construction (D1).
+- Per-node progress from keepalives (trusts, signed), not recorded in the root (D1, D4).
+- PEM everywhere in Xapiand (record, directory, ca.pem); DER only in consensus's offer (D2, D3, D5).
+- The down-node rejoin runs inside the Renewal at start, not in resolve_identity (D10).
+- File set widens beyond the quest's current globs (see the design's file set): the lead sets it.
+- Session: a subagent of the lead, not a session titled `xapiand · contributor cert-ca-replace`.
