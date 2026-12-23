@@ -16396,6 +16396,18 @@
       "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
       "id": "msg-1337",
       "text": "consensus-founding-adopt: file-set request. (1) docs/mechanisms/cluster-identity.md does not exist; the founding text that names the old path is docs/mechanisms/cluster-membership.md:490 ('signed by consensus's Issuer as any join's'): please add docs/mechanisms/cluster-membership.md. (2) The A2 probe lives at .scratch/consensus-founding-adopt/** (probe.cc, probe.cmake, probe.sh): please add that glob. Pin: consensus bc89f1a (newest main), building against master's journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer ones; iterating to confirm, no other pin moved yet). Finding for your ruling: consensus af5b530 (inside the pin range) backdates leaves by min(1 h, valid/12), so node 1's leaf notBefore moves from now-5 min (master) to now-60 min at the new pin, for joiners too; the probe proves attribution with a third build (master's code at the new pin) that must equal head."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:36:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:36:43",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1338",
+      "text": "consensus-founding-adopt: blocked on a pin cascade. No consensus commit with founding builds on Xapiand's journal 811d0ce: consensus 2d12b22/a875102 (before founding 7f580f5) use journal::Format, judge and Unsupported (journal 42c656b+); the head build at bc89f1a fails in consensus/membership.h, snapshot.h, transport/hello.h, fetch.h. consensus bc89f1a pins journal 9e507b4 (which pins completion c4d6fab, faultlab b07c702) and reactor f377566; strata main (be39b21b) still pins journal 811d0ce and consensus f6bc278. Options: (a) move journal to 9e507b4 (+completion c4d6fab, faultlab b07c702, reactor as needed) in Xapiand's CMakeLists, if strata be39b21b builds on it; (b) a strata pin quest first (strata on consensus bc89f1a/journal 9e507b4), then this one takes strata's pins. Recommend (a) if strata builds, else (b). I am trying (a) locally now under quiet light (iteration only, no evidence); I will not commit any pin besides consensus without your ruling."
     }
   ],
   "pins": [
