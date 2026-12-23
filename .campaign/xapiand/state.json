@@ -18719,6 +18719,133 @@
     },
     "cert-renewal": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-23T08:37:12",
+          "base": "0559470a4fae9ee092d52fb89fdd913e5410754c",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:90c10384d1a6db11a4e6d6bbc2c5317314b7d5d0",
+            "docs/mechanisms/cert-renewal.md": "100644:5b80b9d46b7f2b18f478f674a8905ee5afa4d529",
+            "harness/async_allowlist.tsv": "100644:ec88e867739404db40ab285b522b8acc8d5b3763",
+            "src/cluster/CMakeLists.txt": "100644:4698158c48e212842a52e9aed6891aed7cfb16af",
+            "src/cluster/cert_renewal.cc": "100644:e2701ea5808be45ee669f830a259c2dd955423fd",
+            "src/cluster/cert_renewal.h": "100644:633c40526131e6854c9817936e7978ed4d3a4691",
+            "src/cluster/identity.cc": "100644:631e16c780804d8818d18d792f002c970ed73ade",
+            "src/cluster/identity.h": "100644:bc8621e54172c2abe62b7e47b48a38c2aa257231",
+            "src/cluster/joins.cc": "100644:8f0ab54e0de183d231fa25ec337634bc22e2b0e6",
+            "src/cluster/membership_node.h": "100644:08f037c66ae3fe7c18e352586a0a19f145b472bd",
+            "src/cluster/membership_root.cc": "100644:2a6b8927ee05eebdb77171a1c556784533532d07",
+            "src/cluster/membership_root.h": "100644:1ed0ffdafd88acecc11a908d5ed4a12cb26595a6",
+            "src/cluster/node.cc": "100644:04cf718df41dfbac17b919be927014c8fc9fec54",
+            "src/cluster/node.h": "100644:bc03455eb3754e10238db8b8541abc3d5a5d1ccb",
+            "src/cluster/server.cc": "100644:2532be26dab1872cb146ecf6d03c2aefdbeb67bc",
+            "tests/cluster/CMakeLists.txt": "100644:2058749a72925200cb3b201bf44a23362fe5c124",
+            "tests/cluster/test_cert_renewal.cc": "100644:d9f6c995347a76da70bdfa773acd8ca5409be759",
+            "tests/cluster/test_cert_renewal.py": "100644:8942d6f589ff58daed01898ec71389c9fb7b95a4"
+          },
+          "by": "review",
+          "commit": "b9c72c4b2cdd9c286eec98d33a0ee8129fd309db",
+          "criteria": "5c06632230d248c6",
+          "diffs": {
+            "docs/design/cluster-membership.md": "6801c31a3c06bc85",
+            "docs/mechanisms/cert-renewal.md": "8aa5e7510f481555",
+            "harness/async_allowlist.tsv": "170c51fb42717e48",
+            "src/cluster/CMakeLists.txt": "bc8f99aa1825f05a",
+            "src/cluster/cert_renewal.cc": "94ecf42e0969146d",
+            "src/cluster/cert_renewal.h": "648e4fc4afe3a7d4",
+            "src/cluster/identity.cc": "3e684d245ffb29cb",
+            "src/cluster/identity.h": "02d3df713e7f5607",
+            "src/cluster/joins.cc": "be6ef34c3e6cf788",
+            "src/cluster/membership_node.h": "ea160f8db7f73d10",
+            "src/cluster/membership_root.cc": "688e1e60ab3ef521",
+            "src/cluster/membership_root.h": "2f31839816000f47",
+            "src/cluster/node.cc": "fb42c4b08ad490ab",
+            "src/cluster/node.h": "1cce4514f0a9e257",
+            "src/cluster/server.cc": "57c3e18d6b29090f",
+            "tests/cluster/CMakeLists.txt": "ff0320e972d2ba28",
+            "tests/cluster/test_cert_renewal.cc": "f8d8ef164224ac33",
+            "tests/cluster/test_cert_renewal.py": "e3c2117f55668c8a"
+          },
+          "findings": {
+            "R1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_cert_renewal && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand links && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand cold && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand closed && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand single'",
+                  "commit": "3dad24a5c14e0e4ee9fbea502f7211cf9b1ff6a9",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-065526-920846",
+                  "level": "light",
+                  "seconds": 345.1,
+                  "state": "done",
+                  "what": "A1: unit (8 cases), links, cold, closed, single at 3dad24a5c14e"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "R2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_cert_renewal && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand links && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand cold && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand closed && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand single'",
+                  "commit": "3dad24a5c14e0e4ee9fbea502f7211cf9b1ff6a9",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-065526-920846",
+                  "level": "light",
+                  "seconds": 345.1,
+                  "state": "done",
+                  "what": "A1: unit (8 cases), links, cold, closed, single at 3dad24a5c14e"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "R3": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_cert_renewal retired && build/bin/xapiand_cluster_test_cert_renewal copy && python3 tests/cluster/test_cert_renewal.py build/bin/xapiand exchange'",
+                  "commit": "3dad24a5c14e0e4ee9fbea502f7211cf9b1ff6a9",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-065529-8190be",
+                  "level": "light",
+                  "seconds": 52.0,
+                  "state": "done",
+                  "what": "A3: unit retired, copy; exchange at 3dad24a5c14e"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "R7": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 build-tsan/bin/xapiand_cluster_test_cert_renewal'",
+                  "commit": "3dad24a5c14e0e4ee9fbea502f7211cf9b1ff6a9",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-065517-4f592b",
+                  "level": "light",
+                  "seconds": 111.6,
+                  "state": "done",
+                  "what": "TSan: the cert-renewal unit cases (R5) at 3dad24a5c14e"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "harness/async_allowlist.tsv"
+            ],
+            "reason": "R7's fix is three async_allowlist.tsv rows naming writer-thread calls the re-check identified; no code or mechanism changes, and CI's strict async check is green at 494510f42"
+          },
+          "note": "",
+          "review": "23263952a5560442acc15ae1a70db145580a90e0",
+          "reviewed": "5714f0fd1e8517cdfa566eaf86c3d05bac2ddaea",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-23T07:03:29",
           "base": "0559470a4fae9ee092d52fb89fdd913e5410754c",
@@ -18831,7 +18958,7 @@
       "risk": "high",
       "status": "review",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-23T07:03:29",
+      "updated": "2026-12-23T08:37:12",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
