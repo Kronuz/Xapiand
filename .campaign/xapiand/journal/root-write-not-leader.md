@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: ready for re-review; waiting on jobs 261223-070224-24b358 261223-070229-fc5a95 261223-070232-456442 261223-070425-65dd9b 261223-070234-822a3c 261223-070243-0aa6e6
+State: ready for re-review (fix round at Xapiand:610c7a8c8: jobs 24b358 fc5a95 456442 65dd9b 822a3c 0aa6e6; A2 and A3 rerun at this head by the lead)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
