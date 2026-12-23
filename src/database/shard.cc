@@ -26,6 +26,10 @@
 #include <algorithm>              // for std::move
 #include <cassert>                // for assert
 #include <cstdint>                // for std::uint64_t
+#include <exception>              // for std::exception_ptr
+#include <functional>             // for std::function
+#include <limits>                 // for std::numeric_limits
+#include <mutex>                  // for std::lock_guard
 #include <optional>                // for std::optional
 #include <sys/types.h>            // for uint32_t, uint8_t, ssize_t
 
@@ -115,6 +119,15 @@ finalise_write(engine::Document& doc, engine::WriteResult& info)
 		doc.set_data(data.serialize());
 	}
 }
+
+
+// A RESTORE's write prepared in the turn's ordering pass and encoded after it (indexing-throughput T3): what prepare
+// decided and the blobs its command carries; the document stays where the slice holds it.
+struct DeferredWrite {
+	engine::PreparedWrite prepared;
+	std::vector<CommandBlob> blobs;
+	bool finalised = false;   // prepare finalised it (seam_finalise_in_prepare)
+};
 
 
 /*
@@ -870,11 +883,11 @@ stage_blobs(engine::Document& doc, const ChunkedUpload* upload, std::string& uns
 
 
 task::task<engine::WriteResult>
-ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload, CommandWrite* batched, bool at_placement)
+ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement)
 {
 	co_await ensure_ready();
 	if (group_ == nullptr) {
-		if (upload != nullptr || batched != nullptr || (doc != nullptr && names_stored(*doc))) {
+		if (upload != nullptr || deferred != nullptr || (doc != nullptr && names_stored(*doc))) {
 			throw engine::Error(engine::errc::invalid, "A stored blob, a chunked upload or a batch needs the index's group");
 		}
 		const auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
@@ -884,14 +897,15 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 	std::exception_ptr failed;
 	try {
 		auto blobs = doc != nullptr ? stage_blobs(*doc, upload, unstaged) : std::vector<CommandBlob>();
-		const auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
+		auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
+		if (deferred != nullptr) {
+			deferred->blobs = std::move(blobs);
+			deferred->prepared = std::move(prepared);
+			co_return deferred->prepared.result;
+		}
 		Command command;
 		command.writes.push_back(command_write(prepared, doc));
 		command.writes.back().blobs = std::move(blobs);
-		if (batched != nullptr) {
-			*batched = std::move(command.writes.back());
-			co_return prepared.result;
-		}
 		// The id counter this write moves goes in its command, so it is durable with the document.
 		const auto high = std::max(id_high_, op == engine::WriteOp::replace_key ? numeric_id(key) : std::uint64_t{0});
 		if (high > id_high_logged_) {
@@ -977,7 +991,7 @@ ShardEndpoint::do_replace(engine::Shard& eng, engine::docid shard_did, engine::D
 
 
 task::task<engine::WriteResult>
-ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload, CommandWrite* batched, bool at_placement)
+ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement)
 {
 	L_CALL("ShardEndpoint::do_replace_term({}, <doc>, {})", repr(term), version_);
 	co_await ensure_ready();
@@ -1014,9 +1028,14 @@ ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engi
 
 	engine::WriteResult info;
 	info.term = key;
-	args.finalise = [&](engine::Document& document, engine::WriteResult& result) { finalise_write(document, result); };
+	if (deferred == nullptr || seam_finalise_in_prepare.load(std::memory_order_relaxed)) {
+		args.finalise = [&](engine::Document& document, engine::WriteResult& result) { finalise_write(document, result); };
+	}
+	if (deferred != nullptr) {
+		deferred->finalised = static_cast<bool>(args.finalise);   // else the slice's encode finalises it
+	}
 	try {
-		info = co_await write_document(eng, engine::WriteOp::replace_key, 0, key, &doc, std::move(args), upload, batched, at_placement);
+		info = co_await write_document(eng, engine::WriteOp::replace_key, 0, key, &doc, std::move(args), upload, deferred, at_placement);
 	} catch (const engine::Error& error) {
 		note_failure(error);
 		throw;
@@ -1347,11 +1366,24 @@ Shard::apply_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std:
 }
 
 
-// apply_slice() through the index's group (D17): in the turn, a chore prepares the slice's writes, each an
-// unconditional replace by key, into RestoreBatcher's commands of as many writes as fit one log entry; each command
-// is then proposed in input order at the use's level, and at quorum its verdict assigns its writes' docids and
-// versions; at ack=none it answers once placed, with neither. The chore also encodes each command's entry: the loop
-// only proposes it.
+// One of a RESTORE slice's encode chores: what it throws, as a cancelled chore's awaiter gets, goes to `failed`.
+static task::task<void>
+encode_chore(engine::Chores& chores, std::function<void()> fn, std::exception_ptr& failed)
+{
+	try {
+		co_await chores.run(engine::ChoreClass::flush, std::move(fn));
+	} catch (...) {
+		failed = std::current_exception();
+	}
+}
+
+
+// apply_slice() through the index's group (D17), in the turn: chores prepare the slice's writes in input order, each
+// an unconditional replace by key whose key, docid, version and new id are decided there, its record left unencoded;
+// up to `encode_chores` chores then encode them at once (finalise_write, the command write), each a contiguous run;
+// one chore adds them in input order to RestoreBatcher's commands of as many writes as fit one log entry and encodes
+// each entry. Each command is then proposed in input order at the use's level, and at quorum its verdict assigns its
+// writes' docids and versions; at ack=none it answers once placed, with neither.
 task::task<void>
 Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std::size_t& at, std::chrono::nanoseconds slice, std::unordered_set<std::string>& missed_terms)
 {
@@ -1373,6 +1405,14 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 	std::vector<std::size_t> filling;
 	const auto close = [&](Command command) {
 		Batch batch{std::move(command), std::exchange(filling, {}), {}};
+		if (ShardEndpoint::seam_tap.load(std::memory_order_relaxed)) {
+			std::lock_guard<std::mutex> lk(ShardEndpoint::seam_tap_mtx);
+			for (const auto& write : batch.command.writes) {
+				Command alone{batch.command.schema_version, {write}};
+				alone.writes.front().did = 0;   // prepare's prediction, which the slice's bounds move
+				ShardEndpoint::seam_tapped.push_back(encode_entry(alone, std::numeric_limits<std::size_t>::max()));
+			}
+		}
 		if (auto entries = split_command(batch.command, 0); entries.size() == 1) {
 			batch.entry = std::move(entries.front());
 			for (auto& write : batch.command.writes) {
@@ -1383,9 +1423,16 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 		batches.push_back(std::move(batch));
 	};
 	// Chores of `slice` each prepare the writes until the sub-run ends, so each proposal, and the group's syncs it
-	// waits for, carries a full entry's worth of writes but the last. A test's fixed slice is one chore. The last
-	// chore closes the open command, so the loop encodes no entry. A chore that fails after the first ends the slice
-	// with the writes before it, which are proposed.
+	// waits for, carries a full entry's worth of writes but the last. A test's fixed slice is one chore. A chore that
+	// fails after the first ends the slice with the writes before it, which are proposed.
+	struct Deferred {
+		std::size_t position;   // in `writes`
+		DeferredWrite write;
+		CommandWrite command;   // its encode's
+		bool encoded = false;
+		std::exception_ptr failed;
+	};
+	std::vector<Deferred> deferred;
 	const auto first = at;
 	const auto limit = DocIndexer::seams.writes_per_slice.load(std::memory_order_relaxed);   // a test's fixed slice
 	bool ended = false;   // a write left the index to be replaced
@@ -1422,12 +1469,9 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 				missed_terms.insert(write.term);
 			} else {
 				try {
-					CommandWrite batched;
-					write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false, nullptr, &batched));
-					if (auto closed = batcher.add(std::move(batched), 0)) {
-						close(std::move(*closed));
-					}
-					filling.push_back(position);
+					Deferred one{position, {}, {}, false, nullptr};
+					write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false, nullptr, &one.write));
+					deferred.push_back(std::move(one));
 				} catch (...) {
 					write.error = std::current_exception();
 				}
@@ -1441,9 +1485,6 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 			}
 		}
 		done = ended || limit != 0 || at >= writes.size();
-		if (done) {
-			close_open();
-		}
 	};
 	for (bool first_chore = true; !done; first_chore = false) {
 		try {
@@ -1453,11 +1494,82 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 				throw;
 			}
 			cut = std::current_exception();
-			close_open();
 			break;
 		}
 	}
 	entry.ready_in_turn_ = false;
+	// The encode: runs of at least 32 writes, in at most `encode_chores` chores at once. A write whose encode throws,
+	// or whose chore failed, fails alone, its ids left taken (a gap, never reused).
+	if (const auto n = deferred.size(); n != 0) {
+		const std::size_t most = std::max(1u, ShardEndpoint::encode_chores.load(std::memory_order_relaxed));
+		const auto k = std::min<std::size_t>(most, (n + 31) / 32);
+		const auto run = (n + k - 1) / k;
+		std::vector<std::exception_ptr> chore_failed(k);
+		std::vector<task::task<void>> encodes;
+		encodes.reserve(k);
+		for (std::size_t c = 0; c < k; ++c) {
+			encodes.push_back(encode_chore(chores, [&deferred, &writes, c, from = c * run, to = std::min(n, (c + 1) * run)] {
+				if (int at_chore = static_cast<int>(c); ShardEndpoint::seam_encode_chore_fails.compare_exchange_strong(at_chore, -1)) {
+					throw task::cancelled();
+				}
+				for (auto i = from; i < to; ++i) {
+					auto& one = deferred[i];
+					auto& doc = writes[one.position].doc;
+					try {
+						if (int at_write = static_cast<int>(i); ShardEndpoint::seam_encode_throws_at.compare_exchange_strong(at_write, -1)) {
+							throw engine::Error(engine::errc::internal, "Test seam: a deferred write's encode throws");
+						}
+						if (!one.write.finalised) {
+							finalise_write(doc, one.write.prepared.result);
+						}
+						one.command = command_write(one.write.prepared, &doc);
+						one.command.blobs = std::move(one.write.blobs);
+						one.encoded = true;
+					} catch (...) {
+						one.failed = std::current_exception();
+					}
+				}
+			}, chore_failed[c]));
+		}
+		co_await task::when_all(std::move(encodes));
+		bool any = false;
+		for (std::size_t i = 0; i < n; ++i) {
+			auto& one = deferred[i];
+			if (one.encoded) {
+				any = true;
+			} else {
+				auto& write = writes[one.position];
+				write.error = one.failed ? one.failed : chore_failed[i / run];
+				write.info = engine::WriteResult{};
+			}
+		}
+		if (any) {
+			try {
+				co_await chores.run(engine::ChoreClass::flush, [&] {
+					for (auto& one : deferred) {
+						if (one.encoded) {
+							if (auto closed = batcher.add(std::move(one.command), 0)) {
+								close(std::move(*closed));
+							}
+							filling.push_back(one.position);
+						}
+					}
+					close_open();
+				});
+			} catch (...) {
+				// No command is proposed; the trailing id counter below still logs the ids the slice took.
+				const auto failed = std::current_exception();
+				for (auto& one : deferred) {
+					if (one.encoded) {
+						writes[one.position].error = failed;
+						writes[one.position].info = engine::WriteResult{};
+					}
+				}
+				batches.clear();
+				carried = 0;
+			}
+		}
+	}
 	// A term that moved since the turn's ready point fails every batch unproposed, as a refusal would.
 	std::exception_ptr moved;
 	if (!batches.empty() && entry.group()->marker.cluster != LOCAL_CLUSTER) {

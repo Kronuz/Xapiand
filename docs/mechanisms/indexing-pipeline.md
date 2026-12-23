@@ -133,3 +133,35 @@ that leaves the schema unchanged takes the memo (`Schema::walk_counts`: fields t
 `uncompleted` fails the coverage assertion; `wrong-prefix`, `memo-stored-raw`, `field-order`,
 `root-spc-unfed`, `null-unstored` and the accept set's killed rows the identity. The probe corpora are the
 correctness review's base-against-head differential and the accept set's far sides, each on its own schema.
+
+## The write turn of a RESTORE slice
+
+`Shard::restore_slice` (src/database/shard.cc) holds the index's write turn for one RESTORE sub-run. The turn is
+the serial stage of a RESTORE load, so the slice keeps in it only what must be decided in order, and runs the rest
+in parallel inside it.
+
+1. **One leadership check per turn.** The slice runs `ensure_ready()` once and sets `ready_in_turn_`, so its
+   writes skip their own `leadership()` hops. It clears the flag before proposing and compares the group's term
+   once: a term that moved since the ready point fails every batch unproposed with NotLeader.
+2. **Ordering pass.** Chores of `slice` each prepare writes in input order. Each write's key lookup, docid, version
+   and new numeric id are decided here, and `do_replace_term` hands back a `DeferredWrite` (the prepared write and
+   its blobs) with the record still raw: prepare gets no `finalise`.
+3. **Encode.** The deferred writes split into K contiguous runs of at least 32 writes, K at most
+   `ShardEndpoint::encode_chores` (4). Each run is a chore of the index's own WorkGroup (width 0, so any free worker
+   under the pool's flush cap). It runs `finalise_write` (writes `_version`, re-packs the record, zstd) and
+   `command_write`. The turn's coroutine awaits them with `task::when_all`, so no loop thread blocks.
+4. **Batching.** One chore adds the encoded writes to `RestoreBatcher` in input order, closes the commands and
+   encodes each entry. The proposals then run in input order, as before.
+
+The bytes are those that encoding inside prepare made. The same two functions run on the same inputs, and the only
+change in order touches disjoint fields: `finalise_write` (`data_`, slot DB_SLOT_SHARDS) now runs after the engine's
+`set_key` and `stamp_version` (`key_`, `version_`, slot DB_SLOT_VERSION), and `StrataDocument::serialize` reads
+`values_`, a std::map, in slot order. A write whose encode throws fails alone, and so does every write of a chore
+that fails (a cancelled one at teardown). Their issued ids stay taken: a gap, never reused, and the slice's carried
+or trailing id counter logs them. If the batching chore fails, no command is proposed and the trailing counter
+still runs.
+
+Proof: tests/test_indexing_restructure_turn.cc. `once` and `moved` cover step 1. `entries` covers steps 2 to 4: every
+batched write, encoded alone with its docid cleared, matches byte for byte with finalise in prepare, deferred in 1
+chore and deferred in 4, on keys, numeric ids and both corpora's first 2,000 lines. Whole entries are not compared:
+their bounds and prepare's docids follow the slices' timing, and differ between two runs of the same arm. `throws` and `cancelled` cover the failure edges.
