@@ -171,6 +171,24 @@
         "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
       }
     },
+    "records-view": {
+      "at": 1798008872.5579488,
+      "base": {
+        "correctness": 1,
+        "design": 2
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T00:54:33",
+          "was": "converge records-view: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge records-view --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: records-view's six evidence rounds are not one defect class: (1) load reruns of cluster tests that fail before this branch too (delete_down, index_delete_http, multishard, delete_writers: hunt row, Xapiand:54fd25c82); (2) one design gap at the root's leader branch, fixed in shard_map.cc with root_read_handoff and its killed mutant m8 (4ef3a3); (3) the correctness review's G1, the design's own named tests M8-M11 not built, closed by tests only (ddd3015b7) with a fails-without job per transition. No mechanism changes in round 3; the view's design (records-view.md rev 2) stands. Lands on G1's four mutant jobs, the suite at the head, and A4's table.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "records-view's six evidence rounds are not one defect class: (1) load reruns of cluster tests that fail before this branch too (delete_down, index_delete_http, multishard, delete_writers: hunt row, Xapiand:54fd25c82); (2) one design gap at the root's leader branch, fixed in shard_map.cc with root_read_handoff and its killed mutant m8 (4ef3a3); (3) the correctness review's G1, the design's own named tests M8-M11 not built, closed by tests only (ddd3015b7) with a fails-without job per transition. No mechanism changes in round 3; the view's design (records-view.md rev 2) stands. Lands on G1's four mutant jobs, the suite at the head, and A4's table."
+      }
+    },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
       "base": {
@@ -16593,6 +16611,41 @@
       "closed": "recorded as a hunt row (cluster tests failing only in a loaded suite)",
       "id": "msg-1351",
       "text": "records-view hunt rows (load flakes, not reproduced at head or master). Probes, each beside 3 busy loops: head 261222-214412-cbcd47 + 261222-222617-680312, master 261222-211311-cd8779 + 261222-222619-a4b59b: 0 failures in 10 runs per test per commit (leader_down 6 per commit). Job history (~95 suite passes each): (1) test_index_delete_http failed in 6 suites, 5 at master-ancestor commits (e.g. memory-floor-wiki 7b894bae8, 261222-052554-dacf41): pre-existing. (2) cluster_parity_delete_down failed 4x, incl. 261217-024644-b1bd44 at 3c728f202 (in master): pre-existing. (3) cluster_process_multishard: only 7a2bf1 (1/~100; shards slow to found at load 79, every later write and read passed). (4) cluster_parity_delete_leader_down: only c17166 (1/95). For (4) a code path equal at master: 503 is index_delete.cc:731 (Server::read unknown) at 2.7 s = the follower's 100+200+400+800+1000 ms backoff; then the asker wins the election, lookup_from's leads() branch calls answer() once, and index_at's applied() refuses (driver role not yet Leader, or read_applied before its term commits) -> unknown with no retry, where a follower's read retries to the deadline (again_after: reads always). Not a view transition (read never hits the view). Fix candidate, in my set (shard_map.cc): a read answered nullopt in the leads() branch goes to again() until the deadline; its fails-without test needs a root whose new leader refuses reads (a 2-replica root test, not there today). Rule wanted: hunt rows for (3)/(4), or I take the (4) fix here. Suite requeued at the head."
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T03:18:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T03:18:39",
+      "by": "campaign",
+      "closed": "records-view's contributor is resumed on the identity-check failures (head exits 65); diagnostics 41ec4a/59c3dc in flight",
+      "id": "msg-1353",
+      "settles": {
+        "todo": "f0a998ab"
+      },
+      "text": "to do, critical path first:\ntodo: resume records-view (its journal waits on jobs 261223-005947-43c7e4, 261223-023126-3e3c2a and 261223-023127-903b0b, which ended (done, failed) 2 min ago; new): `campaign status records-view`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T22:27:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T22:27:52",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1348",
+      "items": {
+        "cert-renewal": "cert-renewal (until consensus-founding-adopt met: `campaign set cert-renewal status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal"
+        ]
+      },
+      "text": "consensus-founding-adopt landed: unlocks cert-renewal (until consensus-founding-adopt met: `campaign set cert-renewal status=active`)"
     }
   ],
   "pins": [
@@ -49665,21 +49718,100 @@
     },
     "records-view": {
       "accepted": {
-        "design": {
-          "at": "2026-12-22T19:17:20",
-          "base": "ac69b7147251a5dcd43b342071ef29add77c1f2a",
+        "correctness": {
+          "at": "2026-12-23T03:31:08",
+          "base": "5b7d673d7ca5ada3cc9e3d23617d9b8c70dd1928",
           "blobs": {
-            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea"
+            "CMakeLists.txt": "100644:5963e0f245e8b8c2f508213ab97c3ec2a874360d",
+            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea",
+            "docs/mechanisms/shard-groups.md": "100644:f42d3437b038353fd243e9d2f54f324d16b56303",
+            "docs/perf/query-floor-wiki.md": "100644:68545f2b7fb3a13cd659707afff26e37ec687ba1",
+            "src/cluster/membership_root.cc": "100644:3d571cdbf1ede899a6729a6f5b08c9e57b526f8e",
+            "src/cluster/membership_root.h": "100644:e0558b368e7fe8a98eeb1dce6be4353cde0194e4",
+            "src/cluster/shard_map.cc": "100644:642cab3c4f7ff5c25445500d86e4f38aa36eb216",
+            "src/cluster/shard_map.h": "100644:99cf30bd0ebfca38004aa1778420d0f4bb92bb64",
+            "tests/cluster/CMakeLists.txt": "100644:2409434fefe93a905982f78f8a90cab175990bd5",
+            "tests/cluster/test_cluster_node.cc": "100644:02f4ce3f200f901a32eff2362a473d5703b3b5ae",
+            "tests/cluster/test_shard_map.cc": "100644:638e4e3c2de6a257cf42beb948b49734758b6e25"
           },
           "by": "review",
-          "commit": "dc4add11feaa9e730ccc1374479f3910471cd329",
-          "criteria": "269d7cf74eaccaf0",
+          "commit": "4e819711d4d0cf82785184fbdd5d423d358a62e3",
+          "criteria": "6f905a5a3ae155e6",
           "diffs": {
-            "docs/design/records-view.md": "a4e639d9283428d5"
+            "CMakeLists.txt": "0dd7003c7d85035e",
+            "docs/design/records-view.md": "a4e639d9283428d5",
+            "docs/mechanisms/shard-groups.md": "63adf0247b974b44",
+            "docs/perf/query-floor-wiki.md": "124cac013aecac45",
+            "src/cluster/membership_root.cc": "03e3a31a9e7af398",
+            "src/cluster/membership_root.h": "d2fb7ddba2724be4",
+            "src/cluster/shard_map.cc": "ff61dc27439abe47",
+            "src/cluster/shard_map.h": "b70c034af006299d",
+            "tests/cluster/CMakeLists.txt": "f63c53811740baca",
+            "tests/cluster/test_cluster_node.cc": "347a3ec0018520d1",
+            "tests/cluster/test_shard_map.cc": "e6991376edc57a5d"
+          },
+          "findings": {
+            "G1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_shard_map && build/bin/xapiand_cluster_test_server view_lead_gain && build/bin/xapiand_cluster_test_server view_write_answer && build/bin/xapiand_cluster_test_server root_read_handoff'",
+                  "commit": "55dfa6e69c709ccb18ab723ed3a970bfc3f953b6",
+                  "docs": [
+                    "docs/perf/query-floor-wiki.md"
+                  ],
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261223-005947-43c7e4",
+                  "level": "light",
+                  "seconds": 108.5,
+                  "state": "done",
+                  "what": "A2 G1 and N2 tests at the head, every shard_map case"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "19eaf376137e54d36bea30078577eb98fef76393",
+          "reviewed": "349b313a365cad57ebe438560e1f0050517419b7",
+          "verdict": "CHANGES"
+        },
+        "design": {
+          "at": "2026-12-23T03:31:02",
+          "base": "5b7d673d7ca5ada3cc9e3d23617d9b8c70dd1928",
+          "blobs": {
+            "CMakeLists.txt": "100644:5963e0f245e8b8c2f508213ab97c3ec2a874360d",
+            "docs/design/records-view.md": "100644:5b2b6574b9c514127143839a03d1aa17b179bcea",
+            "docs/mechanisms/shard-groups.md": "100644:f42d3437b038353fd243e9d2f54f324d16b56303",
+            "docs/perf/query-floor-wiki.md": "100644:68545f2b7fb3a13cd659707afff26e37ec687ba1",
+            "src/cluster/membership_root.cc": "100644:3d571cdbf1ede899a6729a6f5b08c9e57b526f8e",
+            "src/cluster/membership_root.h": "100644:e0558b368e7fe8a98eeb1dce6be4353cde0194e4",
+            "src/cluster/shard_map.cc": "100644:642cab3c4f7ff5c25445500d86e4f38aa36eb216",
+            "src/cluster/shard_map.h": "100644:99cf30bd0ebfca38004aa1778420d0f4bb92bb64",
+            "tests/cluster/CMakeLists.txt": "100644:2409434fefe93a905982f78f8a90cab175990bd5",
+            "tests/cluster/test_cluster_node.cc": "100644:02f4ce3f200f901a32eff2362a473d5703b3b5ae",
+            "tests/cluster/test_shard_map.cc": "100644:638e4e3c2de6a257cf42beb948b49734758b6e25"
+          },
+          "by": "review",
+          "commit": "4e819711d4d0cf82785184fbdd5d423d358a62e3",
+          "criteria": "6f905a5a3ae155e6",
+          "diffs": {
+            "CMakeLists.txt": "0dd7003c7d85035e",
+            "docs/design/records-view.md": "a4e639d9283428d5",
+            "docs/mechanisms/shard-groups.md": "63adf0247b974b44",
+            "docs/perf/query-floor-wiki.md": "124cac013aecac45",
+            "src/cluster/membership_root.cc": "03e3a31a9e7af398",
+            "src/cluster/membership_root.h": "d2fb7ddba2724be4",
+            "src/cluster/shard_map.cc": "ff61dc27439abe47",
+            "src/cluster/shard_map.h": "b70c034af006299d",
+            "tests/cluster/CMakeLists.txt": "f63c53811740baca",
+            "tests/cluster/test_cluster_node.cc": "347a3ec0018520d1",
+            "tests/cluster/test_shard_map.cc": "e6991376edc57a5d"
           },
           "findings": {},
           "note": "",
-          "review": "9cdd24ae00800f6f67974538267cc0fda1f305a3",
+          "review": "00bb70ecef4a3a036006c57b8fdc4e9fcdd6f87f",
           "reviewed": "",
           "verdict": "APPROVE"
         }
@@ -49710,21 +49842,74 @@
         "tests/cluster/test_shard_map.cc",
         "tests/cluster/test_cluster_node.cc",
         "tests/cluster/CMakeLists.txt",
-        "docs/perf/query-floor-wiki.md"
+        "docs/perf/query-floor-wiki.md",
+        "CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-23T03:32:49",
+          "ci": {
+            "carried": true,
+            "commit": "7ddd2ceec99219f98542096e0796cd1f72b2583d",
+            "runs": [
+              51271375130
+            ]
+          },
+          "commit": "323a727922a412bb8f03b2cc1bd0ccc1defa1b74",
+          "criteria": {
+            "A1": "[artifact] `docs/design/records-view.md` revision 2; the design review accepted at Xapiand:dc4add11f",
+            "A2": "261223-005949-e12a4e (passed at 52883a8c4d19; ignores docs-only docs/perf/query-floor-wiki.md), 261223-005947-43c7e4 (passed at 52883a8c4d19; ignores docs-only docs/perf/query-floor-wiki.md); fails without: 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545, 261222-225655-4ef3a3, 261223-005341-809739, 261223-005345-671172, 261223-005348-35f5fc, 261223-005351-76469f",
+            "A3": "261223-005952-0e9557 (passed at 52883a8c4d19; ignores docs-only docs/perf/query-floor-wiki.md)",
+            "A4": "[artifact] `docs/perf/query-floor-wiki.md`, \"A4 (records-view)\": master 7c15611b8 vs head a7e05f1c5 (src/ identical to the head), builds ending 5058ce, e33771; server wakes per request ending 59dde9; C-wiki r1-r5 ending 0083e4, 0f82d1, 627f61, f80740, 04dab5; C-logs r1-r5 ending 1cc24d, 5ae296, e8b883, 589f32, 1ca8c2 (1cc24d and 5ae296 rerun e3e96b and f1c64b, which met the CPU speed limit: invalid, excluded); identity, the head loading first, 0 differing: ids ending 59c3dc (wiki), d3d77f (logs); master first fails at open (journal 9e507b4's format, not the view): 3e3c2a, 903b0b, 41ec4a"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "55dfa6e69c709ccb18ab723ed3a970bfc3f953b6",
+              "docs": [
+                "docs/perf/query-floor-wiki.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261223-005949-e12a4e",
+              "level": "light",
+              "seconds": 663.9,
+              "state": "done",
+              "what": "records-view check build-test at 55dfa6e69c70"
+            }
+          ],
+          "final": true,
+          "from": "06841f39f115e5e626958f0a2b757b7c156c2897",
+          "reason": "",
+          "tested": "4e819711d4d0cf82785184fbdd5d423d358a62e3"
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-22T20:34:41",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "323a727922a4",
+          "at": "2026-12-22T20:34:41",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: msg-1335 and msg-1336 ruled in the quest's Decisions (2026-12-22 entry): commit the generation-cache hunk on this branch; CMakeLists.txt joins the set after consensus-founding-adopt lands; tests/cluster/test_cluster_node.cc is in the set. Set State off blocked and cite this message as answered."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-22T20:40:31",
+      "updated": "2026-12-23T03:32:59",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
