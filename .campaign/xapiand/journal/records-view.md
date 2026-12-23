@@ -1,6 +1,6 @@
 # records-view: journal
 
-State: waiting on jobs 261222-211309-cae475 261222-211311-cd8779 261222-212242-c17166 261222-203903-28313b
+State: waiting on jobs 261222-214412-cbcd47 261222-211311-cd8779 261222-212242-c17166 261222-214456-5058ce 261222-214457-2affbd 261222-214554-53cca8 261222-214555-d7a5dc 261222-214556-a9f058 261222-214557-534637 261222-214558-ffad89 261222-214558-dd5740 261222-214559-5e93d9 261222-214600-0a9f0b 261222-214602-5b2a73 261222-214603-8a8af3 261222-214604-b900b0
 Quest: .campaign/xapiand/quests/records-view.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,16 +39,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   loops): 261222-211309-cae475 (head), 261222-211311-cd8779 (master). view_* registered in tests/cluster/CMakeLists.txt.
   A4 chain failed at its build (the harness's build dir belongs to query-floor-wiki's slot); `.scratch/records-view/a4build.sh`
   builds in `build-release-<commit9>` of this slot instead.
+- 2026-12-22 resume 2: head probe cae475 was cancelled by the head move; resubmitted at 98d3130e2 as 261222-214412-cbcd47
+  (same spec, --cpus 6). A3 TSan 261222-203903-28313b passed. A4 chain requeued (`.scratch/records-view/a4submit.sh`):
+  builds master 7c15611b8 261222-214456-5058ce, head 98d3130e2 261222-214457-2affbd; reqcpu t3 and ten abround rounds
+  strict, --cpus 3 (S, X, driver), 10 min each (strict's cap; past rounds took 1.5-2.1 min).
 
 ## Next
 
-1. Read the probes 261222-211309-cae475 (head) and 261222-211311-cd8779 (master). Fails at both: pre-existing load
-   flakes, report to the lead with the job ids. Fails at head only: root-cause by test (the view entry a write,
-   tombstone or erase leaves), fix with a test that fails without it, requeue the suite and any voided A2/A3 job.
-2. Then the A4 chain at the fixed head: `a4build.sh` at master 7c15611b8 and at the head (light, --cpus 4), reqcpu t3
-   and ten abround jobs (strict, 10 min) naming `.scratch/records-view/a4/bin/xapiand-S-<commit9>`; refs CH=ec4e6d93,
-   SF=37f4fec4 (see `.scratch/records-view/submit.sh`).
-3. A4's table into docs/perf/query-floor-wiki.md (ask the lead to add it), then "ready for review".
+1. Read the probes 261222-214412-cbcd47 (head 98d3130e2) and 261222-211311-cd8779 (master 7c15611b8). Fails at both:
+   pre-existing load flakes, a hunt-row request per test to the lead (`campaign message records-view`) with numbers.
+   Fails at head only: root-cause (lifecycle table: entry, writer, reader, missed transition), fix, fails-without test,
+   requeue the suite.
+2. A4 outputs in `.scratch/records-view/a4/` (t3/*/reqcpu.json, wiki/, logs/): the table into
+   docs/perf/query-floor-wiki.md, then "ready for review".
 
 Mutants, each killed locally at records-view:cc67bd085 (iteration under quiet light, not evidence):
 
@@ -90,8 +93,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | [artifact] `docs/design/records-view.md` revision 2; awaits the design re-review |
 | A2 | fails-without at the mutants (all 8 killed), one per row (m1 schema_replace, m1 tombstone, m2 erase, m3 fill_race, m4 hit_no_post, m5 lead_loss, m6 close, m7 bound): 261222-203739-5344e2, 261222-203743-265e49, 261222-203748-9eaed0, 261222-203752-5f544c, 261222-203756-31bc8e, 261222-203801-b8f10e, 261222-203807-acc11b, 261222-203814-dbc545 (pending); every shard_map case at the head 261222-203819-daa083 (passed); suite 261222-212242-c17166 at 993f35e41 (pending; view_* now registered) |
-| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (pending, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
-| A4 | failed at its first build (the harness build dir is query-floor-wiki's slot's); the chain below was skipped and is requeued after the suite fixes: Release builds master 7c15611b8 261222-203828-3cdf47, head 29613bfd1 261222-203830-e76e29; server wakes per request (reqcpu t3 shape) 261222-203833-77769d; abround wiki r1-r5 and logs r1-r5: 261222-203906-e7ed8b, 261222-203909-fb4f35, 261222-203911-b1f9f5, 261222-203914-c34eea, 261222-203916-03c4bb, 261222-203919-b5cd57, 261222-203921-2b2764, 261222-203924-1c2092, 261222-203927-43987e, 261222-203929-56c813 (all pending; outputs in `.scratch/records-view/a4/`, compare with query-floor-wiki's compare.py) |
+| A3 | TSan, `.scratch/records-view/tsan.sh` (view cases, ctest `^cluster_(shard_map|server)_`): 261222-203903-28313b (passed, at 29613bfd1; src unchanged since, only the ctest list). Its build-tsan shares the slot's `.deps` (FetchContent's `*-build` dirs): if the next `build` in the slot links mixed objects, that is the cause |
+| A4 | chain at master 7c15611b8 and head 98d3130e2 (pending): builds 261222-214456-5058ce, 261222-214457-2affbd; server wakes per request (reqcpu t3) 261222-214554-53cca8; wiki r1-r5 261222-214555-d7a5dc, 261222-214556-a9f058, 261222-214557-534637, 261222-214558-ffad89, 261222-214558-dd5740; logs r1-r5 261222-214559-5e93d9, 261222-214600-0a9f0b, 261222-214602-5b2a73, 261222-214603-8a8af3, 261222-214604-b900b0 |
+
+Load probes (no criterion; the suite's three 7a2bf1 failures): head 261222-214412-cbcd47 (pending), master 261222-211311-cd8779 (pending); cae475 cancelled by the head move. The first A4 chain 261222-203828-3cdf47 (failed build, wrong slot's dir) and its skipped jobs are superseded.
 
 ## Result
 
