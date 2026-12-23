@@ -43,6 +43,8 @@
 //              idle slots freed 10 s after their accept
 //   close_home_late  a root close whose home step is still queued at its deadline is left: the group
 //              stays whole on its loop once the step runs (RootRecords::close)
+//   close_loop_late  a root close whose group close is still queued on its loop at its deadline is left:
+//              the group stays whole on its loop once the close runs (RootRecords::close)
 //   closed_unbind  a closed node's stop closes its own root at unbind, whatever time the stop has left
 //   xapiand_cluster_test_server [case]
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
@@ -1908,7 +1910,7 @@ void need_fds(const char* name, const std::string& root) {
 }
 
 // Runs `body` in a child (in_child) over a lone-voter root, opened and written once.
-void left_close_case(const char* name, void (*body)(Standin&, const std::string& root)) {
+void left_close_case(const char* name, void (*body)(Standin&, cluster::Groups&, const std::string& root)) {
 	in_child([&] {
 		const auto dir = std::filesystem::current_path() / (std::string(name) + "." + std::to_string(::getpid()));
 		std::filesystem::remove_all(dir);
@@ -1920,7 +1922,7 @@ void left_close_case(const char* name, void (*body)(Standin&, const std::string&
 		if (!s->records)
 			return;
 		need_fds(name, root);
-		body(*s, root);
+		body(*s, *groups, root);
 	});
 }
 
@@ -1935,7 +1937,7 @@ void home_drained(Standin& s) {
 // F1 (root-close-deadline): a close whose home step is still queued at its deadline is left: it answers
 // false, and again at a second call, and once the home step runs the group is whole on its loop.
 void test_close_home_late() {
-	left_close_case("close_home_late", [](Standin& s, const std::string& root) {
+	left_close_case("close_home_late", [](Standin& s, cluster::Groups&, const std::string& root) {
 		const int before = records_fds(root);
 		std::promise<void> go;
 		auto held = go.get_future().share();
@@ -1950,6 +1952,50 @@ void test_close_home_late() {
 					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), before, after);
 		CHECK(!closed);
 		CHECK(took >= 200ms && took < 2s);  // its deadline, then left
+		CHECK(!s.records->close());  // a second close answers the first one's leave
+		CHECK_EQ(after, before);  // left on its loop, never destroyed
+	});
+}
+
+// Holds the thread of the loop `on` until `go` answers; `holding` answers once it does.
+task::task<void> hold_loop(task::scheduler_ref on, std::shared_ptr<std::promise<void>> holding, std::shared_future<void> go) {
+	co_await task::schedule_on{on};
+	holding->set_value();
+	go.wait();
+}
+
+// F1 (strata-pin-leave-rows): a close whose group close is still queued on the group's loop at its deadline is
+// left: it answers false, and again at a second call, and once the loop runs the close the group is whole on it.
+void test_close_loop_late() {
+	left_close_case("close_loop_late", [](Standin& s, cluster::Groups& groups, const std::string& root) {
+		const int before = records_fds(root);
+		const auto on = groups.loop_of(7).scheduler();
+		auto holding = std::make_shared<std::promise<void>>();
+		auto held = holding->get_future();
+		std::promise<void> go;
+		auto released = go.get_future().share();
+		task::spawn(on, hold_loop(on, holding, released), [](std::exception_ptr) {});
+		held.wait();
+		std::thread releaser([&go] {
+			std::this_thread::sleep_for(1s);  // past the close's deadline: a close that waits on the loop answers late
+			go.set_value();
+		});
+		const auto t0 = std::chrono::steady_clock::now();
+		const bool closed = s.records->close(t0 + 200ms);
+		const auto took = std::chrono::steady_clock::now() - t0;
+		releaser.join();
+		std::promise<void> ran;
+		auto drained = ran.get_future();
+		task::spawn(on, [](task::scheduler_ref at, std::promise<void>& r) -> task::task<void> {
+			co_await task::schedule_on{at};
+			r.set_value();
+		}(on, ran), [](std::exception_ptr) {});
+		drained.wait();
+		const int after = records_fds(root);
+		std::printf("close_loop_late: close answered %d in %lld ms; records fds %d before, %d after the loop ran\n", int(closed),
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), before, after);
+		CHECK(!closed);
+		CHECK(took >= 200ms && took < 1s);  // its deadline, then left
 		CHECK(!s.records->close());  // a second close answers the first one's leave
 		CHECK_EQ(after, before);  // left on its loop, never destroyed
 	});
@@ -2097,7 +2143,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
