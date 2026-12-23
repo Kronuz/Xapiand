@@ -51699,7 +51699,6 @@
         "src/cluster/shard_map.*",
         "tests/cluster/test_shard_map.cc",
         "tests/cluster/test_cluster_node.cc",
-        "tests/cluster/CMakeLists.txt",
         "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
@@ -51713,7 +51712,7 @@
       "risk": "high",
       "status": "active",
       "title": "Root writes at a non-leading replica are retried, not answered unknown",
-      "updated": "2026-12-23T03:35:57",
+      "updated": "2026-12-23T04:03:48",
       "worktree": "../Xapiand-wt/xapiand/root-write-not-leader"
     },
     "scheduler-lazy-rearm": {
