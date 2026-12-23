@@ -17013,6 +17013,21 @@
         "todo": "821f1318"
       },
       "text": "to do, critical path first:\ntodo: resume cert-ca-replace (State 'ready for review' was set before the head bc2f7d31dfad: set State at bc2f7d31dfad; new): `campaign status cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T16:26:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T16:26:28",
+      "by": "campaign",
+      "closed": "reviewed at 8028b62 (CHANGES F1, F2, committed de7a5765e); fix round 1 contributor at work; the next review covers the whole slot lifecycle with probe_count and probe_lifetime rerun",
+      "id": "msg-1372",
+      "settles": {
+        "todo": "6a31b7f0"
+      },
+      "text": "to do, critical path first:\ntodo: review msgpack-map-blocks (its journal says ready for review: jobs 261223-160319-73fb91 261223-160355-dc9bf5 261223-160323-2cdda6 261223-160326-08cc87 261223-160330-3aa4f9 261223-160334-b25c50 261223-160338-9840e3 261223-160353-986d30 261223-160358-f2aa80 261223-160401-d6f380 and CI (linux-asan-ubsan) pending at msgpack:8028b62 (pushed); then launch its correctness review; required probes, the last round's Not run: correctness: - The fuzz corpus job 261223-160358-f2aa80 and CI linux-asan-ubsan were running when I wrote this. Their results are A2's. - TSan and concurrent use. `held()` reads `use_count()`, which is approximate under concurrency. I did not check whether Xapiand shares one MsgPack across threads while one thread erases. - A3 (Xapiand's counted indexing after the pin moves). - I grepped Xapiand's src for moves out of map entries and std::swap of entries (F1's paths) and found no call site. This does not reduce F1's severity. - Next round's required probes: probe_count.cc (F1 and both F2 loops bounded), and probe_lifetime.cc re-run against the fix for F2(a), because reclaiming KEPT slots touches the held/lent safety rule. That review covers the whole slot lifecycle (FREE, LIVE, KEPT, reclaim), not only the diff.; new): `campaign set msgpack-map-blocks status=review`"
     }
   ],
   "pins": [
