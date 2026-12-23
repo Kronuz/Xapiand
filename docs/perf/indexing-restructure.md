@@ -2,7 +2,8 @@
 
 > Status: CURRENT (2026-12-22). Phase 1 (S2): the one walk with the plan as its memo against the plan walk and the
 > base, the two steps that made it cheaper, the step rows that led there, and the baseline allocation sites.
-> indexing-throughput T1 (2026-12-22): master against X, the pool's lanes, and the ranked steps; two rows pending.
+> indexing-throughput T1 (2026-12-22): master against X, the pool's lanes, the serial stage (the index's write turn),
+> allocations per site, and the ranked steps.
 
 ## indexing-throughput T1: master against X, the lanes, the ranked steps
 
@@ -67,37 +68,85 @@ builds hold 0.95-1.0 worker-seconds per 200,000 C-logs documents (0.005 CPU-s/1k
 C-wiki articles (0.028, 11%); merge-class items 2.2-3.7 s and 1.1-1.4 s. The fix is still right (builds are the
 foreground's), but it buys nothing on this load; the Linux VM's 0.645 (memory-floor-linux) is not explained by it.
 
-### Pending rows
+### Per-thread CPU and the stage split: the serial stage is the index's write turn
 
-- CPU per phase (`prof.sh`: per-thread CPU every 10 ms and a 1 ms `sample` split by stage: NDJSON decode, prepare,
-  `Schema::index`, the log's encode, JC's apply, segment build, merge): job 261222-220949-17372c.
-- Allocations per document by site at master (`counts.sh`, count_interpose as in the baseline below): job
-  261222-220953-a132a6.
+`prof.sh` (job 261222-220949-17372c, strict): two timed runs per corpus with each thread's CPU every 10 ms, then one
+under `sample` at 1 ms, split by stage (`harness/closing_profile.py split`) and by the frames inside the turn
+(`turn_split.py`, `wait_paths.py`, `fsync_paths.py` in the scratch directory). The timed runs: C-logs 11,884 and
+11,922 docs/s on 1.63 and 1.69 cores; C-wiki 6,804 and 6,746 on 1.61 and 1.65. No thread is the cap: the busiest,
+the journal's loop `JL`, runs 25% of the wall, the group's applier `JC02` 14% (C-logs) and 20% (C-wiki), each of the
+16 workers at most 14% (one C-wiki worker 25%), the reactors 6%.
 
-The first runs of both (261222-212201-4e8cb4, 261222-212203-29353f) failed in the harness (`closing_floor` not on
-the profiler's path), not in the code.
+The serial stage is a lock passed between threads: the index's write turn. `Shard::restore_slice`
+(src/database/shard.cc:1355) takes `endpoint().take_turn()` for each RESTORE slice and holds it through the slice's
+prepare, on one worker at a time, and then through each command's proposal until its quorum and apply, on the journal's
+threads. Requests wait for it (4 in flight, p50 305-325 ms for 1,000 C-logs documents, of which 140 ms is CPU). Its
+parts, as shares of the sampled wall (12,355 ticks on C-logs at 10,393 docs/s, 5,269 on C-wiki at 5,296):
+
+| Turn part (thread) | C-logs | C-wiki |
+|---|---|---|
+| prepare, busy (one worker): the log's encoding in `finalise_write` | 16.8% | 11.6% |
+| prepare, busy: zstd of the stored record (in `finalise_write`) | 11.0% | 13.1% |
+| prepare, busy: the rest (of it `leadership()`'s posts 4.6% and 2.7%) | 8.9% | 6.1% |
+| prepare, blocked in `sync_wait` on the per-write `leadership()` hops | 20.4% | 13.3% |
+| proposal: the journal's loop (`JL`, log append; also the hops' far side) | 9.0% | 6.6% |
+| proposal: the log's `F_FULLFSYNC` (the completion queue's thread) | 4.6% | 4.0% |
+| proposal: apply of the logged writes (`JC02`) | 13.9% | 17.4% |
+| proposal: the commit's `F_FULLFSYNC` (`JC02`, `flush_device`) and the rest of the commit | 7.8% + 0.6% | 6.2% + 1.3% |
+| sum | about 93% | about 80% |
+
+The per-write hops: `ShardEndpoint::do_replace_term` and `write_document` each call `ensure_ready()`, which on a
+cluster's index (not `LOCAL_CLUSTER`) awaits `leadership()` (shard_group.cc:1089): a `schedule_on` the group's loop
+and back, two round trips per write, although `restore_slice` already ran `ensure_ready()` once in the same turn.
+Schema::index and term generation run outside the turn, on all workers (in the turn: 0.5% and 0.2%). C-wiki's sum
+is lower because its turn idles while the heavier per-document work outside it catches up; it meets 2x already.
+
+The split's `sync` stage counts only `fcntl`/`fsync` leaves; `sample` names the `F_FULLFSYNC` leaf `__fcntl`, so
+those samples (1,543 on C-logs) sit in the commit and "other" stages above, counted here by `fsync_paths.py`.
+
+### Allocations per document by site at master
+
+`counts.sh` (job 261222-220953-a132a6, light): count_interpose over one counted load per corpus, every allocation
+by its first return address in the executable, the 60 top sites grouped by stage. The baseline below (465 per C-logs
+document) is the indexing-restructure base; master is after S2 and msgpack-zone-decode.
+
+| Stage (top-60 sites) | C-logs per doc | C-wiki per doc |
+|---|---|---|
+| all allocations | **292.6** | **484.9** |
+| StrataDocument build (`intern`, postings, values, `field_of`, `Document::field`) | 59.7 | 133.0 |
+| MsgPack tree (`_init_map` twice, the map's emplace) | 57.1 | 42.1 |
+| string copies | 38.1 | 51.0 |
+| write buffer append (`append_write`) | 27.0 | 10.9 |
+| apply on `JC02` (`apply_entry`) | 22.1 | 17.5 |
+| background merge (`inverted_plugin::merge`, positions reads) | 13.7 | 138.8 |
+| per-document msgpack zone (`make_shared<zone>`, two sites) | 11.1 | 11.1 |
+| other listed sites | 39.4 | 46.0 |
+
+A3's 5x is 58.5 per C-logs document and 97 per C-wiki article. The request path's share outside the turn (the
+StrataDocument build, the MsgPack tree, the zone, most string copies) is about 170 of C-logs' 293; merges are
+C-wiki's largest site and are background work.
 
 ### Ranked steps
 
-The ranking orders by what can move C-logs' docs/s, the corpus short of 2x. Shares come from the rows above. Where a
-pending row decides, the step says so, and the earlier profiles it leans on are named.
+The ranking orders by what can move C-logs' docs/s, the corpus short of 2x: only work taken off the index's turn
+does. Expected gains are the turn's shares above, as an upper bound on the docs/s ratio 1 / (1 - share).
 
-1. **The serial stage that caps C-logs (A5, A6).** C-logs keeps under 2 threads busy while 14 idle, so its rate is
-   one thread's: the shard's writer (JC's apply of the logged writes and the commit) or the per-request round trip. The
-   pending profile names the thread and its running share. Expected gain: up to the 27% C-logs lacks, and only by
-   taking work off that thread or splitting it per shard (A5's parallel per-shard write, which a `--shards 1` load does
-   not exercise); none from CPU cuts elsewhere.
-2. **Allocation churn and the msgpack tree on the request path (A3).** The baseline counts 465 allocations per C-logs
-   document, about 96 of them `MsgPack::_init_map` and 40 the per-document zone; the e2 profile put the stored tree's
-   emplaces at 17% of `Schema::index`, and `Schema::index` is about 0.013 CPU-s/1k of S's 0.142 (9%). A 5x cut in
-   allocations is worth a few percent of S's CPU unless the allocations sit on step 1's thread; the pending count job
-   gives master's sites.
-3. **One encode (A4).** The document is encoded for the log and again for the write buffer; its share is the pending
-   profile's "write encoding" stage. Expected gain: that share on the writer's thread, if step 1's thread is the writer.
-4. **Segment builds and merges.** 3% (C-logs) and 11% (C-wiki) of S's CPU for builds, at most one running; merges
-   about 8% and 11%. They run beside the writer and never queue, so they cost CPU, not docs/s, on one shard.
-5. **Forwarding `open_for`.** Measured above: no change in concurrency or docs/s on 16, 8 or 4 workers. A one-line
-   correctness fix (flush-class builds), with no expected throughput gain on this load.
+1. **One leadership check per turn (T2).** `restore_slice` runs `ensure_ready()` once per turn; the prepare's
+   per-write calls repeat it, two hops to the group's loop per write: 20.4% blocked plus 4.6% busy of C-logs' wall
+   (13.3% plus 2.7% on C-wiki). Expected: up to 1.33x on C-logs (12,730 to about 16,900, past 2x's 16,170) and
+   1.19x on C-wiki. Output unchanged by construction (no bytes move); files src/database/shard.cc and pool.h.
+2. **The stored record finished outside the turn.** `finalise_write` decodes the stored object, writes the turn's
+   version into it, re-packs it and compresses it with zstd: 27.8% of C-logs' wall, 24.7% of C-wiki's. The version
+   is known only in the turn; a record prepared outside with the version the turn will assign (1 for a new key) and
+   checked in the turn (redone there on a mismatch) keeps the bytes identical. Expected: up to 1.39x C-logs.
+   Files src/database/shard.cc, handler.cc. This is also most of A4's "one encode".
+3. **Release the turn before the quorum wait.** The proposal's share (36% of C-logs' wall, 35% of C-wiki's) holds
+   the turn while the journal appends, syncs and applies; pipelining the next slice's prepare behind it is an
+   ordering and durability change for a design check, as A5 is.
+4. **A5's per-shard parallel write.** Each shard has its own turn; on `--shards 1` loads it buys nothing.
+5. **Allocation churn (A3).** About 170 of C-logs' 293 allocations per document sit outside the turn, on the workers
+   that are 86% idle: CPU per document (A6's row), not docs/s, on this load.
+6. **Segment builds, merges, `open_for`.** Off the turn; measured above.
 
 ## Phase 1, S2: the one walk, the plan as its memo
 

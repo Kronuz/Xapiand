@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-220949-17372c 261222-220953-a132a6 (T1 section written in docs/perf/indexing-restructure.md; these fill its two pending rows and confirm the ranking)
+State: blocked on lead: T2 needs src/database/shard.cc and src/database/pool.h in the file set (msg to lead); T1 done; probe jobs 261222-223718-0103b1 261222-223719-4ac0e0 measure T2's gain
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,13 +25,39 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   picks when the background slots (threads - reserve 1) are full. The work pool has hardware_concurrency workers
   (manager.cc:531 passes 0), not --processors.
 
+- T1 rows filled (17372c, a132a6 passed at dcebf9f8f): the serial stage is the index's write turn, not a thread
+  (busiest thread JL at 25% running). `Shard::restore_slice` (shard.cc:1355) holds `take_turn` through the slice's
+  prepare on one worker and through each proposal's quorum and apply; parts sum to about 93% of C-logs' wall:
+  finalise_write's log encoding 16.8%, its zstd 11.0%, per-write leadership() hops 20.4% blocked + 4.6% busy, JL 9.0%,
+  log F_FULLFSYNC 4.6%, JC02 apply 13.9%, commit F_FULLFSYNC 7.8%. Allocations: 292.6/doc C-logs, 484.9 C-wiki.
+  Re-ranked: one leadership check per turn first, the stored record finished outside the turn second.
+- T2 plan, one leadership check per turn:
+  - Mechanism: `ensure_ready()` returns at once when the endpoint's current turn already ran it (a turn-scoped flag set
+    by `restore_slice` after its own `ensure_ready()`, cleared when the slice's turn ends). Today
+    `do_replace_term` and `write_document` each await `leadership()` per write: two schedule_on round trips to the
+    group's loop. Only RESTORE's slice sets the flag; single writes keep their check.
+  - Identical: documents, ids, terms, index bytes, log entries (no byte is computed differently; only a read of the
+    leader term is skipped). Leadership lost mid-slice is still refused at the proposal (propose/propose_entry at a
+    non-leader), as a loss between today's last check and the proposal is; to keep a re-election in a new term from
+    proposing writes prepared before its ready point, the slice compares `leadership().term` with `ready_term_` once
+    before proposing and fails the slice not_leader on a change (one hop per slice, not two per write).
+  - Expected (T1 shares): up to 1.33x C-logs docs/s (12,730 to about 16,900, 2x is 16,170), up to 1.19x C-wiki.
+    Probe jobs 0103b1 (C-logs) and 4ac0e0 (C-wiki) measure it with an env switch (one_ready.patch), 3 rounds each.
+  - Proof: identity by the existing identity checks (tests/test_indexing_restructure*) plus a value test that counts
+    `leadership()` calls in one RESTORE slice of N writes (1 with the fix, 2N+1 without: `--fails-without` on it);
+    a test that a term change mid-slice fails the slice not_leader; exclusive A/B with A/A beside it, 5 rounds, both
+    corpora, at named commits (master merge and the fix).
+
 ## Next
 
-1. When 17372c and a132a6 end: fill "Pending rows" in the T1 section (stage split, per-thread running share: which thread caps C-logs; master's allocation sites), recheck the ranking, State "T1 done: ranked steps in docs/perf/indexing-restructure.md".
+1. When the lead answers (file set): build T2 per the plan above, tests first; then the exclusive A/B + A/A.
+2. When 0103b1 and 4ac0e0 end: put their docs/s in the T1 section's step 1 and in this plan.
 
 ## Blocked on
 
-Nothing.
+- T2 needs src/database/shard.cc and src/database/pool.h (ShardEndpoint's flag) in the file set; asked the lead.
+  Options: (a) add both (recommended: the step lives there); (b) run step 2 or A3 first, within the set (A3 cannot
+  move C-logs' docs/s: its allocations are off the turn).
 
 ## Evidence
 
