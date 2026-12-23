@@ -26,8 +26,8 @@ holds after T3", job ending 0782d5), an upper bound of 1.16× faster.
   running flush.
 - A3 A failed shared flush fails every commit that waited on it, with the error: a test with a
   --fails-without job.
-- A4 Measured: strata's ingest bench (test/group/ingest_bench.sh) with concurrent committers, and
-  Xapiand's C-logs and C-wiki restore at the pinned strata, before and after at named commits, an
+- A4 Measured: strata's ingest bench (test/group/ingest_bench.sh) with concurrent committers, on a
+  real directory with flush counts, before and after at named commits, an
   exclusive A/B with an A/A; honest magnitude, including CPU per document. In
   `docs/perf/group-commit-flush.md`.
 - A5 The suite and TSan (CI's linux-tsan, and a local TSan job of the group tests) pass at the
@@ -46,6 +46,12 @@ number of device flushes per commit changes. Xapiand picks it up with a strata p
   a write becomes visible and waits for this one.
 - Formats are open until release; this quest changes none. If the design needs an on-disk change
   (a new edit or marker), stop and ask the lead.
+- Lead, 2026-12-23 (Q1, option a): Xapiand holds the shard's turn across `checkpoint()`
+  (shard.cc:624, :637), so its commits never overlap and this quest alone gains nothing there.
+  A4's strata half (the ingest bench with concurrent committers, a real-directory mode and flush
+  counts) lands with this quest; its Xapiand half is measured by indexing-throughput's step that
+  releases the turn before the checkpoint, at a strata pin with this quest. Q2-Q4 (flushes off the
+  chore, a position-based join, a cross-group journal-flush combiner) wait for those numbers.
 
 ## May land early
 
