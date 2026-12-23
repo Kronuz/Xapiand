@@ -52086,7 +52086,9 @@
         "tests/cluster/test_shard_map.cc",
         "tests/cluster/test_cluster_node.cc",
         "docs/mechanisms/shard-groups.md",
-        "tests/cluster/test_cluster_parity_placement.cc"
+        "tests/cluster/test_cluster_parity_placement.cc",
+        "src/cluster/membership_root.*",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -52099,7 +52101,7 @@
       "risk": "high",
       "status": "review",
       "title": "Root writes at a non-leading replica are retried, not answered unknown",
-      "updated": "2026-12-23T06:27:45",
+      "updated": "2026-12-23T08:39:35",
       "worktree": "../Xapiand-wt/xapiand/root-write-not-leader"
     },
     "scheduler-lazy-rearm": {
