@@ -148,6 +148,9 @@ class Membership {
 	// On the home loop, before the transport stops: no step runs after it. Destroy it once the
 	// transport's loops stopped.
 	void stop();
+	// On the home loop: `tls` (the renewed certificate, M8) replaces the context seed dials present, from the next dial.
+	void reload(std::shared_ptr<asio::ssl::context> tls) { tls_ = std::move(tls); }
+	const std::shared_ptr<asio::ssl::context>& tls() const noexcept { return tls_; }
 	// On the home loop: dials one more seed (a multicast announcement); `done` gets the node, or 0.
 	void dial(PeerAddress seed, std::function<void(NodeId)> done = {});
 

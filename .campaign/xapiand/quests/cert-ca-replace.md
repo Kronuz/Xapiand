@@ -26,6 +26,22 @@ Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluste
 ## Decisions
 
 - Lead, 2026-12-17 (cert-renewal B3 (a)): its own quest after renewal; still required for the first release (D195). Formats change before the first release on proof (formats open until release); the design review rules them before building.
+- Lead, 2026-12-23 (design revision 2): Q8 persist then load, so `trusts` means what survives a
+  restart; a disk-full node is named behind and cut at the deadline. Q9 the step is derived from
+  the CAs and keys, one source of truth with no cross-check refusals. The consensus change
+  (`HostTransport::reload` with rotate and drain; `join` over a set of pins) is its own quest in
+  the consensus repository, opened once the design re-check approves, and lands first.
+- Lead, 2026-12-23 (design re-check 2, D7 and D8): D7, break-before-make. Rotation drains a
+  link (started calls finish, queued ones wait for the redial) on consensus as pinned, with no
+  per-link lanes; the note states the bound (drain_by) and A1 reports the p99 of writes and
+  searches between nodes during a rotation with a large streaming write in flight, plus a
+  criterion that a Bulk group transfer survives a rotation. Make-before-break becomes its own
+  consensus follow-up only if those numbers say the stall costs. D8, the reviewer's fix: at start,
+  a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W), with its
+  start-cell test and the membership-only-start mutant. Revision 3 is the design's last text
+  round; a fourth finding of these classes is settled by an executable model, not a rewrite.
+
+Lead, 2026-12-23 (converge): ruling: Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model.; the count resets after a design-lens APPROVE reviewed after it.
 
 ## May land early
 
