@@ -1,6 +1,6 @@
 # consensus-founding-adopt: journal
 
-State: blocked on lead: pin cascade (msg-1338): consensus founding needs journal 9e507b4+
+State: working (pins ruled in msg-1; groups.cc file request msg-1340)
 Quest: .campaign/xapiand/quests/consensus-founding-adopt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,7 +12,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Pin consensus f6bc278 -> bc89f1a (newest main; e2f9550 founding, 7c51134 publish by system_error, bc89f1a hellos). Other pins unchanged: journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer; Xapiand's declarations win). Head build at journal 811d0ce FAILS: consensus 2d12b22/a875102 (before founding) use journal::Format/judge/Unsupported (journal 42c656b+); asked the lead (msg-1338). Trial (uncommitted): journal 9e507b4, completion c4d6fab, faultlab b07c702.
+- Pin consensus f6bc278 -> bc89f1a (newest main; e2f9550 founding, 7c51134 publish by system_error, bc89f1a hellos). Other pins unchanged: journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer; Xapiand's declarations win). Head build at journal 811d0ce FAILS: consensus 2d12b22/a875102 (before founding) use journal::Format/judge/Unsupported (journal 42c656b+); asked the lead (msg-1338). Pins moved per msg-1 (f7abf1bc9); master merged. Next build failure: groups.cc:285 reader type (consensus 775a356), fixed locally.
 - identity.cc: make_ca, csr_der, pem_of and found_cluster's own CA/leaf path deleted; found_cluster calls ct::fresh_identity, found_ca("Xapiand cluster", 10 y), found_node(prefix, 1, {}, now + 1 y), certificate_pem/key_pem; publish wraps ct::publish; hex = ct::identity_hex; node_prefix = ct::node_prefix(cluster, "xapiand").
 - Probe .scratch/consensus-founding-adopt/probe.{cc,cmake,sh}: builds founding_probe at master, at master's code with head's consensus pin ("pin"), and at head; prints CA and leaf fields (subject, issuer, SANs, KU, EKU, BC, validity relative to start, key, modes); passes when pin == head.
 
@@ -22,8 +22,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Lead, msg-1338: journal 9e507b4 (+completion c4d6fab, faultlab b07c702) in Xapiand's CMakeLists, or a strata pin quest first.
-Lead, msg-1337: add docs/mechanisms/cluster-membership.md (cluster-identity.md does not exist) and .scratch/consensus-founding-adopt/** to the file set; rule on the leaf's notBefore backdate (300 s at master, 3600 s at the pin: consensus af5b530, the pin's, joiners too).
+Lead, msg-1340: add src/cluster/groups.cc (consensus 775a356 changed rpc.reader to optional<FetchFile>).
+
+Messages: msg-1 answered: rulings followed (pins journal 9e507b4, completion c4d6fab, faultlab b07c702, consensus bc89f1a in f7abf1bc9; probe checks the leaf notBefore 300 s -> 3600 s as the one change; doc is cluster-membership.md). msg-1337, msg-1338: ruled by the lead in the quest's Decisions.
 
 ## Evidence
 

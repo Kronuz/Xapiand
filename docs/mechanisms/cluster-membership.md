@@ -487,10 +487,11 @@ them: `node.key` (0600), `ca.pem` and `node.pem`, whose URI names
 `spiffe://<cluster id>/xapiand/node/<id>` (`src/cluster/identity.*`). `load_identity` reads them;
 the certificate alone names the node and the cluster.
 
-- **Founding** (`found_cluster`): a random 16-byte cluster id, a P-256 CA for ten years, and node
-  1's key and certificate, signed by consensus's `Issuer` as any join's. The CA key is saved as
-  `ca.key` (0600) and handed to the node as `NodeOptions::founding`; once the root leads, `Joins`
-  writes it into the cluster record (`RootRecords::found`, a no-op once a CA is held).
+- **Founding** (`found_cluster`): consensus's founding API (`consensus/transport/founding.h`): a
+  random 16-byte cluster id (`fresh_identity`), a P-256 CA for ten years (`found_ca`), and node 1's
+  key and certificate for a year, signed as the `Issuer` signs a join's (`found_node`). The CA
+  key is saved as `ca.key` (0600) and handed to the node as `NodeOptions::founding`; once the root
+  leads, `Joins` writes it into the cluster record (`RootRecords::found`, a no-op once a CA is held).
 - **The cluster record** (`src/cluster/tokens.*`): the root directory record's `attributes` hold the
   name, the CA certificate and key, and the tokens: id, the secret's SHA-256, expiry, uses left,
   revoked, and when it died. At most 1,024 are kept; dead ones go a day after they died, at a mint.
