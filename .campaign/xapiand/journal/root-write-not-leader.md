@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: blocked on lead: the fix needs membership_root.cc/.h (cert-renewal holds them); ruling asked under Blocked on; probe 261223-034253-0b1247 queued (A1 test at the unfixed code)
+State: working: option R built (Xapiand:8e650d6f8); probe 261223-035122-fbfd85 checks it before the evidence round
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,26 +38,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead rules on Blocked on; then the fix, A2's test, mutants, A3 probe, TSan, verify.
+1. Once fbfd85 passes: A1 plain job + --fails-without at m1; A2 job (see Doing); A3 20-run probe; TSan; verify; push.
 
 ## Blocked on
 
-Lead: the fix needs membership_root.cc and membership_root.h (cert-renewal holds them).
-- Option R (recommended): `submit` returns a new `Outcome::unplaced` when the writer answers
-  `next_step::unavailable` with no reply (deposed or unready before placing); everything past a placement
-  stays `failed` (unknown). `AttributesAnswer::Outcome` gains `unplaced` (membership_root.h:124), answered
-  without the after-read; create_index reports unplaced apart from nullopt (its `done` takes the record
-  and a `proposed` flag, or a small answer struct). shard_map.cc: `answer` passes unplaced on, `serve`
-  answers it `Status::not_leader` (hint: the remote leader), the leader branch retries it by `again`.
-  No wire or format change. About 30 lines in membership_root.*, the rest in my file set.
-- Option P: a non-blocking role flag on RootRecords (set on the group loop at a role change) and a
-  pre-check in serve and the leader branch. Also membership_root.h, and racy: not recommended.
-- Sequencing: R after cert-renewal lands (or the lead adds membership_root.* to this quest's file set
-  with cert-renewal's owner's yes). Until then I hold; the A1 test and its reproduction probe stand.
-- A2's test under R: 3-voter root, both followers stopped, a replace at the leader is placed and never
-  commits: it answers unknown; followers restarted before its deadline, it is not asked again (the
-  coordinator's `asked()` unchanged, the record at h's stamp or past it by that one entry, never a
-  conflict). Mutant: `failed` mapped to `unplaced`.
+Nothing. membership_root.* is outside the file set until cert-renewal lands (msg-1): the lead adds it, then I
+merge master.
+
+## Decisions
+
+- msg-1 (lead, 2026-12-23): Option R ruled. Answer: built at Xapiand:8e650d6f8. The membership_root edit
+  is `submit` (an `apart` flag answering `unplaced`; other callers keep `failed`) and the answer types
+  (`AttributesAnswer::Outcome::unplaced`, `CreateAnswer`), nothing near cert-renewal's `cold_issue`.
+  shard_map.cc serves unplaced as `not_leader` and retries it at the coordinator; docs/mechanisms/
+  shard-groups.md says how.
+- Option P (a role pre-check) was not built.
 
 ## Evidence
 
@@ -75,8 +70,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 
-Probes (no criterion): 261223-034253-0b1247, root_write_handoff x5 at ada5fea38 (unfixed): builds the
-test and should fail (reproduces N1); a pass means the test misses the window and needs widening.
+Probes (no criterion):
+- 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
+  test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
+- 261223-035122-fbfd85 at 8e650d6f8 (fix): root_write_handoff x5, root_read_handoff, view_write_answer,
+  shard_map attributes. Pending.
+- Mutant refs: refs/mutants/root-write-not-leader/m1-ignore-unplaced (f9e85fa63: the shard map neither
+  retries nor serves unplaced, for A1) and m2-placed-as-unplaced (b990d70e7: every unapplied write,
+  proposed or not, answers unplaced, for A2).
 
 ## Result
 
