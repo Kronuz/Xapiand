@@ -1,6 +1,6 @@
 # consensus-founding-adopt: journal
 
-State: working
+State: blocked on lead: pin cascade (msg-1338): consensus founding needs journal 9e507b4+
 Quest: .campaign/xapiand/quests/consensus-founding-adopt.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,18 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Pin consensus f6bc278 -> bc89f1a (newest main; e2f9550 founding, 7c51134 publish by system_error, bc89f1a hellos). Other pins unchanged: journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer; Xapiand's declarations win). Head build at journal 811d0ce FAILS: consensus 2d12b22/a875102 (before founding) use journal::Format/judge/Unsupported (journal 42c656b+); asked the lead (msg-1338). Trial (uncommitted): journal 9e507b4, completion c4d6fab, faultlab b07c702.
+- identity.cc: make_ca, csr_der, pem_of and found_cluster's own CA/leaf path deleted; found_cluster calls ct::fresh_identity, found_ca("Xapiand cluster", 10 y), found_node(prefix, 1, {}, now + 1 y), certificate_pem/key_pem; publish wraps ct::publish; hex = ct::identity_hex; node_prefix = ct::node_prefix(cluster, "xapiand").
+- Probe .scratch/consensus-founding-adopt/probe.{cc,cmake,sh}: builds founding_probe at master, at master's code with head's consensus pin ("pin"), and at head; prints CA and leaf fields (subject, issuer, SANs, KU, EKU, BC, validity relative to start, key, modes); passes when pin == head.
 
 ## Next
 
-1. <step>
+1. Build at head passes; commit; State ready for review; submit `campaign verify consensus-founding-adopt --for A2` and the probe job (`--ref MASTER=master`); push once.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead, msg-1338: journal 9e507b4 (+completion c4d6fab, faultlab b07c702) in Xapiand's CMakeLists, or a strata pin quest first.
+Lead, msg-1337: add docs/mechanisms/cluster-membership.md (cluster-identity.md does not exist) and .scratch/consensus-founding-adopt/** to the file set; rule on the leaf's notBefore backdate (300 s at master, 3600 s at the pin: consensus af5b530, the pin's, joiners too).
 
 ## Evidence
 
@@ -43,4 +46,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Pin bc89f1a, the newest consensus main: carries the quest's Decisions' bc89f1a and 7c51134; no caller of identity.cc's publish catches std::invalid_argument (grep src/cluster), so 7c51134 needs no change.
+- cluster::node_prefix and cluster::hex stay as the one place binding the application segment "xapiand" (joins.cc and the tests call them); their bodies are consensus's node_prefix and identity_hex.
+- Node 1's leaf keeps the Issuer's default year (found_node until = now + 365 d), so it lives as a joiner's.
