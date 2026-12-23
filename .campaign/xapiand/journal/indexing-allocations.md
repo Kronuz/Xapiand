@@ -19,10 +19,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the design's table (reclassified on the job's binary with the fixed layer order). Design written: class = every
   layer owns a per-document copy (node per element, grown from empty, copy at hand-off); mechanism = four scopes
   (batch region, thread scratch, entry views, write buffer) and flat structures; steps S0-S6 reach about 29 / 46.
+- Design review CHANGES (B1-B4, N1-N10; .campaign/xapiand/reviews/indexing-allocations-design.md). Revision 1 of
+  docs/design/indexing-allocations.md: region per pending generation (L1, peak 2 x (P + R + width x B), test in S3);
+  msgpack in-block links borrowed (L4); strata's contract for the write buffer, hooks, replay, core key/stored (D4,
+  L5); `Fields` in the frame, L2 table; N1-N10 folded; recount: about 55 / 83 after S6 (not 29 / 46). Mapping in the
+  design's "Revision 1".
 
 ## Next
 
-1. Design review (lens `design`) of docs/design/indexing-allocations.md; then the lead files the msgpack (S1) and
+1. Design re-check (lens `design`) of revision 1, against B1-B4; then the lead files the msgpack (S1) and
    prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
 
 ## Blocked on
@@ -44,9 +49,18 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 ## Result
 
-Design step: docs/design/indexing-allocations.md (D1-D5, Limits, steps S0-S6, Q1-Q4); no code.
+Design step: docs/design/indexing-allocations.md, revision 1 (D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
+233.0 / 377.9, 202.7 / 356.2, 146.3 / 303.5, unchanged, 77.3 / 171.9, 54.6 / 82.8 per C-logs document / C-wiki
+article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
 - The layer table uses job 261223-142415-3b03b8 (every site) beside the base run 261223-114700-822810 (top 60);
   merges are counted in A3 as written, raised as Q3.
+- Revision 1: S0 is counted by its attributable rows (finalise_write's tree and record rows, leadership: -24.3 / -20.5),
+  not by F1's own -28 / -22, so no later step counts them again. A step's counted bound is the parent head's measured
+  count minus the step's rows less one per document, written by the step's first commit (N3, N4).
+- Revision 1: the prepared document is built in thread scratch and copied once (pmr's allocator-extended copy) into
+  the region, so the region holds no growth garbage and `pend`'s charge keeps master's meaning (B1, N6).
+- Revision 1: C-logs lands at about 55 against 59.0, a thin margin; reserves named (asio post 4.6, take's frames 3.8,
+  merge_plan hash 3.3).
