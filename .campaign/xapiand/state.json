@@ -58393,18 +58393,51 @@
         ".scratch/strata-pin-leave-rows/*",
         "src/database/pool.*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T19:15:41",
+          "ci": {
+            "carried": true,
+            "commit": "338db47a2f9553af48ccc101a5a85038a83b10c7",
+            "runs": [
+              51184197114
+            ]
+          },
+          "commit": "d8c7f219c946e59f6c3472ae59693ff8d63a94ad",
+          "criteria": {
+            "A1": "261222-190236-f321b6, 261222-161559-3a76bb (passed at fb0d22285f84; only 1 merge from main since, none touching its files); fails without: 261222-161602-21660c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "5465bc3eacb6ed32e9d3329eff4b766af4d9e8a5",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-190236-f321b6",
+              "level": "light",
+              "seconds": 738.2,
+              "state": "done",
+              "what": "strata-pin-leave-rows check suite at 5465bc3eacb6"
+            }
+          ],
+          "final": true,
+          "from": "dacca9763d07e79785a0d7843ef2d779edcb2f3f",
+          "reason": "",
+          "tested": "5465bc3eacb6ed32e9d3329eff4b766af4d9e8a5"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Xapiand on strata main: adopt the root's leave rows in create/delete_namespace",
-      "updated": "2026-12-22T19:01:43",
+      "updated": "2026-12-22T19:15:51",
       "worktree": "../Xapiand-wt/xapiand/strata-pin-leave-rows"
     },
     "strata-pins-2026-11": {
