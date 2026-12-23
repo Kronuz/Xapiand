@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: ready for review (fix round 2 at consensus:7fa6d4a)
+State: ready for review; waiting on jobs 261223-133323-7081d0 261223-133326-de8d2b 261223-133329-642315 261223-133332-0e85ef 261223-133334-59749b 261223-133337-447b02 and CI on quest/xapiand/consensus-rotate at consensus:7fa6d4a
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
@@ -63,6 +63,21 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 Nothing.
 
 ## Evidence
+
+Fix round 2 at consensus:7fa6d4a (round 1's mutant jobs hold: the code they revert did not move):
+
+| Criterion | Evidence |
+|---|---|
+| A1 | 261223-133332-0e85ef (rotate calls, peer-calls, drain-by, redial); round 1's fails-without below |
+| A2 | 261223-133323-7081d0 (groups rotate-sender, rotate-receiver, rotate-held); 261223-133326-de8d2b (the three x20, -j3); fails-without 261223-133329-642315 (rotate-held-no-call, consensus:e2334dc); round 1's below |
+| A3 | 261223-133334-59749b (rotate handshake, control, applied); round 1's below |
+| A4 | 261223-133337-447b02 (admission_nodes pins, issue, flood, remove_ca); round 1's below |
+| A5 | CI on quest/xapiand/consensus-rotate at consensus:7fa6d4a (every row; at 18887dc runs 51400842987 and 51384913607 failed K1-K4) |
+
+Local at 7fa6d4a, 8 rounds of the three rotate cases and redial under ctest -j4: 32 of 32 passed;
+every rotate line "transfers timed out 0", 1028 sent = 1028 delivered; rotate-held 8 of 8
+"hello settled yes (refused)", the echo ok. One run had terms 2 2 2 at the heal (an election
+before the cut) and passed.
 
 Fix round 1 at consensus:18887dc (round 1 at 4666a27: every job passed, each mutant failed):
 
