@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-092111-7c8af4 261223-092112-3771a1 261223-092113-f5006a 261223-092115-ad1ae1 261223-092116-2160d2 261223-092231-b018a3
+State: ready for review
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,20 +12,19 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Site E read so far: build ff5e1b exit 0; identity d7ca18 0/876, 190ad1 0/1290; p6 b82942 (light): the parse's
-  inclusive share halves on every class (1.0-1.7% -> 0.5-1.0%), the resolver's drops (0.6-1.3% -> 0.4-0.5%),
-  pass_gates 1.0-2.1% -> 0.5-0.8%; all of E -1.4 to -3 points on the count classes, flat on search. Expected 1-3%,
-  inside the A/A band. Docs "r3", "Site E whole". A/B rounds held by the CPU speed limit (56%) at hand-off.
+- r3 closed: ab/e (7c8af4 3771a1 f5006a ad1ae1 2160d2, all exit 0) straddles 1.0 on 15 of 16 cells; E leads 1, 3, 5
+  and the corrected gmean is 0.983 at p50 (0.735-1.355). Site E is the second loser (by site). Reverted at
+  Xapiand:ecac0a647, the resolver's node walk kept (Rulings). Docs "ab/e".
+- r4 (the lead's step 2): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
+  (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
+  261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
 
 ## Next
 
-1. When ab/e's five rounds end (7c8af4, 3771a1, f5006a, ad1ae1, 2160d2): `compare.py ab/e head e wiki` and
-   `orderread.py ab/e head e wiki e,head,e,head,e` (E leads rounds 1, 3, 5); tabulate in docs "r3", "Site E whole",
-   against X's A/A. An exit 124 round (CPU limit) is rerun once. Keep site E only on a resolved win; else it is the
-   second loser in a row (D198's third-loser rule counts sites) and the report goes to the lead.
-2. The suite b018a3 (at Xapiand:bdf6b19f9, code = Xapiand:286304f5f): its result goes in the A1 row.
-3. Then, if E is kept, the A3 table at the gate's procedure (five strict rounds of abround's 3 runs, one exclusive),
-   master merged.
+1. When t9 and p7 end: tabulate docs "r4" (per stage, head against X, with job ids), then the third-site answer under
+   "For the lead" (one site that can reach 0.8 on and/count and phrase by its measured share, or none, with the
+   arithmetic). Do not build it.
+2. The suite at Xapiand:ecac0a647 (the kept node walk and its two read tests): its result goes in the A1 row.
 
 ## Blocked on
 
@@ -43,9 +42,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
-| A3 (r3 site E, A/B pending) | identity 261223-092108-d7ca18, 261223-092110-190ad1; A/B ab/e 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a, -092115-ad1ae1, -092116-2160d2 (running) |
+| A2 (r4, per stage) | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa (running) |
+| A3 (r3 site E, done: not resolved, reverted at Xapiand:ecac0a647; docs "ab/e") | identity 261223-092108-d7ca18, 261223-092110-190ad1; A/B ab/e 261223-092111-7c8af4, -092112-3771a1, -092113-f5006a, -092115-ad1ae1, -092116-2160d2 |
 | A2 (r3 site E) | profile p6 261223-092041-b82942; build 261223-092017-ff5e1b |
-| A1 (site E suite) | 261223-092231-b018a3 (running) |
+| A1 (site E suite, at E's code, reverted) | 261223-092231-b018a3 (passed at 26bf50359) |
 | A3 (r3 E1, done: not resolved, reverted at Xapiand:eafa425e7; docs "r3") | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
 | A2 (r3, done; docs "r3") | t7 261223-063725-4a06fd; t8 261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa; build 261223-063716-93df47; site E's split from p5 261223-033939-4cf485 |
 | A4 [artifact] | No other repository changes: A1's profile (docs "A1") puts prospect's own growth at 0.004 ms per request (no prospect, termdict or automata function above +13 self samples); the cost was per-request medium frees, taken in Xapiand by changes 1 and 2 (strata's `stored(ordinal)` frame is reused per thread there, docs "Decisions on changes 1-3"). No pin moves. |
@@ -90,6 +90,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   E1 and its test are back on the branch (Next 1-3). State is off "blocked".
 
 ## Rulings I made
+
+- Site E reverted, one piece kept on its own: the resolver walks each shard's node names (`Node::get_node` per name, in
+  order) instead of building `resolve_nodes`' vector of vectors first; that public static had one caller. Simpler (-19
+  lines, one fewer API), identical by construction, no speed claim; its value tests are the two read tests in
+  tests/test_node.cc (a read names the shards its paths parse to; a read follows a shard-count change). Not kept:
+  Endpoint::normal and the relative-name fast path (more code, speed only), the parse-once through pass_gates and
+  wide_search (a signature change made for speed). E1 was already gone, so restoring the files to
+  Xapiand:3a438929b's, not `git revert` (which would bring E1 back), is the revert.
+- r4's arm is bin/xapiand-S-3a438929b, the A/B's head arm: the head's src differs from it only by the kept node walk.
 
 - E1 dropped from site E (its code reverted again, its test removed): `Server::shards` answers `closed` on a node that
   is its own root (src/cluster/server.cc), so a closed cluster of one, the bench's node and test_node's, records no

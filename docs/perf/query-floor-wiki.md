@@ -1,6 +1,6 @@
-> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M dropped and change 4 reverted
-> (r2); E1, a recorded index's read from its record, leans 5-8% faster but resolves neither in latency nor in server
-> CPU, and is reverted (r3). Every site left is smaller than E1: the next step waits on the lead (r3, "What is left").
+> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M (r2) and site E (r3, E1 and
+> E whole) resolve no win and are reverted, the resolver's node walk kept as a simplification. Next: where a ~0.35 ms
+> request's time goes, per stage, against X ("r4"), before any third site.
 
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
@@ -824,6 +824,49 @@ samples, inclusive, head then E:
   inside the harness's A/A band (X/X 0.975-1.067 per round at the longer phase): the A/B below most likely resolves
   nothing, which would make site E the second loser in a row (change 4's site M the first).
 
-A/B ab/e (`abroundn.sh 15`, five strict rounds, E leading rounds 1, 3 and 5; jobs ending 7c8af4, 3771a1, f5006a, ad1ae1,
-2160d2): queued; the host's CPU speed limit (56%) holds strict jobs. Read with `compare.py ab/e head e wiki` and
-`orderread.py ab/e head e wiki e,head,e,head,e`.
+### ab/e: site E whole over five rounds (jobs ending 7c8af4, 3771a1, f5006a, ad1ae1, 2160d2)
+
+`abroundn.sh 15` as ab/e1; the head (`bin/xapiand-S-3a438929b`) and E (`bin/xapiand-S-286304f5f`) each against X, E
+leading rounds 1, 3 and 5. Every job exited 0 with no CPU speed-limit note. The suite at E (job ending b018a3) passed.
+Per class, median (min-max) over the five rounds (`compare.py ab/e head e wiki`):
+
+| Class | head S ms | E S ms | X ms | head S/X | E S/X | E / head | X A/A |
+|---|---|---|---|---|---|---|---|
+| p50 and/count | 0.367 | 0.367 | 0.345 | 1.098 (0.889-1.190) | 1.081 (0.925-1.194) | 1.022 (0.951-1.098) | 0.952 (0.806-1.196) |
+| p50 and/search | 0.575 | 0.554 | 0.551 | 1.019 (0.816-1.135) | 0.982 (0.821-1.042) | 0.981 (0.896-1.095) | 0.963 (0.822-1.099) |
+| p50 phrase/count | 0.347 | 0.365 | 0.319 | 1.056 (0.919-1.874) | 1.200 (0.966-1.446) | 1.140 (0.679-1.454) | 0.942 (0.799-1.082) |
+| p50 phrase/search | 0.381 | 0.422 | 0.368 | 1.027 (0.915-1.892) | 1.141 (0.977-1.458) | 1.136 (0.663-1.550) | 0.939 (0.823-1.066) |
+| p50 term/count | 0.311 | 0.286 | 0.575 | 0.569 (0.403-0.578) | 0.491 (0.421-0.578) | 0.944 (0.819-1.203) | 0.980 (0.826-1.190) |
+| p50 term/search | 0.602 | 0.568 | 0.979 | 0.630 (0.463-0.653) | 0.571 (0.500-0.655) | 0.974 (0.827-1.183) | 1.020 (0.857-1.197) |
+| p50 or/count | 0.413 | 0.390 | 0.785 | 0.521 (0.469-0.599) | 0.518 (0.453-0.625) | 0.938 (0.916-1.249) | 0.993 (0.922-1.066) |
+| p50 or/search | 0.770 | 0.745 | 1.480 | 0.497 (0.466-0.603) | 0.522 (0.450-0.632) | 0.945 (0.901-1.215) | 0.986 (0.921-1.115) |
+| p99 and/count | 0.729 | 0.628 | 1.520 | 0.491 (0.354-0.579) | 0.428 (0.398-0.469) | 0.852 (0.774-1.132) | 0.987 (0.871-1.129) |
+| p99 and/search | 1.750 | 1.640 | 2.360 | 0.780 (0.540-0.891) | 0.693 (0.595-0.841) | 0.936 (0.921-1.152) | 0.976 (0.933-1.129) |
+| p99 phrase/count | 0.644 | 0.509 | 0.570 | 0.944 (0.732-1.563) | 0.929 (0.781-1.515) | 0.929 (0.546-1.774) | 1.050 (0.925-1.561) |
+| p99 phrase/search | 0.944 | 0.883 | 0.851 | 1.116 (0.849-2.010) | 1.072 (0.906-1.272) | 0.808 (0.463-1.448) | 0.975 (0.873-1.301) |
+| p99 term/count | 0.467 | 0.412 | 0.934 | 0.488 (0.392-0.549) | 0.457 (0.386-0.487) | 0.926 (0.770-0.985) | 1.063 (0.888-1.323) |
+| p99 term/search | 0.998 | 0.822 | 2.250 | 0.414 (0.294-0.460) | 0.374 (0.308-0.383) | 0.813 (0.779-1.080) | 1.072 (0.859-1.183) |
+| p99 or/count | 0.677 | 0.701 | 3.610 | 0.202 (0.175-0.253) | 0.153 (0.145-0.276) | 0.911 (0.835-1.314) | 0.942 (0.834-1.028) |
+| p99 or/search | 1.840 | 1.410 | 10.900 | 0.175 (0.107-0.180) | 0.116 (0.091-0.172) | 0.893 (0.657-1.334) | 0.904 (0.855-1.180) |
+
+Per round, E over the head (geometric mean; `orderread.py ab/e head e wiki e,head,e,head,e`, the corrected column
+divides by X over X):
+
+| Round (leads) | p50 all: S / X/X / corrected | p50 `and`+phrase | p99 all | p99 phrase |
+|---|---|---|---|---|
+| 1 (E) | 0.861 / 1.172 / 0.735 | 0.792 / 1.220 / 0.649 | 0.809 / 1.103 / 0.734 | 0.503 / 1.005 / 0.500 |
+| 2 (head) | 0.983 / 1.042 / 0.943 | 1.012 / 0.997 / 1.015 | 0.818 / 1.046 / 0.781 | 0.751 / 0.912 / 0.823 |
+| 3 (E) | 1.048 / 0.973 / 1.077 | 1.106 / 0.972 / 1.138 | 0.865 / 0.900 / 0.961 | 0.867 / 0.734 / 1.180 |
+| 4 (head) | 0.958 / 1.055 / 0.908 | 1.048 / 1.122 / 0.934 | 0.893 / 1.025 / 0.871 | 1.036 / 1.044 / 0.992 |
+| 5 (E) | 1.247 / 0.920 / 1.355 | 1.283 / 0.966 / 1.329 | 1.231 / 0.883 / 1.395 | 1.520 / 0.945 / 1.608 |
+| gmean, corrected | 0.983 (0.735-1.355) | 0.986 (0.649-1.329) | 0.923 (0.734-1.395) | 0.950 (0.500-1.608) |
+
+- E over the head straddles 1.0 on every class but p99 term/count (0.926, 0.770-0.985), one of sixteen cells, which
+  already meets 0.8 at the head (S/X 0.488). On the classes A3 still misses E reads slower or flat: p50 and/count
+  1.022, phrase/count 1.140, phrase/search 1.136. Order explains none of it: the corrected gmean is 0.98-0.99 at p50
+  with rounds 1 and 5 (both led by E) at opposite ends.
+- Verdict: no resolved win; site E is the second loser in a row (site M the first), counted by site (D198's
+  third-loser rule). Reverted at Xapiand:ecac0a647 except the resolver's node walk, kept as a simplification with
+  identity unchanged (journal, "Rulings I made"): `resolve_nodes` built a vector of vectors only for its one caller
+  to walk; the caller now reads each name's node as it walks the shard. Endpoint::normal, the relative-name parse and
+  the parse-once go; tests/test_endpoint.cc returns to the head's.
