@@ -31,6 +31,15 @@ Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluste
   the CAs and keys, one source of truth with no cross-check refusals. The consensus change
   (`HostTransport::reload` with rotate and drain; `join` over a set of pins) is its own quest in
   the consensus repository, opened once the design re-check approves, and lands first.
+- Lead, 2026-12-23 (design re-check 2, D7 and D8): D7, break-before-make. Rotation drains a
+  link (started calls finish, queued ones wait for the redial) on consensus as pinned, with no
+  per-link lanes; the note states the bound (drain_by) and A1 reports the p99 of writes and
+  searches between nodes during a rotation with a large streaming write in flight, plus a
+  criterion that a Bulk group transfer survives a rotation. Make-before-break becomes its own
+  consensus follow-up only if those numbers say the stall costs. D8, the reviewer's fix: at start,
+  a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W), with its
+  start-cell test and the membership-only-start mutant. Revision 3 is the design's last text
+  round; a fourth finding of these classes is settled by an executable model, not a rewrite.
 
 ## May land early
 

@@ -115,3 +115,94 @@ bc89f1a:include/consensus/transport/<file>`), so the citations below can be rere
   save race.
 - Not checked: `NodePins::verifies` against a chain under the second CA of a same-subject pair
   (assumed from the AKID), the closed-node renewal path behind Q5, and strata's own consensus pin.
+
+## Re-check (revision 2, 8203997c6)
+
+Commit: 8203997c6
+Verdict: CHANGES
+Date: 2026-12-23
+
+Revision 2 closes D1, D4, D5 and D6, and fixes D3's runtime events. Two blocking findings remain,
+each in a class an earlier round had, so they open a converge item:
+
+1. D7: the consensus brief's make-before-break rotation cannot be built as specified on the pinned
+   transport, and C2 does not test it.
+2. D8: the start condition N3 asked for leaves a node cut when it restarts after `settled(B)` with
+   [B, A] and an A leaf. Decision D1's table and D10 row 2 promise that node needs no token.
+
+Q8 and Q9 are sound as ruled.
+
+### Evidence I relied on
+
+None. This is a design round with no jobs. The only paths changed between d0d04c164 and 8203997c6
+are the note and the journal. Everything below comes from reading Xapiand at 8203997c6 and
+consensus at bc89f1a (the `CMakeLists.txt:753` pin, copied under
+`.scratch/xapiand/review-cert-ca-replace-design/consensus/`).
+
+### What I checked myself
+
+- **D1.** Decision D1 waits for every non-retired member, down ones included, until `ca_since` +
+  10 min. Only up nodes count for `resigning`. "A member behind at a deadline" names each cut, with a
+  warning and in `cluster ca`, so no member is cut silently. The only way an up node can end up
+  trusting neither CA is that table's rows 1 and 2, and both are named. Row 4 ("resigning's
+  deadline, down: at restart its start round renews it under B") depends on D10 row 2, which D8
+  breaks.
+- **D2.** The diagnosis and the Drain contract match the code. `start_drain` and `Lane::drain` are
+  at host_transport.h:1540-1549 and rpc.h:462-472. A received Drain makes the peer's lane
+  `draining()` (rpc.h:472, :851-857), so the peer's new calls go to `pending`
+  (host_transport.h:1477-1481). Control retire also holds: `feed` returns while the connection is
+  draining (host_transport.h:1101), `ended` rebuilds the rings from what is queued and pumps a new
+  dial (:1200-1217, `reset` :990-1010), so Raft frames reach the redial. `join` over a set of pins
+  is a local change at admission_join.h:944-970. Bulk's item 1 is not buildable as written: D7.
+- **D3.** I walked the Renewal invariant against every row of decision D8: armed, due, saving,
+  backoff and stopped, under trust, save, load, a round's `ca` answer and start. A late save at
+  `resigning`, a stale voter and a node cut at settle are covered. Start is not: D8.
+- **D4.** Decision D7 gives one bundle-source order for every path. At a cold start the copy path
+  takes row 2, the saved `ca.pem`, and A3 `cold` has its mutant.
+- **D5.** The pair check runs over every ordered pair of up nodes every 100 ms, on loaded state, via
+  `cluster ca --local`, with `unverified` 0 until settle. It catches finding D1's counterexample.
+- **D6.** W = max(10 s, members × 2 / r₁₀₀ₖ) spreads one replacement over W at half the measured
+  rate. The 111 per second floor is 2 × 100k / 1800 s, consistent. The scan it cites is real
+  (membership_root.cc:196-208, a full `nodes_begin..nodes_end` decode for each admission). The
+  progress deadline counts from the last progress, which removes the cluster-wide cut. Sound.
+- **Earlier properties.**
+  - K1 to K6 are unchanged and still hold. The `ca.key`-first, `node.pem`-last row is new and
+    consistent with N4.
+  - One decoder per format holds. The record derives its step. The directory carries `s`
+    explicitly, because the keys stay at the root, and its one decoder refuses a step the count
+    contradicts.
+  - One admission holds. D10's token rejoin goes through the exchange's `admit`, and every save
+    goes through `save_joined`.
+- **Q8 (persist, then load).** No hazard. A crash between the erase, the write and the load
+  restarts from the persisted bundle. A disk-full node is named, and it costs at most `trusting`'s
+  10 min.
+- **Q9 (derived step).** No hazard. The three shapes are disjoint, and the decoder refuses the other
+  two (one CA without a key, two CAs with the first key empty). The directory is built from
+  `step()`, so the two cannot disagree. The cost is that a CA with no key can never be in the
+  record, and nothing in this quest needs one.
+
+### Status of round 1's findings
+
+| ID | Status | Where |
+|---|---|---|
+| D1 | closed | decision D1, its bullets, "A member behind at a deadline", A2 `blip` with its mutant. Row 4's promise is carried by D8 below. |
+| D2 | partially closed | decision D9 and the Drain contract are right; "Consensus quest" item 1 and C2 are not (D7) |
+| D3 | closed for runtime events, regressed at start | decision D8's invariant, A2 `late-save`; the start condition (D8 below) |
+| D4 | closed | decision D7 "Its source, in order"; A3 `cold` |
+| D5 | closed | decision D11 `--local`; §Tests, the pair check |
+| D6 | closed | "Renewal rate at the root leader"; decision D1 deadlines |
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D7 | yes | gap | this branch | "Consensus quest" item 1 says the drained Bulk link leaves its slot at once, "as a retired link stops counting", so the redial takes the slot while old calls finish. On the pinned code that fails three ways. (1) Only a connection that is closing stops counting (`find`, links.h:165-168; `retire` is `connection->close()`, :418-421). A lane Drain leaves the connection open until `feed` sees the lane drained (host_transport.h:1149-1152). (2) The peer still holds the old link undrained, so `wins` refuses the redial's hello (links.h:497-499). The peer's own new calls wait in `pending` behind its received Drain (rpc.h:472; host_transport.h:1477-1481). Neither end gets a new link until the old one ends. (3) If the slot were freed anyway, `established` sets the one group `Lane` to the new link and calls `reset` on it (:1183-1188). `open_rpc` then calls `close_rpc` on the draining lane (:1512-1514, :1643-1649), which ends every started call `connection_aborted` (rpc.h:474-493), exactly what finding D2 removed. That happens because `RpcPeer` holds one lane per peer, and frames reach it only while `peer.link == &link` (:1429-1432). As specified, the rotation is break-before-make: calls placed at either end wait for the slowest started call, up to `drain_by` (30 s for Xapiand). C2 passes under that, since it checks only `ok` on another wire id, so the claim in the journal's rulings has no test. | consensus files cited, at bc89f1a; design "Consensus quest" items 1 and 3, C2 | Choose one and specify it. (a) Make-before-break: name the changes. Each link gets its own rpc lane and its own group-lane state, frames are routed by link, and a link whose lane sent or received Drain stops counting at both ends (in `find` and `wins`). C2 then holds a started call on the old link and requires that a call placed meanwhile is answered `ok` on the new link before the held call ends. Mutant: with one `RpcPeer` lane, C1 ends `connection_aborted`. (b) Keep break-before-make and state its bound: a call placed during a rotation waits up to the slowest started call. Report A1's p99 with a streaming write of 16 MiB or more in flight across a rotation. Either way, add a criterion that a group transfer on Bulk across a rotation completes. Idle drain skips grouped lanes (`lane_idle`, :1551-1557), and rotation does not. | link rotation without aborts | round 1 (finding D2's fix) |
+| D8 | yes | defect | this branch | The start condition is defined by membership (decision D8, N3): "a restart at `trusting` with [B, A] and leaf A runs no round". The invariant needs an applied step, which a restarted process has only once it applies a directory. A node down through `resigning` and restarted after `settled(B)` holds [B, A] and an A leaf. Every peer now trusts only [B] and refuses that leaf (`Links::reload` and `reserve` → `current`, links.h:149-156, :517-526). So the node never applies a directory and the invariant never fires. The start condition is false (A is in the bundle), so the Renewal arms at R (cert_renewal.cc has no trigger for having no links). The node is cut until R or a token. That breaks decision D1's table row 4, D10 row 2 and A2 `down-during`, the common restart at 100k nodes, since `resigning` lasts at least W. Round 1's start row ("not under the first CA") did catch this. N3's fix removed it, my suggestion included. | design decision D8 "The start condition…", decision D1 "A member behind", D10 rows 2-3; links.h cited; cert_renewal.cc:126-171 | At start, a two-CA bundle whose loaded leaf is not under its first CA makes a round due within [0, W) by the generation's draw. At `trusting` that round re-signs under A, which is harmless and paced. Alternatively, persist the applied generation and step beside `ca.pem`, which is a new format. The unit test is the invariant's start cell ([B, A], leaf A, no directory applied: due within W). A2 `down-during` is the cluster test. Mutant: the start condition by membership alone; node 4 stays cut, with `unverified` above 0 at its peers. | Renewal answers every step | round 1 (finding D3 and N3's fix) |
+| N11 | no | defect | this branch | Decision D7 row 2 adds "the offer's CA whose key pin is the token's, placed first", justified by "a token is minted only when settled, so its CA is the newest". A deployment restarts with its original run command (decision D10), so the token often predates the replacement, and its CA (A) is already in the saved [B, A]. Read literally, that writes [A, B, A]. `read_bundle` refuses more than 2 at the next start, or at best the bundle comes out oldest-first. | design decision D7 row 2; decision D5 (`read_bundle` bound) | Add the token's CA only when its pin is outside the saved bundle, and never reorder. Unit test: row 2 with a token whose CA is in the bundle leaves it byte-equal. | one bundle source per save | round 1 (finding D4's fix) |
+| N12 | no | nit | this branch | `trusting`'s deadline and `ca_since` use the leader's wall clock. A new leader whose clock runs ahead commits `resigning` early, which cuts members that are not yet trusting. | design decision D1 "Deadlines" | Count the deadline from the leader's own steady clock from `full_at`, as `resigning` already does, or name the skew bound. | which nodes a step waits for | |
+
+### Not run
+
+No job and no executable model ran. D7 and D8 both follow from the cited code, so neither is a
+dispute that reading could not settle. Still not checked: `NodePins::verifies` under the second CA
+of a same-subject pair (now consensus C9), and strata's own consensus pin.
