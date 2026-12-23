@@ -31,8 +31,7 @@ quest depending on it can start before it lands.>
 - Lead, 2026-12-23: split from indexing-throughput by converge (its outcome, 2x X, holds on macOS at
   3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
   own quests in those repositories.
-- Open for the owner: release scope. Default: kept in first-release until he rules; the lead recommends
-  after the release, since it is a new cross-repository design and v0.4.0 parity does not need it.
+- Owner, 2026-12-23 (D223): in the first release.
 
 ## May land early
 
