@@ -1,6 +1,6 @@
 # cert-renewal: journal
 
-State: working: wiring step (round 3) at b541acd6a, local process cases running
+State: ready for review (round 3, the wiring step, code at b541acd6a)
 Quest: .campaign/xapiand/quests/cert-renewal.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,7 +26,8 @@ Mutants at b541acd6a: `mutant/cert-renewal/no-renewal` (e0dce3039, renew() start
 
 ## Next
 
-1. Local: cold, crash, links pass; then queue A1 (links + unit), A2 (crash), A3 (exchange,
+1. Local at b541acd6a: unit renew/skew/issued/retired, process cold, crash, links all pass
+   (links: 7-8 serials per node over 4 lifetimes, 4 restarts, 0 failed writes or counts). Queue A1 (links + unit), A2 (crash), A3 (exchange,
    retired), D3 (cold) at the head, and the three mutants `--fails-without`; `campaign verify --for A1`.
 2. Later rounds: the D2 `seed-rejoin` case and its `membership-not-reloaded` mutant; D3's retired half
    (a voter whose copy marks it retired) as a unit case.
