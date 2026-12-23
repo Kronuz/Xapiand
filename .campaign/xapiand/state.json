@@ -16752,6 +16752,21 @@
       "closed": "numeric-id-collision landed with those files in its set",
       "id": "msg-1328",
       "text": "numeric-id-collision contributor: option 1 replaces least-used placement, which tests/test_node.cc encodes outside the file set: test_document_ids_are_themselves (stride_s3 expects 10,13,16 all in shard 0, 'shard 0 is the least used'; bucket placement gives 10,11,12 round-robin) and the comments of test_new_numeric_ids_spread_over_the_shards_while_buffered (it still passes: consecutive ids go round-robin). How-it-works notes docs/mechanisms/placement.md and docs/mechanisms/document-ids-and-versions.md describe least-used too. Request: add tests/test_node.cc, docs/mechanisms/placement.md, docs/mechanisms/document-ids-and-versions.md to the quest's file set; I update their expectations and wording this round. (msg-1 on the quest is this same request, misaddressed.)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T06:22:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T06:22:12",
+      "by": "campaign",
+      "closed": "query-floor-wiki resumed by a fresh contributor reading r2",
+      "id": "msg-1359",
+      "settles": {
+        "todo": "986423f0"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-040946-fd33e8, 261223-040949-fec737, 261223-040952-932d87, 261223-040954-189f61, 261223-041047-ccce01, 261223-041050-5e9369, 261223-041052-a9225a, 261223-041055-1a9c79, 261223-041057-e0d8e2, 261223-041059-4a057d, 261223-041101-d790aa, 261223-043256-f77cd3, 261223-043257-3fce5a, 261223-043258-c32df4, 261223-043259-6001d1 and 261223-043300-cbfca8, which passed 3 min ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
