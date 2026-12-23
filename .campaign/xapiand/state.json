@@ -16340,6 +16340,140 @@
         "todo": "0c906a0d"
       },
       "text": "to do, critical path first:\ntodo: review numeric-id-collision (its journal says ready for review (round 1 at Xapiand:2f412b684; jobs 261222-174852-8f8bf5 test, 261222-174900-4bf1b2 mutant, 261222-174934-e2693a and 261222-174939-9963a8 20 rounds beside 8 busy, 261222-174918-45eb52 TSan, 261222-174953-669190 build-test); then launch its correctness review; required probes, the last round's Not run: correctness: - CI at the head (A4): still running when written. - The script-schema one-by-one path (handler.cc:3642-3646) was not probed: Lua scripting may be off in this build; F1's fix should cover it or the doc should name it. - Concurrent RESTOREs into one index, an inactive shard during a new id, and a leader change between placement and write were reasoned from code, not run.; new): `campaign set numeric-id-collision status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:15:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:15:51",
+      "by": "campaign",
+      "closed": "records-view active with a contributor; cert-renewal re-parked until consensus-founding-adopt; consensus-founding-adopt next",
+      "id": "msg-1333",
+      "items": {
+        "cert-renewal": "cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`)",
+        "consensus-founding-adopt": "consensus-founding-adopt",
+        "records-view": "records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
+      },
+      "settles": {
+        "start": [
+          "cert-renewal",
+          "consensus-founding-adopt",
+          "records-view"
+        ]
+      },
+      "text": "strata-pin-leave-rows landed: unlocks consensus-founding-adopt; cert-renewal (until strata-pin-leave-rows met: `campaign set cert-renewal status=active`); records-view (until strata-pin-leave-rows met: `campaign set records-view status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:19:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:19:30",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1334",
+      "items": {
+        "consensus-founding-adopt": "frees src/cluster/identity.cc, src/cluster/identity.h, CMakeLists.txt, docs/mechanisms/cluster-identity.md for consensus-founding-adopt"
+      },
+      "settles": {
+        "start": [
+          "consensus-founding-adopt"
+        ]
+      },
+      "text": "set records-view: unlocks frees src/cluster/identity.cc, src/cluster/identity.h, CMakeLists.txt, docs/mechanisms/cluster-identity.md for consensus-founding-adopt"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:25:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:25:31",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1337",
+      "text": "consensus-founding-adopt: file-set request. (1) docs/mechanisms/cluster-identity.md does not exist; the founding text that names the old path is docs/mechanisms/cluster-membership.md:490 ('signed by consensus's Issuer as any join's'): please add docs/mechanisms/cluster-membership.md. (2) The A2 probe lives at .scratch/consensus-founding-adopt/** (probe.cc, probe.cmake, probe.sh): please add that glob. Pin: consensus bc89f1a (newest main), building against master's journal 811d0ce, reactor 886131b, completion 9289796 (consensus pins newer ones; iterating to confirm, no other pin moved yet). Finding for your ruling: consensus af5b530 (inside the pin range) backdates leaves by min(1 h, valid/12), so node 1's leaf notBefore moves from now-5 min (master) to now-60 min at the new pin, for joiners too; the probe proves attribution with a third build (master's code at the new pin) that must equal head."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:36:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:36:43",
+      "by": "kronuz",
+      "closed": "ruled in consensus-founding-adopt's Decisions (pins move in this quest; backdate 3600 s; file set widened)",
+      "id": "msg-1338",
+      "text": "consensus-founding-adopt: blocked on a pin cascade. No consensus commit with founding builds on Xapiand's journal 811d0ce: consensus 2d12b22/a875102 (before founding 7f580f5) use journal::Format, judge and Unsupported (journal 42c656b+); the head build at bc89f1a fails in consensus/membership.h, snapshot.h, transport/hello.h, fetch.h. consensus bc89f1a pins journal 9e507b4 (which pins completion c4d6fab, faultlab b07c702) and reactor f377566; strata main (be39b21b) still pins journal 811d0ce and consensus f6bc278. Options: (a) move journal to 9e507b4 (+completion c4d6fab, faultlab b07c702, reactor as needed) in Xapiand's CMakeLists, if strata be39b21b builds on it; (b) a strata pin quest first (strata on consensus bc89f1a/journal 9e507b4), then this one takes strata's pins. Recommend (a) if strata builds, else (b). I am trying (a) locally now under quiet light (iteration only, no evidence); I will not commit any pin besides consensus without your ruling."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:41:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:41:19",
+      "by": "campaign",
+      "closed": "answered consensus-founding-adopt in its quest's Decisions and by message; the contributor has resumed",
+      "id": "msg-1339",
+      "settles": {
+        "todo": "7ff54e32"
+      },
+      "text": "to do, critical path first:\ntodo: answer consensus-founding-adopt (its journal waits on the lead: blocked on lead: pin cascade (msg-1338): consensus founding needs journal 9e507b4+; it asks: Lead, msg-1338: journal 9e507b4 (+completion c4d6fab, faultlab b07c702) in Xapiand's CMakeLists, or a strata pin quest first. Lead, msg-1337: add docs/mechanisms/cluster-membership.md (cluster-identity.md does not exist) and .scratch/consensus-founding-adopt/** to the file set; rule on the leaf's n\u2026; new): `campaign status consensus-founding-adopt`, answer it (`campaign message consensus-founding-adopt TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:42:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:42:00",
+      "by": "kronuz",
+      "closed": "src/cluster/groups.cc added to consensus-founding-adopt's file set (consensus 775a356's reader type at :285)",
+      "id": "msg-1340",
+      "text": "consensus-founding-adopt: file-set request: src/cluster/groups.cc. consensus 775a356 (in the pin range) changes HostTransportOptions::rpc.reader to return std::optional<FetchFile> (size + read); groups.cc:285 returns optional<string> and fails to build. Fix (local, uncommitted until you add the file): wrap the serve's bytes with ct::in_memory, read under serves_mutex_ as now. Rebuilding with -k 0 to find any other caller."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:20:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:20:42",
+      "by": "records-view",
+      "closed": "ruled in records-view's Decisions: generation-cache hunk rides the branch, CMakeLists.txt joins after consensus-founding-adopt lands; test_cluster_node.cc added",
+      "id": "msg-1335",
+      "text": "records-view needs CMakeLists.txt: Xapiand has NO generation-cache pin on master (grep: no FetchContent_Declare for it; .deps has none). The design's view is generation_cache::Cache (D2), header-only target generation_cache::generation_cache at generation-cache main cb12102 (gen-cache-erase landed). Needed: one line near lru_cache (CMakeLists.txt:483) 'FetchContent_Declare(generation_cache GIT_REPOSITORY https://github.com/Kronuz/generation-cache.git GIT_TAG cb1210226e8b...)' + MakeAvailable + link generation_cache::generation_cache to the xapiand lib. Options: (1) lead or consensus-founding-adopt adds it to master now (recommended: tiny, unblocks my jobs); (2) give records-view CMakeLists.txt back for that one hunk. I iterate with it uncommitted meanwhile; evidence jobs wait on it."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T19:24:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T19:24:30",
+      "by": "records-view",
+      "closed": "ruled in records-view's Decisions: generation-cache hunk rides the branch, CMakeLists.txt joins after consensus-founding-adopt lands; test_cluster_node.cc added",
+      "id": "msg-1336",
+      "text": "records-view needs tests/cluster/test_cluster_node.cc in its set: test_placement asserts 'CHECK_EQ(cached(c[1]), 0u); // the root leader reads its records' (test_cluster_node.cc:1197), which D1 (the leader keeps the view too, every role) makes false by design; that line becomes a check that the leader's hit answers the record. The design's four tests there (view_lead_gain, view_install, view_damaged, view_write_answer; Q2) need it too. Without it the cluster suite fails at my head. Recommend: add it (I touch only test_placement's line and add the four cases). msg-1335 (generation-cache FetchContent + link) still stands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-22T20:29:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-22T20:29:08",
+      "by": "campaign",
+      "closed": "answered in records-view's Decisions (msg-1335/1336 closed); a fresh contributor is resuming and will move State off blocked",
+      "id": "msg-1341",
+      "settles": {
+        "todo": "931a4c13"
+      },
+      "text": "to do, critical path first:\ntodo: answer records-view (its journal waits on the lead: blocked on lead: msg-1335 (generation-cache pin in CMakeLists.txt) and msg-1336 (tests/cluster/test_cluster_node.cc into the set); it asks: Lead: msg-1335 and msg-1336 (above). No job can build at a commit without the generation-cache pin, so none is queued and the branch is not pushed (CI would fail at configure).; new): `campaign status records-view`, answer it (`campaign message records-view TEXT`), or park it with a reason"
     }
   ],
   "pins": [
@@ -18333,15 +18467,15 @@
       ],
       "parked": "2026-12-21T16:42:15",
       "provides": [],
-      "reason": "its consensus repin (008482d) needs a newer journal and rides strata-pin-leave-rows' pin commit; node.*, membership_* come to it then",
+      "reason": "needs consensus-founding-adopt (its founding API) before it starts; strata-pin-leave-rows' pin is in",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "Node certificates renew before they expire (M8)",
       "until": [
-        "strata-pin-leave-rows"
+        "consensus-founding-adopt"
       ],
-      "updated": "2026-12-22T04:28:39",
+      "updated": "2026-12-22T19:19:22",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
@@ -23852,6 +23986,8 @@
       "after": [
         "detent:consensus-founding"
       ],
+      "base": "03c06d2270877a73e6f634d55d684eb572de8cb8",
+      "branch": "quest/xapiand/consensus-founding-adopt",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -23866,8 +24002,10 @@
       "files": [
         "src/cluster/identity.cc",
         "src/cluster/identity.h",
+        "src/cluster/groups.cc",
         "CMakeLists.txt",
-        "docs/mechanisms/cluster-identity.md"
+        "docs/mechanisms/cluster-membership.md",
+        ".scratch/consensus-founding-adopt/**"
       ],
       "landed": [],
       "lenses": [
@@ -23880,9 +24018,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand founds its cluster with consensus's founding API (Detent C2)",
-      "updated": "2026-12-22T04:28:35"
+      "updated": "2026-12-22T19:43:45",
+      "worktree": "../Xapiand-wt/xapiand/consensus-founding-adopt"
     },
     "consensus-group-last": {
       "accepted": {},
@@ -49205,7 +49344,8 @@
       },
       "after": [
         "root-close-deadline",
-        "gen-cache-erase"
+        "gen-cache-erase",
+        "consensus-founding-adopt"
       ],
       "base": "135fde2fd608e8f937785a16675e6fdec288d236",
       "branch": "quest/xapiand/records-view",
@@ -49226,7 +49366,7 @@
         "src/cluster/node.cc",
         "src/cluster/server.cc",
         "tests/cluster/test_shard_map.cc",
-        "CMakeLists.txt"
+        "tests/cluster/test_cluster_node.cc"
       ],
       "landed": [],
       "lenses": [
@@ -49240,7 +49380,7 @@
       "risk": "high",
       "status": "active",
       "title": "Root records read on the requester's thread: one view any thread reads, no home-loop hop",
-      "updated": "2026-12-22T19:17:27",
+      "updated": "2026-12-22T20:26:57",
       "worktree": "../Xapiand-wt/xapiand/records-view"
     },
     "recovery-tooling": {
