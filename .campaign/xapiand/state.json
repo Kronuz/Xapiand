@@ -25643,12 +25643,12 @@
     "consensus-rotate": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-23T12:16:10",
+          "at": "2026-12-23T16:11:59",
           "base": "bc89f1af74a2c186089d3362b95872fa5f6e4e5c",
           "blobs": {
             "CMakeLists.txt": "100644:952259c4ad03e0b2b52be4aa44c5f53616e119ed",
             "docs/mechanisms/admission.md": "100644:c4c4d8c494650d2a814ec2dcf1fe03752b9baa5d",
-            "docs/mechanisms/rpc-lane.md": "100644:7e4a2d44808b4871e0a1d2c88b911e6aec778571",
+            "docs/mechanisms/rpc-lane.md": "100644:2cd25289b41db5c955a28b26ca1ffeec4c0c01f9",
             "include/consensus/transport/admission_join.h": "100644:fca38bb6dfb4c18a1b92d6c6a81de3e8f9438e70",
             "include/consensus/transport/connection.h": "100644:bc87347dbc09e43af8426775fed8780f05c0e586",
             "include/consensus/transport/host_transport.h": "100644:49a50e2036282c5df7e35b28e157c2475630b4a4",
@@ -25656,17 +25656,17 @@
             "test/transport/admission_certificates.cmake": "100644:a4e519d80bb10d54bb46bea306051bedfe4e0c78",
             "test/transport/admission_mutants.py": "100755:e23f813d13a7e02bf426658e34e42d2c8199044e",
             "test/transport/admission_nodes_test.cc": "100644:a73478cf11a509f9513750c61cbfa813a1d41ac4",
-            "test/transport/groups_test.cc": "100644:130291fcb3c129e8da3012529dd82647f1543fe0",
-            "test/transport/rotate_test.cc": "100644:6241244498f6a61abd52cae98a6dcbc37ad4c73a",
+            "test/transport/groups_test.cc": "100644:e47ea50f9b8c86ce8759ee1d311b1f7948a082c6",
+            "test/transport/rotate_test.cc": "100644:05c3d409c301ee96818bfda2a7caf81d99b91c67",
             "test/transport/rpc_mutants.py": "100644:c98d8d2b3c820e83beb4a1bd4e26dc81f521ea4b"
           },
           "by": "review",
-          "commit": "18887dc7dfeffbf05326acbebef4136d8d2dd07d",
+          "commit": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
           "criteria": "1bb5abfd1cc097c8",
           "diffs": {
             "CMakeLists.txt": "8c728dc5ed7dda71",
             "docs/mechanisms/admission.md": "6d732674dea16b57",
-            "docs/mechanisms/rpc-lane.md": "cb2c8c5952b55b46",
+            "docs/mechanisms/rpc-lane.md": "330141252fa49ae5",
             "include/consensus/transport/admission_join.h": "aba7324c901fd7e0",
             "include/consensus/transport/connection.h": "52be7efa5eaa9a18",
             "include/consensus/transport/host_transport.h": "70d4a0a72115a3db",
@@ -25674,8 +25674,8 @@
             "test/transport/admission_certificates.cmake": "3e603c65edebf3fc",
             "test/transport/admission_mutants.py": "3acd37992d701f4b",
             "test/transport/admission_nodes_test.cc": "6ff553451dc2d2a4",
-            "test/transport/groups_test.cc": "548af5aa61ef67aa",
-            "test/transport/rotate_test.cc": "353334c6b1dba2b4",
+            "test/transport/groups_test.cc": "04f6ce398a885830",
+            "test/transport/rotate_test.cc": "6c99bb6d3bd7ee29",
             "test/transport/rpc_mutants.py": "a95c42333f479918"
           },
           "findings": {
@@ -25683,14 +25683,14 @@
               "jobs": [
                 {
                   "cmd": "ctest --test-dir build --output-on-failure -R 'consensus_tls_certificates|consensus_transport_rotate_(calls|peer-calls|drain-by|redial)$'",
-                  "commit": "18887dc7dfeffbf05326acbebef4136d8d2dd07d",
+                  "commit": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261223-115748-6c99b6",
+                  "job": "261223-142124-70ce8a",
                   "level": "light",
-                  "seconds": 12.8,
+                  "seconds": 10.6,
                   "state": "done",
-                  "what": "A1 rotate_test calls peer-calls drain-by redial"
+                  "what": "A1 rotate_test calls peer-calls drain-by redial at c9620a717c1a"
                 }
               ],
               "kind": "defect",
@@ -25700,14 +25700,14 @@
               "jobs": [
                 {
                   "cmd": "ctest --test-dir build --output-on-failure -R 'consensus_admission_certificates|consensus_transport_admission_nodes_(pins|issue|flood|remove_ca)$'",
-                  "commit": "18887dc7dfeffbf05326acbebef4136d8d2dd07d",
+                  "commit": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261223-115804-d8ee72",
+                  "job": "261223-142125-d36226",
                   "level": "light",
-                  "seconds": 10.7,
+                  "seconds": 11.5,
                   "state": "done",
-                  "what": "A4 admission pins, issue, flood, remove"
+                  "what": "A4 admission pins, issue, flood, remove at c9620a717c1a"
                 }
               ],
               "kind": "gap",
@@ -25717,14 +25717,14 @@
               "jobs": [
                 {
                   "cmd": "ctest --test-dir build --output-on-failure -R 'consensus_tls_certificates|consensus_transport_rotate_(calls|peer-calls|drain-by|redial)$'",
-                  "commit": "18887dc7dfeffbf05326acbebef4136d8d2dd07d",
+                  "commit": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261223-115748-6c99b6",
+                  "job": "261223-142124-70ce8a",
                   "level": "light",
-                  "seconds": 12.8,
+                  "seconds": 10.6,
                   "state": "done",
-                  "what": "A1 rotate_test calls peer-calls drain-by redial"
+                  "what": "A1 rotate_test calls peer-calls drain-by redial at c9620a717c1a"
                 }
               ],
               "kind": "gap",
@@ -25783,7 +25783,7 @@
       "risk": "high",
       "status": "review",
       "title": "consensus: rotating reload (drain, no call aborted) and join over a set of pins",
-      "updated": "2026-12-23T12:16:10",
+      "updated": "2026-12-23T16:11:59",
       "worktree": "../consensus-wt/xapiand/consensus-rotate"
     },
     "consensus-rpc-lane": {
