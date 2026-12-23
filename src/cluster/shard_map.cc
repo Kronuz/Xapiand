@@ -314,7 +314,18 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 			return;
 		}
 		if (leads()) {
-			answer(std::move(request), std::move(done));
+			// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask is.
+			auto retry = request;
+			answer(std::move(request), [this, alive, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a) mutable {
+				if (!*alive) {
+					return;
+				}
+				if (!a && again_after(retry.op, std::nullopt)) {
+					again(std::move(retry), until, backoff, std::move(done));
+					return;
+				}
+				done(std::move(a));
+			});
 			return;
 		}
 		if (!remote_.client) {

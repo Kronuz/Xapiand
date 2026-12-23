@@ -56,6 +56,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   leader_down only c17166 (96eb3e, a TSan run where every process test failed, not counted). Sent as hunt rows with
   the leader_down code path and its fix candidate: msg-1351 (lead's ruling wanted on (3)/(4)). Suite requeued at the
   head: 261222-224215-2cf413.
+- 2026-12-22 lead's rulings (quest Decision, ef6a1f134): master merged (81fc6a8a3). multishard does not go
+  through the view: its check (test_cluster_process.py:2930 `placed_as`) reads each node's on-disk group markers
+  (`shard_markers`, `<data>/<index>/.__N/group`), and the founding it waits on reads the root by `lookup_until`
+  (`place`: shard_map.cc record and create asks, no view hit; `record_index` blocking create). The only view
+  touch on that path is the create answer's erase. One failure in about 100 suite runs (7a2bf1, load 79 on 16
+  CPUs; 0 of 10 at head and at master under the probes): the lead's hunt row.
+  leader_down: the leader-branch read retry in shard_map.cc `lookup_from` (a read refused while the copy names this
+  node is asked again to the deadline, as a failed ask is); test `root_read_handoff` (test_cluster_node.cc, 4
+  nodes, root of 3: the leader's leave hands its lead off; reads at it in a tight loop through the handoff, none
+  unknown).
 
 ## Next
 

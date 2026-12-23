@@ -2126,6 +2126,60 @@ void test_socket() {
 	std::printf("socket: 0600, its owner's routes, another uid 403, a long request 400, gone at stop\n");
 	std::filesystem::remove_all(dir);
 }
+// The root leader's copy names it for up to a refresh after its replica handed the lead off (its leave): a record
+// read at it in that window is asked again, as a failed ask of a gone leader is, and never answers unknown.
+void test_root_read_handoff() {
+	using Outcome = membership::RootRead::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	constexpr NodeId size = 4;
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all;
+	for (NodeId n = 1; n <= size; ++n) {
+		c.start(n);
+		all.insert(n);
+	}
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
+	const auto lead = [&]() -> NodeId {
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				return n;
+		return 0;
+	};
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = lead()) != 0 && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == leaving; },
+				bounds::root_election + bounds::leader_change));
+	if (leaving == 0)
+		return;
+	REQUIRE(await(loop, c[leaving].node->shard_map().create("h", 1, 1, cluster::unrequested)));
+	std::atomic<bool> retired{false}, stop{false};
+	c[leaving].node->on_retired = [&] { retired = true; };
+	std::atomic<int> present{0}, unknown{0};
+	std::thread reader([&] {
+		while (!stop.load()) {
+			const auto r = await(loop, c[leaving].node->shard_map().read("h", cluster::unrequested));
+			if (retired.load())
+				break;  // a retired node reads through no root of its own
+			++(r.outcome == Outcome::present ? present : unknown);
+		}
+	});
+	std::promise<rpc::DepartureAnswer> left;
+	c[leaving].node->at_home([&] { c[leaving].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
+	const auto answer = left.get_future().get();
+	// The lead moved, and the leaving node's copy names the new leader: its window passed.
+	CHECK(until([&] {
+		const NodeId now = lead();
+		return retired.load() || (now != 0 && now != leaving && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == now);
+	}, bounds::root_growth));
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+	stop = true;
+	reader.join();
+	std::printf("root_read_handoff: node %llu left (%s): %d reads present, %d unknown\n", static_cast<unsigned long long>(leaving),
+				rpc::name(answer.state), present.load(), unknown.load());
+	CHECK_GT(present.load(), 0);
+	CHECK_EQ(unknown.load(), 0);
+}
+
 } // namespace
 
 // The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
@@ -2143,7 +2197,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
