@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review
+State: waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,37 +12,52 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- F1 jobs at Xapiand:89e543902: turn tests 261223-124222-9746d6 (A4, both corpora); mutant 261223-124224-d4fb19
-  (`pack_fix_uint64`, `entries` must FAIL); TSan 261223-124227-2b85f0; suite 261223-124229-07a710 (campaign verify);
-  counts 261223-124242-6f6203 (counts-f1). Exclusive, S = F1, X = S7 merged (Xapiand:ef3d3113e), 5 rounds, out the
-  home's .scratch/xapiand/indexing-throughput/ab-f1, chained: A/B C-logs 261223-124243-3df372, C-wiki
-  261223-124244-a7edd9; A/A C-logs 261223-124246-194913, C-wiki 261223-124247-02325a.
+- A5 (Xapiand:2760c2fb1): the prerequisite is met (cluster landed; Decision 2026-12-22). Documents for different
+  shards already index concurrently on master: a RESTORE's apply runs `min(n_shards, workers / 2)` children, each
+  holding one shard's turn (handler.cc:3349-3397, since Xapiand:3c3cf24c4); test_loop_yield's
+  `test_a_restore_prepares_and_writes_its_objects_off_its_loop` checks peak children > 1 at 5 shards (local: 5 at
+  once). Built: the crash test's `shards` arm, two indexes written from two threads at once on one pool and journal
+  host, power cut, reopen: 500 of 500 acknowledged writes past the checkpoint survive at their versions, each shard's
+  order and checkpoint whole, ack=quorum and ack=none (local asserts build: 9,216 checks pass). Jobs at
+  Xapiand:5f37f5c1a: crash test 261223-152158-9ded3f; TSan (crash test + loop_yield restore) 261223-152200-0e8a1c;
+  mutant 261223-152203-9c37f4 (n_kids 1: loop_yield's peak check must FAIL, --fails-without); suite
+  261223-152205-0bfcc8 (campaign verify --for A4,A5).
 
 ## Next
 
-1. F1's jobs: turn tests (A4), the mutant (`pack_fix_uint64`: `entries` must FAIL), TSan, suite; counts at F1; exclusive
-   A/B against S7 merged (Xapiand:ef3d3113e) with A/A, both corpora. Then F1's rows in the perf doc.
+1. A5's jobs: crash test 9ded3f, TSan 0e8a1c, mutant 9c37f4 (must FAIL), suite 0bfcc8. Then CI at the pushed head
+   (the async check, and the TSan job's crash test: a recurrence now prints its stack).
+2. A6 Linux: the method below (Blocked on 3) once the landing code is fixed.
 
 ## For the lead
 
-The ranked plan from the profile at S7 (perf doc, "Ranked steps"; upper bounds, C-logs / C-wiki):
-
-1. MsgPack map index without per-key bodies: a Kronuz/msgpack quest. -57 / -42 allocations per doc, up to -15% / -7.7%
-   CPU, up to 1.18x / 1.08x docs/s. `_init_map` makes two `make_shared<Body>` and a hash node per key searched.
-2. strata op viewing term bytes and positions: a strata quest, then src/engine/strata `fill`. -30 / -91 allocations
-   (`positions_into`'s vector per term is 82.8 per C-wiki article), -4.2% / -4.6% CPU on JC02, up to 1.04x / 1.05x.
-3. StrataDocument arena: src/engine/strata/document.cc (outside the set). -53 / -51 allocations.
-4. F1 (built, this quest): -28 / -22 allocations, -4.1% / -2.4% CPU, up to 1.043x / 1.025x docs/s.
-5. T5: Kronuz/cuuid (`UUIDGenerator`'s mutex is the library's) plus src/node.h: 0 allocations, -0.7% CPU, up to 1.031x
-   C-logs, nothing on C-wiki. Smallest; neither half in the set.
-
-All five leave about 131 / 227 allocations per doc: 2.2x / 2.0x below master, short of A3's 5x (59.0 / 91.1). A3 needs
-rows 1-3 (two other-repository quests and a file-set extension) plus string copies (34 / 44) and the zone and record
-(23). docs/s is 3.4x / 4.3x X on macOS already; A6's Linux row is the open throughput question.
+The ranked plan after S7 is in the perf doc ("the profile at S7 and the ranked plan", "Ranked steps"): F1 was the one
+step inside this quest's files (now measured); MsgPack map index, strata term views, the StrataDocument arena and T5
+belong to other quests or files. A3's 5x is indexing-allocations'.
 
 ## Blocked on
 
-- Nothing. S7's memory trade ruled by the lead (2026-12-23: land as measured); the files joined the set.
+1. Lead: the CI TSan abort (owner_break in the crash test's plain_macos ack=none arm, 1 of 4 Linux TSan runs, no
+   local repro in 28). Cause unknown; my hypothesis is teardown at ack=none with the group's apply still in flight
+   while the power-off fails the group's close (strata group.hh close: checkpoint fails, then the index closes), so
+   the index close meets a lease another thread holds. Options: (a) wait for the next CI TSan run, which now prints
+   the stack (cheapest; recommended), (b) a Linux TSan repro in document-gate's VM, (c) make the arm wait for the
+   group to apply before the cut, which hides a possible library race (not recommended). Fixing it may need
+   src/engine or strata files outside the set.
+2. Lead: A5's reading. I read A5 as its text: different shards write concurrently (master's per-shard children) with
+   one shard's order, durability and commit row unchanged, proved by the jobs above. The design's S5 ("the turn only
+   orders": pipelining one shard's chain past the quorum wait) is a different mechanism, a durability and ordering
+   change that needs a design check and strata group API (placement index before the verdict, `applied_at`); if you
+   want it, it is a quest of its own. On speed-floor's `--shards 1` loads neither moves docs/s (perf doc, T1 step 4).
+3. Lead (A6's Linux half, information): there is a Linux host for us: document-gate's Ubuntu 24.04 qemu VM (D105,
+   `~/.scratch/vm-document-gate/vm.sh linux`, 4 vCPUs, hvf, virtio disk cache=none), used by memory-floor-linux
+   (docs/perf/memory-floor.md, "Linux: cgroup v2 memory.peak"; scripts in the home's
+   .scratch/xapiand/memory-floor-linux/: job.sh build|measure, one exclusive host job per round, VM stopped on every
+   exit). Not Detent's (18762/18763) or strata's (18772/18774). Plan: adapt job.sh to S = the landing head, X =
+   speed-floor's X, rounds 1-5 alternated, plus an S-against-S A/A, recording docs/s, CPU per document (the cgroup's
+   cpu.stat usage_usec over documents), memory.peak and index bytes; one build job (light, long: -j2 in the 6 GiB VM),
+   then one exclusive job per round (under 30 min). Its numbers are a VM's, stated as such (memory-floor-linux found
+   S at 0.645 of X on C-logs there, a virtio disk miss not investigated).
 
 ## Evidence
 
@@ -55,11 +70,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-124222-9746d6 (turn tests), 261223-124227-2b85f0 (TSan), 261223-124229-07a710 (suite); fails without: 261223-124224-d4fb19 (F1's mutant): queued at Xapiand:89e543902 (S7's 1085a3, 2cf8c8, aacd25 passed at 917da32c5) |
+| A4 | 261223-124222-9746d6 (turn tests), 261223-124227-2b85f0 (TSan), 261223-124229-07a710 (suite); fails without: 261223-124224-d4fb19 (F1's mutant), all passed at Xapiand:89e543902; suite again at the head: 261223-152205-0bfcc8 |
+| A5 | 261223-152158-9ded3f (crash test, shards arm), 261223-152200-0e8a1c (TSan), 261223-152205-0bfcc8 (suite); fails without: 261223-152203-9c37f4 (one child): queued at Xapiand:5f37f5c1a |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
-F1 measurements (pending, at Xapiand:89e543902): 261223-124242-6f6203, 261223-124243-3df372, 261223-124244-a7edd9,
-261223-124246-194913, 261223-124247-02325a.
+F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242-6f6203, 261223-124243-3df372,
+261223-124244-a7edd9, 261223-124246-194913, 261223-124247-02325a.
 
 Profile at S7 (measured, at Xapiand:ef3d3113e, in the perf doc): 261223-114651-4bf78f, 261223-114700-822810,
 261223-114711-7a865f, 261223-114712-384506, 261223-114714-7ed86f.
@@ -70,21 +86,7 @@ Earlier at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 che
 261223-063756-978de9 killed (`survive`: 0 of 250 at full and Linux, 4 of 6,008 checks failed); M-close
 261223-063759-bf119c killed (`closing`: group_checkpoints moved, 2 of 16 failed). Measurements: as in Doing.
 
-T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
-mutant 261222-235543-84561c killed; TSan 261222-235554-b653ab passed; suite 261222-235556-832b56
-passed. Exclusive at Xapiand:4cc0fdab7, all measured: A/B 261223-023454-a5a81a (C-logs), 261223-023455-fbf2d0 (C-wiki);
-A/A 261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Mutant 261222-235540-b112f6 killed. Dry round 261223-022157-aa187e passed; a30a55 failed
-(no 5,000 sample).
-
-T4 step evidence (exclusive, S = T4, X = Xapiand:55f81c9ad), measured, in the perf doc: A/B 261223-041623-a6dd25
-(C-logs), 261223-041624-041a4a (C-wiki); A/A 261223-041625-e9f66a, 261223-041626-652549; profile 261223-041641-01c0ff.
-T4 code jobs at Xapiand:ae14bbd6d, moot after the revert: 163dcf, e9b510, 3fdef7, ec2f02, cc0bb0.
-
-Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
-mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
-(C-logs) running; probes 0103b1, 4ac0e0. Cancelled by the head move, not rerun (lead): 74f737, daed1c, 9e43ba. My
-requeues of those (8204c9, 8a1fa4, 9f5e46) and the T3 A/Bs that waited on them (a18451, 8a6839, 4f8897, 3aa1b1) I
-cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for the same reason. T3: as in Next 2.
+Earlier step evidence (T2, T3, T4): moved to indexing-throughput-history.md, "Evidence, earlier steps".
 
 ## Result
 
@@ -114,6 +116,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
 
 ## Rulings I made
+
+- CI async check: `seam_tap_mtx` gets its own allowlist row rather than a lock-free tap: the test thread reads the tap
+  after the RESTOREs, and only a lock (or the turn, which the test does not take) orders that read for TSan.
+- A5's crash arm runs at the Shard level from two threads with inline chores, as S7's arms do (a node cannot restart
+  in one process); the handler's children are what test_loop_yield and the mutant check. The writers return results
+  and the main thread checks them: the harness's counters are plain ints.
+- The crash test's TSan default options add handle_abort=1 (with die_after_fork=0, as CI sets): a diagnostic, kept.
 
 - Profile at S7: the ranking counts Kronuz/msgpack, strata and Kronuz/cuuid changes as other quests (the quest file says
   so for msgpack), so F1 is the top step inside this quest's files, and the one built.

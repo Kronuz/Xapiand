@@ -341,3 +341,45 @@ Doing entries trimmed from the journal, oldest first.
   `entries` 1,259 checks pass, every arm identical (versions 300 writes, logs and wiki 2,000 each).
 
 
+- F1 jobs at Xapiand:89e543902: turn tests 261223-124222-9746d6 (A4, both corpora); mutant 261223-124224-d4fb19
+  (`pack_fix_uint64`, `entries` must FAIL); TSan 261223-124227-2b85f0; suite 261223-124229-07a710 (campaign verify);
+  counts 261223-124242-6f6203 (counts-f1). Exclusive, S = F1, X = S7 merged (Xapiand:ef3d3113e), 5 rounds, out the
+  home's .scratch/xapiand/indexing-throughput/ab-f1, chained: A/B C-logs 261223-124243-3df372, C-wiki
+  261223-124244-a7edd9; A/A C-logs 261223-124246-194913, C-wiki 261223-124247-02325a.
+
+- F1 results (all passed): turn tests 9746d6, mutant d4fb19 killed (test_indexing_restructure_turn.cc:349), TSan
+  2b85f0, suite 07a710. A/B against S7 merged: C-logs 3df372 docs/s 1.007, CPU/1k 0.978, peak 0.984 (A/A 194913 1.005,
+  0.999, 0.983); C-wiki a7edd9 0.994, 0.993, 1.027 (A/A 02325a 0.998, 0.999, 0.952). Counts 6f6203: 250.7 / 396.6
+  allocations per document (S7 278.3 / 418.4). Rows in the perf doc, "indexing-throughput F1".
+
+- CI at 6c9e8a348 (run 51409928867): (1) async check: shard.cc's entry-mutex row covered 7 hits for 6. The new hit is
+  T3's `seam_tap_mtx` (shard.cc:1620, the identity seam's tap): taken only while `seam_tap` is set (tests), in a slice's
+  flush chore on a WorkPool worker, around the push_backs of one command's writes. It cannot block a reactor. A
+  lock-free shape (a per-endpoint vector under the turn) still needs a lock for the test thread's read, so it got its
+  own row (harness/async_allowlist.tsv, before row 35). harness/** is closing-benchmark's set: the row is on this
+  branch for the lead to widen. Local `async_check.sh --strict` and `--strict --owed`: 0 unclassified, exit 0.
+  (2) Unit tests under TSan: test_indexing_restructure_crash aborted in `prefix` plain_macos ack=none, strata
+  owner.hh:55 owner_break (assert, `what` not printed). The 3 earlier CI runs with the crash test passed TSan (1 in 4).
+  No local repro: 8 runs with asserts (RelWithDebInfo ASSERTS=ON) and 20 under the slot's macOS TSan build all pass.
+  The test now sets TSan's handle_abort=1, so a recurrence prints the aborting stack (checked on a small asserting
+  program). See Blocked on.
+
+
+## Evidence, earlier steps
+
+T3 jobs at Xapiand:96b64deb4: turn tests 261222-235535-76d84a passed; mutant 261222-235537-ad87c0 killed;
+mutant 261222-235543-84561c killed; TSan 261222-235554-b653ab passed; suite 261222-235556-832b56
+passed. Exclusive at Xapiand:4cc0fdab7, all measured: A/B 261223-023454-a5a81a (C-logs), 261223-023455-fbf2d0 (C-wiki);
+A/A 261223-023456-885206 (C-logs), 261223-023458-b93e92 (C-wiki). Mutant 261222-235540-b112f6 killed. Dry round 261223-022157-aa187e passed; a30a55 failed
+(no 5,000 sample).
+
+T4 step evidence (exclusive, S = T4, X = Xapiand:55f81c9ad), measured, in the perf doc: A/B 261223-041623-a6dd25
+(C-logs), 261223-041624-041a4a (C-wiki); A/A 261223-041625-e9f66a, 261223-041626-652549; profile 261223-041641-01c0ff.
+T4 code jobs at Xapiand:ae14bbd6d, moot after the revert: 163dcf, e9b510, 3fdef7, ec2f02, cc0bb0.
+
+Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
+mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8`); suite 027dae passed; A/B 5529ec
+(C-logs) running; probes 0103b1, 4ac0e0. Cancelled by the head move, not rerun (lead): 74f737, daed1c, 9e43ba. My
+requeues of those (8204c9, 8a1fa4, 9f5e46) and the T3 A/Bs that waited on them (a18451, 8a6839, 4f8897, 3aa1b1) I
+cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for the same reason. T3: as in Next 2.
+
