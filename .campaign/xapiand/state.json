@@ -16898,6 +16898,21 @@
         "todo": "10b90a61"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r4's third-site answer (For the lead); it asks: - For the owner (A3's instrument at the sub-0.4 ms classes): the driver's Python CPU is half of each request in both arms, so 0.8 at the client needs S's server window at 39-56% of its size; options and numbers under \"For the lead\".; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T13:02:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T13:02:26",
+      "by": "campaign",
+      "closed": "CI failed at 18887dc (groups rotate tests lose a frame, TSan race in rotate_test redial); fix round 2 contributor launched",
+      "id": "msg-1365",
+      "settles": {
+        "todo": "5452ab73"
+      },
+      "text": "to do, critical path first:\ntodo: finish consensus-rotate (nothing moved it for 63 min: ready for review; waiting on jobs 261223-115748-6c99b6 261223-115753-3e954a 261223-115758-2eca64 261223-115804-d8ee72 261223-115810-523b6a 261223-115606-c1f8f0 261223-115612-4cf102 261223-115619-98f354 261223-115625-ea0854 261223-104024-3d24e0 261223-104027-d0afd4 and CI at consensus:18887dc; to land: criteria without evidence at 18887dc7dfef: A5 (A5: CI at 18887dc7dfef: failed: CI (failure); `campaign status consensus-rotate` lists them); new): `campaign status consensus-rotate`"
     }
   ],
   "pins": [
