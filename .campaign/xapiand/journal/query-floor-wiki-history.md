@@ -205,3 +205,7 @@ Doing entries trimmed from the journal, oldest first.
   test_node whole: 3556 checks pass.
 
 
+- r3 closed: ab/e (7c8af4 3771a1 f5006a ad1ae1 2160d2, all exit 0) straddles 1.0 on 15 of 16 cells; E leads 1, 3, 5
+  and the corrected gmean is 0.983 at p50 (0.735-1.355). Site E is the second loser (by site). Reverted at
+  Xapiand:ecac0a647, the resolver's node walk kept (Rulings). Docs "ab/e".
+

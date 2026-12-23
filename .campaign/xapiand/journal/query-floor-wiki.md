@@ -12,9 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- r3 closed: ab/e (7c8af4 3771a1 f5006a ad1ae1 2160d2, all exit 0) straddles 1.0 on 15 of 16 cells; E leads 1, 3, 5
-  and the corrected gmean is 0.983 at p50 (0.735-1.355). Site E is the second loser (by site). Reverted at
-  Xapiand:ecac0a647, the resolver's node walk kept (Rulings). Docs "ab/e".
 - r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
   (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
   261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
