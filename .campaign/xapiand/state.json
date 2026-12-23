@@ -18766,7 +18766,8 @@
         "src/cluster/membership_node.*",
         "src/cluster/membership_root.*",
         "tests/cluster/CMakeLists.txt",
-        "src/cluster/server.cc"
+        "src/cluster/server.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -18783,7 +18784,7 @@
       "risk": "high",
       "status": "review",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-23T04:04:52",
+      "updated": "2026-12-23T06:54:26",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
