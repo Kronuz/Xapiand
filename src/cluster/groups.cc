@@ -282,7 +282,7 @@ void Groups::options(ct::HostTransportOptions& t) {
 		}
 		return std::nullopt;
 	};
-	t.rpc.reader = [this](std::string_view name) -> std::optional<std::string> {
+	t.rpc.reader = [this](std::string_view name) -> std::optional<ct::FetchFile> {
 		const auto colon = name.find(':');
 		GroupId group = 0;
 		if (colon == std::string_view::npos || std::from_chars(name.data(), name.data() + colon, group).ptr != name.data() + colon) {
@@ -292,7 +292,8 @@ void Groups::options(ct::HostTransportOptions& t) {
 		// during the close is answered by strata's serve, which answers nothing once closed.
 		std::lock_guard hold(serves_mutex_);
 		const auto it = serves_.find(group);
-		return it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));
+		auto bytes = it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));
+		return bytes ? std::optional(ct::in_memory(std::move(*bytes))) : std::nullopt;
 	};
 }
 
