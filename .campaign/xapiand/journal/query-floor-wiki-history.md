@@ -93,3 +93,18 @@ Doing entries trimmed from the journal, oldest first.
   p4, 261221-180650-9a556b, ended exit 125 (the slot moved under it: the suite built between) and is superseded by
   b820a3; it is no evidence.
 
+- A2 table (docs "A2 per class", phases2.py over p4; callers.py and incl.py for the sites): S's largest cost X lacks,
+  in every class, is two root-record reads per request (pass_gates' tombstone check, then the schema's record
+  through ClusterSchemas::read), each a post to ShardMap's home loop and back: 14-35% of S's busy samples, 0.076-0.091
+  ms per request under `sample`. Next: http_lib's 64 KiB body scratch freed per request (0-9%), Endpoint/resolve
+  (7-12%). The engine is already 0.37-0.51x X's on `and`. t2 (unsampled): S's server CPU 0.86-0.93x X on `and` and
+  phrase/count, 1.07x on phrase/search; the client's own CPU is half of every client p50.
+
+- Probe r1 (site R's upper bound, never committed: proto/record-memo.patch in the quest's scratch, applied in the job's
+  checkout by protobuild.sh and restored on exit): `cluster::Server::record` answers a present record from a
+  per-thread memo, dropped by any attributes replace on the node; unsafe in a cluster, identical on one node. Queued at
+  Xapiand:05a5ff5ee: build 261221-204357-52a89d (bin/xapiand-P-memo-05a5ff5ee) -> identity head vs probe, C-wiki kept
+  261221-204408-8aaad5, C-logs agg 261221-204411-3c61c6 -> t3 (reqcpu: head, probe, X; strict) 261221-204413-578a5a
+  -> A/B rounds 1-5 (abround.sh ab/r1, head and probe each against X, rotating) 261221-204415-72355f, -204417-be0fc2,
+  -204420-48ceb5, -204422-8e5e03, -204424-e9da99.
+
