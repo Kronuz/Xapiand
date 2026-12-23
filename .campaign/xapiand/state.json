@@ -16835,6 +16835,21 @@
         ]
       },
       "text": "cert-renewal landed: unlocks cert-ca-replace (until cert-renewal met: `campaign set cert-ca-replace status=planned`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T09:25:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T09:25:39",
+      "by": "campaign",
+      "closed": "held: delete_twice probe b9f98f at the fix decides a possible regression first; merge-main after it",
+      "id": "msg-1363",
+      "settles": {
+        "todo": "bd8b9a50"
+      },
+      "text": "to do, critical path first:\ntodo: finish root-write-not-leader (nothing moved it for 2 h: ready for review (re-review; fix round at Xapiand:610c7a8c8: jobs 24b358 fc5a95 456442 65dd9b 822a3c 0aa6e6; A2 and A3 rerun at this head by the lead); to land: master changed 18 files since quest/xapiand/root-write-not-leader branched (e.g. docs/design/cluster-membership.md): merge master into it (`campaign land root-write-not-leader --merge-main`); new): `campaign land root-write-not-leader --merge-main`"
     }
   ],
   "pins": [
