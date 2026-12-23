@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -105,6 +105,30 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
     deferred finalise_write (records left raw); the identity tests; the exclusive A/B with A/A, 5 rounds, both
     corpora, at named commits (T2's head and T3's).
 
+- msg-2 (lead, T3 option 1 approved with conditions): master merged (Xapiand's quest-file Decision). Correction to
+  the plan: C-logs does not take new numeric ids. Its index has no `_id` type, so Schema::index mints a UUID per
+  document outside the turn (index.cc:195-218); only an index whose `_id` is integer, positive or floating issues
+  ids under the turn. Option 2 (a speculative encode before the turn) would therefore hit on both corpora on this
+  load and miss only on replaces and issued ids. Option 1 stays: it is identical for every write, replaces and
+  issued ids included, and needs no prediction. Option 2 goes to the lead only if option 1 measures short.
+- T3 code: `DeferredWrite` (shard.cc; declared in pool.h). `do_replace_term` with a deferred write passes no
+  `finalise` to prepare, and `write_document` keeps the prepared write and blobs. `restore_slice` runs the ordering
+  chores, then `encode_chore` x K (K = min(encode_chores = 4, n/32 rounded up); contiguous runs; `task::when_all` in
+  the turn's coroutine, so no loop thread blocks), then one chore that batches in input order and closes the commands.
+  Seams for tests: `seam_finalise_in_prepare` (finalise inside prepare, the order before T3),
+  `seam_encode_throws_at`, `seam_encode_chore_fails` (throws task::cancelled, which is what a cancelled chore's
+  awaiter gets), `seam_tap` (copies every entry). Tests in tests/test_indexing_restructure_turn.cc: `entries`
+  checks byte-identical entries across in-prepare, 1 chore and 4 chores, on keys (replaces, a repeated key), numeric
+  ids (issued and explicit), and the C-logs and C-wiki first 2,000 lines via XAPIAND_IR_LOGS/WIKI. `throws` and
+  `cancelled`: the failed writes are reported, the count drops by the failed ones, every id is written once at
+  version 1, and the next RESTORE's ids lie above every id issued before.
+
+- T3 code Xapiand:9bf6c55c5. Local (quiet light, build-t2 Release): turn tests 491 checks pass. `entries` compares
+  writes, not whole entries: an A/A of the in-prepare arm showed entry bounds differ between two runs of the same arm
+  (590,119 against 707,180 bytes for entry 0 of C-logs: the slices' bounds follow timing), so the tap encodes each
+  batched write alone with its docid cleared. Every write matches across the three arms: keys 602, numeric 602,
+  C-logs 2,000, C-wiki 2,000.
+
 ## Next
 
 1. T2 jobs at Xapiand:d9c80c016 (mutant a39fa6 killed: 802 reads): suite 027dae, exclusive A/B
@@ -116,8 +140,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead: T3's mechanism. The record cannot be finished before the turn with identical bytes (its `_version` and,
-  on C-logs, its issued `_id` are decided in the turn; zstd covers both). Options: (a) parallel encode in the turn
+- Nothing. msg-2 ruled T3 option 1 (it settled the mechanism question below, kept for the record; its C-logs
+  premise is corrected under msg-2 in Doing). The record cannot be finished before the turn with identical bytes
+  (its `_version` and, on C-logs, its issued `_id` are decided in the turn; zstd covers both). Options: (a) parallel encode in the turn
   (plan above): identical on every success path; differs only in the two failure edges named there (a counter left
   higher, never lower); (b) speculative encode before the turn: identical, but misses every C-logs write; (c) (a)
   with the throwing half (decode) kept serial in the ordering pass: no edge (1), about half the gain. Recommend
