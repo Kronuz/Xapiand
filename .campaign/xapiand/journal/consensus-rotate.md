@@ -15,7 +15,7 @@ Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 - Fix round 1 (lead, CHANGES at 4666a27; reviews/consensus-rotate-correctness.md): F1 fixed
   (R9), F2 fixed (pins case issued under the offer's second CA, control join-ca-offer-order),
-  F3 partly (R10), N2 folded (peer-calls asserts refused > 0), N1 kept as specified, N3-N5 notes.
+  F3 closed by rotate_test redial (R10, lead's ruling), N2 folded (peer-calls asserts refused > 0), N1 kept as specified, N3-N5 notes.
 
 ## Next
 
@@ -38,6 +38,9 @@ Fix round 1 at consensus:18887dc (round 1 at 4666a27: every job passed, each mut
 | A3 | 261223-115758-2eca64 (rotate handshake, control, applied); round 1's 261223-104009-10b8f1, 261223-104012-14265c |
 | A4 | 261223-115804-d8ee72 (admission_nodes pins, issue, flood, remove_ca); fails-without 261223-115810-523b6a (join-ca-offer-order), 261223-104024-3d24e0 (join-first-pin), 261223-104027-d0afd4 (join-ca-issuer-only) |
 | A5 | CI on quest/xapiand/consensus-rotate at consensus:18887dc (macOS, ASan/UBSan, TSan rows) |
+
+A2's groups_test rotate cases at 18887dc give the 64 MiB checkpoint a 60 s bound, up from 10 s,
+which timed out under host load with three 64 MiB cases in parallel (R11).
 
 
 Local values (consensus:4666a27): rotate-sender: rotate at frame 189 of 1028, 1028 sent = 1028
@@ -86,13 +89,11 @@ docs/mechanisms/admission.md (pin set).
   frames. remove_node drops the node's queued Bulk frames (counted dropped). rotate_test redial:
   handshake-failing peer 1 dial in 3 s (base 1, 4666a27 15); hello-refusing peer 6 dials in 2.5 s,
   0 in the next 2.5 s; remove drops 1. Lifecycle table in rpc-lane.md, Rotation.
-- R10. F3: `frames-not-waiting` is killed by rotate_test redial (a refused hello redials for the
-  queued frame at least twice; without it 1 dial). The groups_test timing of a refused transfer's
-  resumption did not land: holding node 3's old Bulk reads (a 5 or 8 s hold, any or only
-  pre-rotate connections, on node 3's bulk loop for the leader) gave no refused hello in 7 of 7
-  runs on this loaded host, at 4666a27's host code too; the attempt is kept at
-  consensus-wt/.../consensus-rotate/.scratch/rotate/groups_test.f3-attempt.cc. Lead's call:
-  accept the counting test, or a fresh round on the timing case.
+- R10. F3 closed by rotate_test redial (lead's ruling): its control frames-not-waiting
+  (261223-115625-ea0854) fails it, 1 dial instead of 6 after a refused hello. Note: a groups_test
+  timing of a refused transfer's resumption was tried and not needed; holding node 3's old Bulk
+  reads gave no refused hello in 7 of 7 runs on this loaded host; the attempt is kept at
+  consensus-wt/xapiand/consensus-rotate/.scratch/rotate/groups_test.f3-attempt.cc.
 - R11. groups_test's checkpoint bound is 60 s for the 64 MiB image (10 s timed out under three
   parallel 64 MiB cases on a loaded host).
 - R8. C9's mutant "checks only the first pin" is killed by a {B, A} order case the spec's {A, B}
