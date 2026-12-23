@@ -51772,9 +51772,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Root writes at a non-leading replica are retried, not answered unknown",
-      "updated": "2026-12-23T04:18:57",
+      "updated": "2026-12-23T06:27:45",
       "worktree": "../Xapiand-wt/xapiand/root-write-not-leader"
     },
     "scheduler-lazy-rearm": {
