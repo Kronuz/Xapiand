@@ -42,6 +42,8 @@ Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluste
   round; a fourth finding of these classes is settled by an executable model, not a rewrite.
 
 Lead, 2026-12-23 (converge): ruling: Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model.; the count resets after a design-lens APPROVE reviewed after it.
+- Lead, 2026-12-23 (make-before-break trigger): the follow-up opens when A1 `rotate-stall` shows
+  the rotation-window p99 above twice the p99 outside it, or any call `timed_out` or refused.
 
 ## May land early
 
