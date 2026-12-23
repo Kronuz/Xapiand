@@ -16948,6 +16948,21 @@
         "todo": "771a7f50"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r4's third-site answer (For the lead); it asks: - For the owner (A3's instrument at the sub-0.4 ms classes): the driver's Python CPU is half of each request in both arms, so 0.8 at the client needs S's server window at 39-56% of its size; options and numbers under \"For the lead\".; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T15:08:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T15:08:17",
+      "by": "campaign",
+      "closed": "not yet: CI fails the async lock check at 6c9e8a348, A5 and A6's Linux half are open; a contributor is on them; the reviews run once on the whole feature",
+      "id": "msg-1368",
+      "settles": {
+        "todo": "19b394de"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-throughput (its journal says waiting on jobs 9746d6 d4fb19 2b85f0 07a710 6f6203 3df372 a7edd9 194913 02325a; then launch its design and correctness review; new): `campaign set indexing-throughput status=review`"
     }
   ],
   "pins": [
