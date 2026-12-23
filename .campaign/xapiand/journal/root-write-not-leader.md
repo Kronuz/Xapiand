@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: waiting on jobs 261223-041754-dcb933 261223-041247-7b8540 (probes: the fix leaves a residual unknown; see Doing)
+State: waiting on jobs 261223-041754-dcb933 261223-041834-53ae72 (probes: the fix leaves a residual unknown; see Doing)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -54,7 +54,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   placed write that can't commit waits until it is superseded or closed, past the ask's 2 s. The
   boundary rests on the consensus/strata contract (a refusal of a read or a propose places nothing,
   DRIVER.md "Staged proposals"), plus root_write_handoff's no-conflict check. A retry after the write's
-  own apply shows as a conflict there. Probe 261223-041247-7b8540 runs root_write_handoff x10 at
+  own apply shows as a conflict there. Probe 261223-041834-53ae72 runs root_write_handoff x10 at
   m2-placed-as-unplaced (912d23c7e) to see whether that check kills m2. If it does not, A2 needs a
   partition seam in the test fixture (a lead ruling: new scope).
 
@@ -98,7 +98,7 @@ Probes (no criterion):
 - 261223-034253-0b1247 at ada5fea38 (unfixed): N1 reproduced, 5 of 5 runs FAIL at
   test_cluster_node.cc:2279 (unknown == 0), 2-64 unknowns per run.
 - 261223-035122-fbfd85 at 8e650d6f8: build failed (create_index's test callers); superseded by 1542d3.
-- 261223-041231-1542d3, 261223-041754-dcb933, 261223-041247-7b8540: see Doing.
+- 261223-041231-1542d3, 261223-041754-dcb933, 261223-041834-53ae72: see Doing.
 - Mutant refs: refs/mutants/root-write-not-leader/m1-ignore-unplaced (5577e0022: the shard map neither
   retries nor serves unplaced, for A1) and m2-placed-as-unplaced (912d23c7e: every unapplied write,
   proposed or not, answers unplaced, for A2).
