@@ -922,6 +922,46 @@ static void test_a_lone_new_numeric_id_takes_no_written_id() {
 }
 
 
+// An object with no id, then `_id` 2 in an n-shard index whose highest id is 1, written apart from it: an object that
+// reads its stored document (`_schema`), whose read writes the pending new id first, or under a schema's script, whose
+// objects are written one by one. Either way the new id is not 2, and both objects are documents of their own.
+static void test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone() {
+	for (const bool script : {false, true}) {
+		for (const int shards : {1, 5}) {
+			for (const bool serial : {false, true}) {
+				const auto name = std::string(script ? "alone_script_" : "alone_read_") + std::to_string(shards) + (serial ? "_seq" : "_par");
+				const auto index = "/" + name + "/";
+				create_index(name, shards);
+				const std::string first = script ? R"({"_id":1,"n":0,"_schema":{"_script":"_doc.s = 1"}})" : R"({"_id":1,"n":0})";
+				CHECK_EQ(http_call("RESTORE", index + "?commit", first + "\n", "application/x-ndjson") / 100, 2);
+				const std::string later = script ? R"({"_id":2,"n":2})" : R"({"_id":2,"_schema":{},"n":2})";
+				std::string reply;
+				{
+					DocIndexer::seams.serial = serial;
+					CHECK_EQ(http_call("RESTORE", index + "?commit", R"({"n":-1})" "\n" + later + "\n", "application/x-ndjson", &reply) / 100, 2);
+					DocIndexer::seams.serial = false;
+				}
+				const auto items = items_of(reply);
+				CHECK_EQ(items.size(), std::size_t{2});
+				const auto new_id = items.empty() ? std::string() : field_of(json_of(items[0]), "id").to_string();
+				std::fprintf(stderr, "  %s, %d shards, %s: the object with no id got %s\n", script ? "script" : "stored read", shards, serial ? "serial" : "parallel", new_id.c_str());
+				CHECK_TRUE(new_id != "2");
+				std::string found, got, two;
+				CHECK_EQ(http_call("SEARCH", index + "?volatile", R"({"_limit":100})", "application/json", &found), 200);
+				CHECK_EQ(field_of(json_of(found), "total").to_string(), std::string("3"));
+				CHECK_EQ(http_call("GET", index + new_id, "", "application/json", &got), 200);
+				CHECK_EQ(field_of(json_of(got), "n").to_string(), std::string("-1"));
+				CHECK_EQ(http_call("GET", index + "2", "", "application/json", &two), 200);
+				CHECK_EQ(field_of(json_of(two), "n").to_string(), std::string("2"));
+				if (script) {
+					CHECK_EQ(field_of(json_of(two), "s").to_string(), std::string("1"));   // the schema's script ran
+				}
+			}
+		}
+	}
+}
+
+
 // A write whose document left between placement and apply (another request erased it and wrote it again) is
 // placed afresh, and so is every later write of its id in the range, in input order: the document ends as the
 // stream's last object of that id.
@@ -1449,6 +1489,7 @@ int main(int argc, char** argv) {
 	RUN(test_new_numeric_ids_match_their_serial_model);
 	RUN(test_a_new_numeric_id_never_takes_an_explicit_id_later_in_its_restore);
 	RUN(test_a_lone_new_numeric_id_takes_no_written_id);
+	RUN(test_a_new_numeric_id_takes_no_explicit_id_written_after_it_alone);
 	RUN(test_a_write_missed_since_placement_is_placed_afresh);
 	RUN(test_a_miss_defers_every_later_write_of_its_id);
 	RUN(test_a_throwing_apply_slice_fails_one_write_and_restores_the_engines_chores);
