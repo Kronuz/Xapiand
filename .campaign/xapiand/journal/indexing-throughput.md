@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 261222-231358-7c6673 261222-231405-a39fa6 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
+State: waiting on jobs 261222-231405-a39fa6 261222-231413-027dae 261222-231437-5529ec 261222-231439-74f737 261222-231441-daed1c 261222-231443-9e43ba
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -62,19 +62,66 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Release, LTO off): 2 leadership reads for a 400-write RESTORE; a moved term fails the slice unwritten, the next
   RESTORE writes; 11 checks pass.
 
+- 7c6673 passed at Xapiand:d9c80c016 (2 leadership reads for 400 writes; a moved term fails the slice unwritten;
+  11 checks). Master merged (Xapiand:b8daa937f: the quest file's A6 Decision).
+- T3 plan, the stored record finished outside the write turn. Finding from code (shard.cc:99, index.cc:356-381,
+  strata/shard.cc:917-944, handler.cc:3323): the stored record cannot be finished before the turn with identical
+  bytes. Every document's record holds `_version: nil` (Schema::index adds it), which `finalise_write` sets to
+  prepare's `stored + 1`, read from the index under the turn; a new numeric id (`NEW_NUMERIC_KEY`, all of C-logs:
+  its lines carry no `_id`, the closing harness adds one only for an `id_field`, i.e. C-wiki) is issued into `_id`
+  under the turn from `id_high_`. zstd compresses the whole record, so neither value can be patched in afterwards.
+  A speculative encode before the turn (predict version 1 for a key placement did not find) would hit on C-wiki
+  and miss on every C-logs write, the corpus short of 2x.
+  - What the turn must decide is cheap: key lookup, docid, version, issued id. What it encodes is not: finalise_write
+    (decode, set `_version`, encode, zstd) 21.3% of T1's C-logs wall (2,633 of 12,355 ticks, zstd 1,359) and the
+    command's `Document::serialize` 4.8% (597). Mechanism (parallel encode in the turn): the slice's ordering pass
+    stays as today but defers the encode: `write_document`'s batched path passes no `finalise` to `eng.prepare`
+    and hands back the PreparedWrite, the document and its blobs; then the deferred writes, split into K contiguous
+    runs, encode concurrently as K chores of the index's own WorkGroup (width 0: any free worker, under the pool's
+    flush cap), each `finalise_write(doc, prepared.result)` then `command_write(prepared, &doc)`; then one pass in
+    input order adds them to the RestoreBatcher and closes the commands (as `close` does now), and the proposals run
+    as today. `task::when_all` over the K `chores.run` tasks; no new pool or state.
+  - Identical by construction: the same two functions on the same inputs, assembled in input order. The deferral only
+    moves finalise_write after the engine's `set_key` and `stamp_version`; they touch disjoint fields (finalise:
+    `data_` and slot DB_SLOT_SHARDS; stamp: `version_` and slot DB_SLOT_VERSION; set_key: `key_`) and
+    `StrataDocument::serialize` reads `values_`, a std::map, in slot order, so the bytes do not depend on the order.
+    Ids, docids, versions and the id counter are decided in the ordering pass as now; entries are proposed in the
+    same order after the whole prepare, as now, so a crash mid-slice loses or keeps the same entries. Census builds
+    count the document before finalise (diagnostic only).
+  - Where it can differ (both off the success path): (1) finalise_write throws for write i (bad_alloc; a malformed
+    record our own handler never builds): today the write fails before `do_replace_term`'s tail, so an explicit
+    numeric key does not raise `id_high_`; deferred, the tail ran, so the slice's carried id counter can be higher
+    than today's (never lower: no id is reused); (2) an encode chore cancelled at teardown (IndexChores::cancel_all):
+    the slice proposes the encoded prefix up to it (today the cut falls at an ordering chore), and its writes'
+    issued ids stay taken, as a failed write's are. Raising the counter only after the encode would change the ids
+    later auto-id writes in the same slice get, so it stays in the ordering pass.
+  - Expected (T1 shares, after T2's measured 1.48x / 1.22x): the encode is about 39% of C-logs' wall after T2 and
+    30% of C-wiki's; at K = 4 the turn keeps a quarter of it: about 1.41x C-logs (about 26,000 docs/s from T2's
+    18,700; 2x X is 16,170) and 1.29x C-wiki; at most 1.63x / 1.43x as K grows. CPU per document about the same
+    (the same work on other threads, plus K chore hand-offs per slice).
+  - Proof: a value test that encodes one RESTORE sub-run both ways (K = 1 serial, today's order, and K = 4) and
+    compares every log entry byte for byte, with auto ids, explicit numeric ids, replaces of existing keys and a
+    repeated key (the identity tests do not pin entry bytes today); `--fails-without` on a mutant that skips the
+    deferred finalise_write (records left raw); the identity tests; the exclusive A/B with A/A, 5 rounds, both
+    corpora, at named commits (T2's head and T3's).
+
 ## Next
 
-1. Jobs at Xapiand:d9c80c016 (code of b0ed1f27c): turn test 7c6673 (--for A6) and its mutant a39fa6
-   (--fails-without: ensure_ready's `ready_in_turn_` test removed; expect about 801 reads); gate build-test 027dae;
-   exclusive 5 rounds, ab.sh (S = T2 build-ninja, X = base Xapiand:7de01410f build-base; A/A = T2 twice): A/B
-   C-logs 5529ec, C-wiki 74f737; A/A C-logs daed1c, C-wiki 9e43ba. Outputs in the home's
-   .scratch/xapiand/indexing-throughput/ab-t2/.
-2. When they pass: T2's rows in docs/perf/indexing-restructure.md, a short note in docs/mechanisms/indexing-pipeline.md.
-2. When 0103b1 and 4ac0e0 end: put their docs/s in the T1 section's step 1 and in this plan.
+1. T2 jobs at Xapiand:d9c80c016: mutant a39fa6 (--fails-without: expect about 801 reads), suite 027dae, exclusive A/B
+   C-logs 5529ec, C-wiki 74f737, A/A daed1c, 9e43ba (outputs in the home's .scratch/xapiand/indexing-throughput/ab-t2/).
+   When they end: T2's rows in docs/perf/indexing-restructure.md (S and X docs/s, CPU per doc, A/A spread, both
+   corpora) and the note in docs/mechanisms/indexing-pipeline.md; a failure is root-caused before T3.
+2. T3 after the lead's ruling (Blocked on): tests first (entry bytes K = 1 against K = 4), then the code, the
+   mutant, the A/B with A/A.
 
 ## Blocked on
 
-Nothing (msg-1 answered the file-set request).
+- Lead: T3's mechanism. The record cannot be finished before the turn with identical bytes (its `_version` and,
+  on C-logs, its issued `_id` are decided in the turn; zstd covers both). Options: (a) parallel encode in the turn
+  (plan above): identical on every success path; differs only in the two failure edges named there (a counter left
+  higher, never lower); (b) speculative encode before the turn: identical, but misses every C-logs write; (c) (a)
+  with the throwing half (decode) kept serial in the ordering pass: no edge (1), about half the gain. Recommend
+  (a). I stop T3 here until the ruling.
 
 ## Evidence
 
@@ -87,7 +134,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A6 | pending: T2 step 7c6673, a39fa6 (mutant), 027dae; A/B 5529ec, 74f737 with A/A daed1c, 9e43ba (a step's row, not the final table) |
+| A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
+
+Step evidence (cited by suffix in docs/perf/indexing-restructure.md, never A6's row): T2 turn test 7c6673 passed;
+mutant a39fa6, suite 027dae, A/B 5529ec (C-logs) and 74f737 (C-wiki) with A/A daed1c and 9e43ba pending.
 
 ## Result
 
