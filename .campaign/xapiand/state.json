@@ -42207,18 +42207,79 @@
         "docs/mechanisms/document-ids-and-versions.md",
         "docs/design/one-id.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-22T20:58:38",
+          "ci": {
+            "carried": true,
+            "commit": "bf6379b45adee1712d3e6b89b4b28c12baf9364c",
+            "runs": [
+              51217902387
+            ]
+          },
+          "commit": "1ea51227f4b87512bcc9af87522d30502fcadb20",
+          "criteria": {
+            "A1": "261222-192309-a00f78 (passed at bf6379b45ade; only 1 merge from main since, none touching its files)",
+            "A2": "261222-192309-a00f78 (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192312-042a8c (passed at bf6379b45ade; only 1 merge from main since, none touching its files); fails without: 261222-192315-46bd73",
+            "A3": "261222-192310-8581ca (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192309-bd94c3 (passed at bf6379b45ade; only 1 merge from main since, none touching its files), 261222-192309-004ced (passed at bf6379b45ade; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at bf6379b45ade (carried to 1ea51227f4b8 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "7585c10a83db4f727916280e7c1c1a13aa1218af",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261222-192319-090f05",
+              "level": "light",
+              "seconds": 985.8,
+              "state": "done",
+              "what": "numeric-id-collision check build-test at 7585c10a83db"
+            }
+          ],
+          "final": true,
+          "from": "dd0803cdc136f56278059e6ce69ad289c1f2cd50",
+          "reason": "",
+          "tested": "1ea51227f4b87512bcc9af87522d30502fcadb20"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-22T17:33:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1ea51227f4b8",
+          "at": "2026-12-22T17:33:21",
+          "by": "contributor numeric-id-collision",
+          "id": "msg-1",
+          "text": "Lead: option 1 replaces least-used placement, which tests/test_node.cc encodes outside the file set: test_document_ids_are_themselves (stride_s3 expects 10,13,16 in shard 0, 'shard 0 is the least used'; bucket placement gives 10,11,12 round-robin) and the comments of test_new_numeric_ids_spread_over_the_shards_while_buffered (passes: consecutive ids round-robin). How-it-works notes docs/mechanisms/placement.md and docs/mechanisms/document-ids-and-versions.md also describe least-used. Request: add tests/test_node.cc, docs/mechanisms/placement.md, docs/mechanisms/document-ids-and-versions.md to the file set; I update their expectations and wording in this round. Also DatabaseHandler::add_document (no callers) goes with least_used_shard."
+        },
+        {
+          "announced": {
+            "at": "2026-12-22T17:36:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "1ea51227f4b8",
+          "at": "2026-12-22T17:36:06",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: tests/test_node.cc, docs/mechanisms/placement.md and docs/mechanisms/document-ids-and-versions.md are in the file set; update their expectations and wording to bucket placement this round, and remove DatabaseHandler::add_document with least_used_shard. State the id change in the journal (stride per shard -> consecutive across buckets) so the review sees it."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A new numeric id never collides with an explicit _id in the same batch",
-      "updated": "2026-12-22T20:57:41",
+      "updated": "2026-12-22T21:05:43",
       "worktree": "../Xapiand-wt/xapiand/numeric-id-collision"
     },
     "numeric-range": {
