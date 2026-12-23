@@ -209,3 +209,36 @@ Doing entries trimmed from the journal, oldest first.
   and the corrected gmean is 0.983 at p50 (0.735-1.355). Site E is the second loser (by site). Reverted at
   Xapiand:ecac0a647, the resolver's node walk kept (Rulings). Docs "ab/e".
 
+- r5 (D224): master merged (Xapiand:a87d28b5a); latclient and its driver shim under harness/latency/ (README.md),
+  Xapiand:6e4ad7839. Smoke in the worktree under quiet light (light numbers, not evidence): identity C-wiki 976
+  request byte streams equal, 684 responses equal on S and on X; ab.sh and stage.sh ran end to end. All r5 jobs
+  queued (Evidence); results go to the shared scratch's r5/ (Q=.scratch/xapiand/query-floor-wiki in the home).
+
+
+## Rulings, r1-r2 (moved from the journal)
+
+- Change 4 reverted rather than kept on CPU grounds: the lead's rule for this round keeps it only on a measured A/B
+  win, and no server-CPU job measured it; it carries 64 KiB per reactor thread.
+- g1-g5's verdict reads view/m0 (A4's own pair) beside view/m1 and m1/m0; noise, since the same binaries reverse sign.
+
+- r2 measurement jobs run in their own slot (qfw-meas): they read binaries by absolute path, so no slot build moves
+  under them. MallocMediumZone=0 is a probe only (a bound): a process-wide allocator policy is not the change.
+- Change 4 is built before ab/nm reads: M1 is the class's one site inside the set, its proof is its own A/B.
+
+- Probe r1 runs uncommitted code (a scratch patch applied in the job's checkout): src/cluster is outside the set, and an
+  upper bound needs no landing; no suite for it, identity only, since its bodies are what the bound assumes.
+- r1's strict jobs carry no CPU speed-limit note (the host read 78-100% after them); ratios are within-round, so the
+  limit's level moves absolute ms, not S/X. t4 was queued for the attribution (pre-merge beside head, probe and X in
+  one run), the one number r1 lacked.
+- Site R's design is option 2, not option 1: option 1 keeps the hop for one read on one node and all of them in a
+  cluster; option 2 is one mechanism (the cache, readable from any thread) for every node and role.
+- A2's absolute costs scale p4's shares by p4's own server CPU (under `sample`); t2's unsampled CPU is beside it, and
+  the probe measures a site's real price.
+
+- e2/e3 read by run-level S/X per round (each arm against the X run beside it), medians over five rounds, X against
+  X as the A/A; a difference counts only outside that band (references/measurement.md).
+- Changes 1 and 2 kept on CPU and allocation grounds although no latency cell resolves them: both remove a medium
+  allocation per request (or per hit), neither changes a result (identity jobs), and change 2 keeps at most one frame
+  per reading thread (dropped past 1 MiB).
+- CI's red at Xapiand:4221d0a24 is test_loop_yield under TSan, a known flake other quests own (loop-yield-tsan,
+  loop-yield-race); nothing here touches the loop.

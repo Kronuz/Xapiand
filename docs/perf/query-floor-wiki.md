@@ -1,7 +1,6 @@
-> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M (r2) and site E (r3, E1 and
-> E whole) resolve no win and are reverted, the resolver's node walk kept as a simplification. Next: where a ~0.35 ms
-> request's time goes, per stage, against X ("r4"), before any third site.
-
+> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M (r2) and site E (r3) resolve no
+> win and are reverted, the resolver's node walk kept. r4 found half of each fast request is the Python driver's own
+> CPU; D224 moves A3's latency phase to a C client ("r5"), whose jobs are queued.
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
 D198 asks every query class of speed-floor's harness to run at most 0.8x the time of X (v1.0.0-alpha.11) at p50 and
@@ -954,3 +953,35 @@ phrase, plus serialize and the log): 0.06-0.14 ms of CPU on and/count, 0.08-0.11
 bring S/X to 0.66-0.86 and 0.75-0.85, only if every CPU microsecond were on the reply's path, which t9 shows it is not.
 The 0.8 target on and/count and phrase at this client asks a full query to cost about what a missing-id GET costs, the
 floor of both servers; half of every such request is the driver's own Python CPU, which neither server can move.
+
+## r5: A3 with a C client (D224)
+
+D224 times A3's latency phase with a C client, so the driver's own Python CPU (0.15-0.19 ms a request, r4) no longer
+sits in both arms; the server's costs outside its timed window (loopback, wakes, socket reads and writes) stay in.
+The instrument is `harness/latency/` (its README): `latclient.c` replays the latency phase's requests over one
+keep-alive HTTP/1.1 connection at concurrency 1 and times each with `CLOCK_MONOTONIC` from the first byte written to
+the last body byte read; `floor_c.py` runs speed-floor's driver unchanged except `loadtest.latency_phase`, whose
+requests the harness still builds (warm-up pass, client floor, then each query's runs with its range draws) and whose
+statistics are the harness's own functions, so `closing_floor.py report` reads the rounds as before. The index phase
+and the gate's other phases stay on the driver.
+
+Arms: master (Xapiand:c1c18c6da, `bin/xapiand-S-c1c18c6da`), the head (Xapiand:6e4ad7839, `bin/xapiand-S-6e4ad7839`:
+master's `src/` plus the resolver's node walk) and X, C-wiki 50k and C-logs 200k, the kept query sets, `--runs 3`.
+Each strict round runs master, head and the head again (`aa`, the A/A), each against its own X run, names rotated;
+the exclusive final runs master and head once. Jobs: the journal's Evidence, rows "r5".
+
+### Identity: the C client sends what the driver sends and reads what it reads
+
+`idcheck.py` (jobs ending adff3e C-wiki, 968395 C-logs) records the plan's requests through a capture server as the
+harness's `Client` sends them and as latclient sends them (equal byte for byte, request by request), then has S and X
+answer the plan through both clients (status and body equal per request, timing keys dropped as idcheck.sh does). The
+worktree smoke under `quiet light` (not evidence) on C-wiki: 976 requests, 0 byte streams differ; S and X 684
+responses each (584 2xx; the floor's GETs answer 404), 0 differ.
+
+### Per stage with the C client (job ending 8d9d35)
+
+Pending.
+
+### A3 before and after with the C client
+
+Pending: strict rounds (C-wiki: master, head, aa; C-logs) and the exclusive finals.

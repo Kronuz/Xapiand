@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review
+State: waiting on jobs 261223-143831-adff3e 261223-143835-968395 261223-143954-148a11 (r5 measurements beside them: Evidence)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,16 +12,22 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- r5 (D224): master merged (Xapiand:a87d28b5a); latclient and its driver shim under harness/latency/ (README.md).
 - r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
   (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
   261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
 
 ## Next
 
-1. r5 (D224): latclient under harness/latency/ (C client, keep-alive HTTP/1.1, the driver's plan); identity
-   (request bytes and responses against the driver's client), the per-stage split with it, A3's rounds master
-   against head with an A/A (head twice), five strict and one exclusive, C-wiki and C-logs; docs "r5".
+1. When r5's jobs end (Evidence rows "r5"): read them and write docs "r5" (the section's tables are pending):
+   - identity: `cat $Q/r5/id-wiki/idcheck.json $Q/r5/id-logs/idcheck.json` (job logs: bytes and responses lines).
+   - stage: `python3 $Q/r4read.py`-style over `$Q/r5/stage/{S,X}/stage-{a,b}.json` (latclient) beside
+     `reqstage-{a,b}.json` (the driver's client, same job): client total, its CPU, Response-Time,
+     Operation-Time, outside, server CPU, per class; the r4 table's shape with both clients.
+   - A3 strict: `python3 harness/latency/abread.py wiki master=$Q/r5/wiki/master head=$Q/r5/wiki/head
+     aa=$Q/r5/wiki/aa --aa head,aa --aa master,head`; logs the same over $Q/r5/logs (aa from its own job).
+   - A3 final: `python3 $JOB_REF_SF/harness/closing_floor.py report --out $Q/r5/final-wiki/head` (and master,
+     logs); every C-wiki class and the two C-logs agg cells, p50 and p99, losses stated.
+2. Then State "blocked on lead: r5's A3 reading" with the met/missed table under "For the lead".
 
 ## For the lead
 
@@ -58,6 +64,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
+| A3 (r5 identity of the instrument, D224) | C-wiki 261223-143831-adff3e, C-logs 261223-143835-968395 (idcheck.sh: request bytes and S/X responses, latclient against the driver's client) |
+| A3 (r5, latclient; docs "r5") | builds master 261223-143151-ebc0a2 (bin/xapiand-S-c1c18c6da), head 261223-143155-b1c636 (bin/xapiand-S-6e4ad7839); strict rounds 1-5 in order (wiki: master, head, aa; logs: master and head; logs: aa) 261223-143856-8d9d35 261223-143859-69a8c6 261223-143901-03b8a5 261223-143903-233188 261223-143905-3c18ba 261223-143908-f158d5 261223-143910-66c0a0 261223-143912-b8789f 261223-143915-3272fe 261223-143917-60511e 261223-143920-e17860 261223-143923-547749 261223-143925-b50f45 261223-143928-2cb311 261223-143930-e8bbae 261223-143933-952cd7; exclusive finals wiki 261223-143944-696471, logs 261223-143947-e7a2fd |
+| A2 (r5 per-stage split with latclient; docs "r5") | stage 261223-143856-8d9d35 |
+| A1 (suite at the merged head) | 261223-143954-148a11 |
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
 | A1 (r3 revert, kept node walk) | 261223-103254-326971 (passed at f718bf93c, code = Xapiand:ecac0a647) |
 | A2 (r4, per stage; docs "r4") | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa |
@@ -109,6 +119,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- r5's instrument: the harness still builds every request (its `search_request`, `vary`, floor request, order);
+  latclient only sends and times them, so the plan cannot drift from the driver's; statistics are loadtest's own
+  functions. The A/A runs inside each round (head twice as names head and aa), so S-vs-S and X-vs-X (three X runs
+  a round) sit beside master/head. C-logs takes two strict jobs a round (master+head, then aa) to fit 10 minutes;
+  the stage split runs 20 runs per query (t9: 30) for the same reason.
+
 - Site E reverted, one piece kept on its own: the resolver walks each shard's node names (`Node::get_node` per name, in
   order) instead of building `resolve_nodes`' vector of vectors first; that public static had one caller. Simpler (-19
   lines, one fewer API), identical by construction, no speed claim; its value tests are the two read tests in
@@ -150,28 +166,3 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   write's) is parked as .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch: tests/test_node.cc is
   outside the set (Blocked on).
 
-- Change 4 reverted rather than kept on CPU grounds: the lead's rule for this round keeps it only on a measured A/B
-  win, and no server-CPU job measured it; it carries 64 KiB per reactor thread.
-- g1-g5's verdict reads view/m0 (A4's own pair) beside view/m1 and m1/m0; noise, since the same binaries reverse sign.
-
-- r2 measurement jobs run in their own slot (qfw-meas): they read binaries by absolute path, so no slot build moves
-  under them. MallocMediumZone=0 is a probe only (a bound): a process-wide allocator policy is not the change.
-- Change 4 is built before ab/nm reads: M1 is the class's one site inside the set, its proof is its own A/B.
-
-- Probe r1 runs uncommitted code (a scratch patch applied in the job's checkout): src/cluster is outside the set, and an
-  upper bound needs no landing; no suite for it, identity only, since its bodies are what the bound assumes.
-- r1's strict jobs carry no CPU speed-limit note (the host read 78-100% after them); ratios are within-round, so the
-  limit's level moves absolute ms, not S/X. t4 was queued for the attribution (pre-merge beside head, probe and X in
-  one run), the one number r1 lacked.
-- Site R's design is option 2, not option 1: option 1 keeps the hop for one read on one node and all of them in a
-  cluster; option 2 is one mechanism (the cache, readable from any thread) for every node and role.
-- A2's absolute costs scale p4's shares by p4's own server CPU (under `sample`); t2's unsampled CPU is beside it, and
-  the probe measures a site's real price.
-
-- e2/e3 read by run-level S/X per round (each arm against the X run beside it), medians over five rounds, X against
-  X as the A/A; a difference counts only outside that band (references/measurement.md).
-- Changes 1 and 2 kept on CPU and allocation grounds although no latency cell resolves them: both remove a medium
-  allocation per request (or per hit), neither changes a result (identity jobs), and change 2 keeps at most one frame
-  per reading thread (dropped past 1 MiB).
-- CI's red at Xapiand:4221d0a24 is test_loop_yield under TSan, a known flake other quests own (loop-yield-tsan,
-  loop-yield-race); nothing here touches the loop.
