@@ -52,6 +52,10 @@ number of device flushes per commit changes. Xapiand picks it up with a strata p
   counts) lands with this quest; its Xapiand half is measured by indexing-throughput's step that
   releases the turn before the checkpoint, at a strata pin with this quest. Q2-Q4 (flushes off the
   chore, a position-based join, a cross-group journal-flush combiner) wait for those numbers.
+- Lead, 2026-12-23 (design review CHANGES, B1): parked. The review's model (job ending 27fcc2)
+  predicts 1.98 flushes per request and 1.000x calls/s on C-logs with the turn released; the
+  bench shares nothing at K=2. Revisit when a workload keeps 4 or more commits per group in
+  flight, or indexing-throughput's per-request checkpoint question keeps the checkpoint.
 
 ## May land early
 

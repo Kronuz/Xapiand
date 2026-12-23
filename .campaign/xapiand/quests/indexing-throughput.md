@@ -30,11 +30,16 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
 - Lead, 2026-12-22 (A6 rows): A6 is the final table only, at the code that lands, on macOS and Linux. Step jobs (T2's test, mutant, suite, A/B and A/A, ids ending 7c6673, a39fa6, 027dae, 5529ec, 74f737, daed1c, 9e43ba) are step evidence cited by suffix in the perf doc, never A6's row. T3 is the stored record finished outside the write turn (finalise_write's encoding and zstd off the turn), covering most of A4; same proof shape as T2.
 - Lead, 2026-12-22 (T2): T1 names the serial stage: the index's write turn (`Shard::restore_slice`, shard.cc:1355) holds `take_turn` through the slice's prepare and each proposal; per-write leadership() hops are 25% of C-logs' wall. T2 is one leadership check per RESTORE slice, with one term comparison before proposing (a changed term fails the slice not_leader). src/database/shard.cc and src/database/pool.h join the set. Proof: identity checks, a value test counting leadership() calls per slice with a fails-without job, a term-change test, and the exclusive A/B with A/A. The correctness review covers leadership loss mid-slice.
 - Lead, 2026-12-22: starts after numeric-id-collision (landed 1ea51227f; it held tests/test_loop_yield.cc). First step is measurement: a fresh profile of master on both corpora (CPU per phase, allocations per site, pool lane occupancy), then steps in order of measured cost. The PoolExecutor open_for hunt row (pool.cc:742: flush-class segment builds run merge-class, one at a time per index) and the Linux VM rate (S at 0.645 of X on C-logs, memory-floor-linux) are the first suspects for A5 and A6; src/database/pool.* joins the file set when that step starts. msgpack-zone-decode has landed, so A3's msgpack work starts from it; a Kronuz/msgpack change is its own quest there. A5's cluster dependency is met (cluster landed).
-- Lead, 2026-12-23: a step releases the shard's turn before `checkpoint()` (shard.cc:624, :637)
-  so concurrent requests' commits overlap and strata's group-commit-flush shares their flushes;
-  it starts once group-commit-flush's mechanism is reviewed, at a strata pin with it, and keeps
-  every acknowledgement after its own commit's durability (a test per ordering edge, a mutant that
-  acknowledges before the checkpoint, TSan, an exclusive A/B against T4 with an A/A).
+- Lead, 2026-12-23 (after group-commit-flush's design review, B1/B2): sharing flushes gains
+  about 1.000x on C-logs (the review's model, job ending 27fcc2: 4 in flight rarely overlap), so
+  the 14% commit flush is attacked at its cause. First answer, with file:line: why does each
+  restore request checkpoint, when journal-replaces-wal made the journal the WAL? If an
+  acknowledged write is durable through the log, the per-request checkpoint is redundant and the
+  group's own checkpoint schedule covers the index; that change is a durability change: a design
+  note and the lead's check before building, with a crash test that every acknowledged write
+  survives replay. Releasing the turn before `checkpoint()` is not built until B2's three hazards
+  (shard.cc:674 `modified`, pool.h:219 `committed_`, :647 the single `commit_flight_`) each have a
+  fix and a test.
 
 ## May land early
 
