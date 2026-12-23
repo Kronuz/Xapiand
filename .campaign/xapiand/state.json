@@ -17043,6 +17043,21 @@
         "todo": "48d4effe"
       },
       "text": "to do, critical path first:\ntodo: answer msgpack-map-blocks (its journal waits on the lead: blocked on lead: design check of the lifecycle table (fix round 1, F1 and F2) at msgpack:3d557ce, docs/mechanisms/map-blocks.md \"Ownership\" and \"Lifecycle of a slot\"; it asks: - Lead (not blocking the round): AGENTS.md (file map: msgpack_alloc's map-block counts; an invariant line for in-block links), ARCHITECTURE.md (\"Every child of a map or array shares its parent's zone and root through shared_ptr\" now reads: a map's children live in its blocks) and CHANGELOG.md are o\u2026; new): `campaign status msgpack-map-blocks`, answer it (`campaign message msgpack-map-blocks TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T17:50:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T17:50:50",
+      "by": "campaign",
+      "closed": "indexing-throughput set to review; one reviewer launched for design and correctness at f86ba3cdb",
+      "id": "msg-1374",
+      "settles": {
+        "todo": "03f3e173"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-throughput (its journal says waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8 6d9ff3 649cc2; then launch its design and correctness review; new): `campaign set indexing-throughput status=review`"
     }
   ],
   "pins": [
