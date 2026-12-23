@@ -32,7 +32,7 @@ I read the code at 349b313a3, strata's group.hh at the pinned be39b21b, and gene
 cb12102. The probe scripts are under `.scratch/xapiand/review-records-view-correctness/`:
 `build.sh`, `probe.sh` and `mutants.py`.
 
-- **Probe 261223-002525-23da46 (queued when this review was written).** It applies the design's
+- **Probe 261223-002525-23da46 (cancelled while queued; it never ran).** It applies the design's
   M8-M11 one at a time: `role_clear`, `install_clear`, `damaged_clear` and `write_erase`. After each
   it rebuilds the cluster test binaries and runs every `cluster_(shard_map|server)_` ctest, then
   reports KILLED (with the failing tests) or SURVIVED. A KILLED line names an existing test that may
@@ -94,9 +94,10 @@ Answers to the named risks:
 
 ## Not run
 
-- The result of probe 261223-002525-23da46. It was queued behind A4's strict chain and the
-  exclusive jobs of indexing-throughput. Its KILLED and SURVIVED lines decide which of G1's
-  transitions an existing test already covers.
+- Probe 261223-002525-23da46 never ran: it was cancelled while still queued (exit -1, no output).
+  To rerun it unchanged, submit `sh build.sh` as its `--build` and `sh probe.sh` as its command, at
+  the fixed head. Its KILLED and SURVIVED lines decide which of G1's transitions an existing test
+  already covers.
 - I did not run a multi-node probe of follower staleness: a replica that holds its view through an
   election, or a non-replica coordinator reading its own write. I argued both from the code, and
   G1's tests are the run that settles them.

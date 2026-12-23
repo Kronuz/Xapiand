@@ -167,3 +167,104 @@ generation-cache 89a8195.
 - I did not measure the refused-fill rate under absent indexes (F2's A4 row), nor how long
   `driver().read` takes at a damaged or fenced leader (the extra bound in item 1).
 - I did not read root-close-deadline's `close` (D8).
+
+## Re-check (converge ruling)
+
+Commit: ddd3015b75616c145bc659266a65394d6853eef9
+Verdict: APPROVE
+Date: 2026-12-22
+
+Scope: the one question `campaign converge` raised. Are the six evidence rounds one defect class that
+the view's design (docs/design/records-view.md rev 2) does not end, or the lead's three-way split:
+(1) loaded-suite flakes that also fail before this branch, (2) one leader-branch read gap fixed at
+records-view:3ffe48408, (3) G1's tests, added at records-view:ddd3015b7?
+
+Ruling on the ruling: the conclusion is right. No mechanism of the view recurs across the rounds, and
+the design stands. One part of the split is imprecise. delete_writers' 503 is not a plain load
+flake. It is the write-side sibling of gap (2): a root ask meets a replica that refuses during the
+window where the copy's `leads()` lags the replica's role (or the leader stalls), and the ask is
+answered unknown once. That class exists on main (Introduced main), and this branch neither adds it
+nor widens it. Reads are now closed on both branches, and writes remain open. It is a hunt row
+(row 755 already says so), not a converge class against this quest.
+
+### Evidence I relied on
+
+- Job logs, read directly (no new runs needed to attribute them):
+  - 261222-225659-0d1457 (records-view:a7e05f1c5). The delete_writers DELETE at node2 answers 503
+    in 1.7 s at index_delete.cc:752 (`replace_attributes` unknown). Its root read at :730 had
+    already answered present. Node1, the root leader, logs `this node (1) up -> suspect -> down` at
+    33541.163, 251 ms before the 503 at 33541.414. The pre-delete documents are still there
+    afterwards, so nothing was decided.
+  - 261217-101231-cb65fe (query-floor d74f662ca, in master, no view). The same 503 at
+    index_delete.cc:752, also with a node1 self-suspect earlier in the run.
+  - 261214-211540-940d7b (cluster a6a28c525, in master, no view). A 503 in 5.5 s, "the leave's
+    ack", index_delete.cc:675: the same `replace_attributes` unknown, at the leave instead of the
+    delete.
+- Counts over every job log since 2026-12-01, from
+  `.scratch/xapiand/review-records-view-design/count_writers.py`. Results are classed by whether the
+  job's commit contains the view (records-view:cc67bd085) and the retry (records-view:3ffe48408).
+  - delete_writers:
+    - Pre-view: 98 passed, 3 failed. One failure is 96eb3e, a TSan run where every process test
+      failed, so 2 failures are real.
+    - At view commits: 3 passed, 1 failed (0d1457).
+  - leader_down:
+    - Pre-view: 95 passed, 1 failed (the same TSan run, 96eb3e).
+    - At view commits before the retry: 1 passed, 1 failed (c17166).
+    - At view commits after the retry: 2 passed, 0 failed.
+- 261222-225655-4ef3a3 (m8-leader-read-once): done. Reading the G1 mutant jobs and the head suite
+  is the lead's job under the ruling, not this review's.
+
+### What I checked myself
+
+- **Fast unknowns.** I traced every path that can answer a root write unknown quickly. The DELETE's
+  bound is 10 s, and the ask timeout is 2 s (shard_map.cc:369). A 1.7 s or 0.4 s unknown is
+  therefore an answered refusal, not a deadline. Candidates:
+  - `expired`, `not_connected`, `not_processed`, `overloaded` and `not_leader` are all retried by
+    `again_after` (shard_map.cc:260-283).
+  - That leaves two:
+    - The serving leader's `Status::unavailable` (shard_map.cc:415), sent when `leads()` holds but
+      the root answered nothing.
+    - `aborted`: the connection ended mid-call.
+  - The logs cannot tell these two apart, and both are on main. In the first case, the leader's
+    `RootRecords` answers unknown when `index_at` is unknown after the submit
+    (membership_root.cc:852-854), or when the submit failed with the stamp unmoved
+    (membership_root.cc:861). `submit` folds a refused proposal (`cs::rejected`, not proposed)
+    into the same `Outcome::failed` as an unapplied reply (membership_root.cc:710-714).
+- **What the branch changed on this path.** In `git -C <worktree> diff master...HEAD`, the write
+  ask is unchanged. The only addition is `lookup_until`'s wrapper (shard_map.cc:297-302), which
+  erases the path from the view when a write answers and does not change the outcome. Master's
+  leader branch answers once for every op (master shard_map.cc:307-309). The branch's leader branch
+  retries reads only (shard_map.cc:316-330: `again_after(op, nullopt)` is false for create and
+  attributes). `serve` is unchanged.
+- **Siblings by op at a coordinator whose lead just moved:**
+  - Reads (`record`, `stamped`, `shards`, `read`, `tombstones`) retry to the deadline on both
+    branches now. They are closed by 3ffe48408 and `root_read_handoff`.
+  - `paths` always answers.
+  - `create` (shard_map.cc:755-759): the root's `create_index` answers a no-record reply, never
+    nullopt, and the caller reports `Placement::Outcome::unknown`. A refused create at the lag
+    therefore fails the create once, with the same shape as `attributes`.
+  - `attributes` is the open site; see N1.
+- **The design's role-change section** (records-view.md:128-135) and the lifecycle table
+  (records-view.md:121) describe what the view answers through a role change. They do not describe
+  the ask. Gap (2) was the read ask during the `leads()` lag, so the view was not a cause. The fix
+  belonged to this quest because the quest owns the read path (Decision msg-1351). The write ask is
+  outside its file set's purpose, and no view state takes part in it.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| N1 | no | defect | main | The write sibling of gap (2). A stamp-conditioned root write (tombstone, ack, schema, create) refused while the copy's `leads()` lags the replica, or while the leader stalls, answers unknown once. A read in the same window now retries. Write sites: shard_map.cc:323 (leader branch, writes not retried); shard_map.cc:415 (`serve` sends every root non-answer as `unavailable`, which `again_after` does not retry for writes, while `not_leader` would be retried); membership_root.cc:710-714 and :852-861 (a proposal refused before proposing is not told apart from an unknown outcome). It surfaces as delete_writers' 503 at index_delete.cc:752 (cb65fe, 0d1457) and :675 (940d7b). | Job logs 261217-101231-cb65fe, 261214-211540-940d7b, 261222-225659-0d1457; `count_writers.py` | Hunt row (refines row 755). Either `serve` answers `not_leader` when its replica does not lead, or the root's write answer reports "not proposed" separately from "unknown", so the asker retries. A `replace_attributes` at a stamp is safe to ask again: a retry after an applied first try conflicts and reads again. Test: `root_read_handoff`'s fixture with `replace_attributes` through the handoff, no unknown. | a root ask during the lead's lag answers unknown once | "" |
+| N2 | no | gap | this branch | The ruling's (1) lists delete_writers as a load rerun. It shares (2)'s mechanism on the write side and is on main (N1). Neither the landing nor the view's design changes. Only the ruling text and the hunt row should say "the write side of (2), main". | This review, N1 | Reword when the ruling is next touched; no code. | ruling attribution | "" |
+| N3 | no | gap | this branch | leader_down's "same at master" rests on code identity (master shard_map.cc:307-309) and on m8 at the branch, not on a run at master. The record shows 0 real failures in 95 pre-view runs against 1 in 2 at view commits before the retry. The retry closes the gap at the head either way, and `root_read_handoff` fails without it (4ef3a3). Whether the view made the window likelier is unmeasured, and it no longer matters for landing. | `count_writers.py` output | None required; note it if leader_down appears again at the head. | a root ask during the lead's lag answers unknown once | "" |
+| N4 | no | nit | this branch | delete_writers' rate cannot be told apart by this branch: 1 of 4 at view commits against 2 of 100 before. Seeing at least one failure in 4 runs at the base rate has a probability of about 0.08. By mechanism the view only lowers root load (writers' PUTs hit the view), and it does not touch the write ask's outcome. | `count_writers.py`; shard_map.cc:297-302 | None. | none | "" |
+
+### Not run
+
+- No build and no new jobs. A deterministic write-side handoff test (N1's test) would prove the
+  sibling by a run at master and at the head equally. It is a hunt item, not this quest's.
+- Whether 0d1457's fast unknown was `unavailable` (shard_map.cc:415) or `aborted`: no rpc log
+  records it. Both are on main and both are covered by N1's fix.
+- I did not read the G1 mutant jobs or the head suite (the lead's, per the ruling), A4's table,
+  A3's TSan, or CI.
+- Notes: this reviewer ran as a subagent, not as its own titled session.
