@@ -3655,7 +3655,7 @@ namespace {
 // libmalloc ends with an madvise; a larger DOM takes chunks its document frees. A parse never suspends, and a
 // nested one on the same thread takes its own chunks.
 class BodyPool {
-	static constexpr std::size_t size = rapidjson::MemoryPoolAllocator<>::kDefaultChunkCapacity;
+	static constexpr std::size_t size = RAPIDJSON_ALLOCATOR_DEFAULT_CHUNK_CAPACITY;   // the pool's own chunk
 
 	static bool& busy() { thread_local bool busy = false; return busy; }
 	static void* chunk() { thread_local const std::unique_ptr<char[]> chunk(new char[size]); return chunk.get(); }
