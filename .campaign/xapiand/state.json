@@ -18769,10 +18769,26 @@
       ],
       "consumes": [],
       "files": [
+        "src/cluster/tokens.*",
+        "src/cluster/rpc_methods.*",
+        "src/cluster/identity.*",
+        "src/cluster/joins.*",
+        "src/cluster/cert_renewal.*",
+        "src/cluster/node.*",
+        "src/cluster/membership_node.*",
+        "src/cluster/membership_liveness.*",
+        "src/cluster/server.*",
+        "src/cluster/control.*",
         "src/cluster/ca_replace.*",
+        "src/opts.cc",
         "tests/cluster/test_ca_replace*",
+        "tests/cluster/test_cert_renewal.*",
+        "tests/cluster/test_membership.cc",
+        "docs/design/ca-replace.md",
         "docs/mechanisms/ca-replace.md",
-        "docs/design/ca-replace.md"
+        "docs/mechanisms/cert-renewal.md",
+        "docs/perf/ca-replace-*",
+        "docs/design/cluster-membership.md"
       ],
       "history": [
         {
@@ -18797,13 +18813,15 @@
         "correctness"
       ],
       "milestone": "first-release",
-      "needs": [],
+      "needs": [
+        "consensus-rotate"
+      ],
       "provides": [],
       "repo": ".",
       "risk": "high",
       "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T09:49:41",
+      "updated": "2026-12-23T09:50:43",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
