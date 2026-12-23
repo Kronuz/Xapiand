@@ -710,11 +710,9 @@ struct RootRecords::Group {
 				if (sub.refused) {
 					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
-				if (!sub.reply) {
-					co_return unplaced;  // deposed or not ready before its propose: the writer placed nothing
-				}
-				const bool applied = sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
-				co_return applied ? Outcome::applied : Outcome::failed;
+				const bool accepted = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
+				const auto p = placed(sub.placements, sub.reply.has_value(), accepted);
+				co_return p == Placed::applied ? Outcome::applied : p == Placed::unplaced ? unplaced : Outcome::failed;
 			} catch (const cs::rejected& e) {
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
 					co_return unplaced;  // Core's refusal of a read or a propose: nothing placed
@@ -747,12 +745,28 @@ struct RootRecords::Group {
 		}
 	}
 
-	// The record and the applied index it is read at, in one read: a path no record can have is unknown.
-	task::task<RootRead> index_at(std::string path) {
+	// Reads this replica's own applied records on the chore, between two entries, whatever its role: past every write
+	// it applied and every refusal it prepared, so a write's answer reads them once the lead moved; nullopt when it
+	// cannot read.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> own(F fn) {
+		std::optional<std::invoke_result_t<F&, const sp::view&>> out;
+		try {
+			co_await task::schedule_on{chore};
+			out.emplace(fn(sp::view(*index)));
+		} catch (const std::exception&) {
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		co_return out;
+	}
+
+	// The record and the applied index it is read at, in one read, at this leader or, `here`, in this replica's own
+	// records: a path no record can have is unknown.
+	task::task<RootRead> index_at(std::string path, bool here = false) {
 		if (!sp::valid_path(path)) {
 			co_return RootRead{};
 		}
-		auto r = co_await applied([&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); });
+		const auto at = [&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); };
+		auto r = here ? co_await own(at) : co_await applied(at);
 		if (!r) {
 			co_return RootRead{};
 		}
@@ -771,7 +785,13 @@ struct RootRecords::Group {
 		if (o == Outcome::failed || o == Outcome::unplaced) {
 			co_return CreateAnswer{std::nullopt, o == Outcome::unplaced};
 		}
-		auto r = (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
+		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
+		// nothing, so one it cannot read is asked again.
+		const auto read = co_await index_at(std::move(path), true);
+		if (read.outcome == RootRead::Outcome::unknown) {
+			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
+		}
+		auto r = read.record;
 		if (r && cluster::tombstoned(r->attributes)) {
 			co_return CreateAnswer{};  // its delete still drops its replicas: no create until it is gone
 		}
@@ -858,9 +878,12 @@ struct RootRecords::Group {
 		if (o == Outcome::unplaced) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}};
 		}
-		auto current = co_await index_at(std::move(path));
+		// Applied or refused here: this replica's own records hold the outcome, and a refusal it cannot read placed
+		// nothing, so it is asked again. A failed one is read at the leader.
+		const bool decided = o != Outcome::failed;
+		auto current = co_await index_at(std::move(path), decided);
 		if (current.outcome == RootRead::Outcome::unknown) {
-			co_return AttributesAnswer{};
+			co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
 		}
 		if (o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
@@ -1042,6 +1065,10 @@ struct RootRecords::Group {
 		}
 	}
 };
+
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept {
+	return replied && accepted ? Placed::applied : placements == 0 && !replied ? Placed::unplaced : Placed::unknown;
+}
 
 std::size_t root_voters(std::size_t usable) noexcept {
 	return usable < 3 ? 1 : usable < 5 ? 3 : 5;

@@ -135,6 +135,12 @@ struct CreateAnswer {
 	bool unplaced = false;
 };
 
+// Where a root write that passed its prepare ended (strata's writer, group/submit.hh): applied when its reply applied
+// accepted; unplaced only when it placed nothing and nothing replied, so nothing of it can commit and it may be asked
+// again; else unknown, a placed write that a second ask could apply twice.
+enum class Placed : std::uint8_t { applied, unknown, unplaced };
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept;
+
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
 

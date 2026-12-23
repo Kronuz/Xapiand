@@ -122,7 +122,13 @@ while its replica no longer leads. A write there is refused before it is propose
 *unplaced* (the group's writer placed nothing: deposed or not ready at its read or propose, or a consensus refusal),
 apart from *failed* (proposed, outcome unknown). The node serves an unplaced write as `not_leader`, and at the
 coordinator itself it is asked again with the same backoff: nothing of it can commit, so the next leader's answer is
-its outcome. A proposed write whose outcome is unknown still answers unknown and is never asked again.
+its outcome. A proposed write whose outcome is unknown still answers unknown and is never asked again:
+`membership::placed` draws that line from the writer's own count, unplaced only with no placement and no reply.
+
+A write decided at a replica (applied, or refused at its prepare) reads its answer's record from that replica's own
+applied records, on the chore between two entries, not at the leader: the lead may move between the apply and the
+read (a leave hands it off), and the replica's records already hold the write whatever its role. A refusal whose
+record cannot be read placed nothing, so it answers unplaced too.
 
 ### The records view
 

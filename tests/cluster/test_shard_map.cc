@@ -446,6 +446,21 @@ void test_attributes() {
 	std::printf("attributes: replaced at the read stamp only, by version and incarnation\n");
 }
 
+// A2's proposal boundary (docs/mechanisms/shard-groups.md): a root write is asked again only when strata's writer
+// placed nothing and nothing replied; once placed, an answer that did not apply accepted is unknown, never unplaced,
+// so no second ask can apply it twice.
+void test_placed_boundary() {
+	using membership::Placed;
+	CHECK(membership::placed(0, false, false) == Placed::unplaced);  // deposed or not ready before its propose
+	CHECK(membership::placed(1, false, false) == Placed::unknown);   // placed, then deposed at its resubmit
+	CHECK(membership::placed(3, false, false) == Placed::unknown);
+	CHECK(membership::placed(1, true, false) == Placed::unknown);    // replied, not applied accepted
+	CHECK(membership::placed(3, true, false) == Placed::unknown);    // the placements' bound spent
+	CHECK(membership::placed(1, true, true) == Placed::applied);
+	CHECK(membership::placed(2, true, true) == Placed::applied);
+	std::printf("placed_boundary: unplaced only with no placement and no reply\n");
+}
+
 // Path invalidation's ring (docs/design/shard-group-host/schema-record.md): at a real root, the paths its commands
 // wrote since an epoch, none for a command that writes no namespace; then the ring's own bounds, fed entries by hand:
 // the floor (none applied, the first applied, a gap past an installed checkpoint, CHANGES overflow) and PATHS.
@@ -1063,7 +1078,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
