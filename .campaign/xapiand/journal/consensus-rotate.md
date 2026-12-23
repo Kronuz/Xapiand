@@ -1,6 +1,6 @@
 # consensus-rotate: journal
 
-State: ready for review (fix round 1 at consensus:54e6eae)
+State: ready for review (fix round 1 at consensus:18887dc)
 Quest: .campaign/xapiand/quests/consensus-rotate.md (the lead's; never edit it)
 
 ## Doing
