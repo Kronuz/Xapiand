@@ -24,7 +24,8 @@
 // ensure_ready() once and compares the group's term once before it proposes, so its writes take no leadership() hop
 // of their own; a term that moved fails the slice's writes unproposed. T3: the slice's writes encode in parallel
 // chores after the ordering pass; the batched writes are the bytes the encode in prepare makes, and a write whose encode
-// fails, or whose chore failed, fails alone with its id left a gap. The node runs in this process.
+// fails, or whose chore failed, fails alone with its id left a gap. S7: a RESTORE without `?commit` answers with no
+// checkpoint and leaves it to the autocommit; a failed one answers its error. The node runs in this process.
 //
 //   xapiand_test_indexing_restructure_turn [FILTER]   runs the tests whose name holds FILTER
 //   XAPIAND_IR_LOGS, XAPIAND_IR_WIKI                  the speed-floor corpora: their first 2,000 lines join "entries"
@@ -448,6 +449,69 @@ void test_a_failed_encode_chore_fails_its_run_alone() {
 	check_failed_writes("turncancel", 200, 50, "task cancelled", ShardEndpoint::seam_encode_chore_fails, 1);
 }
 
+// Waits until no checkpoint runs for 1.5 s: what earlier writes left to the autocommit (its debounce is 1 s) is done.
+std::uint64_t settled_checkpoints() {
+	auto seen = ShardEndpoint::group_checkpoints.load();
+	for (;;) {
+		std::this_thread::sleep_for(1500ms);
+		const auto now = ShardEndpoint::group_checkpoints.load();
+		if (now == seen) {
+			return now;
+		}
+		seen = now;
+	}
+}
+
+// S7 (docs/design/indexing-pipeline.md): a RESTORE without `?commit` or a refresh level answers with no checkpoint,
+// its writes read at once, and leaves the checkpoint to the autocommit, at ack=quorum and ack=none; `?commit` and
+// the refresh levels close it with the group's checkpoint, as before.
+void test_a_restore_leaves_its_checkpoint_to_the_autocommit() {
+	std::string reply;
+	auto before = settled_checkpoints();
+	CHECK_EQ(http_call("RESTORE", "/turnclose/", {ndjson(0, 300)}, "application/x-ndjson", &reply), 200);
+	CHECK_EQ(ShardEndpoint::group_checkpoints.load(), before);
+	CHECK_EQ(count_of("turnclose"), 300L);
+	CHECK_TRUE(http_call("GET", "/turnclose/d7", {}, "", &reply) == 200 && field_of(reply, "_version") == 1L);
+	CHECK_TRUE(eventually([&] { return ShardEndpoint::group_checkpoints.load() > before; }, 10s));   // the autocommit's
+	before = settled_checkpoints();
+	CHECK_EQ(http_call("RESTORE", "/turnclose/?ack=none", {ndjson(0, 100)}, "application/x-ndjson", &reply), 202);
+	CHECK_EQ(ShardEndpoint::group_checkpoints.load(), before);
+	CHECK_TRUE(eventually([&] {
+		std::string got;
+		return http_call("GET", "/turnclose/d7", {}, "", &got) == 200 && field_of(got, "_version") == 2L;
+	}, 10s));
+	CHECK_TRUE(eventually([&] { return ShardEndpoint::group_checkpoints.load() > before; }, 10s));
+	int first = 300;
+	for (const char* asked : {"?commit", "?refresh=true", "?refresh=wait_for"}) {
+		before = settled_checkpoints();
+		CHECK_EQ(http_call("RESTORE", std::string("/turnclose/") + asked, {ndjson(first, 10)}, "application/x-ndjson", &reply), 200);
+		CHECK_GE(ShardEndpoint::group_checkpoints.load(), before + 1);
+		first += 10;
+	}
+	CHECK_EQ(count_of("turnclose"), 330L);
+}
+
+// A RESTORE one of whose writes fails at the server (an encode that throws, through T3's seam) answers that error;
+// the writes it acknowledged stand, as PUTs' would, and are checkpointed.
+void test_a_failed_restore_answers_its_error() {
+	CHECK_TRUE(put_index("turnfail", POSITIVE_IDS));
+	std::string reply;
+	const auto before = settled_checkpoints();
+	ShardEndpoint::seam_encode_throws_at = 4;
+	const auto status = http_call("RESTORE", "/turnfail/", {unnamed(0, 300)}, "application/x-ndjson", &reply);
+	CHECK_EQ(ShardEndpoint::seam_encode_throws_at.load(), -1);   // the seam fired
+	ShardEndpoint::seam_encode_throws_at = -1;
+	CHECK_GE(status, 400);
+	CHECK_TRUE(reply.find("Test seam: a deferred write") != std::string::npos);
+	if (status < 400) {
+		std::fprintf(stderr, "  RESTORE answered %d: %.300s\n", status, reply.c_str());
+	}
+	// The failed write's stale index is replaced, and its close may checkpoint: the count is reported, not required.
+	std::fprintf(stderr, "  %llu checkpoints by the answer\n", static_cast<unsigned long long>(ShardEndpoint::group_checkpoints.load() - before));
+	CHECK_EQ(count_of("turnfail"), 299L);
+	CHECK_TRUE(eventually([&] { return ShardEndpoint::group_checkpoints.load() > before; }, 10s));
+}
+
 }  // namespace
 
 
@@ -477,6 +541,14 @@ int main(int argc, char** argv) {
 	if (std::string("cancelled").find(filter) != std::string::npos || filter.empty()) {
 		std::fprintf(stderr, "cancelled\n");
 		test_a_failed_encode_chore_fails_its_run_alone();
+	}
+	if (std::string("closing").find(filter) != std::string::npos || filter.empty()) {
+		std::fprintf(stderr, "closing\n");
+		test_a_restore_leaves_its_checkpoint_to_the_autocommit();
+	}
+	if (std::string("failed").find(filter) != std::string::npos || filter.empty()) {
+		std::fprintf(stderr, "failed\n");
+		test_a_failed_restore_answers_its_error();
 	}
 	if (testh::failures != 0) {
 		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);

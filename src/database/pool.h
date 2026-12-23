@@ -280,6 +280,8 @@ public:
 	// leadership() reads by ensure_ready(), and a seam that moves the term before a slice proposes (tests only).
 	static inline std::atomic<std::uint64_t> leadership_reads{0};
 	static inline std::atomic<bool> seam_term_moves{false};
+	// The checkpoints commit_group ran, every index's (tests only).
+	static inline std::atomic<std::uint64_t> group_checkpoints{0};
 	// The chores a RESTORE slice encodes its deferred writes in, at most (indexing-throughput T3), and its seams
 	// (tests only): finalise in prepare, as a write that is not deferred does; a deferred write whose encode throws
 	// (its index in the slice, -1 none); an encode chore that fails as a cancelled one does (its index, -1 none);

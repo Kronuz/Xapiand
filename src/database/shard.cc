@@ -687,6 +687,7 @@ ShardEndpoint::commit_group()
 	freed_covered_ = freed;
 	modified.store(applied_.load() != covers);   // a file freed meanwhile (app.freed) owes the next checkpoint
 	set_revision(eng.revision());
+	group_checkpoints.fetch_add(1, std::memory_order_relaxed);
 	co_return true;
 }
 

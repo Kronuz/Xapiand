@@ -322,6 +322,54 @@ memory-floor and drop-open-verify release those files.
 S6 trims JC's apply (0.011 to 0.007, 0.023 to 0.015) and leaves the segment build. It is not the way past the
 JC cap; strata-parallel-ingest is.
 
+### S7. A RESTORE ends without its checkpoint (indexing-throughput; durability, the lead's check 2026-12-23)
+
+Before: every RESTORE request checkpointed at its end, whether it asked `?commit` or not. `restore_database_view`
+opened its `DocIndexer` with `DB_DISABLE_AUTOCOMMIT` and called `indexer->commit()` on every exit, success or
+failure: `DocIndexer::commit`, `ShardEndpoint::commit`, `commit_group`, `checkpoint(*group_)` and its
+`sync_and_commit`, whose device flush was 14.0% of C-logs' wall after T3 (docs/perf/indexing-restructure.md).
+speed-floor's driver sends `?commit` on its last batch only, so every other request paid a checkpoint it did not ask
+for: the Xapian path's closing commit, kept after journal-replaces-wal made the group's log the WAL.
+
+Mechanism: a RESTORE closes with the checkpoint only when it asks `?commit` or a refresh level (`refresh=true`,
+`wait_for`: the checkpoint is what refreshes a RESTORE before its answer). Otherwise it opens with the autocommit on,
+`DocIndexer::commit` writes what is pending and skips the checkpoint, and each slice's `finish_write(false)`
+schedules the debounced autocommit, as a PUT without `?commit` does. Every write, PUT or RESTORE, is acknowledged at
+the log's durability; `?commit` is the one opt-in to a checkpoint. A RESTORE that fails answers its error as before;
+what it wrote before the failure is logged and acknowledged per write, so it stands and replays as a PUT's would,
+and the autocommit checkpoints it.
+
+What an acknowledged write rests on: at `ack=none` its placement in the local log (strata/group/answer.hh), at
+`ack=quorum` the proposer's apply of that placement. Either way the log's turn sync came first, and the reopen replays
+the log past the last checkpoint. The checkpoint adds publication (the index's revision, the log's truncation point),
+not a write's durability, except where the log's sync is weaker than the checkpoint's device flush:
+
+| Platform, flush mode (D177) | the log's sync before an acknowledgement | the checkpoint's device flush | an acknowledged RESTORE write, before and after S7 |
+|---|---|---|---|
+| macOS, plain (the default) | `F_BARRIERFSYNC`: ordered ahead of later writes, left in the drive's cache | `F_FULLFSYNC`: `PosixIO::flush_device` in `sync_and_commit`'s `settle_journal` and `settle` (T3's profile: 985 samples); an ordering point instead where the loop's durability names one device | before: power-loss durable once the RESTORE answered (its checkpoint flushed the journal device first); after: survives a kill and an OS crash, and a power loss keeps an ordered prefix of it, as a PUT's write does today |
+| macOS, `--full-flush-ordering` | `F_FULLFSYNC` | `F_FULLFSYNC` | durable at its acknowledgement, before and after |
+| Linux | `fdatasync` | `syncfs` | durable at its acknowledgement, before and after |
+| FreeBSD | `fsync` | the directory's `fsync` | durable at its acknowledgement, before and after |
+
+So on macOS's default plain mode S7 gives a RESTORE a PUT's durability, where before its answer also meant a full
+flush: a client that needs the power-loss guarantee per request asks `?commit`, or runs the node with
+`--full-flush-ordering`. Elsewhere nothing changes per acknowledgement.
+
+Proof: tests/test_indexing_restructure_crash.cc puts the index's files and the group's journal on faultlab's faultfs
+(the journal through `Groups::set_journal_io`), writes a checkpointed slice, then a slice of replaces and new keys
+acknowledged with no checkpoint, cuts the power and crashes keeping durable bytes only. With full syncs and with
+Linux's calls, every acknowledged document is there at its version after the reopen, at `ack=quorum` and `ack=none`;
+in macOS plain mode the checkpoint survives whole and the acknowledged writes past it survive as an ordered prefix.
+Its mutant skips the strata write of every entry above strata's durable head at a recovered open (the replay past
+the checkpoint) and must fail. tests/test_indexing_restructure_turn.cc's `closing` shows a RESTORE without `?commit`
+answers with no checkpoint, reads its writes at once and is checkpointed by the autocommit, at both ack levels, and
+that `?commit` and the refresh levels close with one; its mutant restores `DB_DISABLE_AUTOCOMMIT` on every RESTORE.
+`failed` shows a RESTORE one of whose writes fails at the server (an encode that throws) answers that error, and the 299 writes it acknowledged stand and are checkpointed (the failed write's stale index is replaced, and that close may checkpoint first). Upper bound on C-logs:
+1 / (1 - 0.14) = 1.16x docs/s, less on this latency-bound load.
+
+Independent of group-commit-flush's B2 hazards (shard.cc `modified`, pool.h `committed_`, the single
+`commit_flight_`): no turn is released early, and the commit left is the one the autocommit already runs.
+
 ## Allocation ownership on the hot path
 
 | Object | Owner | Lifetime | Reset |
