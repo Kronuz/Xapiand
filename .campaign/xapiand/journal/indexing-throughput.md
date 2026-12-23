@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review
+State: waiting on jobs 58e17f aacd25 1085a3 cef47c 2cf8c8 79ca14 9ddfec
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,6 +82,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   with it T3's throughput. No pressure point keeps both; the trade is stated at 8 MiB. Branch
   probe/indexing-throughput/log-quarter is the probe's only home (the lead may delete it).
 
+- S7 evidence rerun at Xapiand:917da32c5 (the docs and hwm_buckets.py count as the set's code): T2 turn test
+  261223-105601-58e17f, suite 261223-105601-aacd25 (027dae's and 7a5905's), turn tests 261223-105602-1085a3, crash
+  test 261223-105602-cef47c, TSan 261223-105602-2cf8c8; mutants (--fails-without, --for A6) M-replay
+  261223-105612-79ca14, M-close 261223-105615-9ddfec.
+
 ## Next
 
 1. Lead rules on the peak trade (Blocked on). S7's evidence reruns at the docs head (the set's docs count as code).
@@ -114,7 +119,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-063750-66b12e (turn tests), 261223-063801-0b4fee (TSan, 481 + 10,610 checks), 261223-063804-7a5905 (suite): passed at Xapiand:2f2e8cf60 |
+| A4 | 261223-105602-1085a3 (turn tests), 261223-105602-2cf8c8 (TSan), 261223-105601-aacd25 (suite): queued at Xapiand:917da32c5 (passed at 2f2e8cf60 as 66b12e, 0b4fee, 7a5905) |
 | A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
 
 S7 step evidence at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
