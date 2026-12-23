@@ -325,7 +325,7 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 				if (!*alive) {
 					return;
 				}
-				if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
+				if (!a && again_after(retry.op, std::nullopt)) {  // MUTANT m1: unplaced not retried
 					again(std::move(retry), until, backoff, std::move(done));
 					return;
 				}
@@ -416,7 +416,7 @@ ShardMap::serve(rpc::Service& service)
 				return;
 			}
 			answer(std::move(request), [this, call](Answer a, bool unplaced) {
-				if (unplaced) {
+				if (false && unplaced) {  // MUTANT m1: unplaced served unavailable
 					// Refused before it was proposed: this replica does not lead, whatever the copy says; the asker asks again.
 					const NodeId hint = remote_.leader ? remote_.leader() : 0;
 					call->post([call, hint = hint == self_ ? 0 : hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
