@@ -109,3 +109,87 @@ By reading:
   replacement (cert-ca-replace); the server.cc `on_renewal` logging follow-up (not at b541acd6a).
   The server logs no renewal line at this commit, so R1's round reason is read from code, not a log.
 - Session: a subagent of the lead, not a session titled `xapiand · reviewer cert-renewal correctness`.
+
+## Re-check (fix round, 5714f0fd1)
+
+Commit: 5714f0fd1
+Verdict: CHANGES
+Date: 2026-12-23
+
+Scope: `git diff b541acd6a 5714f0fd1` (cert_renewal.{cc,h}, node.{cc,h}, membership_root.{cc,h},
+membership_node.h, identity.h, server.cc, the mechanism doc, the tests); f7973f200 and 050f49455
+change only the journal. Plus the whole renewal state machine, since R1's fix adds a transition
+(`due` at a leader straight to `local`).
+
+### Evidence relied on
+
+Jobs at f7973f200 (same code): A1 261223-045625-76f00b passed (8 unit cases, `links`, `cold`,
+`closed`, `single`); A3 261223-045627-a08b6c passed (`retired`, `copy`, `exchange`). Mutants, each
+failed with its FAIL line: R1 9a3c94 (no `leads`: `closed` FAIL "node1, opened past its notAfter,
+renews", serial unchanged), R2 3a6e94 (membership not reloaded: test_cert_renewal.cc:393), R3
+b19488 (renew_from_copy without the retired and node checks: :333, never stopped), R4 587945 (no
+not-newer guard: :404), R6 fea925 (reload stops: :418). Still queued: A2 crash 246ac3, TSan unit
+cases 7f70b2. CI run 51315117993 at 050f49455: TSan, ASan+UBSan, both sanitizer unit-test jobs and
+the docs E2E green; "Build + unit + smoke" red at async_check (R7), so the plain ctest and smoke
+never ran in CI.
+
+### Questions
+
+1. Same admission at the leader: yes. `renew_from_copy` (node.cc:71-92) runs `prepare_admit`
+   (membership_root.cc:181) over the copy with an empty token, for this node's own key only:
+   a pinned active key answers its node, a retired pin is `retired` (mapped to stopped,
+   node.cc:78-80), another node's pin or an unpinned key is refused (node.cc:81-82, the token check
+   fails with no secret). The answer goes through `issued()` like an exchange's, so the skew check
+   and the not-newer guard apply (cert_renewal.cc:239-250, via from_copy at :223-236). One
+   difference from the leader's exchange path: `admit` prepares over `sp::view(ix, pending)`
+   (membership_root.cc:703), the copy over the applied index only (:977), so a removal of the
+   leader appended but not yet committed is invisible to it (N1). Node records are never erased
+   (the only `write::erase` is namespaces', membership_root.cc:306), so "a node the membership no
+   longer holds" is always a retired pin, and that refuses.
+2. Deposed or dual leader: bounded, and no wider than what main already does. `leads()` reads the
+   home snapshot (refreshed every `every_`, membership_root.cc:1145-1150), and `issue_from_copy`
+   re-checks on the group's loop that the replica is a voter, is Leader or hears no leader, and has
+   applied all it knows committed (membership_root.cc:970). A stale leader that still believes it
+   leads passes, as a leaderless voter already did on the cold path (design N7, accepted). The
+   exchange path at a stale leader already signed without a quorum: a pinned key's `prepare_admit`
+   is `skipped`, which `submit` returns without proposing (membership_root.cc:707-708). The copy
+   path is narrower: it signs only this node's own key (node.cc:81), never a token admission
+   (those need a commit). What bounds the certificate: lifetime L, the same key (its pin is the
+   identity), and peers' retired pins (M5) once they learn the removal. A snapshot that says
+   "leader" while the group says follower ends the round `nullopt` and backs off 1 s doubling,
+   never a hang; the next refresh sends it to the exchange.
+3. R2: yes for new dials. `Membership::tls_` has exactly one reader, `dial_seed` at
+   membership_node.cc:554, taken by value per dial; the test compares that context's leaf with the
+   saved node.pem, renewed past the first (test_cert_renewal.cc:388-393), and the mutant fails
+   there. Accepts are not Membership's: it listens on nothing; the transport's accept and dial side
+   is reloaded by HostTransport::reload and shown by `links` (four lifetimes, nothing refused) in
+   76f00b. The dial in seed-rejoin asserts reaching node 1 with no refusal, which, as the commit
+   says, TLS 1.3 cannot fail on the dialer's side; it is not the proof, the context check is.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Status | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|---|
+| R1 | no | defect | this branch | closed | A root leader renews in process from its copy (`leads`, cert_renewal.cc:196-199; node.cc:319); `issue_from_copy` admits at a leading voter (membership_root.cc:970). A closed founder opened past notAfter renews and a joiner is never refused `ca`; a cluster of one restarted past notAfter renews. | 76f00b (`closed`, `single`, `links`, `cold` pass); mutant 9a3c94 fails `closed` | done | every admitted node can renew whatever its own certificate's state | |
+| R2 | no | gap | this branch | closed | `seed-rejoin` checks Membership's dial context is the renewed node.pem past the first notAfter (test_cert_renewal.cc:339-396). | mutant 3a6e94 fails :393; membership_node.cc:554 the only reader | done | every holder of the node context is reloaded | |
+| R3 | no | gap | this branch | closed | `copy` (test_cert_renewal.cc:314-337): an active copy signs, same key, later notAfter; after removal refused `retired`, stopped, node.pem unchanged. The other-node and unpinned branches (node.cc:81-82) have no case of their own (N2). | a08b6c passes; mutant b19488 fails :333 | done | one issuance path and one admission predicate | |
+| R4 | no | gap | this branch | closed | `not-newer`: an issuer caching an hour, one save and one reload, later rounds logged "no newer" at most 6 in 5 s, not stopped (test_cert_renewal.cc:398-412). | mutant 587945 fails :404 | done | renewal never re-arms on a stale answer | |
+| R5 | no | nit | this branch | closed | `alive_` is `std::shared_ptr<std::atomic<bool>>` (cert_renewal.h:119), so the destructor's write races nothing. | reading; CI TSan jobs green at 050f49455; 7f70b2 queued | done | | |
+| R6 | no | nit | this branch | closed | A reload that throws backs off with a warning and the next round saves and reloads (cert_renewal.cc:273-276, `failed(..., warn)` :288-299; doc row updated). | `reload-throws` in 76f00b; mutant fea925 fails :418 | done | | |
+| R7 | yes | gap | this branch | open | CI's `async_check --strict` fails on the branch, so "Build + unit + smoke" is red and its ctest and smoke never ran: `async_allowlist.tsv:99` identity.cc covers 34 hits, allows 32 (new: `renewal_request` identity.cc:360, `save_joined` :378); `:102` identity.h covers 15, allows 13 (identity.h:136, :147); `cert_renewal.h:56` (`std::filesystem::path state`) unclassified. Both functions run on the Node's writer thread (cert_renewal.cc:173-177, 254-259), so this is a missing classification, not a reactor-path block. The allowlist is unchanged on the branch. | CI run 51315117993 job 158524167215; reproduced at 5714f0fd1 with `python3 -I harness/async_check.py --root WT --strict` | Rows (or counts) for renewal_request, save_joined and Renewal::Options::state naming the writer thread; the test is CI's async_check, then its ctest and smoke, green at the fixed head. | every blocking primitive on a reactor-reachable path is classified | |
+
+Non-blocking notes:
+
+- N1: the copy path at a leader prepares over the applied index, not `pending` (membership_root.cc:977
+  vs :703): a pending removal of the leader is invisible for one commit latency. Bounded as in Q2;
+  passing `pending` through would make it the exchange path's view exactly.
+- N2: renew_from_copy's other-node and unpinned refusals (node.cc:81-82) have no unit case; by
+  reading unreachable today (records never erased, the key is this node's own), so a case is
+  optional.
+- N3: `copy` drives renew_from_copy at node 1, the leader, through `cold_ready`; nothing unit-tests a
+  copy issue at a voter that hears no leader. The process `cold` case covers it (76f00b).
+
+Not run: A2 `crash` (246ac3) and the TSan unit cases (7f70b2) are queued; this verdict does not
+depend on them, but landing does. CI's plain ctest and smoke at the head (blocked by R7). No probe
+of my own: every question settled by reading and the jobs above. Session: a subagent of the lead,
+not a session titled `xapiand · reviewer cert-renewal correctness`.
