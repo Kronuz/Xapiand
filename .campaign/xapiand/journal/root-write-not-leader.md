@@ -1,6 +1,6 @@
 # root-write-not-leader: journal
 
-State: waiting on jobs 261223-110252-eac9cd 261223-110258-a4c887 261223-110304-9a95ee 261223-110311-7652b3 261223-110320-25a63a 261223-110328-814a95 261223-110340-25dbb3 261223-110347-34caa9 261223-110354-71c797 261223-110359-b9045c (fix round 2 at Xapiand:78c845d4f, ready for review)
+State: waiting on jobs 261223-110252-eac9cd 261223-110258-a4c887 261223-110304-9a95ee 261223-110311-7652b3 261223-110320-25a63a 261223-110328-814a95 261223-110340-25dbb3 261223-110347-34caa9 261223-110354-71c797 261223-110359-b9045c 261223-111019-46cdd0 261223-111028-52e41e 261223-111037-4a8f5a (fix round 2 at Xapiand:78c845d4f, ready for review)
 Quest: .campaign/xapiand/quests/root-write-not-leader.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -46,7 +46,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Mutants on 78c845d4f: m5-refusal-at-stamp-unknown (82aa37397: replace's refusal still at the stamp answers unknown, as
   610c7a8c8), m6-create-inflight-absent (86ceada49: a create refused against one in flight answers no record, as
   610c7a8c8), m3-read-at-leader-r2 (313fd95ff: m3 rebuilt, its two lines unchanged but the code around them moved).
-  m1, m4 (shard_map.cc) and m2 (`placed`) revert code this round left alone. Refs local; the lead pushes them if needed.
+  m1, m4 and m2 rebuilt on 78c845d4f too (-r2 refs; `campaign brief` stopped counting fc5a95, 65dd9b, 43efd0 at the
+  new code). All mutant refs pushed.
 
 ## Next
 
@@ -77,8 +78,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-110252-eac9cd (root_write_inflight x5 at the fix); 261223-110258-a4c887 (root_write_handoff x10); 261223-110304-9a95ee (cluster_parity_delete_twice x20); fails without: 261223-110311-7652b3 (inflight at m5), 261223-110320-25a63a (inflight at m6), 261223-110328-814a95 (handoff at m3-r2), 261223-070229-fc5a95 (m4), 261223-070425-65dd9b (m1) |
-| A2 | 261223-110340-25dbb3 (placed_boundary at 7e2ab3b0c); fails without: 261223-062646-43efd0 (m2) |
+| A1 | 261223-110252-eac9cd (root_write_inflight x5 at the fix); 261223-110258-a4c887 (root_write_handoff x10); 261223-110304-9a95ee (cluster_parity_delete_twice x20); fails without: 261223-110311-7652b3 (inflight at m5), 261223-110320-25a63a (inflight at m6), 261223-110328-814a95 (handoff at m3-r2), 261223-111019-46cdd0 (handoff at m1-leader-no-retry-r2 82c41d85b), 261223-111028-52e41e (handoff at m4-serve-unavailable-r2 0ac188cd7) |
+| A2 | 261223-110340-25dbb3 (placed_boundary at 7e2ab3b0c); fails without: 261223-111037-4a8f5a (placed_boundary at m2-placed-as-unplaced-r2 74e451947) |
 | A3 | 261223-110347-34caa9 (delete_writers 20 rounds beside busy loops, --cpus 8, at 7e2ab3b0c) |
 | A4 | 261223-110354-71c797 (TSan cluster_shard_map_* and cluster_server_*, --cpus 4); 261223-110359-b9045c (campaign verify build-test) |
 
