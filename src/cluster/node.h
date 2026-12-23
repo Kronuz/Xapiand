@@ -115,6 +115,11 @@ struct NodeOptions {
 	std::function<SearchParts*()> searches;
 };
 
+// M8's in-process renewal of `node`'s key (a root leader's own, the cold path's): the root's admission
+// predicate over this replica's copy, then the Issuer. On the root's home loop; `done` runs there.
+void renew_from_copy(membership::RootRecords& root, NodeId node, const Identity& cluster, const std::string& name,
+					 RenewalRequest request, std::function<void(Renewal::Issued)> done);
+
 class Node {
   public:
 	// Reads the state directory's files, then binds the cluster port unless closed; a damaged file

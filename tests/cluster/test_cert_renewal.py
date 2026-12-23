@@ -8,6 +8,10 @@ crash          a node SIGKILLed around its renewal point, again and again, resta
                the CA, unexpired), and writes land at it; one stopped past its notAfter renews as it starts (A2)
 cold           three root voters, two killed: the third, hearing no root leader past its renewal point, renews from its
                own copy of the root (a new serial, the CA as issuer) (D3)
+closed         a closed founder (a cluster of one) stays closed past its notAfter, then a token opens its port: as the
+               root leader it renews in process, and a second node joins it with the token (R1)
+single         an open cluster of one, stopped past its notAfter and started again: the root's one voter renews in
+               process (R1)
 exchange       the renewal exchange (DTJN0002 with a member's saved key and no secret) at a member that relays and at
                the root leader issues a certificate for the same node and key with the token used up; a stranger's key
                with no secret is refused `token`; the old and the renewed certificate both get a hello from a member
@@ -316,6 +320,64 @@ def test_cold(binary: str, root: Path) -> None:
         c.stop()
 
 
+def renewed_from(state: Path, old: dict[str, str], seconds: float) -> bool:
+    return until(lambda: certificate(state).get("serial") not in ("", old.get("serial")), seconds, 0.5)
+
+
+def test_closed(binary: str, root: Path) -> None:
+    p1, p2 = free_port(), free_port()
+    one = Process(binary, root, "node1", ["--cluster-port", str(p1), "--no-multicast"])
+    nodes = [one]
+    try:
+        check(one.ready(), "node1 founds closed")
+        state = one.data / ".xapiand" / "cluster"
+        old = certificate(state)
+        time.sleep(max(0.0, int(old.get("notAfter", "0")) + 3 - time.time()))
+        check(time.time() > int(old.get("notAfter", "0")), "node1 stays closed past its notAfter")
+        token = one.create("--uses", "1")  # opens its port: listen() starts the renewal
+        ok = renewed_from(state, old, 3 * LINKED_LIFETIME)
+        x = certificate(state)
+        check(
+            ok and not valid_renewal(x, state, LINKED_LIFETIME) and int(x.get("notAfter", "0")) > time.time(),
+            f"node1, opened past its notAfter, renews ({old.get('serial')} -> {x.get('serial')}: "
+            f"{valid_renewal(x, state, LINKED_LIFETIME)})",
+        )
+        check("renews from its copy of the root: it leads the root" in one.text(), "node1 logs its in-process renewal")
+        args2 = ["--cluster-port", str(p2), "--no-multicast", "--seed", f"127.0.0.1:{p1}"]
+        two = Process(binary, root, "node2", args2, token=token)
+        nodes.append(two)
+        check(two.ready(60.0), "node2 joins node1 with the token")
+        check("the token is refused: ca" not in two.text(), "node2's join is never refused `ca`")
+    finally:
+        for p in nodes:
+            p.stop()
+
+
+def test_single(binary: str, root: Path) -> None:
+    p1 = free_port()
+    args = ["--cluster-port", str(p1), "--no-multicast"]
+    one = Process(binary, root, "node1", args)
+    try:
+        check(one.ready(), "node1 founds")
+        one.create("--uses", "1")  # opens its port: an open cluster of one
+        state = one.data / ".xapiand" / "cluster"
+        time.sleep(2)
+        old = certificate(state)
+        one.stop()
+        time.sleep(max(0.0, int(old.get("notAfter", "0")) + 3 - time.time()))
+        one = Process(binary, root, "node1", args)
+        check(one.ready(), "node1 starts past its notAfter")
+        ok = renewed_from(state, old, 3 * LINKED_LIFETIME)
+        x = certificate(state)
+        check(
+            ok and not valid_renewal(x, state, LINKED_LIFETIME) and int(x.get("notAfter", "0")) > time.time(),
+            f"node1, the root's one voter, renews past its notAfter ({old.get('serial')} -> {x.get('serial')}: "
+            f"{valid_renewal(x, state, LINKED_LIFETIME)})",
+        )
+    finally:
+        one.stop()
+
+
 def test_exchange(binary: str, root: Path) -> None:
     ports = {f"node{i}": free_port() for i in range(1, 5)}
     seed1 = f"127.0.0.1:{ports['node1']}"
@@ -419,7 +481,14 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 2
     binary, case = sys.argv[1], sys.argv[2]
-    cases = {"exchange": test_exchange, "links": test_links, "crash": test_crash, "cold": test_cold}
+    cases = {
+        "exchange": test_exchange,
+        "links": test_links,
+        "crash": test_crash,
+        "cold": test_cold,
+        "closed": test_closed,
+        "single": test_single,
+    }
     lifetime = LIFETIME if case == "exchange" else LINKED_LIFETIME
     os.environ["XAPIAND_CLUSTER_CERT_LIFETIME"] = str(lifetime)  # a test build's switch
     root = Path(tempfile.mkdtemp(prefix=f"cert_renewal.{case}.", dir=os.getcwd()))

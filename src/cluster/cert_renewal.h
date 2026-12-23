@@ -27,6 +27,7 @@
 
 #pragma once
 
+#include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint64_t
 #include <filesystem>  // for std::filesystem::path
@@ -86,18 +87,19 @@ class Renewal {
 	std::uint64_t renewed() const noexcept { return renewed_; }
 	// On the home loop: a line for the log, a warning past the certificate's warn point or for a refusal.
 	std::function<void(bool warning, const std::string&)> on_log;
-	// On the home loop, set before start(): whether a round that failed at every target may sign in
-	// process (a root voter hearing no root leader), and that signing, through the root's admission
-	// predicate over this node's copy and an Issuer (the design's "A cold cluster"). `done` runs on
-	// the home loop.
-	std::function<bool()> cold_ready;
-	std::function<void(RenewalRequest, std::function<void(Issued)> done)> cold;
+	// On the home loop, set before start(): `local` signs in process, through the root's admission
+	// predicate over this node's copy and an Issuer; `done` runs on the home loop. A round signs this
+	// way at once while `leads` holds (the root leader: its own leaf may have expired, so it never dials),
+	// or once every target failed while `cold_ready` holds (a root voter hearing no leader, "A cold cluster").
+	std::function<bool()> leads, cold_ready;
+	std::function<void(RenewalRequest, std::function<void(Issued)> done)> local;
 
   private:
 	void arm(const std::shared_ptr<asio::ssl::context>& tls);
 	void wait(std::chrono::system_clock::time_point until);
 	void round();
-	void failed(const std::string& why, bool at_cap);
+	void failed(const std::string& why, bool at_cap, bool warn = false);
+	void from_copy(RenewalRequest request, std::string why);
 	void issued(kronuz::consensus::transport::Joined joined);
 	void log(bool warning, const std::string& line) const;
 
@@ -114,7 +116,7 @@ class Renewal {
 	State state_ = State::armed;
 	bool started_ = false;
 	std::uint64_t renewed_ = 0;
-	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // home loop: false once stopped
+	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);  // false once stopped or destroyed
 };
 
 } // namespace cluster

@@ -193,6 +193,10 @@ void Renewal::round() {
 				failed(p.error, false);
 				return;
 			}
+			if (local && leads && leads()) {
+				from_copy(std::move(*p.request), "it leads the root");
+				return;
+			}
 			auto request = *p.request;
 			task::spawn(tasks_, exchange(home_, tasks_, std::move(p.endpoints), std::move(*p.request), options_.name, options_.node, options_.exchange),
 						[this, alive, request = std::move(request)](std::exception_ptr e, std::optional<Exchanged> x) mutable {
@@ -205,26 +209,30 @@ void Renewal::round() {
 								log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + x->why + ")");
 							} else if (x->joined) {
 								issued(std::move(*x->joined));
-							} else if (x->unknown || !cold || !cold_ready || !cold_ready()) {
+							} else if (x->unknown || !local || !cold_ready || !cold_ready()) {
 								failed(x->why, x->unknown);
 							} else {
-								// Every target failed at a root voter hearing no leader: the cold path signs in process.
-								cold(std::move(request), [this, alive, why = std::move(x->why)](Issued i) {
-									if (!*alive || state_ != State::due)
-										return;
-									if (i.retired) {
-										state_ = State::stopped;
-										log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + i.why + ")");
-									} else if (i.joined) {
-										log(false, "cluster: node " + std::to_string(options_.node) + " renews from its copy of the root: " + why);
-										issued(std::move(*i.joined));
-									} else {
-										failed(why + "; from its copy of the root: " + i.why, false);
-									}
-								});
+								from_copy(std::move(request), std::move(x->why));  // every target failed at a root voter hearing no leader
 							}
 						});
 		});
+	});
+}
+
+// In process, from the root's copy: a leader's own renewal, or the cold path's.
+void Renewal::from_copy(RenewalRequest request, std::string why) {
+	local(std::move(request), [this, alive = alive_, why = std::move(why)](Issued i) {
+		if (!*alive || state_ != State::due)
+			return;
+		if (i.retired) {
+			state_ = State::stopped;
+			log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + i.why + ")");
+		} else if (i.joined) {
+			log(false, "cluster: node " + std::to_string(options_.node) + " renews from its copy of the root: " + why);
+			issued(std::move(*i.joined));
+		} else {
+			failed(why + "; from its copy of the root: " + i.why, false);
+		}
 	});
 }
 
@@ -263,9 +271,8 @@ void Renewal::issued(ct::Joined joined) {
 				if (reload_)
 					reload_(tls);
 			} catch (const std::exception& e) {
-				state_ = State::stopped;
-				log(true, "cluster: node " + std::to_string(options_.node) + "'s renewed certificate does not reload (" + e.what() +
-							  "): the node runs on its old one until a restart loads the saved files");
+				// The node runs on its old certificate; the next round saves and reloads a newer one.
+				failed(std::string("the renewed certificate does not reload: ") + e.what(), false, true);
 				return;
 			}
 			++renewed_;
@@ -276,8 +283,9 @@ void Renewal::issued(ct::Joined joined) {
 	});
 }
 
-// A round that ended unissued: backoff, 1 s doubling to min(5 min, L/24), or the cap at once.
-void Renewal::failed(const std::string& why, bool at_cap) {
+// A round that ended unissued: backoff, 1 s doubling to min(5 min, L/24), or the cap at once; a
+// warning past the warn point, at the cap, or when `warn`.
+void Renewal::failed(const std::string& why, bool at_cap, bool warn) {
 	state_ = State::backoff;
 	const auto life = times_ ? times_->expires - times_->begins : std::chrono::system_clock::duration{};
 	const auto cap = std::max<std::chrono::milliseconds>(std::chrono::milliseconds(1000),
@@ -285,7 +293,7 @@ void Renewal::failed(const std::string& why, bool at_cap) {
 	pause_ = at_cap ? cap : std::min(pause_, cap);
 	const auto now = options_.now();
 	const bool late = times_ && now >= times_->warn;
-	log(late || at_cap, "cluster: node " + std::to_string(options_.node) + "'s certificate renewal failed (" + why + "); " +
+	log(late || at_cap || warn, "cluster: node " + std::to_string(options_.node) + "'s certificate renewal failed (" + why + "); " +
 							(times_ ? (now >= times_->expires ? "it expired at " : "it expires at ") + utc(times_->expires) : std::string()) +
 							", next try in " + std::to_string(pause_.count()) + " ms");
 	wait(now + pause_);

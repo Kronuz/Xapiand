@@ -68,6 +68,29 @@ void Node::bind(std::uint16_t port) {
 	}
 }
 
+void renew_from_copy(membership::RootRecords& root, NodeId node, const Identity& cluster, const std::string& name,
+					 RenewalRequest request, std::function<void(Renewal::Issued)> done) {
+	membership::RootRecords::Join join{{}, name, transport::key_pin(transport::join_detail::key_of(request.key).get())};
+	root.issue_from_copy(std::move(join), [node, cluster, key = std::move(request.key), done = std::move(done)](std::optional<membership::RootRecords::CopyIssue> c) {
+		Renewal::Issued out;
+		if (!c) {
+			out.why = "this replica is no voter leading or hearing no leader, or it is behind";
+		} else if (c->admission.refusal == "retired") {
+			out.retired = true;
+			out.why = "retired";
+		} else if (c->admission.node != node) {
+			out.why = c->admission.node ? "the copy names its key node " + std::to_string(c->admission.node) : c->admission.refusal;
+		} else {
+			try {
+				out.joined = sign_renewal(c->record, cluster, node, key);
+			} catch (const std::exception& e) {
+				out.why = e.what();
+			}
+		}
+		done(std::move(out));
+	});
+}
+
 void Node::listen(const std::function<void()>& opened) {
 	if (!running_ || !closed_.load()) {
 		throw std::logic_error("cluster node: listen() once, on a closed node that runs");
@@ -293,27 +316,10 @@ void Node::start() {
 				on_renewal(warning, line);
 		};
 		if (root_) {
+			renewal_->leads = [this] { return root_->leader() == options_.node; };
 			renewal_->cold_ready = [this] { return root_->leader() == 0; };
-			renewal_->cold = [this](RenewalRequest request, std::function<void(Renewal::Issued)> done) {
-				membership::RootRecords::Join join{{}, options_.name, transport::key_pin(transport::join_detail::key_of(request.key).get())};
-				root_->cold_issue(std::move(join), [this, key = std::move(request.key), done = std::move(done)](std::optional<membership::RootRecords::ColdIssue> c) {
-					Renewal::Issued out;
-					if (!c) {
-						out.why = "this replica is no voter without a leader, or it is behind";
-					} else if (c->admission.refusal == "retired") {
-						out.retired = true;
-						out.why = "retired";
-					} else if (c->admission.node != options_.node) {
-						out.why = c->admission.node ? "the copy names its key node " + std::to_string(c->admission.node) : c->admission.refusal;
-					} else {
-						try {
-							out.joined = sign_renewal(c->record, options_.cluster, options_.node, key);
-						} catch (const std::exception& e) {
-							out.why = e.what();
-						}
-					}
-					done(std::move(out));
-				});
+			renewal_->local = [this](RenewalRequest request, std::function<void(Renewal::Issued)> done) {
+				renew_from_copy(*root_, options_.node, options_.cluster, options_.name, std::move(request), std::move(done));
 			};
 		}
 	}

@@ -147,9 +147,9 @@ task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_exec
 NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,
 						 NodeId node = 0);
 
-// M8's cold path: node `node`'s certificate for its saved key (`key_pem`), signed in process by
+// M8's issue from the root's copy: node `node`'s certificate for its saved key (`key_pem`), signed in process by
 // `record`'s CA and key through the Issuer a root leader uses, for certificate_lifetime(). The
-// caller has admitted the key as `node` (RootRecords::cold_issue). Throws naming what failed.
+// caller has admitted the key as `node` (RootRecords::issue_from_copy). Throws naming what failed.
 kronuz::consensus::transport::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem);
 
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root

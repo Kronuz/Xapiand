@@ -56,15 +56,16 @@ resolution and saves on the node's writer thread.
 | State | Event | Next |
 |---|---|---|
 | armed | the timer (at most `recheck`, an hour, so a wall-clock step moves R within it) | armed, or due once R passed |
+| due | the targets resolved and the files read on the writer, at a node whose `leads` holds (the root leader) | `local`: the root's admission over its copy and an Issuer, in process, with no dial; issued, `retired` or backoff as below |
 | due | the targets resolved and the files read on the writer | an exchange with each target in turn, each bounded by 10 s |
 | due | issued for this node | saving, on the writer |
 | due | refused `retired` | stopped |
 | due | issued but not yet valid on this node's clock | backoff, logged as clock skew |
 | due | issued no later than the current certificate (an issuer's cached answer) | backoff; nothing saved |
-| due | every target failed, at a node whose `cold_ready` holds (a root voter hearing no leader) | `cold`: the root's admission over its copy and an Issuer, in process; issued, `retired` or backoff as above |
+| due | every target failed, at a node whose `cold_ready` holds (a root voter hearing no leader) | `local`, as at the leader |
 | due | refused `token`, every target failed, or the files unreadable | backoff |
 | saving | saved and loaded | `reload` with the new context (every holder: the transport and Membership's seed dials), armed at its R |
-| saving | `reload` throws | stopped, logged; the node runs on its old context until a restart |
+| saving | `reload` throws | backoff, a warning; the node runs on its old context, and the next round saves and reloads a newer certificate |
 | saving | the save threw | backoff |
 | backoff | the timer: 1 s doubling to min(5 min, L/24); `token` waits the cap | due |
 | any | `stop()` | stopped; an answer in flight is dropped |
@@ -72,13 +73,16 @@ resolution and saves on the node's writer thread.
 `cluster::Node` owns the Renewal when it has a state directory. It starts once the node serves its
 cluster port (a closed founder at `listen()`), stops beside the membership in `quiesce()`, and is
 destroyed after the writer thread joins. Its `reload` hands the new context to the transport (links,
-pins' CAs, the join port) and to `Membership::reload` (seed dials). Its cold path asks
-`RootRecords::cold_issue`, which runs `prepare_admit` over the replica's own copy on the group's
-chore, committing nothing, only at a voter that knows no leader and has applied all it knows
-committed; an admitted key gets `sign_renewal` (identity.*): the leader's Issuer over the copy's CA
-and key, in process.
+pins' CAs, the join port) and to `Membership::reload` (seed dials). Its `local` is
+`renew_from_copy` (node.*): `RootRecords::issue_from_copy` runs `prepare_admit` over the replica's
+own copy on the group's chore, committing nothing, only at a voter that leads or knows no leader and
+has applied all it knows committed; a key the copy admits as this node gets `sign_renewal`
+(identity.*): the leader's Issuer over the copy's CA and key, in process. The root leader signs its
+own renewal this way rather than dialing: the exchange needs the member's leaf valid now, and a
+leader whose own certificate expired (a cluster of one opened or restarted past its notAfter) has
+no other member to ask.
 
-A round's targets, in order: the root leader's cluster address, the other members, this node's own
+A round's targets, in order (a root leader has none): the root leader's cluster address, the other members, this node's own
 port, then the seeds and saved peers; a node expired at start has no links, so no directory yet.
 
 ## Overlap and restarts
@@ -104,7 +108,13 @@ or the new `node.pem`, both of this key and CA. A kill after the save starts fro
 3 s behind the issuer logs clock skew and saves nothing; 0.5 s behind renews; with the check before
 the save removed, the 3 s case saves, so the case fails), `issued` (a member whose issuer's clock
 runs an hour ahead: consensus refuses the answer `issued`, the round logs it as clock skew, nothing
-is saved) and `retired` (after the node's removal the renewal stops, refused `retired`).
+is saved), `retired` (after the node's removal the renewal stops, refused `retired`), `copy` (the
+cold path through the founder's copy: an active copy signs; after the node's removal it is refused
+`retired`, the renewal stops, nothing saved), `seed-rejoin` (a joined `cluster::Node` renews, and
+past its first notAfter Membership's own seed dial reaches the founder with no `tls` refusal),
+`not-newer` (an issuer caching its answers an hour: the first renewal saves, every later round is
+logged "no newer" a backoff apart, nothing saved) and `reload-throws` (a reload that throws warns,
+backs off, and the next round renews).
 
 `tests/cluster/test_cert_renewal.py`: `exchange` drives the exchange itself against a live
 cluster of four: a member's key renews at a relaying member and at the leader with its token used
@@ -116,4 +126,6 @@ writes and counts on a 3-shard index at every node each second: every node.pem r
 times (new serial, later notBefore, the CA as issuer, its own key, valid L + L/12) and nothing is
 refused. `crash` SIGKILLs a node at offsets around R and checks each restart's node.pem and writes,
 then starts it past its notAfter and sees it renew. `cold` kills the root leader and one voter: the
-surviving follower renews from its copy.
+surviving follower renews from its copy. `closed` keeps a founder closed past its notAfter and then
+opens it with a token: the leader renews in process and a second node joins it. `single` stops an
+open cluster of one past its notAfter and starts it again: it renews in process.
