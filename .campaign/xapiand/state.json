@@ -35317,7 +35317,9 @@
         "src/database/schema/plan.*",
         "src/database/schema/index.cc",
         "src/index_resolver_lru.*",
-        "tests/test_loop_yield.cc"
+        "tests/test_loop_yield.cc",
+        "src/database/shard.cc",
+        "src/database/pool.h"
       ],
       "landed": [],
       "lenses": [
@@ -35331,7 +35333,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-22T21:08:49",
+      "updated": "2026-12-22T22:39:20",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
