@@ -18943,10 +18943,137 @@
         "src/cluster/server.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-23T08:37:44",
+          "ci": {
+            "commit": "494510f4271f8096afc3ee4bb0f7abd668c91d54",
+            "runs": [
+              51337274477
+            ]
+          },
+          "commit": "786a85c76cb4b9c3f5438f05bb51edbe75e4f74f",
+          "criteria": {
+            "A1": "261223-065526-920846, 261223-065517-4f592b; fails without: 261223-040240-12cc8d, 261223-045630-9a3c94, 261223-045633-3a6e94, 261223-045639-587945, 261223-045643-fea925",
+            "A2": "261223-065513-910774",
+            "A3": "261223-065529-8190be; fails without: 261223-045636-b19488",
+            "A5": "[artifact] docs/mechanisms/cert-renewal.md at 5714f0fd1: the leader's in-process row, the reload-throws row, the shared in-process signing, the new cases"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "494510f4271f8096afc3ee4bb0f7abd668c91d54",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:AddressSanitizer",
+              "commit": "494510f4271f8096afc3ee4bb0f7abd668c91d54",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:ThreadSanitizer",
+              "commit": "494510f4271f8096afc3ee4bb0f7abd668c91d54",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "716dbdbc3a864b0cd4ababffe91c1340c4361480",
+          "reason": "",
+          "tested": "b9c72c4b2cdd9c286eec98d33a0ee8129fd309db"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-17T00:42:15",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-17T00:42:15",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead rulings: B1 (a): quest consensus-issuer-seconds (started) gives Issuer seconds and backdate min(300 s, valid/12); until it lands, build jobs against it with -DFETCHCONTENT_SOURCE_DIR_CONSENSUS=<its worktree or a --ref>; the Xapiand repin (CMakeLists.txt:765) follows one-zstd's pin commit (it holds CMakeLists.txt). B2: src/cluster/CMakeLists.txt and tests/cluster/CMakeLists.txt are in your set; src/cluster/node.* is one-delete's (it changes 73 lines there): build the renewal in cert_renewal.*, test it by constructing it directly, and leave the node.* wiring for last, after one-delete lands (you are ordered after it). B3 (a): A4 moved to quest cert-ca-replace (after you, still first release); your quest file no longer has A4. Design review of your M8 lifecycle section (4fbf7bada) launches now; keep building meanwhile."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:21:58",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-17T01:21:58",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: D3 stays in this quest (it is renewal's issuance path, not CA replacement). src/cluster/membership_root.* is one-delete's like node.* and membership_node.*: the lead adds all three to your set when one-delete lands, for the last wiring step; until then keep the cold path's predicate in cert_renewal.* behind a function membership_root calls. Design recheck of d4c5298f7 launches now. Keep .scratch/cert-renewal/consensus-b1 until the repin."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:25:35",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-17T01:25:35",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead: design re-check APPROVE (Xapiand:9ac33a493, pending job 2bb076). Carry into the code: D1 a mutant job for the skew check (cert_renewal.cc:228-236 removed) failing on a FAIL line; D2 the seed-rejoin process test plus a 'Membership not reloaded' mutant, at the wiring step; D3 the cold-path retired/active test plus its mutant, at the wiring step. N5: share the ct::join exchange step or correct the 'one pair of functions' sentence. N7: state in the design that the cold path is only as current as the voter's copy (a voter removed while down can sign itself; M5's pins refuse it). N8: a test reaching the real 'issued' skew path (cert_renewal.cc:78-79)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-17T01:53:43",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-17T01:53:43",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead: A3 job 261217-012115-f2b3c8 hit the light 30-minute build cap at ninja 525/677 (result invalid, not a test failure); rerun by the lead as 261217-015338-75c2dd at 1f4846ed5, ninja resumes. Use that id in your journal."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T14:23:24",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-21T14:23:24",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Lead (2026-12-21): tests/cluster/CMakeLists.txt is lent to one-zstd (it drops LZ4_OBJ from two link lists; your hunk adds a target elsewhere). It comes back when one-zstd lands; merge main then."
+        },
+        {
+          "announced": {
+            "at": "2026-12-21T16:42:17",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-21T16:42:17",
+          "by": "lead",
+          "id": "msg-6",
+          "text": "Lead (2026-12-21): one-delete landed. The consensus repin rides strata-pin-leave-rows' single pin commit (strata, consensus 008482d, journal), since consensus 008482d needs a journal newer than a2f10bf; your wiring step starts after it, with node.*, membership_node.* and membership_root.* added then."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T03:40:09",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "786a85c76cb4",
+          "at": "2026-12-23T03:40:08",
+          "by": "lead",
+          "id": "msg-7",
+          "text": "Lead: unblocked. records-view and consensus-founding-adopt landed; src/cluster/node.*, membership_node.* and membership_root.* are in the set. Set State off blocked and cite this message."
+        }
       ],
       "milestone": "first-release",
       "needs": [
@@ -18956,9 +19083,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Node certificates renew before they expire (M8)",
-      "updated": "2026-12-23T08:37:12",
+      "updated": "2026-12-23T08:39:03",
       "worktree": "../Xapiand-wt/xapiand/cert-renewal"
     },
     "cheap-reopen": {
