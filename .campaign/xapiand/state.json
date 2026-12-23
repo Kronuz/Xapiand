@@ -51554,6 +51554,38 @@
       "updated": "2026-12-22T13:41:51",
       "worktree": ""
     },
+    "root-write-not-leader": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/shard_map.*",
+        "tests/cluster/test_shard_map.cc",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt",
+        "docs/mechanisms/shard-groups.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "Root writes at a non-leading replica are retried, not answered unknown",
+      "updated": "2026-12-23T03:35:29"
+    },
     "scheduler-lazy-rearm": {
       "accepted": {},
       "after": [],
