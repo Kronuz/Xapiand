@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: waiting on jobs 261223-164808-e369f8 261223-164811-c62cc5 261223-164814-856d95 261223-164817-c05130
+State: ready for review (jobs 261223-164808-e369f8 261223-164811-c62cc5 261223-164814-856d95 261223-164817-c05130; CI on the pushed branch)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
