@@ -3649,6 +3649,31 @@ Request::~Request() noexcept
 }
 
 
+namespace {
+
+// A body's DOM is built in this thread's chunk, so a body that fits allocates (and frees) no 64 KiB block, a free
+// libmalloc ends with an madvise; a larger DOM takes chunks its document frees. A parse never suspends, and a
+// nested one on the same thread takes its own chunks.
+class BodyPool {
+	static constexpr std::size_t size = rapidjson::MemoryPoolAllocator<>::kDefaultChunkCapacity;
+
+	static bool& busy() { thread_local bool busy = false; return busy; }
+	static void* chunk() { thread_local const std::unique_ptr<char[]> chunk(new char[size]); return chunk.get(); }
+
+	const bool held = !busy();
+
+public:
+	rapidjson::MemoryPoolAllocator<> allocator = held ? rapidjson::MemoryPoolAllocator<>(chunk(), size) : rapidjson::MemoryPoolAllocator<>();
+
+	BodyPool() { busy() = true; }
+	~BodyPool() { if (held) busy() = false; }
+	BodyPool(const BodyPool&) = delete;
+	BodyPool& operator=(const BodyPool&) = delete;
+};
+
+}  // namespace
+
+
 MsgPack
 Request::decode(std::string_view body)
 {
@@ -3660,7 +3685,8 @@ Request::decode(std::string_view body)
 	}
 
 	MsgPack decoded;
-	rapidjson::Document rdoc;
+	BodyPool chunks;
+	rapidjson::Document rdoc(&chunks.allocator);
 
 	constexpr static auto _ = phf::make_phf({
 		hhl(JSON_CONTENT_TYPE),
@@ -3789,7 +3815,8 @@ Request::append(const char* at, size_t length)
 					new_raw_offset = raw.find_first_of('\n', raw_peek);
 					if (!json.empty()) {
 						try {
-							rapidjson::Document rdoc;
+							BodyPool chunks;
+							rapidjson::Document rdoc(&chunks.allocator);
 							json_load(rdoc, json);
 							signal_pending = true;
 							objects.emplace_back(rdoc);
@@ -3814,7 +3841,8 @@ Request::append(const char* at, size_t length)
 				raw_offset = raw_peek = raw.size();
 				if (!json.empty()) {
 					try {
-						rapidjson::Document rdoc;
+						BodyPool chunks;
+						rapidjson::Document rdoc(&chunks.allocator);
 						json_load(rdoc, json);
 						signal_pending = true;
 						objects.emplace_back(rdoc);
@@ -4267,7 +4295,8 @@ make_http_log_options()
 	options.prettify = [](std::string_view ct, std::string_view body) -> std::optional<std::string> {
 		try {
 			MsgPack decoded;
-			rapidjson::Document rdoc;
+			BodyPool chunks;
+			rapidjson::Document rdoc(&chunks.allocator);
 			if (ct.find("json") != std::string_view::npos) {
 				json_load(rdoc, body);
 				decoded = MsgPack(rdoc);
