@@ -511,6 +511,49 @@ Speed-floor's classes (A3, jobs 261222-101358-8d9456 C-wiki rounds 1-3 x 10 runs
 Every class keeps its verdict at 8 MiB. C-wiki's disk_bytes is back at master's (1.150 at 4 MiB). The A2 job's C-logs
 docs/s 0.956 and A3's 1.010 bracket master: the second flush per request costs at most 4%.
 
+## Linux: cgroup v2 memory.peak at 8 MiB (quest `memory-floor-linux`)
+
+S is master with the 8 MiB bound (`src/` at Xapiand:19bb39afc); X is v1.0.0-alpha.11 (Xapiand:cfc2a5b80). Both are
+built inside the VM: g++ 13.3, Release with the CMake defaults (LTO on), -G Ninja.
+
+- **VM**: document-gate's Ubuntu 24.04.5 qemu VM (D105), kernel 6.8.0-149-generic, 4 vCPUs (hvf, `-cpu host`, on the
+  i9-9980HK), 5.8 GiB, virtio disk with `cache=none`. Each round is one exclusive host job that boots the VM, runs
+  S and X, and stops it.
+- **Workload**: speed-floor's load, the same as above: `closing_floor.py run` at Xapiand:37f4fec42 over the
+  closing harness at Xapiand:ec4e6d937, `--runs 0`. C-wiki is the first 50,000 articles, C-logs the first 200,000
+  lines. S runs first in odd rounds.
+- **Instrument**: each server runs in its own cgroup v2 directory (`/sys/fs/cgroup/mf/...`, memory controller on).
+  `memory.peak` is read after the server stops. Page cache is dropped before each run. A 20 Hz sampler of
+  `memory.stat` records the anon maximum, because `memory.peak` also counts the page cache of the index the
+  server writes. The harness's own cgroup peak (`peak_memory_bytes`) covers only the load phase. It is equal to
+  `memory.peak` or at most 6% below it.
+- **Scripts**: the home's `.scratch/xapiand/memory-floor-linux/` (`job.sh`, `vm/measure.sh`, `vm/cgwrap.sh`,
+  `vm/sample.py`, `vm/row.py`).
+
+Jobs 261222-190156-43a86a, -472925, -11534e (C-wiki rounds 1-3) and 261222-190157-baed94, -190201-3cfec5,
+-190205-e33be4 (C-logs rounds 1-3). The table gives MiB per round and then the median:
+
+| Corpus | Metric | S | X | S/X (medians) |
+|---|---|---|---|---|
+| C-wiki 50,000 | memory.peak | 351.8, 373.2, 389.9: 373.2 | 673.1, 687.7, 663.8: 673.1 | 0.554 |
+| C-wiki 50,000 | anon max | 156.8, 162.9, 169.8: 162.9 | 315.9, 332.8, 306.1: 315.9 | 0.516 |
+| C-wiki 50,000 | file max | 203.6, 198.6, 218.1: 203.6 | 343.8, 341.5, 344.1: 343.8 | 0.592 |
+| C-logs 200,000 | memory.peak | 399.4, 398.0, 403.9: 399.4 | 478.1, 470.3, 465.1: 470.3 | 0.849 |
+| C-logs 200,000 | anon max | 162.9, 162.2, 167.5: 162.9 | 217.5, 211.0, 207.3: 211.0 | 0.772 |
+| C-logs 200,000 | file max | 227.9, 226.6, 227.8: 227.8 | 251.7, 251.2, 252.2: 251.7 | 0.905 |
+
+S peaks below X on both corpora. On C-wiki it uses 300 MiB less (0.554 of X), and on C-logs 71 MiB less (0.849).
+The two arms' rounds do not overlap on either corpus.
+Without the page cache the gap is wider: S's anon maximum is 0.516 of X's on C-wiki and 0.772 on C-logs. The
+macOS footprint ratios above are 0.906 and 0.764. Both arms hold more anonymous memory on Linux than their macOS
+footprints. X's C-wiki anon maximum is 316 MiB here against a 128 MiB footprint on macOS, which fits glibc's
+per-thread arenas keeping freed memory. That cause is not measured here.
+
+Documents a second (medians, from the same runs): C-wiki S 1,692 and X 1,400, so S/X is 1.21. C-logs S 1,988 and
+X 3,084, so S/X is 0.645. On macOS, S indexes C-logs 1.75 times as fast as X. In this VM S indexes C-logs at 0.645
+of X's rate and C-wiki at a quarter of its macOS rate. This is a speed miss on the VM's virtio disk. It is outside
+this criterion, and it has not been investigated.
+
 ## Files the fix needs
 
 In Xapiand: `src/engine/strata/document.cc`, `src/engine/strata/document.h`, `src/engine/document.cc`,
