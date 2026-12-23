@@ -32,6 +32,11 @@ D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies:
   phase's spread: this quest's deciding A/Bs may run a longer latency phase (a quest-local
   measurement, named in each job); the gate's harness and the A3 table's procedure stay as the
   quest file defines them, and changing those is the owner's call.
+- Lead, 2026-12-23 (site E's unit): option (a). Site E (index resolution: 22-28% of the count
+  classes' busy samples, 9-14% of search's in p5) is one change: its pieces land together and are
+  measured as one A/B with an A/A, because a 1-6% piece cannot resolve inside the spread and the
+  site can. Each piece keeps its own test and identity; the third-loser rule counts sites, not
+  pieces. A3's target stands (every class at most 0.8x X at p50 and p99).
 
 ## May land early
 
