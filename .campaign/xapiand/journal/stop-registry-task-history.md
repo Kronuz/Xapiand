@@ -84,3 +84,72 @@ The mutant 2d0f4c64d (branch mutant/stop-registry-task, parent 277bf2db7) drops 
 Examined: 261223-063759-4bc9c6 (the failing job: node3's `sample` shows every thread idle and the
 main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 
+- A2 read-back failure at 78bf2f21a (261224-100151-db8e20), trimmed 2026-12-24; the probes 82f936, bd2512, ab6936
+  and A2 at c07956382 (c2445b) all exited 0. Its analysis:
+
+  - A2's rerun at the merged head, 261224-100151-db8e20 (code 78bf2f21a), FAILED in round 3, case frozen, at the
+    read-back (tests/test_stop_quorum.py:146 at 78bf2f21a): `FAIL: every acknowledged write reads back at node3 after
+    the restart (missing [0, 1])` (its log, ~/.scratch/campaign/jobs/261224-100151-db8e20/a1/log:8366). Every earlier
+    step passed, the frozen stop in 1.15 s (log:8362).
+    1. What node3 answered (lead's question 1): the job does not say. Its node directories were removed and the
+       harness prints 40 lines per node. What it does show:
+       - node3 serves the read itself from its own replica. It holds one of kept (rf 3), so `Node::route` serves a
+         read at a holder in place (src/cluster/node.cc:701-703, `read && holds` answers nullopt), and
+         `retrieve_document_view` opens it `DB_OPEN`, not linearizable (src/server/search_views.cc:2476-2480). So
+         it is no routing answer and no relay to the leader.
+       - Neither read got a 2xx with a wrong body, which `landed` returns at once. Each read failed its full 30 s
+         bound: node2 is Ready at 10:10:42.549 (log:8441), node1's SIGTERM from the `finally` is at 10:11:44.116
+         (log:8403). That is 61.6 s for d0 and d1 at 30 s each, then d2..d19 in about 1.5 s. node3's log has no line
+         from 10:10:42.78 to 10:11:45.09 (log:8479-8480).
+       - That leaves two readings. (a) node3's copy answers 404 for d0 and d1 while it holds d2..d19 (a hole, not a
+         lag: a replica applies in log order). (b) node3 answers 503 for kept for about 60 s, and it cleared just
+         before d2 was read.
+       tests/test_stop_quorum.py now prints node3's last status and body for each missing read, node1's answer for
+       the same document, and the lines of node1's and node3's logs that name kept (Xapiand:14359d120). A 404 at node3
+       with a 200 at node1 is (a). A 404 at both nodes is a lost acknowledged write. A 503 is (b).
+    2. Attribution (lead's question 2): three probes run the same loop, 16 frozen rounds of one case each beside 4
+       busy loops, with the head's test (`--ref T=14359d120`), and count read-back failures:
+       261224-101720-82f936 runs at the head 14359d120, 261224-101721-bd2512 at the pre-merge head 553d60b36, and
+       261224-101723-ab6936 at master 212fb9cd0. On master the frozen stop check fails every round (the quest's bug).
+       The loop does not stop there, so the read-back count holds at all three commits. The merges since 553d60b36
+       bring no change on a PUT or a GET's path: shard.cc's hunks are RESTORE turns and counters, handler.cc's
+       `DocIndexer::commit` is a bulk path, groups.* adds a test IO hook, membership_root.* is the root's pin index,
+       and strata be39b21b..153f0d02 is placement-root aliases only. The prior is therefore a pre-existing flake
+       that 4 pre-merge rounds were too few to show (1 failure in 12 frozen cases at the head). The probes decide it.
+    3. Not yet ruled (lead's question 3). For (a) with a 200 at node1, the defect is a replica hole: a holder serves
+       reads without acknowledged writes while it has later ones. For a 404 at both nodes, the defect is the loss of
+       acknowledged writes. Both are durability defects outside this quest's file set, and I stop for the lead
+       before fixing either. For (b), the test's bound is too short: `landed` gives each read 30 s
+       (test_stop_quorum.py:143), and kept opening or not leading at node3 outlasts it. The fix there is the test's
+       bound or a wait for the index's readiness.
+
+## Rulings of rounds 1-2 (trimmed from the journal 2026-12-24)
+
+- S1's class: "a group whose last owner is destroyed on a thread that must not block (a loop's, or a task
+  scheduler's that is no loop: the stop's drain, `shutdown_wait`'s poll) never joins it inline there". The rule is
+  named once in pool.cc, `must_not_block()`, which asks `engine::check_may_block`'s condition without reporting.
+  Sites of `inside_run()` used as "may not block", all checked:
+  1. pool.cc `~IndexChores` reap: the hole; now `must_not_block()`. It covers every `IndexChores` a task frame
+     owns (found, found_replica, join_replica, index_delete's in_chore, ...), not only reconcile's.
+  2. pool.cc `place_replica`'s assert (founder lock across I/O): the same hole as an assert; now
+     `assert(!must_not_block())`. Its callers run it inside chores, on workers, where it holds.
+  3. engine/sync.cc `check_may_block`: the rule itself, already counting a task scheduler's thread.
+  4. reactor.h `launch_session` (`.deps`): a frame-pool choice for sessions, not a blocking one; not this class.
+  The one copy left: `must_not_block()` restates sync.cc's condition because src/engine/sync.* is outside the file
+  set. Recommended follow-up (lead's): move it to `engine::may_block()` in sync.h, used by `check_may_block` and
+  pool.cc, so the rule has one home. No other quest holds sync.*.
+- No manager.cc change (held by delete-race-whole): marking `run_control`'s thread `inside_run()` would fix only
+  that thread; the reap condition is where the choice is made, so any thread that runs tasks without a loop is
+  covered.
+- S1's fails-without runs at a mutant, not at 277bf2db7: the tool cancelled the 277bf2db7 run with the head's test
+  (261224-040437-14a9ec, "its test changed"). The mutant reverts only the reap condition, so it isolates the fix.
+- R1's class, "a root lookup in flight at an open node's quiesce is answered at the quiesce", its sites: (1) an ask
+  of the root leader in flight, (2) a backoff timer, (3) its own root's op at the leader, (4) the not-leader
+  redirect. One registry covers all four. Tests: (2) `quiesce` (now < 500 ms, was one backoff), (3)
+  `quiesce_leading` (new: the root's group loop held), (1) and (4) the process cases (`frozen`: node1 frozen, an ask
+  in flight; `ready`/`admitted`: the leading read).
+- The lifecycle table went in with the code this round, not ahead of it for a design check: the lead asked for the
+  fix in this round (msg after de99d5). The design lens can review it with the round.
+- R2 not done: a redirect unit case needs a placement server that answers not_leader naming another node over a
+  real `rpc::Client`/`HostTransport` (test_cert_renewal's fixture scale); not cheap. The process test covers the
+  stop as a whole; R1's hunt can carry it.
