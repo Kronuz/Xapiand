@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: waiting on CI: strata run 51528596183 at 153f0d02, macos-arm64 never acquired a hosted runner twice (GitHub capacity); every other platform green; correctness accepted
+State: waiting on CI: strata run 51528596183 at 153f0d02, attempt 5: macos-arm64 was never acquired by a hosted runner in 4 attempts (GitHub arm64 capacity notice); every other platform green; correctness accepted
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
