@@ -1,0 +1,78 @@
+# root-write-not-leader: journal history
+
+Doing entries trimmed from the journal, oldest first.
+
+- Plan (2026-12-23). Neither fix of N1 stays in shard_map.cc:
+  1. `serve`/the leader branch answering not_leader "when its replica does not lead": shard_map's
+     only role signal is `leads()` = `RootRecords::leader()`, the copy (`snapshot_.leader`), which is
+     exactly what lags. The replica's role is reachable only by `RootRecords::replica()`, blocking and
+     "from a thread that is no loop" (membership_root.h:197), never on the home loop. A pre-check
+     would also race (deposed between the check and the submit): it narrows the window, never closes it.
+  2. "Not proposed" apart from unknown: the distinction exists below and is lost in membership_root.cc.
+     consensus refuses a propose NotLeader only before placing it (core.h:1249 at consensus:bc89f1a);
+     strata's writer turns NotLeader at its read or its propose into `deposed` -> `forward`, and NotReady
+     or Busy into `unavailable`, both "nothing placed" (group/submit.hh at strata:be39b21b).
+     membership_root's forward answers `next_step::unavailable` with no reply, and `submit`
+     (membership_root.cc:702-714) folds it into `Outcome::failed` beside an unapplied reply and other
+     rejections. Then replace_attributes answers unknown (:852-861), and create_index nullopt (:765),
+     which shard_map's `reply` turns into a record-less answer, not nullopt: no retry predicate in
+     shard_map can see it.
+  - Retrying every unknown write in shard_map closes A1 and breaks A2: a placed entry whose leader is
+    deposed may still commit; the stamped retry then answers conflict for its own apply, a create the
+    record it already made. Not a double apply, but a wrong outcome, which A2 forbids.
+
+- A1's test drafted: `root_write_handoff` (tests/cluster/test_cluster_node.cc, ctest
+  cluster_server_root_write_handoff): root_read_handoff's fixture, one replacer of h at the stamp it
+  read (applied must name its attributes past the stamp's version, h's group) and one creator of fresh
+  paths (its own one-shard record), no unknown, no other. Uncompiled locally (no .deps here); a probe job
+  at this unfixed commit builds it and should reproduce N1.
+
+
+- Option R built: Xapiand:8e650d6f8 (fix), 122a5ffd1 (test callers take CreateAnswer; one of them,
+  tests/cluster/test_cluster_parity_placement.cc:98, is outside the file set: see Rulings), 7e4c99d58
+  (diagnostics). Pushed.
+
+- Probe 261223-041231-1542d3 at 122a5ffd1: the fix builds; root_read_handoff, view_write_answer,
+  shard_map attributes and parity_placement pass. root_write_handoff fails 3 of 5 runs, now with 1-2
+  unknowns a run (unfixed: 2-64), no conflicts. So unplaced removed most unknowns but not all. Open
+  question: what the remaining ones are. Candidates: (a) an ask from the leaving node to the new leader
+  timing out at 2 s (unknown, correct under A2); (b) an applied write whose after-read fails as the lead
+  moves (create_index/replace_attributes answer unknown though decided); (c) a stamped read unknown;
+  (d) a Group exception (closed when the leaving node drops its replica). The test now prints each
+  miss with its latency: probe 261223-041754-dcb933 (root_write_handoff x8 at 7e4c99d58) tells them
+  apart. If (a) or (d), the test's expectation is wrong for that window and the lead rules whether A1
+  allows a timed-out ask; if (b), the fix is an after-read retry inside create_index/replace_attributes
+  (membership_root.cc, beside submit).
+
+- A2: an end-to-end proposed-but-unknown write isn't reproducible here: with no partition seam, a
+  placed write that can't commit waits until it is superseded or closed, past the ask's 2 s. The
+  boundary rests on the consensus/strata contract (a refusal of a read or a propose places nothing,
+  DRIVER.md "Staged proposals"), plus root_write_handoff's no-conflict check. A retry after the write's
+  own apply shows as a conflict there. Probe 261223-041834-53ae72 runs root_write_handoff x10 at
+  m2-placed-as-unplaced (912d23c7e) to see whether that check kills m2. If it does not, A2 needs a
+  partition seam in the test fixture (a lead ruling: new scope).
+
+- dcb933 (8 runs at 7e4c99d58): 4 failed, misses "create unknown" 305-510 ms (4), "replace unknown" 417 ms (1), no
+  read unknowns, no conflicts; all during node 1's leave. Named from code: candidate (b). The leave transfers the
+  lead; an entry placed before the transfer is on the target (consensus refuses proposals while transferring, Busy,
+  which is unplaced), the new leader commits it, and the old leader's propose completes applied as a follower; then
+  create_index/replace_attributes read the record back with `index_at`, which answers unknown off the leader (role
+  check) or during the transfer (the read index is refused Busy). Superseded (another term's entry at the placement)
+  needs the target to lack the entry, which the transfer rules out; closed needs the group closing first.
+
+- Fix (15ff91abc): a decided write (applied, or refused at prepare) reads its answer from the replica's own applied
+  records on the chore (`Group::own`, as the snapshot's cold read does), whatever its role; a refusal it cannot read
+  answers unplaced (nothing placed). A failed (placed, unknown) one still reads at the leader and stays unknown.
+
+- 53ae72 (m2 at 912d23c7e, 10 runs): 6 failed, all on the same residual unknowns, 0 conflicts: the no-conflict check
+  does not kill m2. The end-to-end plan (followers stopped) cannot either: a placed write at the leader waits with no
+  deadline until it commits (applied, the followers restarted) or is superseded (a follower elected; definitely not
+  committed, so m2's retry is right there); the truly unknown endings (closed, compacted, fenced) need a fault seam.
+  So A2 is pinned where the boundary is drawn: `membership::placed(placements, replied, accepted)` (strata's own
+  placement count; unplaced only with none and no reply), used by `submit`, unit-tested by value in
+  cluster_shard_map_placed_boundary. m2 rebuilt against it (d20f37f78); m1 rebuilt on 15ff91abc (ebe1d33b6).
+
+- Probe 261223-051207-4aaea6 at 15ff91abc: root_write_handoff 0 of 8 runs failed, 0 unknown, 0 other (3 replaced,
+  3-4 created a run; at 7e4c99d58: 4 of 8 failed); placed_boundary, attributes, view_write_answer, root_read_handoff pass.
+
+

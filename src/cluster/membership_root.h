@@ -119,13 +119,27 @@ struct RootRead {
 };
 
 // An attributes replace at the caller's stamp (R-P2b): applied, or a conflict (the stamp is not the record's), each
-// naming the record as read after it; unknown when nothing was decided (no leader, no answer).
+// naming the record as read after it; unknown when nothing was decided (no leader, no answer); unplaced when it was
+// refused before it was proposed (this replica does not lead), so nothing of it can commit and it may be asked again.
 struct AttributesAnswer {
-	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict };
+	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict, unplaced };
 	Outcome outcome = Outcome::unknown;
 	RootRead current;
 	bool operator==(const AttributesAnswer&) const = default;
 };
+
+// A create's answer: the record (a create of an existing path answers the one it has), or none when it did not
+// commit; `unplaced` when it was refused before it was proposed, as AttributesAnswer's.
+struct CreateAnswer {
+	std::optional<strata::placement::namespace_record> record;
+	bool unplaced = false;
+};
+
+// Where a root write that passed its prepare ended (strata's writer, group/submit.hh): applied when its reply applied
+// accepted; unplaced only when it placed nothing and nothing replied, so nothing of it can commit and it may be asked
+// again; else unknown, a placed write that a second ask could apply twice.
+enum class Placed : std::uint8_t { applied, unknown, unplaced };
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept;
 
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
@@ -230,9 +244,8 @@ class RootRecords final : public Root {
 
 	// The index placement records (strata::placement's namespaces), at this leader; each `done`
 	// runs on the home loop. An index's record, placed on the active nodes when first created: a
-	// create of an existing path answers the record it has; nullopt when it did not commit.
-	void create_index(std::string path, std::size_t shards, std::uint32_t rf,
-					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// create of an existing path answers the record it has; none when it did not commit.
+	void create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done);
 	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
 	void index_at(std::string path, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
