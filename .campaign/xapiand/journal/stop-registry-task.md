@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review
+State: waiting on jobs 261224-071321-1ef543
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,8 +82,8 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 
 ## Next
 
-1. Review of fix round 1 (S1's two causes, the TSan mark, R3); the design lens on the lookup registry's lifecycle
-   table (stop.md). CI on the pushed head (A4).
+1. Read 261224-071321-1ef543 (A1 fails-without) when it ends; CI on the pushed head (A4: the lead watches). The
+   stop.md nits R3, N2 are in (10b1c28a7).
 
 ## Blocked on
 
@@ -94,9 +94,9 @@ Rulings.)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [manual] the A1 section (probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task); the repro as a job: stop_quorum at the mutant 2d0f4c64d (Node::quiesce without the map's quiesce, --fails-without): 261223-210020-b44608 |
+| A1 | [manual] the A1 section (probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task); the repro as a job: stop_quorum (all cases) at the mutant 5c141ee47 (branch mutant/stop-registry-task-a1, off 10b1c28a7: `Node::quiesce` without the map's quiesce, --fails-without): 261224-071321-1ef543 pending (supersedes 261223-210020-b44608 at 2d0f4c64d, whose code changed) |
 | A2 | at 4554c51d5: 261224-054228-bca8ab; fails without: 261224-054231-019840 (S1 abort mutant), 261224-054234-11cfd6 (S1 hang mutant); round 0 at 6cf876ff2: 261223-210015-b44931, mutant 2d0f4c64d: 261223-210020-b44608 |
-| A3 | build-test at 28a1dfeef (code 9ab34e4c4): 261224-062701-11f773, 284 of 284 (366fb1 before it hit the known restore_deadline flake) |
+| A3 | build-test at 28a1dfeef (code 9ab34e4c4): 261224-062701-11f773, 284 of 284, reused at the head 5db0b97c2 (rerun: the tool reuses it, no code since; 366fb1 before it hit the known restore_deadline flake and still shows failed: waive it) |
 | A4 | <CI after push> |
 
 Fix round 1, second head 4554c51d5 (code 9ab34e4c4: the reap and the lookup registry):
