@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs 9ded3f 0e8a1c 9c37f4 0bfcc8 6d9ff3 649cc2
+State: waiting on jobs (A6, at Xapiand:f86ba3cdb) 00f6b4 69c646 09f2bf c2245b 7e5eac a48981 dfdc66 8e8737; Linux measure jobs after the VM builds
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,22 +12,21 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A5 (Xapiand:2760c2fb1): the prerequisite is met (cluster landed; Decision 2026-12-22). Documents for different
-  shards already index concurrently on master: a RESTORE's apply runs `min(n_shards, workers / 2)` children, each
-  holding one shard's turn (handler.cc:3349-3397, since Xapiand:3c3cf24c4); test_loop_yield's
-  `test_a_restore_prepares_and_writes_its_objects_off_its_loop` checks peak children > 1 at 5 shards (local: 5 at
-  once). Built: the crash test's `shards` arm, two indexes written from two threads at once on one pool and journal
-  host, power cut, reopen: 500 of 500 acknowledged writes past the checkpoint survive at their versions, each shard's
-  order and checkpoint whole, ack=quorum and ack=none (local asserts build: 9,216 checks pass). Jobs at
-  Xapiand:5f37f5c1a: crash test 261223-152158-9ded3f; TSan (crash test + loop_yield restore) 261223-152200-0e8a1c;
-  mutant 261223-152203-9c37f4 (n_kids 1: loop_yield's peak check must FAIL, --fails-without); suite
-  261223-152205-0bfcc8 (campaign verify --for A4,A5).
+- A6 final table at Xapiand:f86ba3cdb (the head under review), against master's merge-base Xapiand:fda5726eb.
+  macOS (exclusive, 5 rounds, S X X S, speed-floor's driver; drivers in the home's .scratch/xapiand/indexing-throughput:
+  ab.sh, sx.sh; dry run at 1,000 docs passed, a6/dry-mac.log): ab logs 261223-180317-00f6b4, aa logs
+  261223-180320-69c646, sx logs 261223-180323-09f2bf, ab wiki 261223-180327-c2245b, aa wiki 261223-180332-7e5eac, sx
+  wiki 261223-180335-a48981; outputs a6/mac (ab, aa) and a6/mac-sx. Linux (document-gate's VM, D105; driver
+  a6/linux/job.sh, guest dir ~/it, memory-floor-linux's recipe with arms S, B = merge-base, X = its ~/mf/build-X and A
+  = S again, S B X A in odd rounds, A X B S in even): VM builds 261223-180059-dfdc66 (S), 261223-180105-8e8737 (B),
+  light, chained. Then a dry run at 1,000 docs and ten exclusive measure jobs (one per corpus and round).
 
 ## Next
 
 1. A5's jobs: crash test 9ded3f, TSan 0e8a1c, mutant 9c37f4 (must FAIL), suite 0bfcc8. Then CI at the pushed head
    (the async check, and the TSan job's crash test: a recurrence now prints its stack).
-2. A6 Linux: the method below (Blocked on 3) once the landing code is fixed.
+2. A6: when the VM builds pass, dry-run `job.sh measure logs 1000 1` under a light hold, then queue the ten Linux
+   measure jobs (`job.sh measure CORPUS LIMIT K`, exclusive, `--after` 8e8737); then the table in the perf doc.
 
 ## For the lead
 
@@ -72,7 +71,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A4 | 261223-152426-6d9ff3 (turn tests), 261223-152426-649cc2 (TSan), 261223-152205-0bfcc8 (suite): reruns queued at Xapiand:9ff44cdd4 (the crash test changed); fails without: 261223-124224-d4fb19 (F1's mutant, holds). At Xapiand:89e543902 9746d6, 2b85f0, 07a710 passed |
 | A5 | 261223-152158-9ded3f (crash test, shards arm), 261223-152200-0e8a1c (TSan), 261223-152205-0bfcc8 (suite); fails without: 261223-152203-9c37f4 (one child): queued at Xapiand:5f37f5c1a |
-| A6 | <no evidence yet: the final table at the landing code, macOS and Linux (Decision 2026-12-22)> |
+| A6 | queued at Xapiand:f86ba3cdb: macOS 261223-180317-00f6b4, 261223-180320-69c646, 261223-180323-09f2bf, 261223-180327-c2245b, 261223-180332-7e5eac, 261223-180335-a48981; Linux VM builds 261223-180059-dfdc66, 261223-180105-8e8737 (measure jobs to follow) |
 
 F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242-6f6203, 261223-124243-3df372,
 261223-124244-a7edd9, 261223-124246-194913, 261223-124247-02325a.

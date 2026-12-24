@@ -383,3 +383,14 @@ mutant a39fa6 failed as it must (802 reads for 400 writes, the check `taken <= 8
 requeues of those (8204c9, 8a1fa4, 9f5e46) and the T3 A/Bs that waited on them (a18451, 8a6839, 4f8897, 3aa1b1) I
 cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for the same reason. T3: as in Next 2.
 
+- A5 (Xapiand:2760c2fb1): the prerequisite is met (cluster landed; Decision 2026-12-22). Documents for different
+  shards already index concurrently on master: a RESTORE's apply runs `min(n_shards, workers / 2)` children, each
+  holding one shard's turn (handler.cc:3349-3397, since Xapiand:3c3cf24c4); test_loop_yield's
+  `test_a_restore_prepares_and_writes_its_objects_off_its_loop` checks peak children > 1 at 5 shards (local: 5 at
+  once). Built: the crash test's `shards` arm, two indexes written from two threads at once on one pool and journal
+  host, power cut, reopen: 500 of 500 acknowledged writes past the checkpoint survive at their versions, each shard's
+  order and checkpoint whole, ack=quorum and ack=none (local asserts build: 9,216 checks pass). Jobs at
+  Xapiand:5f37f5c1a: crash test 261223-152158-9ded3f; TSan (crash test + loop_yield restore) 261223-152200-0e8a1c;
+  mutant 261223-152203-9c37f4 (n_kids 1: loop_yield's peak check must FAIL, --fails-without); suite
+  261223-152205-0bfcc8 (campaign verify --for A4,A5).
+
