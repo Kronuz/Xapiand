@@ -17145,6 +17145,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1380"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T19:52:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T19:52:41",
+      "by": "campaign",
+      "closed": "same: consensus-graceful-close started",
+      "id": "msg-1381",
+      "settles": {
+        "todo": "59b26e47"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: F1's second cause is in consensus (a rotation's graceful Control close reported as a node gone; see Blocked on); F1's first cause fixed here; it asks: **F1 cause 2, consensus (the lead opens the quest; this quest does not edit consensus).** At consensus:c9620a7, `HostTransport::ended` (include/consensus/transport/host_transport.h, the Control branch after `pump`) calls every loop's `gone(node)` for any Control link end but the host's stop, a rota\u2026; listed 5 min): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason\ntodo: start consensus-graceful-close (launchable; new): `campaign start consensus-graceful-close`, or park it with a reason"
     }
   ],
   "pins": [
