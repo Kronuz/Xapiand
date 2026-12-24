@@ -5,7 +5,13 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+query-floor-wiki's changes (r1-r6) are measured on master after it lands: before = the landing's
+first parent, after = the landing. The table in docs/perf/query-floor-wiki.md gives every C-wiki
+class and the C-logs agg cells against X, losses stated. r6 change 5 (the body's DOM in
+`Request::decode`'s frame, build job 261223-193954-35e2e6) gets its A/B first, at most once more:
+if C-wiki phrase and `and` p50 do not reach 0.8x X past the A/A, the experiment budget is spent
+(the third loser in a row) and the lead brings the owner the measured table with the choice to
+accept it or open a new design quest for the per-request fixed cost.
 
 ## Acceptance criteria
 
@@ -19,19 +25,17 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-23: split by the converge rule after six evidence rounds on A3, as indexing-table was from indexing-throughput; the profiles and changes (A1, A2, A2b, A4) land with query-floor-wiki.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: measurement and docs only.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+One contributor: performance, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
