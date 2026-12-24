@@ -46,10 +46,14 @@ Two failures in job 261223-212313-b34220's row, two causes.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | this journal, "A1: the cause"; node test at the base fails at the refused save's settings check (local, below) |
-| A2 | <queued after the commit> |
-| A3 | <queued after the commit> |
-| A4 | <queued after the commit> |
+| A1 | this journal, "A1: the cause"; 261223-230639-707af8 (node test at the settings-first mutant, fails-without) |
+| A2 | 261223-230631-3eb145 (20 of 20 beside the suite, --cpus 8); 261223-230635-df0fe0 (fails-without, the same 20 at the mutant); 261223-230639-707af8 (mutant killed on the node test's FAIL line) |
+| A3 | 261223-230631-3eb145 (every race's values); 261223-230642-870b98 (node test: a refused create writes nothing) |
+| A4 | 261223-230619-37aa8a (build-test gate) |
+| A5 | [ci] CI at the landed commit (branch pushed after the jobs) |
+
+Mutant: .scratch/delete-race-whole/mutant-settings-first.patch (the settings resolve moved back before the place).
+Superseded, not evidence: 261223-225801-9d3c88 (build-test at 1de554664, before the setup retry).
 
 Local iteration (quiet light, not evidence): tests/test_index_delete_node.cc
 `test_a_create_the_tombstone_refuses_writes_nothing` (closed and open) fails at the base on
