@@ -24,7 +24,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 Each of the four tests passes 20 of 20 runs while a full suite runs beside it at -j4 (one job, `--cpus 8`), at the landed code; fails 1 or more of 20 at the base.
+- A1 Each of the four tests passes 20 of 20 runs while a full suite runs beside it at -j4 (one job, `--cpus 8`), at the landed code. For each deadline changed, a fails-without probe that stalls the mechanism it waits on by a measured amount (SIGSTOP and SIGCONT of the node process for longer than the old fixed deadline's margin and shorter than the derived one, or the harness's scheduling-slack input set to the value the suite measured at load 19-30) fails at the base deadline on a FAIL line and passes at the derived one.
 - A2 For each deadline changed, the test file names the mechanism and its configured timeout it derives from (a comment or a named constant read from the node's configuration), and no assertion is removed or weakened in meaning: the lead reads the diff against this rule.
 - A3 The SIGTERM-after-cold-start exit failure (hunt.md:709) is reproduced alone and either fixed with a test that fails without the fix, or split to its own quest with the repro.
 - A4 [ci] CI green on master at the landed commit.
@@ -47,3 +47,5 @@ everything waits for the review; `land --upto` refuses then.>
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+
+- Lead, 2026-12-24: A1's fails-without changed from '1 or more of 20 at the base' to a stall probe per deadline: the base passed 20 of 20 beside the suite for process_removed (c60fb4), process_three (5d1cea) and process_cold_lagging (3277e4); the measured base rate (3 of 132 runs of 44 tests, d2b1a3) is too low for 20 runs of one test to show it. A3: the SIGTERM hang sampled in afd0ca run 16 is in the logger library (main in Logging::finish, msg-1); reproduce it alone and split it with the repro (the lead creates the logger quest), unless the cause is in Xapiand's own shutdown order.
