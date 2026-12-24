@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review (fix round 4, C1 + N11, test and docs only, at consensus:dc9a44a)
+State: waiting on jobs 261224-042853-fdaa9f 261224-042854-13659e 261224-042834-f2e121 261224-042839-845689 261224-042845-d1d3ce (fix round 4, C1 + N11, ready for review at consensus:dc9a44a, pushed; Evidence)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,7 +70,13 @@ ways). consensus:29474a1.
 
 ## Next
 
-1. Jobs at consensus:789353d (Evidence; finding map: F3 = d18efd, 86b5a8, 436b37, 5cb28e + suite
+1. Round 4 jobs at consensus:dc9a44a: suite 261224-042853-fdaa9f (rerun of 7efa38), ASan x20
+   261224-042854-13659e (rerun of 28e28a); C1 fails-without at step-storage: phase-only
+   261224-042834-f2e121, publish-skip 261224-042839-845689, open-skip 261224-042845-d1d3ce.
+   Lead: `accept design --confirm C1=261224-042853-fdaa9f` once they pass. The 15 round-3
+   mutants touch worker.h / snapshot_channel.h / core.h, which this round leaves unchanged:
+   not rerun.
+2. (Round 3, done) Jobs at consensus:789353d (Evidence; finding map: F3 = d18efd, 86b5a8, 436b37, 5cb28e + suite
    7efa38; F2 = aa497b, 2750bc, fccf26, 8f76d5, 427912, 3348aa, f28595, 55519f + suite; F1 =
    8a3ef0; N1 = a78be4; N6 = 0523a0); then the design re-check of F3 and the correctness
    re-check of F2.
@@ -92,10 +98,10 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Mutants at refs/mutants/csp-f3b-* (children of 789353d). 261224-004632-7efa38 (non-transport suite, Release, at 789353d: steady, answering, step-*, over-*, worker_verify_progress, worker_install_position, first_flight); fails without: 261223-164811-c62cc5 (progress-never-stamped, core.h unchanged), 261224-004715-8a3ef0 (verify-unstamped, F1), 261224-004709-a78be4 (installing-unstamped, N1), 261224-004701-aa497b, 261224-004701-2750bc, 261224-004701-fccf26, 261224-004702-8f76d5 (advance-none, F2), 261224-004642-427912, 261224-004643-3348aa (phase-only, F2), 261224-004650-f28595 (async-site, F2), 261224-004654-55519f (sync-site, F2), 261224-004705-0523a0 (repeat-before-final, N6) |
+| A1 | Round 4 at consensus:dc9a44a: 261224-042853-fdaa9f (suite); fails without (C1, refs/mutants/csp-c1-*): 261224-042834-f2e121 (phase-only), 261224-042839-845689 (publish-skip), 261224-042845-d1d3ce (open-skip), each at step-storage. Round 3: mutants at refs/mutants/csp-f3b-* (children of 789353d). 261224-004632-7efa38 (non-transport suite, Release, at 789353d: steady, answering, step-*, over-*, worker_verify_progress, worker_install_position, first_flight); fails without: 261223-164811-c62cc5 (progress-never-stamped, core.h unchanged), 261224-004715-8a3ef0 (verify-unstamped, F1), 261224-004709-a78be4 (installing-unstamped, N1), 261224-004701-aa497b, 261224-004701-2750bc, 261224-004701-fccf26, 261224-004702-8f76d5 (advance-none, F2), 261224-004642-427912, 261224-004643-3348aa (phase-only, F2), 261224-004650-f28595 (async-site, F2), 261224-004654-55519f (sync-site, F2), 261224-004705-0523a0 (repeat-before-final, N6) |
 | A2 | 261224-004632-7efa38 (stalled, silent, over-validate, over-activate, first_flight, driver_install, install_position with retained mode 13); fails without: 261223-164814-856d95 (progress-every-tick, core.h unchanged), 261224-004637-d18efd, 261224-004638-86b5a8 (repeat-always, F3: over-validate, over-activate), 261224-004646-436b37 (refused-advances, F3: refused cutover), 261224-004712-5cb28e (advance-always, F3: exact count) |
-| A3 | 261224-004632-28e28a (ASan/UBSan x20 -j4, rotate-* at 3 s, snapshot_progress_* incl. step-* and over-*, first_flight_*, worker_install_position, at 789353d) |
-| A4 | CI on quest/xapiand/consensus-snapshot-progress at 789353d (pushed 789353d) |
+| A3 | 261224-042854-13659e (round 4, at dc9a44a); 261224-004632-28e28a (ASan/UBSan x20 -j4, rotate-* at 3 s, snapshot_progress_* incl. step-* and over-*, first_flight_*, worker_install_position, at 789353d) |
+| A4 | CI on quest/xapiand/consensus-snapshot-progress at dc9a44a (pushed dc9a44a) |
 
 ## Result
 
@@ -147,8 +153,9 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
   cannot fire. The send-side count (R14's 500) catches it; the 3x snapshot_timeout deadline
   covers a first flight that stays open with the clock moving.
 - R17 (C1) No multi-chunk bundle case: the incoming bundle is the receiver's frozen state at
-  its cutover (configuration, hard state, retained entries), a few hundred bytes here; past
-  64 KiB needs retained entries the isolated receiver never holds before the install. The docs
+  its cutover (configuration, hard state, retained entries), one Bundle write here (step-storage
+  slows 6: two seals, the open, the bundle's begin and chunk, the publication); past 64 KiB it
+  needs retained entries the isolated receiver does not hold at its cutover (argued, not built). The docs
   name the one chunk the tests drive: the lifecycle table's "the bundle's chunk (the tests
   drive one)", CHANGELOG "the bundle's chunk".
 - R18 (C1) `step`'s expected count is named by step, with the reads from the image size, not a
