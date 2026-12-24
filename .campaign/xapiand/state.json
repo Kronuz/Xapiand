@@ -17286,6 +17286,21 @@
       "closed": "resolver files move to delete-race-whole when query-floor-wiki lands (after=query-floor-wiki, quest file 2026-12-23)",
       "id": "msg-1387",
       "text": "delete-race-whole F1 fix needs src/index_resolver_lru.cc and src/index_resolver_lru.h in its file set: the one validation step (the request's settings checked over the index's current state, writing nothing) lives in the resolver, which the create runs before its place. Held by query-floor-wiki, whose hunks are resolve_nodes and resolve_index_endpoints; mine are resolve_index_settings and one new declaration. Widen with: campaign set delete-race-whole files=...,src/index_resolver_lru.cc,src/index_resolver_lru.h. I proceed in the worktree; flagged under Blocked on in the journal."
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:09:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:09:15",
+      "by": "campaign",
+      "closed": "cluster-flakes fix round 1 contributor launched 2026-12-24 after these jobs ended (A1 changed to stall probes; A3 logger hang repro); it updates the journal",
+      "id": "msg-1388",
+      "settles": {
+        "todo": "b18c74c2"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-flakes (its journal waits on jobs 261223-193505-9c015e, 261223-193516-6c260d, 261223-193521-afd0ca, 261223-193525-e8ef60, 261223-193530-c60fb4, 261223-193536-5d1cea, 261223-193541-3277e4 and 261223-193554-a7509b, which ended (done, failed, timeout) 10 min ago; new): `campaign status cluster-flakes`, read them, or park it with a reason"
     }
   ],
   "pins": [
