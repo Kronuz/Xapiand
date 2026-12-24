@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs below)
+State: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs 261224-025622-e922cd 261224-025633-5ba6d7 261224-025641-be2dfe 261224-025651-f5f2e8 261224-025700-598577 261224-025711-0e7870 261224-025734-15f292 261224-025744-318a3b 261224-025754-8883e8 261224-025803-73bbde 261224-025812-8f73fb 261224-025820-11dd8d 261224-025828-8dc99f 261224-025839-9bfaa3)
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -107,21 +107,29 @@ Lead rulings (product defects outside the file set, for a split):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | at fa901fe68, 20 runs each beside the suite (`--cpus 8`): removed 261224-022100-262893, three 261224-022101-9da2ed, cold_lagging 261224-022101-99c784, leader_restart 261224-022102-8325f4. Stall probes (harness_stall.py, 3 runs each), head / base 8028ce396 `--fails-without`: down (three, leader stalled 2.5 s at the kill; covers 6c260d) 261224-022638-f1c0e5 / 261224-022036-6200df; who logs a down (removed, node1 stalled 17 s at node5's kill) 261224-022642-580637 / 261224-022042-56304e; stop (removed, node4 stalled 31 s before its SIGTERM) 261224-022645-a7d283 / 261224-022048-6fb874 |
-| A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK + standing_lapse (suspect_after, Membership::judge); STOP_WITHIN (D16) + EXIT_TAIL (Logging::finish) + SLACK; removed's check reads every running node; no assertion removed |
-| A3 | split recommended (Blocked on): cause in Xapiand's stop, not the logger (msg-1 below); repro probe alone 261224-022103-1b6fe8 (cold_alone.sh, 40 runs); beside the suite: 261223-193521-afd0ca run 16 |
-| A4 | CI after push; build-test 261224-022655-858c15 (120 min) |
+| A1 | round 2, jobs at c520d8181 (code 2f7671cea). 20 runs each beside the suite (`--cpus 8`): removed 261224-025734-15f292, three 261224-025744-318a3b, cold_lagging 261224-025754-8883e8, leader_restart 261224-025803-73bbde. Stall probes, head (3 runs, `\|\| exit 1`) / base 8028ce396 (`--fails-without`, harness_expect.py: fails only on the named FAIL line, by `--ref PROBE=2f7671cea`): down (three, leader stalled 2.5 s at the kill, so an election follows) 261224-025622-e922cd / 261224-025633-5ba6d7 ("the root leader logs node"); who logs a down (removed, node1 stalled 17 s) 261224-025641-be2dfe / 261224-025651-f5f2e8 ("node1 logs node"); stop (removed, node4 stalled 31 s) 261224-025700-598577 / 261224-025711-0e7870 ("node4 stops on SIGTERM"). build-test 261224-025839-9bfaa3 (120 min) |
+| A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK; across a leader change from the old leader's step-down line + ELECTION_WITHIN (election_max + 2 rpc_timeout + a tick) + 2 more wakes; STOP_WITHIN (D16) + EXIT_TAIL + SLACK; stop deadline lines fail every case; removed reads every running node; no assertion removed. Self-tests: harness_selftest.py all 261224-025812-8f73fb (must pass); F1 vacuity, a 4 s down with no leader change and a follower cut off, 261224-025820-11dd8d (`--fails-without`, on "the root leader logs node 3 down 4000 ms"); F2 stub, a stop that logs every deadline line and exits 0, 261224-025828-8dc99f (`--fails-without`, on "stub.log: a stop met its deadline") |
+| A3 | split recommended (Blocked on): cause in Xapiand's stop, not the logger (msg-1 below); repro probe alone 261224-022103-1b6fe8 (cold_alone.sh, 40 runs); beside the suite: 261223-193521-afd0ca run 16. With F2, a node meeting it fails here (deadline line) until stop-registry-task lands |
+| A4 | CI after push; build-test 261224-025839-9bfaa3 |
 
-Local checks under quiet light (slot binary at aee26a01a, ~/.scratch/xapiand/cluster-flakes/probe-*.log):
-down probe at head passed (4,381 ms, lapse 3,552 ms), at base FAIL (4,538 ms against 1,750 ms);
-removed who-logs and stop probes at head passed.
+Local checks under quiet light (slot binary, ~/.scratch/xapiand/cluster-flakes/local2): the down
+stall probe at 2f7671cea passed twice (4,988 and 4,712 ms, bound 5,849 ms: step-down line 2,799 ms
+after the kill); `three` plain passed (1,349 ms, no leader change, bound 1,750 ms); the self-test
+passed, `vacuous` and `stub` failed on their named lines. The review's own probe (lapse_vacuous.py)
+now errors (no `standing_lapse`): harness_selftest.py `vacuous` is its shape at the head.
 
-Superseded round-0 jobs: 9c015e, 6c260d (run 4 failed: the down, 2,620 ms, now covered by the
-lapse), afd0ca (run 16: the A3 stop), e8ef60, c60fb4/5d1cea/3277e4 (base 20/20: replaced by the
-stall probes per the lead's Decision), a7509b (build-test timed out at 30 min). At fa901fe68,
-superseded by 7261f9853's license header (I cancel no jobs; the lead may): head probes c9dcd2,
-ae0f1f, 4cfeb5 (queued) and build-test e82be8 (running). Base probes run the head's probe by
-`--ref PROBE=fa901fe68`: that copy differs only by the header.
+Class sweeps (round 2):
+- F1, "a deadline follows only the mechanism the wait hit": the down check in `three` (fixed); the
+  who-logs wait in `removed` (a cap, its time is `three`'s); the stop bound (D16 + EXIT_TAIL,
+  derived; F2 below). No other wait added a lapse term.
+- F2, "no deadline absorbs a stop that did not end": every case through this file's run_case
+  (test_cluster_process, test_cert_renewal, test_root_close), checked stops and `finally` stops
+  alike, by the stub test per line. Outside the file set: test_cluster_parity.py has its own
+  run_case copy (test_cluster_parity.py:614) that does not scan; for the lead (one line:
+  call `t.deadline_lines` there, or reuse `t.run_case`).
+
+Superseded: round 1's jobs at 7261f9853 (f1c0e5/6200df, 580637/56304e, a7d283/6fb874, the soaks
+262893/9da2ed/99c784/8325f4, build-test 858c15); 1b6fe8 (A3 repro) still counts.
 
 ## Messages
 
