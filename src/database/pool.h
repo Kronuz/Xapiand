@@ -95,6 +95,7 @@ bool node_local(std::string_view index);
 
 class ChunkedUpload;
 struct CommandWrite;
+struct DeferredWrite;
 
 class WorkPool;
 class WorkGroup;
@@ -233,6 +234,9 @@ class ShardEndpoint : public Endpoint
 	// the turn. A write in another term runs it again first; a write at a replica that does not lead is refused
 	// not_leader naming the leader it knows.
 	std::uint64_t ready_term_ = 0;
+	// Set by a RESTORE slice once its turn ran ensure_ready(): the slice's writes skip it, and the slice compares the
+	// group's term with ready_term_ once before it proposes.
+	bool ready_in_turn_ = false;
 	// The ready point's state, read at the leader's barrier: the counter the log holds and the commands left open.
 	void ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high);
 	void raise_to_log(const std::string& high);
@@ -261,17 +265,39 @@ class ShardEndpoint : public Endpoint
 	// A document write, under the turn: prepared on the engine, then applied by the group on every voter in log
 	// order (cluster-release D3) and acknowledged at quorum, or applied on the engine when the index has no group.
 	// Through the group, the document's stored blobs travel in its command (D3), and `upload`, if any, is the
-	// chunked upload whose final entry the write is (D12). With `batched`, the prepared write is left there for a
-	// RESTORE's batch command (D17) and nothing is proposed; the result is prepare's prediction. `at_placement`
+	// chunked upload whose final entry the write is (D12). With `deferred`, the prepared write and its blobs are left
+	// there for a RESTORE's batch command (D17), the document unencoded, and nothing is proposed; the result is
+	// prepare's prediction. `at_placement`
 	// (ack=none, D4) answers once the command is placed in the log, before it applies: the result is the key alone,
 	// with no docid or version, and the next holder of the turn waits for the apply (take_turn).
-	task::task<engine::WriteResult> write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload = nullptr, CommandWrite* batched = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
 
 	// A write answered at its placement (ack=none) has not applied yet: whoever takes the turn next waits until the
 	// group applied it, so a prepare or a written read sees it. Under the turn.
 	bool unapplied_ = false;
 
 public:
+	// leadership() reads by ensure_ready(), and a seam that moves the term a slice reads before it proposes (tests only).
+	static inline std::atomic<std::uint64_t> leadership_reads{0};
+	static inline std::atomic<bool> seam_term_moves{false};
+	// The checkpoints commit_group ran, every index's, and the commits a request ran (Shard::commit: not the
+	// autocommit's) that checkpointed or joined a checkpoint (tests only).
+	static inline std::atomic<std::uint64_t> group_checkpoints{0};
+	static inline std::atomic<std::uint64_t> requested_checkpoints{0};
+	// The chores a RESTORE slice encodes its deferred writes in, at most (indexing-throughput T3), and its seams
+	// (tests only): finalise in prepare, as a write that is not deferred does; a deferred write whose encode throws
+	// (its index in the slice, -1 none); an encode chore that fails as a cancelled one does (its index, -1 none);
+	// and every write the slices batch, encoded
+	// alone with its docid cleared, into `seam_tapped` while `seam_tap` is set. `seam_finalise_tree` edits every
+	// record's version through the MsgPack tree, the reference the packed patch is checked against.
+	static inline std::atomic<unsigned> encode_chores{4};
+	static inline std::atomic<bool> seam_finalise_in_prepare{false};
+	static inline std::atomic<bool> seam_finalise_tree{false};
+	static inline std::atomic<int> seam_encode_throws_at{-1};
+	static inline std::atomic<int> seam_encode_chore_fails{-1};
+	static inline std::atomic<bool> seam_tap{false};
+	static inline std::mutex seam_tap_mtx;
+	static inline std::vector<std::string> seam_tapped;
 	ShardEndpoint(DatabasePool& database_pool, std::string_view path);
 	ShardEndpoint(const ShardEndpoint&) = delete;
 	ShardEndpoint& operator=(const ShardEndpoint&) = delete;
@@ -374,7 +400,7 @@ private:
 	// `at_placement` is write_document's (ack=none).
 	task::task<engine::WriteResult> do_add(engine::Shard& eng, engine::Document&& doc, bool version_, bool at_placement = false);
 	task::task<engine::WriteResult> do_replace(engine::Shard& eng, engine::docid shard_did, engine::Document&& doc, bool version_, bool must_exist = false, ChunkedUpload* upload = nullptr, bool at_placement = false);
-	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, CommandWrite* batched = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
 	task::task<void> do_delete(engine::Shard& eng, engine::docid shard_did, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_delete_term(engine::Shard& eng, const std::string& term, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_set_metadata(engine::Shard& eng, const std::string& key, const std::string& value);

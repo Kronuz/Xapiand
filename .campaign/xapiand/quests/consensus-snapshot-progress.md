@@ -35,6 +35,8 @@ quest depending on it can start before it lands.>
 
 <Decisions made, and by whom; open questions, naming the owner or the lead.>
 
+Lead, 2026-12-23 (converge): ruling: One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 <Internal code behind tests, unless the quest is a format, wire or public API. "None" when
@@ -44,3 +46,4 @@ everything waits for the review; `land --upto` refuses then.>
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-24 (owner rule V5, round 4 on this mechanism): the converge re-check (reviews/consensus-snapshot-progress-design.md, at 789353d) found the code implements the ruling as a class (one writer, `advance_install`, worker.h:1257; no bypass) and all 15 mutants killed, but C1: `step` misses per-step bypasses (phase-only, publish-skip, open-skip pass step-storage). The fix is test-only: an exact receiver Accepted count in `step`, fails-without jobs for those three mutants, and a multi-chunk bundle case or docs narrowed to the single chunk. Confirmed by jobs (`accept design --confirm C1=...`), no new design review: no code changes.

@@ -3820,7 +3820,8 @@ DocIndexer::commit()
 		std::vector<MsgPack> none;
 		co_await take(none, true);
 	}
-	if (_indexed != 0) {
+	// With the autocommit on, each write's finish scheduled it: an acknowledged write is durable in the log.
+	if (_indexed != 0 && has_db_disable_autocommit(flags)) {
 		DatabaseHandler committer(endpoints, db_handler.bound(), flags);
 		committer.routed_shard = db_handler.routed_shard;
 		co_await committer.commit();

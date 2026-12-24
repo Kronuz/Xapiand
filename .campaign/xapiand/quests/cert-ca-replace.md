@@ -54,6 +54,8 @@ Lead, 2026-12-23 (converge): ruling: Link rotation is break-before-make on conse
   tests/cluster/CMakeLists.txt join when indexing-throughput and root-write-not-leader land; build
   ahead on the branch.
 
+Lead, 2026-12-24 (converge): ruling: Per the architecture review (reviews/cert-ca-replace-architecture.md, Xapiand:fb5395db7): delete the node-side narrowing timer and the F4 table (D10-D13, N23); one clause at ca_replace.cc:67: resigning advances to settle only when every up member signed and drain_by plus one handshake deadline (35 s) has passed since progress_, so a node narrows at apply as approved at bc2f7d31d. The invariant: a CA leaves a node's trust only after every live link carrying a leaf under it has ended. Tests: unit driver rows on the fake clock, mutant settle-on-reports, rotate-stall with no settle hold, unverified 0 and rotate_aborted 0. F4 cause 2 is root-caused from that run before another design round; a split only if it is a group leader's rotation with a call in flight (the owner's call).; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
