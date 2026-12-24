@@ -145,7 +145,7 @@ std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t war
 		const sp::view v(r.ix);
 		const auto p = cm::prepare_admit(v, join, now, decided);
 		const double us = std::chrono::duration<double, std::micro>(clock_type::now() - t).count();
-		require(p.refused && decided.node == cluster::NodeId(i + 1) && decided.refusal.empty(), "a member's pin answers itself");
+		require(p.refused && decided.node == cs::NodeId(i + 1) && decided.refusal.empty(), "a member's pin answers itself");
 		if (k >= warm) {
 			out.push_back(us);
 		}
