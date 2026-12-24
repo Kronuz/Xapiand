@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261224-132657-9280d5 261224-132702-0a9728 261224-132707-ced72d 261224-132713-7a46d6 261224-132728-5afbc3 261224-132733-55b312 261224-132737-99c2b4 261224-132744-b6e5a9 (fix round 3, code 9bca35de6, head ec4d0e054)
+State: ready for review (fix round 4: L1, L2, N1; code 86878762c)
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,26 +9,31 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Fix round 3 (owner V5: third round on the shard map's lifetime; lifecycle table and class sweep below). CI run
-51623766157 at 22ad6cdda, ASan + UBSan: `cluster_shard_map_quiesce` failed, `shard_map.cc:395` (`again`'s timer
-handler) a member call on a destroyed `ShardMap` (invalid vptr), on the test's home loop thread.
+Fix round 4: the correctness re-check of round 3 (reviews/stop-registry-task-correctness.md, last section, CHANGES):
+L1, L2, N1. Round 3 (owner V5's third round on the shard map's life) is in stop-registry-task-history.md.
 
-1. Attribution: the test, made reachable by the quest. Without a quiesce a lookup's caller is answered by the
-   chain's last act, so nothing of the map is pending once every caller is answered. The quiesce answers callers
-   while a backoff's timer, an ask or the root's op is still pending. test_quiesce then destroyed `away` (never
-   `stop()`ed: `*alive_` stays true) with its backoff timer armed, and the timer fired on root.io's thread before
-   ~Root stopped the loop. The product followed the owner rule (`Node::unbind` posted `stop()` to the home loop
-   before `shard_map_.reset()`), with one hole: an ask's reply and a found's answer start off the home loop and
-   read `this->home_` before their hop, so a reply delivered after the reset reads freed memory.
-2. Fix (the class: "no handler runs `this` after the map ends, whichever thread ends it"): `ShardMap::Life`, a
-   recursive mutex and `alive`, replaces `shared_ptr<bool> alive_`. Every handler holds it from its first line and
-   returns when `alive` is false; `~ShardMap` (and `stop()`) clears it under the mutex, from any thread. Off-loop
-   callbacks copy `home_` and the guard and name no member before the hop. Node::unbind's posted `stop()` is gone:
-   the destructor ends it.
-3. Iteration (local, quiet light): `destroyed`, `quiesce`, `quiesce_leading`, `read`, `place` pass (RelWithDebInfo
-   and ASan + UBSan); route's attributes_deadline and lookup_deadline (they call `stop()`) pass; stop_quorum 1 round
-   passes (frozen 1.44 s, ready 1.14 s, admitted 3.20 s). At the mutant (`~ShardMap` without `end()`) under ASan each
-   of the five `destroyed` sub-cases aborts alone with heap-use-after-free.
+1. L1: `destroyed` gains the parts no part ran, over rpc_pair.h's `Pair` (a real `rpc::Client` at node 1 and
+   `rpc::Service` at node 2; the Root fixture stays test_shard_map's): `ask` (node 2 holds the map's ask until the
+   map is gone, then refuses it: the reply's off-loop lambda and its post, site 4), `found_answer` (this node's
+   found held at a fake ReplicaCalls past the end, then failed from the test's thread: site 7's post, which `found`
+   never reached after the end: site-found-heard passed `found` alone), `served` (a served call posted
+   behind a held home loop, past the end: site 5's post) and `served_op` (a leading map's served call whose root op is
+   held on the group loop past the end: site 5's root answer). An ended map answers no served call: the caller's
+   call ends `timed_out` at its deadline (both served parts check it; a live call is answered first).
+2. L2: closed by the reviewer's probe 261224-133325-f30770 (lead, msg after it ended; review at Xapiand:7658bf989):
+   each of the five earlier parts aborts at its own site's mutant. L1 widened to its four uncovered mutants
+   (ask_reply_post 446, serve_post 475, serve_answer 485, found_heard_post 978) plus site-ask-home: one
+   `--fails-without` job each, `destroyed PART` alone (one part per process: timer, root_op, found, found_answer,
+   place, lookup, ask, served, served_op). Mutants use the probe's lines and sed, as branches off the code commit
+   (`.scratch/xapiand/stop-registry-task/mutants.sh`, no checkout).
+3. N1 (lead: yes): `Life::m` is a `std::mutex`; stop.md's rule 2 says an end inside a handler hangs there.
+4. Local (quiet light): plain build `destroyed` all parts, quiesce, quiesce_leading and test_route's five deadline
+   cases (they call `stop()` from a post) pass; `served` at its mutant segfaults (139), `served_op` at its mutant
+   fails its check (the call is answered); ASan `destroyed` passes; alone under ASan `ask` aborts heap-use-after-free
+   at site-ask and at site-ask-home, `found_answer` at site-found-heard (in found_at's `heard` post), `found` at
+   site-found-timer; `found` passes at site-found-heard (hence `found_answer`).
+5. Mutant branches off 86878762c: site-{ask,ask-home,served,served-op,found-heard}, a1, s1-abort, s1-hang, s1-cause,
+   life.
 
 ## Lifecycle: the shard map's life (docs/mechanisms/stop.md, "The shard map's life")
 
@@ -81,7 +86,7 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 ## Next
 - Lead, 2026-12-24 (design check F3): if A2's rerun hits the read-back again, classify it with the new print and file it in hunt.md (row 'stop_quorum_frozen: two acknowledged'); the quest does not loop on it unless node3's log ties it to the frozen life. A 404 at both nodes is a lost acknowledged write: it goes to the owner as a durability defect.
 
-1. Read round 3's jobs (Evidence); on all green, State "ready for review" for the lead's review of round 3.
+1. Read round 4's jobs (Evidence); on all green, State "ready for review" for the correctness re-check of L1, L2.
 2. Not this quest's: test_indexing_restructure_crash's TSan abort in CI run 51623766157 (a hunt row); seed-rejoin's
    rare failure (under probe).
 
@@ -117,25 +122,27 @@ Earlier rounds' job tables and reads: stop-registry-task-history.md ("Evidence o
 - Round 3's class sweep, "no handler runs `this` after the map ends": every callback of src/cluster/shard_map.cc
   that names `this`. `alive` is set false only by `end()` (`~ShardMap` or `stop()`, any thread, under `Life::m`) and
   read only under `Life::m` by handlers on the home loop; `quiesced_`/`inflight_` are the home loop's.
-  1. lookup_until's post (311): hold. Test `destroyed` "a lookup's post".
-  2. leader's root-op answer (357): hold. Test "its own root's op".
-  3. again's backoff timer (391, the CI site): hold. Test "a backoff's timer".
-  4. ask's reply (408, client loop): copies `home_` and the guard, names no member; its post (416): hold. No unit
-     case: it needs a real `rpc::Client` (test_route's fixture, outside the file set).
-  5. serve's handler (439, transport loop): copies `home_`; its post (444) and root answer (450), which had no check
-     at all: hold. No unit case, as 4.
-  6. place's post (754): hold. Test "a place's post". Its nested callbacks (765, 800, 807), found_all's `finish`
-     (872), found_here's (923) and lookup_until's inner (322) run only inside a held handler or the owner's
-     quiesce(), never on their own.
-  7. found_at's `heard` (937, any thread): copies `home_`; its post (938) and retry timer (951): hold. Test "a
-     found's retry".
-- `stop()` stays as `end()`: tests/cluster/test_route.cc (outside the file set) calls it five times. Follow-up for the
-  lead: drop those calls and `stop()`, the destructor being the one end.
-- Round 3's mutants are refs mutant/stop-registry-task-{a1,s1-abort,s1-hang,s1-cause,life} off ec4d0e054, the lead's
-  e337a7eff, 7dc9b1b85, 96263fdb6, 429a3e2c8 diffs applied unchanged; `-a1` moved from my old 5c141ee47 (local ref).
-- Recursive mutex: a held handler's body may run another handler inline (a root op answered synchronously). The
-  lock spans one handler's body, a caller's inline resume included; home-loop code never blocks, so `~ShardMap` on
-  another thread waits at most one slice. `~ShardMap` from inside a handler of the map is a caller error.
+  Lines at 053322356; each site's test is `destroyed PART`, failing at mutant/stop-registry-task-site-NAME.
+  1. lookup_until's post (338): hold. Part `lookup` (site-lookup).
+  2. leader's root-op answer (385): hold. Part `root_op` (site-root-op).
+  3. again's backoff timer (420, the CI site): hold. Part `timer` (site-timer).
+  4. ask's reply (436, client loop): copies `home_` and the guard, names no member; its post (446): hold. Part `ask`
+     (site-ask-home: the lambda reads `home_`; site-ask: the post's hold unchecked).
+  5. serve's handler (468, transport loop): copies `home_`; its post (475) and root answer (485): hold. Parts
+     `served` (site-served) and `served_op` (site-served-op; a value check: the ended map answers the call).
+  6. place's post (793): hold. Part `place` (site-place). Its nested callbacks, found_all's `finish`, found_here's
+     and lookup_until's inner run only inside a held handler or the owner's quiesce(), never on their own.
+  7. found_at's `heard` (975, any thread): copies `home_`; its post (978): hold, part `found_answer`
+     (site-found-heard); its retry timer (992): hold, part `found` (site-found-timer).
+- `stop()` stays as `end()`: tests/cluster/test_route.cc calls it five times (from a post, never a handler). It is
+  in the file set now, but N3 (drop them and `stop()`) is the lead's; not done this round.
+- Round 4's mutants: local branches mutant/stop-registry-task-{site-*,a1,s1-abort,s1-hang,s1-cause,life} off
+  86878762c, made by `.scratch/xapiand/stop-registry-task/mutants.sh` (the earlier five's diffs applied unchanged).
+- L1's transport is rpc_pair.h's `Pair` inside test_shard_map.cc, not test_route's `Cluster`: `served_op` needs the
+  Root fixture (a leading RootRecords), which test_route has not; `Pair` is the two-host fixture test_route builds on.
+- N1: plain `std::mutex`. No hold is taken inside another: RootRecords::run, the client's replies, `heard` and the
+  timers all post, and `asio::post` never runs inline; the earlier "a root op answered synchronously" does not occur
+  (every `answer()` path goes through `run`).
 - Rounds 1-2 rulings (S1 class, R1 class, R2, manager.cc): stop-registry-task-history.md, "Rulings of rounds 1-2".
 - The probe stays scratch (never committed).
 - The fix is in the shard map, not in reconcile: the class is "a root lookup in flight at an open

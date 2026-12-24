@@ -153,3 +153,36 @@ main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 - R2 not done: a redirect unit case needs a placement server that answers not_leader naming another node over a
   real `rpc::Client`/`HostTransport` (test_cert_renewal's fixture scale); not cheap. The process test covers the
   stop as a whole; R1's hunt can carry it.
+
+## Fix round 3 (moved from the journal at round 4)
+
+Fix round 3 (owner V5: third round on the shard map's lifetime; lifecycle table and class sweep below). CI run
+51623766157 at 22ad6cdda, ASan + UBSan: `cluster_shard_map_quiesce` failed, `shard_map.cc:395` (`again`'s timer
+handler) a member call on a destroyed `ShardMap` (invalid vptr), on the test's home loop thread.
+
+1. Attribution: the test, made reachable by the quest. Without a quiesce a lookup's caller is answered by the
+   chain's last act, so nothing of the map is pending once every caller is answered. The quiesce answers callers
+   while a backoff's timer, an ask or the root's op is still pending. test_quiesce then destroyed `away` (never
+   `stop()`ed: `*alive_` stays true) with its backoff timer armed, and the timer fired on root.io's thread before
+   ~Root stopped the loop. The product followed the owner rule (`Node::unbind` posted `stop()` to the home loop
+   before `shard_map_.reset()`), with one hole: an ask's reply and a found's answer start off the home loop and
+   read `this->home_` before their hop, so a reply delivered after the reset reads freed memory.
+2. Fix (the class: "no handler runs `this` after the map ends, whichever thread ends it"): `ShardMap::Life`, a
+   recursive mutex and `alive`, replaces `shared_ptr<bool> alive_`. Every handler holds it from its first line and
+   returns when `alive` is false; `~ShardMap` (and `stop()`) clears it under the mutex, from any thread. Off-loop
+   callbacks copy `home_` and the guard and name no member before the hop. Node::unbind's posted `stop()` is gone:
+   the destructor ends it.
+3. Iteration (local, quiet light): `destroyed`, `quiesce`, `quiesce_leading`, `read`, `place` pass (RelWithDebInfo
+   and ASan + UBSan); route's attributes_deadline and lookup_deadline (they call `stop()`) pass; stop_quorum 1 round
+   passes (frozen 1.44 s, ready 1.14 s, admitted 3.20 s). At the mutant (`~ShardMap` without `end()`) under ASan each
+   of the five `destroyed` sub-cases aborts alone with heap-use-after-free.
+
+Round 3's evidence at ec4d0e054 (all ended: 9280d5, 0a9728, ced72d, 7a46d6, 5afbc3, 55b312, 99c2b4 passed as
+expected; build-test b6e5a9 failed only test_query_dsl_date_http, a first PUT's 503):
+
+| Criterion | Evidence |
+|---|---|
+| A1 | fails without: 261224-132657-9280d5 (stop_quorum, all cases, at the mutant 74cd97b5d: `Node::quiesce` without the map's quiesce, off ec4d0e054); the -vvv repro naming the task is the journal's A1 section |
+| A2 | at ec4d0e054: 261224-132737-99c2b4 (quiesce, quiesce_leading, destroyed, stop_quorum 4x4), 261224-132728-5afbc3 (destroyed, quiesce, quiesce_leading under ASan + UBSan); fails without: 261224-132733-55b312 (destroyed under ASan at the life mutant 3fced5ab2: `~ShardMap` without `end()`), 261224-132702-0a9728 (S1 abort mutant 45fcebde2), 261224-132707-ced72d (S1 hang mutant 1bfef5895), 261224-132713-7a46d6 (S1 cause mutant 41c2fefb6) |
+| A3 | `campaign verify`: build-test 261224-132744-b6e5a9 at ec4d0e054 |
+| A4 | CI at the pushed head |
