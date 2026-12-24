@@ -450,3 +450,12 @@ cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for th
    cpu.stat usage_usec over documents), memory.peak and index bytes; one build job (light, long: -j2 in the 6 GiB VM),
    then one exclusive job per round (under 30 min). Its numbers are a VM's, stated as such (memory-floor-linux found
    S at 0.645 of X on C-logs there, a virtio disk miss not investigated).
+- Fix round 1 (correctness review C1-C6), code at Xapiand:d3ba2eb3a. C1: the seam adds one to the term the slice's
+  leadership read answers (shard.cc restore_slice), so `lead.term != entry.ready_term_` is what fails it; `moved`'s
+  checks unchanged. Locally: `moved` passes at the fix (6 checks); the mutant without the compare fails it (2 of 6:
+  the reply and the count). C5: apply_slice schedules the autocommit before rethrowing a cut. C3: the S7 table and
+  its proof paragraph state macOS plain as measured (0 of 250 kept). C6: the three .scratch harness edits were
+  formatter-only reflows (88 columns), reverted; lapsed mutants resubmitted at the head (below). The local commit
+  moved the quest head and the tool cancelled the reviewer's probe 0e824c (and A6's queued jobs): resubmitted at the
+  head (below); A6's are the lead's.
+

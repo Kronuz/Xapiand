@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs (fix round 1, at Xapiand:6e874cb67) 29ed59 b4cac7 62a55f 427521 079d39 3cdc57 da0a6f 581c98 19b6d7 1e871d 7b3f9e f985b0 ac0c65 8e57d5 4572cc 8359e4
+State: ready for review (fix round 1b, code at Xapiand:49d498507, master merged)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,20 +12,19 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Fix round 1 (correctness review C1-C6), code at Xapiand:d3ba2eb3a. C1: the seam adds one to the term the slice's
-  leadership read answers (shard.cc restore_slice), so `lead.term != entry.ready_term_` is what fails it; `moved`'s
-  checks unchanged. Locally: `moved` passes at the fix (6 checks); the mutant without the compare fails it (2 of 6:
-  the reply and the count). C5: apply_slice schedules the autocommit before rethrowing a cut. C3: the S7 table and
-  its proof paragraph state macOS plain as measured (0 of 250 kept). C6: the three .scratch harness edits were
-  formatter-only reflows (88 columns), reverted; lapsed mutants resubmitted at the head (below). The local commit
-  moved the quest head and the tool cancelled the reviewer's probe 0e824c (and A6's queued jobs): resubmitted at the
-  head (below); A6's are the lead's.
+- Fix round 1b (lead: TSan 62a55f, T4 M1/M2). TSan failed 1 of 1,708 at turn.cc:486: under TSan the 300-document
+  RESTORE outlasts the 1 s autocommit debounce, so the autocommit's own checkpoint moved the global
+  `group_checkpoints` inside the request (no TSan report; soak 8359e4 and until-fail 11ced2 passed). Fix: a second
+  test counter, `requested_checkpoints` (pool.h), bumped in `Shard::commit` when it checkpointed or joined one;
+  every request-side commit goes through `Shard::commit` (DocIndexer::commit, DatabaseHandler::commit,
+  finish_write), the autocommit calls `ShardEndpoint::commit` directly, so the count is the request's alone.
+  `closing` checks it unchanged by both non-closing RESTOREs and +1 by each closing one; `group_checkpoints` still
+  proves the autocommit ran. T4 M1/M2: moot, dropped (Rulings).
 
 ## Next
 
-1. Fix round 1's jobs (Evidence): turn tests, the C1 mutant (must FAIL `moved`), the refreshed mutants, TSan, the
-   suite, the reviewer's soak for C2. Soak: a stack names the `owner_break` site (fix with a fails-without test if it
-   is this branch's); a pass is "no repro in 20 min", C2 left to the lead.
+1. Fix round 1b's jobs (Evidence) at the final head: the suite, TSan (turn, crash, loop_yield) as 62a55f, the turn
+   tests, the crash test, and the mutants C1, F1, T3 x3, A5, T2, M-replay, M-close (must stay killed at `closing`).
 2. A6 (the lead's resubmission): the final table in docs/perf/indexing-restructure.md when its jobs end.
 
 ## For the lead
@@ -110,6 +109,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- Round 1b, T4 M1 and M2: not rebuilt. Both cut T4's speculation (`guess`, the speculated arm), which T4's revert
+  (Xapiand:16104062e, the lead's measured-loser Decision) removed; neither line exists at the head. M1's guard grep
+  failed the build; M2's sed matched nothing and its guard `if (write.shard_did != 0) {` matched shard.cc:1555's
+  unrelated `} else if (...)`, so it built the unmutated code: a vacuous pass, not a survivor. Resubmitting them in
+  round 1 was my error (they were moot since the revert, history "T4 measured loser"); dropped from A4's row.
+- Round 1b, the request counter: costs one relaxed `fetch_add` on a static atomic per request commit that
+  checkpointed (`?commit`, refresh levels, PUT `?commit`), each already a group checkpoint (ms); none per write,
+  slice or autocommit. Counted where the request's commits converge (`Shard::commit`), not per endpoint: the
+  autocommit's checkpoint is on the same endpoint.
 - C1: the seam moves the term the compare reads (`++lead.term` once), not `ready_term_`: lowering `ready_term_`
   would also rerun the next turn's ready point, a different path than a moved term at the proposal.
 - C5: no test. The cut needs a later prepare chore to throw within one slice, and the handler retries the rest in a
