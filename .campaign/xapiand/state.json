@@ -42684,6 +42684,33 @@
       "updated": "2026-11-30T15:11:06",
       "worktree": "../Xapiand-wt/xapiand/master-rows-after-jrw"
     },
+    "master-rows-red": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/dev/platform-rows-red.md"
+      ],
+      "hunt": "master arm64 workflow red",
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
+      "updated": "2026-12-24T12:01:20"
+    },
     "memory-floor": {
       "accepted": {},
       "after": [
