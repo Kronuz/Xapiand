@@ -17175,6 +17175,12 @@
         "todo": "31a0f712"
       },
       "text": "to do, critical path first:\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: F1's second cause is in consensus (a rotation's graceful Control close reported as a node gone; see Blocked on); F1's first cause fixed here; it asks: **F1 cause 2, consensus (the lead opens the quest; this quest does not edit consensus).** At consensus:c9620a7, `HostTransport::ended` (include/consensus/transport/host_transport.h, the Control branch after `pump`) calls every loop's `gone(node)` for any Control link end but the host's stop, a rota\u2026; new): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-23T20:03:16",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1383"
     }
   ],
   "pins": [
@@ -19096,7 +19102,10 @@
         "docs/mechanisms/cert-renewal.md",
         "docs/perf/ca-replace-*",
         "docs/design/cluster-membership.md",
-        "src/cluster/CMakeLists.txt"
+        "src/cluster/CMakeLists.txt",
+        "src/cluster/membership_root.*",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt"
       ],
       "history": [
         {
@@ -19129,7 +19138,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T17:01:22",
+      "updated": "2026-12-23T20:09:29",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
