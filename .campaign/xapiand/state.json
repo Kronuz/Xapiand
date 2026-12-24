@@ -17109,6 +17109,21 @@
         "todo": "3fb314ed"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-143831-adff3e, 261223-143835-968395 and 261223-143954-148a11, which ended (done, failed) 2 h ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T19:00:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T19:00:11",
+      "by": "campaign",
+      "closed": "answered by the lead's r5 ruling in query-floor-wiki's quest file (phrase Operation-Time is the third site); contributor launched",
+      "id": "msg-1378",
+      "settles": {
+        "todo": "5e80f646"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r5's A3 reading (docs \"r5\"; A3 missed at and/phrase p50 with the C client, For the lead); it asks: - For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the instrument question (msg-6).; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
