@@ -29728,7 +29728,7 @@
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
           "level": "light",
-          "minutes": 30,
+          "minutes": 90,
           "name": "suite"
         }
       ],
@@ -29747,6 +29747,32 @@
         "bench/**",
         "docs/mechanisms/**"
       ],
+      "history": [
+        {
+          "at": "2026-12-24T16:45:23",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 90,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "journal": "../Xapiand-wt/xapiand/doc-views-strata",
       "landed": [],
       "lenses": [
@@ -29761,7 +29787,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T15:04:20",
+      "updated": "2026-12-24T16:45:23",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
