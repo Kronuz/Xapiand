@@ -29720,9 +29720,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
-      "updated": "2026-12-23T20:10:55",
+      "updated": "2026-12-24T02:26:55",
       "worktree": "../Xapiand-wt/xapiand/duplicate-boot-clock"
     },
     "e2e-harness": {
