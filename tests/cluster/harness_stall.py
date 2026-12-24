@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright © 2026 Germán Méndez Bravo (Kronuz)
+# SPDX-License-Identifier: MIT
 """Stall probes for the cluster process tests' derived deadlines (docs/dev/cluster-tests.md).
 
     harness_stall.py TEST_FILE BINARY CASE EVENT TARGET SECONDS
