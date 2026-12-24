@@ -17274,6 +17274,18 @@
         "todo": "0a88b1a9"
       },
       "text": "to do, critical path first:\ntodo: converge consensus-snapshot-progress (a blocking correctness finding of class 'progress stamp per moving chunk, each site tested' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge consensus-snapshot-progress --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge consensus-snapshot-progress --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T23:26:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T23:26:43",
+      "by": "contributor delete-race-whole",
+      "closed": "resolver files move to delete-race-whole when query-floor-wiki lands (after=query-floor-wiki, quest file 2026-12-23)",
+      "id": "msg-1387",
+      "text": "delete-race-whole F1 fix needs src/index_resolver_lru.cc and src/index_resolver_lru.h in its file set: the one validation step (the request's settings checked over the index's current state, writing nothing) lives in the resolver, which the create runs before its place. Held by query-floor-wiki, whose hunks are resolve_nodes and resolve_index_endpoints; mine are resolve_index_settings and one new declaration. Widen with: campaign set delete-race-whole files=...,src/index_resolver_lru.cc,src/index_resolver_lru.h. I proceed in the worktree; flagged under Blocked on in the journal."
     }
   ],
   "pins": [
