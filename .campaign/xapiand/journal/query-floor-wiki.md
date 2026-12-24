@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: working: r6, phrase's Operation-Time (the r5 ruling's third site): profile in both passes first
+State: ready for review: r6 change 5 (the body's DOM in Request::decode's frame), its build, identity and A/B next
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,11 +22,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. r6 profile (msg-7): `phrprof.sh` (quest scratch; reader `r6read.py`): S and X up at once, both clients interleaved
-   within seconds over many rounds (phase T: Operation-Time per class and client), then `sample` per arm, client and
-   phrase class (phase P). Locates the excess and says whether it moves with the client or with the job's drift.
-2. Only if phase P names a site: one change, its identity test, A/B beside an A/A (strict, five rounds, latclient,
-   both phrase classes on C-wiki, the other classes for no regression). Otherwise the third loser (D198): docs, journal, end.
+1. r6 change 5 (docs "r6"): build at the change's commit, identity (S responses base vs c5, C-wiki and C-logs), then
+   five strict latclient rounds on C-wiki (base 6e4ad7839, c5, aa = c5 again), read with abread.py/r5read.py.
+2. If phrase p50 resolves past the A/A: A3 table again (five strict rounds and one exclusive final per corpus,
+   `--for A3`). If not: the third loser (D198): docs, journal, end.
 3. A2: resubmit the stage split (as 261223-143856-8d9d35) at the final head with `--for A2`.
 
 ## Blocked on
@@ -103,6 +102,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- r6's change 5 edits `Request::decode` in src/server/search_views.cc, outside the set's list: the lead's msg-5 ruling
+  builds search_views.cc on this branch (it joins the set when indexing-throughput lands). One piece, one site: the
+  body's rapidjson DOM parses into a 4 KiB buffer in the decode's frame (a query body's DOM is a few hundred bytes;
+  a larger one spills into the pool's 64 KiB chunks as before). The response MsgPack's free and http_lib's writer
+  (the other `madvise` sites, outside Operation-Time) are not in it.
 - r5's reading: "mean" is the harness's own mean measure, the geometric mean of each query's fastest run
   (`geomean_fastest_ms`); X's ms pool its 15 strict runs, ratios are medians of per-round S over the X run beside it.
   The reader (`$Q/r5read.py`) stays in the quest's scratch beside r4read.py: the round is docs and journal only.

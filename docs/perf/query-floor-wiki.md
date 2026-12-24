@@ -1127,3 +1127,59 @@ cells, at p50 and p99.
   same size as the cut and as the passes' own movement. On and/count S is below X in every stage (window 0.125 /
   0.164, outside 0.047 / 0.061, server CPU 0.171 / 0.229): its gap to 0.8 at p50 is the distribution's shape (p50
   1.08x faster, mean 1.30x) and the rounds' spread, not a stage S spends more on than X.
+
+## r6: phrase's Operation-Time, the third site (D198)
+
+The r5 ruling's third site: on phrase S's Operation-Time (open, body and query parse, search, hits) exceeded X's by
+0.025-0.034 ms in r5's latclient passes and by 0.008-0.012 ms in the driver's passes of the same job. r6 locates it
+before any change.
+
+### p8: both servers up, both clients interleaved (job ending b009c9)
+
+`phrprof.sh`/`phrprof.py` (the quest's scratch; reader `r6read.py`, `r6incl.py`, `r6callers.py`): the head
+(`bin/xapiand-S-6e4ad7839`) and X loaded as `stage.sh` does, then both started at once on their own ports, so the arms
+and the clients alternate within seconds instead of in passes minutes apart. Phase T, unsampled: 30 rounds; each runs
+the four (arm, client) pairs in a rotated order (reversed on odd rounds), each pair the floor, and/count, phrase/count
+and phrase/search blocks (each class's queries at 7 range draws, 3 times) on a fresh keep-alive connection. Phase P:
+macOS `sample` at 1 ms per arm, client and phrase class, in the order S-C, S-py, X-C, X-py and back, the client running
+a fixed count of the class's requests inside the window; busy samples scale by the server's CPU per request.
+
+Phase T, Operation-Time (ms; median over the 30 rounds, S - X within the round, its range in brackets):
+
+| Class | client | S mean | X mean | S - X mean | S p50 | X p50 | S - X p50 |
+|---|---|---|---|---|---|---|---|
+| and/count | latclient | 0.116 | 0.155 | -0.039 [-0.060, +0.000] | 0.105 | 0.094 | +0.008 [-0.004, +0.035] |
+| and/count | driver | 0.144 | 0.162 | -0.016 [-0.053, +0.026] | 0.113 | 0.102 | +0.012 [-0.012, +0.028] |
+| phrase/count | latclient | 0.113 | 0.102 | +0.011 [-0.014, +0.029] | 0.107 | 0.098 | +0.009 [-0.016, +0.024] |
+| phrase/count | driver | 0.143 | 0.108 | +0.038 [-0.002, +0.078] | 0.112 | 0.105 | +0.007 [-0.010, +0.032] |
+| phrase/search | latclient | 0.195 | 0.164 | +0.036 [+0.003, +0.084] | 0.154 | 0.138 | +0.022 [-0.004, +0.052] |
+| phrase/search | driver | 0.214 | 0.169 | +0.049 [+0.001, +0.117] | 0.162 | 0.144 | +0.023 [-0.018, +0.082] |
+
+- The excess reproduces at p50 and is the same under both clients: phrase/count +0.009 / +0.007 ms, phrase/search
+  +0.022 / +0.023. It is not the client's: r5's split between passes (0.025-0.034 against 0.008-0.012) was the passes'
+  own drift, which interleaving removes.
+- What does move is S's mean and tail: S's mean exceeds its p50 by 0.006-0.031 ms on phrase/count and 0.041-0.052 on
+  phrase/search, X's by 0.004-0.026, and S's mean excess over X reads 0.011 in one client and 0.038 in the other.
+
+Phase P, S's server CPU per request inside Operation-Time (ms, inclusive; latclient's runs / the driver's):
+
+| Function | phrase/count S | phrase/count X | phrase/search S | phrase/search X |
+|---|---|---|---|---|
+| engine (S: get_mset and prospect's search_task; X: get_mset with Xapian) | 0.035 / 0.063 | 0.047 / 0.085 | 0.062 / 0.077 | 0.057 / 0.078 |
+| Request::decoded_body (json_load, the DOM to MsgPack, the DOM freed) | 0.006 / 0.052 | 0.005 / 0.017 | 0.020 / 0.036 | 0.007 / 0.018 |
+| of it, the rapidjson document freed (`~GenericDocument`) | 0.000 / 0.034 | 0.000 / 0.001 | 0.013 / 0.022 | 0.001 / 0.002 |
+| QueryDSL | 0.007 / 0.019 | 0.003 / 0.012 | 0.014 / 0.019 | 0.004 / 0.012 |
+| `madvise` anywhere in the process | 0.000 / 0.048 | 0.000 / 0.000 | 0.055 / 0.093 | 0.000 / 0.000 |
+
+- The engine is not the excess: S's prospect phrase work (term lookups `term_table::info` 0.014-0.030, the scorer's
+  `next` 0.005-0.007) costs no more than X's Xapian match.
+- The excess is libmalloc's medium-zone `madvise`, which X never pays and S pays in some runs and not others: on
+  phrase/count 0.000 ms a request in latclient's runs and 0.048 in the driver's, on phrase/search 0.055 and 0.093.
+  Inside Operation-Time its one site is the request body's rapidjson document: `Request::decode` parses every body
+  into a `rapidjson::Document` whose pool takes a 64 KiB chunk (rapidjson's default chunk capacity) for a DOM of a
+  few hundred bytes, and frees it when the decode returns. That free is medium-sized; when libmalloc's medium zone
+  decides to return pages, it pays `madvise` on the request's thread (0.013-0.034 ms a request where it does). The
+  rest of S's `madvise` is outside Operation-Time: the search response's MsgPack (`MsgPack::Body::~Body`, 0.023 on
+  phrase/search) and http_lib's writer (site M, r2).
+- Why it moves between passes: which free pays `madvise` depends on the medium zone's state, which every medium free
+  before it moves, so it changes from run to run whatever the client (r2 saw the same move on and/count's http stage).

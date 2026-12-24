@@ -3660,7 +3660,11 @@ Request::decode(std::string_view body)
 	}
 
 	MsgPack decoded;
-	rapidjson::Document rdoc;
+	// A query-sized body's DOM fits in this frame's buffer; a larger one spills into the pool's 64 KiB chunks.
+	// Without it every body takes a 64 KiB chunk, whose medium free pays libmalloc's madvise inside the request.
+	alignas(std::max_align_t) char pool_buffer[4096];
+	rapidjson::MemoryPoolAllocator<> pool(pool_buffer, sizeof pool_buffer);
+	rapidjson::Document rdoc(&pool);
 
 	constexpr static auto _ = phf::make_phf({
 		hhl(JSON_CONTENT_TYPE),
