@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: ready for review
+State: waiting on jobs 261224-004232-0c4cbb 261224-004246-4b70d5 261224-004249-307986 261224-004252-7ab0d2 261224-004255-254427 261224-004300-1b42c4 261224-004304-f6aac8 261224-004308-ce95ca 261224-004311-158769 261224-004321-f90c82 261224-004325-d9d362 261224-004328-b590b9 261224-004331-e50d03 261224-004334-7b3c3e 261224-004337-d5bc4a
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,11 +63,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-232251-155f6f (`commands`, at Xapiand:0b711d1cd) |
-| A2 | 261223-232255-ad7e90 (`model`, seed 20261223, 10k commands); mutants, each --fails-without at its commit: record 261223-232300-0f841b, admit 261223-232305-9025fa, retired 261223-232311-324185, erase 261223-232317-ca6091 |
-| A3 | before (scan, bench at Xapiand:08f878c6b): 261223-231953-52bf7a; after (index, Xapiand:a05d5aae2): 261223-232216-08db89; both strict macOS, pending |
+| A1 | at Xapiand:4713dacfb: `commands` 261224-004246-4b70d5; `renewals` (0 scans per renewal, 2 per join) 261224-004249-307986; refresh mutant (every renewal refreshes) --fails-without 261224-004311-158769 |
+| A2 | `model` seed 20261223, 10k commands, 261224-004252-7ab0d2; mutants, each --fails-without at its commit off Xapiand:4713dacfb: record 261224-004255-254427, admit 261224-004300-1b42c4, retired 261224-004304-f6aac8, erase 261224-004308-ce95ca |
+| A3 | strict macOS, one job per N (1k, 10k, 100k): after (Xapiand:4713dacfb) 261224-004321-f90c82, 261224-004328-b590b9, 261224-004334-7b3c3e; before (Xapiand:dd6246a57, master's code and rule) 261224-004325-d9d362, 261224-004331-e50d03, 261224-004337-d5bc4a; table in docs/perf/root-admit-rate.md once they end |
 | A4 | [artifact] docs/mechanisms/root-pin-index.md |
-| A5 | 261223-232321-c56231 (check build-test at Xapiand:0b711d1cd) |
+| A5 | check build-test 261224-004232-0c4cbb |
+
+Round 0 jobs (155f6f, ad7e90, 0f841b, 9025fa, 324185, ca6091, c56231, 08db89) were at Xapiand:0b711d1cd and
+the old mutants, superseded by this round; 261223-231953-52bf7a (prepare_admit alone at 08f878c6b) was
+still running at this round's start.
 
 Examined: 261223-224901-fb162b failed at Xapiand:848c9b4c5 (the moved bench's license comment
 unterminated, and `cluster::NodeId` is cert-ca-replace's): fixed at Xapiand:7390ecf3b and
