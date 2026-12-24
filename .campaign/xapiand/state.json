@@ -54013,7 +54013,11 @@
         }
       ],
       "consumes": [],
-      "files": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py",
+        "src/cluster/rpc.cc",
+        "src/cluster/rpc.h"
+      ],
       "hunt": "cluster_process_routing: its 503",
       "landed": [],
       "lenses": [],
@@ -54024,7 +54028,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-24T05:40:44"
+      "updated": "2026-12-24T05:40:59"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
