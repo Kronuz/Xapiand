@@ -42687,6 +42687,8 @@
     "master-rows-red": {
       "accepted": {},
       "after": [],
+      "base": "b0ea5d1d07103625e77dc09fbc5f44e7f1c1b2dd",
+      "branch": "quest/xapiand/master-rows-red",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -42707,9 +42709,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T12:01:20"
+      "updated": "2026-12-24T12:01:42",
+      "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
       "accepted": {},
