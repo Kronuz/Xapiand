@@ -17751,6 +17751,21 @@
         "todo": "2a397c25"
       },
       "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says waiting on jobs 261224-103126-be824e 261224-103128-49d2ec 261224-074128-b8d65d 261224-103356-b9a1cb 261224-075320-33a0c8 261224-075321-832763; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T11:39:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T11:39:45",
+      "by": "campaign",
+      "closed": "probes read (0 of 16 each at head, 553d60b36, master); converge ruling recorded; its design check is running, evidence reruns after",
+      "id": "msg-1419",
+      "settles": {
+        "todo": "c65133b0"
+      },
+      "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261224-101720-82f936, 261224-101721-bd2512 and 261224-101723-ab6936, which passed 7 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
     }
   ],
   "pins": [
