@@ -17316,6 +17316,21 @@
         "todo": "1ef0671d"
       },
       "text": "to do, critical path first:\ntodo: review duplicate-boot-clock (its journal says waiting on jobs 261223-195514-4b566e 261223-195522-d008a7 261223-195527-91aed0 261223-195536-6ba547 261223-195545-72f503; then launch its correctness review; new): `campaign set duplicate-boot-clock status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:30:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:30:39",
+      "by": "campaign",
+      "closed": "indexing-throughput review fix round contributor launched 2026-12-24 (TSan count, T4 M1 rebuild, T4 M2 test); it updates the journal",
+      "id": "msg-1390",
+      "settles": {
+        "todo": "963ad042"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-throughput (its jobs ended: waiting on jobs (fix round 1, at Xapiand:6e874cb67) 29ed59 b4cac7 62a55f 427521 079d39 3cdc57 da0a6f 581c98 19b6d7 1e871d 7b3f9e f985b0 ac0c65 8e57d5 4572cc 8359e4; new): `campaign status indexing-throughput`, or park it with a reason"
     }
   ],
   "pins": [
