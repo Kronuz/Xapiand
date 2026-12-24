@@ -20,6 +20,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   finish_write), the autocommit calls `ShardEndpoint::commit` directly, so the count is the request's alone.
   `closing` checks it unchanged by both non-closing RESTOREs and +1 by each closing one; `group_checkpoints` still
   proves the autocommit ran. T4 M1/M2: moot, dropped (Rulings).
+- C2 root-caused (lead's assignment, 2026-12-24): main's, a teardown race; no code changed on the branch. Details
+  and repro under "Blocked on" 1.
 
 ## Next
 
@@ -35,8 +37,30 @@ belong to other quests or files. A3's 5x is indexing-allocations'.
 
 ## Blocked on
 
-1. Lead: C2, the CI TSan abort (owner_break, owner.hh:55, crash test's plain_macos ack=none arm; cause unknown).
-   The reviewer's soak 8359e4 passed at Xapiand:6e874cb67 (no repro in its run): not attributed, the lead's call.
+1. Lead: C2 is main's, to file in Xapiand (master). The break: strata `write_lease::check_read`
+   (.deps/strata-src/include/strata/core/owner.hh:100, "a read while another thread's check-in runs chores"), on the
+   group's chore thread (`Xapiand:JC01`/`JC02`, leases=0), in `ShardApplication::transaction`
+   (src/database/shard_group.cc:386, the lease-less `index_->find_key(write.key)` of an unconditional replace by key)
+   <- `group::apply_entry` (group.hh:1130) <- `range_work::run` <- `drain`. The chore bit's holder: the pool's
+   shutdown close, `catalog::run_close(close_mode::shutdown)`'s `chore_scope` (catalog_transitions.hh:493, which then
+   runs `h_.commit`) on a work-pool worker (`Xapiand:T15`), posted by `DatabasePool::begin_shutdown`
+   (src/database/pool.cc:1882). Cause: writes placed at ack=none are still applying on the group's chore when the
+   Node's pool shuts down; nothing catches the group up first (`unapplied_` makes only the next turn holder wait,
+   pool.cc:390; the shutdown takes no turn), and the group's close (`close_payload` -> `close_group`, which stops the
+   applies) runs only after run_close's chore section. strata documents the contract this breaks (index.hh:998-1003:
+   a check-in off the owner's thread is safe only while no thread reads lease-less). Both sites are on master
+   (shard_group.cc:386 since 2026-11-21; the shutdown close since the x-pool catalog).
+   Repro (local, macOS TSan RelWithDebInfo+ASSERTS, strata be39b21b with owner_break patched to log `what`, the
+   thread and both stacks without aborting: .scratch/indexing-throughput/c2/owner-probe.diff): the crash test as CI
+   ran it (Xapiand:6c9e8a348's shape: the Shard destroyed after `power_off_after(0)`; c2/probe_crash_old.cc). At
+   master Xapiand:79410fdd2 plus test plumbing only (groups `set_journal_io`, the CMake faultlab link, the test file:
+   c2/master-test-plumbing.patch; binary c2/probe_old_master): 6 breaks in 6 runs (c2/runs-master-old/hit-*.log),
+   all in ack=none arms (linux, plain_macos), all this site and holder. At the branch (c2/probe_old): 2 in 53 runs
+   (c2/runs-old-all). The current test shape (Shard destroyed before the power cut) hit none: branch 123 prefix + 218
+   survive runs, master 64 full runs, so CI's TSan job no longer exercises it; the race stays in main. Fix candidate
+   (main's files, not this quest's): catch each grouped index up (`caught_up`) before the shutdown's close chore, or
+   run the close's commit after `close_group`; its test: the old-shape arm under TSan with abort on (aborts at master).
+   The c2/ builds (build, build-master, ~1.8 GB) are kept for the lead's filing; delete them after.
 2. Lead: waive the moot T4 mutants 261223-181906-1e871d and 261223-181906-7b3f9e (A4 lists them failed; Rulings).
 3. Lead: A5's reading. I read A5 as its text: different shards write concurrently (master's per-shard children) with
    one shard's order, durability and commit row unchanged, proved by the jobs above. The design's S5 ("the turn only
