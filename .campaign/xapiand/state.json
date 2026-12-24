@@ -17502,6 +17502,21 @@
         "todo": "05862532"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-wiki (nothing moved it for 6 h: ready for review; new): `campaign status query-floor-wiki`, or park it with a reason\ntodo: resume indexing-allocations (State 'ready for review' was set before the head 03517404c0f6: set State at 03517404c0f6; new): `campaign status indexing-allocations`, or park it with a reason\ntodo: unpark group-commit-flush (until indexing-throughput met; new): `campaign set group-commit-flush status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T06:29:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T06:29:10",
+      "by": "campaign",
+      "closed": "set to review; the change since the correctness acceptance is the test model and its doc only (graceful_test.cc, host-transport.md); I re-accept with --fix-scope once probes 69278b and CI at consensus:2aa14c6 are green, no new review",
+      "id": "msg-1404",
+      "settles": {
+        "todo": "fc4bf2c0"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-graceful-close (its journal says ready for review; then launch its correctness review; required probes, the last round's Not run: correctness: - A TSan build of the probes. ASan and UBSan only, all locally. CI's linux-tsan row covers `graceful_test`. - A close during an election, and a redial that reaches a restarted incarnation at the Core level. I settled these by reading core.h:678-745 and :1548-1555, without a run. - The quest's evidence jobs and CI, which were all queued when I wrote this. - Linux and OpenSSL 3 for the probes. A3's OpenSSL 3 discrimination is the job 261223-204929-15a948's to show. - Session note: I ran as a subagent, not as a session titled `xapiand \u00b7 reviewer consensus-graceful-close correctness`.; new): `campaign set consensus-graceful-close status=review`"
     }
   ],
   "pins": [
