@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: blocked on lead: F4 cause 2 attributed, Xapiand only (not H1's rotation, not H2): a streamed upload's LogFull checkpoint holds the shard's turn forever; fix to rule. Unit `cut` fixed at 211152cb9. Waiting on jobs 261224-105751-c519de 261224-105752-614386
+State: waiting on landings: log-full-turn (F4 cause 2: the lead ruling 2026-12-24, a database fix quest; rotate-stall reruns after it); waiting on jobs 261224-105751-c519de 261224-105752-614386
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
