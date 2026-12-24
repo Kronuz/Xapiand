@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: ready for review
+State: waiting on jobs 261223-235131-8dd12e 261223-235141-bb3b54 261223-235143-7913af
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,7 +44,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | job 261223-235143-7913af (placement_root_records, its "aliases replayed: 7 commands" line), pending |
 | A3 | [artifact] `docs/mechanisms/placement-root.md` (strata:956915bb): Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph |
 | A4 | build-test 261223-235131-8dd12e, pending |
-| A5 | [ci] CI on quest/xapiand/root-pin-aliases at strata:956915bb (pushed), pending |
+| A5 | [ci] CI run 51521310111 on quest/xapiand/root-pin-aliases at strata:956915bb (pushed), queued |
 
 Note: job 7913af's second command runs the binary from the checkout root, where the relative
 `__FILE__` corpus path misses, so its log carries a "corpus seed ... opens" FAIL on stderr; the
