@@ -30,8 +30,8 @@
 //   XAPIAND_IR_CELL=prepare            the prepare cell alone, with no node
 //   XAPIAND_IR_SITES=1                 also print each cell's allocation sites (first two frames in this binary)
 //
-// The scripted cell runs without corpora: a prepare whose root script reads the stored document suspends in
-// call_script and resumes on another worker; with asserts on, the thread scratch's guards hold across it (L2).
+// The scripted cell runs without corpora: prepares whose root script reads the stored document suspend in call_script
+// and interleave on one loop, as a reactor runs them; with asserts on, the thread scratch's guards hold across it (L2).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -41,18 +41,14 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <coroutine>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <filesystem>
 #include <fstream>
-#include <future>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -74,6 +70,7 @@
 #include "database/utils.h"        // for query_field_t
 #include "endpoint.h"
 #include "engine/chores.h"
+#include "engine/host_asio.h"
 #include "engine/sync.h"
 #include "manager.h"
 #include "msgpack.h"
@@ -563,106 +560,65 @@ void test_allocations_per_document_at_the_bound() {
 	}
 }
 
-// Two threads, each post queued on the thread that did not make it: a coroutine posted back to it resumes on the
-// other thread.
-class PingPong {
-public:
-	PingPong() {
-		for (int i = 0; i < 2; ++i) {
-			threads_[i] = std::thread([this, i] { run(i); });
-		}
-	}
-
-	~PingPong() {
-		{
-			std::lock_guard<std::mutex> lk(mtx_);
-			stop_ = true;
-		}
-		cv_.notify_all();
-		for (auto& t : threads_) {
-			t.join();
-		}
-	}
-
-	void post(std::coroutine_handle<> h) {
-		{
-			std::lock_guard<std::mutex> lk(mtx_);
-			queues_[current_ == 0 ? 1 : 0].push_back(h);
-		}
-		cv_.notify_all();
-	}
-
-	std::uint64_t now() const noexcept {
-		return static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-	}
-
-private:
-	void run(int i) {
-		current_ = i;
-		for (;;) {
-			std::coroutine_handle<> h;
-			{
-				std::unique_lock<std::mutex> lk(mtx_);
-				cv_.wait(lk, [&] { return stop_ || !queues_[i].empty(); });
-				if (queues_[i].empty()) {
-					return;
-				}
-				h = queues_[i].front();
-				queues_[i].pop_front();
-			}
-			task::running_on scope(task::scheduler_ref::of(*this));
-			h.resume();
-		}
-	}
-
-	static inline thread_local int current_ = -1;
-	std::mutex mtx_;
-	std::condition_variable cv_;
-	std::deque<std::coroutine_handle<>> queues_[2];
-	bool stop_ = false;
-	std::thread threads_[2];
-};
-
-// A prepare whose root script reads the stored document suspends in call_script (the read) and resumes on another
-// thread of its scheduler; the thread scratch it takes after (the record, D3.4) is that thread's, and with asserts on
-// its guards hold (docs/design/indexing-allocations.md, L2).
-void test_a_scripted_prepare_resumes_on_another_worker() {
+// Scripted prepares as a reactor runs them (one io_context, one thread: reactor's sessions-and-schedulers.md):
+// each on the loop with a handler of its own, as a request is. Each suspends in call_script (the stored document's read,
+// the heavy lane's hop) and resumes on the loop, so prepares interleave there; with asserts on, a thread scratch held
+// across a suspension is taken twice by the next prepare and its guard fires (docs/design/indexing-allocations.md, L2).
+void test_scripted_prepares_interleave_on_one_loop() {
 	REQUIRE(node().ready());
-	DatabaseHandler db_handler(endpoints_of("counted_scripted"), cluster::unrequested, DB_FLAGS);
 	constexpr int objects = 50;
-	std::atomic<int> resumed_elsewhere{0};
-	std::atomic<int> scripted{0};
-	PingPong scheduler;
-	for (int i = 0; i < objects; ++i) {
-		auto obj = MsgPack::MAP();
-		obj["_script"] = "_doc.c = 2";
-		obj["k"] = "value " + std::to_string(i);
-		const auto id = MsgPack("s" + std::to_string(i));
-		std::promise<void> done;
-		task::spawn(task::scheduler_ref::of(scheduler), [](DatabaseHandler& db, const MsgPack& id, const MsgPack& obj, std::atomic<int>& elsewhere, std::atomic<int>& ran) -> task::task<void> {
-			const auto before = std::this_thread::get_id();
-			auto prepared = co_await db.prepare(id, UNKNOWN_REVISION, false, obj, ct_type_t());
-			elsewhere += std::this_thread::get_id() != before ? 1 : 0;
-			const auto& stored = std::get<2>(prepared);
-			ran += stored.find("c") != stored.end() && stored.at("c").as_i64() == 2 && !std::get<1>(prepared).get_data().empty() ? 1 : 0;
-		}(db_handler, id, obj, resumed_elsewhere, scripted), [&done](std::exception_ptr e) {
-			if (e) {
-				try {
-					std::rethrow_exception(e);
-				} catch (const std::exception& exc) {
-					std::fprintf(stderr, "  FAIL: a scripted prepare threw %s\n", exc.what());
-				}
-				++testh::failures;
+	int on_loop = 0;
+	int scripted = 0;
+	int in_flight = 0;
+	int most_in_flight = 0;
+	int finished = 0;
+	const auto endpoints = endpoints_of("counted_scripted");   // resolved off the loop: it blocks
+	asio::io_context io;
+	auto work = asio::make_work_guard(io);
+	{
+		task::asio_scheduler scheduler(io.get_executor());
+		engine::AsioHost host(scheduler);
+		engine::HostBinding binding(&host);   // the loop's thread is the host's, as a reactor binds it
+		const auto loop = std::this_thread::get_id();
+		asio::post(io, [&] {
+			for (int i = 0; i < objects; ++i) {
+				auto obj = MsgPack::MAP();
+				obj["_script"] = "_doc.c = 2";
+				obj["k"] = "value " + std::to_string(i);
+				task::spawn(task::scheduler_ref::of(scheduler), [](const Endpoints& endpoints, MsgPack id, MsgPack obj, std::thread::id loop, int& on_loop, int& ran, int& in_flight, int& most) -> task::task<void> {
+					DatabaseHandler db(endpoints, cluster::unrequested, DB_FLAGS);
+					const bool started_on_loop = std::this_thread::get_id() == loop;
+					most = std::max(most, ++in_flight);
+					auto prepared = co_await db.prepare(id, UNKNOWN_REVISION, false, obj, ct_type_t());
+					--in_flight;
+					on_loop += started_on_loop && std::this_thread::get_id() == loop ? 1 : 0;
+					const auto& stored = std::get<2>(prepared);
+					ran += stored.find("c") != stored.end() && stored.at("c").as_i64() == 2 && !std::get<1>(prepared).get_data().empty() ? 1 : 0;
+				}(endpoints, MsgPack("s" + std::to_string(i)), std::move(obj), loop, on_loop, scripted, in_flight, most_in_flight), [&](std::exception_ptr e) {
+					if (e) {
+						try {
+							std::rethrow_exception(e);
+						} catch (const std::exception& exc) {
+							std::fprintf(stderr, "  FAIL: a scripted prepare threw %s\n", exc.what());
+						}
+						++testh::failures;
+					}
+					if (++finished == objects) {
+						work.reset();
+					}
+				});
 			}
-			done.set_value();
 		});
-		done.get_future().wait();
+		io.run();
 	}
-	std::printf("scripted: %d of %d prepares ran their script, %d resumed on another thread\n", scripted.load(), objects, resumed_elsewhere.load());
-	CHECK_EQ(scripted.load(), objects);
-	CHECK_GT(resumed_elsewhere.load(), 0);
+	std::printf("scripted: %d of %d prepares ran their script, %d on the loop's thread throughout, %d in flight at most\n", scripted, objects, on_loop, most_in_flight);
+	std::fflush(stdout);
+	CHECK_EQ(finished, objects);
+	CHECK_EQ(scripted, objects);
+	CHECK_EQ(on_loop, objects);
+	CHECK_GT(most_in_flight, 1);   // they suspended and interleaved on the one thread
 }
 
 }  // namespace
 
-TEST_MAIN(test_the_count_sees_every_allocation, test_allocations_per_document_at_the_bound, test_a_scripted_prepare_resumes_on_another_worker)
+TEST_MAIN(test_the_count_sees_every_allocation, test_allocations_per_document_at_the_bound, test_scripted_prepares_interleave_on_one_loop)
