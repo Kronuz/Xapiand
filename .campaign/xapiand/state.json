@@ -54104,7 +54104,8 @@
         "include/strata/placement/root.hh",
         "test/placement/root_corpus/**",
         "test/placement/root_records_test.cc",
-        "docs/mechanisms/placement-root.md"
+        "docs/mechanisms/placement-root.md",
+        "test/placement/root.cmake"
       ],
       "journal": "../Xapiand-wt/xapiand/root-pin-aliases",
       "landed": [],
@@ -54118,7 +54119,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
-      "updated": "2026-12-24T03:22:17",
+      "updated": "2026-12-24T07:12:21",
       "worktree": "../strata-wt/xapiand/root-pin-aliases"
     },
     "root-pin-index": {
