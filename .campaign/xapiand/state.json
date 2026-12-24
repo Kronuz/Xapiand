@@ -17391,6 +17391,21 @@
         "todo": "422ac85c"
       },
       "text": "to do, critical path first:\ntodo: resume root-pin-aliases (its journal waits on jobs 261224-004019-9f6631, 261224-004022-a83acf, 261224-004025-8d044d and 261224-004037-7bdb4c, which passed 2 min ago; new): `campaign status root-pin-aliases`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T03:29:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T03:29:33",
+      "by": "campaign",
+      "closed": "delete-race-whole: all five jobs passed; fix-scope/recheck review next, lands after query-floor-wiki (owner's journal-commit permission). duplicate-boot-clock: accepted; its suite rerun failed only on the delete race and the DELETE-creates-index hunt row (pre-existing); reruns after delete-race-whole lands",
+      "id": "msg-1395",
+      "settles": {
+        "todo": "356f2e7d"
+      },
+      "text": "to do, critical path first:\ntodo: resume delete-race-whole (its journal waits on jobs 261223-234223-aa44dd, 261223-234232-b96078, 261223-234235-d1e45c, 261223-234237-ef1fa4 and 261223-234240-045767, which passed 3 min ago; new): `campaign status delete-race-whole`, read them, or park it with a reason\ntodo: resume duplicate-boot-clock (its journal waits on jobs 261223-195514-4b566e, 261223-195522-d008a7, 261223-195527-91aed0, 261223-195536-6ba547 and 261223-195545-72f503, which ended (done, timeout) 64 min ago; new): `campaign status duplicate-boot-clock`, read them, or park it with a reason"
     }
   ],
   "pins": [
