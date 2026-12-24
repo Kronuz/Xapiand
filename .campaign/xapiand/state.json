@@ -17998,6 +17998,21 @@
         "todo": "c2ca5b42"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 2 h: S3 done (r2 jobs at code de12a2285 passed, mutants failed: counted 8fc0dc, identity 271e7c, region 9ab01c, asserts 9feab8, ASan 65dff9, build-test 12550b; mutants 8b42aa, 5cbe16, 457731, c84b78); next S4 and S6 (prospect and strata quests), S5 after log-full-turn and S4, S1 per D227; new): `campaign status indexing-allocations`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T16:17:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T16:17:19",
+      "by": "campaign",
+      "closed": "State set at the merge head; waiting on CI",
+      "id": "msg-1432",
+      "settles": {
+        "todo": "c838007a"
+      },
+      "text": "to do, critical path first:\ntodo: resume master-rows-red (State 'ready for review (harness fixes land early; the FreeBSD lsof fix waits for cluster-flakes, which owns its file)' was set before the head b04eaa14f991: set State at b04eaa14f991; new): `campaign status master-rows-red`, or park it with a reason"
     }
   ],
   "pins": [
