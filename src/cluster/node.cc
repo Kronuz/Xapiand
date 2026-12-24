@@ -666,7 +666,7 @@ std::string Node::ca_local() {
 		std::string issuer;
 		CaReport report;
 	};
-	const auto local = at_home([this] {
+	std::packaged_task<Local()> home([this] {
 		Local l;
 		if (!renewal_)
 			return l;
@@ -678,11 +678,21 @@ std::string Node::ca_local() {
 			l.issuer = l.bundle.size() > *i ? l.bundle[*i] : std::string();
 		return l;
 	});
+	// Each loop answers within 2 s, else the answer names it: a loop that does not run never hangs the socket.
+	constexpr auto wait = std::chrono::seconds(2);
+	auto at = std::make_shared<std::packaged_task<Local()>>(std::move(home));
+	auto answered = at->get_future();
+	asio::post(groups_.io(0), [at] { (*at)(); });
+	if (answered.wait_for(wait) != std::future_status::ready)
+		return "unanswered: the home loop did not answer in 2 s\n";
+	const auto local = answered.get();
 	std::uint64_t unverified = 0, rotated = 0, rotate_aborted = 0;
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k) {
-		std::packaged_task<std::uint64_t()> read([this, k] { return transport_->link_stats(k).unverified; });
-		auto got = read.get_future();
-		asio::post(groups_.io(k), [&read] { read(); });
+		auto read = std::make_shared<std::packaged_task<std::uint64_t()>>([this, k] { return transport_->link_stats(k).unverified; });
+		auto got = read->get_future();
+		asio::post(groups_.io(k), [read] { (*read)(); });
+		if (got.wait_for(wait) != std::future_status::ready)
+			return "unanswered: loop " + std::to_string(k) + " did not answer in 2 s\n";
 		unverified += got.get();
 		rotated += transport_->stats(k).rotated.load(std::memory_order_relaxed);
 		rotate_aborted += transport_->stats(k).rotate_aborted.load(std::memory_order_relaxed);

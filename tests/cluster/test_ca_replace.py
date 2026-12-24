@@ -6,6 +6,7 @@ live           four nodes (three root voters), a 3-shard rf 2 index written and 
                trusting answered 409, an A-signed node.pem's dial closed after 0 bytes, unverified and rotate_aborted 0,
                rotated above 0 (A1)
 live-file      the same with `--ca FILE`, an operator's P-256 CA (A1)
+baseline       live's cluster and load for 25 s with no replacement: what the load meets without one
 blip           node4 stopped just before `ca replace`, back 5 s later with no token, W 0: resigning commits only after
                node4 trusts generation 2; node4 ends under B (A2)
 down-during    node4 stopped once it trusts generation 2, kept down through resigning, started after settled(B): it
@@ -85,6 +86,11 @@ class Cluster:
         settings = json.dumps({"_settings": {"number_of_shards": 3, "number_of_replicas": 1}})
         status, body = tcp.landed(lambda: tcp.http_put(self.nodes["node1"].http, "/ca/", settings), 30.0)
         check(200 <= status < 300, f"PUT /ca/ with 3 shards rf 2 answers {status} ({body[:200]})")
+        for name, p in self.nodes.items():  # every shard's group elected before the load counts
+            status, body = tcp.landed(
+                partial(tcp.http_put, p.http, f"/ca/warm{name}", json.dumps({"text": "warm"})), 60.0
+            )
+            check(200 <= status < 300, f"a write lands at {name} ({status} {body[:160]})")
 
     def stop(self) -> None:
         for p in self.nodes.values():
@@ -138,8 +144,11 @@ def status(c: Cluster) -> dict[str, object]:
 
 def local(p: Process) -> dict[str, object] | None:
     """`cluster ca --local`: bundle (pins), issuer, trusts, signed, unverified, pins_unverified, rotated, rotate_aborted."""
-    r = cli(p, "--local")
-    if r.returncode != 0:
+    try:
+        r = cli(p, "--local")
+    except subprocess.TimeoutExpired:
+        return None
+    if r.returncode != 0 or r.stdout.startswith("unanswered"):
         return None
     out: dict[str, object] = {"bundle": []}
     for line in r.stdout.splitlines():
@@ -209,10 +218,10 @@ class Load(threading.Thread):
                 n += 1
                 status, _, body = tcp.http_put(p.http, f"/ca/doc{n}", json.dumps({"text": f"alpha {n}"}), timeout=30.0)
                 if not 200 <= status < 300:
-                    self.failures.append(f"write doc{n} at {p.name}: {status} {body[:160]}")
+                    self.failures.append(f"{time.time():.1f} write doc{n} at {p.name}: {status} {body[:160]}")
                 code, answer = tcp.fan_answer(p.http, "/ca/:count", {"_query": {"text": "alpha"}})
                 if code != 200:
-                    self.failures.append(f"count at {p.name}: {code} {str(answer)[:160]}")
+                    self.failures.append(f"{time.time():.1f} count at {p.name}: {code} {str(answer)[:160]}")
                 self.sent += 2
             self.stopped.wait(0.1)
 
@@ -235,6 +244,14 @@ def file_checks(c: Cluster, new_pin: str, what: str) -> None:
     pems = {}
     for p in c.running():
         state = c.state(p.name)
+        got: dict[str, object] = {}
+
+        def loaded(p: Process = p) -> bool:
+            nonlocal got
+            got = local(p) or {}
+            return got.get("bundle") == [new_pin] and got.get("issuer") == new_pin
+
+        check(until(loaded, 30.0, 0.5), f"{what}: {p.name} loads [B] and its leaf is under B ({got})")
         pem = (state / "ca.pem").read_text()
         pems[p.name] = pem
         check(pem.count("BEGIN CERTIFICATE") == 1, f"{what}: {p.name}'s ca.pem holds one CA")
@@ -249,14 +266,6 @@ def file_checks(c: Cluster, new_pin: str, what: str) -> None:
             f"{what}: {p.name}'s node.pem verifies under ca.pem ({v.stdout.strip()} {v.stderr.strip()[:160]})",
         )
         check(not (state / "ca.key").exists(), f"{what}: no ca.key at {p.name}")
-        got: dict[str, object] = {}
-
-        def loaded(p: Process = p) -> bool:
-            nonlocal got
-            got = local(p) or {}
-            return got.get("bundle") == [new_pin] and got.get("issuer") == new_pin
-
-        check(until(loaded, 30.0, 0.5), f"{what}: {p.name} loads [B] and its leaf is under B ({got})")
         check(got.get("rotate_aborted") == 0, f"{what}: {p.name}'s rotate_aborted 0 ({got.get('rotate_aborted')})")
     check(len(set(pems.values())) == 1, f"{what}: ca.pem byte-equal at every node")
 
@@ -271,7 +280,7 @@ def replace(c: Cluster, *args: str) -> tuple[subprocess.CompletedProcess[str], s
     return r, found.group(1) if found else ""
 
 
-def test_live(binary: str, root: Path, with_file: bool = False) -> None:
+def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool = False) -> None:
     c = Cluster(binary, root, 4)
     try:
         token = c.up()
@@ -281,7 +290,9 @@ def test_live(binary: str, root: Path, with_file: bool = False) -> None:
         if leader is None:
             return
         old = root / "node2-old"
-        shutil.copytree(c.state("node2"), old)
+        old.mkdir()
+        for f in ("node.pem", "node.key"):
+            shutil.copy(c.state("node2") / f, old / f)
         id2 = node_id(c.nodes["node2"])
         args: list[str] = []
         if with_file:
@@ -317,15 +328,43 @@ def test_live(binary: str, root: Path, with_file: bool = False) -> None:
         pairs, load = PairCheck(c), Load(c)
         pairs.start()
         load.start()
-        time.sleep(3.0)
-        hold(c, leader.name, "trusting")  # the mint check runs at trusting
+        # The load counts from a quiet 3 s: shard groups still electing answer not_leader before it.
+        quiet_since, waited = time.time(), time.time() + 60.0
+        while time.time() < waited and time.time() - quiet_since < 3.0:
+            seen = len(load.failures)
+            time.sleep(0.5)
+            if len(load.failures) != seen:
+                quiet_since = time.time()
+        check(time.time() - quiet_since >= 3.0, f"the load runs 3 s with no refusal ({load.failures[-3:]})")
+        warm = len(load.failures)
+        load.failures.clear()
+        load.sent = 0
+        if baseline:  # the same load and checks with no replacement: what the load meets anyway
+            mints = []
+            for _ in range(3):  # a mint writes the cluster record as a replacement's command does
+                time.sleep(6.0)
+                mints.append(f"{time.time():.1f}")
+                tcp.create_at_leader(c.running())
+            time.sleep(7.0)
+            print(f"  mints at {mints}", flush=True)
+            load.finish()
+            pairs.finish()
+            check(
+                not load.failures,
+                f"baseline: no write or search refused of {load.sent} ({len(load.failures)}: {load.failures[:10]})",
+            )
+            return
+        for name in c.nodes:  # the mint check runs at trusting, wherever the root leads
+            hold(c, name, "trusting")
+        replaced = time.time()
         _, new_pin = replace(c, *args)
-        m = leader.token("create")
+        m = tcp.at_leader(c.running(), "create")
         check(
             m.returncode != 0 and "in progress" in m.stderr,
             f"a mint during trusting is refused in progress ({m.returncode} {m.stderr.strip()})",
         )
-        hold(c, leader.name, None)
+        for name in c.nodes:
+            hold(c, name, None)
         s = settled_at(c, 2, 180.0)
         check(
             s.get("step") == "settled" and s.get("cas") == [(new_pin, "signs")],
@@ -337,7 +376,7 @@ def test_live(binary: str, root: Path, with_file: bool = False) -> None:
         pairs.finish()
         check(
             load.sent > 100 and not load.failures,
-            f"no write or search refused of {load.sent} ({len(load.failures)}: {load.failures[:3]})",
+            f"no write or search refused of {load.sent} ({len(load.failures)}, {warm} while electing, replace at {replaced:.1f}: {load.failures[:10]})",
         )
         check(
             pairs.samples > 10 and not pairs.failures,
@@ -352,8 +391,12 @@ def test_live(binary: str, root: Path, with_file: bool = False) -> None:
         rotated = sum(int((local(p) or {}).get("rotated", 0)) for p in c.running())  # type: ignore[arg-type]
         unverified = sum(int((local(p) or {}).get("unverified", 0)) for p in c.running())  # type: ignore[arg-type]
         check(rotated > 0 and unverified == 0, f"links rotated ({rotated}) and none closed unverified ({unverified})")
+        shutil.copy(c.state("node2") / "ca.pem", old / "ca.pem")  # this end trusts B: node1 judges the A leaf
         got = dial_as(c.ports["node1"], old, id2, c.cluster)
-        check(got == "closed after 0 bytes", f"node2's A-signed node.pem dials node1: closed after 0 bytes ({got})")
+        check(
+            got == "closed after 0 bytes" or "unknown ca" in got,
+            f"node2's A-signed node.pem dials node1: refused in TLS or closed after 0 bytes ({got})",
+        )
         del token
     finally:
         c.stop()
@@ -527,6 +570,7 @@ def main() -> int:
     cases = {
         "live": test_live,
         "live-file": partial(test_live, with_file=True),
+        "baseline": partial(test_live, baseline=True),
         "blip": test_blip,
         "down-during": test_down_during,
         "down-before": test_down_before,
