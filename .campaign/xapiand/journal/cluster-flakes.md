@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review
+State: waiting on jobs 261223-193505-9c015e 261223-193516-6c260d 261223-193521-afd0ca 261223-193525-e8ef60 261223-193530-c60fb4 261223-193536-5d1cea 261223-193541-3277e4 261223-193554-a7509b
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,7 +82,7 @@ Lead rulings (product defects outside the file set, for a split):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending |
+| A1 | fix at 8168a082f, 20 runs each beside the suite: removed 261223-193505-9c015e, three 261223-193516-6c260d, cold_lagging 261223-193521-afd0ca, leader_restart 261223-193525-e8ef60; base aee26a01a (--fails-without): removed 261223-193530-c60fb4, three 261223-193536-5d1cea, cold_lagging 261223-193541-3277e4; build-test 261223-193554-a7509b |
 | A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK, STOP_WITHIN (D16) + SLACK; removed's check reads every running node; no assertion removed |
 | A3 | [manual] not reproduced alone (16/16); cause is the harness's 30 s against the node's 35 s bound; the residual registry-task question is under Blocked on |
 | A4 | CI after push |
@@ -90,7 +90,9 @@ Lead rulings (product defects outside the file set, for a split):
 Examined: 261223-161318-d2b1a3, 261223-161317-630cbf (no per-test output: run logs not kept),
 261223-135909-8835a3, 261223-154251-374604, 261223-063759-4bc9c6, 261216-221419-630c9b; CI
 49977371659, 51389627734, 51358162851, 51298894841. Probe at base 261223-185006-ea74f1 (five
-tests, 6 rounds beside the suite) queued.
+tests, 6 rounds beside the suite) and 261223-193543-67e808 (leader_restart at base, 20 runs: its
+cause is fixed there, so no fails-without job for it) queued. three's fix job may still fail on
+the duplicate-clock defect (Blocked on): that failure is the product's, not a deadline's.
 
 ## Result
 
