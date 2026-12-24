@@ -32,6 +32,8 @@ None: measurement and docs only.
   peak per phase and, if master shows the same rise, names its cause (the write buffer's budget or
   the pipeline's in-flight documents) for a follow-up quest; this quest measures, it does not fix.
 
+- Lead, 2026-12-23 (job 261223-182239-18e6f0, the VM build of the merge-base): it failed at configure because its FetchContent directory (/home/strata/it/deps-B) holds a CMakeCache.txt made in another build's directory (/home/strata/mf/deps-S). Each VM build here uses its own fresh FETCHCONTENT_BASE_DIR (or one created by this quest's own build), never a copied one.
+
 ## May land early
 
 None.
