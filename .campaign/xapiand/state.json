@@ -37892,21 +37892,41 @@
         "docs/perf/indexing-restructure.md",
         ".scratch/indexing-table/**"
       ],
-      "landed": [],
-      "lenses": [
-        "design",
-        "correctness"
+      "history": [
+        {
+          "at": "2026-12-24T12:44:16",
+          "lenses": [
+            [
+              "design",
+              "correctness"
+            ],
+            []
+          ],
+          "reason": "Owner decision D225-D229 row D226: the quest measures and writes a table, no code; A6 is an artifact (docs/perf/indexing-restructure.md)",
+          "risk": [
+            "high",
+            "low"
+          ],
+          "voided": [],
+          "weakened": [
+            "risk high -> low",
+            "lens design removed",
+            "lens correctness removed"
+          ]
+        }
       ],
+      "landed": [],
+      "lenses": [],
       "milestone": "first-release",
       "needs": [
         "indexing-throughput"
       ],
       "provides": [],
       "repo": ".",
-      "risk": "high",
+      "risk": "low",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T11:15:51",
+      "updated": "2026-12-24T12:44:16",
       "worktree": "../Xapiand-wt/xapiand/indexing-table"
     },
     "indexing-throughput": {
