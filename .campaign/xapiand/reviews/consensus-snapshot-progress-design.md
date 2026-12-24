@@ -92,7 +92,7 @@ pending their results.
 
 ## Probe result (261223-230908-06d57a)
 
-Still queued when I ended my run (the host queue held the quest's own 13 jobs too, over 40
+Cancelled while still queued (exit -1, never ran), after I had handed back; rerun it with `campaign job rerun 261223-230908-06d57a`. It was still queued when I ended my run (the host queue held the quest's own 13 jobs too, over 40
 minutes). F3 stands on the file:line evidence: no suite test stalls an install past the final
 Credit. The job settles the rest: D3 exit 0 confirms that no suite test notices repeat-always; D1
 and D2 passing at the head show a single over-long wait ends TimedOut at the timeout and the
