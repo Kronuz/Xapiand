@@ -17889,6 +17889,28 @@
         "todo": "681e571e"
       },
       "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says waiting on jobs 261224-130323-8fc0dc 261224-130327-271e7c 261224-130330-9ab01c 261224-130334-9feab8 261224-130337-65dff9 261224-130344-8b42aa 261224-130351-5cbe16 261224-130358-457731 261224-130405-c84b78 261224-130409-12550b; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T05:44:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T05:44:08",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1401",
+      "items": {
+        "group-commit-flush": "group-commit-flush (until indexing-throughput met: `campaign set group-commit-flush status=active`)",
+        "indexing-table": "indexing-table"
+      },
+      "settles": {
+        "start": [
+          "group-commit-flush",
+          "indexing-table"
+        ]
+      },
+      "text": "indexing-throughput landed: unlocks indexing-table; group-commit-flush (until indexing-throughput met: `campaign set group-commit-flush status=active`)"
     }
   ],
   "pins": [
@@ -38067,8 +38089,40 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T14:46:45",
+          "ci": {
+            "commit": "b9f5ab20f39c6dafdd038788d45b8db7236ef5c0",
+            "runs": [
+              51651112558
+            ]
+          },
+          "commit": "ffac17e44a8b31e9dbde16dfd0c8a0a4528a4206",
+          "criteria": {
+            "A6": "`docs/perf/indexing-restructure.md`: \"indexing-throughput: the final table (A6)\""
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "21ed25c960a87c635b5654c9b54f53a139063dc7",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-131624-babb80",
+              "level": "light",
+              "seconds": 1195.2,
+              "state": "done",
+              "what": "indexing-table check build-test at 21ed25c960a8"
+            }
+          ],
+          "final": true,
+          "from": "f4af4ad4b645de09dd1ecc6f32ddfa344f6f339c",
+          "reason": "",
+          "tested": "21ed25c960a87c635b5654c9b54f53a139063dc7"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "indexing-throughput"
@@ -38076,9 +38130,9 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "review",
+      "status": "landed",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T12:44:16",
+      "updated": "2026-12-24T14:48:07",
       "worktree": "../Xapiand-wt/xapiand/indexing-table"
     },
     "indexing-throughput": {
