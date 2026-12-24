@@ -40768,6 +40768,8 @@
     "log-full-turn": {
       "accepted": {},
       "after": [],
+      "base": "7aa5fb30048b678d571cf2fa3c2b4bb509ef6de7",
+      "branch": "quest/xapiand/log-full-turn",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -40795,11 +40797,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: tests/CMakeLists.txt only: each quest adds its own test targets on separate lines; the second to land merges master",
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A write that fills a shard's log checkpoints without holding the shard's turn past the checkpoint",
-      "updated": "2026-12-24T11:08:11"
+      "updated": "2026-12-24T11:08:53",
+      "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
       "accepted": {},
