@@ -28082,6 +28082,8 @@
     "delete-race-whole": {
       "accepted": {},
       "after": [],
+      "base": "1302b0e05494e186e45aa7fdfa1f6e59dc727a3b",
+      "branch": "quest/xapiand/delete-race-whole",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -28104,9 +28106,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-23T21:56:35"
+      "updated": "2026-12-23T21:57:48",
+      "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
       "accepted": {
