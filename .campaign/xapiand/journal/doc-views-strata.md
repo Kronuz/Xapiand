@@ -1,22 +1,29 @@
 # doc-views-strata: journal
 
-State: working
+State: working (round 1 code in progress: callers' migration uncommitted in the worktree; no jobs yet)
 Quest: .campaign/xapiand/quests/doc-views-strata.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1, strata worktree /Users/kronuz/code/Kronuz/strata-wt/xapiand/doc-views-strata (build/ there,
-  RelWithDebInfo, `-Werror=dangling-assignment-gsl -Werror=dangling-gsl` to catch views of temporaries).
-  Core: `view_storage` (reader.hh), views in core_part/stored part/operation, `basic_transaction::storage`
-  and `clear()`, `command::decode(bytes, t)`, whole records through `keep_whole` (index_apply.hh), replay
-  reuses one transaction (index_turns.hh), group hook `bool transaction(s, e, t)` with the group's `tx_`,
-  root.hh's decoded command kept. Then: migrate test/fuzz/bench callers, A1-A3 tests, the mechanism doc.
+- Round 1 in strata worktree /Users/kronuz/code/Kronuz/strata-wt/xapiand/doc-views-strata (build/ configured
+  RelWithDebInfo with `-Werror=dangling-assignment-gsl -Werror=dangling-gsl`). Committed: strata:f63fe5e4 (core:
+  view_storage, views, decode into a transaction, keep_whole, replay reuse, group hook + tx_, root.hh) and
+  strata:20937c6e (test/whole_records.hh A1 test, docs/mechanisms/document-views.md A5, kv_test.hh arena helpers,
+  blob_app.hh allocation-free fill + `wrote` hook, direct hook callers).
+- A caller-migration subagent was editing test/ fuzz/ bench/ (about 30 files, uncommitted, its build running) when
+  this session was told to hand back; its edits are in the worktree, unreviewed. Review `git -C <wt> diff` before
+  committing it.
 
 ## Next
 
-1. Build all targets; migrate every caller.
-2. A1 test (test inverter for the inverting reference), A2 (logged replay under ASan), A3 (counted refill).
-3. docs/mechanisms/document-views.md; queue evidence.
+1. Review and finish the callers' migration (test/, fuzz/, bench/); build all targets clean.
+2. Wire the tests: A1 `whole_records::whole_records_keep_their_bytes` into test/write_buffer_test.cc's table;
+   A2 draft .scratch/xapiand/doc-views-strata/a2_views.cc into test/standalone_turn_log_test.cc (`views` case);
+   A3 draft .scratch/xapiand/doc-views-strata/a3_refill.cc into test/group/build_wait_test.cc (`refill` mode,
+   counting operator new). New executables need CMakeLists.txt, outside the file set, hence these hosts.
+3. A1 mutant branch: keep_whole returns `d` unchanged; `--fails-without --for A1` at it.
+4. Commit, State "ready for review", jobs: suite, ASan (write_buffer, standalone_turn_log), TSan (group tests),
+   fuzz and bench builds; push the branch.
 
 ## Blocked on
 
@@ -61,3 +68,5 @@ Nothing yet; see "Questions for the lead".
 - Q2. D4 item 2's "header scratch the buffer path lends": lending one needs index_buffer.hh's
   `has_buffer_hooks` (outside the set). prospect can keep its own thread scratch for its in-place hooks
   (the copy is encoded before the next hook runs). Unchanged here.
+- Q3. For doc-views-prospect: prospect's `inverting_buffer::add` keeps the key as a view "until the next flush"
+  (prospect inverter.hh), which outlives apply under the new rule; prospect must copy it.
