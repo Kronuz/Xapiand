@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261223-205449-2f78da 261223-205456-c7c2b9 261223-205508-fbc84a
+State: ready for review
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
