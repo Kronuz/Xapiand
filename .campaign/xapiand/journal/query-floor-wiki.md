@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review (r7 at the master merge Xapiand:2efe3567f, code Xapiand:908ef1c2a: suite 9baa1e, stage split 5418a6, p2 09157b and edcfaf passed; earlier rounds kept as "earlier" rows)
+State: ready for review (r7, code Xapiand:908ef1c2a, master merged at Xapiand:86b9c4cf3: suite 9baa1e, stage split 5418a6 (retagged for A2), p2 09157b and edcfaf passed)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
