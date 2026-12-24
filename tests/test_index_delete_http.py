@@ -62,6 +62,16 @@ def check(label, ok, got):
     print("%-4s %-58s -> %s" % ("ok" if ok else "FAIL", label, got))
 
 
+def until_placed(method, path, body):
+    """A setup call: a 503 (the root not ready yet, a create that did not open by its deadline) is retried."""
+    for _ in range(5):
+        status, data = call(method, path, body)
+        if status != 503:
+            break
+        time.sleep(1)
+    return status, data
+
+
 def schema_fields(index):
     status, data = call("GET", "/%s/" % index)
     if status != 200:
@@ -83,12 +93,12 @@ try:
 
     # Recent writers and readers: documents written, committed, searched and read just before the DELETE.
     for i in range(1, 21):
-        status, _ = call("PUT", "/live/%d" % i, json.dumps({"user": "u%d" % i, "message": "hello %d" % i}))
-        assert status < 300, status
-    status, _ = call("PUT", "/live/21?commit", json.dumps({"user": "u21", "message": "hello 21"}))
-    assert status < 300, status
-    status, _ = call("PUT", "/live/nested/1?commit", json.dumps({"kept": "yes"}))
-    assert status < 300, status
+        status, data = until_placed("PUT", "/live/%d" % i, json.dumps({"user": "u%d" % i, "message": "hello %d" % i}))
+        assert status < 300, (status, data[:200])
+    status, data = until_placed("PUT", "/live/21?commit", json.dumps({"user": "u21", "message": "hello 21"}))
+    assert status < 300, (status, data[:200])
+    status, data = until_placed("PUT", "/live/nested/1?commit", json.dumps({"kept": "yes"}))
+    assert status < 300, (status, data[:200])
     status, data = call("SEARCH", "/live/", json.dumps({"_query": {"user": "u3"}}))
     check("a search before the DELETE finds its document", status == 200 and json.loads(data)["total"] == 1, status)
     check("a GET before the DELETE reads its document", call("GET", "/live/2")[0] == 200, "")
@@ -148,16 +158,7 @@ try:
     # placed it after the delete erased its record (settings and shard files, its old documents still not found). A
     # write the root refuses while the tombstone stays answers 503 and writes nothing, its settings included (a create
     # places at the root before it writes anything here), and its writer stops there; any other error is a FAIL. Every
-    # write that answered 2xx is read back. A setup 503 (a create that did not open by its deadline under load) is
-    # retried: it is not the race.
-    def until_placed(method, path, body):
-        for _ in range(5):
-            status, data = call(method, path, body)
-            if status != 503:
-                break
-            time.sleep(1)
-        return status, data
-
+    # write that answered 2xx is read back. A setup 503 is retried (`until_placed`): it is not the race.
     def foreign_race(i):
         fs, fa = "fs%d" % i, "fa%d" % i
         link = json.dumps({"_schema": {"_type": "foreign/object", "_foreign": "%s/schema1" % fs}})
