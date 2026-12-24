@@ -260,8 +260,6 @@ void Renewal::unheard(bool down) {
 		return;
 	}
 	cut_fired_ = false;
-	if (cut_ && times_ && (state_ == State::armed || state_ == State::backoff))
-		rearm();
 }
 
 // D5's trust write on the writer: ca.key erased, the applied bundle saved as ca.pem, the identity
