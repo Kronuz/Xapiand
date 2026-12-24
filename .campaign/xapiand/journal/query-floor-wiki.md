@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review: r6 change 5 (the body's DOM in Request::decode's frame), its build, identity and A/B next
+State: waiting on jobs 261223-231600-b56b9c 261223-231605-7273e5 261223-231608-9c3136 261223-231610-0c4688 261223-231612-0b5b97 261223-231614-c6df47 261223-231616-4a0c19
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,11 +22,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. r6 change 5 (docs "r6"): build at the change's commit, identity (S responses base vs c5, C-wiki and C-logs), then
-   five strict latclient rounds on C-wiki (base 6e4ad7839, c5, aa = c5 again), read with abread.py/r5read.py.
-2. If phrase p50 resolves past the A/A: A3 table again (five strict rounds and one exclusive final per corpus,
-   `--for A3`). If not: the third loser (D198): docs, journal, end.
-3. A2: resubmit the stage split (as 261223-143856-8d9d35) at the final head with `--for A2`.
+1. Read r6's A/B when its jobs end: identity b56b9c (C-wiki), 7273e5 (C-logs), `--for A3`; strict latclient rounds
+   1-5 on C-wiki 9c3136 0c4688 0b5b97 c6df47 4a0c19 (ab.sh into `$Q/r6/wiki`, names master = base
+   bin/xapiand-S-6e4ad7839, head = change 5 bin/xapiand-S-a568c7d2e, aa = change 5 again). Read with
+   `python3 $Q/r6ab.py wiki` (r5read.py on r6/); the decision: phrase/count and phrase/search p50 head/master past
+   the A/A's own median and range, no other class worse; also the phase-P check that `~GenericDocument`'s `madvise` is
+   gone (a p8 rerun at c5 is optional).
+2. Resolves: A3 table again at the head (five strict rounds and one exclusive final per corpus as r5's jobs,
+   `--for A3`), then the stage split as 261223-143856-8d9d35 at the final head with `--for A2`.
+   Does not resolve: revert change 5 (restore Request::decode), the third loser by site (D198): docs "r6", journal,
+   end; A3 reported as measured (r5), the gap to the owner. Then the A2 stage split at that final head.
 
 ## Blocked on
 
@@ -43,6 +48,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
+| A3 (r6 change 5, docs "r6") | identity 261223-231600-b56b9c (C-wiki), 261223-231605-7273e5 (C-logs); A/B rounds 261223-231608-9c3136 -231610-0c4688 -231612-0b5b97 -231614-c6df47 -231616-4a0c19; build 261223-193954-35e2e6 (bin/xapiand-S-a568c7d2e) |
+| A2 (r6 profile p8, docs "r6") | 261223-191226-b009c9 (phrprof.sh: S and X up at once, both clients interleaved over 30 rounds, then `sample` per arm, client, phrase class): the excess is libmalloc's medium `madvise` in Request::decode's DOM free, not the engine |
 | A3 (r5 result, D224; docs "r5" "A3's result") | not met at and/phrase p50: strict median head/X and/count 0.91, and/search 0.92, phrase/count 0.91, phrase/search 0.90; final 0.788, 0.8005, 0.885, 0.817; phrase/count p99 final 1.155 (strict median 0.77); every other C-wiki class and the C-logs agg cells meet (jobs in the next row) |
 | A3 (r5 identity of the instrument, D224) | C-wiki 261223-143831-adff3e, C-logs 261223-143835-968395 (idcheck.sh: request bytes and S/X responses, latclient against the driver's client) |
 | A3 (r5, latclient; docs "r5") | builds master 261223-143151-ebc0a2 (bin/xapiand-S-c1c18c6da), head 261223-143155-b1c636 (bin/xapiand-S-6e4ad7839); strict rounds 1-5 in order (wiki: master, head, aa; logs: master and head; logs: aa) 261223-143856-8d9d35 261223-143859-69a8c6 261223-143901-03b8a5 261223-143903-233188 261223-143905-3c18ba 261223-143908-f158d5 261223-143910-66c0a0 261223-143912-b8789f 261223-143915-3272fe 261223-143917-60511e 261223-143920-e17860 261223-143923-547749 261223-143925-b50f45 261223-143928-2cb311 261223-143930-e8bbae 261223-143933-952cd7; exclusive finals wiki 261223-143944-696471, logs 261223-143947-e7a2fd |
