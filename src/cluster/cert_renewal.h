@@ -103,6 +103,10 @@ class Renewal {
 	// On the home loop, each applied directory's CAs and member count (D8): a bundle other than
 	// ca.pem's is written and loaded on the writer, then the invariant runs; the same one runs it now.
 	void trust(rpc::DirectoryCa ca, std::size_t members);
+	// On the home loop, this node's standing (docs/mechanisms/ca-replace.md "The cut cell"): `down`
+	// once no root leader answered it for S, up again once one does. While down, a node holding two
+	// CAs whose leaf is not under the first renews once, within u x W.
+	void unheard(bool down);
 
 	State state() const noexcept { return state_; }
 	std::uint64_t renewed() const noexcept { return renewed_; }
@@ -125,6 +129,9 @@ class Renewal {
   private:
 	void arm(const std::shared_ptr<asio::ssl::context>& tls);
 	void evaluate(std::chrono::system_clock::time_point event);
+	void invariant(std::chrono::system_clock::time_point event);
+	void cut();
+	void rearm();
 	double draw(const std::vector<std::string>& bundle);
 	void write_trust();
 	std::chrono::milliseconds window() const;
@@ -164,6 +171,8 @@ class Renewal {
 	std::optional<std::pair<kronuz::consensus::transport::Fingerprint, double>> draw_;
 	std::optional<std::chrono::system_clock::time_point> true_since_;
 	bool writing_ = false;  // a trust write posted and not answered
+	// The cut cell: the standing is down; the cell fired this episode; the current round or backoff is its.
+	bool down_ = false, cut_fired_ = false, cut_ = false;
 	asio::steady_timer trust_timer_;
 	asio::steady_timer hold_timer_;  // a test build's `save` hold
 	std::chrono::milliseconds trust_pause_{1000};

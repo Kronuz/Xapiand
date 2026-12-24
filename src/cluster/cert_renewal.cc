@@ -202,8 +202,14 @@ void Renewal::trust(rpc::DirectoryCa ca, std::size_t members) {
 	evaluate(options_.now());
 }
 
-// D8's invariant over the applied directory and the current leaf; a due round or a save keeps its own course.
+// D8's invariant, then the cut cell, which sees what the invariant left.
 void Renewal::evaluate(std::chrono::system_clock::time_point event) {
+	invariant(event);
+	cut();
+}
+
+// D8's invariant over the applied directory and the current leaf; a due round or a save keeps its own course.
+void Renewal::invariant(std::chrono::system_clock::time_point event) {
 	if (!applied_ || !times_ || (state_ != State::armed && state_ != State::backoff))
 		return;
 	const bool under = issuer_index(leaf_.get(), applied_->cas) == std::optional<std::size_t>(0);
@@ -219,6 +225,43 @@ void Renewal::evaluate(std::chrono::system_clock::time_point event) {
 	const auto at = std::min(*true_since_ + *due, times_->renew);
 	if (state_ == State::armed || at < until_)
 		wait(at);
+}
+
+// The cut cell's condition, checked at Unheard and at each load or invariant run while down: armed
+// at R, two CAs loaded and the leaf not under the first. Once per down episode.
+void Renewal::cut() {
+	if (!down_ || cut_fired_ || state_ != State::armed || !times_ || until_ != times_->renew || loaded_bundle_.size() != 2 ||
+		issuer_index(leaf_.get(), loaded_bundle_) == std::optional<std::size_t>(0))
+		return;
+	cut_fired_ = true;
+	cut_ = true;
+	const auto due = std::chrono::milliseconds(std::int64_t(double(window().count()) * draw(loaded_bundle_)));
+	log(false, "cluster: node " + std::to_string(options_.node) + " renews within " + std::to_string(due.count()) +
+				   " ms: it hears no root leader and its certificate is not under its ca.pem's first CA");
+	wait(std::min(times_->renew, options_.now() + due));
+}
+
+// A cut round or backoff dropped (Heard): armed at R, then whatever the invariant says.
+void Renewal::rearm() {
+	cut_ = false;
+	state_ = State::armed;
+	pause_ = std::chrono::milliseconds(1000);
+	true_since_.reset();
+	wait(times_->renew);
+	evaluate(options_.now());
+}
+
+void Renewal::unheard(bool down) {
+	if (state_ == State::stopped || down == down_)
+		return;
+	down_ = down;
+	if (down) {
+		cut();
+		return;
+	}
+	cut_fired_ = false;
+	if (cut_ && times_ && (state_ == State::armed || state_ == State::backoff))
+		rearm();
 }
 
 // D5's trust write on the writer: ca.key erased, the applied bundle saved as ca.pem, the identity
@@ -399,6 +442,7 @@ void Renewal::from_copy(RenewalRequest request, std::string why) {
 
 // An issued identity: checked on this node's clock, saved on the writer, then every holder reloaded.
 void Renewal::issued(ct::Joined joined) {
+	cut_ = false;
 	const auto now = options_.now();
 	if (const auto from = valid_from(joined.certificate); !from || *from > now) {
 		const auto ahead = from ? std::chrono::duration_cast<std::chrono::milliseconds>(*from - now).count() : 0;
@@ -484,6 +528,12 @@ void Renewal::save(ct::Joined joined) {
 // A round that ended unissued: backoff, 1 s doubling to min(5 min, L/24), or the cap at once; a
 // warning past the warn point, at the cap, or when `warn`.
 void Renewal::failed(const std::string& why, bool at_cap, bool warn) {
+	if (cut_ && !down_ && times_) {
+		// A cut round that was in flight at Heard: re-armed by the invariant, not retried.
+		log(false, "cluster: node " + std::to_string(options_.node) + "'s certificate renewal failed (" + why + "); it hears a root leader again");
+		rearm();
+		return;
+	}
 	state_ = State::backoff;
 	const auto life = times_ ? times_->expires - times_->begins : std::chrono::system_clock::duration{};
 	const auto cap = std::max<std::chrono::milliseconds>(std::chrono::milliseconds(1000),

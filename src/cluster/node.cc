@@ -220,6 +220,8 @@ void Node::start() {
 		}
 	};
 	membership_->on_standing = [this](const membership::Transition& x) {
+		if (renewal_ && x.to != membership::Liveness::suspect)
+			renewal_->unheard(x.to == membership::Liveness::down);  // ca-replace.md "The cut cell"
 		if (on_standing)
 			on_standing(x);
 	};

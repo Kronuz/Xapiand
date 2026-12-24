@@ -95,10 +95,18 @@ add_executable(xapiand_cluster_test_ca_replace test_ca_replace.cc)
 target_include_directories(xapiand_cluster_test_ca_replace PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_ca_replace PRIVATE xapiand_cluster_server)
 add_dependencies(check xapiand_cluster_test_ca_replace)
-foreach(c record directory keepalive bundle save sign founder rules trust renewal driver newca errors)
+foreach(c record directory keepalive bundle save sign founder rules trust renewal cut driver newca errors)
 	add_test(NAME cluster_ca_replace_${c} COMMAND xapiand_cluster_test_ca_replace ${c})
 	set_tests_properties(cluster_ca_replace_${c} PROPERTIES TIMEOUT 60)
 endforeach()
+
+# The renewal rate's in-process bound (docs/perf/ca-replace-renewal-rate.md): prepare_admit over N node records.
+add_executable(xapiand_cluster_bench_ca_renewal_rate test_ca_replace_rate.cc)
+target_include_directories(xapiand_cluster_bench_ca_renewal_rate PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_bench_ca_renewal_rate PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_bench_ca_renewal_rate)
+add_test(NAME cluster_ca_replace_rate_smoke COMMAND xapiand_cluster_bench_ca_renewal_rate "${CMAKE_CURRENT_BINARY_DIR}/ca_replace_rate" smoke)
+set_tests_properties(cluster_ca_replace_rate_smoke PROPERTIES TIMEOUT 60)
 
 # The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
 # drops, and index patterns over the records (src/index_pattern.cc).

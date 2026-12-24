@@ -65,7 +65,7 @@ wait for the redial), Control links close gracefully, and each dials again under
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
 
-## The cut cell: a node that hears no root leader (F2, designed, not built)
+## The cut cell: a node that hears no root leader (F2)
 
 A node stopped or partitioned through `resigning` and settle resumes holding [B, A] with leaf A and
 its last applied directory still `trusting`; its peers hold [B] and refuse its links, so no
@@ -77,17 +77,26 @@ already judges (`judge`, `on_standing`).
   leader answered this node for S turns its standing `down`. It is the threshold the root
   leader's table judges a member down by, and no new clock: `answered_at_` is the leader's last
   answer.
-- **Unheard** (standing turns `down`): when the Renewal is armed at R (state `armed`, no round
-  due), its loaded bundle holds two CAs and the loaded leaf is not under the first, a round is due
-  u x W after the transition, marked as a cut round. W is `renewal_window` over the last applied
-  directory's member count (W0 when none), u the signer pin's draw: a whole cluster that hears no
-  leader spreads its rounds at members / W, at most the leader's rate (1 / c).
-- **Heard** (standing turns `up`): a cut round not yet started is dropped, and a backoff whose
-  round started as a cut round ends; either re-arms at what the invariant says over the applied
-  directory, else at R. A round in flight (`due`, `saving`) runs to its end.
-- **One per episode**: the cell fires on the transition only; a cut round that fails backs off as
-  any round while the standing stays `down`, and the cell fires again only after the standing was
-  `up`.
+- **The condition**: the standing `down`, the Renewal armed at R (state `armed`, no round due),
+  two CAs loaded and the loaded leaf not under the first. The cell fires once per `down` episode,
+  at the first moment the whole condition holds: it is checked at Unheard (the standing turns
+  `down`), and at each load (a trust write's, a save's) and each invariant run while `down`. A node
+  already `down` when the rest becomes true (it applied `trusting` from a member, whose answers do
+  not set `answered_at_`; or a start round pending at Unheard that the first `trusting` directory
+  re-armed at R) fires then.
+- **Firing**: a round due u x W after that moment, marked as a cut round. W is `renewal_window`
+  over the last applied directory's member count (W0 when none), u the signer pin's draw: a whole
+  cluster that hears no leader spreads its first rounds at members / W, at most the leader's rate
+  (1 / c). Retries after a long outage run at the backoff cap with no jitter and can pass that
+  rate briefly; join-pool refusals push them back, as in the failure row "renewals past the
+  leader's rate" (cert-renewal.md).
+- **The cut mark** lasts the episode: through every backoff retry of the cut round, until Heard or
+  an issued round. An applied directory's invariant replaces a pending cut round as it replaces a
+  start round (due at once at settled with leaf A, R at `trusting`); the mark never blocks it.
+- **Heard** (standing turns `up`) ends the episode: a pending cut round is dropped and a cut
+  backoff ends; either re-arms at what the invariant says over the applied directory, else at R. A
+  round in flight (`due`, `saving`) runs to its end; if it then fails, it re-arms the same way
+  instead of backing off.
 - **The round** pins every CA of the bundle (`renewal_request`); the join exchange authenticates
   the node by its key's pin, not its leaf's CA (`docs/mechanisms/cert-renewal.md`), so a member
   under B answers and the root leader signs with its step's signer. Its save takes D7's source
@@ -106,6 +115,9 @@ Node states, newest CA B, old A; "dir" is the last applied directory's step:
 | two CAs, steady | [B, A], B, settled not yet written or not heard (a failing write, a node cut after it signed) | armed at R |
 | cut | [B, A], A, trusting (stale) or none; no leader heard | due u x W after Unheard (the cut cell) |
 
+A trusting node and a cut one hold the same files and the same directory: the cell cannot tell
+them apart, so both fire on Unheard, and the trusting rows bound what that costs.
+
 What each event does there, what it may race, and the test that holds the row (unit cases in
 `tests/cluster/test_ca_replace.cc` case `cut`, frozen clock as `renewal`; process cases in
 `test_ca_replace.py`):
@@ -114,15 +126,18 @@ What each event does there, what it may race, and the test that holds the row (u
 |---|---|---|---|---|
 | steady, one CA | Unheard | nothing (one CA) | a root failover: nothing to drop on Heard | unit `cut`: one CA, Unheard, until() = R |
 | trusting | Unheard | cut round due u x W | a root failover shorter than S + u x W: Heard drops it; longer: one renewal under A (the leader signs with A while trusting), issuer unchanged, no rotation | unit `cut`: due in [S, S + W); Heard before it: R. Mutant `cut-kept` (Heard keeps the due) |
-| trusting, every node | Unheard (root quorum lost, or a whole-cluster partition) | every node's cut round, spread over W | rounds find no leader and back off; at the leader's return Heard drops every unstarted round and every cut backoff; rounds in flight renew under A | process `quorum-loss-trusting`: two of three voters SIGSTOPped 20 s at trusting (W 2 s by switch); settled(B) after, at most one renewal under A per node in the outage, none after settle |
+| trusting, every node | Unheard (root quorum lost, or a whole-cluster partition) | every node's cut round, spread over W | rounds find no leader and back off; at the leader's return Heard drops every unstarted round and every cut backoff; rounds in flight renew under A | unit `cut`: two failures, then Heard: R (the mark lasts the episode, Heard ends it). Process `quorum-loss-trusting` (two of three voters SIGSTOPped 20 s at trusting, W 2 s by switch) gates settled(B) and no renewal after settle, and reports the renewals under A against the rounds in flight at the heal |
 | resigning | Unheard | nothing new: a round is already due (min, never later) | a node resuming mid-settle: its due round fires on resume (the wall clock passed) and renews under B | `partition-K5` (as designed); unit `cut`: due unchanged by Unheard |
 | signed | Unheard | nothing (leaf under the first) | the settle reaches it later: its links verify under [B] | unit `cut`: [B, A], leaf B, until() = R. Mutant `cut-no-leaf-check` |
-| settle | Unheard | nothing new (due at once, or written) | the trust write and a round's save are ordered on the writer | `crash-save`, `late-save` (as built) |
+| settle | Unheard | nothing new (due at once, or written) | the trust write and a round's save are ordered on the writer | unit `cut`: Unheard with a round due at once leaves until() unchanged |
 | two CAs, steady | Unheard, any number of episodes | nothing: it must not keep renewing | the settled directory, once heard, writes [B] | unit `cut`: three Unheard/Heard episodes, `renewed()` 0. Mutant `cut-no-leaf-check` |
 | cut | Unheard | cut round due u x W | a resume: Unheard comes within one sweep, since `answered_at_` predates the stop | process `partition-through-settle` |
+| cut, reached `down` | the condition completes while `down` (a `trusting` load from a member; a start round re-armed at R by the first directory) | cut round due u x W after that moment | Heard before it drops it | unit `cut`: Unheard at settled(A), one CA; `trusting` [B, A] loads while `down`: due within u x W of the load. Variant: Unheard with start cell 2's round pending, then `trusting` re-arms it at R: due within u x W. Mutant `cut-edge-only` (fires only at the transition) fails both |
+| cut | a directory applies while a cut round is pending | the invariant replaces it: due at once at settled [B] with leaf A, R at `trusting` | its trust write and the round's save are ordered on the writer | unit `cut`: Unheard, then settled [B] applies: due at once |
+| cut | a replacement starts again (G + 1) while it is cut | nothing new: its cut round, or a capped backoff (at most 5 min), renews under B while `trusting(G + 1)` still signs with B and waits up to 10 min for every member, the down one included | from `resigning(G + 1)` on it pins neither C nor a member under C: the token flow, as D1's behind rows say | none: no new mechanism |
 | cut | the cut round's issue | save [B, A] from the stale directory, rotate; Heard; the settled directory writes [B] | a settled directory arriving mid-round: its trust write ([B]) and the save are ordered; the request pinned [B, A] before it | process `partition-through-settle`; mutant `cut-ignored` (Unheard does nothing) fails it as `r4/f2-paused-through-settle.log` shows |
-| cut | the cut round fails | backoff (1 s doubling to the cap), while `down` | Heard ends the backoff; a voter's copy path still needs every target answering `ca` with no leader in its replica (F3) | unit `cut`: failure, then Heard: R |
-| cut | Heard during its round | the round runs to its end; the save's invariant decides | issued under A (cluster still trusting, stale leader): leaf A, dir trusting, armed at R, no repeat until a new episode | unit `cut`: Heard while `due`, then the issue: R |
+| cut | the cut round fails | backoff (1 s doubling to the cap), while `down` | Heard ends the backoff; a voter's copy path still needs every target answering `ca` with no leader in its replica (F3) | unit `cut`: two failures (the mark kept), then Heard: R |
+| cut | Heard during its round | the round runs to its end; the save's invariant decides | issued under A (the cluster still trusting): leaf A, dir trusting, armed at R, no repeat until a new episode | unit `cut`: Heard while `due`, then the issue: R |
 | cut | Start (restart) | start cell 2, u x W0 | the restart's admission meets the duplicate-boot clock (below) | `down-during` (as built) |
 
 **The duplicate-boot clock** (quest duplicate-boot-clock, `DuplicateClock` in

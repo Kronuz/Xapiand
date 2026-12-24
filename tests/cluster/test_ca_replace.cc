@@ -38,6 +38,10 @@
 //   renewal    a Renewal on a frozen clock: the start cells' due time, a trusting directory arms
 //              at R, a resigning one is due at apply + u x W with the start's u; a trust write
 //              saves and loads the bundle and reports trusts and signed; N15's settled directory
+//   cut        the cut cell on a frozen clock: Unheard fires once per down episode at the first
+//              moment two CAs, a leaf not under the first and armed at R hold (at the transition,
+//              at a load, after a start round re-armed); Heard drops it, a cut backoff and a failed
+//              in-flight round; nothing for one CA, a leaf under the first, a round already due
 //   errors     each check that fails (issuer_index, pem_certificate, split_bundle, save_joined, new_ca)
 //              leaves the thread's OpenSSL error queue as it found it (F1)
 //   xapiand_cluster_test_ca_replace [case]
@@ -410,7 +414,8 @@ struct Harness {
 	std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
 	int reloads = 0, rotated = 0, warnings = 0;
 	std::unique_ptr<cluster::Renewal> renewal;
-	Harness(const std::filesystem::path& dir, const cluster::Identity& cluster, std::optional<ct::Fingerprint> token_pin = std::nullopt) {
+	Harness(const std::filesystem::path& dir, const cluster::Identity& cluster, std::optional<ct::Fingerprint> token_pin = std::nullopt,
+			std::chrono::milliseconds floor = std::chrono::minutes(10)) {
 		cluster::Renewal::Options o;
 		o.state = dir;
 		o.node = 2;
@@ -419,8 +424,8 @@ struct Harness {
 		o.now = [this] { return now; };
 		o.bundle = cluster::read_bundle(dir);
 		o.token_pin = token_pin;
-		o.floor = std::chrono::minutes(10);
-		o.per_member = std::chrono::seconds(1);
+		o.floor = floor;
+		o.per_member = floor < std::chrono::minutes(10) ? std::chrono::microseconds(0) : std::chrono::seconds(1);
 		auto id = cluster::load_identity(dir);
 		renewal = std::make_unique<cluster::Renewal>(home.get_executor(), task::scheduler_ref::of(scheduler), writer.get_executor(), o, id->tls,
 													 [] { return std::vector<cluster::PeerAddress>{}; },
@@ -446,6 +451,16 @@ struct Harness {
 			writer.poll();
 			home.restart();
 			home.poll();
+		}
+	}
+	// Both loops in real time for `ms`, the frozen clock unmoved: due timers fire, rounds end.
+	void run(std::chrono::milliseconds ms) {
+		const auto end = std::chrono::steady_clock::now() + ms;
+		while (std::chrono::steady_clock::now() < end) {
+			writer.restart();
+			writer.poll();
+			home.restart();
+			home.run_for(std::chrono::milliseconds(1));
 		}
 	}
 	// The current wait's end, as an offset from `from`.
@@ -536,6 +551,149 @@ void test_renewal() {
 		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate + f.a.certificate);
 		CHECK(h.renewal->report() == (cluster::CaReport{2, 1}));
 		CHECK(h.warnings >= 1);
+	}
+	std::filesystem::remove_all(dir);
+}
+
+// The cut cell (docs/mechanisms/ca-replace.md, "The cut cell"), one block per row.
+void test_cut() {
+	using std::chrono::milliseconds;
+	using State = cluster::Renewal::State;
+	const Fixture f;
+	const auto dir = std::filesystem::current_path() / ("test_ca_replace_cut." + std::to_string(::getpid()));
+	const std::vector<std::string> both{f.b.certificate, f.a.certificate};
+	const milliseconds w = std::chrono::minutes(10);  // W = max(W0, 4 x 1 s)
+	const auto setup = [&](const std::string& bundle, const ct::Joined& leaf) {
+		std::filesystem::remove_all(dir);
+		write(dir / "node.key", f.under_a.key);
+		write(dir / "node.pem", leaf.certificate);
+		write(dir / "ca.pem", bundle);
+	};
+	{
+		// trusting: [B, A], leaf A, armed at R; Unheard: due within u x W; Heard: R again (mutant cut-kept).
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		const auto r = h.renewal->until();
+		CHECK(h.after(h.now) > w);
+		h.renewal->unheard(true);
+		CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < w);
+		h.renewal->unheard(false);
+		CHECK(h.renewal->until() == r);
+		// One per episode: a second episode fires again, Heard drops it again.
+		h.renewal->unheard(true);
+		CHECK(h.renewal->until() < r);
+		h.renewal->unheard(false);
+		CHECK(h.renewal->until() == r);
+		CHECK_EQ(h.warnings, 0);
+	}
+	{
+		// D9: one CA, Unheard: nothing; trusting [B, A] loads while down: due within u x W of the load (mutant cut-edge-only).
+		setup(f.a.certificate, f.under_a);
+		write(dir / "ca.key", f.a.key);
+		Harness h(dir, f.cluster);
+		const auto r = h.renewal->until();
+		h.renewal->unheard(true);
+		CHECK(h.renewal->until() == r);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate + f.a.certificate);
+		CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < w);
+		// The condition holding again in the same episode fires nothing more.
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		CHECK(h.renewal->until() == r);
+	}
+	{
+		// D9's variant: Unheard with start cell 2's round pending: unchanged; the first trusting directory
+		// re-arms it at R, still down: the cut round is due within u x W (mutant cut-edge-only).
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster);
+		const auto start = h.renewal->until();
+		h.renewal->unheard(true);
+		CHECK(h.renewal->until() == start);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < w);
+	}
+	{
+		// signed, and two CAs steady: [B, A], leaf B: no episode renews (mutant cut-no-leaf-check).
+		setup(f.b.certificate + f.a.certificate, f.under_b);
+		Harness h(dir, f.cluster);
+		const auto r = h.renewal->until();
+		for (int i = 0; i != 3; ++i) {
+			h.renewal->unheard(true);
+			CHECK(h.renewal->until() == r);
+			h.renewal->unheard(false);
+		}
+		h.renewal->trust(ca_at(both, 2, CaStep::resigning), 4);
+		h.renewal->unheard(true);
+		CHECK(h.renewal->until() == r);
+		CHECK_EQ(h.renewal->renewed(), 0u);
+	}
+	{
+		// resigning (and settle): a round already due; Unheard leaves it.
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster);
+		h.renewal->trust(ca_at(both, 2, CaStep::resigning), 4);
+		const auto due = h.renewal->until();
+		h.renewal->unheard(true);
+		CHECK(h.renewal->until() == due);
+		h.renewal->unheard(false);
+		CHECK(h.renewal->until() == due);
+	}
+	{
+		// N18: a pending cut round, then settled [B] applies: its invariant replaces it, due at once (the
+		// round runs; with no target it backs off).
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		h.renewal->unheard(true);
+		CHECK(h.renewal->state() == State::armed && h.after(h.now) < w);
+		h.renewal->trust(ca_at({f.b.certificate}, 2, CaStep::settled), 4);
+		h.run(milliseconds(200));
+		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate);
+		CHECK(h.renewal->state() == State::backoff);
+	}
+	const milliseconds small(20);  // W0 = W
+	{
+		// N17, N21: the cut round fails twice, its mark kept through the backoff; Heard: armed at R (mutant cut-kept).
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster, std::nullopt, small);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		const auto r = h.renewal->until();
+		h.renewal->unheard(true);
+		for (int i = 0; i != 2; ++i) {
+			h.now = h.renewal->until() + milliseconds(1);
+			h.run(milliseconds(200));
+			CHECK(h.renewal->state() == State::backoff);
+		}
+		CHECK(h.renewal->until() < r);
+		h.renewal->unheard(false);
+		CHECK(h.renewal->state() == State::armed);
+		CHECK(h.renewal->until() == r);
+	}
+	{
+		// Heard while the cut round is in flight: it runs to its end; failing, it re-arms at R, no backoff.
+		setup(f.b.certificate + f.a.certificate, f.under_a);
+		Harness h(dir, f.cluster, std::nullopt, small);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.poll();
+		const auto r = h.renewal->until();
+		h.renewal->unheard(true);
+		h.now = h.renewal->until() + milliseconds(1);
+		for (int i = 0; i != 200 && h.renewal->state() != State::due; ++i) {
+			h.home.restart();
+			h.home.run_for(milliseconds(1));
+		}
+		CHECK(h.renewal->state() == State::due);
+		h.renewal->unheard(false);
+		CHECK(h.renewal->state() == State::due);
+		h.run(milliseconds(200));
+		CHECK(h.renewal->state() == State::armed);
+		CHECK(h.renewal->until() == r);
 	}
 	std::filesystem::remove_all(dir);
 }
@@ -682,7 +840,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"record", test_record}, {"directory", test_directory}, {"keepalive", test_keepalive}, {"bundle", test_bundle},
 						  {"save", test_save},	   {"sign", test_sign},			  {"founder", test_founder},	 {"rules", test_rules},
-						  {"trust", test_trust},   {"renewal", test_renewal},		  {"driver", test_driver},	 {"newca", test_newca},
+						  {"trust", test_trust},   {"renewal", test_renewal},		  {"cut", test_cut},		  {"driver", test_driver},	 {"newca", test_newca},
 						  {"errors", test_errors}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
