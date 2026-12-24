@@ -29670,6 +29670,7 @@
         "include/strata/core/index.hh",
         "include/strata/core/index_apply.hh",
         "include/strata/core/index_turns.hh",
+        "include/strata/core/index_buffer.hh",
         "include/strata/group/group.hh",
         "include/strata/placement/root.hh",
         "test/**",
@@ -29687,12 +29688,11 @@
       "provides": [
         "strata:document-views"
       ],
-      "reason": "started by force: group-commit-flush is parked with only its design doc on its branch (no code in group/); if it unparks it starts after doc-views-strata lands",
       "repo": "../strata",
       "risk": "high",
       "status": "active",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T14:33:49",
+      "updated": "2026-12-24T15:04:20",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
