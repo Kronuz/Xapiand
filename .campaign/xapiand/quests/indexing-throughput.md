@@ -16,7 +16,6 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 - A4 One encode: each document is encoded once on its way to strata; output identical.
 - A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 ## Contracts
 
@@ -79,6 +78,8 @@ Lead, 2026-12-23 (converge): split A3 into indexing-allocations.
   memory-floor-linux's job.sh, after the landing code is fixed. The TSan crash-test abort (strata
   `owner_break`, plain_macos ack=none, 1 of 4 CI runs) blocks landing until its stack is read and
   attributed.
+
+Lead, 2026-12-23 (converge): split A6 into indexing-table.
 
 ## May land early
 
