@@ -17946,6 +17946,21 @@
         ]
       },
       "text": "indexing-table landed: unlocks group-commit-flush (until indexing-table met: `campaign set group-commit-flush status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T15:09:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T15:09:37",
+      "by": "campaign",
+      "closed": "merged master (86b9c4cf3); A2's stage split resubmitted with --for A2 (261224-151215-13ec53)",
+      "id": "msg-1429",
+      "settles": {
+        "todo": "f76d7bdb"
+      },
+      "text": "to do, critical path first:\ntodo: finish query-floor-wiki (nothing moved it for 61 min: ready for review (r7 at the master merge Xapiand:2efe3567f, code Xapiand:908ef1c2a: suite 9baa1e, stage split 5418a6, p2 09157b and edcfaf passed; earlier rounds kept as \"earlier\" rows); to land: master changed 23 files since quest/xapiand/query-floor-wiki branched (e.g. .scratch/indexing-table/.purpose): merge master into it (`campaign land query-floor-wiki --merge-main`); new): `campaign land query-floor-wiki --merge-main`"
     }
   ],
   "pins": [
