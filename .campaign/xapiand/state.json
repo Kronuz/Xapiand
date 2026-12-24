@@ -17556,6 +17556,12 @@
       "closed": "added src/multivalue/generate_terms.h to the file set; fix doc_field's field_name there",
       "id": "msg-1407",
       "text": "indexing-allocations S2, second file: the term-generation row (GenerateTerms::datetime's 2 / 1 strings) is doc_field's field_name string (src/multivalue/generate_terms.h:61, inline, used only by generate_terms.cc). The fix is in doc_field itself (build the name in thread scratch, L2), so S2 needs src/multivalue/generate_terms.h too. Please add src/database/schema.h and src/multivalue/generate_terms.h to the file set; I build the rest meanwhile and leave the generate_terms.h edit for last."
+    },
+    {
+      "at": "2026-12-24T07:13:19",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1408"
     }
   ],
   "pins": [
@@ -54107,20 +54113,55 @@
         "docs/mechanisms/placement-root.md",
         "test/placement/root.cmake"
       ],
-      "journal": "../Xapiand-wt/xapiand/root-pin-aliases",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-24T07:12:53",
+          "ci": {
+            "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+            "runs": [
+              51528596183
+            ]
+          },
+          "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+          "criteria": {
+            "A1": "261224-004022-a83acf",
+            "A2": "261224-004025-8d044d",
+            "A3": "`docs/mechanisms/placement-root.md` at strata:153f0d02: Keys table A row, \"Aliases\" bullet, Records rule, Commands \"alias writes\" row and paragraph, the boundary check's method",
+            "A4": "261224-004019-9f6631"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-004019-9f6631",
+              "level": "light",
+              "seconds": 2336.0,
+              "state": "done",
+              "what": "root-pin-aliases check build-test at 153f0d02e746"
+            }
+          ],
+          "final": true,
+          "from": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+          "reason": "",
+          "tested": "153f0d02e74695c196cf40611790bec84e97828a"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
-      "updated": "2026-12-24T07:12:21",
-      "worktree": "../strata-wt/xapiand/root-pin-aliases"
+      "updated": "2026-12-24T07:13:36",
+      "worktree": ""
     },
     "root-pin-index": {
       "accepted": {},
