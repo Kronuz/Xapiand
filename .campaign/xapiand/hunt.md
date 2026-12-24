@@ -767,3 +767,8 @@ quest fixes them (2 of 5 on 11-20).
 - msgpack: an initializer-list assignment onto an existing entry dereferences null (msgpack_modify.h:355; also on main; seen in the review's 40-seed random trace, no minimal repro yet; msgpack-map-blocks review N3, 2026-12-23).
 - msgpack: a map entry moved out, the entry erased, then the moved-out handle released on another thread segfaults (`_erase`, `_update_map`; also on main; bake-off probe d4k, msgpack-map-blocks, 2026-12-23).
 - `propose_entry` is not fenced by term (also on main; narrower after indexing-throughput's T2; indexing-throughput correctness review C7, 2026-12-23).
+- indexing-throughput design review D1: `finalise_write` runs in two places (in prepare via `args.finalise`; after prepare in RESTORE's encode); identity proven for `replace_key` only (2026-12-23).
+- indexing-throughput design review D2: K=4 encode chores and runs of at least 32 writes name no mechanism or measurement (2026-12-23).
+- Term-fenced propose: the leadership compare (shard.cc:1800) is check-then-act before `propose_entry` (shard_group.cc:1003), which carries no term; the design that ends it is a propose with the expected term in strata's group API (architecture review section 2, 2026-12-23).
+- `owner_break` asserts do not print `what`, so a CI abort (owner.hh:55) names no site (2026-12-23).
+- strata write-buffer budget per index under many-indexes load: unmeasured (indexing-throughput architecture review, 2026-12-23).

@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+indexing-throughput's before/after speed table exists, measured on master: before is master at indexing-throughput's landing's first parent, after is the landing commit, so no commit of the branch moves under the measurement. macOS and Linux (document-gate's qemu VM, D105), exclusive, five rounds with an A/A beside each A/B, on C-logs and C-wiki. A step that loses on Linux is reverted on master by its own commit (T2 Xapiand:b0ed1f27c, T3 9bf6c55c5, S7 aa02789cc, F1 d5c831e67), so indexing-throughput lands as a merge, not a squash.
 
 ## Acceptance criteria
 
@@ -19,19 +19,17 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: measurement and docs only.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-23 (converge, architecture review reviews/indexing-throughput-architecture.md at Xapiand:3d6626a7f): A6 split from indexing-throughput because head moves cancelled its measurement and two commits of master cannot move under it. The bar stays at least 2x X on both corpora, or the remaining limit named with its profile; the last Linux number on record is S at 0.645 of X on C-logs (indexing-throughput Decisions, 2026-12-22), so this can fail.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+None: one contributor (performance, strong, high), started at indexing-throughput's landing. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
