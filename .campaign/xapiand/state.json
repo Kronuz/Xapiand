@@ -17124,6 +17124,21 @@
         "todo": "5e80f646"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r5's A3 reading (docs \"r5\"; A3 missed at and/phrase p50 with the C client, For the lead); it asks: - For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the instrument question (msg-6).; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T19:05:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T19:05:21",
+      "by": "campaign",
+      "closed": "answered: ruling in the quest file and sent to the quest; contributor working",
+      "id": "msg-1379",
+      "settles": {
+        "todo": "b704cc3d"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r5's A3 reading (docs \"r5\"; A3 missed at and/phrase p50 with the C client, For the lead); it asks: - For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the instrument question (msg-6).; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
     }
   ],
   "pins": [
