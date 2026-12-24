@@ -34,7 +34,7 @@
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::shared_ptr
-#include <mutex>       // for std::recursive_mutex, std::unique_lock
+#include <mutex>       // for std::mutex, std::unique_lock
 #include <optional>    // for std::optional
 #include <string>      // for std::string
 #include <unordered_map>  // for std::unordered_map
@@ -186,12 +186,13 @@ private:
 	using Answer = std::optional<rpc::PlacementAnswer>;
 	using Generation = membership::RecordsView::Generation;
 	// The map's life as its handlers see it: each handler that runs `this` holds `m` from its first line, and returns
-	// at once when `alive` is false; end() clears `alive` under `m`. Recursive: a handler's body may run another's.
+	// at once when `alive` is false; end() clears `alive` under `m`. No hold runs inside another: the root, the
+	// replies and the timers post their answers, so an end inside a handler hangs there.
 	struct Life {
-		std::recursive_mutex m;
+		std::mutex m;
 		bool alive = true;
 	};
-	using Held = std::unique_lock<std::recursive_mutex>;
+	using Held = std::unique_lock<std::mutex>;
 	// A handler's hold of `life`: owned while the map lives, released (false) once it ended.
 	static Held hold(Life& life);
 	void end() const;

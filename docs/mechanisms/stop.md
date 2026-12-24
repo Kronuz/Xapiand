@@ -68,7 +68,9 @@ that every handler shares by `shared_ptr`.
 1. Every handler that runs `this` runs on the home loop and holds the guard from its first line (`hold`); it returns
    at once, naming nothing of the map, when `alive` is false.
 2. `end()` clears `alive` under the guard, from any thread: the destructor runs it, and `stop()` runs it early. A
-   handler running then ends first; none runs `this` after. Never from inside a handler of the map.
+   handler running then ends first; none runs `this` after. Never from inside a handler of the map: the guard is a
+   plain mutex, which no hold takes twice (the root, the replies and the timers post their answers, and `asio::post`
+   never runs inline), so an end there hangs where it happens.
 3. A callback that starts off the home loop (an ask's reply, a found's answer, a served call) names no member: it
    hops to the home loop with the executor and guard it copied, and holds the guard there.
 4. `quiesced_` and `inflight_` are the home loop's, read and written only under a hold or by the owner's calls there.
@@ -82,7 +84,8 @@ The map's states by row, its events by column:
 | ended | returns at its hold | returns at its hold | hops home, returns at its hold | returns at its hold | returns at its hold | - | no change |
 
 A lookup in flight at `end` without a quiesce is not answered: its caller's bound is the owner's (a closed cluster of
-one, at `unbind`, after its drains).
+one, at `unbind`, after its drains). A served call the map holds at `end` is not answered either: it ends at its
+caller's deadline, or with the transport's stop.
 
 The other waits a detached task can hold at the stop end by their own bounds: a leave's nudge of a holder
 (`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a chore, a turn,
@@ -102,4 +105,6 @@ drain resuming reconcile's leaves, exits 0 within 7 s; in each, nodes 2 and 3 st
 acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in a backoff answers unknown
 at the quiesce), `quiesce_leading` (at the root leader, a lookup whose root op is held answers unknown at the
 quiesce) and `destroyed` (a map destroyed off its home loop with a backoff's timer, its root's op, a found's retry, a
-place's post or a lookup's post pending: each finds it gone; ASan names a handler that runs it).
+place's post, a lookup's post, an ask's reply, a served call's post or a served call's root op pending: each finds it
+gone, and a served call ends at its caller's deadline; ASan names a handler that runs it). `destroyed PART` runs one
+part alone: `timer`, `root_op`, `found`, `place`, `lookup`, `ask`, `served`, `served_op`.
