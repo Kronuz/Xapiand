@@ -9,38 +9,73 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
+- A1 done (below), before any change. Fix and A2 test written in the worktree; local build running.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+## A1: the registry task that outlives the drain
+
+The task is `index_delete::reconcile` (src/database/index_delete.cc), the start's leave of deleted
+indexes, posted by `setup_node_task` (src/manager.cc:1275, `run_detached`). It waits in a root
+lookup (`Server::tombstones` / `Server::read` -> `ShardMap::lookup`) with `cluster::unrequested`'s
+30 s bound. `ShardMap::again` asks again (backoff up to 1 s) while no root leader answers, and
+nothing ends it at the stop: `Server::quiesce` requests `stopping()` and makes new root reads
+answer unknown, but a lookup already in flight runs to its own bound. A stop that comes while it
+waits, beside a root that lost its quorum (the stopping node was one of the two voters left),
+holds the drain to that bound.
+
+Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-task/probe.patch`:
+`run_detached` logs each task's call site as it starts and ends), -vvv:
+1. cold_lagging, 9 rounds beside 4-6 busy loops (`repro.sh`, `repro_fast.sh`): node3's only
+   registry task in every life is `manager.cc:1275` (reconcile), ~120 ms long, ended before the
+   stop each time. The failing job's (261223-063759-4bc9c6) node3 ran 2.7 s from launch to SIGTERM
+   under the suite, inside that window: its "1 tasks of the index registry" is this task. Its
+   stop there: the first drain ran to its limit (Stop 1 at +5 s), Stop 2 drained past +30 s, the
+   harness's `sample` suspended the process, "did not end" at the deadline, exit 75.
+2. Deterministic, the new tests/test_stop_quorum.py at base+probe (`quorum.log`; node3's log in
+   `~/.scratch/xapiand/stop-registry-task/a1-node3-stop.log`): 12 deleted indexes' tombstones
+   name node3, node2 down; node3 restarts, node1 frozen at its first leave, node3 SIGTERMed 3 s
+   later, node1 resumed:
+   ```
+   203603.996989 probe: detached #27 began at ../src/manager.cc:1275 (detached 1)
+   203604.192824 Left the deleted index 'gone0'
+   203607.196193 Received SIGTERM scheduling shutdown...
+   203612.200865 Stop 1: the HTTP service          (the first drain ran to its limit)
+   203612.201564 Stop 2: the autocommits
+   203633.218350 The leave of the deleted index 'gone1' did not finish: The root did not answer ...
+   203633.218744 probe: detached #27 ended (../src/manager.cc:1275)   (its read's 30 s bound)
+   203633.229417 Stop 3: the indexes
+   ```
+   The stop took 27.04 s (FAIL against the test's 7 s). A lookup begun later passes 35 s and
+   exits 75, as in the failing job.
 
 ## Next
 
-1. <step>
+1. Local: test_stop_quorum and cluster_shard_map_quiesce on the fix build; cold_lagging.
+2. Commit the fix, State ready for review, submit A2 (`--for A2`, `--fails-without` at the base)
+   and `campaign verify --for A3`.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead: the fix's owner is outside the file set. Files it needs: src/cluster/shard_map.h,
+src/cluster/shard_map.cc, src/cluster/node.cc, tests/cluster/test_shard_map.cc,
+tests/cluster/CMakeLists.txt (registers tests/test_stop_quorum.py and the `quiesce` case). Built
+there anyway; please widen. None is a query-floor-wiki or cert-ca-replace file as far as I know.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | [manual] the section above: probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task |
+| A2 | <pending> |
+| A3 | <pending> |
+| A4 | <CI after push> |
+
+Examined: 261223-063759-4bc9c6 (the failing job: node3's `sample` shows every thread idle and the
+main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+<pending>
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The probe stays scratch (never committed).
