@@ -17466,6 +17466,21 @@
         "todo": "7bfc3ac8"
       },
       "text": "to do, critical path first:\ntodo: review consensus-snapshot-progress (its journal says waiting on jobs 261224-042853-fdaa9f 261224-042854-13659e 261224-042834-f2e121 261224-042839-845689 261224-042845-d1d3ce (fix round 4, C1 + N11, ready for review at consensus:dc9a44a, pushed; Evidence); then launch its correctness and design review; new): `campaign set consensus-snapshot-progress status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T05:25:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T05:25:24",
+      "by": "campaign",
+      "closed": "landed consensus:dc9a44a on main",
+      "id": "msg-1400",
+      "settles": {
+        "todo": "75a3c42f"
+      },
+      "text": "to do, critical path first:\ntodo: land consensus-snapshot-progress (nothing keeps it from landing; new): `campaign land consensus-snapshot-progress`"
     }
   ],
   "pins": [
