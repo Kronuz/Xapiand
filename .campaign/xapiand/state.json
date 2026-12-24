@@ -25198,7 +25198,9 @@
     },
     "consensus-graceful-close": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "consensus-snapshot-progress"
+      ],
       "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
       "branch": "quest/xapiand/consensus-graceful-close",
       "checks": [
@@ -25227,6 +25229,7 @@
         "include/consensus/transport/connection.h",
         "test/transport/links_test.cc",
         "test/transport/connection_test.cc",
+        "test/transport/graceful_test.cc",
         "docs/mechanisms/host-transport.md"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-graceful-close",
@@ -25241,7 +25244,7 @@
       "risk": "high",
       "status": "review",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-23T20:50:16",
+      "updated": "2026-12-23T20:53:45",
       "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
