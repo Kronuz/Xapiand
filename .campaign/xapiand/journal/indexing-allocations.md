@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review
+State: waiting on jobs 261224-074124-66af43 261224-074128-b8d65d 261224-074130-a3cc1f 261224-074133-940a1b; blocked on lead: S2's counted bound
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -88,7 +88,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence: 261224-070349-c3eca3 (counted test fails at its parent Xapiand:750694f19, `--fails-without`, pending) |
+| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at Xapiand:f7c1f3c81: 261224-070349-c3eca3 (counted test fails at its parent Xapiand:750694f19, `--fails-without`: failed as it must), 261224-074128-b8d65d (identity harness, pending), 261224-074130-a3cc1f (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert, pending), 261224-074133-940a1b (build-test, pending); the counted job at the bound waits on the lead's ruling (Blocked on) |
+
+Probes: 261224-071315-38c367 (server count at the parent: 250.53 / 394.97, done), 261224-074124-66af43 (server count
+at S2, pending). ASan+UBSan and TSan (Debug, asserts on, ctest): CI run 51596995327 on the pushed head. Local
+iteration (not evidence): harness check OK 109 checks at S2; counted S2 107.32 / 90.08 prepare, 108.47 / 91.29 take.
 
 ## Result
 
