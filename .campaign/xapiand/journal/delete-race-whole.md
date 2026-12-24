@@ -1,6 +1,6 @@
 # delete-race-whole: journal
 
-State: ready for review
+State: ready for review (fix round 1, F1)
 Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
