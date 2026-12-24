@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261224-040433-046262 261224-040437-14a9ec 261224-040448-de99d5 261224-040451-e70eff 261224-040454-e48197
+State: waiting on jobs 261224-040433-046262 261224-040540-03f783 261224-040448-de99d5 261224-040451-e70eff 261224-040454-e48197
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,7 +82,7 @@ Fix round 1 (S1) at 75a396317 (code d5da81eef):
 | Job | What | For |
 |---|---|---|
 | 261224-040433-046262 | stop_quorum frozen, ready, admitted, 3 rounds beside 4 busy loops | A2 |
-| 261224-040437-14a9ec | the head's ready and admitted at 277bf2db7 (`--ref T=75a396317`), --fails-without | A2 |
+| 261224-040540-03f783 | ready and admitted at the S1 mutant db05b0cc2 (branch mutant/stop-registry-task-s1: the head with the reap condition back to `inside_run()`, nothing else), --fails-without | A2 |
 | 261224-040448-de99d5 | the review's probe, run.sh ready admitted acked | probe |
 | 261224-040451-e70eff | TSan: cluster_shard_map quiesce, stop_quorum all cases | probe |
 | 261224-040454-e48197 | build-test (campaign verify) | A3 |
@@ -128,6 +128,8 @@ main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 - No manager.cc change (held by delete-race-whole): marking `run_control`'s thread `inside_run()` would fix only
   that thread; the reap condition is where the choice is made, so any thread that runs tasks without a loop is
   covered.
+- S1's fails-without runs at a mutant, not at 277bf2db7: the tool cancelled the 277bf2db7 run with the head's test
+  (261224-040437-14a9ec, "its test changed"). The mutant reverts only the reap condition, so it isolates the fix.
 - R2 not done: a redirect unit case needs a placement server that answers not_leader naming another node over a
   real `rpc::Client`/`HostTransport` (test_cert_renewal's fixture scale); not cheap. The process test covers the
   stop as a whole; R1's hunt can carry it.
