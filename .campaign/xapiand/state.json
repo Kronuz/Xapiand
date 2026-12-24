@@ -37352,6 +37352,8 @@
     "indexing-table": {
       "accepted": {},
       "after": [],
+      "base": "f50edad991df1d97f5ce17c76cde71525a986d1b",
+      "branch": "quest/xapiand/indexing-table",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -37377,9 +37379,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-23T18:32:51"
+      "updated": "2026-12-24T05:45:19",
+      "worktree": "../Xapiand-wt/xapiand/indexing-table"
     },
     "indexing-throughput": {
       "accepted": {
