@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review
+State: waiting on jobs 261224-130040-e1b974 261224-130045-baab3d 261224-130049-94f3a2 261224-130052-5970a5
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -12,7 +12,8 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Next
 
-1. The jobs below; then the lead's correctness review.
+1. The four jobs in State (each > 40 min end to end with queueing: a fresh agent reads them); then the lead's correctness
+   review. D1's own test waits on Blocked on 2.
 
 ## Blocked on
 
@@ -71,9 +72,9 @@ missing piece is Xapiand's follower checkpoint.
 | Criterion | Evidence |
 |---|---|
 | A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix): done, failed as it must ("FAIL: docs: document 43 of 160 (10 MiB in) answers 0 in 30.0 s: TimeoutError"; exit 1) |
-| A2 | local at 17efe9ad1 (logs .scratch/xapiand/log-full-turn/a2/): run 2 all checks ok: 160 documents (40 MiB) in 15.7 s, the stream 204 in 8.6 s, next writes 0.1-0.2 s, both copies read back; follower peaks 10.77 MiB (docs) and 10.49 MiB (stream) under 12 MiB; logs after the run 0-2.3 MiB, under 12 MiB. Run 1: the same except the stream answered 503 "The root's record of 'stream' is not available" at its end (schemas_lru.cc:396), seen once. Jobs: pending (below) |
+| A2 | local at 17efe9ad1 (logs .scratch/xapiand/log-full-turn/a2/): run 2 all checks ok: 160 documents (40 MiB) in 15.7 s, the stream 204 in 8.6 s, next writes 0.1-0.2 s, both copies read back; follower peaks 10.77 MiB (docs) and 10.49 MiB (stream) under 12 MiB; logs after the run 0-2.3 MiB, under 12 MiB. Run 1: the same except the stream answered 503 "The root's record of 'stream' is not available" at its end (schemas_lru.cc:396), seen once. Jobs: 261224-130040-e1b974 (the test at 66b7c7d14), 261224-130045-baab3d (`--fails-without` at the mutant d77160c32) |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1 |
-| A4 | pending (below) |
+| A4 | 261224-130052-5970a5 (`campaign verify`, build-test ASSERTS=ON), 261224-130049-94f3a2 (TSan: test_shard_group, test_pool, the replica checkpoint test) |
 
 ## Result
 
