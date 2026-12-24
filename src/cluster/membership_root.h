@@ -204,7 +204,8 @@ class RootRecords final : public Root {
 		bool voter = false, leader = false;
 		// For a test's trace: the Driver's committed and last indexes, the installs this replica
 		// activated, its members (incarnation:node:role), and at the leader its last repair step.
-		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0;
+		// The node-record scans it ran: each refresh's collect and each repair pass's nodes_of.
+		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0, scans = 0;
 		std::string members, repair;
 	};
 	std::optional<Replica> replica();
@@ -349,5 +350,7 @@ strata::group::prepared prepare_leave(const strata::placement::view& v, NodeId n
 									  rpc::DepartureAnswer& decided);
 strata::group::prepared prepare_retire(const strata::placement::view& v, NodeId node, rpc::DepartureAnswer& decided);
 strata::group::prepared prepare_remove(const strata::placement::view& v, NodeId node, bool up, bool force, rpc::DepartureAnswer& decided);
+// The copy a refresh reads over `v`: one scan of every node record. Declared for test_root_admit_rate.cc.
+RootSnapshot collect(const strata::placement::view& v);
 
 } // namespace cluster::membership

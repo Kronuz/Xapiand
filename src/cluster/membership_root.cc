@@ -185,6 +185,8 @@ sg::prepared refusal(strata::verdict::outcome why) {
 	return sg::prepared{{}, false, verdict};
 }
 
+} // namespace
+
 RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
@@ -209,8 +211,6 @@ RootSnapshot collect(const sp::view& v) {
 	});
 	return s;
 }
-
-} // namespace
 
 // The command recording `node` (M1's Node record): a new id at its own number, the directory's
 // counter moved past it; a known one updated in place. A retired node is refused, an unchanged one
@@ -605,6 +605,7 @@ struct RootRecords::Group {
 	cs::Identity cluster;
 	task::scheduler_ref chore;
 	std::string last_repair;  // on the loop: the last repair step and its outcome, for replica()
+	std::atomic<std::uint64_t> scans{0};  // the node-record scans run: each read's collect, each repair's nodes_of
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
@@ -726,6 +727,7 @@ struct RootRecords::Group {
 			auto peers = std::move(s.peers);
 			try {
 				co_await task::schedule_on{chore};
+				++scans;
 				s = collect(sp::view(*index));
 				s.local = true;
 			} catch (const std::exception&) {
@@ -740,7 +742,10 @@ struct RootRecords::Group {
 			co_return s;
 		}
 		try {
-			auto records = co_await group->read_applied([](index_type& ix) { return collect(sp::view(ix)); });
+			auto records = co_await group->read_applied([this](index_type& ix) {
+				++scans;
+				return collect(sp::view(ix));
+			});
 			records.leader = s.leader;
 			records.epoch = group->applied();
 			records.peers = std::move(s.peers);
@@ -1056,13 +1061,14 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	task::task<RootRecords::Admission> admit(RootRecords::Join join, std::int64_t now) {
+	// The admission, and whether it applied a write: a renewal (a known pin) writes nothing.
+	task::task<std::pair<RootRecords::Admission, bool>> admit(RootRecords::Join join, std::int64_t now) {
 		RootRecords::Admission decided;
 		const auto o = co_await submit([&](const sp::view& v) { return prepare_admit(v, join, now, decided); });
 		if (o == Outcome::failed) {
-			co_return RootRecords::Admission{0, "unavailable"};
+			co_return std::pair{RootRecords::Admission{0, "unavailable"}, false};
 		}
-		co_return decided;
+		co_return std::pair{std::move(decided), o == Outcome::applied};
 	}
 
 	task::task<std::optional<RootRecords::CopyIssue>> issue_from_copy(RootRecords::Join join, std::int64_t now) {
@@ -1105,6 +1111,7 @@ struct RootRecords::Group {
 				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");
 		}
 		r.repair = last_repair;
+		r.scans = scans.load();
 		co_return r;
 	}
 
@@ -1122,6 +1129,7 @@ struct RootRecords::Group {
 		}
 		const sp::report report{state->membership, incarnation, false};
 		auto planned = co_await applied([&](const sp::view& v) {
+			++scans;
 			const auto nodes = sp::nodes_of(v, l, now);
 			std::size_t usable = 0;
 			for (const auto& [id, n] : nodes) {
@@ -1621,13 +1629,15 @@ void RootRecords::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	run(false, [now = unix_ms(), id](Group& g) { return g.revoke(id, now); }, std::move(done));
 }
 
+// Only an admission that applied a write refreshes: a renewal changes no record, so it scans none.
 void RootRecords::admit(Join join, std::function<void(Admission)> done) {
-	run(Admission{0, "unavailable"}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
-		[this, done = std::move(done)](Admission a) {
-			if (a.node) {
+	using Admitted = std::pair<Admission, bool>;
+	run(Admitted{Admission{0, "unavailable"}, false}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
+		[this, done = std::move(done)](Admitted a) {
+			if (a.second) {
 				refresh();
 			}
-			done(std::move(a));
+			done(std::move(a.first));
 		});
 }
 

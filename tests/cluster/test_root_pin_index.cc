@@ -24,9 +24,11 @@
 // The root's pin and name index (docs/mechanisms/root-pin-index.md) against its node records: each
 // writing command's aliases by value (A1), then a seeded random sequence checking the index against
 // one rebuilt from the records after every commit, a reopen from disk and a replay of every command
-// (A2). Every failure prints a FAIL line, with the seed and step in `model`.
-//   xapiand_cluster_test_root_pin_index DIR commands|model [SEED [COMMANDS]]
+// (A2); and a live root whose renewals scan no node record, while a join scans them once to
+// refresh and once to repair. Every failure prints a FAIL line, with the seed and step in `model`.
+//   xapiand_cluster_test_root_pin_index DIR commands|model|renewals [SEED [COMMANDS]]
 
+#include "cluster/groups.h"           // for Groups
 #include "cluster/membership_root.h"  // for prepare_record, prepare_admit, prepare_leave, prepare_retire, prepare_remove
 #include "cluster/tokens.h"           // for ClusterRecord, mint_token, encode
 
@@ -37,13 +39,18 @@
 #include <cstdlib>     // for std::exit, std::strtoull
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
+#include <future>      // for std::promise
 #include <map>         // for std::map
 #include <optional>    // for std::optional
 #include <random>      // for std::mt19937_64, std::random_device
 #include <string>      // for std::string
+#include <thread>      // for std::thread, std::this_thread
 #include <vector>      // for std::vector
 
-#include <completion/posix.h>  // for kronuz::journal::PosixIO
+#include <asio/executor_work_guard.hpp>  // for asio::executor_work_guard
+#include <asio/io_context.hpp>           // for asio::io_context
+#include <asio/post.hpp>                 // for asio::post
+#include <completion/posix.h>            // for kronuz::journal::PosixIO
 
 namespace {
 
@@ -391,16 +398,115 @@ void model(const std::filesystem::path& base, std::uint64_t seed, std::size_t co
 	std::printf("model: OK, %zu of %zu commands applied, %zu aliases\n", applied, count, aliases.size());
 }
 
+// The root's records on node 1, its lone voter, their home loop on a thread of its own. Every node
+// but 1 is down, so repair plans no change, and the periodic refresh never runs.
+struct LiveRoot {
+	asio::io_context io;
+	std::optional<asio::executor_work_guard<asio::io_context::executor_type>> work{io.get_executor()};
+	std::thread thread{[this] { io.run(); }};
+	std::unique_ptr<cluster::Groups> groups;
+	std::unique_ptr<cm::RootRecords> records;
+
+	explicit LiveRoot(const std::filesystem::path& dir) {
+		std::filesystem::remove_all(dir);
+		cs::Identity id{};
+		id.fill('P');
+		groups = std::make_unique<cluster::Groups>(dir / "journal");
+		records = std::make_unique<cm::RootRecords>(*groups, dir / "root", 1, id, io.get_executor(), io.get_executor(), std::chrono::hours(1));
+		call<bool>([&](auto done) {
+			records->liveness = [] {
+				sp::liveness l;
+				for (sp::node_id n = 2; n != 1000; ++n) {
+					l.down_since[n] = 0;
+				}
+				return l;
+			};
+			done(true);
+		});
+		records->open(true);
+		records->start();
+	}
+	~LiveRoot() {
+		records->close();
+		records.reset();
+		groups.reset();
+		work.reset();
+		io.stop();
+		thread.join();
+	}
+	// Runs `start(done)` on the home loop and waits for `done`'s value.
+	template <class T, class F> T call(F start) {
+		std::promise<T> p;
+		auto f = p.get_future();
+		asio::post(io, [&] { start([&p](T v) { p.set_value(std::move(v)); }); });
+		return f.get();
+	}
+	cm::RootRecords::Admission admit(const std::string& secret, const std::string& name, unsigned k) {
+		return call<cm::RootRecords::Admission>([&](auto done) { records->admit({secret, name, key(k)}, done); });
+	}
+	std::uint64_t scans() {
+		const auto r = records->replica();
+		check(r.has_value(), "the root holds its replica");
+		return r->scans;
+	}
+	// The scans once two counts 300 ms apart agree.
+	std::uint64_t settled() {
+		for (auto last = scans();;) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(300));
+			const auto now = scans();
+			if (now == last) {
+				return now;
+			}
+			last = now;
+		}
+	}
+};
+
+// Review F1: a renewal (a known pin) writes nothing, so it refreshes nothing: no collect, no nodes_of.
+void renewals(const std::filesystem::path& base) {
+	LiveRoot root(base / "renewals");
+	cluster::ClusterRecord record;
+	record.name = "pins";
+	record.ca = record.ca_key = "a stand-in: admission reads neither";  // founding needs a CA; minting checks it is there
+	check(root.call<bool>([&](auto done) { root.records->found(record, done); }), "the live root is founded");
+	const auto minted = root.call<std::optional<cluster::MintedToken>>([&](auto done) { root.records->mint(std::nullopt, 0, done); });
+	check(minted.has_value(), "the live root mints a token");
+	constexpr unsigned nodes = 20, rounds = 5;
+	for (unsigned k = 2; k != 2 + nodes; ++k) {
+		check(root.admit(minted->secret, "node" + std::to_string(k), k).node == k, "node " + std::to_string(k) + " is admitted");
+	}
+	const auto before = root.settled();
+	for (unsigned r = 0; r != rounds; ++r) {
+		for (unsigned k = 2; k != 2 + nodes; ++k) {
+			const auto a = root.admit("", "", k);
+			check(a.node == k && a.refusal.empty(), "node " + std::to_string(k) + "'s renewal answers itself");
+		}
+	}
+	std::this_thread::sleep_for(std::chrono::seconds(1));
+	const auto renewed = root.scans();
+	check(renewed == before, std::to_string(rounds * nodes) + " renewals ran " + std::to_string(renewed - before) + " node-record scans, not 0");
+	check(root.admit(minted->secret, "joiner", 2 + nodes).node == 2 + nodes, "a joiner is admitted");
+	for (int i = 0; i != 100 && root.scans() < renewed + 2; ++i) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	}
+	const auto joined = root.settled();
+	check(joined == renewed + 2, "a join ran " + std::to_string(joined - renewed) + " node-record scans, not 2 (its refresh's collect and repair's nodes_of)");
+	std::printf("renewals: OK (%u renewals: 0 scans; a join: 2)\n", rounds * nodes);
+}
+
 }  // namespace
+
 
 int main(int argc, char** argv) {
 	if (argc < 3) {
-		std::fprintf(stderr, "usage: %s DIR commands|model [SEED [COMMANDS]]\n", argv[0]);
+		std::fprintf(stderr, "usage: %s DIR commands|model|renewals [SEED [COMMANDS]]\n", argv[0]);
 		return 2;
 	}
 	const std::filesystem::path base = argv[1];
 	if (std::strcmp(argv[2], "commands") == 0) {
 		commands(base);
+	} else if (std::strcmp(argv[2], "renewals") == 0) {
+		renewals(base);
 	} else if (std::strcmp(argv[2], "model") == 0) {
 		const std::uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : std::random_device{}();
 		model(base, seed, argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 10'000);

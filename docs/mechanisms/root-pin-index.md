@@ -53,9 +53,13 @@ a seeded random sequence against the rebuild after every command, commit, reopen
 unretired one answers itself. A pin alias whose node record lacks that pin is corrupt
 (`corrupt_record`). Without one, it reads the name's alias: present, the joiner hears `name`.
 
-The scans left read every record by design: `collect` (the directory a leader serves), strata's
+The scans left read every record by design: `collect` (the copy a refresh reads), strata's
 `view::active` (the active nodes `usable_without` counts at a leave or removal) and `nodes_of`
-(repair's liveness). None runs per renewal or join.
+(repair's liveness). A renewal runs none of them: `RootRecords::admit` refreshes only after an
+admission that applied a write, and a renewal writes nothing. A join applies its node record, so
+its refresh runs `collect` once and, at the leader, the repair pass that follows runs `nodes_of`
+once; both are coalesced, one in flight at a time. `RootRecords::Replica::scans` counts them, and
+`test_root_pin_index renewals` checks 0 per renewal and 2 per join.
 
 ## Format
 

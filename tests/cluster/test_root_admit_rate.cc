@@ -24,7 +24,9 @@
 // one admission command (`prepare_admit`), one at a time, so 1 / t bounds the leader's rate. Each N
 // builds a root placement index of N node records on disk (PosixIO, as the root's), written as the
 // root writes them, then times prepare_admit for a random member's pin, uncommitted (after the
-// applies) and committed (refresh and commit). Percentiles, one line each.
+// applies) and committed (refresh and commit); the refresh alone (collect and repair's nodes_of);
+// and a whole renewal: prepare_admit, then the refresh when RootRecords::admit runs one. Percentiles,
+// one line each.
 //   xapiand_cluster_bench_root_admit_rate DIR [N ...]   (default N: 1000 10000 100000)
 //   xapiand_cluster_bench_root_admit_rate DIR smoke     (N 100 and 1000, few calls; asserts the answers)
 
@@ -37,6 +39,7 @@
 #include <cstdlib>     // for std::exit, std::strtoull
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
+#include <optional>    // for std::optional
 #include <random>      // for std::mt19937_64
 #include <string>      // for std::string
 #include <vector>      // for std::vector
@@ -136,9 +139,20 @@ struct Root {
 	}
 };
 
-// prepare_admit for a random member's pin, `calls` times after `warm` untimed; each must answer
-// that member and prepare nothing (a renewal's admission).
-std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t warm, std::mt19937_64& random) {
+// The refresh RootRecords::admit runs on the apply chore after an admission: the copy's read
+// (collect) and the leader's repair pass over every node record (nodes_of). Its member count.
+std::size_t refresh(const sp::view& v, std::uint64_t now) {
+	const auto s = cm::collect(v);
+	const auto nodes = sp::nodes_of(v, sp::liveness{}, now);
+	return s.members.size() + nodes.size();
+}
+
+enum class Timed { admit, refresh, renewal };
+
+// prepare_admit for a random member's pin (`admit`), the refresh alone (`refresh`), or both as a
+// renewal at the leader runs them (`renewal`), `calls` times after `warm` untimed; each admission
+// must answer that member and prepare nothing (a renewal's admission).
+std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t warm, std::mt19937_64& random, Timed what = Timed::admit) {
 	std::vector<double> out;
 	const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	for (std::size_t k = 0; k != warm + calls; ++k) {
@@ -147,9 +161,16 @@ std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t war
 		cm::RootRecords::Admission decided;
 		const auto t = clock_type::now();
 		const sp::view v(r.ix);
-		const auto p = cm::prepare_admit(v, join, now, decided);
+		std::optional<sg::prepared> p;
+		if (what != Timed::refresh) {
+			p = cm::prepare_admit(v, join, now, decided);
+		}
+		// RootRecords::admit refreshes only after an admission that applied a write.
+		if (what == Timed::refresh || (what == Timed::renewal && !p->refused)) {
+			require(refresh(v, std::uint64_t(now)) == 2 * r.pins.size(), "a refresh reads every member");
+		}
 		const double us = std::chrono::duration<double, std::micro>(clock_type::now() - t).count();
-		require(p.refused && decided.node == cs::NodeId(i + 1) && decided.refusal.empty(), "a member's pin answers itself");
+		require(!p || (p->refused && decided.node == cs::NodeId(i + 1) && decided.refusal.empty()), "a member's pin answers itself");
 		if (k >= warm) {
 			out.push_back(us);
 		}
@@ -167,6 +188,8 @@ void admit(const std::filesystem::path& base, std::size_t n, std::size_t calls) 
 	r.ix.refresh();
 	r.ix.commit();
 	print("prepare_admit committed", n, calls, stats(time_admit(r, calls, 3, random)));
+	print("refresh committed", n, calls, stats(time_admit(r, calls, 3, random, Timed::refresh)));
+	print("renewal committed", n, calls, stats(time_admit(r, calls, 3, random, Timed::renewal)));
 	r.ix.close();
 	std::filesystem::remove_all(r.dir);
 }
