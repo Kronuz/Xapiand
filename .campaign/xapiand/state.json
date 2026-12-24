@@ -36986,20 +36986,20 @@
     "indexing-allocations": {
       "accepted": {
         "design": {
-          "at": "2026-12-23T15:30:25",
-          "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
+          "at": "2026-12-24T06:26:04",
+          "base": "a27c2a938e101360838c16cc3adf5e9fe4b07d7a",
           "blobs": {
-            "docs/design/indexing-allocations.md": "100644:2904f761300ec8b9a1ede83f038251636a683892"
+            "docs/design/indexing-allocations.md": "100644:db8242cdbb0a6f547eac23942acea975031efbeb"
           },
           "by": "review",
-          "commit": "03517404c0f6b523ac44b43c5acd731f6e91532c",
+          "commit": "7d4eb2b6c2814ef9db6c12a7e39d1a163efc5271",
           "criteria": "cf0c35e395af9452",
           "diffs": {
-            "docs/design/indexing-allocations.md": "7fb7403dd0fac4c9"
+            "docs/design/indexing-allocations.md": "b2ad15ca0f450f88"
           },
           "findings": {},
           "note": "",
-          "review": "2584e2e48e53cb478f51f835cd1d6855794d88f1",
+          "review": "9eace825756db49b8e3d073f3f4c7ca517686f18",
           "reviewed": "",
           "verdict": "APPROVE"
         }
@@ -37019,7 +37019,18 @@
       ],
       "consumes": [],
       "files": [
-        "docs/design/indexing-allocations.md"
+        "docs/design/indexing-allocations.md",
+        "src/database/schema/index.cc",
+        "src/database/schema/value.cc",
+        "src/database/schema/schema.h",
+        "src/multivalue/generate_terms.cc",
+        "src/database/data.h",
+        "src/database/data.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "tests/test_indexing_restructure*",
+        "tests/CMakeLists.txt",
+        "docs/perf/indexing-allocations.md"
       ],
       "landed": [],
       "lenses": [
@@ -37031,9 +37042,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-23T15:30:25",
+      "updated": "2026-12-24T06:26:04",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {

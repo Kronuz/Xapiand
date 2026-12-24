@@ -1,7 +1,7 @@
 # indexing-allocations review: design
 
 Commit: 77707c6b8
-Verdict: CHANGES
+Verdict: APPROVE
 Date: 2026-12-23
 
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
@@ -190,3 +190,103 @@ The text half of B6 is closed. The test half is not, and the same review of the 
 
 Not run: no jobs, no builds. Reading settled every question. B6's test gap and B7 come from :3509 against design
 :300 and :181-187; their probes are the count and identity tests above.
+
+## Re-check 4 (Commit 08557247e)
+
+Commit: 08557247e
+Verdict: CHANGES
+
+Converge round on the lead's ruling (quest file, Lead 2026-12-24). I read the design diff 03517404c..cefb15630
+(08557247e adds only the journal) against handler.cc, handler.h, shard.cc, shard_group.cc, engine/document.h and
+engine/strata/{document,shard}.cc at cefb15630. Code reading only, no jobs.
+
+The pend-time account now meets the ruling as a class. The `Admitted` (handler.cc:2831-2845) has `idx`, `obj` (nullopt
+when pended, :3512), the tuple (term, `engine::Document`, body), `error`, `changed`, `offers`, `id_floor`; the table has
+a row for each, and `StrataDocument::held_bytes` counts `sizeof(*this)` (engine/strata/document.cc:442), so the native
+object is in it. `pend`'s callers are the two the rule names: `pend_range` from :3664 and :3685, prepared into the
+current region (a document in a swapped region would be charged `held_bytes` again, and L1.5's Debug check names
+exactly that case), and `take_one` :3741 after `prepare_inline`. :3689-3691 and :3736/:3749 apply without pending. The
+identity test fails on each mutant it names: a double `held_bytes`, the term charged on one path, uncharged failed
+objects, and `fields_` left on the heap (for_each_held reports it outside the region, but `pend` skips it because the
+document's resource is the region). The count cell does not read the account. Unchanged, eight documents of P/8 to P/7
+reach P and flush. In the mutant, each document charges about 8.3 KiB, so `pending()` reaches about 123. D3.5 holds:
+index.cc:397 sets the native key to the term at prepare, except for a new id, whose term is `NEW_NUMERIC_KEY`.
+
+The new mechanism, the seal at the swap (L1.5), rests on D3.3's claim that the apply changes a pended document at only
+five sites. That claim is false.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B6 | closed | | | every allocation a pending document holds is charged exactly once | no | design S3 (count cell); handler.cc:3741, :3775 | The count cell fails without the heap charge and does not read the account. |
+| B7 | closed | | | the same | no | design Limits (class table, `outside`), D3.1; handler.cc:2831-2845, :3505-3513; engine/strata/document.cc:442 | One row per member and allocation. The term is a heap string, charged on both paths, so the region path keeps today's charge. The wrapper is copied into the resource. The identity test's four mutants each break the equality. |
+| N15 | closed | | | the same | no | design Limits rows `Admitted`, `error`; `outside` | Every pended object pays `outside`. N17 covers the residue. |
+| N16 | closed | | | the same | no | design Limits, "Why the uncharged rows keep the bound" | The row and its reason: the record is charged, and these grow with it by a shape factor that A3's peak-RSS row measures. |
+| B8 | new | yes | defect | the apply's changes to a pended document after its swap (the seal's premise) | no (the seal is new) | design D3.3, L1.5; handler.cc:3324, :3328; shard.cc:295, :493, :1088, :1139, :1189 (reached from :1557 with `version_` false), :1100-1105 | D3.3 lists finalise's record (shard.cc:330, :489), the key (:492, strata :961) and the version stamp (strata :963). The apply also writes to the pended document at: `DB_SLOT_SHARDS` in `apply_range` (handler.cc:3324 for a new id, :3328 with more than one shard), its clear in `finalise_write` (shard.cc:295), `DB_SLOT_ID` for an issued id (:493), the stored blobs' `place_stored` record rewrite and its restore on failure (:1088, :1139), and `DB_SLOT_VERSION` cleared by `do_replace` on the slice path (:1189 from :1557). The group-less write (:1100-1105, `database_pool.groups()` null) has no command: `eng.apply(prepared, doc)` reads the document itself, so "the changes go to the command" has nowhere to go there. Not sites: shard_group.cc:375-419 works on a document unserialized from the command, on the heap. As written, each site either asserts on the sealed region in Debug or grows it uncharged in Release. The blob rewrite and finalise's record are each a full record copy. Fix, text only, confirmable by the lead against this row: (a, recommended) D3.3 states the class rule, "the apply never writes to a pended document; each change is an argument of `serialize_into`", lists every site above, and says whether the group-less apply builds a log form and applies from it or prepares onto the heap. The seal test's runs reach a new id, a 2-shard index, a stored blob, a slice replace and a group-less write, with a mutant at :3324 beside finalise's. (b) The seal allows a fixed per-document allowance for small value changes, charged in `outside`, with the record and blob rewrites moved into the command as in (a). |
+| N17 | new | no | note | the same | no (today a failed object pays nothing) | design Limits row `error` ("a message past that is uncharged") | Unlike the ruling's other non-charges, this one gives no reason the bound holds: P / 1 KiB failed objects whose messages each run to 100 KiB would hold 100 × P. Charge the measured `what()` (and `context`) where `error` is set. That code runs only on failure, so it costs nothing on the hot path. Or show that prepare messages are capped. |
+| N18 | new | no | note | allocations per document (A3) | no | handler.cc:3313, :3320, :3322; design D3.1 | `SliceWrite write;` then `write.doc = std::move(...)` move-assigns into a default-constructed document. `polymorphic_allocator` does not propagate on move assignment, so the pmr `fields_`, `table_` and names are copied element by element onto the heap. That is one allocation per container per document, and B8's :3324 write then lands on the heap copy. D3.1 should say the move keeps the source's resource: construct in place, or a move assignment that adopts the resource. S3's counted mode at the bound shows it. |
+| N19 | new | no | note | `_pending_terms` views (D3.5) | no | index.cc:397; design D3.5 | The view is valid only while the native key equals the term. A Debug assert in `pend` (`native.key() == term` or `term == NEW_NUMERIC_KEY`) keeps it so. |
+
+Ruling for the converge: the design is buildable once B8's text lands. The account, its one rule and its tests close
+the class the ruling named. B8 is the seal's premise, a site list and one path, and the lead can confirm the edit
+against this row without another review. N17-N19 are for the build.
+
+Not run: no jobs, no builds. Reading settled each fact. B8's sites come from grepping the document setters in
+handler.cc, shard.cc, shard_group.cc and strata/shard.cc at cefb15630 and tracing each to the pended document. Its
+probe is the seal test with the runs and the mutant above.
+
+## Re-check 5 (Commit 7d4eb2b6c)
+
+Commit: 7d4eb2b6c
+Verdict: APPROVE
+
+Scoped to B8 and N17-N19 by the lead's ruling (quest file, Lead 2026-12-24, re-check 4). I read the design diff
+08557247e..8d1ac9d12 (7d4eb2b6c adds only the journal) against the code at 7d4eb2b6c, whose src/ equals cefb15630's.
+Code reading only, no jobs.
+
+My own sweep: every `add_value`, `set_data`, `set_key`, `add_term`, `add_boolean_term`, `add_posting`, `stamp` call in
+src/database/*.{h,cc} and src/engine/strata/shard.cc, every function taking an `engine::Document&` or
+`StrataDocument&` on the write path, and each one traced from `pend` to the swap's apply. It finds the table's sixteen
+sites and one call site the table does not name: the deferred encode's `finalise_write` at shard.cc:1742 (N20). The
+remaining hits are not sites. handler.cc:329-334 is `finish_prepared`, called from :499 and :3002 before `pend`. The
+apply-side readers are read-only: `fill` (strata/shard.cc:697) calls only the const `group`, `positions_into` and
+`values::put(const StrataDocument&)`; `ENGINE_CENSUS_DOCUMENT` takes a `const Document&`; `serialize` is const. The
+`Shard::replace_document*` wrappers (shard.cc:2043, :2062) forward the rvalue reference and write nothing.
+`Shard::add_document` has no caller, and manager.cc:551 sets the groups.
+
+`DB_SLOT_SHARDS` changes nothing on disk and nothing users see. Its only reader is shard.cc:1216, on the document
+being written. `finalise_write` clears it at :295 before any early return, and every path that stores a document
+runs `finalise_write` first: `do_add` :1153, `do_replace` :1185, `do_replace_term` :1243 or the deferred encode
+:1742, and the group-less prepare through `args.finalise`. So neither a stored document nor a command
+(`command_write`, shard_group.cc:111, runs after finalise) carries the slot. The replica apply (shard_group.cc:375-419)
+never reads it. Slot 2 is below `DB_SLOT_RESERVED` (utils.h:42), so no user field reaches it.
+
+The new members are sound. `record` and `id_slot` carry exactly what :330/:489/:1088 and :493 write today. `WriteArgs`
+carries them across `issue_id`, `stage_blobs` and `prepare` in today's order. `PreparedWrite::key` already receives
+the issued key (:1249). The group-less write (shard.cc:1100-1105) from its log form is buildable. The unserialized
+document reads as replayed (strata/document.cc:510), but `Shard::apply` reads only `prepared.replayed` (strata/shard.cc:1145)
+and `fill` reads the key, record and values that `serialize_into` wrote. The seal test reaches every site class. The
+:3324 mutant fails the stored document's "no shards slot" check, whatever slack the document's bytes have, since
+:295's clear is gone.
+
+N17: the four `Admitted::error` sites and two resets are complete (handler.cc:3091, :3096, :3581, :3586, :3620, :3630;
+the other `error =` sites at :1166, :2874, :3171 and :3377-3385 are locals or `SliceWrite`'s). :3620 and :3630 run
+inside `accept`, before the round's `pend_range` (:3664, :3685), so `error_bytes` is set before the object is
+charged. N18: `engine::Document` holds a `unique_ptr` (document.h:205), so it is move-only and `subruns`'
+reallocation moves; destroy-then-construct covers :3320, :3322 and :3415. N19: index.cc:397 sets the key for every
+term except `NEW_NUMERIC_KEY`, so the assert holds. It belongs under `one.prepared`, since a failed object has no
+document.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B8 | closed | no | defect | the apply's changes to a pended document after its swap | no | design D3.3 table, S3 seal row; sweep above | Rule stated, sites listed, the group-less path carries its changes in the log form, and the seal runs reach every class with the :3324 mutant. Residue in N20 and N21. |
+| N17 | closed | no | note | every allocation a pending document holds is charged exactly once | no | design Limits row `error`; handler.cc:3091-3096, :3581-3630, :3664 | All sites go through `fail`, set before `pend`. The identity test's 10 B to 100 KiB messages measure it. |
+| N18 | closed | no | note | allocations per document (A3) | no | design D3.1; document.h:205; handler.cc:3313-3322, :3415 | Move assignment adopts the source's resource. S3's counted mode at those lines shows it. |
+| N19 | closed | no | note | `_pending_terms` views (D3.5) | no | design D3.5; index.cc:396-398 | Guard the assert with `one.prepared` (failed objects). |
+| N20 | new | no | note | the same as B8 | no | shard.cc:1692, :1741-1745, :1088 | The deferred encode runs `finalise_write` after `prepare`, so "`prepare` moves the result into the `PreparedWrite`" does not cover it. There it must read `one.write.prepared.record` when set, which holds `stage_blobs`' placed record (a RESTORE can carry an inline stored blob: :1745 moves its blobs into the command). It must also write its result back there. If it read `doc.get_data()`, the blob's locators would be lost. Test: run the seal test's stored-blob case as a RESTORE through the deferred path (`seam_finalise_in_prepare` off), with the stored-record check. Add :1742 to D3.3's table. |
+| N21 | new | no | note | the same as B8 | no | handler.cc:2212; shard.cc:2054 | The ":1189" row's "reached by" column also needs the serial path's replace of an existing id in a sharded index (`replace_document_term` to `replace_document` to `do_replace`). The site is already in the table; only the route is missing. |
+
+Ruling: APPROVE. The design is buildable. B8's rule holds at every write site the sweep finds. N20's call site needs
+a sentence and the S3 run named above, and N21 needs a cell. A test settles each, so neither blocks.
+
+Not run: no jobs, no builds. The sweep is the grep and trace described above at 7d4eb2b6c. N20's probe is the
+deferred-path stored-blob seal run.
