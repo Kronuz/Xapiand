@@ -25624,40 +25624,40 @@
     "consensus-graceful-close": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-24T02:47:08",
-          "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+          "at": "2026-12-24T08:37:23",
+          "base": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
           "blobs": {
-            "CMakeLists.txt": "100644:1d976155885c50d35976346cac78e5e3976263e0",
-            "docs/mechanisms/host-transport.md": "100644:6a6719c93402286e3f54f916cab58f34914adf65",
+            "CMakeLists.txt": "100644:b6c6be68151c4e62a2352b433b2824523e0b7aaa",
+            "docs/mechanisms/host-transport.md": "100644:312c6fd717923351bdab39bf43595b0be4bb581c",
             "include/consensus/transport/connection.h": "100644:aaf5c4b857af9e84db63ef51f8a897b1bcb0cddc",
             "include/consensus/transport/host_transport.h": "100644:03b1be47304719a9231dd0f22cacb17f6d2aca62",
             "test/transport/connection_test.cc": "100644:c8638a73ded036aad0eb207f548339f1c9630f6b",
-            "test/transport/graceful_test.cc": "100644:c0bec24757d5236f45ec5b409694abd01af69108"
+            "test/transport/graceful_test.cc": "100644:81761989bca0d80b389fc0477dec9b628f6e1fe2"
           },
           "by": "review",
-          "commit": "6dce38a5377701aff7713342b11c13636978ab28",
+          "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
           "criteria": "06c4e70e21121253",
           "diffs": {
             "CMakeLists.txt": "ff888320a0458fbd",
-            "docs/mechanisms/host-transport.md": "4d335e3d93a1d0f9",
+            "docs/mechanisms/host-transport.md": "2a070aa61ca6b783",
             "include/consensus/transport/connection.h": "d8606d96b1032a35",
             "include/consensus/transport/host_transport.h": "50d78c6628f059f5",
             "test/transport/connection_test.cc": "5b3fc7824a635795",
-            "test/transport/graceful_test.cc": "2d8654513e69fad9"
+            "test/transport/graceful_test.cc": "38d3a63561d56640"
           },
           "findings": {
             "G1": {
               "jobs": [
                 {
-                  "cmd": "ctest --test-dir build --output-on-failure -R 'consensus_tls_certificates|consensus_transport_graceful_(stopped|back|hang)'",
-                  "commit": "978d1fd1cb532ab5e0713ef0e1bfba0a3897bc15",
-                  "exit": 8,
+                  "cmd": "bash -c 'ctest --test-dir build-asan -R consensus_tls_certificates >/dev/null && bash /Users/kronuz/.scratch/xapiand/consensus-graceful-close/loop.sh $PWD/build-asan/consensus_transport_graceful_test $PWD/build-asan/tls-fixture hang 200 2 2; : head'",
+                  "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+                  "exit": 0,
                   "host": "kronuz",
-                  "job": "261223-213823-2d0039",
+                  "job": "261224-060450-69278b",
                   "level": "light",
-                  "seconds": 13.5,
+                  "seconds": 422.8,
                   "state": "done",
-                  "what": "ctest --test-dir build --output-on-failure -R 'consensus_tls at 978d1fd1cb53"
+                  "what": "bash -c 'ctest --test-dir build-asan -R consensus_tls_certif at 2aa14c68f478"
                 }
               ],
               "kind": "gap",
@@ -25717,7 +25717,7 @@
       "risk": "high",
       "status": "review",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-24T06:29:19",
+      "updated": "2026-12-24T08:37:23",
       "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
