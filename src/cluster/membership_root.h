@@ -339,9 +339,15 @@ class RootRecords final : public Root {
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 
-// RootRecords::admit's command over `v` (M4); a renewal's admission is this lookup alone (a known pin
-// prepares nothing). Declared for tests/cluster/test_root_admit_rate.cc's in-process bound.
+// The root's node-record commands over `v`, each keeping the pin and name index (docs/mechanisms/root-pin-index.md):
+// RootRecords::record's; admit's (M4; a renewal's admission is its lookup alone, a known pin prepares nothing); M6's
+// leave, retire and remove. Declared for tests/cluster/test_root_pin_index.cc and test_root_admit_rate.cc.
+strata::group::prepared prepare_record(const strata::placement::view& v, NodeId node, const Root::Record& r);
 strata::group::prepared prepare_admit(const strata::placement::view& v, const RootRecords::Join& join, std::int64_t now,
 									  RootRecords::Admission& decided);
+strata::group::prepared prepare_leave(const strata::placement::view& v, NodeId node, const std::set<NodeId>& down,
+									  rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_retire(const strata::placement::view& v, NodeId node, rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_remove(const strata::placement::view& v, NodeId node, bool up, bool force, rpc::DepartureAnswer& decided);
 
 } // namespace cluster::membership

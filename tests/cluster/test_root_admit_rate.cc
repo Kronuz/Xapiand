@@ -74,7 +74,8 @@ void print(const char* what, std::size_t n, std::size_t calls, const Stats& s) {
 }
 
 // A root placement index of `n` node records shaped as the root writes them (prepare, admit_boot):
-// a name, the peer and HTTP addresses, a 32-byte pin, M7's admission attributes, a load record.
+// a name, the peer and HTTP addresses, a 32-byte pin, M7's admission attributes, a load record,
+// the pin's and name's aliases.
 struct Root {
 	std::filesystem::path dir;
 	jn::PosixIO io;
@@ -120,6 +121,9 @@ struct Root {
 			r.attributes = cm::encode(cm::AdmissionRecord{1, 0, 0, random()});
 			c.writes.push_back({sp::write::put, sp::node_key(sp::node_id(i)), 0, sp::encode(r)});
 			c.writes.push_back({sp::write::put, sp::load_key(sp::node_id(i)), 0, sp::encode(sp::load_record{})});
+			// Its pin's and name's aliases (docs/mechanisms/root-pin-index.md).
+			c.writes.push_back({sp::write::put, sp::alias_key("p" + r.pin), 0, sp::encode(sp::alias_record{sp::node_id(i)})});
+			c.writes.push_back({sp::write::put, sp::alias_key("n" + r.name), 0, sp::encode(sp::alias_record{sp::node_id(i)})});
 			if (c.writes.size() >= 4096) {
 				apply(c);
 				c.writes.clear();
@@ -167,7 +171,7 @@ void admit(const std::filesystem::path& base, std::size_t n, std::size_t calls) 
 	std::filesystem::remove_all(r.dir);
 }
 
-// Calls per N: about two seconds of a 100 ns-a-record scan, at least 30, at most 2000.
+// Calls per N: 2000 up to N = 10k, then fewer (the scan before the index took 400 ns a record), at least 30.
 std::size_t calls_for(std::size_t n) {
 	return std::max<std::size_t>(30, std::min<std::size_t>(2000, 20'000'000 / n));
 }
