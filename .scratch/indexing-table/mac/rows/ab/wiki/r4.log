@@ -1,0 +1,30 @@
+[floor 09:30:23] round 1 wiki S
+[floor 09:30:36] round 1 wiki S: exit 0 in 12.9 s
+== plain X
+mode plain
+sampled_peak_phys_footprint 123318272
+lifetime_max_phys_footprint 124297216
+stop_at_s 10.30
+cpu_ns 12367556588
+capture_seconds 1.3
+Physical footprint:         61.1M
+Physical footprint (peak):  118.5M
+    "docs": 50000,
+    "seconds": 7.394,
+    "docs_per_sec": 6762,
+    "peak_memory_bytes": 13422592,
+[floor 09:30:37] round 1 wiki S
+[floor 09:30:47] round 1 wiki S: exit 0 in 10.3 s
+== plain S
+mode plain
+sampled_peak_phys_footprint 145096704
+lifetime_max_phys_footprint 146665472
+stop_at_s 7.71
+cpu_ns 10640301796
+capture_seconds 1.3
+Physical footprint:         50.9M
+Physical footprint (peak):  139.9M
+    "docs": 50000,
+    "seconds": 4.57,
+    "docs_per_sec": 10941,
+    "peak_memory_bytes": 13623296,

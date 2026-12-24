@@ -6,6 +6,87 @@
 > allocations per site, and the ranked steps.
 > T2 and T3 (2026-12-23): one leadership check per turn; the RESTORE slice's encode in parallel chores in the turn.
 > The profile at S7 (2026-12-23): S against X, CPU per phase, allocations per site against master, the ranked plan.
+> indexing-throughput's final table (A6, 2026-12-24): after against before and X on macOS and Linux, and why Linux
+> gains more.
+
+## indexing-throughput: the final table (A6)
+
+After is indexing-throughput's landing, Xapiand:e5864abe0; before is its first parent, Xapiand:1f7e68553; X is
+v1.0.0-alpha.11. Speed-floor's load as in T1 (`harness/closing_floor.py run` at Xapiand:37f4fec42 over the closing
+harness at Xapiand:ec4e6d937, `--processors 4 --shards 1`, 4 senders of 1,000-document RESTOREs, `--runs 0`: the load
+only), C-logs' first 200,000 lines and C-wiki's first 50,000 articles. Five rounds per row, exclusive, the arms' order
+alternated per round, an A/A beside each A/B. Medians over the five rounds; a ratio is of the medians. Drivers in
+`.scratch/indexing-table/` (committed): `mac/ab.sh`, `mac/sx.sh` and `mac/capture.py`; `linux/job.sh`,
+`linux/vm/measure.sh` and `linux/vm/row.py`; `table.py` prints every median and ratio below
+(`table.py mac mac/rows`, `table.py linux linux/out 5`).
+
+- **macOS:** T1's host (Intel Core i9-9980HK, 8 cores, 16 threads, 32 GiB, macOS 15), Release, AppleClang x86_64, both
+  arms built by job 261224-073539-1a8a63 (slot xapiand-indexing-table-mac); X is speed-floor's build-X. One job per
+  corpus and pair, both arms as the harness's S (same flags, two binaries): C-logs A/B 261224-073553-f1045b, A/A
+  261224-073556-d63348, after against X 261224-073559-321659; C-wiki A/B 261224-073602-e09cd8, A/A
+  261224-073605-571913, after against X 261224-073608-1a8651. CPU is the server's user plus system time, start to
+  stop, per 1,000 documents; peak is its lifetime `phys_footprint`.
+- **Linux:** document-gate's Ubuntu 24.04 qemu VM (D105: kernel 6.8.0-149, 4 vCPUs under HVF on the same host, 6 GiB,
+  virtio disk on qcow2 with cache=none), the arms built in the guest by jobs 261224-055227-0cce1c (after) and
+  261224-055234-b75961 (before); X is memory-floor-linux's ~/mf/build-X (Xapiand:cfc2a5b80, alpha.11's code). One
+  job per corpus and round holds four arms: after, before, X and after again (the A/A), in that order in odd rounds and
+  reversed in even ones. C-logs rounds 1 to 5: 261224-065734-115f23, 261224-065738-870e7f, 261224-065743-b4f718,
+  261224-081443-c12fc5, 261224-081444-a09356; C-wiki: 261224-065736-a5f449, 261224-065741-1fab3c,
+  261224-065746-dd275a, 261224-081443-ea2c8a, 261224-081444-c7c13f. Each server runs in its own cgroup v2: CPU is
+  `cpu.stat` usage per document (user plus system), peak is `memory.peak`, which counts the index's page cache, so
+  the process's own memory is the sampled anonymous maximum beside it.
+
+### Documents a second
+
+| Platform, corpus | after (5 rounds) | before | X | after/before | after/X | A/A (per-round range) |
+|---|---|---|---|---|---|---|
+| macOS, C-logs | 28,384 (27,692-28,889) | 12,746 (12,376-13,228) | 8,008 (7,752-8,026) | **2.23× faster** | **3.51× faster** | 0.993 (0.985-1.158) |
+| macOS, C-wiki | 10,849 (10,524-10,996) | 6,762 (6,615-7,061) | 2,280 (2,189-2,410) | **1.60× faster** | **4.61× faster** | 0.985 (0.912-1.020) |
+| Linux VM, C-logs | 18,827 (17,884-19,619) | 1,999 (1,927-2,016) | 3,242 (3,037-3,282) | **9.42× faster** | **5.81× faster** | 0.996 (0.907-1.098) |
+| Linux VM, C-wiki | 8,082 (7,505-8,395) | 1,811 (1,747-1,841) | 1,503 (1,137-1,544) | **4.46× faster** | **5.38× faster** | 0.956 (0.800-1.117) |
+
+macOS's after is the A/B job's; its after/X uses the after-against-X job's own after (28,100 on C-logs, 10,499 on
+C-wiki). The per-round ratios hold the same verdicts: after/before 2.15-2.32× and 1.49-1.66× on macOS, 8.87-10.1× and
+4.26-4.63× on Linux; after/X 3.46-3.63× and 4.40-4.80× on macOS, 5.45-6.46× and 5.18-6.60× on Linux. The quest's
+bar, at least 2× X's documents a second on both corpora on both platforms, holds everywhere, by 75% at the least
+(macOS C-logs). No arm loses anywhere.
+
+### CPU, peak memory and index bytes
+
+| Platform, corpus | CPU-s/1k after | before | X | peak after | before | X | bytes/doc after | before | X |
+|---|---|---|---|---|---|---|---|---|---|
+| macOS, C-logs | 0.106 | 0.139 | 0.244 | 137.2 MiB | 109.0 | 137.1 | 1,089 | 1,089 | 1,461 |
+| macOS, C-wiki | 0.213 | 0.248 | 0.616 | 139.9 MiB | 121.5 | 136.0 | 4,694 | 3,819 | 7,510 |
+| Linux VM, C-logs | 0.108 | 0.446 | 0.471 | 209.7 (445.4) MiB | 158.9 (395.4) | 212.9 (469.8) | 1,088 | 1,087 | 1,304 |
+| Linux VM, C-wiki | 0.218 | 0.534 | 0.907 | 186.9 (418.9) MiB | 159.7 (369.8) | 310.9 (660.0) | 4,687 | 3,832 | 7,152 |
+
+Linux's peak is the anonymous maximum, `memory.peak` (with the index's page cache) in parentheses. X's macOS
+columns are from the after-against-X jobs. The A/As bound CPU to 1.001 and 0.991 (macOS) and 0.993 and 1.047
+(Linux), peak to 1.025 and 1.020 (macOS) and 1.001 and 1.001 (Linux `memory.peak`).
+
+- **CPU:** after uses 24% less CPU per document than before on macOS C-logs (14% on C-wiki), 76% and 59% less on
+  Linux, and 57% to 77% less than X everywhere.
+- **Peak memory, a loss against before:** 26% more on macOS C-logs (28.2 MiB) and 15% on C-wiki (18.4 MiB); on Linux
+  32% (50.8 MiB anonymous) and 17% (27.2 MiB). The per-phase peaks place it in the load: macOS C-logs' load peak is
+  137.1 against 106.1 MiB while its after-commit peak is 76.6 against 81.3 MiB (C-wiki 138.9 against 121.3, then 57.6
+  against 61.1). That is S7's transient, bounded by the group log's pressure point (ruled in indexing-throughput,
+  2026-12-23, "S7 memory"); this quest measures it and does not fix it. Against X the peak is level on macOS (1.009
+  and 1.064) and on Linux C-logs (0.985 anonymous), and 40% lower on Linux C-wiki.
+- **Index bytes, a loss on C-wiki against before:** 23% more bytes per document at the settle point on both
+  platforms (4,694 against 3,819 on macOS, 4,687 against 3,832 on Linux); C-logs is level (1.000 and 1.001). After is
+  37% (macOS) and 34% (Linux) smaller than X on C-wiki, 25% and 17% on C-logs. The contract keeps the entries' bytes
+  identical (indexing-restructure's identity checks), so the difference is what the index holds when the harness
+  stops waiting for disk to settle, which follows the merges' timing (T3's rows above). Unverified: whether it is
+  segments not yet merged or the group log the checkpoint no longer truncates per RESTORE; a `du` of the index's
+  segment files apart from its log at the settle point, in both arms, settles it.
+
+### Why Linux gains more over before
+
+LINUX_GAP
+
+### What the Linux C-wiki A/A allows
+
+LINUX_AA
 
 ## indexing-throughput T1: master against X, the lanes, the ranked steps
 

@@ -1,0 +1,4 @@
+usage_usec 93384663
+user_usec 60978713
+system_usec 32405950
+core_sched.force_idle_usec 0

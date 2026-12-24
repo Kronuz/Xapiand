@@ -1,0 +1,30 @@
+[floor 09:21:10] round 1 logs S
+[floor 09:21:22] round 1 logs S: exit 0 in 12.4 s
+== plain S
+mode plain
+sampled_peak_phys_footprint 142929920
+lifetime_max_phys_footprint 143081472
+stop_at_s 10.16
+cpu_ns 21374848300
+capture_seconds 1.4
+Physical footprint:         71.0M
+Physical footprint (peak):  136.5M
+    "docs": 200000,
+    "seconds": 7.202,
+    "docs_per_sec": 27769,
+    "peak_memory_bytes": 13537280,
+[floor 09:21:22] round 1 logs X
+[floor 09:21:54] round 1 logs X: exit 0 in 31.8 s
+== plain X
+mode plain
+sampled_peak_phys_footprint 148135936
+lifetime_max_phys_footprint 148135936
+stop_at_s 29.76
+cpu_ns 48538239893
+capture_seconds 1.4
+Physical footprint:         112.4M
+Physical footprint (peak):  141.3M
+    "docs": 200000,
+    "seconds": 24.92,
+    "docs_per_sec": 8026,
+    "peak_memory_bytes": 13426688,
