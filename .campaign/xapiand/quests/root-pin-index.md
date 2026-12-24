@@ -46,3 +46,5 @@ None.
 
 One contributor: implementation, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-23, on the contributor's question: recording a pin, or an unretired node's name, that another node already holds is refused at the write (before, it was written and admission's scan refused the duplicate later). Accepted: the index makes the uniqueness admission already required structural. The same node re-recording its own pin or name is never refused, and a retired node's name may be taken; the review checks both, and duplicate-boot-clock's admission paths against it.
+- Lead, 2026-12-23: the alias family lives in strata (quest root-pin-aliases, strata:10c63236, a cherry-pick of b3c20365); this quest lands after it and repins to strata main. tests/cluster/CMakeLists.txt (lent to stop-registry-task) is returned to the quest that lands second.
