@@ -21,6 +21,8 @@ late-save      node3's routine round, issued under A at trusting, saved only onc
                under B before settled(B) commits, unverified 0 at settle (A2)
 partition-K3   the root leader SIGSTOPped at trusting (some applied) or resigning (some renewed): the others elect
 partition-K5   and settle under B; resumed, it renews under B (A3)
+partition-through-settle  the root leader SIGSTOPped at trusting until the others settle under B; resumed cut
+               ([B, A], leaf A, peers at [B]), its cut cell renews it under B, same pid (F2)
 cold-trusting  every node stopped at trusting (all applied) or resigning (some renewed) until every leaf expired, then
 cold-resigning all started: every node links, ca.pem [B, A] until settle, then A1's file checks (A3)
 rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation at its shard's leader, then at the
@@ -851,6 +853,54 @@ def test_partition(binary: str, root: Path, point: str) -> None:
         c.stop()
 
 
+def test_partition_through_settle(binary: str, root: Path) -> None:
+    """F2 `partition-through-settle`: the root leader SIGSTOPped at trusting (some nodes trust G) and kept stopped
+    until the others settle under B (r4/f2-paused-through-settle.log's shape). Resumed, it holds [B, A] with leaf A
+    and its peers refuse its links, so it hears no root leader: its cut cell renews it under B, it loads [B], and it
+    is the same process (no restart, no `duplicate` answer)."""
+    c = Cluster(binary, root, 4)
+    try:
+        c.up()
+        leader = tcp.root_leader(c.running())
+        check(leader is not None, "the root has a leader")
+        if leader is None:
+            return
+        hold(c, leader.name, "trusting")
+        _, new_pin = replace(c)
+        rest = [p for p in c.running() if p is not leader]
+        check(until(lambda: any((local(p) or {}).get("trusts") == 2 for p in rest), 60.0, 0.1), "trusting is reached")
+        pid = leader.process.pid
+        leader.process.send_signal(signal.SIGSTOP)
+        c.paused.add(leader.name)
+        stopped = time.time()
+        s = settled_at(c, 2, 240.0)
+        check(
+            s.get("step") == "settled" and s.get("cas") == [(new_pin, "signs")],
+            f"the others settle under B without {leader.name} ({s.get('text')})",
+        )
+        hold(c, leader.name, None)
+        leader.process.send_signal(signal.SIGCONT)
+        c.paused.discard(leader.name)
+        resumed = time.time()
+        print(f"  paused {resumed - stopped:.1f} s", flush=True)
+        check(
+            until(lambda: (local(leader) or {}).get("issuer") == new_pin, 90.0, 0.5),
+            f"{leader.name} renews under B once resumed, cut",
+        )
+        print(f"  renewed under B {time.time() - resumed:.1f} s after the resume", flush=True)
+        check(
+            until(lambda: (local(leader) or {}).get("bundle") == [new_pin], 60.0, 0.5),
+            f"{leader.name} hears the settled directory and loads [B]",
+        )
+        check(leader.process.pid == pid and leader.process.poll() is None, f"{leader.name} is the same process")
+        check("duplicate" not in leader.text(), f"{leader.name} is never answered duplicate")
+        file_checks(c, new_pin, "partition-through-settle")
+    finally:
+        for name in list(c.paused):
+            c.nodes[name].process.send_signal(signal.SIGCONT)
+        c.stop()
+
+
 def test_cold(binary: str, root: Path, step: str) -> None:
     """A3 `cold` (D4): every node stopped at `step` (trusting, all applied; resigning, some renewed), down until every
     leaf expired, then all started: they link (the pair check), ca.pem [B, A] until settle, then A1's file checks."""
@@ -1142,6 +1192,7 @@ def main() -> int:
         "late-save": test_late_save,
         "partition-K3": partial(test_partition, point="K3"),
         "partition-K5": partial(test_partition, point="K5"),
+        "partition-through-settle": test_partition_through_settle,
         "cold-trusting": partial(test_cold, step="trusting"),
         "cold-resigning": partial(test_cold, step="resigning"),
         "rotate-stall": test_rotate_stall,
