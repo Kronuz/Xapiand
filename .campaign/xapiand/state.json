@@ -37072,7 +37072,8 @@
         "src/database/handler.cc",
         "tests/test_indexing_restructure*",
         "tests/CMakeLists.txt",
-        "docs/perf/indexing-allocations.md"
+        "docs/perf/indexing-allocations.md",
+        "src/multivalue/generate_terms.h"
       ],
       "landed": [],
       "lenses": [
@@ -37086,7 +37087,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:33:07",
+      "updated": "2026-12-24T06:44:57",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
