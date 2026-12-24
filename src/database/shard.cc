@@ -1932,7 +1932,11 @@ Shard::commit()
 	assert(is_writable());
 	assert(is_write_active());
 
-	co_return co_await endpoint().commit(flags);
+	const auto changed = co_await endpoint().commit(flags);
+	if (changed) {
+		ShardEndpoint::requested_checkpoints.fetch_add(1, std::memory_order_relaxed);
+	}
+	co_return changed;
 }
 
 

@@ -476,20 +476,22 @@ std::uint64_t settled_checkpoints() {
 	}
 }
 
-// S7 (docs/design/indexing-pipeline.md): a RESTORE without `?commit` or a refresh level answers with no checkpoint,
-// its writes read at once, and leaves the checkpoint to the autocommit, at ack=quorum and ack=none; `?commit` and
-// the refresh levels close it with the group's checkpoint, as before.
+// S7 (docs/design/indexing-pipeline.md): a RESTORE without `?commit` or a refresh level answers with no checkpoint
+// of its own, its writes read at once, and leaves the checkpoint to the autocommit, at ack=quorum and ack=none;
+// `?commit` and the refresh levels close it with the group's checkpoint, as before. The request's checkpoints are
+// counted apart from the autocommit's, which may run inside a RESTORE that outlasts its 1 s debounce.
 void test_a_restore_leaves_its_checkpoint_to_the_autocommit() {
 	std::string reply;
 	auto before = settled_checkpoints();
+	const auto requested = ShardEndpoint::requested_checkpoints.load();
 	CHECK_EQ(http_call("RESTORE", "/turnclose/", {ndjson(0, 300)}, "application/x-ndjson", &reply), 200);
-	CHECK_EQ(ShardEndpoint::group_checkpoints.load(), before);
+	CHECK_EQ(ShardEndpoint::requested_checkpoints.load(), requested);
 	CHECK_EQ(count_of("turnclose"), 300L);
 	CHECK_TRUE(http_call("GET", "/turnclose/d7", {}, "", &reply) == 200 && field_of(reply, "_version") == 1L);
 	CHECK_TRUE(eventually([&] { return ShardEndpoint::group_checkpoints.load() > before; }, 10s));   // the autocommit's
 	before = settled_checkpoints();
 	CHECK_EQ(http_call("RESTORE", "/turnclose/?ack=none", {ndjson(0, 100)}, "application/x-ndjson", &reply), 202);
-	CHECK_EQ(ShardEndpoint::group_checkpoints.load(), before);
+	CHECK_EQ(ShardEndpoint::requested_checkpoints.load(), requested);
 	CHECK_TRUE(eventually([&] {
 		std::string got;
 		return http_call("GET", "/turnclose/d7", {}, "", &got) == 200 && field_of(got, "_version") == 2L;
@@ -498,7 +500,9 @@ void test_a_restore_leaves_its_checkpoint_to_the_autocommit() {
 	int first = 300;
 	for (const char* asked : {"?commit", "?refresh=true", "?refresh=wait_for"}) {
 		before = settled_checkpoints();
+		const auto closed = ShardEndpoint::requested_checkpoints.load();
 		CHECK_EQ(http_call("RESTORE", std::string("/turnclose/") + asked, {ndjson(first, 10)}, "application/x-ndjson", &reply), 200);
+		CHECK_GE(ShardEndpoint::requested_checkpoints.load(), closed + 1);
 		CHECK_GE(ShardEndpoint::group_checkpoints.load(), before + 1);
 		first += 10;
 	}
