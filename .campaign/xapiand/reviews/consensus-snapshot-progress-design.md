@@ -1,7 +1,7 @@
 # consensus-snapshot-progress review: design
 
 Commit: consensus:351458b9008ae05f84a09699129468e88e895163
-Verdict: CHANGES
+Verdict: APPROVE
 Date: 2026-12-24
 
 The check the converge ruling requires: does the one-writer step count end the class "progress
@@ -202,3 +202,47 @@ doc wording, and no code moves.
 - The cutover's durable record slowed: it goes through the Host's completion, not the Driver's
   seam. Argued, as in the table.
 - TSan and other platforms are CI's (green at 789353d).
+
+## Re-check (C1, dc9a44a)
+
+Commit: consensus:dc9a44a29ae0
+Verdict: APPROVE
+
+Scope: C1 only, on `git diff 789353d dc9a44a` (test, docs, CHANGELOG; no code moves).
+
+1. Exact count. `step` (test/snapshot_progress_test.cc:500-505) now checks node 3's Accepted
+   equals `1 + 4 + reads + 6`, with `reads` the image size rounded up at 65536. It is one
+   function, so step-readback and step-storage both check it. The derivation holds: the image is
+   4 bytes, the payloads and `filler = 24 * 65536` (:90-97), so 25 reads at the receiver's
+   65536-byte read back (worker.h:1286 async, :1288 sync into the 65536-byte chunk, :1001),
+   giving 36. The suite at dc9a44a passes both cases against the computed value, so the
+   enumeration matches the run (and 789353d's probe P1 printed Accepted 36 for each).
+2. Fails-without. Each mutant commit's parent is dc9a44a and its diff from dc9a44a is the one
+   mutant line in worker.h: 971c172 (phase-only, :1257), 9f7eb46 (no advance on Publish, :1168),
+   e7a0e67 (no advance on OpenVerification, :1168). Each job ran step-storage, exit 8, on a
+   FAIL line: 261224-042834-f2e121 "11 of 36", 261224-042839-845689 "35 of 36",
+   261224-042845-d1d3ce "35 of 36". Phase-only, publish-skip and open-skip, which passed
+   step-storage at 789353d (P2-P4), are now killed by the test the ruling names.
+3. Suite 261224-042853-fdaa9f at dc9a44a: exit 0, 108/108, step-storage and step-readback
+   passed. ASan/UBSan x20 261224-042854-13659e is still queued; only tests and docs changed
+   since 28e28a passed x20 at 789353d, so it does not bear on this verdict.
+4. Docs. snapshot-progress.md's table row now says "the bundle's chunk (the tests drive one)"
+   and CHANGELOG "the bundle's chunk"; the test's step list counts one bundle chunk (the 6), and
+   the fixture's bundle is one chunk. The claim matches what a test drives.
+
+N11's indent is fixed (snapshot_first_flight_test.cc:215).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| C1 | no | gap | this branch | Closed: `step` checks node 3's Accepted exactly (36) in both cases; phase-only, publish-skip and open-skip each fail step-storage; the docs claim only the one bundle chunk a test drives. | test/snapshot_progress_test.cc:500-505; 261224-042834-f2e121, 261224-042839-845689, 261224-042845-d1d3ce; 261224-042853-fdaa9f | | every install step moves the position, a test per step (F2's) | round 2 |
+| N11 | no | nit | this branch | Closed: indent fixed. | test/snapshot_first_flight_test.cc:215 | | | |
+
+### Not run
+
+- No builds or probes of my own: every check above was settled by reading and the jobs named.
+- The three mutants against step-readback: the count check is shared, and phase-only already
+  fails step-readback (427912).
+- ASan/UBSan x20 at dc9a44a (261224-042854-13659e): queued, not waited on.
+- A bundle of two or more chunks: no fixture builds one; the docs no longer claim it.
