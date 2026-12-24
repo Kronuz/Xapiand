@@ -69,3 +69,4 @@ everything waits for the review; `land --upto` refuses then.>
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-23, after the re-review's R1 (fourth CHANGES in the "in-block links own nothing" class; owner informed under V5, decision posted with this default): rule 4's linking `Away` is removed, not patched. Every `Away` outside the place's own slot holds; no alias that owns nothing survives a store. Proof: R1's three escape cases and seed 16 in test/map_ownership.h checking values, the random model's 200 seeds clean under ASan+UBSan (job), and the cost of holds-only measured against the head with links (6939e30) and main under quiet exclusive. If holds-only keeps at least 1.5x main's speed on both rows, it lands; if not, the owner chooses between a walk on every move (the reviewer's option 2) and dropping the quest.
