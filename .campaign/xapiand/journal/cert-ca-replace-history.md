@@ -39,3 +39,38 @@ Other jobs: 261223-170018-8dab4a, a probe (no `--for`) of the touched cluster su
 
 F2 build (local, quiet light, worktree build at this round's code; .scratch/xapiand/cert-ca-replace/rate/run2.log): xapiand_cluster_test_ca_replace `cut` 31 checks passed, `renewal` 25, `trust` 9; the rate bench's smoke OK (N 100, 1k; numbers under light load, not measurements).
 
+- Round 5 (msg-6; at 413077a5a): unit `cut` gains the quorum-loss block (six nodes Unheard at once, spread over [0, W), each backs off, Heard arms all at R); process case `quorum-loss-trusting` (test_ca_replace.py, ctest list) with `RenewalLog` (each node's Renewal lines timed as they appear); mutant branch `qlt-cut-kept` (eeb9bf525). docs/perf/ca-replace-renewal-rate.md's table from job 261223-213635-0a6916 and the ruling; the design note's "The result" paragraph; the mechanisms row states the built gates.
+
+
+## Moved from the journal (round 6 trim)
+
+Round 4 (local, quiet light, worktree build; logs .scratch/xapiand/cert-ca-replace/r4/): at 6605e33cf's code, crash-K3, crash-K4, crash-K6 OK (26 checks each). At 0ccef3eec's code: late-save OK (node3's leaf under B when settled(B) committed, signed 2, unverified 0 everywhere, 88 pair samples); crash-save OK at erased, published, save, saved (each node's files load on restart, ca.pem [A] after erased and [B, A] after published, node.pem A before the save and B after; the check "node1 holds ca.key" dropped: on_founded erased it at founding); cold-trusting OK (settled 16.2 s after the cold start) and cold-resigning OK (6.2 s), both after F3's fix and failing before it (r4/f3-cold-all-ca-node1.log: 392 rounds "every member answered ca", no copy renewal); partition-K3 and -K5 OK (a running node leads the root 1.6 s after the old leader stopped, `cluster ca` answering there; healed then, the old leader renews under B and the record settles); rotate-stall FAILED on F1 cause 2 only: both streams cut (503 not_leader at the receiver's rotation, 504 aborted at the sender's), every in-window load call 2xx, rotate_aborted 0 (docs/perf/ca-replace-rotation-stall.md), plus 2 warm-up checks fixed since (the leader's notice needs -v; the load's quiet 3 s). node1 of that run was still up 30 s after SIGTERM (sampled; not chased: the case failed first).
+
+Round 4 probe (queued, no `--for`): 261223-204907-9bc86e at 76feeb186, ctest `cluster_(ca_replace|cert_renewal)`: every unit and process case; `live`, `live-file`, `rotate-stall` expected to fail on F1 cause 2 only.
+
+F1 round jobs (queued): 261223-195305-e7cf57, the probe at 6605e33cf (ca_replace unit and process cases plus the touched cluster suites; `live` expected to fail on cause 2 only); 261223-195313-0b9c31, state_files at the mutant `mutant/xapiand/cert-ca-replace/key-check` (163a56284, expected to fail). The `errors` mutant `mutant/xapiand/cert-ca-replace/issuer-errors` (09536e7cf) is not queued: `--for A1 --fails-without` holds until State is ready for review.
+
+F1 round (local, quiet light, worktree build at this round's code; logs .scratch/xapiand/cert-ca-replace/f1/): xapiand_cluster_test_ca_replace 179 checks passed (`errors` new, 14); cluster_server state_files 33 passed (the probe's :1859 failure fixed); xapiand_cluster_test_cert_renewal 64 passed. `live`: before the fix 2-23 refused per run with SSL_ERROR_SSL reads after every trust reload (live-diag4.log); after it 1 and 2 refused (live-fix1.log, live-fix3.log), each 0.06-0.7 s after a node's renewal rotation, none at the trust reloads; every other live check passed.
+
+## Review round 1 (design, CHANGES at d0d04c164): answers
+
+| Finding | How it closed (docs/design/ca-replace.md, revision 2) |
+|---|---|
+| D1 | D1: `trusting` waits for every non-retired member, down included, until `ca_since` + 10 min; "A member behind at a deadline" table names each outcome; test A2 `blip` (W 0 by switch) with mutant "guard on up nodes" |
+| D2 | D9 uses the rpc lane's Drain (rpc.h:462-470, :851-868; host_transport.h:1146-1148, :1477-1481); "Consensus quest": `reload(tls, Reload{rotate, drain_by, applied})`, Bulk start_drain without loop.draining, Control graceful close, handshakes in flight rotated by count; bound drain_deadline 5 s default, Xapiand 30 s (write_route.cc:540); criteria C1-C10 |
+| D3 | D8: one Renewal invariant (step resigning/settled and leaf not under signer => due in [0, W), at once when settled), replacing per-event rows; test A2 `late-save` with mutant "arm at R" |
+| D4 | D7: bundle source order applied directory, else saved ca.pem (+ token's CA at an exchange), else the offer; test A3 `cold` with mutant "bundle from joined.ca" |
+| D5 | D11 `cluster ca --local` (loaded state); every cluster test's pair check (j's leaf issuer pin in i's bundle, every ordered pair of up nodes, 100 ms) and Links `unverified` 0 before settle |
+| D6 | "Renewal rate at the root leader": N 1k/10k/100k, K 8-64, Linux and macOS under quiet strict; W = max(10 s, members x 2 / r100k); prepare_admit scan (membership_root.cc:196-208) and the index rule; `resigning` deadline from last progress |
+| Q1-Q7 | folded: D9, D12, D1, D2 + landing order, D11, measurement, D13 ("Owner rulings") |
+| N1-N10 | "Notes": N4 `ca.key` erased before the first ca.pem rewrite (D5); N10 A3 `partition-K3`/`-K5`; N1 derived step (Q9); N9 kept (Q8) |
+
+## Design re-check 2 (CHANGES at 8203997c6): answers
+
+| Finding | How it closed (docs/design/ca-replace.md, revision 3) |
+|---|---|
+| D7 | Break-before-make, as ruled. D9 "Break-before-make" and "The stall"; "Consensus quest" item 1 as five cited steps (start_drain gains drain_by, host_transport.h:1542-1546; Drain rpc.h:462-468, :851-857; pending :1477-1481; slot kept by find/wins links.h:165-168, :498-499; graceful close :1146-1148, connection.h:167-173, :348; ended/redial :1211-1217; open_rpc :1529-1533; abort at drain_by :1823-1824). Worst-case stall drain_by 30 s + dial 5 s (links.h:22) + redial 200 ms (:345) ~ 35.2 s plus a handshake; a shorter-deadline queued call ends timed_out unsent (:1806-1818). Bulk groups (send_transfer :1853-1858) cross as whole frames (reset :992-1012). C2 rewritten (answered after the held call; mutant: slot freed at Drain aborts it), C11 Bulk transfer across a rotation (mutant: abort() for close() at :1148). A1 `rotate-stall` reports p50/p99/max in docs/perf/ca-replace-rotation-stall.md (mutant: drain_by 5 s aborts the stream). Make-before-break a follow-up with the proposed trigger |
+| D8 | D8 "At start": cells 1 (at once), 2 (two CAs, leaf not under first: start + u x W0, W0 = 10 s), 3 (R); the first directory's invariant replaces an unfired start due. Draw keyed by signer pin (known at start). D1 behind-table row 4 and D10 row 2 re-walked. A2 `down-during` (round within W0, mutant membership-only start), unit start cells |
+| N11 | D7 row 2: the token's CA added only when outside the saved bundle and in the offer, first, then saved[0]; else byte-equal, never reordered. D5: read_bundle refuses a repeated SPKI pin (damaged file), as D2/D3 decoders do; unit tests |
+| N12 | D1 "Deadlines": both on the leader's steady clock from the step's commit or its full_at; ca_since display only; unit test on a fake steady clock |
+
