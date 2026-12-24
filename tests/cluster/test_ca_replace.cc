@@ -43,6 +43,9 @@
 //              at a load, after a start round re-armed); Heard drops it, a cut backoff and a failed
 //              in-flight round, at every node of a quorum loss; nothing for one CA, a leaf under the
 //              first, a round already due
+//   driver     CaClock on a fake steady clock: trusting waits for every member, down ones included;
+//              resigning for every up one, then the rotation bound after the last progress (F4); the
+//              deadlines; a new leader counts from its own sight
 //   errors     each check that fails (issuer_index, pem_certificate, split_bundle, save_joined, new_ca)
 //              leaves the thread's OpenSSL error queue as it found it (F1)
 //   xapiand_cluster_test_ca_replace [case]
@@ -744,22 +747,23 @@ void test_driver() {
 	using cluster::CaMember;
 	const auto t0 = C::time_point(std::chrono::hours(1));
 	const auto T = std::chrono::seconds(600);
+	const auto B = std::chrono::seconds(35);  // the rotation bound: drain_by 30 s + one handshake 5 s
 	cluster::CaClock k;
 	k.observe(2, CaStep::trusting, t0);
 	// Node 3 down and never reported: trusting waits for it.
 	std::vector<CaMember> m{{1, true, {2, 1}}, {2, true, {2, 1}}, {3, false, {0, 0}}};
-	auto d = k.decide(m, t0 + std::chrono::seconds(599), T, T);
+	auto d = k.decide(m, t0 + std::chrono::seconds(599), T, T, B);
 	CHECK(d.advance == CaAdvance::none);
 	CHECK(d.behind == (std::vector<std::uint64_t>{3}));
-	d = k.decide(m, t0 + T, T, T);
+	d = k.decide(m, t0 + T, T, T, B);
 	CHECK(d.advance == CaAdvance::resign);
 	CHECK(d.deadline);
 	CHECK(d.behind == (std::vector<std::uint64_t>{3}));
 	// Every member trusting: at once, no deadline; a stale report (trusts 1) holds it.
 	m[2] = {3, true, {1, 1}};
-	CHECK(k.decide(m, t0, T, T).advance == CaAdvance::none);
+	CHECK(k.decide(m, t0, T, T, B).advance == CaAdvance::none);
 	m[2] = {3, false, {2, 1}};  // reported trusting before it went down: its ca.pem holds [B, A] (Q8)
-	d = k.decide(m, t0, T, T);
+	d = k.decide(m, t0, T, T, B);
 	CHECK(d.advance == CaAdvance::resign);
 	CHECK(!d.deadline);
 	// The same step observed again keeps its start; a new one restarts.
@@ -771,22 +775,52 @@ void test_driver() {
 	CHECK(k.progress() == t1);
 	// resigning: a down node is not waited for; progress moves the deadline.
 	m = {{1, true, {2, 2}}, {2, true, {2, 1}}, {3, false, {2, 1}}};
-	d = k.decide(m, t1 + std::chrono::seconds(500), T, T);
+	d = k.decide(m, t1 + std::chrono::seconds(500), T, T, B);
 	CHECK(d.advance == CaAdvance::none);
 	CHECK(d.behind == (std::vector<std::uint64_t>{2}));
 	CHECK(k.progress() == t1 + std::chrono::seconds(500));  // node 1 seen signed under G
-	CHECK(k.decide(m, t1 + std::chrono::seconds(1000), T, T).advance == CaAdvance::none);  // 500 s after the progress
-	d = k.decide(m, t1 + std::chrono::seconds(1100), T, T);
+	CHECK(k.decide(m, t1 + std::chrono::seconds(1000), T, T, B).advance == CaAdvance::none);  // 500 s after the progress
+	d = k.decide(m, t1 + std::chrono::seconds(1100), T, T, B);
 	CHECK(d.advance == CaAdvance::settle);
 	CHECK(d.deadline);
 	CHECK(k.progress() == t1 + std::chrono::seconds(500));  // a node seen once moves it once
+	// Every up member signed: settle waits the rotation bound after the last first sight (F4), the
+	// old links' life; node 2, first seen at 1101 s, moves it there.
 	m[1].report.signed_by = 2;
-	d = k.decide(m, t1 + std::chrono::seconds(1101), T, T);
+	const auto last = t1 + std::chrono::seconds(1101);
+	d = k.decide(m, last, T, T, B);
+	CHECK(d.advance == CaAdvance::none);
+	CHECK(d.behind.empty());
+	CHECK(k.progress() == last);
+	CHECK(k.decide(m, last + B - std::chrono::milliseconds(1), T, T, B).advance == CaAdvance::none);
+	d = k.decide(m, last + B, T, T, B);
 	CHECK(d.advance == CaAdvance::settle);
 	CHECK(!d.deadline);
+	// A new leader (an election clears the clock) counts the bound from its own first sight of each report.
+	{
+		cluster::CaClock n;
+		const auto t2 = last + std::chrono::seconds(20);
+		n.observe(2, CaStep::resigning, t2);
+		const auto seen = t2 + std::chrono::seconds(3);
+		CHECK(n.decide(m, seen, T, T, B).advance == CaAdvance::none);
+		CHECK(n.progress() == seen);
+		CHECK(n.decide(m, seen + B - std::chrono::milliseconds(1), T, T, B).advance == CaAdvance::none);
+		CHECK(n.decide(m, seen + B, T, T, B).advance == CaAdvance::settle);
+	}
+	// The deadline row holds with a bound longer than it: a behind member settles at the deadline.
+	{
+		cluster::CaClock n;
+		n.observe(2, CaStep::resigning, t1);
+		std::vector<CaMember> one{{1, true, {2, 2}}, {2, true, {2, 1}}};
+		const auto short_deadline = std::chrono::seconds(20);
+		CHECK(n.decide(one, t1 + std::chrono::seconds(1), short_deadline, short_deadline, B).advance == CaAdvance::none);
+		d = n.decide(one, t1 + std::chrono::seconds(21), short_deadline, short_deadline, B);
+		CHECK(d.advance == CaAdvance::settle);
+		CHECK(d.deadline);
+	}
 	// settled: nothing to drive.
 	k.observe(2, CaStep::settled, t1);
-	CHECK(k.decide(m, t1 + std::chrono::hours(9), T, T).advance == CaAdvance::none);
+	CHECK(k.decide(m, t1 + std::chrono::hours(9), T, T, B).advance == CaAdvance::none);
 }
 
 // D11's CA file checks, by message; a generated CA is a fresh key.

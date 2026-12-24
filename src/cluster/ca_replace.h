@@ -265,8 +265,10 @@ class CaClock {
 	// The committed record's generation and step; a step other than the held one starts at `start`.
 	void observe(std::uint64_t generation, CaStep step, Clock::time_point start);
 	// trusting: every member trusts G (down ones count as not), else `trusting` after the start;
-	// resigning: every up node signed under G, else `resigning` after the last progress.
-	CaDecision decide(const std::vector<CaMember>& members, Clock::time_point now, Clock::duration trusting, Clock::duration resigning);
+	// resigning: every up node signed under G and `drained` passed since the last progress (their old
+	// links ended), else `resigning` after the last progress.
+	CaDecision decide(const std::vector<CaMember>& members, Clock::time_point now, Clock::duration trusting, Clock::duration resigning,
+					  Clock::duration drained);
 	std::uint64_t generation() const noexcept { return generation_; }
 	CaStep step() const noexcept { return step_; }
 	Clock::time_point start() const noexcept { return start_; }
@@ -280,10 +282,11 @@ class CaClock {
 };
 
 // Test builds' switches (XAPIAND_CLUSTER_TEST_SWITCHES); release builds read none. Both deadlines,
-// XAPIAND_CLUSTER_CA_DEADLINE seconds; W fixed at XAPIAND_CLUSTER_CA_WINDOW_MS (per member 0).
+// XAPIAND_CLUSTER_CA_DEADLINE seconds; W fixed at XAPIAND_CLUSTER_CA_WINDOW_MS (per member 0); the
+// rotation bound at XAPIAND_CLUSTER_CA_DRAINED_MS.
 struct CaSwitches {
 	std::optional<std::chrono::seconds> deadline;
-	std::optional<std::chrono::milliseconds> window;
+	std::optional<std::chrono::milliseconds> window, drained;
 };
 CaSwitches ca_switches();
 // A test build's hold at `point`: true while `state`/ca-hold holds that word. False in a release build.
@@ -299,6 +302,9 @@ class CaDriver {
 	struct Options {
 		std::chrono::milliseconds interval{500};
 		Clock::duration trusting = std::chrono::minutes(10), resigning = std::chrono::minutes(10);
+		// The life of a stale link after a rotation: drain_by (Renewal::Options) plus one handshake
+		// deadline (consensus ConnectionOptions::handshake); settle waits it after the last progress.
+		Clock::duration drained = std::chrono::seconds(30) + std::chrono::seconds(5);
 		std::filesystem::path state;  // a test build's holds
 	};
 	// On the home loop. `record` reads the committed cluster record at the leader (nullopt off it);
@@ -324,6 +330,7 @@ class CaDriver {
 		std::uint64_t generation = 0;
 		CaStep step = CaStep::settled;
 		Clock::time_point start{}, progress{};
+		Clock::duration drained{};
 		std::vector<std::uint64_t> behind, left;  // behind now; the members the last deadline left behind
 	};
 	Status status() const;

@@ -29,7 +29,8 @@ quorum-loss-trusting  two of three root voters SIGSTOPped at trusting, W 2 s: th
 cold-trusting  every node stopped at trusting (all applied) or resigning (some renewed) until every leaf expired, then
 cold-resigning all started: every node links, ca.pem [B, A] until settle, then A1's file checks (A3)
 rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation at its shard's leader, then at the
-               sender: it lands, no call refused or timed out, rotate_aborted 0; CA_STALL_REPORT=PATH writes the
+               sender: it lands, no call refused or timed out, rotate_aborted 0, unverified 0 at every node
+               before each generation and after its settle (F4); CA_STALL_REPORT=PATH writes the
                latencies in and out of each window (A1, docs/perf/ca-replace-rotation-stall.md)
 
   test_ca_replace.py XAPIAND_BINARY CASE
@@ -1243,7 +1244,12 @@ def test_rotate_stall(binary: str, root: Path) -> None:
         quiet_load(load)
         load.calls.clear()
 
+        def unverified() -> dict[str, object]:
+            return {p.name: (local(p) or {}).get("unverified") for p in c.running()}
+
         def one(generation: int, rotating: str) -> None:
+            seen = unverified()
+            check(all(v == 0 for v in seen.values()), f"generation {generation}: unverified 0 at every node before it ({seen})")
             hold(c, rotating, "save")
             replace(c)
             check(
@@ -1285,6 +1291,13 @@ def test_rotate_stall(binary: str, root: Path) -> None:
             )
             s = settled_at(c, generation, 120.0)
             check(s.get("step") == "settled", f"generation {generation} settles ({s.get('text')})")
+            # Settle waits the rotation bound after the last report (F4), then every node narrows at apply.
+            check(
+                until(lambda: all(len((local(p) or {}).get("bundle", [None, None])) == 1 for p in c.running()), 30.0, 0.5),  # type: ignore[arg-type]
+                f"generation {generation}: every node loads one CA after settle",
+            )
+            seen = unverified()
+            check(all(v == 0 for v in seen.values()), f"generation {generation}: unverified 0 at every node across its settle ({seen})")
             remaining = max(0.0, pace - (released - started))
             window = answered + 1.0 - released
             check(
@@ -1368,6 +1381,8 @@ def main() -> int:
     )
     os.environ["XAPIAND_CLUSTER_CERT_LIFETIME"] = str(lifetime)  # a test build's switches
     os.environ["XAPIAND_CLUSTER_CA_DEADLINE"] = str(20 if case in ("down-before", "late-save") else DEADLINE)
+    if case not in ("live", "live-file", "rotate-stall"):
+        os.environ["XAPIAND_CLUSTER_CA_DRAINED_MS"] = "5000"  # the rotation bound (35 s) the three keep
     if case == "blip":
         os.environ["XAPIAND_CLUSTER_CA_WINDOW_MS"] = "0"
     elif case == "quorum-loss-trusting":

@@ -78,7 +78,7 @@ a signature the leader recorded says nothing of what the node saved and loaded.
 |---|---|---|---|---|
 | settled(A) | [A], kA | A | nothing | `ca replace` at the leader: one command makes `trusting`, revokes every token |
 | trusting | [B, A], kB and kA | A | save `ca.pem` as [B, A], reload: trust both, no link closes | every **member** reports `trusts = G`, or its 10 min deadline: one command makes `resigning`, drops kA |
-| resigning | [B, A], kB only | B | a node whose leaf B did not sign renews within W, then rotates its links (D9) | every **up** node reports `signed = G`, or 10 min passed with no progress: one command makes `settled(B)` |
+| resigning | [B, A], kB only | B | a node whose leaf B did not sign renews within W, then rotates its links (D9) | every **up** node reports `signed = G` and the rotation bound (35 s) passed since the last of them was first seen, or 10 min passed with no progress: one command makes `settled(B)` |
 | settled(B) | [B], kB | B | save `ca.pem` as [B], reload: links with an A-signed peer abort (only nodes that never renewed) | (a next replacement) |
 
 G is the record's CA generation, bumped by the first command. The two steps wait on different sets
@@ -336,9 +336,13 @@ It is reachable only through the private `start_drain` (`host_transport.h:1540`)
 `drain()` (`:686-696`) sets `loop.draining`, which refuses every new call (`:1471-1473`): shutdown,
 unusable here. So consensus gains a rotating reload ("Consensus quest"). Xapiand calls it with
 `rotate` after a save whose leaf's issuer changed (at `resigning`, or a cut node's renewal), with
-`drain_by` 30 s. The end that renews last re-makes the link, so once every up node reports
-`signed = G` every link is B-signed at both ends and the settle reload finds nothing to abort. The
-abort stays as the backstop for a node that never renewed.
+`drain_by` 30 s. The end that renews last re-makes the link, but the old link drains under the old
+leaf for up to `drain_by`, and a handshake in flight at the rotation drains from its own start: a
+`signed = G` report does not mean the old links ended. So CaDriver settles only one rotation bound
+(`drain_by` plus one handshake deadline, 30 s + 5 s) after the last up member was first seen
+`signed = G`; by then every renewed member's old link ended, or was aborted at `drain_by` and
+counted in `rotate_aborted`, and the settle reload aborts only links of a node that never renewed
+(its backstop) or that the leader judged down (failure rows).
 
 **Break-before-make** (finding D7, the lead's ruling). On consensus as pinned a peer has one rpc
 lane and one Bulk link (`RpcPeer`; frames reach the lane only while `peer.link == &link`,
@@ -490,7 +494,8 @@ Two invariants carry it:
    member, down ones included, reports `trusts = G`, or at the deadline, which names the members it
    leaves behind (D1).
 2. **Keep the old until no up node needs it.** A stays in the record, so in every node's bundle,
-   until every up node reports `signed = G`, or no node made progress for 10 min.
+   until every up node reports `signed = G` and their old links ended (the rotation bound, 35 s,
+   after the last first report), or no node made progress for 10 min.
 
 Each node's `ca.pem` is always a directory's bundle or, before its first directory, D7's row 2 or 3
 (a bundle it held, or the offer of a member it authenticated by a CA it held), so its trust always

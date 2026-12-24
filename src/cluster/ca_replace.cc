@@ -45,7 +45,8 @@ void CaClock::observe(std::uint64_t generation, CaStep step, Clock::time_point s
 	signed_.clear();
 }
 
-CaDecision CaClock::decide(const std::vector<CaMember>& members, Clock::time_point now, Clock::duration trusting, Clock::duration resigning) {
+CaDecision CaClock::decide(const std::vector<CaMember>& members, Clock::time_point now, Clock::duration trusting, Clock::duration resigning,
+						   Clock::duration drained) {
 	CaDecision d;
 	if (step_ == CaStep::trusting) {
 		for (const auto& m : members)
@@ -64,9 +65,10 @@ CaDecision CaClock::decide(const std::vector<CaMember>& members, Clock::time_poi
 			else if (signed_.insert(m.node).second)
 				progress_ = now;
 		}
-		if (d.behind.empty())
-			d.advance = CaAdvance::settle;
-		else if (now - progress_ >= resigning)
+		if (d.behind.empty()) {
+			if (now - progress_ >= drained)  // the last renewed member's old links ended (ca-replace.md, F4)
+				d.advance = CaAdvance::settle;
+		} else if (now - progress_ >= resigning)
 			d.advance = CaAdvance::settle, d.deadline = true;
 	}
 	return d;
@@ -107,6 +109,8 @@ CaSwitches ca_switches() {
 		s.deadline = std::chrono::seconds(*n);
 	if (const auto n = env_number("XAPIAND_CLUSTER_CA_WINDOW_MS"))
 		s.window = std::chrono::milliseconds(*n);
+	if (const auto n = env_number("XAPIAND_CLUSTER_CA_DRAINED_MS"))
+		s.drained = std::chrono::milliseconds(*n);
 #endif
 	return s;
 }
@@ -186,6 +190,7 @@ CaDriver::Status CaDriver::status() const {
 	s.step = clock_.step();
 	s.start = clock_.start();
 	s.progress = clock_.progress();
+	s.drained = options_.drained;
 	s.behind = behind_;
 	s.left = left_;
 	return s;
@@ -222,7 +227,7 @@ void CaDriver::tick() {
 }
 
 void CaDriver::decided(const ClusterRecord& r) {
-	const auto d = clock_.decide(hooks_.members(), Clock::now(), options_.trusting, options_.resigning);
+	const auto d = clock_.decide(hooks_.members(), Clock::now(), options_.trusting, options_.resigning, options_.drained);
 	behind_ = d.behind;
 	if (d.advance == CaAdvance::none)
 		return;
@@ -346,8 +351,10 @@ std::string describe_ca(const ClusterRecord& r, const CaDriver::Status& s, const
 	const auto step = r.step();
 	std::string out = "generation " + std::to_string(r.ca_generation) + "\nstep " + name(step) + "\nsince " + std::to_string(r.ca_since) + "\n";
 	if (s.known && s.step == step && s.generation == r.ca_generation && step == CaStep::resigning) {
-		const auto ago = std::chrono::duration_cast<std::chrono::seconds>(CaDriver::Clock::now() - s.progress).count();
-		out += "progress " + std::to_string(ago) + " s ago\n";
+		const auto since = CaDriver::Clock::now() - s.progress;
+		out += "progress " + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(since).count()) + " s ago\n";
+		if (s.behind.empty() && since < s.drained)  // every up member signed: the old links drain
+			out += "settles in " + std::to_string(std::chrono::duration_cast<std::chrono::seconds>(s.drained - since).count() + 1) + " s\n";
 	}
 	for (std::size_t i = 0; i < r.cas.size(); ++i) {
 		const bool signs = &r.cas[i] == r.signer();

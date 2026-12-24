@@ -65,28 +65,36 @@ wait for the redial), Control links close gracefully, and each dials again under
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
 
-## The narrowing trust write (F4)
+## Settle waits for the old links (F4)
 
 A trust write that drops a CA aborts every link whose peer's chain no longer verifies (consensus
-`Links::reload`), and a rotation's draining link still runs under the peer's old leaf. So a node
-writes a narrower bundle `drain_by` (30 s) after it applies the directory that narrows it. By then
-every draining link has ended or was aborted at `drain_by`, counted in `rotate_aborted`. Settled
-still means every leaf is under B. The old CA, its key erased, is trusted 30 s longer.
+`Links::reload`, links.h:155-163), and a rotation's old link drains under the peer's old leaf: a
+`signed` = G report follows the rotation's start, not its end. So the guard is where the step is
+decided, not at the node: CaDriver advances `resigning` to settled only once every up member
+reports `signed` = G **and** the rotation bound has passed since the last progress (`CaClock::decide`).
 
-| State | Event | What it does | `trusts` |
-|---|---|---|---|
-| [B, A] loaded | settled [B] applies (runtime) | narrow due at apply + `drain_by`; nothing written | G, kept |
-| [B, A] loaded | settled [B] applies, first directory after start | written at once: no link predates the start | G, kept |
-| narrow due | it fires | `save_trust` [B]: a plain reload, `unverified` counts only peers that never renewed | G |
-| narrow due | the write throws | retried as any trust write (1 s doubling to 5 min) | G |
-| narrow due | a directory with another bundle applies (a new replacement, `trusting` G+1) | that bundle is written at once and the narrow is dropped: the new write replaces it | G+1 once applied |
-| narrow due | the same settled directory again | nothing: the due time stays | G |
-| narrow due | Unheard / Heard, a save, an invariant run | nothing new: the due time stays | |
-| narrow due | stop | nothing persists: a restart rereads [B, A] and the first directory narrows at once | |
+- **The bound** is the life of a stale link: `drain_by` (30 s, `Renewal::Options::drain_by`) plus one
+  handshake deadline (5 s, consensus `ConnectionOptions::handshake`, connection.h:58), so 35 s
+  (`CaDriver::Options::drained`). Consensus aborts a drain at `drain_by`: `start_drain` arms
+  `peer.drain_by` (host_transport.h:1671), the sweep wakes at it (:1908-1910) and aborts the link,
+  counted in `rotate_aborted` (:1949-1953). A handshake in flight at the rotation drains from its
+  own start, hence the handshake term.
+- **Why it holds**: a report follows its rotation's start on every loop, the leader first sees it
+  later still (progress), and every node applies settle after the commit. So at every apply, by any
+  path (a directory, a start's first directory, a round's save, a rewrite after a write), each
+  renewed member's old links ended or were aborted at `drain_by`. A node narrows at apply.
+- **On the leader's steady clock**: `progress_` and `signed_` are cleared at each election, so a new
+  leader counts the bound from its own first sight of each report; an election only lengthens the
+  step (N12). Nothing persists, no format changes.
+- **The cost**: every `resigning` lasts 35 s longer, and A, its key erased at `resigning`, stays
+  trusted that long. `cluster ca` prints `settles in N s` while only the bound holds it. Test builds
+  shorten it with `XAPIAND_CLUSTER_CA_DRAINED_MS`; `rotate-stall` and `live` keep 35 s.
 
-Tests: process `rotate-stall`, where the stream lands across either end's rotation with
-`unverified` 0 at every node at every generation. The mutant "narrow at once" (the write at apply)
-fails it. Unit `trust` covers the start row, the replacing directory and the repeat.
+Tests: unit `driver` (fake steady clock: every up member signed at t gives no advance at t + bound
+- 1 ms and settle at t + bound; a member first seen later moves it; a new leader's `observe` counts
+it from its own sight; the deadline row unchanged), mutant `settle-on-reports` (the clause removed).
+Process `rotate-stall`, with no settle hold: the stream lands across either end's rotation,
+`unverified` 0 at every node before each replacement and after its settle, `rotate_aborted` 0.
 
 ## The cut cell: a node that hears no root leader (F2)
 
@@ -187,7 +195,7 @@ reads the committed cluster record and decides with `CaClock`, on the leader's s
 |---|---|---|---|
 | settled | none | `ca replace` (the route) | `ca_begin`: [B, A] with both keys, G + 1, every token revoked |
 | trusting | every member of the applied directory not retired, down ones included | each reports `trusts` = G, or the deadline (10 min) after the step's start | `ca_advance`: A's key dropped (resigning) |
-| resigning | every up member | each reports `signed` = G, or the deadline (10 min) after the last progress | `ca_advance`: A dropped (settled) |
+| resigning | every up member | each reports `signed` = G and the rotation bound (35 s, "Settle waits for the old links") passed since the last progress, or the deadline (10 min) after the last progress | `ca_advance`: A dropped (settled) |
 
 - **The start** of a step is its commit when this leader committed it (`committed()`), else this
   leader's `full_at` (its election plus `down_after` intervals). Nothing is decided before
@@ -260,5 +268,6 @@ generation and step, commits nothing. With every node down past its leaf's notAf
 | the root without quorum | `cluster ca` answers 503; the step holds | restore quorum; the next leader continues |
 | the leader killed or deposed mid-step | the step holds until the next leader's `full_at` | none: the next leader continues from the record |
 | a mint mid-replacement | 409 `in progress` | mint once settled |
+| a member the leader judges down is not waited for | if it rotated and still reaches a peer, its draining calls abort at that peer's settle reload, counted in `unverified` | none: as a deadline's cut; it reconnects under B |
 | a call outliving `drain_by` (30 s) during a rotation | `rotate_aborted` above 0 in `--local` | none in normal load; the caller's deadline |
 | a node's rotation closes its Control links | its peers report it gone; groups it leads elect; writes there answer 503 `not_leader` for about a second | none in Xapiand: consensus reports a graceful Control close as a node gone |

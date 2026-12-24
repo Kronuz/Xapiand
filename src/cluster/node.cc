@@ -346,6 +346,8 @@ void Node::start() {
 		o.state = options_.state;
 		if (const auto d = ca_switches().deadline)
 			o.trusting = o.resigning = *d;
+		if (const auto b = ca_switches().drained)
+			o.drained = *b;
 		CaDriver::Hooks h;
 		h.leads = [this] { return root_->leader() == options_.node && membership_->liveness() != nullptr; };
 		h.full_at = [this]() -> std::optional<CaDriver::Clock::time_point> {
