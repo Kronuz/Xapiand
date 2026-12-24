@@ -37296,8 +37296,8 @@
     "indexing-throughput": {
       "accepted": {
         "design": {
-          "at": "2026-12-23T18:06:17",
-          "base": "fda5726eb68fc912e68362bda308b9e1081bf878",
+          "at": "2026-12-24T04:59:40",
+          "base": "9dd1a23860f3c0fb75f7543677ebd4002c76e9c2",
           "blobs": {
             ".scratch/indexing-throughput/.purpose": "100644:8431348857071d2cb66ce4b75ce60630965dce9c",
             ".scratch/indexing-throughput/harness/ab.sh": "100644:847f1070503d2e6108549e7118304900aaca577c",
@@ -37311,7 +37311,7 @@
             ".scratch/indexing-throughput/harness/sx_summary.py": "100644:985ef99c64fc68f415463cfa00f54ff66476bdff",
             ".scratch/indexing-throughput/harness/under.py": "100644:01f405c14a4489001d6aa1adefa721417f36fba0",
             "CMakeLists.txt": "100644:ba20565153e447040a0603bdc6389ed1a920c35b",
-            "docs/design/indexing-pipeline.md": "100644:000035e767dfa949977e8c814bc381f5711b70b3",
+            "docs/design/indexing-pipeline.md": "100644:53f2f15650e52210c882bb48edb71fa678b75e27",
             "docs/mechanisms/indexing-pipeline.md": "100644:532e27c57e5ce71f72c64fb120371c15dfbc9d57",
             "docs/perf/indexing-restructure.md": "100644:b96f3d9d979cdd66908f4b7be1721334a1cfaf5d",
             "harness/async_allowlist.tsv": "100644:9cb6a7d51d25efe98c616e427c904fb8c3f4c920",
@@ -37319,15 +37319,15 @@
             "src/cluster/groups.h": "100644:67788ef2bd948df9c95fb7343273cb2105c72a87",
             "src/database/handler.cc": "100644:24081c2708b092994617103c9c59c3a96d50c6d4",
             "src/database/handler.h": "100644:c843c785457083fa2faa8c337312b25b3c648c85",
-            "src/database/pool.h": "100644:90dd32d5e4acd88b6e2c42a0c300dd6a64a7bb26",
-            "src/database/shard.cc": "100644:0dae0cf8720e1e30b032f543c1660a563d1c3d30",
+            "src/database/pool.h": "100644:03d467304e523586e3f9ad26edfe40dc4ca7cd86",
+            "src/database/shard.cc": "100644:da12ca3acf0940a99c1d16d233535458f70ae09a",
             "src/server/search_views.cc": "100644:1e88e33ff7c0a1525cde089b20f814669da19b2e",
             "tests/test_indexing_restructure_crash.cc": "100644:03c66adc3e74e052e2fc93f813def7e37c4680f9",
-            "tests/test_indexing_restructure_turn.cc": "100644:a48411e0c21676adb1e0b90d93b516b90544186f"
+            "tests/test_indexing_restructure_turn.cc": "100644:9587557055e58ced3630a8d7ce01e6207fcba86a"
           },
           "by": "review",
-          "commit": "682f03cddf28478d94869e1485a0e2cf756bf207",
-          "criteria": "7d30aa6996dd98b1",
+          "commit": "0f4a2107d6434329e7eeed3a69b361dbc1eca7b6",
+          "criteria": "0bb0c728870e125d",
           "diffs": {
             ".scratch/indexing-throughput/.purpose": "4675a033f3677d8b",
             ".scratch/indexing-throughput/harness/ab.sh": "7b649e1281d45586",
@@ -37341,7 +37341,7 @@
             ".scratch/indexing-throughput/harness/sx_summary.py": "c58b1265cdc8af44",
             ".scratch/indexing-throughput/harness/under.py": "a0ce24a2b1cde8a3",
             "CMakeLists.txt": "1f3591692e2e93d1",
-            "docs/design/indexing-pipeline.md": "42678472b1e08ef0",
+            "docs/design/indexing-pipeline.md": "648b50f6b513e4fd",
             "docs/mechanisms/indexing-pipeline.md": "a2bf06138e5afb09",
             "docs/perf/indexing-restructure.md": "5716a4787b1e0b3f",
             "harness/async_allowlist.tsv": "7a0704c4c63404a9",
@@ -37349,11 +37349,11 @@
             "src/cluster/groups.h": "3f353635a0efb67f",
             "src/database/handler.cc": "0f403b17525f0718",
             "src/database/handler.h": "08e390d92f0bafda",
-            "src/database/pool.h": "f6d3b3e0df0716b0",
-            "src/database/shard.cc": "938d9fbb2f546404",
+            "src/database/pool.h": "fc7a3b641deee97a",
+            "src/database/shard.cc": "314fa355c56f279b",
             "src/server/search_views.cc": "8d107907f22582f6",
             "tests/test_indexing_restructure_crash.cc": "affa16e2154fbfb0",
-            "tests/test_indexing_restructure_turn.cc": "a327e4b7b2721fa1"
+            "tests/test_indexing_restructure_turn.cc": "a360f43d9afa79a8"
           },
           "findings": {},
           "note": "",
@@ -37449,7 +37449,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-23T18:32:33",
+      "updated": "2026-12-24T04:59:40",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
