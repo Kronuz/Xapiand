@@ -29,10 +29,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `objects_per_prepare = 1` and a schema change every round; `_parent` from the block's owning alias (N11);
   `_region` declared first (N12); 8-key first block, margin uncertainties, conditional S7 (post, `take`) (N13);
   `finalise_write`'s map in S0 (N14): S0 274.0 / 412.0 ... S6 53.6 / 81.8. Mapping in "Revision 2".
+- Re-check 2 CHANGES (B6), re-check 3 CHANGES (B6's test, B7, N15, N16); lead's converge ruling 2026-12-24.
+  Revision 3 (master merged first, Xapiand:ff9d382fc): Limits' class table, one row per allocation a pended
+  `Admitted` holds; one rule, `outside(one)` for every pended object plus `held_bytes()` off the region, checked
+  against `pend_range` (:3664, :3685) and `take_one` (:3741); the term stays a heap string charged on both paths;
+  the whole `engine::Document` moves to the document's resource (D3.1). Sweep found two more sites: apply-time changes
+  (finalise's record shard.cc:330/:489, issued key :492 and strata/shard.cc:961, `stamp_version` :963) grew the
+  applying region uncharged, so D3.3 writes them into the command's log form (shard_group.cc:126) and L1.5 seals a
+  region at its swap; `_pending_terms` views point at the native's key, not the tuple's SSO term (D3.5). S3 tests:
+  the identity (4 mutants), the seal, the count cell. Step counts unchanged (wrapper sites already in S3's row).
 
 ## Next
 
-1. Design re-check (lens `design`) of revision 2, against B5 and N11-N14; then the lead files the msgpack (S1) and
+1. Design re-check (lens `design`) of revision 3, against the converge ruling (B6, B7, N15, N16); then the lead files the msgpack (S1) and
    prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
 
 ## Blocked on
@@ -54,11 +63,19 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 ## Result
 
-Design step: docs/design/indexing-allocations.md, revision 1 (D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
+Design step: docs/design/indexing-allocations.md, revision 3 (Limits' class table and one charging rule; revision 1:
+D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 233.0 / 377.9, 202.7 / 356.2, 146.3 / 303.5, unchanged, 77.3 / 171.9, 54.6 / 82.8 per C-logs document / C-wiki
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- Revision 3: the term stays a `std::string` in the `Admitted` (charged by `pend` on both paths, today's charge)
+  rather than moving into the region: no tuple type change, and the region path keeps :3509's charge.
+- Revision 3: `changed` (a schema the prepare left) and a failed object's exception get charges: a zone chunk, and
+  a fixed `ERROR_HELD` of 1 KiB (messages longer than that stay uncharged past it).
+- Revision 3: apply-time document changes go into the command's log form, not the region (seal at swap). F1's final
+  version patch (S0) is not checked against this; S3 verifies it at indexing-throughput's landed code.
 
 - The layer table uses job 261223-142415-3b03b8 (every site) beside the base run 261223-114700-822810 (top 60);
   merges are counted in A3 as written, raised as Q3.

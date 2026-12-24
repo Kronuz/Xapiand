@@ -1,6 +1,6 @@
 # Indexing allocations: a document borrows its storage
 
-> Status: DESIGN, revision 2, for quest indexing-allocations (owner D223: in the first release), for the `design`
+> Status: DESIGN, revision 3, for quest indexing-allocations (owner D223: in the first release), for the `design`
 > lens. Baseline: master at indexing-throughput's merge-base (Xapiand:fda5726eb), Release, speed-floor's load
 > (`--processors 4 --shards 1`, 4 senders of 1,000-document RESTOREs), every allocation counted by count_interpose and
 > attributed to its first return address in the executable and that frame's caller. Jobs: 261223-114700-822810 (the
@@ -74,7 +74,7 @@ inverse, a cycle, and L4 excludes it.
 
 | Scope | Storage | Lives | Holds |
 |---|---|---|---|
-| Generation | One region per pending generation: `DocIndexer::_region`, declared before `_pending` and `_pending_terms` (handler.h:547-548) so it is destroyed after them; 64 KiB blocks from the heap, each chore bump-allocating in a block of its own and handing its unused tail back when its round ends | From the swap that opens it (handler.cc:3487) to the flush chore that clears its generation (:3496) | The generation's prepared documents: `StrataDocument`, record, log form |
+| Generation | One region per pending generation: `DocIndexer::_region`, declared before `_pending` and `_pending_terms` (handler.h:547-548) so it is destroyed after them; 64 KiB blocks from the heap, each chore bump-allocating in a block of its own and handing its unused tail back when its round ends | From the swap that opens it (handler.cc:3487) to the flush chore that clears its generation (:3496) | The generation's prepared documents: the `engine::Document` wrapper, its `StrataDocument` and record (the log form is the command's, D3.3) |
 | Frame | `Schema::index`'s coroutine frame | Across its suspensions | `Fields` (index.cc:107, read at :387) |
 | Thread | `thread_local` scratch, taken and released inside one synchronous section | The thread | The document builder, the walk's temporaries, `Data`'s packer, term strings |
 | Entry | `ShardApplication::resolved_` (shard_group.h:147-157) and a member arrays object beside it | From entry e's `effects` (shard_group.cc:248) to entry e+1's | JC's views: the command's bytes (`decode_entry` or the staging reads, :262-290), its arrays |
@@ -105,7 +105,9 @@ Lifetime rules, the contracts between the layers:
      and are charged with the round's growth (Limits).
   4. The inline path (`take_one`'s `prepare_inline`: a script's objects and stored reads, :3715-3752) prepares into
      the heap: the document is copied out of the builder into whatever resource its caller names (D3).
-  5. In Debug, `pend` asserts that a region document's resource is the current region.
+  5. In Debug, `pend` asserts that a document's resource is the current region or the heap, and the swap seals the
+     region it rotates out: an allocation from a sealed region asserts. Nothing grows a region after its swap (the
+     apply-time changes go to the command, D3.3).
 
   The commands copy the bytes they carry when `write_document` builds them (the journal layer's rows), and the
   reply's `_packed` is built inside `apply_range` (:3493), so the region need only outlive `apply_range`.
@@ -185,16 +187,26 @@ The walk over raw `msgpack::object`s with no tree (indexing-pipeline.md S1's int
    its caller names: the generation's region for `prepare_plain`, the heap for the inline path (L1.4). The copy is
    pmr's allocator-extended copy, so every container is exact: a document leaves no growth garbage, and `held_bytes`
    (document.h:172) still states what the write holds. The bound charges the region's growth instead (Limits).
+   The copy takes the whole `engine::Document`: its `fields_`, `table_` and field names (document.h:205-207) become
+   pmr containers over the same resource, and its native object is made in the resource, owned by a deleter that
+   destroys it through the resource. The term, `std::get<0>` of the prepared tuple (handler.h:329), stays a
+   `std::string` in the `Admitted`, outside every region, on both paths.
 2. `values_` becomes a flat vector of (slot, offset, size) over the document's bytes, sorted on insert (documents
    carry 2-10 values); `DocField::name` becomes an (offset, size) in the same bytes. `map_values` (schema.h:584)
    becomes a flat (slot, bytes) list in the walk's scratch, sorted and deduplicated when the document's values are
    added (index.cc:392).
-3. `serialize_into` computes the log form's size, then writes it once into region storage (shard.cc); `get_data()`
-   returns `std::string_view`.
+3. `serialize_into` computes the log form's size, then writes it once into the bytes the command carries
+   (`w.document.bytes`, shard_group.cc:126), reserved to that size; `get_data()` returns `std::string_view`. The
+   apply's changes to a pended document, made after its swap, go into that log form, not into the document:
+   finalise's record (shard.cc:330, :489; F1's version patch after S0), the issued key (:492, strata/shard.cc:961)
+   and the stamped version (`stamp_version`, :963) are arguments of `serialize_into`. So a region is read-only
+   after its swap (L1.5).
 4. `Data`'s pack and parse (data.cc: `set_obj`, `flush`, `parse`) work in the thread's scratch packer, and the
    finished record is copied once into the document's bytes; its locator list is a small inline array.
 5. `_pending_terms` (handler.h:548) becomes a flat open-addressing set of `string_view`s into the generation's
-   documents, its capacity kept across generations and cleared at the swap (L1.1).
+   documents, its capacity kept across generations and cleared at the swap (L1.1). A view points at the document's
+   key inside its native object, which its owner keeps in place when `_pending` reallocates, or at
+   `NEW_NUMERIC_KEY`'s constant; never at the tuple's term, a short string that moves with its `Admitted`.
 
 The region's blocks are 64 KiB; a chore takes one under the region's lock and bump-allocates in it, so the lock is
 taken once per block, not per container. A document larger than a block takes a block of its own size. When a
@@ -268,9 +280,8 @@ today's). strata's `merge_plan` hash (3.3 / 1.6) stays in the remainder.
   included, and the tails a chore skips when a document does not fit its block (each smaller than that document).
   The charge is the region's growth, not each document's `held_bytes`: `pend_range` (:3641), once per round, adds to
   `_pending_bytes` the bytes of the blocks the region took from the heap since its last charge, so block tails and
-  dropped or re-prepared documents (:3576-3593, :3609-3634) are charged when taken; `pend` keeps charging what lives
-  outside the region: `sizeof(Admitted)`, the body's zone chunk and, for a document prepared into the heap (the
-  inline path, L1.4, pended at :3741), its `held_bytes` and term (:3509). A generation's charge is under P
+  dropped or re-prepared documents (:3576-3593, :3609-3634) are charged when taken; `pend` charges the rest by the
+  one rule below. A generation's charge is under P
   before its last round, and that round grows the region by at most R plus one open tail per chore, so a region
   holds at most P + R + `width` × B by construction, for any round size and any rate of schema changes. The tails
   chores hand back (D3) keep a short round from spending a block per chore, so generations do not shrink. At most
@@ -278,6 +289,50 @@ today's). strata's `merge_plan` hash (3.3 / 1.6) stays in the remainder.
   applying one only after the `when_all` joins. Peak: 2 × (P + R + `width` × B) per open indexer, next to the group
   log's 8 MiB / 32,768 entries per shard. Over P, pending writes flush; they never fail. No new byte account:
   `_pending_bytes` against `pending_bound` is the account, as memory-floor made it.
+- **The charge: every allocation a pended `Admitted` holds is charged once.** One row per allocation (handler.cc:2831-2845
+  is the `Admitted`; `pend` is :3505-3513):
+
+  | Allocation | Lives | Charged by |
+  |---|---|---|
+  | The `Admitted`: its tuple's `engine::Document` object, the body's handle, `error`'s and `changed`'s pointers | `_pending`'s buffer | `pend`, every pended object: `sizeof(Admitted)` (today only with a term, :3508-3509; N15) |
+  | `_pending`'s spare capacity | heap | uncharged: doubling keeps it under the slots' own `sizeof(Admitted)` |
+  | The term, `std::get<0>` of the tuple (handler.h:329, read at handler.cc:2843) | a `std::string` in the `Admitted`, on both paths (D3.1) | `pend`, every document: `heap_bytes(term)`, as :3509 does today |
+  | `_pending_terms`' entry | a view and a slot of the flat set (D3.5) | uncharged: one slot per pending key, under its document's `sizeof(Admitted)` |
+  | `engine::Document`'s `fields_`, `table_`, field names and native object (document.h:172-176, :205-207) | the document's resource (D3.1) | plain path: the region's growth, in `pend_range` (:3641); inline path: `pend`, `held_bytes()` |
+  | `StrataDocument`'s containers and the record | the document's resource | as the row above (`held_bytes`, engine/strata/document.cc:438-450) |
+  | Block tails, stragglers, re-prepared documents | the region | the region's growth (`pend_range`) |
+  | The apply's changes: finalise's record, the issued key, the stamped version | the command's log form (D3.3) | not pending: made after the swap; the region is sealed then (L1.5) |
+  | The body, `std::get<2>`: its zone's first chunk | its zone, on the heap | `pend`, every object with a body: `MSGPACK_ZONE_CHUNK_SIZE` (8192, msgpack cpp11_zone.hpp:22), as today |
+  | The body's later zone chunks, its `Body` blocks, its maps' key indexes | heap | uncharged by design (handler.cc:3502-3503, N16; below) |
+  | `changed`, the schema the prepare left (:2836, kept at :3511) | its own zone | `pend`: `MSGPACK_ZONE_CHUNK_SIZE`, as a body (new) |
+  | `error`, a failed prepare's exception (:2835) | heap | `pend`: `ERROR_HELD` = 1 KiB (new, N15): BaseException's `type`, `message` and `context` strings and `runtime_error`'s copy (located-exception exception.h:72-75, :116-119); a message past that is uncharged |
+  | The parsed object | not pended: `std::nullopt` (:3511); `run` keeps it until the next round frees it (`free_next`, :3662-3663) | none (`pending_bodies()` is 0) |
+
+  The rule: `pend` charges what lives outside the region for every pended object, failed and termless ones
+  included, plus `held_bytes()` when the document's resource is not the current region (L1.5's check):
+
+  ```cpp
+  outside(one) = sizeof(Admitted) + heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * (has body + has changed) + ERROR_HELD * has error;
+  _pending_bytes += outside(one) + (one.prepared && doc.resource() != _region.resource() ? doc.held_bytes() : 0);
+  ```
+
+  No path charges twice. The growth counts only region bytes, `held_bytes()` only a document outside the region, and
+  `outside` only rows in neither. `pend`'s two callers:
+
+  1. `pend_range` (:3641-3647, from :3664 and :3685): every document was prepared by `prepare_plain` into the
+     current region. No swap runs between a round's start and its `pend_range` (L1.2), and :3685 follows the last
+     round with no apply between. So each document pays `outside` once, and its bytes are paid once as growth. A
+     failed object has no document and pays `outside` with `ERROR_HELD`. A termless one pays `outside` with its
+     body's chunk, and its document's bytes are growth.
+  2. `take_one` (:3741), after `prepare_inline` (:3090-3097): the document is on the heap, in no region, so no
+     growth counts it, and `pend` charges `outside` plus `held_bytes()`.
+
+  Why the uncharged rows keep the bound: the body is the stored object. `finish_prepared` packs it raw into the
+  record (handler.cc:318-329), which the rule charges. Its later chunks hold the same values unpacked, and its key
+  indexes hold one entry per key the record packs. So they grow with the record, by a factor the document's shape
+  sets. The factor is largest for tiny values: a 16-byte `msgpack::object` against a 1-byte packed integer, and two
+  `Body`s per map key (D2). Charging them exactly would walk the body at every `pend`. Pending memory stays within
+  that factor of P, and A3's peak RSS row measures it on both corpora.
 - **Thread scratch** keeps its capacity up to 1 MiB per scratch and shrinks to its first block after a document
   that grew it past that (the reset checks capacity). 1 MiB holds the largest C-wiki article's walk; a larger
   document still indexes and pays the allocations once. Lucene's per-thread byte and int block pools recycle fixed
@@ -297,7 +352,7 @@ step's first commit, so it fails before the step by construction (`--fails-witho
 | S0. indexing-throughput: T2 (one leadership check per turn), F1 (the version patched into the packed record) | its quest | 274.0 / 412.0 | `finalise_write`'s rows: tree 22 / 16 (its map's two `Body`s per key, 7 / 5 hash nodes and a bucket), record 6.3 / 6.5; `leadership` 4 / 4 | its jobs |
 | S1. D2 | **Kronuz/msgpack quest**: msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 232.0 / 376.9 | a map's index, net of S0's map, 40.0 / 30.1 to 4 / 3 blocks (the 8-key first block); scalar zones 6.0 / 8.0 | D2's counting test: allocations equal frees, 8 `_put`s in one block, the kept key and child under ASan, a nested map modified after its search |
 | S2. D3.2's `map_values`, D3.4, D3.5, L2 | Xapiand: src/database/schema/index.cc, value.cc, schema.h, src/multivalue/generate_terms.cc, src/database/data.{h,cc}, handler.{h,cc} (`finish_prepared`, `_pending_terms`), tests/test_indexing_restructure.cc, the probe (counts_all.sh, sites_all.py) beside it | 201.7 / 355.2 | walk nodes 12 / 4, `_pending_terms` 2 / 2, id strings 2 / 2.1; record 14.3 / 14.5 to 2 / 2; term generation 2 / 1 | the harness's counted mode: the prepare and `take` per document at the bound; a scripted prepare that suspends in `call_script` and resumes on another worker, scratch guards on (Debug) |
-| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation, the tails, the growth charge in `pend_range`), shard.cc (`serialize_into`), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1; the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending; a stream of updates of distinct ids (the inline path) keeps `pending_held_bytes()` at or under P plus one document |
+| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation and seal, the tails, the growth charge in `pend_range`, `pend`'s one rule), shard.cc and shard_group.cc (`serialize_into` into the command, the apply's changes as its arguments), src/engine/strata/shard.cc (the key and version stamp), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1 (the wrapper's sites, `engine::Document::field` 7.0 / 4.9, are inside it); the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending. **The charge's identity**, in the three runs, with a failing object every 10th and an inline update stream: at each swap, before the rotation, `pending_held_bytes()` equals the region's taken bytes (region stats) plus, per pending object, the table's `outside` rows and the bytes its document holds in a resource other than the region, measured per container by the test (`engine::Document::for_each_held` visits each container's resource and bytes; `held_bytes()` is their sum). It fails on a missing or a double charge: mutants `pend` charges `held_bytes()` for every document (the resource check removed, `--fails-without`), the term charged only on the inline path, failed objects uncharged, and the copy-out leaving `fields_` on the heap. **The seal**: at each release a region's taken bytes equal its taken bytes at its swap; mutant: finalise's record set back on the document. **The count cell**: P = 1 MiB (`seams.pending_bytes`), updates of distinct ids (the inline path) whose documents each hold between P / 8 and P / 7 (`held_bytes()`, asserted) keep `pending()` (:3775) at or under 9 at every `take`; mutant: `pend` without `held_bytes()` on the inline path, where `pending()` passes 100 (each then charges about `sizeof(Admitted)` + 8 KiB) |
 | S4. D4, library half | **prospect quest** (reader.hh, values.hh, its ~36 test files) and **strata quest** (core/reader.hh, command.hh, index.hh, index_apply.hh, index_turns.hh, group/group.hh, placement/root.hh, ~40 test, fuzz and bench files) | unchanged | none: the bridge still owns its copies | prospect: a document poisoned after `apply` under ASan; a counted apply of N documents, none per term. strata: a non-inverting index (`flush_threads = 2`) applies poisoned documents and flushes under ASan, digests equal to an inverting index's; a logged index replays after reopen under ASan; N entries refill one transaction with none after the first; a retried entry refills |
 | S5. D4, Xapiand half | Xapiand: src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, document.cc, values.h, CMakeLists.txt (strata :752 and prospect :758 in one commit) | 76.3 / 170.9 | JC 69.0 / 131.6 to about 0 | a shard_group apply of N entries counted at the bound; a document whose positions outgrow the first capacity under ASan; turn tests and index digests unchanged |
 | S6. D5 | **prospect quest**, with S4 or after (merge.hh, reader.hh's `positions_reader`) | 53.6 / 81.8 | merges' positions 22.7 / 89.1 | a counted merge of two segments, none per posting; the merged segment's bytes equal today's |
@@ -398,4 +453,18 @@ What re-check 1 (CHANGES, B5, N11-N14) changed:
 | N12 | D1: `_region` is declared before `_pending` and `_pending_terms`; S3 destroys an indexer with writes pending under ASan. |
 | N13 | D2.1 and S1: an 8-key minimum first block. The remainder states the margin's three uncertainties; S7 (the asio post, `take`'s frames and lambdas) is a named step, run if the count after S6 is above 55 / 83. |
 | N14 | `finalise_write`'s map (8 / 6) moves from S1's rows to S0's: S0 274.0 / 412.0, S1 232.0 / 376.9 (4 / 3 blocks), each later step 1 / 1 lower, S6 53.6 / 81.8, S7 about 45 / 73. |
-| B6 | Limits: `pend` keeps charging a heap-prepared (inline-path) document's `held_bytes` and term; S3 adds the inline-path pending-bound test. |
+
+## Revision 3
+
+What re-check 2 (B6) and re-check 3 (CHANGES, B6's test, B7, N15, N16) changed, by the lead's converge ruling of
+2026-12-24 (one charging rule for every pended `Admitted`):
+
+| Finding | Change |
+|---|---|
+| B6, B7 | Limits: the class table, one row per allocation a pended `Admitted` holds, each with where it lives and who charges it; one rule, `outside(one)` for every pended object plus `held_bytes()` off the region, checked against both `pend` callers. The term stays a heap string charged on both paths, so the region path keeps today's charge. D3.1: the whole `engine::Document` (wrapper containers, names, native object) is copied into the document's resource. S3: the identity test and the count cell, each with its mutants, replace the bound cell that could not fail. |
+| B7's class, two more sites | Allocations made after the swap: finalise's record, the issued key and the stamped version grew the applying region uncharged. D3.3 writes them into the command's log form, and L1.5 seals a region at its swap, with S3's seal test. D3.5: `_pending_terms` views point at the document's key in its native object, not at the tuple's short term, which moves when `_pending` reallocates. |
+| N15 | Failed and termless objects pay `outside` (`sizeof(Admitted)`, `ERROR_HELD` for the exception, the body's chunk); `changed`'s schema pays a zone chunk. |
+| N16 | The body's later chunks, `Body` blocks and key indexes are a row, uncharged by design, with the reason the bound holds. |
+
+Step counts are unchanged: the wrapper's sites are already inside S3's `StrataDocument` row, the log form's buffer is
+S3's remaining one, and the new charges allocate nothing.
