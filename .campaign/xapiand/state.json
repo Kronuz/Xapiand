@@ -264,6 +264,18 @@
         "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
       }
     },
+    "query-floor-wiki": {
+      "at": 1798089439.2058082,
+      "base": {},
+      "decisions": [
+        {
+          "at": "2026-12-23T23:17:19",
+          "was": "converge query-floor-wiki: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-floor-wiki --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "split A3 into query-floor-table"
+        }
+      ],
+      "evidence": 6
+    },
     "records-view": {
       "at": 1798008872.5579488,
       "base": {
@@ -50804,6 +50816,42 @@
       "updated": "2026-12-21T12:53:14",
       "worktree": ""
     },
+    "query-floor-table": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/query-floor-wiki.md",
+        "src/server/search_views.h",
+        "src/engine/strata/doc_view.cc",
+        "src/aggregations/bucket_numeric.h",
+        "src/index_resolver_lru.*",
+        "src/endpoint.*",
+        "tests/test_node.cc",
+        "src/database/wide_search.*",
+        "src/database/schemas_lru.*",
+        "tests/test_endpoint.cc",
+        "harness/latency/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost (split from query-floor-wiki)",
+      "updated": "2026-12-23T23:17:19"
+    },
     "query-floor-wiki": {
       "accepted": {},
       "after": [
@@ -50872,7 +50920,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-23T23:08:57",
+      "updated": "2026-12-23T23:17:19",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
