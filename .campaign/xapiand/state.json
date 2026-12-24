@@ -37383,6 +37383,107 @@
     },
     "indexing-throughput": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-24T05:42:41",
+          "base": "9dd1a23860f3c0fb75f7543677ebd4002c76e9c2",
+          "blobs": {
+            ".scratch/indexing-throughput/.purpose": "100644:8431348857071d2cb66ce4b75ce60630965dce9c",
+            ".scratch/indexing-throughput/harness/ab.sh": "100644:847f1070503d2e6108549e7118304900aaca577c",
+            ".scratch/indexing-throughput/harness/above.py": "100644:115c89738044d8f15ffb23a67f76bc6f368234f9",
+            ".scratch/indexing-throughput/harness/capture.py": "100644:868b395e780a71629babc41e16762870f864332a",
+            ".scratch/indexing-throughput/harness/hwm_buckets.py": "100644:6de7624b883bd84673346b526158fa7471bac8d5",
+            ".scratch/indexing-throughput/harness/m-replay.sh": "100644:86941af5c4cbd153079b4df3f453f0156944d59b",
+            ".scratch/indexing-throughput/harness/run.sh": "100755:4d8dad4c6c8395a127eb31134ffd759c1c04ea8e",
+            ".scratch/indexing-throughput/harness/site_callers.py": "100644:dae725237d54e83d14b336162aa4eaa597d69488",
+            ".scratch/indexing-throughput/harness/site_groups.py": "100644:afd995f0743660654d79886d2a5841e2cd6db207",
+            ".scratch/indexing-throughput/harness/sx_summary.py": "100644:985ef99c64fc68f415463cfa00f54ff66476bdff",
+            ".scratch/indexing-throughput/harness/under.py": "100644:01f405c14a4489001d6aa1adefa721417f36fba0",
+            "CMakeLists.txt": "100644:ba20565153e447040a0603bdc6389ed1a920c35b",
+            "docs/design/indexing-pipeline.md": "100644:53f2f15650e52210c882bb48edb71fa678b75e27",
+            "docs/mechanisms/indexing-pipeline.md": "100644:532e27c57e5ce71f72c64fb120371c15dfbc9d57",
+            "docs/perf/indexing-restructure.md": "100644:b96f3d9d979cdd66908f4b7be1721334a1cfaf5d",
+            "harness/async_allowlist.tsv": "100644:9cb6a7d51d25efe98c616e427c904fb8c3f4c920",
+            "src/cluster/groups.cc": "100644:2f51dea0df902e3c9e2a4aec87ae2014b91806f7",
+            "src/cluster/groups.h": "100644:67788ef2bd948df9c95fb7343273cb2105c72a87",
+            "src/database/handler.cc": "100644:24081c2708b092994617103c9c59c3a96d50c6d4",
+            "src/database/handler.h": "100644:c843c785457083fa2faa8c337312b25b3c648c85",
+            "src/database/pool.h": "100644:03d467304e523586e3f9ad26edfe40dc4ca7cd86",
+            "src/database/shard.cc": "100644:da12ca3acf0940a99c1d16d233535458f70ae09a",
+            "src/server/search_views.cc": "100644:1e88e33ff7c0a1525cde089b20f814669da19b2e",
+            "tests/test_indexing_restructure_crash.cc": "100644:03c66adc3e74e052e2fc93f813def7e37c4680f9",
+            "tests/test_indexing_restructure_turn.cc": "100644:9587557055e58ced3630a8d7ce01e6207fcba86a"
+          },
+          "by": "review",
+          "commit": "0f4a2107d6434329e7eeed3a69b361dbc1eca7b6",
+          "criteria": "0bb0c728870e125d",
+          "diffs": {
+            ".scratch/indexing-throughput/.purpose": "4675a033f3677d8b",
+            ".scratch/indexing-throughput/harness/ab.sh": "7b649e1281d45586",
+            ".scratch/indexing-throughput/harness/above.py": "108a4cd32abb42f3",
+            ".scratch/indexing-throughput/harness/capture.py": "49b5b5cdca076cf9",
+            ".scratch/indexing-throughput/harness/hwm_buckets.py": "ce74274d17eebce1",
+            ".scratch/indexing-throughput/harness/m-replay.sh": "981fc9d3cb65dc30",
+            ".scratch/indexing-throughput/harness/run.sh": "bd9db44e2a1d499e",
+            ".scratch/indexing-throughput/harness/site_callers.py": "70574012e8466f59",
+            ".scratch/indexing-throughput/harness/site_groups.py": "88ca95e4a346e12a",
+            ".scratch/indexing-throughput/harness/sx_summary.py": "c58b1265cdc8af44",
+            ".scratch/indexing-throughput/harness/under.py": "a0ce24a2b1cde8a3",
+            "CMakeLists.txt": "1f3591692e2e93d1",
+            "docs/design/indexing-pipeline.md": "648b50f6b513e4fd",
+            "docs/mechanisms/indexing-pipeline.md": "a2bf06138e5afb09",
+            "docs/perf/indexing-restructure.md": "5716a4787b1e0b3f",
+            "harness/async_allowlist.tsv": "7a0704c4c63404a9",
+            "src/cluster/groups.cc": "d37bfc7f7156c205",
+            "src/cluster/groups.h": "3f353635a0efb67f",
+            "src/database/handler.cc": "0f403b17525f0718",
+            "src/database/handler.h": "08e390d92f0bafda",
+            "src/database/pool.h": "fc7a3b641deee97a",
+            "src/database/shard.cc": "314fa355c56f279b",
+            "src/server/search_views.cc": "8d107907f22582f6",
+            "tests/test_indexing_restructure_crash.cc": "affa16e2154fbfb0",
+            "tests/test_indexing_restructure_turn.cc": "a360f43d9afa79a8"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'mkdir -p turn-run && cd turn-run && ../build-tests/bin/xapiand_test_indexing_restructure_turn'",
+                  "commit": "20772d649db64b6ad430ab27fc8dea3357e82b7f",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-025111-2f412f",
+                  "level": "light",
+                  "seconds": 372.6,
+                  "state": "done",
+                  "what": "turn tests at fix round 1 (C1 moved, C5) at 20772d649db6"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "C2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'mkdir -p tsan-run && cd tsan-run && TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1:die_after_fork=0 ../build-tsan/bin/xapiand_test_indexing_restructure_turn && TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1:die_after_fork=0 ../build-tsan/bin/xapiand_test_indexing_restructure_crash'",
+                  "commit": "0f4a2107d6434329e7eeed3a69b361dbc1eca7b6",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-045938-d07af3",
+                  "level": "light",
+                  "seconds": 128.1,
+                  "state": "done",
+                  "what": "F1 TSan: turn and crash tests at 0f4a2107d643"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "d459a6d39716dfb7607d2aedd6bf8110c6b0defb",
+          "reviewed": "f86ba3cdb20f8fa49fc700235465e74014939791",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-24T04:59:40",
           "base": "9dd1a23860f3c0fb75f7543677ebd4002c76e9c2",
@@ -37537,7 +37638,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-24T04:59:40",
+      "updated": "2026-12-24T05:42:41",
       "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
     },
     "install-own-files": {
