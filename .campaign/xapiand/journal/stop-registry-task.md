@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review
+State: waiting on jobs 261223-210015-b44931 261223-210020-b44608 261223-210024-057a48
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,7 +53,8 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 
 ## Next
 
-1. Read the A2/A3 jobs (State's ids); push the branch once they are queued.
+1. Read 261223-210015-b44931 (A2), 261223-210020-b44608 (A1, A2 at the mutant) and
+   261223-210024-057a48 (A3); CI on the pushed branch (A4).
 
 ## Blocked on
 
@@ -66,10 +67,18 @@ there anyway; please widen. None is a query-floor-wiki or cert-ca-replace file a
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [manual] the section above: probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task |
-| A2 | stop_quorum 5 rounds beside 4 busy loops at 4e5855b88: 261223-205449-2f78da; at the base a32376436 with the test from 4e5855b88 (--fails-without): 261223-205456-c7c2b9 |
-| A3 | build-test at 4e5855b88: 261223-205508-fbc84a |
+| A1 | [manual] the A1 section (probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task); the repro as a job: stop_quorum at the mutant 2d0f4c64d (Node::quiesce without the map's quiesce, --fails-without): 261223-210020-b44608 |
+| A2 | stop_quorum 5 rounds beside 4 busy loops at 6cf876ff2: 261223-210015-b44931; at the mutant 2d0f4c64d (--fails-without): 261223-210020-b44608 |
+| A3 | build-test at 6cf876ff2: 261223-210024-057a48 |
 | A4 | <CI after push> |
+
+Superseded by the merge of master (277bf2db7): 261223-205449-2f78da, 261223-205508-fbc84a; and
+261223-205456-c7c2b9 (cancelled by the tool: base commit with the head's test, so "its test
+changed"; replaced by the mutant job).
+
+The mutant 2d0f4c64d (branch mutant/stop-registry-task, parent 277bf2db7) drops the two lines of
+`Node::quiesce` that quiesce the map: the product's behavior at the base, the tests and the
+`quiesce()` API kept.
 
 Examined: 261223-063759-4bc9c6 (the failing job: node3's `sample` shows every thread idle and the
 main thread in `drain_control`: a suspended coroutine, not a blocked thread).
