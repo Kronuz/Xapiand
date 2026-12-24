@@ -37636,7 +37636,10 @@
         }
       },
       "after": [
-        "indexing-throughput"
+        "indexing-throughput",
+        "log-full-turn",
+        "doc-views-strata",
+        "doc-views-prospect"
       ],
       "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
       "branch": "quest/xapiand/indexing-allocations",
@@ -37681,7 +37684,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T14:30:55",
+      "updated": "2026-12-24T14:33:23",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
