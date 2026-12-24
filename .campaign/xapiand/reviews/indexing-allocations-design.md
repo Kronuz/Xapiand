@@ -1,7 +1,7 @@
 # indexing-allocations review: design
 
 Commit: 77707c6b8
-Verdict: CHANGES
+Verdict: APPROVE
 Date: 2026-12-23
 
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
@@ -233,3 +233,60 @@ against this row without another review. N17-N19 are for the build.
 Not run: no jobs, no builds. Reading settled each fact. B8's sites come from grepping the document setters in
 handler.cc, shard.cc, shard_group.cc and strata/shard.cc at cefb15630 and tracing each to the pended document. Its
 probe is the seal test with the runs and the mutant above.
+
+## Re-check 5 (Commit 7d4eb2b6c)
+
+Commit: 7d4eb2b6c
+Verdict: APPROVE
+
+Scoped to B8 and N17-N19 by the lead's ruling (quest file, Lead 2026-12-24, re-check 4). I read the design diff
+08557247e..8d1ac9d12 (7d4eb2b6c adds only the journal) against the code at 7d4eb2b6c, whose src/ equals cefb15630's.
+Code reading only, no jobs.
+
+My own sweep: every `add_value`, `set_data`, `set_key`, `add_term`, `add_boolean_term`, `add_posting`, `stamp` call in
+src/database/*.{h,cc} and src/engine/strata/shard.cc, every function taking an `engine::Document&` or
+`StrataDocument&` on the write path, and each one traced from `pend` to the swap's apply. It finds the table's sixteen
+sites and one call site the table does not name: the deferred encode's `finalise_write` at shard.cc:1742 (N20). The
+remaining hits are not sites. handler.cc:329-334 is `finish_prepared`, called from :499 and :3002 before `pend`. The
+apply-side readers are read-only: `fill` (strata/shard.cc:697) calls only the const `group`, `positions_into` and
+`values::put(const StrataDocument&)`; `ENGINE_CENSUS_DOCUMENT` takes a `const Document&`; `serialize` is const. The
+`Shard::replace_document*` wrappers (shard.cc:2043, :2062) forward the rvalue reference and write nothing.
+`Shard::add_document` has no caller, and manager.cc:551 sets the groups.
+
+`DB_SLOT_SHARDS` changes nothing on disk and nothing users see. Its only reader is shard.cc:1216, on the document
+being written. `finalise_write` clears it at :295 before any early return, and every path that stores a document
+runs `finalise_write` first: `do_add` :1153, `do_replace` :1185, `do_replace_term` :1243 or the deferred encode
+:1742, and the group-less prepare through `args.finalise`. So neither a stored document nor a command
+(`command_write`, shard_group.cc:111, runs after finalise) carries the slot. The replica apply (shard_group.cc:375-419)
+never reads it. Slot 2 is below `DB_SLOT_RESERVED` (utils.h:42), so no user field reaches it.
+
+The new members are sound. `record` and `id_slot` carry exactly what :330/:489/:1088 and :493 write today. `WriteArgs`
+carries them across `issue_id`, `stage_blobs` and `prepare` in today's order. `PreparedWrite::key` already receives
+the issued key (:1249). The group-less write (shard.cc:1100-1105) from its log form is buildable. The unserialized
+document reads as replayed (strata/document.cc:510), but `Shard::apply` reads only `prepared.replayed` (strata/shard.cc:1145)
+and `fill` reads the key, record and values that `serialize_into` wrote. The seal test reaches every site class. The
+:3324 mutant fails the stored document's "no shards slot" check, whatever slack the document's bytes have, since
+:295's clear is gone.
+
+N17: the four `Admitted::error` sites and two resets are complete (handler.cc:3091, :3096, :3581, :3586, :3620, :3630;
+the other `error =` sites at :1166, :2874, :3171 and :3377-3385 are locals or `SliceWrite`'s). :3620 and :3630 run
+inside `accept`, before the round's `pend_range` (:3664, :3685), so `error_bytes` is set before the object is
+charged. N18: `engine::Document` holds a `unique_ptr` (document.h:205), so it is move-only and `subruns`'
+reallocation moves; destroy-then-construct covers :3320, :3322 and :3415. N19: index.cc:397 sets the key for every
+term except `NEW_NUMERIC_KEY`, so the assert holds. It belongs under `one.prepared`, since a failed object has no
+document.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B8 | closed | no | defect | the apply's changes to a pended document after its swap | no | design D3.3 table, S3 seal row; sweep above | Rule stated, sites listed, the group-less path carries its changes in the log form, and the seal runs reach every class with the :3324 mutant. Residue in N20 and N21. |
+| N17 | closed | no | note | every allocation a pending document holds is charged exactly once | no | design Limits row `error`; handler.cc:3091-3096, :3581-3630, :3664 | All sites go through `fail`, set before `pend`. The identity test's 10 B to 100 KiB messages measure it. |
+| N18 | closed | no | note | allocations per document (A3) | no | design D3.1; document.h:205; handler.cc:3313-3322, :3415 | Move assignment adopts the source's resource. S3's counted mode at those lines shows it. |
+| N19 | closed | no | note | `_pending_terms` views (D3.5) | no | design D3.5; index.cc:396-398 | Guard the assert with `one.prepared` (failed objects). |
+| N20 | new | no | note | the same as B8 | no | shard.cc:1692, :1741-1745, :1088 | The deferred encode runs `finalise_write` after `prepare`, so "`prepare` moves the result into the `PreparedWrite`" does not cover it. There it must read `one.write.prepared.record` when set, which holds `stage_blobs`' placed record (a RESTORE can carry an inline stored blob: :1745 moves its blobs into the command). It must also write its result back there. If it read `doc.get_data()`, the blob's locators would be lost. Test: run the seal test's stored-blob case as a RESTORE through the deferred path (`seam_finalise_in_prepare` off), with the stored-record check. Add :1742 to D3.3's table. |
+| N21 | new | no | note | the same as B8 | no | handler.cc:2212; shard.cc:2054 | The ":1189" row's "reached by" column also needs the serial path's replace of an existing id in a sharded index (`replace_document_term` to `replace_document` to `do_replace`). The site is already in the table; only the route is missing. |
+
+Ruling: APPROVE. The design is buildable. B8's rule holds at every write site the sweep finds. N20's call site needs
+a sentence and the S3 run named above, and N21 needs a cell. A test settles each, so neither blocks.
+
+Not run: no jobs, no builds. The sweep is the grep and trace described above at 7d4eb2b6c. N20's probe is the
+deferred-path stored-blob seal run.
