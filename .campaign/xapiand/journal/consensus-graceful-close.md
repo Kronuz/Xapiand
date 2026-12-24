@@ -1,6 +1,6 @@
 # consensus-graceful-close: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-graceful-close.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,7 +48,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | 261223-213840-0b86b5 (connection_test, every case, OpenSSL 3, at 6dce38a); fails-without 261223-213845-9f5e0f (queued_error) at `read-clear-kept` (3ee6b32), 261223-213850-032502 (queued_error_write) at `write-clear-kept` (ace479b), OpenSSL 3 |
 | A4 | CI on the pushed branch at 6dce38a |
 
-Probes, CI fix round (ASan+UBSan RelWithDebInfo, loop.sh in ~/.scratch/xapiand/consensus-graceful-close: 200 runs, 2 at once, beside 2 busy loops, `--cpus 4`): before, at 7514053: `back` 261224-053248-5fb614 (pending); `hang` 261224-053249-6af061 cancelled as superseded (head moved before it was cited), resubmitted below.
+Probes, CI fix round (ASan+UBSan RelWithDebInfo, loop.sh in ~/.scratch/xapiand/consensus-graceful-close: 200 runs, 2 at once, beside 2 busy loops, `--cpus 4`): before, at 7514053: `back` 261224-053248-5fb614 (pending); `hang` 261224-053249-6af061 cancelled as superseded (head moved before it was cited), resubmitted as 261224-054011-977dab (pending). After, at b78d29d: `back` 261224-054013-d6fdf6, `hang` 261224-054014-cb3a46 (pending).
 
 Round 0's jobs (261223-204911-4940b5 ... -204939-7fc224, at 890eba0 and its mutants) are superseded by round 1's.
 
