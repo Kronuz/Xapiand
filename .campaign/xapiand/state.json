@@ -26920,7 +26920,56 @@
       "worktree": ""
     },
     "consensus-snapshot-progress": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-24T04:54:09",
+          "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+          "blobs": {
+            "ARCHITECTURE.md": "100644:2854906e757413ae1c4c802cd5a38ae165452da5",
+            "CHANGELOG.md": "100644:2886d2a67fa1cf756733e75a4916bc53cc471395",
+            "CMakeLists.txt": "100644:fb988099a6ae5681124add45277263ac5834838f",
+            "docs/DRIVER.md": "100644:c533c2d622d0fa1c8c12c02ade5f1e1f0076cdd7",
+            "docs/mechanisms/snapshot-channel.md": "100644:8487ab3aea10ef3ad24ed96f8ab133d56a6d1998",
+            "docs/mechanisms/snapshot-progress.md": "100644:0432f241b11447408e115f2b0c55aeede55c443d",
+            "include/consensus/admission.h": "100644:44056e385e6b748b5499f7091ac90ebaa69af298",
+            "include/consensus/core.h": "100644:df4754946df81be95afd112101a722ec24f84c3c",
+            "include/consensus/driver.h": "100644:1d651c4cbf014fa05604aa222a40b8c42ae5b048",
+            "include/consensus/snapshot_channel.h": "100644:bb90250629bf1234f240c93d3b80a2515559cd1f",
+            "include/consensus/types.h": "100644:75a0473504d71b8936b4c9eebfcd960bb136d7f6",
+            "include/consensus/worker.h": "100644:7ca89505a3d6a525f3ddf0c4bf3cdfa9ead1435f",
+            "test/snapshot_first_flight_test.cc": "100644:938896cad4a5c199a9e4a54ff0ac0dcf193fe13b",
+            "test/snapshot_progress_test.cc": "100644:8e08fc123a3bc54fc85394ec0fc4c9bce718905c",
+            "test/transport/groups_test.cc": "100644:e6e1b79c586194cef35a31ad5a5ed3f712fe2db5",
+            "test/worker_test.cc": "100644:4cf4f97a829e7cdcd18eb4bdf84843d63e30c206"
+          },
+          "by": "review",
+          "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+          "criteria": "afe48fb7e078ab7c",
+          "diffs": {
+            "ARCHITECTURE.md": "78d443f10379b5ad",
+            "CHANGELOG.md": "2cacdc8a4e4c41fb",
+            "CMakeLists.txt": "d23b9b1f8fd34885",
+            "docs/DRIVER.md": "b9667e22d7878c82",
+            "docs/mechanisms/snapshot-channel.md": "807d302c4fa5eecd",
+            "docs/mechanisms/snapshot-progress.md": "438336541a3093ab",
+            "include/consensus/admission.h": "dc5af84934768251",
+            "include/consensus/core.h": "913b0aa7053bdec7",
+            "include/consensus/driver.h": "7868ed80ac59d440",
+            "include/consensus/snapshot_channel.h": "88418c0fd4956573",
+            "include/consensus/types.h": "b6268811f8e3a01b",
+            "include/consensus/worker.h": "24d79b4f26f4b6b5",
+            "test/snapshot_first_flight_test.cc": "e2d90f0772e2b35f",
+            "test/snapshot_progress_test.cc": "7c2ea97db251962d",
+            "test/transport/groups_test.cc": "421824d4896c7917",
+            "test/worker_test.cc": "60ae792462b2dfdb"
+          },
+          "findings": {},
+          "note": "",
+          "review": "94e6a28dff359e1c404a1e986fb199b788c7c5b7",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
       "branch": "quest/xapiand/consensus-snapshot-progress",
@@ -26978,7 +27027,7 @@
       "risk": "high",
       "status": "active",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-24T04:16:58",
+      "updated": "2026-12-24T04:54:09",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
