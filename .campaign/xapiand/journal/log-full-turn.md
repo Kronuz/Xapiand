@@ -1,37 +1,34 @@
 # log-full-turn: journal
 
-State: blocked on lead: design check of the replica checkpoint table (A1 job 261224-120838-2c3b0a queued)
+State: ready for review
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1 (design, A1's test), at base 9592ae465: docs/mechanisms/shard-checkpoint.md (A3's lifecycle table) and
-  tests/cluster/test_replica_checkpoint.py (A1). No fix code: the table is design-checked first.
+- Round 2 (the fix, design check 48bfa65bc folded in): one measure (`applied_*` at apply, every role), one scheduler
+  (the autocommit, fired at once past half: `ShardGroup::owe`), on_checkpoint on the chore off `read_applied`, D1 in
+  take_turn (`TurnUse::checkpoint` skips the ack=none barrier at a replica that does not lead), the table (D1, D3-D7),
+  A2's checks and D5 in tests/cluster/test_replica_checkpoint.py.
 
 ## Next
 
-1. The lead's design check of docs/mechanisms/shard-checkpoint.md (the `design` lens).
-2. Then the fix: `ShardApplication::advance` counts applied bytes and entries; past half, `owed` set, `modified`
-   and `applied_` raised, the owed task spawned (pin_chore, commit in its turn); checkpoint() raises
-   `cut_applied_*` and runs `on_checkpoint` through the chore hop (GroupChores::within), not `read_applied`;
-   the open's end checks `owes()`; a failed owed checkpoint retries through schedule_autocommit while `owes()`.
-3. A2: the same test passes at the fix; a mutant that never owes a checkpoint at a replica that does not lead
-   fails it (`--fails-without`); the log-bound check (each replica's log under its bound) added with the fix
-   through a count the fix exposes. A4: build-test ASSERTS=ON and TSan on the touched tests.
+1. The jobs below; then the lead's correctness review.
 
 ## Blocked on
 
-The lead: design check of the replica checkpoint table (docs/mechanisms/shard-checkpoint.md). Two choices in it
-to rule on, both inside the quest's scope as I read it:
-
-1. Recommended: `on_checkpoint` leaves `read_applied` for the chore hop, still in the turn. `read_applied` is a
-   linearizable read (a quorum probe at the leader, a forwarded read at a follower): it makes every checkpoint wait
-   on a peer, which is A1's cycle, and makes a follower's checkpoint need a leader. The refresh needs only the chore.
-2. The measure counts at apply on every replica (one role-free trigger) beside the leader's placement trigger,
-   which stays as it is; at the leader it also checkpoints an upload's chunks at half instead of at a full log.
-
-No library change is needed (the table's "What a follower's cut cuts": consensus's checkpoint is role-free,
-core.h:1032-1062; strata captures at the applied position on any replica, group.hh:1331-1345).
+1. File set: D1's site is pool.cc:390-392 (`take_turn`), outside the quest's file set; I changed src/database/pool.h
+   (`TurnUse`, one parameter) and pool.cc (the skip, 6 lines) as the ruling names that site. The lead extends the file
+   set to src/database/pool.{h,cc} or rules otherwise.
+2. D1's second test (the ex-leader completes an owed checkpoint with the other copy stopped) is not written: no
+   deterministic sequence exists without a seam. Any turn the ex-leader takes while its peer is up clears `unapplied_`
+   (the forwarded read succeeds), and the owed trigger fires at the apply that crosses half, which needs the peer up,
+   so the owed attempt runs milliseconds after it is owed, peer up, and succeeds without the fix. Options:
+   (a) recommended: a test seam that holds the owed autocommit (env `XAPIAND_SEAM_OWED_DELAY_MS`, read once in
+   shard.cc), so the test crosses half at the ex-leader, stops the peer, and the delayed attempt runs with no leader;
+   it still needs the ex-leader to keep `unapplied_` across the move, which its own debounced autocommit clears unless
+   the move happens inside the 1 s debounce (SIGSTOP of the leader right after the ack=none RESTORE, then its overdue
+   autocommit fails at CheckQuorum); (b) an in-process two-voter harness in tests/test_log_full_turn.cc (none exists:
+   test_pool and test_shard_group run one voter); (c) accept D1's fix on reading (the review's own trace) with A4.
 
 ## Attribution (A1, round 0)
 
@@ -73,10 +70,10 @@ missing piece is Xapiand's follower checkpoint.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); the test at base, local (run3, logs .scratch/xapiand/log-full-turn/a1/): 6 checks FAILED, as the stall predicts: document 43 of 160 (10 MiB) times out at 30 s, the next write 503 "its turn did not come in time", the follower misses the last acknowledged document (404), the stream times out at 33,685,504 bytes sent and the next write 503; job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix; pending) |
-| A2 | none (the fix waits on the design check) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first; design check pending |
-| A4 | none |
+| A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix): done, failed as it must ("FAIL: docs: document 43 of 160 (10 MiB in) answers 0 in 30.0 s: TimeoutError"; exit 1) |
+| A2 | local at 17efe9ad1 (logs .scratch/xapiand/log-full-turn/a2/): run 2 all checks ok: 160 documents (40 MiB) in 15.7 s, the stream 204 in 8.6 s, next writes 0.1-0.2 s, both copies read back; follower peaks 10.77 MiB (docs) and 10.49 MiB (stream) under 12 MiB; logs after the run 0-2.3 MiB, under 12 MiB. Run 1: the same except the stream answered 503 "The root's record of 'stream' is not available" at its end (schemas_lru.cc:396), seen once. Jobs: pending (below) |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1 |
+| A4 | pending (below) |
 
 ## Result
 
@@ -97,3 +94,18 @@ missing piece is Xapiand's follower checkpoint.
   (consensus core.h:1035), and every entry kind reaches `advance` (strata group.hh:1114-1145).
 - The test runs both cases in one cluster on two indexes (independent groups), so it runs once under 30 minutes;
   its whole-run deadline is 20 minutes (SIGALRM), every call has its own.
+- Round 2. D7: one measure (`applied_*` at apply) and one scheduler (the autocommit, fired at once via
+  `committer_commit`, the debounce's own call); the leader's in-turn pressure check stays as the turn holder paying the
+  owed checkpoint on that measure, because L1 (journal-durability.md, outside the file set) and test_pool's
+  `test_a_checkpoint_holds_the_turn` (outside it too) hold a writer's pressure checkpoint before its answer. Cost: at a
+  leader under in-turn writes, the fired autocommit runs one checkpoint after the in-turn one, publishing little.
+- D1's skip covers every turn taken for a checkpoint (`commit()`, `settle_merges`, `checkpoint_in_turn`), not only the
+  owed one: at a replica that does not lead they are one path, and none serves a read. At the leader the barrier stays.
+- A2's observable is Xapiand's measure at each group's close (`closes_notice`, L_INFO, the test runs `-v -v`), plus
+  consensus's retained entries (last - checkpointed) printed beside it. The zero-refusal check is a proxy: the
+  follower's peak under the bound less the window (12 MiB); consensus's charged bytes also hold a cut's stepwise
+  retirement, which the measure does not see. Margin seen: 1.8 MiB (docs, 10.77 MiB).
+- The open's end calls `settled()`: a replay past half fires the autocommit once the index is listed.
+- A2 at the base: the base has no measure, so its checks fail there by absence (no close notice); the value-checking
+  failure is the mutant's (refs/heads/mutant/log-full-turn/no-owe, d77160c32: no `owe` hook, so no replica that does
+  not lead checkpoints; the leader keeps its in-turn and full-log checkpoints).
