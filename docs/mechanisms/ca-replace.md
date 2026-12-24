@@ -65,6 +65,29 @@ wait for the redial), Control links close gracefully, and each dials again under
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
 
+## The narrowing trust write (F4)
+
+A trust write that drops a CA aborts every link whose peer's chain no longer verifies (consensus
+`Links::reload`), and a rotation's draining link still runs under the peer's old leaf. So a node
+writes a narrower bundle `drain_by` (30 s) after it applies the directory that narrows it. By then
+every draining link has ended or was aborted at `drain_by`, counted in `rotate_aborted`. Settled
+still means every leaf is under B. The old CA, its key erased, is trusted 30 s longer.
+
+| State | Event | What it does | `trusts` |
+|---|---|---|---|
+| [B, A] loaded | settled [B] applies (runtime) | narrow due at apply + `drain_by`; nothing written | G, kept |
+| [B, A] loaded | settled [B] applies, first directory after start | written at once: no link predates the start | G, kept |
+| narrow due | it fires | `save_trust` [B]: a plain reload, `unverified` counts only peers that never renewed | G |
+| narrow due | the write throws | retried as any trust write (1 s doubling to 5 min) | G |
+| narrow due | a directory with another bundle applies (a new replacement, `trusting` G+1) | that bundle is written at once and the narrow is dropped: the new write replaces it | G+1 once applied |
+| narrow due | the same settled directory again | nothing: the due time stays | G |
+| narrow due | Unheard / Heard, a save, an invariant run | nothing new: the due time stays | |
+| narrow due | stop | nothing persists: a restart rereads [B, A] and the first directory narrows at once | |
+
+Tests: process `rotate-stall`, where the stream lands across either end's rotation with
+`unverified` 0 at every node at every generation. The mutant "narrow at once" (the write at apply)
+fails it. Unit `trust` covers the start row, the replacing directory and the repeat.
+
 ## The cut cell: a node that hears no root leader (F2)
 
 A node stopped or partitioned through `resigning` and settle resumes holding [B, A] with leaf A and
