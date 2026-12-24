@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: blocked on lead: file set for the fixes
+State: waiting on landings: cluster-flakes (lsof); owner (ALLOW)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,37 +9,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+- 2026-12-24 lead's message (file set: stored_stream.sh, flakes.md): stored_stream fix and its local
+  with/without check done; flakes entry written; lsof and ALLOW left untouched as directed.
+
 - 2026-12-24 A1: attributed every red row from `gh run list --branch master` and each run's failed log;
   wrote docs/dev/platform-rows-red.md. One fact reproduced locally (a left upload's volume goes at the next
   committed write) with Xapiand:c07956382's Release binary copied to .scratch, under `quiet light`.
 
 ## Next
 
-1. Lead widens the file set for the fixes (A2). Files per row:
-   - t1_census (harness: ALLOW lacks Xapiand:T, the transition pool of Xapiand:d8c7f219c):
-     `harness/gate7c_rows.sh`. Gate change in D217's class: needs the owner's yes.
-   - t2_stored_asan (harness: strata:74963c8 unlinks a retired volume one checkpoint later; the row counts
-     with no write after the leaver): `harness/stored_stream.sh`. Optional product alternative
-     `src/database/shard.cc` (a follow-up checkpoint for an idle node), lead's design call.
-   - t10_lua (runner noise, p99 35.1 vs 33.5 ms once, passed 6 runs since): record in `docs/dev/flakes.md`,
-     or repeat the flood slice in `harness/lua_bounds.py` (+ `docs/dev/t10-flood-limit.md`); lead's call.
-   - FreeBSD cluster_process_single/_tokens/_removed (runner has no lsof; nobody gets EACCES from root's
-     /root/bin on PATH): `tests/cluster/test_cluster_process.py` (sockets(): FreeBSD branch on base `sockstat`).
-     Not recommended: `pkg install lsof` in `.github/workflows/freebsd.yml:71`, a workflow change (owner's yes).
-   - FreeBSD's rows have not run since Xapiand:e2ac25970: after the lsof fix, expect t1_census and
-     t2_stored_asan there too; fixes 1-2 cover them.
-2. Then implement A2 in the widened set, one targeted test per fix.
+1. When cluster-flakes lands and the lead widens the set: `sockets()` FreeBSD branch on base `sockstat`
+   in `tests/cluster/test_cluster_process.py` (lsof row).
+2. On the owner's yes: `Xapiand:T` in `ALLOW`, `harness/gate7c_rows.sh:31` (t1_census).
+3. Then A3: the landing's master runs of arm64 and FreeBSD.
 
 ## Blocked on
 
-Lead: the file set for the fixes (Next 1). Owner (through the lead): the ALLOW addition of Xapiand:T.
+The cluster-flakes landing (test_cluster_process.py); the owner (ALLOW, a D217-class gate change).
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
 | A1 | `docs/dev/platform-rows-red.md` (runs and log lines cited per row) |
-| A2 | <no evidence yet> |
+| A2 | t2_stored_asan: `harness/stored_stream.sh` makes a committed write to the leaver's id before counting; local, `quiet light`, Release binary at strata:153f0d02 (master's pin, Xapiand:c07956382's build): fixed script passes (7 volumes), master's script fails `volumes 7 -> 8, GET 200`, the CI line. t10_lua: `docs/dev/flakes.md` entry (lead msg: no harness change). lsof and ALLOW: pending (Blocked on) |
 | A3 | <no evidence yet> |
 
 Also examined, out of scope: arm64 ctest single-run failures cluster_process_admission (run 51233168105,
@@ -49,7 +42,8 @@ t2_restore_stream_asan exit 1 in 51197208722..51358162826 (no tail printed).
 
 ## Result
 
-A1 written: docs/dev/platform-rows-red.md. No code changed.
+A1 written: docs/dev/platform-rows-red.md. A2 so far: harness/stored_stream.sh drives the checkpoint that
+unlinks a left upload's volume; docs/dev/flakes.md records the t10_lua miss.
 
 ## Rulings I made
 
