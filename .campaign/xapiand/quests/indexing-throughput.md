@@ -14,11 +14,8 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
 - A4 One encode: each document is encoded once on its way to strata; output identical.
 - A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
-
 
 ## Contracts
 
@@ -70,6 +67,19 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
   with shards written at once, not with a RESTORE's size; steady state is ~80 MiB against T3's 95-100.
   A lower point trades the throughput back (probe 68add0d80: C-wiki 0.907 docs/s at 2 MiB). A strata
   budget that releases the write buffer without a checkpoint is a hunt row, not this quest.
+
+Lead, 2026-12-23 (converge): split A3 into indexing-allocations.
+
+- Lead, 2026-12-23 (A5, A6, CI): A5 means its text. Master already writes different shards at once,
+  one child per shard (handler.cc:3349-3397), and the two-shard crash arm, TSan and the
+  one-child mutant prove it. The design's S5 pipelining is not this quest's: it becomes a hunt row.
+  harness/async_allowlist.tsv joins the file set for `seam_tap_mtx`'s row (shard.cc:1620, test-only,
+  WorkPool worker). A6's Linux half runs on document-gate's qemu VM (D105) with
+  memory-floor-linux's job.sh, after the landing code is fixed. The TSan crash-test abort (strata
+  `owner_break`, plain_macos ack=none, 1 of 4 CI runs) blocks landing until its stack is read and
+  attributed.
+
+Lead, 2026-12-23 (converge): split A6 into indexing-table.
 
 ## May land early
 

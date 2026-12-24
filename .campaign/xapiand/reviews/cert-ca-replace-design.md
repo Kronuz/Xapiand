@@ -327,3 +327,111 @@ settled by the hooked C11 run named above, as an implementation criterion and no
 round. Still not checked: `NodePins::verifies` under the second CA of a same-subject pair
 (consensus C9); the cap of the renewal backoff under a whole-cluster restart mid-`resigning`
 (cert_renewal.cc:286-292); strata's own consensus pin.
+
+## Re-check (F2: the cut cell, Xapiand:c058c0b9a)
+
+Commit: c058c0b9a
+Verdict: CHANGES
+
+Scope: the design-only change F2 (docs/mechanisms/ca-replace.md "The cut cell", the journal's F2
+entry and ruling, msg-3). Nothing is built, so no job covers it. I read the table against
+cert_renewal.{h,cc}, membership_node.cc (judge, answered, missed, nobody, cold, admit_here,
+admission_step), membership_root.cc prepare_admit, node.cc's wiring, consensus core.h
+(CheckQuorum), and r4/f2-paused-through-settle.log.
+
+### Evidence I relied on
+
+- r4/f2-paused-through-settle.log. It shows the cut (node1 resumes with [B, A], leaf A, `trusts`
+  2, `signed` 1, unverified at its peers) and the stale leader's step-down: its table judges every
+  peer down at 20:20:53.078, and its own standing goes `down` at :53.330. CheckQuorum explains the
+  step-down (consensus core.h:1867-1868: a leader whose voters have not answered within an election
+  timeout steps down). So the "cut node still leading" paragraph holds without a new rule.
+- The round the cell fires is start cell 2's round: the same `renewal_request` pins of ca.pem, the
+  same exchange, and the same `save_source`. The journal records that A2 `down-during` renews a
+  [B, A]/leaf-A node under B at members holding [B]. The cut round inherits that path. No new
+  signing or admission path is added.
+
+### What I checked myself
+
+1. **Trigger, false fires.**
+   - One CA (steady): it never fires.
+   - Steady with two CAs after a replacement ([B, A], leaf B): the leaf is under the first CA, so it
+     does not fire.
+   - The cell can fire outside the cut only in `trusting`, at every node with [B, A] and leaf A:
+     after a whole-cluster partition, a root quorum loss, a root failover, or a load gap longer than
+     S. The cost is bounded. Rounds fire at Unheard + u x W, and Heard drops the unstarted ones and
+     the cut backoffs. While there is no leader, rounds are refused `unavailable` at members
+     (cert-renewal.md row "no root leader"), so they cost little. Only rounds that issue between a
+     new leader's election and each node's Heard (about one keepalive) re-sign under A. That is one
+     extra signature, at most members / W ≤ 1/c. Harmless, as for start cell 2.
+   - A joining or just-started node: `start()` sets `answered_at_` (membership_node.cc:413), and
+     start cell 2's due round makes the cell's precondition ("armed at R, no round due") false. A
+     first applied `trusting` directory re-arms it at R. Token joins are refused mid-replacement
+     (D12).
+2. **Trigger, misses.** The edge fires only at the standing transition, so it misses one ordering:
+   the precondition becomes true while the node is already `down`. See D9.
+3. **Loop and storm.**
+   - No loop. Episodes alternate only through Heard, and a cut node hears no root leader: every
+     Control link to it fails verification. A stale cut leader steps down by CheckQuorum.
+   - A renewal under A from a stale leader leaves the node `armed` at R. The next episode starts at
+     the stale leader's step-down, and its round goes to members under B.
+   - A leader still holding [B, A] after settle answers the cut node. That answer brings the
+     settled directory (`fetch`, membership_node.cc:648), and the invariant then makes a round due
+     at once.
+   - Storm: first rounds are spread at members / W, which is the renewal window, the limiter. Their
+     retries are not spread by W. After a long partition of many cut nodes, the backoff cap
+     (min(5 min, L/24), no jitter) bounds the rate, and join-pool refusals push them back. This is
+     the existing failure row "renewals past the leader's rate", the same as `resigning`'s-deadline
+     down nodes before F2 (N22).
+4. **Races.**
+   - Resume mid-settle: the due round fires on the wall clock, and a written [B] pins B.
+   - Heard while `due` or `saving`: the round runs to its end.
+   - A directory that applies while a cut round is pending (fetched from a member, :648): the
+     current code (`evaluate`, cert_renewal.cc:205-221) replaces the pending round by the
+     invariant's answer, which is the right outcome but has no row (N18).
+   - Duplicate-boot clock: `answered` sets `answered_at_` before `admission_step` (:634, :641), and
+     a resumed node keeps its boot. `admit_here`'s `mine` holds (:197-199), so no `duplicate` is
+     answered, and a refresh is admitted normally.
+   - A replacement starting again (G+1) while a node is cut: `trusting` waits for every member, a
+     down one included, for up to 10 min. The cut round, or its backoff (cap ≤ 5 min), renews under
+     B while `trusting(G+1)` still signs with B, and the peers hold [C, B]. That path ends well, but
+     it has no row (N19). From `resigning(G+1)` on, the node pins neither C nor a member leaf under
+     C, so it is the token flow, as D1's behind rows already say.
+5. **Security.** The cell changes when a round fires, not what the leader admits.
+   - `prepare_admit` refuses a retired identity before the token check (membership_root.cc:211-221).
+     An unknown key gets `token`. A routine renewal at R and start cell 2 already offer the same
+     exchange to the same key.
+   - A removed member is refused `retired`, and its Renewal stops (cert_renewal.cc:368-370).
+   - A node that pins only A (behind at `trusting`'s deadline) fails the cell's two-CA condition,
+     and its exchange answers `ca`. It stays on the token flow.
+   - No node gains a B leaf it could not get by restarting before F2.
+6. **A test per row.** Most rows hold.
+   - The `trusting` (`cut-kept`), `signed` and two-CAs-steady (`cut-no-leaf-check`) rows are held.
+   - The cut rows (`partition-through-settle`, `cut-ignored`) are held.
+   - The unit failure, Heard and Heard-while-due cases are held.
+   - Weak: the `settle` row's named tests (`crash-save`, `late-save`) do not exercise Unheard (N20).
+   - Weak: `quorum-loss-trusting`'s "at most one renewal under A per node" also passes when Heard
+     keeps the cut backoffs, since the retry then renews under `resigning`'s B. The unit `cut`
+     "failure, then Heard: R" holds that rule (N21).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Where | How checked | Finding | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|---|
+| D9 | yes | gap | this branch | ca-replace.md "The cut cell", **Unheard** and **One per episode**; membership_node.cc:634, :648, :714-724, :531-541 | read: walked the sequence through the cited code | The cell fires only on the standing's transition to `down`, with its other conditions read at that instant. A node already `down` when they become true never fires. Path: the node cannot reach the root leader but can reach members. `missed` moves to the next member (:714-724) or `nobody` (:531-541), whose answer starts `fetch` (:648) without setting `answered_at_` (:634 sets it only for `answer.leader == from`). The node applies `trusting` and loads [B, A] while `down`, then is stopped or fully partitioned before `resigning` reaches it. It resumes cut after settle, standing still `down`: no transition, so no round, and it stays cut until R. The same miss happens when Unheard arrives while a start-cell-2 round is pending, and the first `trusting` directory then re-arms the node at R while it is still `down`. The table's `cut` state holds both nodes, but its events assume Unheard came last. | The cell fires once per `down` episode, at the first moment its whole condition holds: two CAs loaded, leaf not under the first, armed at R, standing `down`. Evaluate it at Unheard and at each `loaded`/save while `down`. Heard still ends the episode, so one-per-episode keeps the no-loop property. Add the row and a unit `cut` case: Unheard at settled(A) with one CA, then `trusting` [B, A] loads while `down`, so the cut round is due within u x W of the load. Also the pending-start-round variant. Mutant `cut-edge-only` (fires only at the transition) fails it. | the Renewal's input is stale while the node is cut | "" |
+| N17 | no | nit | this branch | **Heard**, row "cut, the cut round fails" | read | "A backoff whose round started as a cut round" can be read as covering only the first failure's backoff. The second retry is a backoff round. | State that the cut mark lasts for the episode, until Heard or an issued round. The unit case fails twice, then Heard: R. | the Renewal's input is stale while the node is cut | "" |
+| N18 | no | gap | this branch | the table; cert_renewal.cc:205-221 | read | A directory that applies while a cut round is pending has no row. Today's `evaluate` replaces the round with the invariant's answer: due at once at settled with leaf A, R at a real `trusting`. That answer is correct. The implementation must keep it, and it must not let the cut mark block `evaluate`. | Add the row: "the applied directory's invariant replaces a pending cut round, as it replaces a start round". Add the unit: Unheard, then settled [B] applies, so the round is due at once. | the Renewal's input is stale while the node is cut | "" |
+| N19 | no | gap | this branch | the table, races | read: D1's wait sets, the backoff cap at cert_renewal.cc:480-492 | "A CA replacement starting again" (one of msg-3's races) has no row. The outcome is benign: `trusting(G+1)` waits on the down member, the cut round or its capped backoff renews under B within that wait, and from `resigning(G+1)` on it is the token flow. | Add the row with that reasoning. A test is optional (no new mechanism). | Renewal answers every step | "" |
+| N20 | no | nit | this branch | row "settle" | read | `crash-save` and `late-save` test the writer's ordering, not "Unheard does nothing at settle". | Name the unit `cut` case instead: Unheard with a round due at once leaves `until()` unchanged. | the Renewal's input is stale while the node is cut | "" |
+| N21 | no | nit | this branch | row "trusting, every node" | read | The process check "at most one renewal under A per node" passes even when Heard keeps the cut backoffs. Only the unit case holds that rule. | Keep the unit as the row's holder. In the process case, count the renewals under A against the rounds in flight at the heal, as a reported number, not as a gate. | the Renewal's input is stale while the node is cut | "" |
+| N22 | no | nit | main | **Unheard**'s rate sentence | read | "Spreads its rounds at members / W" holds for first rounds only. Retries after a long outage of many cut nodes run at the backoff cap, with no jitter, and can exceed the leader's rate briefly. Join-pool refusals bound this, the same as before F2. | Say so, and cite failure row "renewals past the leader's rate". | Renewal answers every step | "" |
+
+### Not run
+
+No job. The cell is unbuilt, and D9 is a sequence through the cited code. Its fix is the unit case
+and mutant named above, and it needs no further text round. I did not check the following:
+
+- The join port's acceptance of a leaf-A client at a member holding [B]. I rely on A2
+  `down-during` as the journal records it, at no job of this commit.
+- The node's `on_admission` stop of the Renewal on `duplicate` (server.cc:285).
+- `partition-through-settle`'s timing at a CheckQuorum longer than the test's.
