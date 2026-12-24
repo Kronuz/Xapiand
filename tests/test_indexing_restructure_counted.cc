@@ -403,11 +403,12 @@ struct Bound {
 };
 
 // Step S2 (D3.2's map_values, D3.4, D3.5, L2) over its parent head Xapiand:6c49dc4dd, which counts prepare 130.62 /
-// 103.91 and take 132.85 / 107.16 per C-logs document / C-wiki article. S2's rows: walk nodes 12 / 4, id strings
-// 2 / 2.1, the record 12.3 / 12.5 (14.3 / 14.5 to 2 / 2), term generation 2 / 1, and in take `_pending_terms` 2 / 2.
+// 103.91 and take 132.85 / 107.16 per C-logs document / C-wiki article, less S2's rows as each cell holds them (the
+// lead's ruling; docs/perf/indexing-allocations.md): walk nodes 12 / 4.22, the record 8.32 / 8.59, the slot list's
+// copies 1 / 1.05, term generation 2 / 0, and in take `_pending_terms` 1 / 2. The rest of the record and id rows is S3's.
 constexpr Bound BOUNDS[] = {
-	{"logs", 130.62 - 28.3 + 1, 132.85 - 30.3 + 1},
-	{"wiki", 103.91 - 19.6 + 1, 107.16 - 21.6 + 1},
+	{"logs", 130.62 - 23.32 + 1, 132.85 - 24.32 + 1},
+	{"wiki", 103.91 - 13.87 + 1, 107.16 - 15.87 + 1},
 };
 
 const Bound& bound_of(const std::string& corpus) {

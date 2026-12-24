@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261224-074124-66af43 261224-074128-b8d65d 261224-074130-a3cc1f 261224-074133-940a1b; blocked on lead: S2's counted bound
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -64,18 +64,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. S2: the lead rules on the counted bound (Blocked on); then the counted job at the ruled bound.
+1. S2: the round's jobs at the ruled bound; then review.
 
 ## Blocked on
 
-- Lead: S2's counted bound. Written from the design's rows (rule: parent minus rows plus one per document) it
-  is unreachable in the cells: S2 removes every row in full where the cells hold it, but the record row's other 4
-  (`Data::Data`'s parse 3, the finalise side) run in the shard's turn, outside both cells, and the id row's last
-  copy is `StrataDocument`'s value (S3). Measured: prepare 107.32 / 90.08, take 108.47 / 91.29 against 103.32 /
-  85.31 and 103.55 / 86.56 (docs/perf/indexing-allocations.md, per-site table). Options: (a) the bound from the
-  rows as the cells hold them: prepare 108.30 / 91.04, take 109.53 / 92.29 (passes by about one); (b) keep the
-  design's bound and widen S2 to the out-of-cell sites (finalise_write is shard.cc, S3's file set); (c) move the
-  bound to the server count. Recommend (a), with the server count recording the out-of-cell part.
+Nothing.
 
 ## Evidence
 
@@ -103,6 +96,10 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- Lead's ruling (2026-12-24, option (a)): S2's counted bound is the parent's count less S2's rows as each cell holds
+  them, plus one per document: prepare 108.30 / 91.04, take 109.53 / 92.29. The record row's out-of-cell 4 and the id
+  row's last copy are S3's (hand-off in docs/perf/indexing-allocations.md, "S3: what S2 hands it"); the server count
+  at S2 stands beside the design's 201.7 / 355.2.
 - S2: `map_values` becomes `SlotValues` (schema.h), a member of the Schema like the map it replaces: one walk uses a
   Schema at a time and nothing in it crosses a suspension, so it keeps its capacity per Schema with no guard. Sorted
   and deduplicated per slot at `take`, the order and bytes `std::set` gave (identity harness proves it).

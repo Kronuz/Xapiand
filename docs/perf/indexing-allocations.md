@@ -34,9 +34,19 @@ Each S2 row, as its sites show in the cells (parent minus S2, per document, C-lo
 
 The cells see the whole of every row except two: the record's other 4 (`Data::Data`'s `parse` 3, the finalise side)
 run in the shard's turn, which neither cell reaches, and the id row's remaining copy is the value list
-`StrataDocument` owns. So the bound written from the design's rows (parent minus rows, plus one per document) is 4.0 /
-4.8 (prepare) and 4.9 / 4.7 (take) below what S2 reaches in the cells; written from the rows as the cells hold them
-it is 108.30 / 91.04 (prepare) and 109.53 / 92.29 (take), which S2's counts pass by about one.
+`StrataDocument` owns. A bound written from the design's rows (parent minus rows, plus one per document) would sit 4.0 /
+4.8 (prepare) and 4.9 / 4.7 (take) below what S2 reaches in the cells. By the lead's ruling each cell's bound is the
+parent's count less S2's rows as that cell holds them, plus one per document: prepare 108.30 / 91.04, take 109.53 /
+92.29. The parent fails it (job 261224-070349-c3eca3 at the design-row bound; the ruled bound's own run is below).
 
 Server count (`counts_all.sh`, all layers, per document): the parent 250.53 / 394.97 (job 261224-071315-38c367),
 S2 SERVER_S2 against the design's 201.7 / 355.2 after S2.
+
+## S3: what S2 hands it
+
+S3's bound counts, besides its own rows, what S2's rows name but the cells did not reach:
+
+- The record row's other 4 per document: `Data::Data`'s `parse` 3 and the finalise side (`finalise_write`'s
+  `set_obj`, `flush` and copies, shard.cc), in the shard's turn.
+- The id row's last copy, 1 / 1.05: the slot value list `StringList::serialize` builds, which `add_value` moves
+  into the `StrataDocument` that owns it; it goes when the document borrows its storage.
