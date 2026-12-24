@@ -34168,15 +34168,15 @@
       "needs": [],
       "parked": "2026-12-23T04:11:23",
       "provides": [],
-      "reason": "parked: the design review's model predicts ~1.000x on C-logs (B1); revisit once indexing-throughput settles whether a restore request checkpoints, or a workload keeps 4+ commits per group in flight",
+      "reason": "park condition met (request checkpoints kept, Xapiand:49d498507); rerun the design model at master after indexing-table's speed table; unpark only if it predicts more than the A/A spread",
       "repo": "../strata",
       "risk": "high",
       "status": "blocked",
       "title": "Concurrent commits in one index group share one device flush",
       "until": [
-        "indexing-throughput"
+        "indexing-table"
       ],
-      "updated": "2026-12-23T04:11:23",
+      "updated": "2026-12-24T05:49:18",
       "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
