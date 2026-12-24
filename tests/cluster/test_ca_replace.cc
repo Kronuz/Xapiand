@@ -663,9 +663,9 @@ void test_cut() {
 	const milliseconds small(20);  // W0 = W
 	{
 		// N17, N21: the cut round fails twice, its mark kept through the backoff; Heard: armed at R (mutant cut-kept).
-		setup(f.b.certificate + f.a.certificate, f.under_a);
+		setup(f.a.certificate, f.under_a);  // [A] at start: no start round racing the real-time timer
 		Harness h(dir, f.cluster, std::nullopt, small);
-		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 		h.poll();
 		const auto r = h.renewal->until();
 		h.renewal->unheard(true);
@@ -690,9 +690,9 @@ void test_cut() {
 			const auto d = dir / ("node" + std::to_string(i));
 			write(d / "node.key", f.under_a.key);
 			write(d / "node.pem", f.under_a.certificate);
-			write(d / "ca.pem", f.b.certificate + f.a.certificate);
+			write(d / "ca.pem", f.a.certificate);  // [A] at start: armed at R, no start round racing the real-time timer
 			auto& h = *nodes.emplace_back(std::make_unique<Harness>(d, f.cluster, std::nullopt, small));
-			h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+			h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 			h.poll();
 			rs.push_back(h.renewal->until());
 			h.renewal->unheard(true);
@@ -714,9 +714,9 @@ void test_cut() {
 	}
 	{
 		// Heard while the cut round is in flight: it runs to its end; failing, it re-arms at R, no backoff.
-		setup(f.b.certificate + f.a.certificate, f.under_a);
+		setup(f.a.certificate, f.under_a);  // [A] at start: no start round racing the real-time timer
 		Harness h(dir, f.cluster, std::nullopt, small);
-		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 		h.poll();
 		const auto r = h.renewal->until();
 		h.renewal->unheard(true);
