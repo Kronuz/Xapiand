@@ -14,9 +14,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Round 1 (implementation; option (a)), code worktree consensus-wt/xapiand/consensus-graceful-close. `HostTransport::ended`: a Control end `closed` (close_notify) starts `Lane::confirm_until` = now + dead_after and `confirm(k, node)`: dial (pump) at once and each `redial` tick (asio timer `Lane::confirm`), cleared by `established`; at the deadline with no link, `node_gone(node)` (the old per-loop report, extracted). `failed`/`dead` report at once as before; `stop()` cancels the ticks. `Connection`: `ERR_clear_error()` before SSL_do_handshake, SSL_read, SSL_write, SSL_shutdown. Tests: new test/transport/graceful_test.cc (`rotate` A1, `stopped` and `back` A2), connection_test `queued_error` (A3). docs/mechanisms/host-transport.md: Node gone gains the rule, its lifecycle table, the edges, the cases.
 
+- Fix round 1 (correctness review CHANGES: G1; N1-N4), consensus:6dce38a. graceful_test `hang` (G1); connection_test `queued_error_write`, `queued_error_handshake` (N1); CMakeLists rotate comment back on its target and `hang` ctest entry (N2); host-transport.md cases table gains `hang`, rotate's row says why the term check holds under `graceful-gone` (N3). Mutants regenerated at 6dce38a, one site each (~/.scratch/xapiand/consensus-graceful-close/r1/mutants.py): graceful-gone 3b57935, graceful-never-gone 978d1fd, dialing-stops-confirm 8ceba30, read-clear-kept 3ee6b32, handshake-clear-kept 3860a45, write-clear-kept ace479b (branches `mutant/xapiand/consensus-graceful-close/NAME`). Pushed.
+
 ## Next
 
-1. Read the round's jobs (Evidence); push done once they are queued; then the correctness review.
+1. Round 1's jobs (Evidence) and CI end; then the lead re-runs the correctness review.
 
 ## Blocked on
 
@@ -24,7 +26,7 @@ Nothing blocks. For the lead (files held by consensus-snapshot-progress):
 
 - CMakeLists.txt: built ahead on this branch (the lead's brief allowed it for an unavoidable new target), 8 lines before `add_executable(consensus_transport_rotate_test ...)`: the `consensus_transport_graceful_test` target and `foreach(c rotate stopped back)` ctest entries `consensus_transport_graceful_${c}` (FIXTURES_REQUIRED consensus_tls, TIMEOUT 60). Why not links_test.cc: its anonymous-namespace `Loop`/`Host`/`fixture`/`context` collide with rpc_hosts.h's host harness, and its one ctest entry runs every case under TIMEOUT 30, too short beside A1's 3 s hold and A2's dead_after waits under TSan.
 - CHANGELOG.md entry (not edited): "Transport: a Control link closed gracefully (close_notify, as a rotating reload closes it) is no node gone: the host redials and reports the node gone only when no Control link is up `dead_after` after the close; a failed or dead link reports at once as before. `Connection` clears the loop thread's OpenSSL error queue before every SSL call, so a stale error from other code no longer ends a link."
-- Detent (LIBRARY_BOUNDARIES.md, its lead): behavior change: `on_node_gone` after a graceful Control close comes at dead_after (5 s) when the redial fails, instead of at the close.
+- Detent (LIBRARY_BOUNDARIES.md, its lead): behavior change: `on_node_gone` after a graceful Control close comes at dead_after (5 s) when the redial fails, instead of at the close. Review N4: a Control link that closes gracefully again within each dead_after (a rotation storm) is never reported gone; the peer answers TLS and hellos each time.
 - docs/mechanisms/host-connection.md (outside the file set) could name the error-queue rule; connection.h's header comment carries it.
 - A3 discriminates only under OpenSSL 3: 4.1 (this host's default, /usr/local/include) reports a would-block SSL_read as WANT_READ with an error queued (probe below). Its jobs build against openssl@3 through an include shim (~/.scratch/xapiand/consensus-graceful-close/ssl3, a symlink to /usr/local/opt/openssl@3/include/openssl: clang keeps /usr/local/include ahead of `-isystem openssl@3` and drops a same-directory `-I`). Xapiand builds with openssl@3; CI's Linux rows run OpenSSL 3.
 
@@ -39,10 +41,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-204911-4940b5 (graceful_rotate at 890eba0); fails-without 261223-204914-20516b at `graceful-gone` (846c942) |
-| A2 | 261223-204917-0b578e (graceful_stopped, graceful_back at 890eba0); fails-without 261223-204920-085e39 at `graceful-gone` (846c942), 261223-204924-706389 at `graceful-never-gone` (3912f93) |
-| A3 | 261223-204926-7c4279 (connection_test, every case, OpenSSL 3, at 890eba0); fails-without 261223-204929-15a948 at `error-queue-kept` (3ad3ebb), OpenSSL 3 |
-| A4 | CI on the pushed branch |
+| A1 | 261223-213802-ff77af (graceful_rotate at 6dce38a); fails-without 261223-213808-b5ee5a at `graceful-gone` (3b57935) |
+| A2 | 261223-213812-048b97 (graceful_stopped, _back, _hang at 6dce38a); fails-without 261223-213817-e014b6 at `graceful-gone` (3b57935), 261223-213823-2d0039 at `graceful-never-gone` (978d1fd), 261223-213828-31e47b (graceful_hang) at `dialing-stops-confirm` (8ceba30) |
+| A3 | 261223-213840-0b86b5 (connection_test, every case, OpenSSL 3, at 6dce38a); fails-without 261223-213845-9f5e0f (queued_error) at `read-clear-kept` (3ee6b32), 261223-213850-032502 (queued_error_write) at `write-clear-kept` (ace479b), OpenSSL 3 |
+| A4 | CI on the pushed branch at 6dce38a |
+
+Round 0's jobs (261223-204911-4940b5 ... -204939-7fc224, at 890eba0 and its mutants) are superseded by round 1's.
+
+Local, round 1 at 6dce38a's code (quiet light; OpenSSL 4.1 unless named): graceful `hang` passed (listener up 13 ms after the close; host 1 reported host 2 gone once, 1,501 ms after the close; dead_after 1,500, redial 200, lag 2 ms), `stopped` passed (once, 1,501 ms); connection queued_error, queued_error_handshake, queued_error_write passed under 4.1 and 3 (write: 1 frame of 1,048,576 bytes, both ends open). Mutants (local): dialing-stops-confirm `hang` FAIL "A2: host 1 reports host 2 gone" (0 reports at 3.5 s); write-clear-kept (OpenSSL 3) queued_error_write FAIL (0 frames, both ends failed); handshake-clear-kept (OpenSSL 3) queued_error_handshake passes (an equivalent mutant: Review findings, N1).
 
 Probe 261223-204939-7fc224 (no `--for`): rotate_test, groups driver/rotate-*/reconnect/threads/identity/refill, rpc_host, links, hello, graceful, connection at 890eba0. Mutant branches `mutant/xapiand/consensus-graceful-close/{graceful-gone,graceful-never-gone,error-queue-kept}` (written by consensus build/mutants.py, not committed).
 
@@ -60,7 +66,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - **The deadline**: dead_after (`links.connection.dead_after`, 5 s default) from the close, on the connection's loop clock; ticks every `redial` (200 ms); the tick at the deadline reports whether or not a dial is in flight. No late rule (deadline.h): its 1 ms threshold against an asio timer would extend most deadlines under TSan load and double A2's bound; a loop that did not run past the deadline reports at its next turn, no worse than the base, which reported at the close.
 - **Only `ConnectionEnd::closed` defers**: `failed` (truncated stream, TLS/socket error, abort; a peer's `stop()` aborts, so no close_notify), `dead` and `stuck` report at once. The local end's own graceful close (the rotating host) defers too, so the rotating host does not drop its peers' leaders either.
 - **After the report** the lane dials on demand only (Raft's next send), as after a failed link: no endless redial of a gone node.
+- **Per-site mutants** (round 1): the clears are one mutant each (read-clear-kept, handshake-clear-kept, write-clear-kept) instead of round 0's all-four `error-queue-kept`, so each fails-without job names the clear it proves; A3's fails-without jobs run their one case after the certificates fixture.
 - **"Stops cleanly" in A2**: host 2 refuses every hello (check_boot), closes by a rotating reload, then stops (no listener): host 1's redials meet a refusal, then ECONNREFUSED. A pure "stop" aborts (failed) and is reported at once, covered by groups_test driver/quiescent.
+
+## Review findings (correctness, round 0 at 890eba0)
+
+- **G1** (blocking), fixed in 6dce38a: graceful_test `hang` as the probe does it: after the close host 2 stops and `silent_listener` binds its port (listen, never accept), so host 1's redial connects and hangs in the TLS handshake; every wait stays under the 5 s handshake deadline. Checks values: one report, at >= dead_after and <= dead_after + redial + lag + 500 ms past the close, the listener up a redial before the deadline. Fails-without 261223-213828-31e47b at `dialing-stops-confirm` (`|| lane.dialing` in confirm's early return). Class: "gone is reported at dead_after past a graceful close on every redial outcome"; sites: redial refused (`stopped`), refused then back (`back`), connect refused (`stopped`, after host 2 stops), handshake hangs (`hang`, new), the link up again (`rotate`, `back`), a fresh failure after a re-link (probe `flapfail`) and a second close (probe `reclose`): the last two are the reviewer's probes, head passing; the outcome they check (failed reports at once; a new close restarts the deadline) is the base rule for `failed` and the documented N4 behavior, not a redial outcome, so no new test.
+- **N1**, done for the write; the handshake one cannot fail; the shutdown one cannot be driven. `queued_error_write` (16 KiB send and receive buffers, one 1 MiB frame: the writer's SSL_write meets WANT_WRITE with the error queued) fails under `write-clear-kept` with OpenSSL 3 (job 261223-213850-032502). `queued_error_handshake` passes under `handshake-clear-kept` with OpenSSL 3.6.5 and 4.1: the handshake state machine clears the queue on entry (ssl/statem/statem.c, `state_machine`), so that clear is redundant on these versions; the test stays as the rule's value check for a library that does not, no fails-without job. SSL_shutdown consults SSL_get_error only when it returns < 0, which needs the close_notify's write to block right after a flush that completed (the writer reaches SSL_shutdown only once every queued byte was taken); the socket's free space at that instant is not controllable from the test without raw writes that corrupt the stream or racing the peer's reads, so no deterministic test.
+- **N2**, done: the rotate comment is back on `add_executable(consensus_transport_rotate_test ...)`.
+- **N3**, stated, not changed: under `graceful-gone` host 1's report calls `leader_gone(2)`; the follower's pre-vote reaches a live, resting leader, which answers and stays leader (core.h:1548-1555), and a pre-vote does not bump the term, so GroupState (role, term, leader, resting) after 3 s is the same as without the report: the round leaves no state the Driver exposes. Only the gone count discriminates; host-transport.md's rotate row says so.
+- **N4**, no change: a rotation storm within each dead_after keeps the peer live at TLS and hello level, which is the rule's intent; listed for Detent's lead under Blocked on.
 
 ## Reviewer's questions
 
