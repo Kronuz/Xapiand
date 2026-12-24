@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review
+State: waiting on jobs 261223-205449-2f78da 261223-205456-c7c2b9 261223-205508-fbc84a
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -67,8 +67,8 @@ there anyway; please widen. None is a query-floor-wiki or cert-ca-replace file a
 | Criterion | Evidence |
 |---|---|
 | A1 | [manual] the section above: probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task |
-| A2 | <pending> |
-| A3 | <pending> |
+| A2 | stop_quorum 5 rounds beside 4 busy loops at 4e5855b88: 261223-205449-2f78da; at the base a32376436 with the test from 4e5855b88 (--fails-without): 261223-205456-c7c2b9 |
+| A3 | build-test at 4e5855b88: 261223-205508-fbc84a |
 | A4 | <CI after push> |
 
 Examined: 261223-063759-4bc9c6 (the failing job: node3's `sample` shows every thread idle and the
