@@ -89,3 +89,4 @@ Behavior-preserving steps with identical output and their own before/after (a st
 
 T1 Profile master: CPU per phase, allocations per site, pool lanes, both corpora, macOS (Linux in our VM for the lane question); a ranked list of steps with expected gains (performance, strong, high).
 T2 onward: the ranked steps, one at a time, each with identity and a before/after.
+- Lead, 2026-12-24: T4's mutants 261223-181906-1e871d and -7b3f9e are dropped from A4: they mutate T4's speculation, removed by T4's revert (Xapiand:16104062e); M2's pass was vacuous (its guard matched shard.cc:1555), not a survivor. A5 reads as written: different shards write concurrently with one shard's order, durability and commit row unchanged. Design S5 (pipelining one shard's chain past the quorum wait) is a separate mechanism, not this quest. C2 stays blocking until its CI TSan abort (owner_break, owner.hh:55) is root-caused from the CI stack.
