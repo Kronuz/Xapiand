@@ -29714,7 +29714,32 @@
       "worktree": ""
     },
     "duplicate-boot-clock": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T02:41:03",
+          "base": "1d15be9f52cace7aac6df010561466b33dd7657f",
+          "blobs": {
+            "docs/mechanisms/membership-admission.md": "100644:a216ceec156dc2fc7c8f3bd9d58db3cf766ff8db",
+            "src/cluster/membership_admission.cc": "100644:d553bbff90770bc1ca4f13d4385502f5daa44068",
+            "src/cluster/membership_admission.h": "100644:ef62a02a0a90570527f1fbfa1e9968560777ebf3",
+            "tests/cluster/test_membership.cc": "100644:313fc07e164cb0b7656730d3454d8bd522b217bd"
+          },
+          "by": "review",
+          "commit": "b5b4aa14a150a7aa99e3143f734966a03a102d8f",
+          "criteria": "12665783c8638915",
+          "diffs": {
+            "docs/mechanisms/membership-admission.md": "16dad28a74c9c12f",
+            "src/cluster/membership_admission.cc": "50741de89d5e81f7",
+            "src/cluster/membership_admission.h": "99329e1763cf0a81",
+            "tests/cluster/test_membership.cc": "1b4b259958369669"
+          },
+          "findings": {},
+          "note": "",
+          "review": "64dab004ae3402e1ca32d51c9108053483051b8a",
+          "reviewed": "ac40073207ac96f23432fd9477ca131575ab5573",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "1d15be9f52cace7aac6df010561466b33dd7657f",
       "branch": "quest/xapiand/duplicate-boot-clock",
@@ -29769,7 +29794,7 @@
       "risk": "high",
       "status": "review",
       "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
-      "updated": "2026-12-24T02:26:55",
+      "updated": "2026-12-24T02:41:03",
       "worktree": "../Xapiand-wt/xapiand/duplicate-boot-clock"
     },
     "e2e-harness": {
