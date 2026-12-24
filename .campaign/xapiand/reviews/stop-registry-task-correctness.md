@@ -29,7 +29,9 @@ variant of test_stop_quorum's cluster: 12 tombstones naming node3, node2 down, n
   - `admitted` (SIGTERM at "admitted node 3", before Ready): the same abort, `FAIL: ... exits 0 (-6)`.
   - `acked` (20 writes acknowledged by node3 itself after its restart, then the test's frozen-node1 stop): 3 of 3
     passed; every acknowledged write read back at node1 and node3.
-- 261224-024409-55be09 at the mutant 2d0f4c64d (`ready`, `admitted`): running at writing.
+- 261224-024409-55be09 at the mutant 2d0f4c64d (the base's behavior: no map quiesce), failed as expected:
+  `ready` reproduced msg-1's stall in round 4 (`exits 0 (75)`, `36.11 s`, a registry task outlived the drain),
+  and `admitted` aborted (-6) in round 1, as at the head: S1 is there without this branch's change.
 - 261224-034722-97e8c6 at the quest's base 12d5de49a (`ready`, `admitted`): the attribution run for S1, queued.
 
 Question 1 (read: shard_map.cc:291-410, node.cc:586-611, manager.cc:1514-1590, server.cc:757-859): on the
