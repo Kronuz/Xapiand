@@ -17436,6 +17436,21 @@
         "todo": "05654a5d"
       },
       "text": "to do, critical path first:\ntodo: review consensus-snapshot-progress (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set consensus-snapshot-progress status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T05:09:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T05:09:43",
+      "by": "campaign",
+      "closed": "root-pin-index waits on root-pin-aliases' landing; aliases waits on strata's macos-arm64 job, which GitHub failed to give a hosted runner three times (capacity); fourth attempt requested",
+      "id": "msg-1398",
+      "settles": {
+        "todo": "8df176ec"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-pin-index (nothing moved it for 61 min: waiting on landings: root-pin-aliases (then repin to strata main and rerun the suite, A1, A2 and A3 at the repinned head; the 15 jobs at 4713dacfb/bbf9243ce passed or killed as expected); new): `campaign status root-pin-index`, or park it with a reason"
     }
   ],
   "pins": [
