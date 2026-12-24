@@ -1,6 +1,6 @@
 # indexing-table: journal
 
-State: waiting on jobs 261224-065711-10eeff 261224-065713-e3f2f2 261224-065716-0dea97 261224-065718-d324f9 261224-065721-7af79f 261224-065723-9df90a 261224-065734-115f23 261224-065736-a5f449 261224-065738-870e7f 261224-065741-1fab3c 261224-065743-b4f718 261224-065746-dd275a 261224-065748-26b8aa 261224-065751-8c2b12 261224-065753-36ebd7 261224-065756-f085cd
+State: waiting on jobs 261224-073539-1a8a63 261224-073553-f1045b 261224-073556-d63348 261224-073559-321659 261224-073602-e09cd8 261224-073605-571913 261224-073608-1a8651 261224-065734-115f23 261224-065736-a5f449 261224-065738-870e7f 261224-065741-1fab3c 261224-065743-b4f718 261224-065746-dd275a 261224-065748-26b8aa 261224-065751-8c2b12 261224-065753-36ebd7 261224-065756-f085cd
 Quest: .campaign/xapiand/quests/indexing-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,10 +27,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. When the rows end: `python3 -I .scratch/indexing-table/table.py mac .scratch/indexing-table/mac/rows` and
-   `table.py linux .scratch/indexing-table/linux/out 200000|50000 5` (the Linux dirs are CORPUS-LIMIT-rK).
+   `table.py linux .scratch/indexing-table/linux/out 5`.
    Linux rows wait on the logs smoke 261224-055241-2daac8 (after build B 261224-055234-b75961).
 2. Table into docs/perf/indexing-restructure.md with commits, job ids, host, rerun commands; a Linux loss goes here
    with numbers and stops for the lead (quest Outcome).
+
+- msg (lead, the macOS rows): the first six macOS rows (10eeff, e3f2f2, 0dea97, d324f9, 7af79f, 9df90a, prefix
+  261224-0657) exited 125 before measuring: the VM build 261224-055227-0cce1c ran in the same slot
+  (xapiand-indexing-table) between the smoke's build and theirs. Resubmitted in their own slot
+  xapiand-indexing-table-mac, chained off one macOS build there, each with its own `--build` (a no-op rebuild);
+  the VM jobs keep xapiand-indexing-table and build nothing in it. 261224-071315-38c367 is indexing-allocations'
+  light job in its own slot (xapiand-indexing-allocations, port 19047, done exit 0): no overlap with these rows.
 
 ## Blocked on
 
@@ -47,7 +54,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A6 | pending: macOS (exclusive, 5 rounds each) C-logs ab 261224-065711-10eeff, aa 261224-065713-e3f2f2, sx 261224-065716-0dea97; C-wiki ab 261224-065718-d324f9, aa 261224-065721-7af79f, sx 261224-065723-9df90a. Linux VM (exclusive, one job per corpus and round, arms S B X A): r1 logs 261224-065734-115f23, wiki 261224-065736-a5f449; r2 870e7f, 1fab3c; r3 b4f718, dd275a; r4 26b8aa, 8c2b12; r5 36ebd7, f085cd (same 261224-0657 prefix); then the table in docs/perf/indexing-restructure.md |
+| A6 | pending: macOS (slot xapiand-indexing-table-mac, build 261224-073539-1a8a63; exclusive, 5 rounds each) C-logs ab 261224-073553-f1045b, aa 261224-073556-d63348, sx 261224-073559-321659; C-wiki ab 261224-073602-e09cd8, aa 261224-073605-571913, sx 261224-073608-1a8651. Linux VM (exclusive, one job per corpus and round, arms S B X A): r1 logs 261224-065734-115f23, wiki 261224-065736-a5f449; r2 870e7f, 1fab3c; r3 b4f718, dd275a; r4 26b8aa, 8c2b12; r5 36ebd7, f085cd (same 261224-0657 prefix); then the table in docs/perf/indexing-restructure.md |
 
 ## Result
 
@@ -60,4 +67,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Peak memory per phase: the footprint (macOS, capture.py at 100 Hz) or the cgroup's memory.current (Linux, 20 Hz)
   split at the harness's phase times: start, load (create and send), after (commit, settle, stop); index bytes are the
   harness's disk_bytes after settle. The load runs no query phase (`--runs 0`), as speed-floor's rows did.
+- macOS rows run in their own slot xapiand-indexing-table-mac; VM jobs in the quest's slot (they build in the guest).
 - Jobs at `--commit e5864abe0436`, the landing itself: the quest head's src, CMakeLists.txt and cmake equal it.
