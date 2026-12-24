@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-233115-af737f 261223-233120-b1459b 261223-233149-0e2720 261223-233207-036bf7 261223-231600-b56b9c 261223-231605-7273e5 (final head; the lead commits this edit per D228)
+State: ready for review (r7: master merged at Xapiand:2efe3567f, change 5 reverted at Xapiand:95a94b7e5; jobs next)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,6 +23,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Xapiand:a568c7d2e's binaries (iteration, not evidence): C-wiki base -> c5 0 of 876 bodies differ, C-logs 0 of 1290;
   change 5 stays. Final-head evidence queued at fd94be68d (A1 p1 again, A2 stage split, A2b p2 again, the suite).
   No master merge here: indexing-throughput lands first and changes search_views.cc, so the one merge waits for it.
+- r6 A/B read, change 5 reverted (Xapiand:95a94b7e5): `$Q/r6ab.py wiki` over 9c3136..4a0c19, c5/base p50 1.10-1.27
+  on every C-wiki class against an A/A (c5 again / c5) of 0.84-0.98: no win, the third loser in a row (D198).
+- r7 (after indexing-throughput landed): `git merge master` at Xapiand:2efe3567f, clean (the revert left this branch
+  no search_views.cc hunk; master's is restore_database_view, the write path). Final-head evidence at the merge.
 
 ## Next
 
