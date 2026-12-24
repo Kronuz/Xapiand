@@ -96,7 +96,7 @@ add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURC
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install drop read patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove
+foreach(c place join leave restart install drop read quiesce patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove
 		view_schema_replace view_tombstone view_erase view_fill_race view_hit_no_post view_lead_loss view_close view_bound view_readers
 		view_install view_damaged)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
@@ -123,6 +123,9 @@ if (Python3_FOUND)
 		add_test(NAME cluster_cert_renewal_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cert_renewal.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
 	endforeach()
+	# A stop beside a root without quorum ends in its own work (tests/test_stop_quorum.py, docs/mechanisms/stop.md).
+	add_test(NAME stop_quorum COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/test_stop_quorum.py" $<TARGET_FILE:${PROJECT_NAME}>)
+	set_tests_properties(stop_quorum PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 	# A root leader's stop with its checkpoint's install in flight (test_root_close.py): rounds of up to 60 s.
 	foreach(c held_learner in_flight)
 		add_test(NAME cluster_root_close_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_root_close.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})

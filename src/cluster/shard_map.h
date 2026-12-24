@@ -100,6 +100,9 @@ public:
 	NodeId self() const override { return self_; }
 	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
 	void stop() { *alive_ = false; }
+	// On the home loop, at an open node's quiesce (its root closes there): from now on a lookup answers unknown
+	// instead of asking again, so one in flight ends within its current ask's bound (docs/mechanisms/stop.md).
+	void quiesce() { quiesced_ = true; }
 	// The view's record, else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
@@ -213,6 +216,7 @@ private:
 	std::function<bool(NodeId)> up_;
 	asio::any_io_executor home_;
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // the home loop's: false once stop() ran
+	bool quiesced_ = false;  // the home loop's: true once quiesce() ran
 	Remote remote_;
 	std::size_t capacity_;
 	std::shared_ptr<membership::RecordsView> view_;  // the root records', or this map's own on a node holding none

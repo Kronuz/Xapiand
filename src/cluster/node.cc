@@ -589,6 +589,8 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	at_home([this] {
 		*probe_alive_ = false;
 		probe_timer_->cancel();
+		if (shard_map_ && !closed_)
+			shard_map_->quiesce();  // an open node's root closes below: its lookups in flight answer unknown
 		departures_->stop();
 		membership_->stop();
 		if (renewal_)

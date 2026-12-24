@@ -253,6 +253,9 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 
 namespace {
 
+// One ask of the root leader: a lookup asks again after it, until its own bound.
+constexpr auto ask_bound = std::chrono::seconds(2);
+
 // Whether a failed ask of the root leader is asked again: a read always; a write (create, attributes) only when
 // the root certainly did not take it (not sent, not started, refused by a node that does not lead), never after a
 // timeout, whose outcome is unknown.
@@ -313,6 +316,10 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 		if (!*alive) {
 			return;
 		}
+		if (quiesced_) {
+			done(std::nullopt);   // the node stops: its root lookups answer unknown
+			return;
+		}
 		if (leads()) {
 			// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask is.
 			auto retry = request;
@@ -346,7 +353,7 @@ void
 ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 				std::function<void(Answer)> done) const
 {
-	if (rpc::Clock::now() + backoff >= until) {
+	if (quiesced_ || rpc::Clock::now() + backoff >= until) {
 		done(std::nullopt);
 		return;
 	}
@@ -366,7 +373,7 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 {
 	auto bytes = request.encode();
 	asked_.fetch_add(1, std::memory_order_relaxed);
-	const auto deadline = std::min(rpc::Clock::now() + std::chrono::seconds(2), until);
+	const auto deadline = std::min(rpc::Clock::now() + ask_bound, until);
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, deadline,
 		[this, alive = alive_, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
@@ -381,7 +388,7 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 					return;
 				}
 				// One redirect, to the leader the asked node names (D8's bound on forwards).
-				if (failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
+				if (!quiesced_ && failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
 					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
 					ask(std::move(request), failure->leader, true, until, backoff, std::move(done));
 					return;

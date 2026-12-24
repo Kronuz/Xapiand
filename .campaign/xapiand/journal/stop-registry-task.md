@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,7 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- A1 done (below), before any change. Fix and A2 test written in the worktree; local build running.
+- Round 1 code done: an open node's quiesce quiesces its shard map, so a root lookup in flight
+  answers unknown within its current ask (2 s) instead of asking again to its caller's bound.
+  Local (iteration, not evidence): test_stop_quorum 3 of 3 beside 4 busy loops on the fix (stops
+  1.52, 1.54, 1.55 s) against 27.04 s at the base; cluster_shard_map quiesce, read, view_close
+  pass.
 
 ## A1: the registry task that outlives the drain
 
@@ -49,9 +53,7 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 
 ## Next
 
-1. Local: test_stop_quorum and cluster_shard_map_quiesce on the fix build; cold_lagging.
-2. Commit the fix, State ready for review, submit A2 (`--for A2`, `--fails-without` at the base)
-   and `campaign verify --for A3`.
+1. Read the A2/A3 jobs (State's ids); push the branch once they are queued.
 
 ## Blocked on
 
@@ -79,3 +81,15 @@ main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 ## Rulings I made
 
 - The probe stays scratch (never committed).
+- The fix is in the shard map, not in reconcile: the class is "a root lookup in flight at an open
+  node's quiesce asks again to its caller's bound". Its sites, all ShardMap::lookup_from/again
+  (record, read, stamped, paths, tombstones, create, attributes, index_at, the blocking reads of
+  register_indexes): one flag covers them; the not-leader redirect is skipped once quiesced too.
+  Checked, not changed: `Server::ask` (a leave's nudge) answers not_connected at once after the
+  quiesce (`serving()` is null) and an ask in flight ends at its 5 s; `found_at`'s retries are a
+  create request's, bounded by its deadline and the HTTP stop's graces; local index work
+  (wake_index, replica steps) has no root wait. A closed cluster of one is not quiesced: its own
+  root serves its drain until unbind.
+- A2's bound: STOP_OWN_WORK = 2 s (one root ask) + 5 s (SHUTDOWN_GRACE), against D16's 35 s.
+- The test lives at tests/test_stop_quorum.py (the file set) and reuses
+  tests/cluster/test_cluster_process.py's harness; registered as ctest `stop_quorum`.

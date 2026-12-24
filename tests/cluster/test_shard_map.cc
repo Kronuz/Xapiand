@@ -32,6 +32,8 @@
 //   drop     an index's record erased as a delete erases it (its tombstone, then the last ack's empty one); a path
 //            already erased is done, a path no record can have is refused; nested records stay
 //   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
+//   quiesce  a lookup that knows no root leader, asked again to its 30 s bound, answers unknown within one
+//            backoff of the map's quiesce, and one begun after answers at once (docs/mechanisms/stop.md)
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
@@ -398,6 +400,33 @@ void test_read() {
 	// N16: the shards a search and a resolve read tell no answer from no record.
 	CHECK(root.await(away.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::unknown);
 	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::absent);
+}
+
+// A lookup in flight at an open node's quiesce ends within one backoff (at most 1 s), not at its own bound, and one
+// begun after answers unknown at once: the stop's drain waits on neither (docs/mechanisms/stop.md).
+void test_quiesce() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	// No root here and no leader known: every lookup is asked again to its bound. The client is never called (asks
+	// go only to a known leader); a non-null one marks a node that has a transport.
+	cluster::ShardMap::Remote remote{reinterpret_cast<cluster::rpc::Client*>(&root), [] { return NodeId(0); }};
+	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor(), remote);
+	std::promise<membership::RootRead> p;
+	auto answered = p.get_future();
+	task::spawn(task::scheduler_ref::of(root.scheduler), away.read("a", cluster::unrequested), [&p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+		e ? p.set_exception(e) : p.set_value(std::move(*v));
+	});
+	CHECK(answered.wait_for(std::chrono::milliseconds(1500)) == std::future_status::timeout);   // still asking again
+	const auto quiesced = std::chrono::steady_clock::now();
+	asio::post(root.io, [&away] { away.quiesce(); });
+	REQUIRE(answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+	const auto took = std::chrono::steady_clock::now() - quiesced;
+	CHECK(answered.get().outcome == Outcome::unknown);
+	CHECK(took < std::chrono::milliseconds(1500));   // one backoff (at most 1 s), not the 30 s bound
+	const auto began = std::chrono::steady_clock::now();
+	CHECK(root.await(away.read("a", cluster::unrequested)).outcome == Outcome::unknown);
+	CHECK_FALSE(root.await(away.tombstones(2, cluster::unrequested)).has_value());
+	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(500));
 }
 
 // R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
@@ -1063,7 +1092,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
