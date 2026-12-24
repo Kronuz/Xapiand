@@ -55,7 +55,10 @@ LOG_BYTES = 16 << 20  # src/database/shard_group.h LOG_BYTES (16 * COMMAND_ENTRY
 TOTAL = LOG_BYTES * 5 // 2  # past twice the bound
 DOC_BYTES = 192 << 10  # random bytes per document, 256 KiB of base64
 WRITE_SECONDS = 30.0  # a document write's answer; the turn's own timeout is 30 s
-STREAM_SECONDS = 8.0  # the stream's pace
+# The stream's pace (5 MiB/s). It outlasts the request's budget (request_budget, 8 s, src/cluster/deadline.h), whose one
+# deadline runs from the request's arrival, so the reads after its body find the root's record only in the node's cache.
+STREAM_SECONDS = 8.0
+SETTLE_SECONDS = 2.0  # before the stream: the root's notices of the index's last record change reach every node
 NEXT_SECONDS = 25.0  # the write after: served in its turn, before the turn's 30 s timeout answers 503
 READ_SECONDS = 30.0  # a copy's read back of an acknowledged write
 WINDOW = 4 << 20  # consensus's Flow::window_bytes (types.h): at most this much received and not yet applied
@@ -251,6 +254,11 @@ def stream(nodes: list[t.Process]) -> None:
     copies, leader = create(nodes, index)
     if leader is None:
         return
+    # A notice of the record's change that reaches the leader after its last read erases the record it cached, and the
+    # stream's reads after its body then ask the root again; the leader's write after the notices caches it again.
+    time.sleep(SETTLE_SECONDS)
+    st, body = t.landed(lambda: t.http_put(leader.http, f"/{index}/warm", '{"x": 1}'), 60.0)
+    t.check(200 <= st < 300, f"{index}: a write at its leader lands after the record's notices ({st} {body[:160]})")
     block = hashlib.sha256(index.encode()).digest() * (1 << 11)  # 64 KiB
     st, said, took = put_streamed(leader.http, f"/{index}/big", TOTAL, STREAM_SECONDS, block)
     t.check(200 <= st < 300, f"{index}: a {TOTAL >> 20} MiB stream answers {st} in {took:.1f} s: {said}")
