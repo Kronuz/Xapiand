@@ -1,36 +1,35 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261224-135944-c77081 261224-135946-688569 261224-135948-852770 261224-135951-101a73 261224-135954-f9b13b 261224-140002-991cf7 261224-140004-4d9a21
+State: ready for review (round 5: review C1, C2, N1 at code 0667b05d5, master merged at 5d4772fea)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 4 (lead's prompt, 2026-12-24): D1's test, A2 restated, the stream's re-cache write kept naming A9, at
-  Xapiand:d6aa064c0. The lead cancelled round 3's five jobs.
-  - D1's test: `test_replica_checkpoint.py BINARY moved`. Switch XAPIAND_AUTOCOMMIT_DELAY_MS (shard.cc `autocommit`,
-    read once): every autocommit sleeps it (cancelled by the server's stop) before pinning. Sequence: one shard at
-    three copies (two copies cannot move the lead: a stopped leader's peer cannot elect alone, and at SIGCONT the
-    leader refuses its pre-votes, run moved3); a RESTORE `?ack=none` of 11 documents of 400 KiB (one entry each,
-    about 800 KB with terms: 8.80 MB in 14 entries, all but the last under half, so no in-turn proposal pays it);
-    A's `owes a checkpoint` notice; SIGSTOP A; a write lands at another copy, whose term is new; SIGCONT A; 6 s to
-    follow; SIGSTOP the other two; A logs `checkpointed what it owed` and closes with its log under half.
-  - Local: head 3 of 3 (moved4, runs/moved.out rounds 1-2): A closes with 0 bytes. No-D1 mutant (pool.cc skip
-    removed): fails as it must (moved-nod1: `Autocommit of 'xapiand://node1/moved' failed after 170µs: consensus call
-    rejected`, A closes with 8,803,511 bytes, 15 entries).
-  - A2: STREAM_SECONDS 4 (10 MiB/s); each document and the stream (from its body's end) answer within
-    REQUEST_SECONDS (8 s, request_budget); the follower's peak is printed against PEAK, no longer checked; RETAINED
-    kept (fails at the base by absence, at the no-owe mutant by value). Local 3 of 3 (runs/a2.out): docs 4.9-5.7 s,
-    the stream 204 0.0-0.1 s after its body, follower peaks 9.24-9.99 MB (docs), 8.39 MB (stream).
-  - Scratch: .scratch/xapiand/log-full-turn/r4/ (runs, mutants.sh).
+- Round 5 (correctness review CHANGES at dbdfaa30f: C1 blocking, C2, N1; M1 is master's, a hunt row).
+  - C1/C2 fix: `owed` is cleared only at the owed autocommit's end (`LogMeasure::settled(failed)`, called once at
+    every end of shard.cc `autocommit` that pinned the index, and at the open's end); while `owes()` holds it owes
+    again, on the debounce (`schedule_autocommit`) after a failure (before the checkpoint, in it, or busy), at once
+    otherwise. `checkpoint()` no longer touches `owed`. Class (one line): owes() implies owed implies an autocommit
+    scheduled or running. Sites: failure before the checkpoint (C1), in it (C2), busy, published past half,
+    published under half, covered by another commit, not pinned / stopping (moot: the reopen settles), the open's
+    replay, a failed in-turn pressure / full-log / COMMIT checkpoint (owed stands). Value test:
+    test_shard_group `test_an_owed_checkpoint_stays_scheduled` (the measure as `LogMeasure`, ShardGroup's base).
+  - C1 test: `test_replica_checkpoint.py BINARY failed`: A2's cases, stream first (no merges to rescue it), under
+    XAPIAND_OWED_CHECKPOINT_FAILS_ONCE (shard.cc `commit`, after its turn: the first owed checkpoint per process
+    throws a non-busy std::runtime_error, the reviewer's probe's shape moved into the file set); also checks the
+    stream follower logged the injected failure. Mutant no-c1-r5: the autocommit's settle removed, checkpoint()
+    settling at once (round 4's mechanism).
+  - N1: closes_notice removed; close_group logs the measure's atomics (no loop hop); the test no longer reads
+    consensus's retained entries (it only printed them).
+  - Scratch: .scratch/xapiand/log-full-turn/r5/ (mutants.sh, build and run logs).
 
 ## Next
 
-1. The round's jobs, at dfd357ba2 (code d6aa064c0): c77081 A2 at the head; 688569 A2 `--fails-without` at
-   mutant/log-full-turn/no-owe-r4 (91eb0d9e7); 852770 D1's test at the head; 101a73 D1's test `--fails-without` at
-   mutant/log-full-turn/no-d1-r4 (c4f565a5a); f9b13b A1 `--fails-without` at mutant/log-full-turn/base-r4 (9ec591bee,
-   the base's src under the head's test); 991cf7 A4 TSan (test_shard_group, test_pool, both cases); 4d9a21
-   `campaign verify` (build-test). The mutants are built by .scratch/xapiand/log-full-turn/r4/mutants.sh. TSan risk:
-   A2's 8 s per-write bound under TSan's slowdown is unproven locally. Then the lead's correctness review.
+1. Local (before the jobs): test_shard_group 156 checks pass; `failed` at the head passes (r5/failed-head.out:
+   stream 204 0.1 s after its body, follower peak 15.7 MB, closes at 1.0 MB; docs 160 in 13.6 s); at no-c1-r5 it
+   fails (r5/failed-noc1.out: the stream stalls at 36 MB sent, the follower node3 closes with 15,729,198 bytes owed;
+   docs passes there: merges pay the owed checkpoint, as the reviewer predicted, hence stream first).
+2. Queue the round's evidence at the head (below), then the lead's correctness re-check.
 
 ## Blocked on
 
