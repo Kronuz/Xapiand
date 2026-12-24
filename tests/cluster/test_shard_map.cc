@@ -34,8 +34,8 @@
 //   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
 //   quiesce  a lookup that knows no root leader, asked again to its 30 s bound, answers unknown within one
 //            backoff of the map's quiesce, and one begun after answers at once (docs/mechanisms/stop.md)
-//   destroyed a map destroyed off its home loop with a timer, a root op, a found, a post, an ask's reply or a
-//            served call pending: each finds it gone (ASan names a handler that runs it); `destroyed PART` runs one
+//   destroyed a map destroyed off its home loop with a timer, a root op, a found or its answer, a post, an ask's
+//            reply or a served call pending: each finds it gone (ASan names a handler that runs it); `destroyed PART` runs one
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
@@ -49,6 +49,7 @@
 //   xapiand_cluster_test_shard_map [case [part]]
 
 #include "cluster/groups.h"
+#include "cluster/replica_calls.h"
 #include "cluster/shard_map.h"
 #include "cluster/tombstone.h"
 #include "index_pattern.h"
@@ -498,10 +499,30 @@ bool part(const char* name, const char* what) {
 	return true;
 }
 
+// This node's replicas, each found held until the test answers it, from the test's thread.
+struct HeldFounds final : cluster::ReplicaCalls {
+	std::mutex mutex;
+	std::vector<Done> founds;
+	void found(cluster::rpc::FoundRequest, const cluster::WaitBound&, Done done) override {
+		std::lock_guard hold(mutex);
+		founds.push_back(std::move(done));
+	}
+	void join(cluster::rpc::ReplicaJoinRequest, Done done) override { done({std::nullopt, cluster::rpc::Status::unavailable}); }
+	void leave(cluster::rpc::LeaveRequest, Done done) override { done({std::nullopt, cluster::rpc::Status::unavailable}); }
+	std::vector<Done> take() {
+		std::lock_guard hold(mutex);
+		return std::exchange(founds, {});
+	}
+	std::size_t held() {
+		std::lock_guard hold(mutex);
+		return founds.size();
+	}
+};
+
 // A map destroyed off its home loop while its handlers are pending, here after a quiesce answered their callers:
 // each one that runs after finds it gone and names nothing of it (docs/mechanisms/stop.md, "The shard map's life").
-// One part per pending handler: a backoff's timer, its own root's op, a found's retry, a place's post, a lookup's
-// post, an ask's reply, a served call's post and a served call's root op.
+// One part per pending handler: a backoff's timer, its own root's op, a found's retry, a found's answer, a place's
+// post, a lookup's post, an ask's reply, a served call's post and a served call's root op.
 void test_destroyed() {
 	using Outcome = membership::RootRead::Outcome;
 	Root root;
@@ -551,6 +572,20 @@ void test_destroyed() {
 		CHECK_GT(founds, std::uint64_t(1));   // retried
 		map.reset();   // a retry's timer armed
 		std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	if (part("found_answer", "a found's answer")) {
+		// This node's found waits at its replicas past the map's end, then fails there: its answer starts off the home
+		// loop and hops home.
+		HeldFounds local;
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		map->place("k", 1, 1, 1, &local, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		REQUIRE(until([&local] { return local.held() == 1; }, 5s));
+		map.reset();
+		for (auto& done : local.take())
+			done({std::nullopt, cluster::rpc::Status::unavailable});
 		drain_loop(root.io);
 		CHECK(placed == 0);
 	}

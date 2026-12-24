@@ -105,6 +105,7 @@ drain resuming reconcile's leaves, exits 0 within 7 s; in each, nodes 2 and 3 st
 acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in a backoff answers unknown
 at the quiesce), `quiesce_leading` (at the root leader, a lookup whose root op is held answers unknown at the
 quiesce) and `destroyed` (a map destroyed off its home loop with a backoff's timer, its root's op, a found's retry, a
-place's post, a lookup's post, an ask's reply, a served call's post or a served call's root op pending: each finds it
-gone, and a served call ends at its caller's deadline; ASan names a handler that runs it). `destroyed PART` runs one
-part alone: `timer`, `root_op`, `found`, `place`, `lookup`, `ask`, `served`, `served_op`.
+found's answer, a place's post, a lookup's post, an ask's reply, a served call's post or a served call's root op
+pending: each finds it gone, and a served call ends at its caller's deadline; ASan names a handler that runs it).
+`destroyed PART` runs one part alone: `timer`, `root_op`, `found`, `found_answer`, `place`, `lookup`, `ask`,
+`served`, `served_op`.
