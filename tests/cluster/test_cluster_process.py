@@ -88,6 +88,7 @@ import spawn_user
 
 FAILURES: list[str] = []
 HUNG: list[str] = []  # a live process's threads, taken when it misses a deadline (printed on failure)
+LOGS: list[Path] = []  # every node log a case started, scanned for deadline lines (run_case)
 SYSCALLS = {0: "read", 1: "write", 7: "poll", 23: "select", 35: "nanosleep", 202: "futex", 232: "epoll_wait",
             270: "pselect6", 271: "ppoll", 281: "epoll_pwait", 441: "epoll_pwait2"}  # x86_64 Linux
 
@@ -256,11 +257,21 @@ def free_port() -> int:
 # then) and the sweep that judges it, so a check allows twice the slack SLACK measures over the same span.
 DOWN_WITHIN = 3 * 0.5 + 0.25
 DOWN_LATE_WAKES = 2
-# A follower's own standing goes suspect after two intervals without its leader's answer (suspect_after,
-# src/cluster/membership_liveness.h; judged in Membership::judge): the leader, or the follower, was not running from
-# then until the standing's next `-> up`. The root judges no down over such a lapse, so a down check adds it.
-SUSPECT_AFTER = 2 * 0.5
-STANDING = re.compile(r"^[^\d\s]* ?(\d{14}\.\d{6}) cluster: this node \(\d+\) (\w+) -> (\w+)$", re.MULTILINE)
+# A root leader change after the kill: CheckQuorum steps a leader down once fewer than a quorum of its voters answered
+# within election_max (500 ms: the root's cs::Timing{50, 150, 250, 500}, src/cluster/membership_root.cc; consensus
+# core.h's CheckQuorum). A follower's election timer fires at most election_max past the old leader's last heartbeat,
+# a pre-vote and a vote round take an rpc_timeout (150 ms) each, and the new leader starts its liveness table at its
+# next membership tick (500 ms, Membership::tick), counting silence from then. Two more wakes run late: the
+# follower's election timer and that tick.
+CHECK_QUORUM = 0.5
+ELECTION_WITHIN = 0.5 + 2 * 0.15 + 0.5
+ELECTION_LATE_WAKES = 2
+# A leader's own standing is up while it leads; its first judge after it stops leading logs `up -> suspect`
+# (Membership::judge, src/cluster/membership_node.cc), against an answer time from before it led.
+STEPPED_DOWN = re.compile(r"^[^\d\s]* ?(\d{14}\.\d{6}) cluster: this node \(\d+\) up -> suspect$", re.MULTILINE)
+# A cap on the down's wait, past CHECK_QUORUM + ELECTION_WITHIN + DOWN_WITHIN (3.55 s) and its slack: a later down
+# prints its time instead of inf. The check is the bound (down_bound), never this wait.
+DOWN_WAIT = 10.0
 # A node's stop ends its work by its one bound from the signal (D16, src/manager.cc default_shutdown_write_bound):
 # the longer of DB_TIMEOUT (30 s, src/database/pool.h) and SHUTDOWN_GRACE (5 s), and SHUTDOWN_RESERVE (5 s). A drain
 # that meets a task which does not end (an index registry task under load) waits to it, then exits abandoning it.
@@ -309,28 +320,58 @@ def stamp_of(text: str) -> float:
     return time.mktime(time.strptime(whole, "%Y%m%d%H%M%S")) + float(f"0.{fraction or 0}")
 
 
-def standing_lapse(texts: list[str], since: float, until: float) -> float:
-    """Seconds of [since, until] (line stamps) in which a node's standing lapsed (SUSPECT_AFTER before its
-    `up -> suspect` line to its next `-> up`, or `until`), over every node's log: the union of the lapses."""
-    spans: list[tuple[float, float]] = []
-    for text in texts:
-        began = None
-        for m in STANDING.finditer(text):
-            at, came, went = stamp_of(m.group(1)), m.group(2), m.group(3)
-            if came == "up" and began is None:
-                began = at - SUSPECT_AFTER
-            elif went == "up" and began is not None:
-                spans.append((began, at))
-                began = None
-        if began is not None:
-            spans.append((began, until))
-    total, reached = 0.0, since
-    for began, ended in sorted(spans):
-        began, ended = max(began, reached), min(ended, until)
-        if ended > began:
-            total += ended - began
-            reached = ended
-    return total
+def down_bound(leader: str, by_leader: bool, killed: float, down: float) -> tuple[float, int, str]:
+    """A killed node's down bound from its kill, by line stamps, before slack: (seconds, late wakes, why). `leader` is
+    the log, from just before the kill, of the node root_leader() named; `by_leader`, whether the down is its line;
+    `down`, the down line's stamp. With no leader change before the down, DOWN_WITHIN. Across one (the leader logged
+    its step-down before the down, or another node logged the down), the new leader takes office ELECTION_WITHIN after
+    the old one stopped leading (its step-down line; else CHECK_QUORUM past the kill) and logs the down DOWN_WITHIN
+    later."""
+    steps = [stamp_of(m.group(1)) for m in STEPPED_DOWN.finditer(leader)]
+    stepped = next((at for at in steps if at < down), None)
+    if stepped is None and by_leader:
+        return DOWN_WITHIN, DOWN_LATE_WAKES, "no leader change"
+    left = max(stepped, killed) - killed if stepped is not None else CHECK_QUORUM
+    why = f"the leader's step-down line {left * 1000:.0f} ms" if stepped is not None else "CheckQuorum's window"
+    return left + ELECTION_WITHIN + DOWN_WITHIN, DOWN_LATE_WAKES + ELECTION_LATE_WAKES, f"a leader change: {why}"
+
+
+def first_down(vid: int, logs: dict[str, str]) -> tuple[float, str] | None:
+    """The earliest `node VID suspect -> down` line over `logs` (name: text): its stamp and the node that logged it."""
+    down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
+    found = [(stamp_of(m.group(1)), name) for name, text in logs.items() for m in [down.search(text)] if m]
+    return min(found) if found else None
+
+
+def check_down(vid: int, logs: dict[str, str], leader: str, killed: float, since: float) -> bool:
+    """A8's down check: node VID's down, logged by any node in `logs` (each from just before the kill at `killed`,
+    epoch seconds; `since`, its time.monotonic), within down_bound and its late wakes of the slack measured since."""
+    found = first_down(vid, logs)
+    took = found[0] - killed if found else float("inf")
+    by = found[1] if found else "none"
+    bound, wakes, why = down_bound(logs.get(leader, ""), by == leader, killed, found[0] if found else float("inf"))
+    late = wakes * SLACK.worst(since, since + min(took, DOWN_WAIT))
+    return check(
+        took <= bound + late,
+        f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp ({by}; at most"
+        f" {bound * 1000:.0f} ms, {why}, and {wakes} wakes of the host's measured slack, {late * 1000:.0f} ms)",
+    )
+
+
+# A stop that met its deadline (src/manager.cc): a drain's or the root close's report that its work did not end
+# (drain_control, the cluster's root close), the index chores still running, the control loop's tasks left running, and
+# every abandoned exit. A stop that exits 0 after one still left work unfinished: every case fails on them.
+DEADLINE_LINE = re.compile(
+    r"tasks of the index registry did not end|did not end by the stop's deadline|at the shutdown deadline"
+    r"|unfinished tasks are left running|Shutdown abandoned|unfinished writes abandoned"
+)
+TERMED = "Signal received: term"
+
+
+def deadline_lines(text: str) -> list[str]:
+    """A node log's deadline lines from its first SIGTERM on."""
+    at = text.find(TERMED)
+    return [] if at < 0 else [line for line in text[at:].splitlines() if DEADLINE_LINE.search(line)]
 
 
 def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool:
@@ -359,6 +400,7 @@ class Process:
         self.data = root / name
         self.data.mkdir(parents=True, exist_ok=True)
         self.log = root / f"{name}.log"
+        LOGS.append(self.log)
         argv = [
             binary,
             "--name",
@@ -891,7 +933,8 @@ def test_three(binary: str, root: Path) -> None:
         check(waiter.ready(40.0), "the waiting joiner joins once node1 answers")
 
         # A killed node other than the root leader is logged down by the leader at its first sweep past
-        # DOWN_WITHIN's silence (a killed leader waits for an election, whose table counts silence from then).
+        # DOWN_WITHIN's silence; across a leader change, by the new leader DOWN_WITHIN after it takes office
+        # (down_bound: its table counts silence from then).
         def node_of(p: Process) -> int:
             found = re.search(rf"joined cluster {cluster_id} as node (\d+)", p.text())
             return int(found.group(1)) if found else 1 if p is one else 0
@@ -906,22 +949,12 @@ def test_three(binary: str, root: Path) -> None:
         killed, since = time.time(), time.monotonic()
         victim.process.kill()
         victim.process.wait()
-        down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
-        found: list[float] = []
 
-        def logged() -> bool:
-            found[:] = [stamp_of(m.group(1)) for p, m0 in zip(alive, marks) for m in [down.search(p.text()[m0:])] if m]
-            return bool(found)
+        def logs() -> dict[str, str]:
+            return {p.name: p.text()[m:] for p, m in zip(alive, marks)}
 
-        took = min(found) - killed if until(logged, 10.0, 0.05) else float("inf")
-        late = DOWN_LATE_WAKES * SLACK.worst(since, since + min(took, 10.0))
-        lapse = standing_lapse([p.text() for p in alive], killed, killed + min(took, 10.0))
-        check(
-            took <= DOWN_WITHIN + late + lapse,
-            f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp"
-            f" (at most {DOWN_WITHIN * 1000:.0f} ms, {DOWN_LATE_WAKES} wakes of the host's measured slack,"
-            f" {late * 1000:.0f} ms, and the nodes' standing lapses, {lapse * 1000:.0f} ms)",
-        )
+        until(lambda: first_down(vid, logs()) is not None, DOWN_WAIT, 0.05)
+        check_down(vid, logs(), lead.name if lead is not None else "", killed, since)
     finally:
         for node in nodes:
             killed_here = node.process.poll() == -signal.SIGKILL
@@ -1736,7 +1769,8 @@ def test_removed(binary: str, root: Path) -> None:
 
         # node5 dies and node4 stops; the root keeps three of five voters and removes node5.
         # Only the root leader's liveness table logs a down, and the leader may have moved from node1 (an election
-        # under load): any running node's line counts. The wait covers DOWN_WITHIN and an election past it.
+        # under load): any running node's line counts. The 15 s is a cap past CHECK_QUORUM + ELECTION_WITHIN +
+        # DOWN_WITHIN (3.55 s) and its slack: this claim is who logs the down; its time is `three`'s check.
         running = (one, two, three, four)
         at = [len(p.text()) for p in running]
         five.process.kill()
@@ -3726,9 +3760,13 @@ def rounds(once: Callable[[], int], extra: list[str]) -> int:
 def run_case(test: Callable[[str, Path], None], binary: str, case: str, root: Path) -> int:
     """`case` in `root`: 0 when every check passed, its logs printed when one failed."""
     print(case, flush=True)
+    LOGS.clear()
     try:
         test(binary, root)
     finally:
+        for log in dict.fromkeys(LOGS):
+            for line in deadline_lines(log.read_text(errors="replace")) if log.exists() else []:
+                check(False, f"{log.name}: a stop met its deadline: {line.strip()}")
         if tsan_build(binary):  # a TSan node takes no startup snapshot (manager.cc STARTUP_SNAPSHOT)
             for log in sorted(root.glob("*.log")):
                 check(SNAPSHOT not in log.read_text(errors="replace"), f"{log.name}: no startup snapshot under TSan")
