@@ -5,13 +5,11 @@ Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
 
-- A1 cause named (below) from a deterministic repro with logs at the base; fix in src/manager.cc; tests and docs
-  updated; next: commit, then queue A2-A4 evidence.
+- Round 1 code done at 983bccb48 (fix 1de554664, setup retry and runner 983bccb48); evidence queued (below).
 
 ## Next
 
-1. Commit the fix, tests, docs and .scratch/delete-race-whole (mutant patch, race20.sh); set State ready for review; queue
-   A2 (20 of 20 beside the suite, --cpus 8), its fails-without at the mutant, the node test's mutant kill, A4 suite.
+1. Wait on the round's jobs; fold their results into Evidence; push the branch once only jobs remain.
 
 ## Blocked on
 
