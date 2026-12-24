@@ -9,6 +9,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+- Evidence round (lead's msg after the re-check 1 APPROVE): stop.md nits R3, N2 (10b1c28a7, docs only); A1's fails-without
+  re-run at a mutant of the current code (5c141ee47); A3 rerun at the head.
 - Fix round 1 (review stop-registry-task-correctness, CHANGES at 277bf2db7): S1, R2, R3.
 - S1's cause (review's 06abc5, node3's stack): the stop's drains resume the control's tasks on the join thread
   (`run_control`, manager.cc:1482), a task scheduler's thread that is not `reactor::inside_run()`. reconcile's
