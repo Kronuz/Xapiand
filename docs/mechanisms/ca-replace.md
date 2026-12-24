@@ -39,7 +39,7 @@ node's writer thread, so a trust write and a renewal's save are ordered.
 the leaf not under the bundle's first CA, a round is due u x W after the event that made it true
 (at once when settled); otherwise the Renewal is armed at R. The event is kept while the step and
 generation stay, so later directories do not push the round back. W = max(10 s, members x c)
-(`renewal_window`); c is provisional (20 ms) until `docs/perf/ca-replace-renewal-rate.md`.
+(`renewal_window`); c = 1.1 ms, twice the leader's cost of one renewal (`docs/perf/ca-replace-renewal-rate.md`).
 
 **The draw** u in [0, 1) is made once per signer pin (the bundle's first CA), so a start and its
 first directory share it.

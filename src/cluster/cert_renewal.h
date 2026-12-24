@@ -70,9 +70,9 @@ class Renewal {
 		std::vector<std::string> bundle;
 		std::optional<kronuz::consensus::transport::Fingerprint> token_pin;
 		// W = max(floor, members x per_member) (renewal_window); floor is W0 at start. per_member is
-		// provisional until docs/perf/ca-replace-renewal-rate.md sets it from the leader's rate.
+		// 2 / r100k, the leader's renewal cost (docs/perf/ca-replace-renewal-rate.md, "What it sets").
 		std::chrono::milliseconds floor{10000};
-		std::chrono::microseconds per_member{20000};
+		std::chrono::microseconds per_member{1100};
 		std::chrono::milliseconds drain_by{30000};  // D9: a rotating reload's bound
 	};
 	// How the renewed or trusted context reaches every holder: `rotate` after a save whose leaf's

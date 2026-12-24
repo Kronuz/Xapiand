@@ -481,8 +481,9 @@ scan alone, `prepare_admit` on a root index of N synthesized records (macOS arm6
 costs a p50 of 363 us at 1k, 3.2 ms at 10k and 38 to 41 ms at 100k, linear at about 0.4 us per
 record. It caps r₁₀₀ₖ at 24 to 26 a second before any exchange, TLS or signature cost, below the
 111 floor, so the end-to-end run was not needed to decide item 2. The lead's ruling: the pin and
-name index is a predecessor, quest root-pin-index. c stays the provisional 20 ms (W = members ×
-20 ms, 33 min at 100k) until that quest's measured rate sets it here and in
+name index is a predecessor, quest root-pin-index. With its index a renewal's admission is
+10.5 us at 100k (`docs/perf/root-admit-rate.md`), so the signature (538 us) dominates: r₁₀₀ₖ =
+1,823 a second, and c = 2 / r₁₀₀ₖ = 1.1 ms (W = members × 1.1 ms, 110 s at 100k), in
 `Renewal::Options::per_member`.
 
 ## Never trusting neither CA (A3)
