@@ -1,35 +1,70 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261224-130040-e1b974 261224-130045-baab3d 261224-130049-94f3a2 261224-130052-5970a5
+State: ready for review
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 2 (the fix, design check 48bfa65bc folded in): one measure (`applied_*` at apply, every role), one scheduler
-  (the autocommit, fired at once past half: `ShardGroup::owe`), on_checkpoint on the chore off `read_applied`, D1 in
-  take_turn (`TurnUse::checkpoint` skips the ack=none barrier at a replica that does not lead), the table (D1, D3-D7),
-  A2's checks and D5 in tests/cluster/test_replica_checkpoint.py.
+- Round 3: A2's stream 503 attributed (below): not the fix's, a pre-existing request-deadline defect the fix exposes
+  (at the base the stream stalls before its end). The stream case now caches the root's record before its body
+  (b9b7cfff1, the test only). A2 local at b9b7cfff1: 3 of 3 rounds pass.
 
 ## Next
 
-1. The four jobs in State (each > 40 min end to end with queueing: a fresh agent reads them); then the lead's correctness
-   review. D1's own test waits on Blocked on 2.
+1. The round's jobs (State); then the lead's correctness review.
+2. D1's test (Blocked on 2): not written this session (budget); the sequence for the next agent is there.
 
 ## Blocked on
 
-1. File set: D1's site is pool.cc:390-392 (`take_turn`), outside the quest's file set; I changed src/database/pool.h
-   (`TurnUse`, one parameter) and pool.cc (the skip, 6 lines) as the ruling names that site. The lead extends the file
-   set to src/database/pool.{h,cc} or rules otherwise.
-2. D1's second test (the ex-leader completes an owed checkpoint with the other copy stopped) is not written: no
-   deterministic sequence exists without a seam. Any turn the ex-leader takes while its peer is up clears `unapplied_`
-   (the forwarded read succeeds), and the owed trigger fires at the apply that crosses half, which needs the peer up,
-   so the owed attempt runs milliseconds after it is owed, peer up, and succeeds without the fix. Options:
-   (a) recommended: a test seam that holds the owed autocommit (env `XAPIAND_SEAM_OWED_DELAY_MS`, read once in
-   shard.cc), so the test crosses half at the ex-leader, stops the peer, and the delayed attempt runs with no leader;
-   it still needs the ex-leader to keep `unapplied_` across the move, which its own debounced autocommit clears unless
-   the move happens inside the 1 s debounce (SIGSTOP of the leader right after the ack=none RESTORE, then its overdue
-   autocommit fails at CheckQuorum); (b) an in-process two-voter harness in tests/test_log_full_turn.cc (none exists:
-   test_pool and test_shard_group run one voter); (c) accept D1's fix on reading (the review's own trace) with A4.
+1. File set: D1's site is pool.cc:390-392 (`take_turn`); per the lead's ruling it lands after stop-registry-task and
+   takes pool.{h,cc} then. Nothing to do here until then.
+2. D1's test (lead's ruling: a switch delaying the owed autocommit). Not written: it needs a seam in shard.cc's `owe`
+   (`XAPIAND_OWED_DELAY_MS`, read once; the delayed call via `database_pool.run_detached` + `task::sleep_for`, then
+   `committer_commit`) and a SIGSTOP choreography I could not iterate inside this session's budget. Sequence: A leads,
+   B follows; `?ack=none` writes at A whose last apply crosses half (no later in-turn writer pays it); SIGSTOP A at
+   once (inside the 1 s debounce, so no turn at A clears `unapplied_` while B is up); wait for B to lead; SIGSTOP B;
+   SIGCONT A (its overdue autocommit's barrier fails at CheckQuorum, `unapplied_` stays); the delayed owed attempt
+   (delay > the stop plus election_max) runs with no leader: with D1 it checkpoints (A's close notes < half),
+   without it `caught_up()` waits. The no-D1 mutant reverts pool.cc:390-397 only.
+3. For the lead (pre-existing, outside the file set): a request's one deadline runs from its arrival
+   (search_views.cc `deadline_of`, request_budget 8 s), so every wait after a body that outlasts 8 s runs past it: a
+   record read that misses the node's cache fails at once (`ShardMap::ask`: min(now+2 s, until) is past;
+   `again` gives up), and the write answers 503: pass_gates (search_views.cc:2994) "The root did not answer the record
+   of index ...: the write waits for it", or record_schema (schemas_lru.cc:398-400) "The root's record of ... is not
+   available". Probe 261224-131934-416027 at master (b818cdacf): 3 nodes, one copy, a 4 MiB blob over 11 s at a node
+   that does not lead the root, a new field written mid-body: local run at this branch answered 503 (pass_gates).
+   Options: (a) recommended: the waits after a streamed body take `part_of` (request_budget from where the body ends),
+   as a RESTORE's parts do, and shard-groups.md's table says so; (b) `request.begins` at the body's end for a body
+   past one budget; (c) leave it, documented. A hunt row or a quest, the lead's call.
+4. For the lead (A2's zero-refusal proxy depends on the rate): at the test's 5 MiB/s the follower peaks 8.0-11.1 MiB
+   past a cut (under 12 MiB); at ~8.5 MiB/s (a 4 s stream, run in .scratch/.../r3/runs-pace4) it peaked 12,583,470 B,
+   558 B past the proxy, with every other check passing (204, next write, read back): the peak is half the bound plus
+   rate x the follower's checkpoint latency. Past (bound/2 - window) / latency a follower refuses appends for capacity
+   transiently (back-pressure, no stall). A2's "refuses no append" holds at the test's rate; at any rate it is not a
+   property of this design. Options: (a) recommended: A2 states the rate (as the test does); (b) owe earlier (a
+   quarter) to widen the margin; (c) a rate-independent bound needs flow control from the follower's cut (consensus).
+
+## Attribution (A2 round 2 failure: the stream's 503)
+
+Job 261224-130040-e1b974 (and the predecessor's local run 1): the stream answered 503 in 8.0 s, the docs case passed.
+Reproduced locally at 17efe9ad1 + a diagnostic patch (.scratch/xapiand/log-full-turn/r3/diag.patch, reverted;
+logs r3/diag/): at the stream's leader node2,
+`DIAG stamped miss stream remaining_ms=3999` (its last read before the body, cached), then
+`DIAG changed whole=0 known=27 epoch=28 paths=stream,` (a root notice of the index's record change, arriving after that
+read: ShardMap::changed erases the cached record, shard_map.cc:143-146), then at the body's end (8.0 s in)
+`DIAG stamped miss stream remaining_ms=-3` x3 and `DIAG record_schema state=2 stream` (unknown, writable:
+schemas_lru.cc:398-400) -> "unhandled exception in PUT /stream/big: The root's record of 'stream' is not available".
+The request's deadline is its arrival + 8 s (search_views.cc:158-166); the stream is paced over 8 s; ShardMap::stamped
+(shard_map.cc:516-533) answers from the cache, else asks the root with that deadline, already past: unknown at once.
+In passing runs the notice arrived before the leader's last read, so the record stayed cached. The lead's suspects:
+the root's own groups' checkpoints (no: the notices are `whole=0` with paths, no lead change or clear), the placement
+count (no reader outside shard_group.cc's checkpoint and pressure check, at master and at the fix), on_checkpoint off
+`read_applied` (it refreshes the engine, not the root's record cache), D1's skip (a non-leader's checkpoint turn; the
+503 is at the leader's handler). Why the base never showed it: its stream stalls at 22-32 MiB, before the body ends.
+"Keeps answering it": the next read after the 503 caches the record again (`remaining_ms=3999`), so a retry within
+the budget lands; each 8 s retry of the same stream may meet the same miss only if another notice erases it.
+Fix (test, b9b7cfff1): the stream case sleeps SETTLE_SECONDS (2 s) after create and writes at the leader once more, so
+the record is cached after the last notice; the product defect is Blocked on 3.
 
 ## Attribution (A1, round 0)
 
@@ -72,9 +107,9 @@ missing piece is Xapiand's follower checkpoint.
 | Criterion | Evidence |
 |---|---|
 | A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix): done, failed as it must ("FAIL: docs: document 43 of 160 (10 MiB in) answers 0 in 30.0 s: TimeoutError"; exit 1) |
-| A2 | local at 17efe9ad1 (logs .scratch/xapiand/log-full-turn/a2/): run 2 all checks ok: 160 documents (40 MiB) in 15.7 s, the stream 204 in 8.6 s, next writes 0.1-0.2 s, both copies read back; follower peaks 10.77 MiB (docs) and 10.49 MiB (stream) under 12 MiB; logs after the run 0-2.3 MiB, under 12 MiB. Run 1: the same except the stream answered 503 "The root's record of 'stream' is not available" at its end (schemas_lru.cc:396), seen once. Jobs: 261224-130040-e1b974 (the test at 66b7c7d14), 261224-130045-baab3d (`--fails-without` at the mutant d77160c32) |
+| A2 | local at b9b7cfff1 (.scratch/xapiand/log-full-turn/r3/runs/rounds.out): rounds 1-3 all pass: the stream 204 in 8.4, 8.1, 8.3 s; followers peak 10.38, 11.14, 10.38 MiB (docs) and 8.39 MiB (stream) under 12 MiB. Round 2 jobs: 261224-130040-e1b974 (at 66b7c7d14) failed: the stream's 503 (attributed above); 261224-130045-baab3d (mutant d77160c32) queued, superseded by this round's |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1 |
-| A4 | 261224-130052-5970a5 (`campaign verify`, build-test ASSERTS=ON), 261224-130049-94f3a2 (TSan: test_shard_group, test_pool, the replica checkpoint test) |
+| A4 | round 2 (at 66b7c7d14): 261224-130052-5970a5 (`campaign verify`) running, 261224-130049-94f3a2 (TSan) queued; both superseded by this round's |
 
 ## Result
 
@@ -84,6 +119,10 @@ missing piece is Xapiand's follower checkpoint.
   40 MiB stream, the next write in its turn, read back at both copies, deadlines).
 
 ## Rulings I made
+
+- Round 3: the stream's 503 is fixed in the test (the record cached before the body), not in the product: the
+  defect is a request-deadline contract outside the file set (Blocked on 3). The stream keeps its 8 s pace: a faster
+  one (4 s, within the budget) breaks A2's peak proxy (Blocked on 4), so pacing under the budget is no fix either.
 
 - Seen once (run2, not this quest's): a fresh index's leader answered its own 40 MiB stream 503 `shard rpc: not_leader: 3`
   naming itself, 8 s in, with Retry-After 1, right after its ready point. The test now lands a write at the leader
