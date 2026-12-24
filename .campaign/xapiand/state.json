@@ -43203,7 +43203,36 @@
         }
       ],
       "hunt": "master arm64 workflow red",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T17:36:15",
+          "ci": {
+            "carried": true,
+            "commit": "b04eaa14f99181f0ea5abd545004bc36aa90e99c",
+            "runs": [
+              51665710537
+            ]
+          },
+          "commit": "17e87ba91a4ee54a4043f666891741f4410dbbac",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "e3d2e0f1d5967f856d66f52b9998fa90a4bd4446",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-143622-8b2626",
+              "level": "light",
+              "seconds": 1076.1,
+              "state": "done",
+              "what": "master-rows-red check suite at e3d2e0f1d596"
+            }
+          ],
+          "final": false,
+          "from": "5d4dbdea084dd0ab0ab39af3676106c01a9da7f2",
+          "reason": "May land early: the A1 attribution doc and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's flakes entry; the FreeBSD lsof fix waits for cluster-flakes",
+          "tested": "17e87ba91a4ee54a4043f666891741f4410dbbac"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
@@ -43212,7 +43241,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T14:36:09",
+      "updated": "2026-12-24T17:36:15",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
