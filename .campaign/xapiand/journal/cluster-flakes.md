@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review (fix round 1)
+State: ready for review (fix round 1, at 7261f9853; jobs 261224-022638-f1c0e5 261224-022036-6200df 261224-022642-580637 261224-022042-56304e 261224-022645-a7d283 261224-022048-6fb874 261224-022100-262893 261224-022101-9da2ed 261224-022101-99c784 261224-022102-8325f4 261224-022103-1b6fe8 261224-022655-858c15)
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -90,10 +90,10 @@ Lead rulings (product defects outside the file set, for a split):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | at fa901fe68, 20 runs each beside the suite (`--cpus 8`): removed 261224-022100-262893, three 261224-022101-9da2ed, cold_lagging 261224-022101-99c784, leader_restart 261224-022102-8325f4. Stall probes (harness_stall.py, 3 runs each), head / base 8028ce396 `--fails-without`: down (three, leader stalled 2.5 s at the kill; covers 6c260d) 261224-022033-c9dcd2 / 261224-022036-6200df; who logs a down (removed, node1 stalled 17 s at node5's kill) 261224-022039-ae0f1f / 261224-022042-56304e; stop (removed, node4 stalled 31 s before its SIGTERM) 261224-022045-4cfeb5 / 261224-022048-6fb874 |
+| A1 | at fa901fe68, 20 runs each beside the suite (`--cpus 8`): removed 261224-022100-262893, three 261224-022101-9da2ed, cold_lagging 261224-022101-99c784, leader_restart 261224-022102-8325f4. Stall probes (harness_stall.py, 3 runs each), head / base 8028ce396 `--fails-without`: down (three, leader stalled 2.5 s at the kill; covers 6c260d) 261224-022638-f1c0e5 / 261224-022036-6200df; who logs a down (removed, node1 stalled 17 s at node5's kill) 261224-022642-580637 / 261224-022042-56304e; stop (removed, node4 stalled 31 s before its SIGTERM) 261224-022645-a7d283 / 261224-022048-6fb874 |
 | A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK + standing_lapse (suspect_after, Membership::judge); STOP_WITHIN (D16) + EXIT_TAIL (Logging::finish) + SLACK; removed's check reads every running node; no assertion removed |
 | A3 | split recommended (Blocked on): cause in Xapiand's stop, not the logger (msg-1 below); repro probe alone 261224-022103-1b6fe8 (cold_alone.sh, 40 runs); beside the suite: 261223-193521-afd0ca run 16 |
-| A4 | CI after push; build-test 261224-022110-e82be8 (120 min) |
+| A4 | CI after push; build-test 261224-022655-858c15 (120 min) |
 
 Local checks under quiet light (slot binary at aee26a01a, ~/.scratch/xapiand/cluster-flakes/probe-*.log):
 down probe at head passed (4,381 ms, lapse 3,552 ms), at base FAIL (4,538 ms against 1,750 ms);
@@ -101,7 +101,10 @@ removed who-logs and stop probes at head passed.
 
 Superseded round-0 jobs: 9c015e, 6c260d (run 4 failed: the down, 2,620 ms, now covered by the
 lapse), afd0ca (run 16: the A3 stop), e8ef60, c60fb4/5d1cea/3277e4 (base 20/20: replaced by the
-stall probes per the lead's Decision), a7509b (build-test timed out at 30 min).
+stall probes per the lead's Decision), a7509b (build-test timed out at 30 min). At fa901fe68,
+superseded by 7261f9853's license header (I cancel no jobs; the lead may): head probes c9dcd2,
+ae0f1f, 4cfeb5 (queued) and build-test e82be8 (running). Base probes run the head's probe by
+`--ref PROBE=fa901fe68`: that copy differs only by the header.
 
 ## Messages
 
