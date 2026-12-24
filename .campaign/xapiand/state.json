@@ -17331,6 +17331,21 @@
         "todo": "963ad042"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-throughput (its jobs ended: waiting on jobs (fix round 1, at Xapiand:6e874cb67) 29ed59 b4cac7 62a55f 427521 079d39 3cdc57 da0a6f 581c98 19b6d7 1e871d 7b3f9e f985b0 ac0c65 8e57d5 4572cc 8359e4; new): `campaign status indexing-throughput`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:36:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:36:20",
+      "by": "campaign",
+      "closed": "stop-registry-task jobs passed (A2 b44931, mutant b44608 FAIL 27.62 s against 7 s, suite 057a48); set to review, correctness reviewer launched",
+      "id": "msg-1391",
+      "settles": {
+        "todo": "9fa58baa"
+      },
+      "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 0 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
     }
   ],
   "pins": [
