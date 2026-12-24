@@ -53161,6 +53161,8 @@
     "root-pin-index": {
       "accepted": {},
       "after": [],
+      "base": "c16ef89f5cc65c4fe106797c9a92bb7a226da0c5",
+      "branch": "quest/xapiand/root-pin-index",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -53186,9 +53188,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-23T22:15:45"
+      "updated": "2026-12-23T22:16:42",
+      "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
       "accepted": {
