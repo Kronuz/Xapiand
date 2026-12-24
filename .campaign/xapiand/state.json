@@ -37028,8 +37028,8 @@
         "src/database/data.cc",
         "src/database/handler.h",
         "src/database/handler.cc",
-        "tests/test_indexing_restructure.cc",
-        "tests/indexing_restructure/**",
+        "tests/test_indexing_restructure*",
+        "tests/CMakeLists.txt",
         "docs/perf/indexing-allocations.md"
       ],
       "landed": [],
@@ -37042,9 +37042,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:25:37",
+      "updated": "2026-12-24T06:25:47",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
