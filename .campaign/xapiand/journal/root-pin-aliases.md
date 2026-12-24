@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,22 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- 2026-12-23: A1-A3 tests and note on strata quest/xapiand/root-pin-aliases over strata:10c63236:
+  test/placement/root_records_test.cc gains the alias command fixture (every prefix refused),
+  alias_corpus() (the two seeds decode to their commands and back), refusals (alias key or record
+  cut short, empty, max_alias kept, past max_alias put and erase, all 248 unknown family bytes
+  unsupported for put and erase), and aliases_replayed() (A2: 7 node+alias commands live, replayed
+  from empty, snapshot after 3 then replayed, snapshot at the end; same digest, alias values and
+  versions checked). docs/mechanisms/placement-root.md: alias writes row, who writes, refusals.
+  Committed strata:956915bb; local run: root records ok, corpus 18 inputs replayed.
 
 ## Next
 
-1. <step>
+1. Jobs and CI at strata:956915bb; fill Evidence from `campaign brief`.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +50,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- A2 lives in root_records_test.cc (in the file set), not root_group_test.cc (outside it): the
+  root's snapshot is its index's commit plus `root::encode(state)`, so the test commits, closes and
+  opens the index and decodes the state, exactly the two halves a bundle carries; group-level
+  install is strata::group's, already tested for the root by root_group_test's replay oracle.
+- The corpus check reads the seeds beside the test's source (`__FILE__`), since root.cmake (which
+  could pass the path) is outside the file set.
+- root_fuzz.cc (outside the file set) keeps no decode_alias slot: alias records are fuzzed through
+  the command decoder, whose put check (valid_record) runs decode_alias on every `A` key.
