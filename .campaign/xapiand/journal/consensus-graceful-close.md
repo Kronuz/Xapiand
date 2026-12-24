@@ -1,6 +1,6 @@
 # consensus-graceful-close: journal
 
-State: waiting on jobs 261223-204911-4940b5 261223-204914-20516b 261223-204917-0b578e 261223-204920-085e39 261223-204924-706389 261223-204926-7c4279 261223-204929-15a948 261223-204939-7fc224
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-graceful-close.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
