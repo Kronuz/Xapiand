@@ -42837,7 +42837,8 @@
       "files": [
         "docs/dev/platform-rows-red.md",
         "docs/dev/flakes.md",
-        "harness/stored_stream.sh"
+        "harness/stored_stream.sh",
+        "harness/gate7c_rows.sh"
       ],
       "hunt": "master arm64 workflow red",
       "landed": [],
@@ -42849,7 +42850,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T12:14:28",
+      "updated": "2026-12-24T12:47:53",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
