@@ -55737,7 +55737,8 @@
     "shutdown-applies-race": {
       "accepted": {},
       "after": [
-        "stop-registry-task"
+        "stop-registry-task",
+        "log-full-turn"
       ],
       "checks": [
         {
@@ -55767,7 +55768,7 @@
       "risk": "high",
       "status": "planned",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-24T04:34:19"
+      "updated": "2026-12-24T11:08:33"
     },
     "single-flight-budget": {
       "accepted": {
