@@ -20,7 +20,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Before/after rates under load (Evidence: probes), then State at the head, rerun the evidence jobs, push, ready for review.
+1. The reruns, the before/after probes (Evidence) and CI at b78d29d end; the correctness review's acceptance at 6dce38a predates the graceful_test change (the lead's call).
 
 ## Blocked on
 
@@ -43,10 +43,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-213802-ff77af (graceful_rotate at 6dce38a); fails-without 261223-213808-b5ee5a at `graceful-gone` (3b57935) |
-| A2 | 261223-213812-048b97 (graceful_stopped, _back, _hang at 6dce38a); fails-without 261223-213817-e014b6 at `graceful-gone` (3b57935), 261223-213823-2d0039 at `graceful-never-gone` (978d1fd), 261223-213828-31e47b (graceful_hang) at `dialing-stops-confirm` (8ceba30) |
-| A3 | 261223-213840-0b86b5 (connection_test, every case, OpenSSL 3, at 6dce38a); fails-without 261223-213845-9f5e0f (queued_error) at `read-clear-kept` (3ee6b32), 261223-213850-032502 (queued_error_write) at `write-clear-kept` (ace479b), OpenSSL 3 |
-| A4 | CI on the pushed branch at 6dce38a |
+| A1 | 261224-054223-a22881 (graceful_rotate at b78d29d, rerun of 261223-213802-ff77af); fails-without 261223-213808-b5ee5a at `graceful-gone` (3b57935) |
+| A2 | 261224-054226-8d3ca2 (graceful_stopped, _back, _hang at b78d29d, rerun of 261223-213812-048b97); fails-without 261223-213817-e014b6 at `graceful-gone` (3b57935), 261223-213823-2d0039 at `graceful-never-gone` (978d1fd), 261223-213828-31e47b (graceful_hang) at `dialing-stops-confirm` (8ceba30) |
+| A3 | 261224-054229-5cb7a7 (connection_test, every case, OpenSSL 3, at b78d29d, rerun of 261223-213840-0b86b5); fails-without 261223-213845-9f5e0f (queued_error) at `read-clear-kept` (3ee6b32), 261223-213850-032502 (queued_error_write) at `write-clear-kept` (ace479b), OpenSSL 3 |
+| A4 | CI on the pushed branch at b78d29d (pushed; 6dce38a's run 51502331901 failed: back, hang, cause above) |
 
 Probes, CI fix round (ASan+UBSan RelWithDebInfo, loop.sh in ~/.scratch/xapiand/consensus-graceful-close: 200 runs, 2 at once, beside 2 busy loops, `--cpus 4`): before, at 7514053: `back` 261224-053248-5fb614 (pending); `hang` 261224-053249-6af061 cancelled as superseded (head moved before it was cited), resubmitted as 261224-054011-977dab (pending). After, at b78d29d: `back` 261224-054013-d6fdf6, `hang` 261224-054014-cb3a46 (pending).
 
