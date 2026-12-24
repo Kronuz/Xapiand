@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+When the pool shuts down, no write placed in a group (ack=none included) is still applying when the shutdown's close chore runs: `DatabasePool::begin_shutdown` (src/database/pool.cc:1882) catches each grouped index up, or stops its applies (`close_group`), before `catalog::run_close(close_mode::shutdown)` takes the chore bit (strata catalog_transitions.hh:493). Today a group's chore thread (`Xapiand:JC01`) reads off the lease in `ShardApplication::transaction` (`index_->find_key`, src/database/shard_group.cc:386, from `group::apply_entry`) while a pool worker runs the close's chores, against the contract at strata index.hh:998-1003; strata's `write_lease::check_read` (owner.hh:100) aborts on it under TSan. `unapplied_` (pool.cc:390) only makes the next turn holder wait, and the shutdown takes no turn. Found as indexing-throughput's C2 (CI 51409928867), root-caused at master: 6 of 6 runs of the old crash-test shape break at Xapiand:79410fdd2 (repro, logs and patches in Xapiand-wt/xapiand/indexing-throughput/.scratch/indexing-throughput/c2/: probe_crash_old.cc, owner-probe.diff, master-test-plumbing.patch, runs-master-old/hit-*.log).
 
 ## Acceptance criteria
 
@@ -14,23 +14,24 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 The shutdown never runs a close chore while a group's applies run: a TSan test in the old crash-test shape (Shard destroyed after the power cut, ack=none arms, strata's abort left on) passes 50 of 50 at the landed code and fails at master (a fails-without job on its FAIL or the owner_break abort).
+- A2 Every write acknowledged before the shutdown, at every ack level, is readable after the restart: the crash test's arms pass at the landed code.
+- A3 The fix names its rule in one place (who catches a group up before a close, and why), and a mutant that skips the catch-up is killed by A1's test.
+- A4 [artifact] `docs/mechanisms/pool-shutdown.md`: the shutdown's order (turns, group catch-up, close_group, the close chore) and the rule.
+- A5 The suite passes at the landed code; [ci] CI green (TSan included).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes strata's write lease and catalog close contract (index.hh:998-1003); changes no format or wire.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: a master defect, in the release (a shutdown data race). It lands after stop-registry-task, which holds src/database/pool.cc. The fix is the catch-up's order, not a lease taken around the read.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The A1 test alone (it fails at master, so it lands with the fix).
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the fix and its test (all files; implementation, strong, high).
