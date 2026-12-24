@@ -42719,7 +42719,9 @@
     },
     "master-rows-red": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "cluster-flakes"
+      ],
       "base": "b0ea5d1d07103625e77dc09fbc5f44e7f1c1b2dd",
       "branch": "quest/xapiand/master-rows-red",
       "checks": [
@@ -42746,7 +42748,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T12:14:05",
+      "updated": "2026-12-24T12:14:28",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
