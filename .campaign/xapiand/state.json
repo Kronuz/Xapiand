@@ -54826,6 +54826,36 @@
       "updated": "2026-12-24T09:11:48",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
+    "root-refresh-incremental": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.*",
+        "docs/perf/root-admit-rate.md"
+      ],
+      "hunt": "The root leader's refresh after an admission",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "The root leader applies only the records a command changed, so joins at 100k nodes are not O(N)",
+      "updated": "2026-12-24T12:48:33"
+    },
     "root-write-not-leader": {
       "accepted": {
         "correctness": {
