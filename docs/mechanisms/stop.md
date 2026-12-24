@@ -26,12 +26,25 @@ per ask bound (2 s) and asks again, with a backoff of up to 1 s, while no leader
 A task no request awaits passes `cluster::unrequested`, 30 s. The start's reconcile (`index_delete::reconcile`, and
 the leaves it runs) is one: started at the node's admission, its lookups can be in flight when the stop comes.
 
-At an open node's quiesce, `Node::quiesce` quiesces the shard map on its home loop: from there a lookup answers
-unknown instead of asking again (a not-leader's redirect included), and a new one answers unknown at once. A lookup
-in flight ends within its current ask's bound, 2 s, never at its caller's 30 s, so a stop beside a root that lost
-its quorum (the stopping node was one of the two voters left) ends in its own work instead of at the stop's bound
-with its writes abandoned. A closed cluster of one keeps its own root open until `unbind`, so its map is not
+At an open node's quiesce, `Node::quiesce` quiesces the shard map on its home loop, before its root closes: every
+lookup in flight answers unknown there, whatever it waits on, and a new one answers unknown at once. The map holds
+each lookup's caller in `inflight_` from its start to its one answer, so the quiesce reaches the ones that wait on
+an ask of the root leader (2 s), on a backoff (up to 1 s), or on the node's own root, whose op's answer the root's
+close drops (`RootRecords::run` answers only while the root is alive). A stop beside a root that lost its quorum (the
+stopping node was one of the two voters left) or right after a start ends in its own work instead of at the stop's
+bound with its writes abandoned. A closed cluster of one keeps its own root open until `unbind`, so its map is not
 quiesced: its drain's writes, creates and deletes still read it.
+
+The caller's lifecycle, on the home loop (states by row, events by column):
+
+| State | lookup begins | a try answers | a try fails, `again_after` allows | quiesce |
+|---|---|---|---|---|
+| (none) | held, first try; unknown at once if quiesced | - | - | - |
+| held | - | caller answered, entry erased | asked again after a backoff, still held | caller answered unknown, entry erased |
+| answered | - | late answer finds no entry: dropped | no ask (quiesced): dropped | - |
+
+A try after the quiesce asks nothing (`lookup_from`, `again` and the redirect read `quiesced_`), so a late answer
+starts no ask.
 
 The other waits a detached task can hold at the stop end by their own bounds: a leave's nudge of a holder
 (`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a chore, a turn,
@@ -47,5 +60,6 @@ the rule `engine::check_may_block` enforces.
 Tests: `tests/test_stop_quorum.py` (`frozen`: a stop beside a root without quorum, while the start's reconcile waits
 on a lookup, exits 0 within 7 s; `ready` and `admitted`: a stop at the restart's "Ready to Rock" or admission, the
 drain resuming reconcile's leaves, exits 0 within 7 s; in each, nodes 2 and 3 start again within 30 s and every
-acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in flight answers unknown
-within one backoff of the quiesce).
+acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in a backoff answers unknown
+at the quiesce) and `quiesce_leading` (at the root leader, a lookup whose root op is held answers unknown at the
+quiesce).

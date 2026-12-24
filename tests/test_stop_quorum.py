@@ -31,7 +31,7 @@ node3 stopping. The stop exits 0 within STOP_OWN_WORK. Then nodes 2 and 3 start 
 reads back at node3.
 
 CASE frozen is that stop. CASE ready and admitted stop node3 instead the instant its log shows "is Ready to Rock" or
-"admitted node 3", node1 running: the drain resumes reconcile's leaves, whose chores end on the join thread.
+its own admission, node1 running: the drain resumes reconcile's leaves, whose chores end on the join thread.
 
     test_stop_quorum.py BINARY [CASE] [ROUNDS [HOGS]]
 """
@@ -55,9 +55,12 @@ WRITES = 20
 ASK_BOUND = 2.0
 SHUTDOWN_GRACE = 5.0
 STOP_OWN_WORK = ASK_BOUND + SHUTDOWN_GRACE  # well under D16's 35 s (DB_TIMEOUT 30 s + SHUTDOWN_RESERVE 5 s)
+# Cap on a restart's wait for its admission, Ready or first leave: twice Process.ready()'s 30 s, the slack TSan takes.
+START_BOUND = 60.0
 SETTINGS = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
 LEFT = "Left the deleted index"
-CASES = {"frozen": None, "ready": "is Ready to Rock", "admitted": "admitted node 3"}
+# A node's log names its own admission by its cluster id, which the join order gives: not always 3 for node3.
+CASES = {"frozen": None, "ready": "is Ready to Rock", "admitted": "cluster: admitted node "}
 
 
 def test(binary: str, root: Path, case: str) -> None:
@@ -101,7 +104,7 @@ def test(binary: str, root: Path, case: str) -> None:
         before = three.text().count(mark) if mark else 0  # the log appends across node3's lives
         three = start("node3", http=three.http)
         if mark is None:
-            seen = tcp.until(lambda: LEFT in three.text(), 60.0, 0.005)
+            seen = tcp.until(lambda: LEFT in three.text(), START_BOUND, 0.005)
             os.kill(one.process.pid, signal.SIGSTOP)
             frozen = one
             left = three.text().count(LEFT)
@@ -114,7 +117,7 @@ def test(binary: str, root: Path, case: str) -> None:
             os.kill(one.process.pid, signal.SIGCONT)
             frozen = None
         else:
-            seen = tcp.until(lambda: three.text().count(mark) > before, 60.0, 0.001)
+            seen = tcp.until(lambda: three.text().count(mark) > before, START_BOUND, 0.001)
             three.process.send_signal(signal.SIGTERM)
             began = time.monotonic()
             tcp.check(seen, f"node3's restart logs {mark!r}")

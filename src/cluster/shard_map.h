@@ -36,6 +36,7 @@
 #include <memory>      // for std::shared_ptr
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <unordered_map>  // for std::unordered_map
 #include <unordered_set>  // for std::unordered_set
 #include <utility>     // for std::pair
 #include <vector>      // for std::vector
@@ -100,9 +101,10 @@ public:
 	NodeId self() const override { return self_; }
 	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
 	void stop() { *alive_ = false; }
-	// On the home loop, at an open node's quiesce (its root closes there): from now on a lookup answers unknown
-	// instead of asking again, so one in flight ends within its current ask's bound (docs/mechanisms/stop.md).
-	void quiesce() { quiesced_ = true; }
+	// On the home loop, at an open node's quiesce, before its root closes: every lookup in flight answers unknown
+	// now, whatever it waits on (an ask, a backoff, its own root's op), and a new one answers unknown at once
+	// (docs/mechanisms/stop.md, "Root lookups at the stop").
+	void quiesce();
 	// The view's record, else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
@@ -185,6 +187,7 @@ private:
 	void lookup(rpc::PlacementRequest request, const WaitBound& bound, std::function<void(Answer)> done) const;
 	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const;
+	// Home loop: one try of a lookup that `inflight_` holds; asked again through `again`.
 	void lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					 std::function<void(Answer)> done) const;
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
@@ -221,6 +224,9 @@ private:
 	asio::any_io_executor home_;
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // the home loop's: false once stop() ran
 	bool quiesced_ = false;  // the home loop's: true once quiesce() ran
+	// The home loop's: each lookup's caller, from its start to its one answer; quiesce() answers those left.
+	mutable std::unordered_map<std::uint64_t, std::function<void(Answer)>> inflight_;
+	mutable std::uint64_t lookups_ = 0;
 	Remote remote_;
 	std::size_t capacity_;
 	std::shared_ptr<membership::RecordsView> view_;  // the root records', or this map's own on a node holding none

@@ -308,14 +308,6 @@ ShardMap::lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point unt
 			done(std::move(a));
 		};
 	}
-	lookup_from(std::move(request), until, backoff, std::move(done));
-}
-
-
-void
-ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
-					  std::function<void(Answer)> done) const
-{
 	asio::post(home_, [this, alive = alive_, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
 		if (!*alive) {
 			return;
@@ -324,33 +316,66 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 			done(std::nullopt);   // the node stops: its root lookups answer unknown
 			return;
 		}
-		if (leads()) {
-			// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask
-			// is, a write only when it was refused before it was proposed (unplaced).
-			auto retry = request;
-			answer(std::move(request), [this, alive, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a, bool unplaced) mutable {
-				if (!*alive) {
-					return;
-				}
-				if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
-					again(std::move(retry), until, backoff, std::move(done));
-					return;
-				}
-				done(std::move(a));
-			});
-			return;
-		}
-		if (!remote_.client) {
-			done(std::nullopt);   // no transport: no root is asked from here
-			return;
-		}
-		const NodeId to = remote_.leader ? remote_.leader() : 0;
-		if (!to || to == self_) {
-			again(std::move(request), until, backoff, std::move(done));   // an election: the next leader answers
-			return;
-		}
-		ask(std::move(request), to, false, until, backoff, std::move(done));
+		// The caller is answered once: by the lookup's end, or by quiesce() while it is still in flight.
+		const auto id = ++lookups_;
+		inflight_.emplace(id, std::move(done));
+		lookup_from(std::move(request), until, backoff, [this, id](Answer a) {
+			auto it = inflight_.find(id);
+			if (it == inflight_.end()) {
+				return;   // answered unknown by the quiesce
+			}
+			auto caller = std::move(it->second);
+			inflight_.erase(it);
+			caller(std::move(a));
+		});
 	});
+}
+
+
+void
+ShardMap::quiesce()
+{
+	quiesced_ = true;
+	for (auto& lookup : std::exchange(inflight_, {})) {
+		lookup.second(std::nullopt);
+	}
+}
+
+
+void
+ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
+					  std::function<void(Answer)> done) const
+{
+	if (quiesced_) {
+		done(std::nullopt);   // a try after the quiesce asks nothing: its caller was answered there
+		return;
+	}
+	if (leads()) {
+		// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask
+		// is, a write only when it was refused before it was proposed (unplaced).
+		auto retry = request;
+		answer(std::move(request), [this, alive = alive_, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a, bool unplaced) mutable {
+			if (!*alive) {
+				return;
+			}
+			if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
+				again(std::move(retry), until, backoff, std::move(done));
+				return;
+			}
+			done(std::move(a));
+		});
+		return;
+	}
+	if (!remote_.client) {
+		done(std::nullopt);   // no transport: no root is asked from here
+		return;
+	}
+	const NodeId to = remote_.leader ? remote_.leader() : 0;
+	if (!to || to == self_) {
+		again(std::move(request), until, backoff, std::move(done));   // an election: the next leader answers
+		return;
+	}
+	ask(std::move(request), to, false, until, backoff, std::move(done));
 }
 
 

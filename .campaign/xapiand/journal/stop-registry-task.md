@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261224-040433-046262 261224-040540-03f783 261224-040448-de99d5 261224-040451-e70eff 261224-040454-e48197
+State: fixing S1 (second cause: R1, the leading lookup at the quiesce) and the TSan admission mark
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,6 +18,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - Fix (pool.cc only): `must_not_block()`, the rule `engine::check_may_block` enforces asked without reporting (a
   reactor loop, or a task on a scheduler `sync_wait` does not drive); `~IndexChores` reaps on a worker whenever it
   holds. No manager.cc change.
+- S1's second cause, after the abort was gone (the review's probe de99d5 at 75a396317 FAILED: ready 35.91 s exit 75,
+  admitted 36.24 s; my repro: test_stop_quorum ready 8 rounds beside 6 busy loops, failed in round 1 and round 3;
+  logs ~/.scratch/xapiand/stop-registry-task/r1/): a probe build (run_detached call sites, leave/drop steps) shows
+  the task left is reconcile (manager.cc:1275), in its first leave's `server.read` (index_delete.cc:645), begun
+  0.02 ms before the SIGTERM and never answered. node3 leads the root then (node1 and node3 are its voters), so the
+  read is `ShardMap::answer` on its own root, `RootRecords::run` (membership_root.cc:1410-1418), whose answer runs
+  only `if (*alive)`; `RootRecords::close` sets `*alive_ = false` (membership_root.cc:1505). The read is never
+  answered and Stop 2 drains to the deadline: the review's R1, now shown by a run. Round 1's quiesce covered only
+  the remote path. The base run 97e8c6 (12d5de49a) shows both: ready round 3 hangs 36.02 s (exit 75), admitted
+  aborts (-6). Pre-existing, and the quest's outcome.
+- Fix (shard_map.* only): the map holds each lookup's caller in `inflight_` from its start (`lookup_until`, on the
+  home loop) to its one answer; `quiesce()` answers every one left unknown before the root closes, a late answer
+  finds no entry. `lookup_from` is now one home-loop try. Lifecycle table in stop.md ("Root lookups at the stop").
+- TSan 261224-040451-e70eff FAIL "node3's restart logs 'admitted node 3'": not a timing gap. node3's cluster id is
+  2 in that run (join order): its own line was "admitted node 2", and the 3 was node2's. The mark is now "cluster:
+  admitted node " (a node logs only its own admission, server.cc:272), and the 60 s wait is named START_BOUND.
+  The review's early_stop.py has the same id assumption in `admitted` mode.
 - Local (iteration, not evidence) at d5da81eef: `ready` passes (stop 2.20 s), `admitted` passes (3.49 s); in both
   node2 and node3 start again within 30 s and every acknowledged write reads back: the review's unprobed second
   failure (no restart after the abort) does not occur once the abort is gone.
@@ -130,6 +147,13 @@ main thread in `drain_control`: a suspended coroutine, not a blocked thread).
   covered.
 - S1's fails-without runs at a mutant, not at 277bf2db7: the tool cancelled the 277bf2db7 run with the head's test
   (261224-040437-14a9ec, "its test changed"). The mutant reverts only the reap condition, so it isolates the fix.
+- R1's class, "a root lookup in flight at an open node's quiesce is answered at the quiesce", its sites: (1) an ask
+  of the root leader in flight, (2) a backoff timer, (3) its own root's op at the leader, (4) the not-leader
+  redirect. One registry covers all four. Tests: (2) `quiesce` (now < 500 ms, was one backoff), (3)
+  `quiesce_leading` (new: the root's group loop held), (1) and (4) the process cases (`frozen`: node1 frozen, an ask
+  in flight; `ready`/`admitted`: the leading read).
+- The lifecycle table went in with the code this round, not ahead of it for a design check: the lead asked for the
+  fix in this round (msg after de99d5). The design lens can review it with the round.
 - R2 not done: a redirect unit case needs a placement server that answers not_leader naming another node over a
   real `rpc::Client`/`HostTransport` (test_cert_renewal's fixture scale); not cheap. The process test covers the
   stop as a whole; R1's hunt can carry it.

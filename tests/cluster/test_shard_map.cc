@@ -402,8 +402,8 @@ void test_read() {
 	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::absent);
 }
 
-// A lookup in flight at an open node's quiesce ends within one backoff (at most 1 s), not at its own bound, and one
-// begun after answers unknown at once: the stop's drain waits on neither (docs/mechanisms/stop.md).
+// A lookup in flight at an open node's quiesce, here in a backoff, answers unknown at the quiesce, not at its own
+// bound, and one begun after answers unknown at once: the stop's drain waits on neither (docs/mechanisms/stop.md).
 void test_quiesce() {
 	using Outcome = membership::RootRead::Outcome;
 	Root root;
@@ -422,11 +422,43 @@ void test_quiesce() {
 	REQUIRE(answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
 	const auto took = std::chrono::steady_clock::now() - quiesced;
 	CHECK(answered.get().outcome == Outcome::unknown);
-	CHECK(took < std::chrono::milliseconds(1500));   // one backoff (at most 1 s), not the 30 s bound
+	CHECK(took < std::chrono::milliseconds(500));   // at the quiesce, not after its backoff (up to 1 s) or its 30 s bound
 	const auto began = std::chrono::steady_clock::now();
 	CHECK(root.await(away.read("a", cluster::unrequested)).outcome == Outcome::unknown);
 	CHECK_FALSE(root.await(away.tombstones(2, cluster::unrequested)).has_value());
 	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(500));
+}
+
+// At the root leader a lookup waits on its own root's op, whose answer the root's close drops: the quiesce, which
+// comes before that close, answers it unknown. The root's group loop is held, so the read is in flight there.
+void test_quiesce_leading() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	CHECK(root.await(map.read("a", cluster::unrequested)).outcome == Outcome::absent);   // it leads: answered locally
+	std::promise<void> release;
+	auto held = release.get_future().share();
+	std::promise<void> holding;
+	asio::post(root.groups->io(0), [held, &holding] {
+		holding.set_value();
+		held.wait();
+	});
+	holding.get_future().wait();
+	std::promise<membership::RootRead> p;
+	auto answered = p.get_future();
+	task::spawn(task::scheduler_ref::of(root.scheduler), map.read("a", cluster::unrequested), [&p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+		e ? p.set_exception(e) : p.set_value(std::move(*v));
+	});
+	CHECK(answered.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);   // its root's op waits
+	const auto quiesced = std::chrono::steady_clock::now();
+	asio::post(root.io, [&map] { map.quiesce(); });
+	const bool ready = answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+	release.set_value();
+	REQUIRE(ready);
+	CHECK(answered.get().outcome == Outcome::unknown);
+	CHECK(std::chrono::steady_clock::now() - quiesced < std::chrono::milliseconds(500));
+	CHECK(root.await(map.read("a", cluster::unrequested)).outcome == Outcome::unknown);   // begun after: at once
 }
 
 // R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
@@ -1107,7 +1139,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"quiesce_leading", test_quiesce_leading}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
