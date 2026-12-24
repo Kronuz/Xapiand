@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review
+State: ready for review (fix round 1)
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,7 +12,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - Fix round 1 (merged master 8028ce396): the down bound adds the nodes' standing lapses
   (`standing_lapse`, covers 6c260d's 2,620 ms down); the stop bound adds the exit's log flush
   (EXIT_TAIL 2 s); stall probes per changed deadline: tests/cluster/harness_stall.py
-  (docs/dev/cluster-tests.md "Stall probes"). A3 repro probe:
+  (docs/dev/cluster-tests.md "Stall probes": the stop's runs in removed). A3 repro probe:
   ~/.scratch/xapiand/cluster-flakes/cold_alone.sh (cold_lagging alone, 40 runs, 4 at a time).
 
 ## Causes, one per test (from the logs named)
