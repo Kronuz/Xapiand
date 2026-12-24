@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: ready for review
+State: waiting on jobs 261224-004019-9f6631 261224-004022-a83acf 261224-004025-8d044d 261224-004037-7bdb4c
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,7 +37,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs and CI at strata:956915bb: `campaign wait --quest root-pin-aliases`; update Evidence.
+1. Jobs and CI at strata:153f0d02: `campaign wait --quest root-pin-aliases`; then the lead re-reviews.
 
 ## Blocked on
 
@@ -54,15 +54,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | job 261223-235141-bb3b54 (placement_root_records + fuzz_placement_root_replay at strata:956915bb), pending |
-| A2 | job 261223-235143-7913af (placement_root_records, its "aliases replayed: 7 commands" line), pending |
-| A3 | [artifact] `docs/mechanisms/placement-root.md` (strata:956915bb): Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph |
-| A4 | build-test 261223-235131-8dd12e, pending |
-| A5 | [ci] CI run 51521310111 on quest/xapiand/root-pin-aliases at strata:956915bb (pushed), queued |
+| A1 | job 261224-004022-a83acf (placement_root_records + fuzz_placement_root_replay at strata:153f0d02) |
+| A2 | job 261224-004025-8d044d (ctest from build/, then the test from the checkout root with the corpus path; exits on the test's status, then greps "aliases replayed: 7 commands") |
+| A3 | [artifact] `docs/mechanisms/placement-root.md` (strata:153f0d02): Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph, the boundary check's method |
+| A4 | build-test 261224-004019-9f6631 |
+| A5 | [ci] CI on quest/xapiand/root-pin-aliases at strata:153f0d02 (pushed) |
 
-Note: job 7913af's second command runs the binary from the checkout root, where the relative
-`__FILE__` corpus path misses, so its log carries a "corpus seed ... opens" FAIL on stderr; the
-grep it gates on and the ctest run before it (from build/, the corpus found) are the proof.
+F1 probe (not a criterion): 261224-004037-7bdb4c runs the reviewer's alloc_cap (every allocation capped
+at 1 GiB) at strata:153f0d02 and prints its peak RSS (.scratch/xapiand/root-pin-aliases/alloc_cap.sh).
+Round 0 jobs 8dd12e, bb3b54, 7913af at strata:956915bb were cancelled by the lead (F1's memory).
 
 ## Result
 
