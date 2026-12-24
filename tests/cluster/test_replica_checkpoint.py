@@ -16,6 +16,11 @@ acknowledged write read back at both copies. A replica that does not lead and ne
 after about 16 MiB applied: it refuses every append, the leader's writes and reads wait for it, and the next
 write answers 503 when its turn does not come. Every call has a deadline, and the whole run has DEADLINE.
 
+Once the nodes stop, each copy's close notice (src/database/shard_group.cc, closes_notice) gives its log: what
+applied past its last checkpoint is at most half the bound plus consensus's window (RETAINED), and the follower's
+most since its open (its peak) stayed under the bound less the window (PEAK), so its log never filled and it
+refused no append for capacity (consensus refuses one only past the bound, with at most the window unapplied).
+
   test_replica_checkpoint.py XAPIAND_BINARY [ROUNDS [HOGS]]
 
 The harness is test_cluster_process.py's: its processes, checks, rounds and logs.
@@ -28,6 +33,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import signal
 import sys
@@ -52,11 +58,21 @@ WRITE_SECONDS = 30.0  # a document write's answer; the turn's own timeout is 30 
 STREAM_SECONDS = 8.0  # the stream's pace
 NEXT_SECONDS = 25.0  # the write after: served in its turn, before the turn's 30 s timeout answers 503
 READ_SECONDS = 30.0  # a copy's read back of an acknowledged write
+WINDOW = 4 << 20  # consensus's Flow::window_bytes (types.h): at most this much received and not yet applied
+RETAINED = LOG_BYTES // 2 + WINDOW  # a copy's log after the run: owed at half, cut before it fills
+PEAK = LOG_BYTES - WINDOW  # the follower's most applied past a cut: the bound less the window, so it never filled
 DEADLINE = 20 * 60  # the whole run, in seconds, under the job's 30 minutes
 
 
 class Deadline(Exception):
     pass
+
+
+SHARDS: dict[str, tuple[list[str], str]] = {}  # each case's index: its copies' names and its leader's
+CLOSES = re.compile(
+    r"The index \S*{index}\S* closes its group with (\d+) bytes and (\d+) entries applied past its last checkpoint "
+    r"\(at most (\d+) bytes\), (\d+) entries in its log"
+)
 
 
 def expired(signum: int, frame: object) -> None:
@@ -144,6 +160,12 @@ def create(nodes: list[t.Process], index: str) -> tuple[list[t.Process], t.Proce
     t.until(lambda: shard_of(nodes, index)[1] is not None, 10.0, 0.1)
     copies, leader = shard_of(nodes, index)
     t.check(len(copies) == 2, f"{index}: two copies ({[p.name for p in copies]})")
+    markers = t.group_holders(nodes, index)
+    voters = {m[4] for m in markers.values()}
+    t.check(
+        len(voters) == 1 and all(len(v) == 2 and all(m[3] in v for m in markers.values()) for v in voters),
+        f"{index}: both copies are voters of its group (members {[m[3] for m in markers.values()]}, voters {voters})",
+    )
     t.check(leader is not None, f"{index}: a copy's log names it leading the group")
     print(f"  {index}: copies {[p.name for p in copies]}, leader {leader.name if leader else None}", flush=True)
     if leader is not None:
@@ -151,7 +173,32 @@ def create(nodes: list[t.Process], index: str) -> tuple[list[t.Process], t.Proce
         # first answer 503 not_leader naming itself, with Retry-After).
         st, body = t.landed(lambda: t.http_put(leader.http, f"/{index}/warm", '{"x": 1}'), 60.0)
         t.check(200 <= st < 300, f"{index}: a write at its leader lands ({st} {body[:160]})")
+        SHARDS[index] = ([p.name for p in copies], leader.name)
     return copies, leader
+
+
+def logs_bounded(nodes: list[t.Process]) -> None:
+    """Once the nodes stopped: each copy's close notice shows its log cut (RETAINED), the follower's never full (PEAK)."""
+    for index, (copies, leader) in SHARDS.items():
+        pattern = re.compile(CLOSES.pattern.format(index=re.escape(index)))
+        for p in nodes:
+            if p.name not in copies:
+                continue
+            closes = [tuple(int(x) for x in m) for m in pattern.findall(p.text())]
+            role = "leader" if p.name == leader else "follower"
+            if not t.check(bool(closes), f"{index}: {p.name} ({role}) notes the log its group closes with"):
+                continue
+            retained, entries, _, logged = closes[-1]
+            t.check(
+                retained <= RETAINED,
+                f"{index}: {p.name} ({role}) closes with {retained} bytes ({entries} entries; {logged} in consensus's log) "
+                f"applied past its last checkpoint, at most {RETAINED}",
+            )
+            if role == "follower":
+                peak = max(c[2] for c in closes)
+                t.check(
+                    peak <= PEAK, f"{index}: {p.name} (follower) applied at most {peak} bytes past a cut, under {PEAK}"
+                )
 
 
 def next_write(index: str, leader: t.Process) -> None:
@@ -225,7 +272,7 @@ def test_replica_checkpoint(binary: str, root: Path) -> None:
     signal.signal(signal.SIGALRM, expired)
     signal.alarm(DEADLINE)
     port1 = t.free_port()
-    nodes = [t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v"])]
+    nodes = [t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v", "-v"])]
     try:
         if not t.check(nodes[0].ready(), "node1 ready"):
             return
@@ -236,7 +283,15 @@ def test_replica_checkpoint(binary: str, root: Path) -> None:
                     binary,
                     root,
                     f"node{i}",
-                    ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v"],
+                    [
+                        "--cluster-port",
+                        str(t.free_port()),
+                        "--seed",
+                        f"127.0.0.1:{port1}",
+                        "--no-multicast",
+                        "-v",
+                        "-v",
+                    ],
                     token=token,
                 )
             )
@@ -258,6 +313,7 @@ def test_replica_checkpoint(binary: str, root: Path) -> None:
         signal.alarm(0)
         for p in nodes:
             p.stop()
+    logs_bounded(nodes)  # after the stop: each group's close notes its log
 
 
 def main() -> int:

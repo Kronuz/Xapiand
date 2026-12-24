@@ -358,7 +358,7 @@ Turn::release() noexcept
  */
 
 task::task<Turn>
-ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
+ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::take_turn(({}))", readable_flags(flags));
 
@@ -388,8 +388,13 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
 	}
 	Turn taken(std::move(guard), held, index_);
 	if (unapplied_) {
-		co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
-		unapplied_ = false;
+		// A checkpoint at a replica that does not lead skips the barrier: there it would await the leader, and the
+		// checkpoint, which cuts what applied, may be what the leader's next append needs room for.
+		const bool skips = use == TurnUse::checkpoint && group_ && (co_await leadership(*group_)).term == 0;
+		if (!skips) {
+			co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
+			unapplied_ = false;
+		}
 	}
 	co_return taken;
 }

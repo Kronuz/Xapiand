@@ -590,6 +590,13 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			modified.store(true);
 			XapiandManager::schedule_autocommit(*this);
 		};
+		group_->owe = [this] {
+			// Past half the log's bound, at any role: the autocommit at once, which retries itself when its turn does
+			// not come (docs/mechanisms/shard-checkpoint.md).
+			applied_.fetch_add(1);
+			modified.store(true);
+			committer_commit(*this);
+		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
@@ -600,6 +607,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				DatabasePool::create_step("row", path);
 			}
 			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
+			group_->settled();   // a replay past half owes a checkpoint, which the listed index can now take
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
 			// P_b > P_H) and tore the group down: nothing was written, and every open refuses the same way.
@@ -717,6 +725,7 @@ ShardEndpoint::close_group()
 			entry.group_chores_off();
 		}
 	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
+	group_->closes_notice(to_string());
 	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
 }
@@ -845,7 +854,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 		co_return joined->changed;
 	}
 
-	auto turn_ = co_await take_turn(flags, std::move(cancel));
+	auto turn_ = co_await take_turn(flags, std::move(cancel), TurnUse::checkpoint);
 	if (committed_ >= mine || !modified.load()) {
 		co_return false;  // a commit that ran while this one waited covers it
 	}
@@ -905,7 +914,7 @@ ShardEndpoint::commit_group()
 task::task<void>
 ShardEndpoint::checkpoint_in_turn()
 {
-	auto turn_ = co_await take_turn(DB_WRITABLE);
+	auto turn_ = co_await take_turn(DB_WRITABLE, {}, TurnUse::checkpoint);
 	co_await checkpoint(*group_);
 }
 
@@ -915,7 +924,7 @@ ShardEndpoint::settle_merges(int flags)
 {
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
-	auto turn_ = co_await take_turn(flags);
+	auto turn_ = co_await take_turn(flags, {}, TurnUse::checkpoint);
 	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
 	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
 	const auto settle = [this] {

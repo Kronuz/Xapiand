@@ -312,10 +312,14 @@ public:
 	// What still uses the entry, or empty: the turn (held or awaited).
 	std::string outstanding();
 
+	// What a turn is taken for: `checkpoint` (a commit, a merge's settle) serves no read and prepares nothing.
+	enum class TurnUse { any, checkpoint };
+
 	// The index's turn, under the caller's pin: awaits the turn with a deadline of DB_TIMEOUT and answers
 	// engine::errc::busy when it does not come, or task::cancelled when `cancel` (the request's token) is requested first.
-	// A write left unapplied by the last holder (ack=none) applies before the turn is answered.
-	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {});
+	// A write left unapplied by the last holder (ack=none) applies before the turn is answered, except for a
+	// checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md).
+	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// Awaits until the index's group applied everything committed before the call (cluster-release D4: a
 	// linearizable read's barrier, an ack=none write's apply); nothing without a group.
