@@ -37019,7 +37019,18 @@
       ],
       "consumes": [],
       "files": [
-        "docs/design/indexing-allocations.md"
+        "docs/design/indexing-allocations.md",
+        "src/database/schema/index.cc",
+        "src/database/schema/value.cc",
+        "src/database/schema/schema.h",
+        "src/multivalue/generate_terms.cc",
+        "src/database/data.h",
+        "src/database/data.cc",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "tests/test_indexing_restructure.cc",
+        "tests/indexing_restructure/**",
+        "docs/perf/indexing-allocations.md"
       ],
       "landed": [],
       "lenses": [
@@ -37033,7 +37044,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:23:18",
+      "updated": "2026-12-24T06:25:37",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
