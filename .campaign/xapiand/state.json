@@ -54326,18 +54326,54 @@
         "CMakeLists.txt",
         "tests/cluster/CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T09:11:33",
+          "ci": {
+            "commit": "a1b68e086b226f1312b9bc3aadf6c0cb04256dfc",
+            "runs": [
+              51593791216
+            ]
+          },
+          "commit": "973056022961e76edb8bb14d32fbbb6a6260f142",
+          "criteria": {
+            "A1": "261224-072106-75c378, 261224-072107-27183b; fails without: 261224-004311-158769",
+            "A2": "261224-072107-ce2fa4; fails without: 261224-004255-254427, 261224-004300-1b42c4, 261224-004304-f6aac8, 261224-004308-ce95ca",
+            "A3": "261224-072152-d8a0ea, 261224-072153-9087a1, 261224-072154-faa48b",
+            "A4": "[artifact] docs/mechanisms/root-pin-index.md",
+            "A5": "261224-072106-976f1c"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "a8167c800ea5def4a82294cee74015626caebfef",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-072106-976f1c",
+              "level": "light",
+              "seconds": 1399.1,
+              "state": "done",
+              "what": "root-pin-index check build-test at a8167c800ea5"
+            }
+          ],
+          "final": true,
+          "from": "b39bff47fe37e1a71aa59e229b87ea6804fcd2e8",
+          "reason": "",
+          "tested": "a1b68e086b226f1312b9bc3aadf6c0cb04256dfc"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-24T09:11:10",
+      "updated": "2026-12-24T09:11:48",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
