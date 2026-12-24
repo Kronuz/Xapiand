@@ -57649,6 +57649,35 @@
       "updated": "2026-11-18T21:37:42",
       "worktree": ""
     },
+    "stop-registry-task": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/manager.cc",
+        "src/index_resolver_lru.*",
+        "tests/test_stop*",
+        "docs/mechanisms/stop.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
+      "updated": "2026-12-23T19:41:14"
+    },
     "stopword-lists": {
       "accepted": {
         "correctness": {
