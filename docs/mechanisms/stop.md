@@ -58,6 +58,32 @@ The caller's lifecycle, on the home loop (states by row, events by column):
 A try after the quiesce asks nothing (`lookup_from`, `again` and the redirect read `quiesced_`), so a late answer
 starts no ask.
 
+### The shard map's life
+
+A quiesce answers a lookup's caller while its machinery is still pending: a backoff's timer, an ask of the root
+leader, its own root's op. The map's owner can then destroy it, from any thread, while that machinery fires later on
+the home loop. The map's life is one guard, `ShardMap::Life` (`src/cluster/shard_map.h`): a mutex and an `alive` flag
+that every handler shares by `shared_ptr`.
+
+1. Every handler that runs `this` runs on the home loop and holds the guard from its first line (`hold`); it returns
+   at once, naming nothing of the map, when `alive` is false.
+2. `end()` clears `alive` under the guard, from any thread: the destructor runs it, and `stop()` runs it early. A
+   handler running then ends first; none runs `this` after. Never from inside a handler of the map.
+3. A callback that starts off the home loop (an ask's reply, a found's answer, a served call) names no member: it
+   hops to the home loop with the executor and guard it copied, and holds the guard there.
+4. `quiesced_` and `inflight_` are the home loop's, read and written only under a hold or by the owner's calls there.
+
+The map's states by row, its events by column:
+
+| State | lookup posted | backoff or found-retry timer | ask reply, found answer (off the loop) | its root's op answers | place or served call posted | quiesce | end (`~ShardMap`, `stop`) |
+|---|---|---|---|---|---|---|---|
+| live | held in `inflight_`, first try | next try | hops home; next try or answer | answer, or asked again | runs | callers answered unknown; quiesced | ended |
+| quiesced | answered unknown at once | the try asks nothing; its answer finds no entry | hops home; no redirect; answer dropped | answer dropped | a place's lookups answer unknown; a served call is answered | - | ended |
+| ended | returns at its hold | returns at its hold | hops home, returns at its hold | returns at its hold | returns at its hold | - | no change |
+
+A lookup in flight at `end` without a quiesce is not answered: its caller's bound is the owner's (a closed cluster of
+one, at `unbind`, after its drains).
+
 The other waits a detached task can hold at the stop end by their own bounds: a leave's nudge of a holder
 (`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a chore, a turn,
 a commit, an open). The workers keep running through the drains, so a chore ends in its own work; a wait for a turn
@@ -74,5 +100,6 @@ Tests: `tests/test_stop_quorum.py` (`frozen`: a stop beside a root without quoru
 on a lookup, exits 0 within 7 s; `ready` and `admitted`: a stop at the restart's "Ready to Rock" or admission, the
 drain resuming reconcile's leaves, exits 0 within 7 s; in each, nodes 2 and 3 start again within 30 s and every
 acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in a backoff answers unknown
-at the quiesce) and `quiesce_leading` (at the root leader, a lookup whose root op is held answers unknown at the
-quiesce).
+at the quiesce), `quiesce_leading` (at the root leader, a lookup whose root op is held answers unknown at the
+quiesce) and `destroyed` (a map destroyed off its home loop with a backoff's timer, its root's op, a found's retry, a
+place's post or a lookup's post pending: each finds it gone; ASan names a handler that runs it).

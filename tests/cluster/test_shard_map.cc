@@ -34,6 +34,8 @@
 //   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
 //   quiesce  a lookup that knows no root leader, asked again to its 30 s bound, answers unknown within one
 //            backoff of the map's quiesce, and one begun after answers at once (docs/mechanisms/stop.md)
+//   destroyed a map destroyed off its home loop with a timer, a root op, a found or a post pending: each finds it
+//            gone (ASan names a handler that runs it)
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
@@ -459,6 +461,119 @@ void test_quiesce_leading() {
 	CHECK(answered.get().outcome == Outcome::unknown);
 	CHECK(std::chrono::steady_clock::now() - quiesced < std::chrono::milliseconds(500));
 	CHECK(root.await(map.read("a", cluster::unrequested)).outcome == Outcome::unknown);   // begun after: at once
+}
+
+// Holds `io`'s loop until the returned promise is set.
+std::promise<void> hold_loop(asio::io_context& io) {
+	std::promise<void> release;
+	auto holding = std::make_shared<std::promise<void>>();
+	auto entered = holding->get_future();
+	asio::post(io, [held = release.get_future().share(), holding] {
+		holding->set_value();
+		held.wait();
+	});
+	entered.wait();
+	return release;
+}
+
+// Runs what `io` holds queued, then what that queued, then returns.
+void drain_loop(asio::io_context& io) {
+	for (int round = 0; round != 3; ++round) {
+		std::promise<void> p;
+		asio::post(io, [&p] { p.set_value(); });
+		p.get_future().wait();
+	}
+}
+
+// A map destroyed off its home loop while its handlers are pending, here after a quiesce answered their callers:
+// each one that runs after finds it gone and names nothing of it (docs/mechanisms/stop.md, "The shard map's life").
+// One case per pending handler: a backoff's timer, its own root's op, a found's retry, a place's post, a lookup's post.
+void test_destroyed() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	const auto read_in_flight = [&root](cluster::ShardMap& map) {
+		auto p = std::make_shared<std::promise<membership::RootRead>>();
+		auto answered = p->get_future();
+		task::spawn(task::scheduler_ref::of(root.scheduler), map.read("a", cluster::unrequested), [p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
+		});
+		return answered;
+	};
+	const auto quiesced = [&root](cluster::ShardMap& map, std::future<membership::RootRead>& answered) {
+		asio::post(root.io, [&map] { map.quiesce(); });
+		REQUIRE(answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+		CHECK(answered.get().outcome == Outcome::unknown);
+	};
+	std::printf("  a backoff's timer\n");
+	{
+		cluster::ShardMap::Remote remote{reinterpret_cast<cluster::rpc::Client*>(&root), [] { return NodeId(0); }};
+		auto away = std::make_unique<cluster::ShardMap>(nullptr, 2, nullptr, root.io.get_executor(), remote);
+		auto answered = read_in_flight(*away);
+		CHECK(answered.wait_for(std::chrono::milliseconds(1500)) == std::future_status::timeout);   // in a backoff
+		quiesced(*away, answered);
+		away.reset();   // its timer still armed, up to 1 s
+		std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+		drain_loop(root.io);
+	}
+	std::printf("  its own root's op\n");
+	{
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		CHECK(root.await(map->read("a", cluster::unrequested)).outcome == Outcome::absent);   // it leads
+		auto release = hold_loop(root.groups->io(0));
+		auto answered = read_in_flight(*map);
+		CHECK(answered.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);   // its root's op waits
+		quiesced(*map, answered);
+		map.reset();
+		release.set_value();   // the op answers now
+		drain_loop(root.groups->io(0));
+		drain_loop(root.io);
+	}
+	std::printf("  a found's retry\n");
+	{
+		// No local replica calls: this node's own found fails and is called again after a backoff, to the bound.
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		map->place("f", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		std::this_thread::sleep_for(std::chrono::milliseconds(400));
+		const auto founds = root.call<std::uint64_t>([&map](auto done) { done(map->founds()); });
+		CHECK_GT(founds, std::uint64_t(1));   // retried
+		map.reset();   // a retry's timer armed
+		std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	std::printf("  a place's post\n");
+	{
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		auto release = hold_loop(root.io);
+		map->place("g", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		map.reset();
+		release.set_value();
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	std::printf("  a lookup's post\n");
+	{
+		// The place's post runs first and posts its record lookup behind the second hold, which the map's end passes.
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(nullptr, 2, nullptr, root.io.get_executor());
+		auto first = hold_loop(root.io);
+		map->place("h", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		auto second = std::make_shared<std::promise<void>>();
+		auto entered = std::make_shared<std::promise<void>>();
+		asio::post(root.io, [held = second->get_future().share(), entered] {
+			entered->set_value();
+			held.wait();
+		});
+		first.set_value();
+		entered->get_future().wait();   // the place ran: its lookup's post is queued behind this
+		map.reset();
+		second->set_value();
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
 }
 
 // R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
@@ -1139,7 +1254,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"quiesce_leading", test_quiesce_leading}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"quiesce_leading", test_quiesce_leading}, {"destroyed", test_destroyed}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
