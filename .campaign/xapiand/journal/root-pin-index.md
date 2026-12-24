@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: waiting on jobs 261224-004232-0c4cbb 261224-004246-4b70d5 261224-004249-307986 261224-004252-7ab0d2 261224-004255-254427 261224-004300-1b42c4 261224-004304-f6aac8 261224-004308-ce95ca 261224-004311-158769 261224-004321-f90c82 261224-004325-d9d362 261224-004328-b590b9 261224-004331-e50d03 261224-004334-7b3c3e 261224-004337-d5bc4a
+State: blocked on lead: root-pin-aliases landing on strata (its CI), then repin to strata main and rerun the suite, A1, A2 and A3 at the repinned head (the 15 jobs at 4713dacfb/bbf9243ce passed or killed as expected)
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
