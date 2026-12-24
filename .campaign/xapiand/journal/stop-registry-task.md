@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review
+State: waiting on jobs 261224-054228-bca8ab 261224-054231-019840 261224-054234-11cfd6 261224-054243-b1a31e 261224-054245-072bef 261224-054247-366fb1
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -80,8 +80,7 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 
 ## Next
 
-1. Read the fix round's jobs (table below); fold results into Evidence; answer the base attribution run
-   261224-034722-97e8c6 (the review's, at 12d5de49a) when it ends.
+1. Read the second head's jobs (Evidence); fold them into the criteria rows; push.
 
 ## Blocked on
 
@@ -97,16 +96,24 @@ Rulings.)
 | A3 | build-test at 6cf876ff2: 261223-210024-057a48 |
 | A4 | <CI after push> |
 
-Fix round 1 (S1) at 75a396317 (code d5da81eef):
+Fix round 1, second head 4554c51d5 (code 9ab34e4c4: the reap and the lookup registry):
 
 | Job | What | For |
 |---|---|---|
-| 261224-040433-046262 | stop_quorum frozen, ready, admitted, 3 rounds beside 4 busy loops | A2 |
-| 261224-040540-03f783 | ready and admitted at the S1 mutant db05b0cc2 (branch mutant/stop-registry-task-s1: the head with the reap condition back to `inside_run()`, nothing else), --fails-without | A2 |
-| 261224-040448-de99d5 | the review's probe, run.sh ready admitted acked | probe |
-| 261224-040451-e70eff | TSan: cluster_shard_map quiesce, stop_quorum all cases | probe |
-| 261224-040454-e48197 | build-test (campaign verify) | A3 |
-| 261224-034722-97e8c6 | the review's attribution run at the base 12d5de49a (ready, admitted) | review's |
+| 261224-054228-bca8ab | shard map quiesce, quiesce_leading; stop_quorum frozen, ready, admitted, 4 rounds beside 4 busy loops | A2 |
+| 261224-054231-019840 | admitted, ready (3 rounds each) at the S1 abort mutant 6cf9393b8 (mutant/stop-registry-task-s1: reap condition back to `inside_run()`), --fails-without | A2 |
+| 261224-054234-11cfd6 | quiesce_leading, then ready 6 rounds beside 6 busy loops, at the S1 hang mutant 0cfb3a2f6 (mutant/stop-registry-task-r1: `quiesce()` answers nothing in flight), --fails-without | A2 |
+| 261224-054243-b1a31e | the review's probe, run.sh ready admitted acked | probe |
+| 261224-054245-072bef | TSan: quiesce, quiesce_leading, stop_quorum all cases | probe |
+| 261224-054247-366fb1 | build-test (campaign verify) | A3 |
+
+First head 75a396317 (the reap only), read: A2 261224-040433-046262 passed (3 rounds, stops 1.24-2.58 s);
+fails-without 261224-040540-03f783 at db05b0cc2 passed (`FAIL: node3's admitted stop exits 0 (-6)`; ready passed
+there, so ready alone is not a reliable fails-without for the abort); build-test 261224-040454-e48197 passed (283
+of 283); probe 261224-040448-de99d5 FAILED (ready and admitted hang 36 s: the second cause, above; acked 3 of 3);
+TSan 261224-040451-e70eff FAILED one check, the admission mark (above), no TSan report. Base attribution
+261224-034722-97e8c6 at 12d5de49a FAILED: ready passed 2 rounds then hung 36.02 s (exit 75), admitted aborted
+(-6): both causes are on master. 261224-040437-14a9ec cancelled by the tool (277bf2db7 with the head's test).
 
 Superseded by the merge of master (277bf2db7): 261223-205449-2f78da, 261223-205508-fbc84a; and
 261223-205456-c7c2b9 (cancelled by the tool: base commit with the head's test, so "its test
