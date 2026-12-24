@@ -57362,16 +57362,15 @@
       "needs": [],
       "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "speed-floor measures the release ratios once; C-wiki still misses on query (query-floor-wiki, parked on records-view) and memory (memory-floor-wiki, active), so a run now repeats known misses",
+      "reason": "speed-floor measures the release ratios once; query-floor-table measures whether C-wiki query still misses 0.8x X on master, and the gate run waits for the release candidate",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
-        "query-floor-wiki",
-        "memory-floor-wiki"
+        "query-floor-table"
       ],
-      "updated": "2026-12-21T23:31:35",
+      "updated": "2026-12-24T16:08:02",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
