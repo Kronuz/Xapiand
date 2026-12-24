@@ -29,6 +29,7 @@ None.
 
 ## Decisions
 
+- Lead, 2026-12-24 (after A1, Xapiand:08471d87e): t2_stored_asan is the harness (a write after the client leaves); t10_lua is runner noise, recorded in docs/dev/flakes.md; the FreeBSD lsof fix (sockstat in tests/cluster/test_cluster_process.py) waits for cluster-flakes, which owns that file; t1_census's ALLOW addition of Xapiand:T (the transition pool, src/database/pool.cc:888) is a gate change for the owner, as D217 was.
 - Lead, 2026-12-24: attribution first (A1); the file set widens to the files A1 names. Gate and
   CI workflow changes need the owner's explicit yes; a fix that edits a workflow file stops for it.
 
