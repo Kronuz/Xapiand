@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review (round 5: review C1, C2, N1 at code 0667b05d5, master merged at 5d4772fea)
+State: waiting on jobs 261224-162114-8b6ab7 261224-162127-c6405a 261224-162132-dfaef1 261224-162138-cc34c3 261224-162143-c5cf8d 261224-162150-23e119 261224-162157-a9e051 261224-162210-b5d113 261224-162216-853feb 261224-162221-6ea1a5
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -29,7 +29,12 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
    stream 204 0.1 s after its body, follower peak 15.7 MB, closes at 1.0 MB; docs 160 in 13.6 s); at no-c1-r5 it
    fails (r5/failed-noc1.out: the stream stalls at 36 MB sent, the follower node3 closes with 15,729,198 bytes owed;
    docs passes there: merges pay the owed checkpoint, as the reviewer predicted, hence stream first).
-2. Queue the round's evidence at the head (below), then the lead's correctness re-check.
+2. Round 5's jobs at b1fb6ad01 (code 0667b05d5 + master): 8b6ab7 C1 `failed` at the head; c6405a its
+   `--fails-without` at mutant/log-full-turn/no-c1-r5 (0866ae705); dfaef1 A2 at the head; cc34c3 at no-owe-r5
+   (d519673e7); c5cf8d D1 `moved` at the head; 23e119 at no-d1-r5 (f5ad9f199); a9e051 A1 at base-r5 (64857b4c9);
+   b5d113 TSan (test_shard_group, test_pool, A2's test); 853feb TSan (`failed`, `moved`); 6ea1a5 build-test.
+   Mutants: .scratch/xapiand/log-full-turn/r5/mutants.sh. Reviewer's probe 261224-154359-84e4d5 (old head) still
+   queued: read it with `campaign job show` when it ends. Then `campaign accept log-full-turn correctness`.
 
 ## Blocked on
 
@@ -39,28 +44,6 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 ## Messages
 
 - None listed by `campaign brief` this session.
-
-## Attribution (A2 round 2 failure: the stream's 503)
-
-Job 261224-130040-e1b974 (and the predecessor's local run 1): the stream answered 503 in 8.0 s, the docs case passed.
-Reproduced locally at 17efe9ad1 + a diagnostic patch (.scratch/xapiand/log-full-turn/r3/diag.patch, reverted;
-logs r3/diag/): at the stream's leader node2,
-`DIAG stamped miss stream remaining_ms=3999` (its last read before the body, cached), then
-`DIAG changed whole=0 known=27 epoch=28 paths=stream,` (a root notice of the index's record change, arriving after that
-read: ShardMap::changed erases the cached record, shard_map.cc:143-146), then at the body's end (8.0 s in)
-`DIAG stamped miss stream remaining_ms=-3` x3 and `DIAG record_schema state=2 stream` (unknown, writable:
-schemas_lru.cc:398-400) -> "unhandled exception in PUT /stream/big: The root's record of 'stream' is not available".
-The request's deadline is its arrival + 8 s (search_views.cc:158-166); the stream is paced over 8 s; ShardMap::stamped
-(shard_map.cc:516-533) answers from the cache, else asks the root with that deadline, already past: unknown at once.
-In passing runs the notice arrived before the leader's last read, so the record stayed cached. The lead's suspects:
-the root's own groups' checkpoints (no: the notices are `whole=0` with paths, no lead change or clear), the placement
-count (no reader outside shard_group.cc's checkpoint and pressure check, at master and at the fix), on_checkpoint off
-`read_applied` (it refreshes the engine, not the root's record cache), D1's skip (a non-leader's checkpoint turn; the
-503 is at the leader's handler). Why the base never showed it: its stream stalls at 22-32 MiB, before the body ends.
-"Keeps answering it": the next read after the 503 caches the record again (`remaining_ms=3999`), so a retry within
-the budget lands; each 8 s retry of the same stream may meet the same miss only if another notice erases it.
-Fix (test, b9b7cfff1): the stream case sleeps SETTLE_SECONDS (2 s) after create and writes at the leader once more, so
-the record is cached after the last notice; the product defect is Blocked on 3.
 
 ## Attribution (A1, round 0)
 
@@ -101,10 +84,18 @@ missing piece is Xapiand's follower checkpoint.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 4: 261224-135954-f9b13b (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r4) |
-| A2 | round 4: 261224-135944-c77081 (the test at the head); 261224-135946-688569 (`--fails-without` at mutant/log-full-turn/no-owe-r4, the no-owe mutant rebuilt at the head); D1's test 261224-135948-852770 (moved, at the head) and 261224-135951-101a73 (`--fails-without` at mutant/log-full-turn/no-d1-r4) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; its Proof section names A2's rate and the moved case at d6aa064c0 |
-| A4 | round 4: 261224-140002-991cf7 (TSan: test_shard_group, test_pool, the replica checkpoint test and its moved case); 261224-140004-4d9a21 (`campaign verify`, build-test) |
+| A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
+| A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: 261224-162143-c5cf8d (moved) and 261224-162150-23e119 (`--fails-without` at no-d1-r5); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 5: rows for every end of the owed autocommit (C1, C2, busy, published, not pinned) and the `failed` case in Proof, at 0667b05d5 |
+| A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
+
+## Review findings (correctness, dbdfaa30f)
+
+- C1 (blocking), fixed at 0667b05d5: class "owes() implies owed implies an autocommit scheduled or running"; sites
+  and value test in Doing; test 8b6ab7 / c6405a.
+- C2, fixed by the same change: a failed end re-arms on the debounce (unit test's `settled(true)` row).
+- N1, done: no blocking hop at close; the notice logs atomics from close_group.
+- M1: master's (hunt row), not touched.
 
 ## Result
 
@@ -116,6 +107,14 @@ missing piece is Xapiand's follower checkpoint.
 
 ## Rulings I made
 
+- Round 5: `owed` is cleared only at the autocommit's end, not by `checkpoint()`: a checkpoint in the turn
+  (pressure, full log, COMMIT) that fails leaves the owed autocommit, which is scheduled or running, to settle it, so
+  one owner decides every retry. The busy end re-arms twice (settled and autocommit_and_rearm); the debounce
+  coalesces them by endpoint.
+- Round 5: the C1 switch lives in shard.cc `commit` after its turn (the reviewer's probe threw at the end of
+  `take_turn`, pool.cc, outside the file set): the same exit for the owed autocommit, the first one per process.
+- Round 5: master merged (5d4772fea: index_resolver_lru, test_node; no conflict) so the round's evidence runs at
+  what lands.
 - Round 4: the switch delays every autocommit, not only the owed one: the debounced autocommit of the RESTORE fires at
   A's SIGCONT, and its turn (barrier passing while a leader is up) would clear `unapplied_` and pay the owed checkpoint
   before the others stop, so the mutant would pass. It lives in shard.cc's `autocommit`, in the file set.
@@ -127,12 +126,6 @@ missing piece is Xapiand's follower checkpoint.
 - Round 3: the stream's 503 is fixed in the test (the record cached before the body), not in the product: the
   defect is request-deadline's A9 (the lead's ruling).
 
-- Seen once (run2, not this quest's): a fresh index's leader answered its own 40 MiB stream 503 `shard rpc: not_leader: 3`
-  naming itself, 8 s in, with Retry-After 1, right after its ready point. The test now lands a write at the leader
-  before its bulk writes. For the lead to file if it matters (routing of a fresh lead's own write).
-
-- The attribution probe lives in .scratch (not committed); its diagnostic patch is reverted, and build/ was rebuilt
-  at base before the A1 run.
 - The threshold counts what a replica applied, not what it received: a checkpoint cuts only what applied
   (consensus core.h:1035), and every entry kind reaches `advance` (strata group.hh:1114-1145).
 - The test runs both cases in one cluster on two indexes (independent groups), so it runs once under 30 minutes;
