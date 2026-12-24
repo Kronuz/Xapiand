@@ -17376,6 +17376,21 @@
         "todo": "1d1aa878"
       },
       "text": "to do, critical path first:\ntodo: resume cert-ca-replace (nothing moved it for 4 h: waiting on landings: root-pin-index (per_member from its indexed rate) and consensus-graceful-close (the pin bump, then live, live-file, rotate-stall); new): `campaign status cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T03:24:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T03:24:19",
+      "by": "campaign",
+      "closed": "root-pin-aliases' jobs passed; correctness accepted at strata:153f0d02 with confirms; landing waits on its CI",
+      "id": "msg-1394",
+      "settles": {
+        "todo": "422ac85c"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-pin-aliases (its journal waits on jobs 261224-004019-9f6631, 261224-004022-a83acf, 261224-004025-8d044d and 261224-004037-7bdb4c, which passed 2 min ago; new): `campaign status root-pin-aliases`, read them, or park it with a reason"
     }
   ],
   "pins": [
