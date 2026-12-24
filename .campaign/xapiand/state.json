@@ -17139,6 +17139,12 @@
         "todo": "b704cc3d"
       },
       "text": "to do, critical path first:\ntodo: answer query-floor-wiki (its journal waits on the lead: blocked on lead: r5's A3 reading (docs \"r5\"; A3 missed at and/phrase p50 with the C client, For the lead); it asks: - For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the instrument question (msg-6).; new): `campaign status query-floor-wiki`, answer it (`campaign message query-floor-wiki TEXT`), or park it with a reason"
+    },
+    {
+      "at": "2026-12-23T19:47:31",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1380"
     }
   ],
   "pins": [
@@ -25128,6 +25134,8 @@
     "consensus-graceful-close": {
       "accepted": {},
       "after": [],
+      "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+      "branch": "quest/xapiand/consensus-graceful-close",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -25156,6 +25164,7 @@
         "test/transport/connection_test.cc",
         "docs/mechanisms/host-transport.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/consensus-graceful-close",
       "landed": [],
       "lenses": [
         "correctness"
@@ -25165,9 +25174,10 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-23T19:48:07"
+      "updated": "2026-12-23T19:53:32",
+      "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
       "accepted": {},
