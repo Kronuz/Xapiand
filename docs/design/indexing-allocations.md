@@ -1,6 +1,6 @@
 # Indexing allocations: a document borrows its storage
 
-> Status: DESIGN, revision 3, for quest indexing-allocations (owner D223: in the first release), for the `design`
+> Status: DESIGN, revision 4, for quest indexing-allocations (owner D223: in the first release), for the `design`
 > lens. Baseline: master at indexing-throughput's merge-base (Xapiand:fda5726eb), Release, speed-floor's load
 > (`--processors 4 --shards 1`, 4 senders of 1,000-document RESTOREs), every allocation counted by count_interpose and
 > attributed to its first return address in the executable and that frame's caller. Jobs: 261223-114700-822810 (the
@@ -107,7 +107,7 @@ Lifetime rules, the contracts between the layers:
      the heap: the document is copied out of the builder into whatever resource its caller names (D3).
   5. In Debug, `pend` asserts that a document's resource is the current region or the heap, and the swap seals the
      region it rotates out: an allocation from a sealed region asserts. Nothing grows a region after its swap (the
-     apply-time changes go to the command, D3.3).
+     apply never writes to a pended document, D3.3).
 
   The commands copy the bytes they carry when `write_document` builds them (the journal layer's rows), and the
   reply's `_packed` is built inside `apply_range` (:3493), so the region need only outlive `apply_range`.
@@ -191,22 +191,71 @@ The walk over raw `msgpack::object`s with no tree (indexing-pipeline.md S1's int
    pmr containers over the same resource, and its native object is made in the resource, owned by a deleter that
    destroys it through the resource. The term, `std::get<0>` of the prepared tuple (handler.h:329), stays a
    `std::string` in the `Admitted`, outside every region, on both paths.
+   A move keeps the source's resource. Move construction does by itself (pmr's move constructor takes the source's
+   allocator); move assignment does not (`propagate_on_container_move_assignment` is false, so containers over two
+   resources copy element by element onto the target's). So `engine::Document`'s move assignment destroys the target
+   and move-constructs it in place from the source, adopting its resource and native object. That covers
+   `SliceWrite::doc` (handler.cc:3313, then :3320 / :3322, a default-constructed document assigned) and the move back
+   into the tuple of a write missed since placement (:3415): no move allocates, and the document stays in its region.
+   In Debug, the move asserts that the target's resource is the source's after it.
 2. `values_` becomes a flat vector of (slot, offset, size) over the document's bytes, sorted on insert (documents
    carry 2-10 values); `DocField::name` becomes an (offset, size) in the same bytes. `map_values` (schema.h:584)
    becomes a flat (slot, bytes) list in the walk's scratch, sorted and deduplicated when the document's values are
    added (index.cc:392).
 3. `serialize_into` computes the log form's size, then writes it once into the bytes the command carries
-   (`w.document.bytes`, shard_group.cc:126), reserved to that size; `get_data()` returns `std::string_view`. The
-   apply's changes to a pended document, made after its swap, go into that log form, not into the document:
-   finalise's record (shard.cc:330, :489; F1's version patch after S0), the issued key (:492, strata/shard.cc:961)
-   and the stamped version (`stamp_version`, :963) are arguments of `serialize_into`. So a region is read-only
-   after its swap (L1.5).
+   (`w.document.bytes`, shard_group.cc:126), reserved to that size; `get_data()` returns `std::string_view`.
+   **The rule: the apply never writes to a pended document; every change is an argument of `serialize_into`.** The
+   changes are the `PreparedWrite`'s (engine/shard.h:84): its `key` and `result.version`, plus two new members,
+   `record` (the record the write stores, when the apply rewrote it; F1's version patch after S0) and `id_slot` (an
+   issued id's slot value). `finalise` (shard.h:69) takes a `const Document&` and returns the record, and
+   `serialize_into(bytes, prepared)` writes the log form with the key, the version slot, the id slot and the record
+   taken from the `PreparedWrite`. Changes made before `prepare` (the issued id's record, key and id slot at
+   shard.cc:1226, then the placed blobs' record in `stage_blobs`) enter it as `WriteArgs` members of the same names;
+   each record step reads `args.record` when set, else `doc.get_data()`, so the record is threaded through
+   `issue_id`, `place_stored` and `finalise` in today's order, and `prepare` moves the result into the
+   `PreparedWrite`. Every write the apply makes to a document today, and where it goes:
+
+   | Site | Writes | Reached from a pended document by | Becomes |
+   |---|---|---|---|
+   | handler.cc:3324 | `DB_SLOT_SHARDS` (0, 1, floor): a new id, one shard | `apply_range`'s slice writes | `SliceWrite::placement`, a (shard, shards, floor) argument read where shard.cc:1216 reads the slot |
+   | handler.cc:3328 | `DB_SLOT_SHARDS` (shard, shards): more than one shard | the same | the same |
+   | handler.cc:2199, :2220 | `DB_SLOT_SHARDS` in `replace_document_term` | the serial `apply` (:3169), from :3190, :3413, :3431 | the same placement, an argument of `do_replace_term` (shard.cc:1205) |
+   | shard.cc:295 | clears `DB_SLOT_SHARDS` (`finalise_write`) | every write | removed: no document carries the slot (:1216 is its only reader) |
+   | shard.cc:330 | `finalise_write`'s record | every write | `record`, `finalise`'s result |
+   | shard.cc:489 | an issued id's record (`issue_id`, from :1226) | a new id, either path | `record` |
+   | shard.cc:492 | an issued id's key | the same | `PreparedWrite::key` (set from it already, :1249) |
+   | shard.cc:493 | `DB_SLOT_ID` of an issued id | the same | `id_slot` |
+   | shard.cc:1088 | `place_stored`'s record, the blobs' locators | a stored blob (the group path) | `record`, which `finalise` then patches in place of `doc.get_data()` |
+   | shard.cc:1139 | the record restored after a failed push | the same | removed: the document is never changed, so a retry stages from it again |
+   | shard.cc:1189, :1234 | clears `DB_SLOT_VERSION` (`version_` false) | a slice replace (:1557, `do_replace`); slice and deferred new keys (:1570, :1692) and the serial path (`do_replace_term`) | removed: the version slot is the stamp's (next row) |
+   | strata/shard.cc:651-652 | `stamp_version`: the native's version and `DB_SLOT_VERSION`, from :873, :930, :963 | every write | `result.version`, which `serialize_into` writes into both |
+   | strata/shard.cc:961 | the native's key | a replace by key | `PreparedWrite::key` |
+   | handler.cc:3313-3322, :3415 | moves the document into and out of `SliceWrite` | slice writes, a write missed since placement | not a change: the move keeps the resource (D3.1) |
+
+   Not sites: `finish_prepared` (handler.cc:322-335) runs inside `prepare_plain`, before `pend`, so its writes are
+   the region's growth; shard_group.cc:375-419 writes a document unserialized from the command, on the heap;
+   `do_add` (shard.cc:1157, strata :873) has no pended document (`Shard::add_document` has no caller). The sweep, at
+   cefb15630: grep every mutator of `engine::Document` and `StrataDocument` (`add_value`, `set_data`, `set_key`,
+   `add_term`, `add_boolean_term`, `add_posting`, `field`, `stamp`, `stamp_version`, a move into a document) in
+   src/database/ and src/engine/, then trace each site's document to its source. A pended `Admitted` reaches the
+   apply only through `apply_range`'s slice writes (shard.cc:1557, :1570, :1692) and the serial `apply`
+   (handler.cc:3148); the rows are those paths' callees.
+   The group-less write (shard.cc:1100-1105: no `database_pool.groups()`, so no command; a pool without the
+   server's groups, which manager.cc:551 sets at every start, so unit tests' pools) builds the log form the
+   group path would carry, `serialize_into` into the thread's scratch, and applies `engine::Document::unserialize`
+   of it, on the heap, as shard_group.cc:375 does. Preparing onto a heap copy instead costs the same full copy and
+   keeps a second way for an apply to learn its changes, by writing them into a document. With the log form every
+   apply reads a document the log form made, and the pended document is read only by `serialize_into`. The
+   group-less path refuses stored blobs (:1101-1102), so it adds no blob site. So a region is read-only after its
+   swap (L1.5).
 4. `Data`'s pack and parse (data.cc: `set_obj`, `flush`, `parse`) work in the thread's scratch packer, and the
    finished record is copied once into the document's bytes; its locator list is a small inline array.
 5. `_pending_terms` (handler.h:548) becomes a flat open-addressing set of `string_view`s into the generation's
    documents, its capacity kept across generations and cleared at the swap (L1.1). A view points at the document's
    key inside its native object, which its owner keeps in place when `_pending` reallocates, or at
    `NEW_NUMERIC_KEY`'s constant; never at the tuple's term, a short string that moves with its `Admitted`.
+   The view is valid while the native key equals the term: index.cc:397 sets it at prepare, and the apply never
+   sets it again (D3.3). In Debug, `pend` asserts `native.key() == term || term == NEW_NUMERIC_KEY`.
 
 The region's blocks are 64 KiB; a chore takes one under the region's lock and bump-allocates in it, so the lock is
 taken once per block, not per container. A document larger than a block takes a block of its own size. When a
@@ -301,18 +350,18 @@ today's). strata's `merge_plan` hash (3.3 / 1.6) stays in the remainder.
   | `engine::Document`'s `fields_`, `table_`, field names and native object (document.h:172-176, :205-207) | the document's resource (D3.1) | plain path: the region's growth, in `pend_range` (:3641); inline path: `pend`, `held_bytes()` |
   | `StrataDocument`'s containers and the record | the document's resource | as the row above (`held_bytes`, engine/strata/document.cc:438-450) |
   | Block tails, stragglers, re-prepared documents | the region | the region's growth (`pend_range`) |
-  | The apply's changes: finalise's record, the issued key, the stamped version | the command's log form (D3.3) | not pending: made after the swap; the region is sealed then (L1.5) |
+  | The apply's changes: the placement, finalise's and the blobs' record, the issued key and id slot, the stamped version (D3.3's table) | the `PreparedWrite` and the command's log form (D3.3) | not pending: made after the swap, never in the document; the region is sealed then (L1.5) |
   | The body, `std::get<2>`: its zone's first chunk | its zone, on the heap | `pend`, every object with a body: `MSGPACK_ZONE_CHUNK_SIZE` (8192, msgpack cpp11_zone.hpp:22), as today |
   | The body's later zone chunks, its `Body` blocks, its maps' key indexes | heap | uncharged by design (handler.cc:3502-3503, N16; below) |
   | `changed`, the schema the prepare left (:2836, kept at :3511) | its own zone | `pend`: `MSGPACK_ZONE_CHUNK_SIZE`, as a body (new) |
-  | `error`, a failed prepare's exception (:2835) | heap | `pend`: `ERROR_HELD` = 1 KiB (new, N15): BaseException's `type`, `message` and `context` strings and `runtime_error`'s copy (located-exception exception.h:72-75, :116-119); a message past that is uncharged |
+  | `error`, a failed prepare's exception (:2835) | heap | `pend`: `one.error_bytes` (new, N15, N17), measured where `error` is set. The four sites (handler.cc:3096, :3586, :3620, :3630) and the two resets (:3091, :3581) go through one `Admitted::fail(std::exception_ptr)`, which rethrows once and sums `ERROR_OBJECT` (the runtime's exception header plus the thrown object, 512 B, a `static_assert` over the types prepare throws) and the `heap_bytes` of BaseException's `type`, `message` and `context` strings and of `runtime_error`'s copy of `what()` (located-exception exception.h:72-75, :116-119), or `what()`'s length for any other `std::exception`. It runs only on failure, so the hot path pays nothing |
   | The parsed object | not pended: `std::nullopt` (:3511); `run` keeps it until the next round frees it (`free_next`, :3662-3663) | none (`pending_bodies()` is 0) |
 
   The rule: `pend` charges what lives outside the region for every pended object, failed and termless ones
   included, plus `held_bytes()` when the document's resource is not the current region (L1.5's check):
 
   ```cpp
-  outside(one) = sizeof(Admitted) + heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * (has body + has changed) + ERROR_HELD * has error;
+  outside(one) = sizeof(Admitted) + heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * (has body + has changed) + one.error_bytes;
   _pending_bytes += outside(one) + (one.prepared && doc.resource() != _region.resource() ? doc.held_bytes() : 0);
   ```
 
@@ -322,7 +371,7 @@ today's). strata's `merge_plan` hash (3.3 / 1.6) stays in the remainder.
   1. `pend_range` (:3641-3647, from :3664 and :3685): every document was prepared by `prepare_plain` into the
      current region. No swap runs between a round's start and its `pend_range` (L1.2), and :3685 follows the last
      round with no apply between. So each document pays `outside` once, and its bytes are paid once as growth. A
-     failed object has no document and pays `outside` with `ERROR_HELD`. A termless one pays `outside` with its
+     failed object has no document and pays `outside` with its `error_bytes`. A termless one pays `outside` with its
      body's chunk, and its document's bytes are growth.
   2. `take_one` (:3741), after `prepare_inline` (:3090-3097): the document is on the heap, in no region, so no
      growth counts it, and `pend` charges `outside` plus `held_bytes()`.
@@ -352,7 +401,7 @@ step's first commit, so it fails before the step by construction (`--fails-witho
 | S0. indexing-throughput: T2 (one leadership check per turn), F1 (the version patched into the packed record) | its quest | 274.0 / 412.0 | `finalise_write`'s rows: tree 22 / 16 (its map's two `Body`s per key, 7 / 5 hash nodes and a bucket), record 6.3 / 6.5; `leadership` 4 / 4 | its jobs |
 | S1. D2 | **Kronuz/msgpack quest**: msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 232.0 / 376.9 | a map's index, net of S0's map, 40.0 / 30.1 to 4 / 3 blocks (the 8-key first block); scalar zones 6.0 / 8.0 | D2's counting test: allocations equal frees, 8 `_put`s in one block, the kept key and child under ASan, a nested map modified after its search |
 | S2. D3.2's `map_values`, D3.4, D3.5, L2 | Xapiand: src/database/schema/index.cc, value.cc, schema.h, src/multivalue/generate_terms.cc, src/database/data.{h,cc}, handler.{h,cc} (`finish_prepared`, `_pending_terms`), tests/test_indexing_restructure.cc, the probe (counts_all.sh, sites_all.py) beside it | 201.7 / 355.2 | walk nodes 12 / 4, `_pending_terms` 2 / 2, id strings 2 / 2.1; record 14.3 / 14.5 to 2 / 2; term generation 2 / 1 | the harness's counted mode: the prepare and `take` per document at the bound; a scripted prepare that suspends in `call_script` and resumes on another worker, scratch guards on (Debug) |
-| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation and seal, the tails, the growth charge in `pend_range`, `pend`'s one rule), shard.cc and shard_group.cc (`serialize_into` into the command, the apply's changes as its arguments), src/engine/strata/shard.cc (the key and version stamp), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1 (the wrapper's sites, `engine::Document::field` 7.0 / 4.9, are inside it); the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending. **The charge's identity**, in the three runs, with a failing object every 10th and an inline update stream: at each swap, before the rotation, `pending_held_bytes()` equals the region's taken bytes (region stats) plus, per pending object, the table's `outside` rows and the bytes its document holds in a resource other than the region, measured per container by the test (`engine::Document::for_each_held` visits each container's resource and bytes; `held_bytes()` is their sum). It fails on a missing or a double charge: mutants `pend` charges `held_bytes()` for every document (the resource check removed, `--fails-without`), the term charged only on the inline path, failed objects uncharged, and the copy-out leaving `fields_` on the heap. **The seal**: at each release a region's taken bytes equal its taken bytes at its swap; mutant: finalise's record set back on the document. **The count cell**: P = 1 MiB (`seams.pending_bytes`), updates of distinct ids (the inline path) whose documents each hold between P / 8 and P / 7 (`held_bytes()`, asserted) keep `pending()` (:3775) at or under 9 at every `take`; mutant: `pend` without `held_bytes()` on the inline path, where `pending()` passes 100 (each then charges about `sizeof(Admitted)` + 8 KiB) |
+| S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation and seal, the tails, the growth charge in `pend_range`, `pend`'s one rule), src/engine/shard.h (`PreparedWrite::record`, `id_slot`, `finalise`'s result), shard.cc and shard_group.cc (`serialize_into` into the command, the apply's changes as its arguments, the placement argument, the group-less write's log form), src/engine/strata/shard.cc (the key and version stamp), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1 (the wrapper's sites, `engine::Document::field` 7.0 / 4.9, are inside it); the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending. **The charge's identity**, in the three runs, with a failing object every 10th (its message from 10 B to 100 KiB, so `error_bytes` is measured, N17) and an inline update stream: at each swap, before the rotation, `pending_held_bytes()` equals the region's taken bytes (region stats) plus, per pending object, the table's `outside` rows and the bytes its document holds in a resource other than the region, measured per container by the test (`engine::Document::for_each_held` visits each container's resource and bytes; `held_bytes()` is their sum). It fails on a missing or a double charge: mutants `pend` charges `held_bytes()` for every document (the resource check removed, `--fails-without`), the term charged only on the inline path, failed objects uncharged, and the copy-out leaving `fields_` on the heap. **The seal**: at each release a region's taken bytes equal its taken bytes at its swap, in Release and with the Debug seal's assert, in runs that reach each class of D3.3's sites: a new numeric id of a one-shard index with an id floor (:3324) and of a 2-shard index (the serial path, :2220, `issue_id`), a 2-shard index's new keys (:3328), a stored blob (:1088, and a failed push for :1139), a slice replace of an existing id (:1189 via :1557) and a group-less write (no groups: shard.cc:1100-1105, the log form applied from the heap); each run also checks the stored document (key, version, id slot, record, no shards slot) equals today's. Mutants: the `DB_SLOT_SHARDS` write at :3324 put back on `write.doc` (`--fails-without`), and finalise's record set back on the document. **The move**: the counted mode at the bound counts no allocation at handler.cc:3313-3322 and :3415 (D3.1's move assignment), and the Debug move assert holds in every run above. **The count cell**: P = 1 MiB (`seams.pending_bytes`), updates of distinct ids (the inline path) whose documents each hold between P / 8 and P / 7 (`held_bytes()`, asserted) keep `pending()` (:3775) at or under 9 at every `take`; mutant: `pend` without `held_bytes()` on the inline path, where `pending()` passes 100 (each then charges about `sizeof(Admitted)` + 8 KiB) |
 | S4. D4, library half | **prospect quest** (reader.hh, values.hh, its ~36 test files) and **strata quest** (core/reader.hh, command.hh, index.hh, index_apply.hh, index_turns.hh, group/group.hh, placement/root.hh, ~40 test, fuzz and bench files) | unchanged | none: the bridge still owns its copies | prospect: a document poisoned after `apply` under ASan; a counted apply of N documents, none per term. strata: a non-inverting index (`flush_threads = 2`) applies poisoned documents and flushes under ASan, digests equal to an inverting index's; a logged index replays after reopen under ASan; N entries refill one transaction with none after the first; a retried entry refills |
 | S5. D4, Xapiand half | Xapiand: src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, document.cc, values.h, CMakeLists.txt (strata :752 and prospect :758 in one commit) | 76.3 / 170.9 | JC 69.0 / 131.6 to about 0 | a shard_group apply of N entries counted at the bound; a document whose positions outgrow the first capacity under ASan; turn tests and index digests unchanged |
 | S6. D5 | **prospect quest**, with S4 or after (merge.hh, reader.hh's `positions_reader`) | 53.6 / 81.8 | merges' positions 22.7 / 89.1 | a counted merge of two segments, none per posting; the merged segment's bytes equal today's |
@@ -468,3 +517,19 @@ What re-check 2 (B6) and re-check 3 (CHANGES, B6's test, B7, N15, N16) changed, 
 
 Step counts are unchanged: the wrapper's sites are already inside S3's `StrataDocument` row, the log form's buffer is
 S3's remaining one, and the new charges allocate nothing.
+
+## Revision 4
+
+What re-check 4 (CHANGES, B8; N17-N19) changed, by the lead's ruling of 2026-12-24 (the reviewer's fix (a), no
+allowance):
+
+| Finding | Change |
+|---|---|
+| B8 | D3.3 states the rule, "the apply never writes to a pended document; every change is an argument of `serialize_into`", carried by the `PreparedWrite` (`key`, `result.version`, new `record` and `id_slot`), with a table of every write site: the reviewer's (handler.cc:3324, :3328; shard.cc:295, :330, :489, :492, :493, :1088, :1139, :1189; strata/shard.cc:961, :963) and four more the sweep found (handler.cc:2199, :2220 on the serial path; shard.cc:1234; `stamp_version`'s callers :873, :930). `DB_SLOT_SHARDS` becomes a placement argument and leaves the document. The group-less write applies from its log form, on the heap, as the group path does. S3's seal test reaches each class of site, with a mutant at :3324. |
+| N17 | Limits: `error` is charged its measured bytes, set by one `Admitted::fail` at the four sites that set it; the identity test's failures carry messages up to 100 KiB. |
+| N18 | D3.1: `engine::Document`'s move assignment adopts the source's resource (destroy, then move-construct in place), so `SliceWrite::doc` and the move back at :3415 allocate nothing; S3's counted mode shows it. |
+| N19 | D3.5: a Debug assert in `pend` that the native key equals the term, or the term is `NEW_NUMERIC_KEY`. |
+
+Step counts are unchanged: the new members and arguments allocate nothing, and the group-less write, whose log form
+and heap document cost what the group path's apply costs, does not run under A3's load (a server's pool has groups,
+manager.cc:551).
