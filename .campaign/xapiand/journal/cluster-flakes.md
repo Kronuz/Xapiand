@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: waiting on jobs 261223-193505-9c015e 261223-193516-6c260d 261223-193521-afd0ca 261223-193525-e8ef60 261223-193530-c60fb4 261223-193536-5d1cea 261223-193541-3277e4 261223-193554-a7509b
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,9 +9,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Round 1 code done (tests/cluster/test_cluster_process.py, docs/dev/cluster-tests.md). A1 soak
-  harness: ~/.scratch/xapiand/cluster-flakes/soak.sh (its text is in docs/dev/cluster-tests.md);
-  repro of the duplicate-clock defect: ~/.scratch/xapiand/cluster-flakes/duplicate_clock_repro.cc.
+- Fix round 1 (merged master 8028ce396): the down bound adds the nodes' standing lapses
+  (`standing_lapse`, covers 6c260d's 2,620 ms down); the stop bound adds the exit's log flush
+  (EXIT_TAIL 2 s); stall probes per changed deadline: tests/cluster/harness_stall.py
+  (docs/dev/cluster-tests.md "Stall probes"). A3 repro probe:
+  ~/.scratch/xapiand/cluster-flakes/cold_alone.sh (cold_lagging alone, 40 runs, 4 at a time).
 
 ## Causes, one per test (from the logs named)
 
@@ -31,6 +33,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    STOP_WITHIN (35 s) plus the measured slack. Not reproduced alone: 16 of 16 rounds beside 6 busy
    loops (two copies, ~/.scratch/xapiand/cluster-flakes/cold), node stops at most 5.8 s there.
    Open product question, for the lead (below): which registry task holds a stop to its bound.
+   Seen again in 261223-193521-afd0ca run 16 (msg-1, below): the exit then takes the log flush past
+   the bound, which the harness did not count (EXIT_TAIL now).
 3. process_three (261223-135909-8835a3): "node1 restarts" fails, node1 exits 78 "refused:
    duplicate", then the down check is inf (node3's kill leaves one of three root voters, no
    quorum, no leader to log it). Product defect, outside the file set: DuplicateClock
@@ -40,7 +44,10 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    the root at ~14:14:43.4-44.1 under load; node1's restart was refused at 44.63, 2.83 s after the
    first hello refusal at 41.80. Repro alone: duplicate_clock_repro.cc prints "DEFECT" (exit 1).
    Also hunt.md:708's 2545 ms down against the fixed bound: the down deadline now adds two wakes
-   of the measured slack (DOWN_LATE_WAKES).
+   of the measured slack (DOWN_LATE_WAKES). 261223-193516-6c260d run 4: down at 2,620 ms with
+   20 ms of harness slack: the leader's judging lapsed (node 2's standing suspect 450 ms after the
+   kill, back 1.26 s later; node 1 logged the down). The harness thread does not see one node's
+   stall, so the bound adds the nodes' own standing lapses (1,970 ms there: bound 3,740 ms).
 4. process_leader_restart, "node6 joins" (CI 49977371659 attempt 1 at 21572ef35): node6's HTTP
    port was its own cluster port, 45695 ("cannot be bound: Address already in use", exit 69):
    free_port then bound port 0, and the kernel handed one port twice. Fixed in the base by
@@ -58,10 +65,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Read probe 261223-185006-ea74f1 (departure_voters and the four beside the suite) when it runs.
-2. Commit, State ready for review, queue A1: four fix jobs (`--for A1`), base jobs
-   (`--for A1 --fails-without`) for removed, three, cold_lagging; leader_restart at base as a
-   probe (its cause is fixed there).
+1. Read the round's jobs (Evidence) when they end; the lead reviews.
 
 ## Blocked on
 
@@ -74,9 +78,13 @@ Lead rulings (product defects outside the file set, for a split):
   (a hot copy then exits 2.5 s after its first keepalive answer, inside leader_changes' 3 s).
   Recommend (b): no wire change; test_membership's test_retry gains the re-election case
   (the repro's sequence) and loses `since == t0` after a named answer.
-- cold_lagging's registry task: which index registry task does not end during a stop beside a
-  root that loses its quorum (node3 stopping, node2 down). Within D16's bound, so not a test
-  failure now; a split quest with a -vvv repro beside the suite if the lead wants it shorter.
+- A3, cold-start SIGTERM (hunt.md:709): a node stopped right after its admission beside a root
+  that loses its quorum (node3 stopping, node2 down) meets an index registry task that does not
+  end; Stop 2's drain waits the whole 35 s bound and the node exits 75 abandoning it (afd0ca run
+  16; 063759-4bc9c6). The cause is in Xapiand's stop (src/manager.cc drain_control at Stop 2,
+  the registry task's owner unknown), not the logger and not this file set. Recommend a split
+  quest: name the task (-vvv repro), then end it on stop or exclude it from the drain. Repro
+  probe: cold_alone.sh (job below); beside the suite it is 1 of 20 (afd0ca).
 
 ## Evidence
 
@@ -94,6 +102,28 @@ tests, 6 rounds beside the suite) and 261223-193543-67e808 (leader_restart at ba
 cause is fixed there, so no fails-without job for it) queued. three's fix job may still fail on
 the duplicate-clock defect (Blocked on): that failure is the product's, not a deadline's.
 
+## Messages
+
+- msg-1 (afd0ca run 16, node3 not exiting 35 s after SIGTERM): not a logger hang. Logger
+  bb4876d8 (the CMakeLists.txt:549 pin; the slot's .deps/logger-src is at it). node3 was SIGTERMed
+  5 ms after "Ready to Rock!" (01:25:46.31), its cluster quiesce took to Stop 1 at 51.32, Stop 2's
+  drain waited the whole D16 bound for "1 tasks of the index registry did not end", and at
+  01:26:21.32 (35.0 s) it logged "Exiting with unfinished writes abandoned" and entered
+  manager.cc:1661 `Logging::finish()`: finish(10) sets a 10-pass countdown (logger.cc:1180 `end`)
+  and waits on the worker's future for 2 x 10 x 100 ms (logger.cc:1514); the LOG thread's wait at
+  logger.cc:1288 is that countdown's 100 ms pass (deferred lines in the wheel keep it to the
+  countdown, at most 1 s). The harness gave up at 35.0 s + 0.0 s slack, the same instant; the
+  sample (21.53) caught main in finish, and its last sample in `Logging::join` (logger.cc:1523):
+  the wait had ended. The 5 s exit cap (kExitCap, logger.cc:1152) is the static Finisher's at
+  exit(); this path `_Exit`s after finish (2 s bound) and `Logging::join()` (60 s default,
+  logger.h:440), so it does not apply here, and need not: finish bounds it. Cause of the 35 s:
+  Xapiand's stop (a registry task that does not end in a stop right after a cold start, the node
+  exits 75), outside the file set: under Blocked on. The harness now waits the flush (EXIT_TAIL)
+  so such a run reports exit 75 instead of a misleading "hung" sample.
+- 6c260d's exit-78 lines are the expected token refusals (revoked, malformed, expired, used); its
+  one failure is run 4's down bound. The exit-78 failure of process_three is 261223-135909-8835a3
+  ("refused: duplicate", the DuplicateClock defect): a different defect, not the stop.
+
 ## Result
 
 <pending>
@@ -104,3 +134,10 @@ the duplicate-clock defect (Blocked on): that failure is the product's, not a de
   the nodes share the host and the niceness; the bound adds it per late wake the mechanism has.
 - The down bound allows two late wakes (the one that hears the last keepalive and the sweep).
 - `Process.stop` lost its `seconds` parameter: no caller passed one; one bound for every stop.
+- A down's bound adds the nodes' standing lapses: the harness's slack thread cannot see one node's
+  stall (6c260d: 20 ms of slack, a 1.26 s lapse of the leader's standing), and a follower's own
+  `up -> suspect` line is the mechanism's own measure of it (suspect_after, Membership::judge).
+- The stop's bound adds the exit's log flush (EXIT_TAIL, Logging::finish(10)'s 2 s): D16 bounds the
+  stop's work, and the exit flushes after it.
+- Stall probes run the head's harness_stall.py at the base by `--ref PROBE=<head>`: one probe, two
+  test files.

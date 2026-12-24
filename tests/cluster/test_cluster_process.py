@@ -256,10 +256,18 @@ def free_port() -> int:
 # then) and the sweep that judges it, so a check allows twice the slack SLACK measures over the same span.
 DOWN_WITHIN = 3 * 0.5 + 0.25
 DOWN_LATE_WAKES = 2
-# A node's stop ends by its one bound from the signal (D16, src/manager.cc default_shutdown_write_bound): the longer
-# of DB_TIMEOUT (30 s, src/database/pool.h) and SHUTDOWN_GRACE (5 s), and SHUTDOWN_RESERVE (5 s). A drain that meets a
-# task which does not end (an index registry task under load) waits to it, then exits abandoning the task.
+# A follower's own standing goes suspect after two intervals without its leader's answer (suspect_after,
+# src/cluster/membership_liveness.h; judged in Membership::judge): the leader, or the follower, was not running from
+# then until the standing's next `-> up`. The root judges no down over such a lapse, so a down check adds it.
+SUSPECT_AFTER = 2 * 0.5
+STANDING = re.compile(r"^[^\d\s]* ?(\d{14}\.\d{6}) cluster: this node \(\d+\) (\w+) -> (\w+)$", re.MULTILINE)
+# A node's stop ends its work by its one bound from the signal (D16, src/manager.cc default_shutdown_write_bound):
+# the longer of DB_TIMEOUT (30 s, src/database/pool.h) and SHUTDOWN_GRACE (5 s), and SHUTDOWN_RESERVE (5 s). A drain
+# that meets a task which does not end (an index registry task under load) waits to it, then exits abandoning it.
 STOP_WITHIN = max(30.0, 5.0) + 5.0
+# After the bound the exit flushes the log: Logging::finish(10) waits 2 x 10 x 100 ms for the LOG thread
+# (logger.cc Logging::finish, src/manager.cc's abandoned exit and src/main.cc's).
+EXIT_TAIL = 2 * 10 * 0.1
 
 
 class Slack:
@@ -299,6 +307,30 @@ def stamp_of(text: str) -> float:
     """A log line's `YYYYMMDDHHMMSS.uuuuuu` stamp (local time, taken when the line is logged) as epoch seconds."""
     whole, _, fraction = text.partition(".")
     return time.mktime(time.strptime(whole, "%Y%m%d%H%M%S")) + float(f"0.{fraction or 0}")
+
+
+def standing_lapse(texts: list[str], since: float, until: float) -> float:
+    """Seconds of [since, until] (line stamps) in which a node's standing lapsed (SUSPECT_AFTER before its
+    `up -> suspect` line to its next `-> up`, or `until`), over every node's log: the union of the lapses."""
+    spans: list[tuple[float, float]] = []
+    for text in texts:
+        began = None
+        for m in STANDING.finditer(text):
+            at, came, went = stamp_of(m.group(1)), m.group(2), m.group(3)
+            if came == "up" and began is None:
+                began = at - SUSPECT_AFTER
+            elif went == "up" and began is not None:
+                spans.append((began, at))
+                began = None
+        if began is not None:
+            spans.append((began, until))
+    total, reached = 0.0, since
+    for began, ended in sorted(spans):
+        began, ended = max(began, reached), min(ended, until)
+        if ended > began:
+            total += ended - began
+            reached = ended
+    return total
 
 
 def until(probe: Callable[[], bool], seconds: float, step: float = 0.05) -> bool:
@@ -373,18 +405,20 @@ class Process:
             return None
 
     def stop(self) -> int | None:
-        """SIGTERM, then the node's own stop bound (STOP_WITHIN) and the host's slack measured over it."""
+        """SIGTERM, then the node's own stop bound (STOP_WITHIN), its exit's log flush (EXIT_TAIL) and the host's
+        slack measured over them."""
         if self.process.poll() is None:
             asked = time.monotonic()
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(STOP_WITHIN)
+                self.process.wait(STOP_WITHIN + EXIT_TAIL)
             except subprocess.TimeoutExpired:
                 late = SLACK.worst(asked, time.monotonic())
                 try:
                     self.process.wait(late)
                 except subprocess.TimeoutExpired:
-                    hung(self, f"still running {STOP_WITHIN:g} s and {late:.1f} s of measured slack after SIGTERM")
+                    bound = STOP_WITHIN + EXIT_TAIL
+                    hung(self, f"still running {bound:g} s and {late:.1f} s of measured slack after SIGTERM")
                     self.process.kill()
                     self.process.wait()
                     return None
@@ -881,11 +915,12 @@ def test_three(binary: str, root: Path) -> None:
 
         took = min(found) - killed if until(logged, 10.0, 0.05) else float("inf")
         late = DOWN_LATE_WAKES * SLACK.worst(since, since + min(took, 10.0))
+        lapse = standing_lapse([p.text() for p in alive], killed, killed + min(took, 10.0))
         check(
-            took <= DOWN_WITHIN + late,
+            took <= DOWN_WITHIN + late + lapse,
             f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp"
-            f" (at most {DOWN_WITHIN * 1000:.0f} ms and {DOWN_LATE_WAKES} wakes of the host's measured slack,"
-            f" {late * 1000:.0f} ms)",
+            f" (at most {DOWN_WITHIN * 1000:.0f} ms, {DOWN_LATE_WAKES} wakes of the host's measured slack,"
+            f" {late * 1000:.0f} ms, and the nodes' standing lapses, {lapse * 1000:.0f} ms)",
         )
     finally:
         for node in nodes:
