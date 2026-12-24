@@ -36986,7 +36986,7 @@
     "indexing-allocations": {
       "accepted": {
         "design": {
-          "at": "2026-12-24T06:23:18",
+          "at": "2026-12-24T06:26:04",
           "base": "a27c2a938e101360838c16cc3adf5e9fe4b07d7a",
           "blobs": {
             "docs/design/indexing-allocations.md": "100644:db8242cdbb0a6f547eac23942acea975031efbeb"
@@ -37044,7 +37044,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:25:47",
+      "updated": "2026-12-24T06:26:04",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
