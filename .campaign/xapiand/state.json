@@ -53303,7 +53303,9 @@
     },
     "root-pin-index": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "root-pin-aliases"
+      ],
       "base": "c16ef89f5cc65c4fe106797c9a92bb7a226da0c5",
       "branch": "quest/xapiand/root-pin-index",
       "checks": [
@@ -53333,7 +53335,7 @@
       "risk": "high",
       "status": "active",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-23T22:16:42",
+      "updated": "2026-12-23T23:24:44",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
