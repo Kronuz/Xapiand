@@ -17607,6 +17607,21 @@
         "todo": "945aefcc"
       },
       "text": "to do, critical path first:\ntodo: finish consensus-graceful-close (nothing moved it for 76 min: ready for review; to land: criteria without evidence at 2aa14c68f478: A4 (A4: CI at 2aa14c68f478: failed: CI (failure); `campaign status consensus-graceful-close` lists them); new): `campaign status consensus-graceful-close`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T09:12:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T09:12:01",
+      "by": "campaign",
+      "closed": "root-pin-index landed (Xapiand:973056022); cert-ca-replace's design check launched",
+      "id": "msg-1411",
+      "settles": {
+        "todo": "093475e8"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-pin-index (its journal waits on jobs 261224-072106-976f1c, 261224-072106-75c378, 261224-072107-27183b, 261224-072107-ce2fa4, 261224-072152-d8a0ea, 261224-072153-9087a1 and 261224-072154-faa48b, which passed 2 min ago; new): `campaign status root-pin-index`, read them, or park it with a reason\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: design check of the narrowing trust write's table (docs/mechanisms/ca-replace.md, F4 cause 1); waiting on jobs 261224-090753-089e16; waiting on landings: root-pin-index (per_member from its indexed rate); it asks: **root-pin-index's rate (msg-6, the lead's ruling).** Job 261223-213635-0a6916 (macOS arm64, quiet strict, Release): `prepare_admit` p50 363 us at 1k, 3.2 ms at 10k, 38-41 ms at 100k, so 1 / t(100k) = 24-26 a second against the 111 floor. The pin and name index is the predecessor quest root-pin-ind\u2026; new): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason"
     }
   ],
   "pins": [
