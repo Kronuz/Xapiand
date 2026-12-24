@@ -1921,6 +1921,7 @@ if (BUILD_TESTS)
 		FetchContent_MakeAvailable(faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
 		target_link_libraries(${PROJECT_NAME}_test_index_delete PRIVATE faultlab::faultlab)   # T1's power cuts
+		target_link_libraries(${PROJECT_NAME}_test_indexing_restructure_crash PRIVATE faultlab::faultlab)   # S7's power cuts
 
 		# Loop-lag bounds hold only without parallel neighbors.
 		set_tests_properties(test_control_plane PROPERTIES RUN_SERIAL TRUE)
