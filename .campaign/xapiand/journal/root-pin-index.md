@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: waiting on jobs 261223-231953-52bf7a 261223-232216-08db89 261223-232251-155f6f 261223-232255-ad7e90 261223-232300-0f841b 261223-232305-9025fa 261223-232311-324185 261223-232317-ca6091 261223-232321-c56231
+State: ready for review
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,22 +17,40 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   about 2,500 applied each (786 admissions, 820 records, 449 removals, 123 retirements, 333
   leaves for seed 2), about 1,000 aliases, 41 s each.
 
+- 2026-12-24, fix round 1 (correctness review F1, under the lead's refresh ruling) at Xapiand:4713dacfb:
+  - F1 (class: no O(N) per renewal; sites: every RootRecords call whose done refreshes after a command
+    that may write nothing: admit (fixed); record, found, the departures and create/replace/drop refresh
+    after their own writes, and none runs per renewal; admit_boot's refresh stays, a boot is no renewal):
+    Group::admit returns the admission and whether its command applied; RootRecords::admit refreshes only
+    then. Replica::scans counts each read's collect and each repair pass's nodes_of.
+    `test_root_pin_index DIR renewals`: a live root (lone voter, every other node down so repair plans
+    nothing, periodic refresh 1 h), 20 joins, then 100 renewals: 0 scans; one join: 2. Local: OK; the
+    always-refresh mutant (refs/mutants/root-pin-index/refresh) FAILs "100 renewals ran 158 node-record
+    scans, not 0".
+  - A3: the bench times the refresh (collect + nodes_of) and a whole renewal (prepare_admit, then the
+    refresh when the commit's rule runs one); `collect` declared in membership_root.h for it. Before:
+    side commit Xapiand:dd6246a57 (refs/bench/root-pin-index/before-renewal: Xapiand:08f878c6b, master's
+    membership_root, master's rule) with the same bench minus the alias writes. Local smoke (light, loaded
+    host): refresh at N 1k about 6.8 ms, a renewal at the fixed rule about 10 us.
+  - Mechanism note "Lookups": which scans a renewal (none) and a join (collect, nodes_of) run.
+    docs/perf/root-admit-rate.md: method, commits, table pending the strict jobs.
+  - Strata repinned to quest/xapiand/root-pin-aliases strata:153f0d02 (its fix round 1).
+  - Mutants regenerated on Xapiand:4713dacfb (mutants.py): record, admit, retired, erase; plus refresh.
+
 ## Next
 
-1. docs/perf/root-admit-rate.md from 261223-231953-52bf7a (before) and 261223-232216-08db89
-   (after): p50 at N = 1k, 10k, 100k, uncommitted and committed, 1/p50; A3's bars (100k p50 at
-   most 2x the 1k p50; 1/p50 at 100k at least 1,110 a second). Linux VM not run (none free was
-   checked; budget): the lead decides whether A3 needs it.
+1. Fill docs/perf/root-admit-rate.md's table from the before and after strict jobs (Evidence A3); check
+   A3's bars (100k renewal p50 at most 2x the 1k one; 1/p50 at 100k at least 1,110 a second). Linux VM
+   not run: the lead decides whether A3 needs it.
 
 ## Blocked on
 
 The lead, for landing (nothing blocks review):
-1. strata branch quest/xapiand/root-pin-index (strata:b3c20365, pushed; root alias family,
-   records test and corpus seeds) must land on strata main; then repin CMakeLists.txt to it
-   (Xapiand:6ba1ecb3a pins the branch commit, outside this quest's file set).
+1. root-pin-aliases (strata:153f0d02) must land on strata main; then repin CMakeLists.txt to main
+   (Xapiand:4713dacfb pins the quest branch's head, outside this quest's file set).
 2. tests/cluster/CMakeLists.txt (lent to stop-registry-task): Xapiand:848c9b4c5 (bench target)
    and Xapiand:a05d5aae2 (test target), to carry.
-3. Ruling to confirm: a record whose new pin or name another node holds is refused (see Rulings).
+3. Ruling confirmed by the lead (quest Decisions, 2026-12-23).
 
 ## Evidence
 
@@ -78,3 +96,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   version_conflict (before: written, leaving two nodes one name). Flagged for the lead: a node
   renamed in its config to a live node's name keeps its old record until renamed again.
 - No backfill for roots written before the index: formats open until release (D30).
+- F1's scan count lives on Replica (the existing test-trace answer), not a new accessor.
+- The bench mirrors each commit's refresh rule by hand (it cannot call RootRecords::admit without a live
+  root of 100k records); the renewals test ties the fixed rule to the production path.
