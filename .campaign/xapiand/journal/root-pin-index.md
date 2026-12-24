@@ -37,7 +37,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | pending |
+| A2 | pending |
+| A3 | before (master's scan, bench at Xapiand:848c9b4c5, strict macOS): 261223-224901-fb162b (pending) |
+| A4 | [artifact] docs/mechanisms/root-pin-index.md |
+| A5 | pending |
 
 ## Result
 
