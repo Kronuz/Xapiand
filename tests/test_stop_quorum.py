@@ -143,6 +143,15 @@ def test(binary: str, root: Path, case: str) -> None:
             status, body = tcp.landed(partial(read, i), 30.0)
             if not (200 <= status < 300 and f'"n":{i}' in body.replace(" ", "")):
                 missing.append(i)
+                # node1's answer tells a write lost from a node3 that has not caught up.
+                at_one = tcp.http_get(one.http, f"/kept/d{i}", timeout=10.0)
+                print(
+                    f"  d{i}: node3 last answered {status} {body[:300]!r}; node1 answers {at_one[0]} {at_one[1][:300]!r}"
+                )
+        if missing:
+            for p in (one, three):
+                lines = [line for line in p.text().splitlines() if "kept" in line]
+                print(f"--- {p.name}.log, lines naming kept (last 60 of {len(lines)})", *lines[-60:], sep="\n    ")
         tcp.check(not missing, f"every acknowledged write reads back at node3 after the restart (missing {missing})")
     finally:
         if frozen is not None:
