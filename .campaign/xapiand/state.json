@@ -53320,9 +53320,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
-      "updated": "2026-12-23T23:25:21",
+      "updated": "2026-12-23T23:52:34",
       "worktree": "../strata-wt/xapiand/root-pin-aliases"
     },
     "root-pin-index": {
