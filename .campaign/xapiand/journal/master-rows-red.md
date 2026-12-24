@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: waiting on landings: cluster-flakes (lsof); owner (ALLOW)
+State: waiting on landings: cluster-flakes (lsof); ALLOW done per D225
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,6 +17,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   committed write) with Xapiand:c07956382's Release binary copied to .scratch, under `quiet light`.
 
 ## Next
+- Lead, 2026-12-24: D225 (owner): ALLOW admits Xapiand:T, committed by the lead in harness/gate7c_rows.sh.
 
 1. When cluster-flakes lands and the lead widens the set: `sockets()` FreeBSD branch on base `sockstat`
    in `tests/cluster/test_cluster_process.py` (lsof row).
