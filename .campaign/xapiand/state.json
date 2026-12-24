@@ -53454,7 +53454,78 @@
       "worktree": ""
     },
     "root-pin-aliases": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T03:22:17",
+          "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+          "blobs": {
+            "docs/mechanisms/placement-root.md": "100644:7559e563ff68e52b9c7b2d827ed6d801af446b9d",
+            "include/strata/placement/records.hh": "100644:d3a0df8930212aad88483eb8aa7bb31285e7b7de",
+            "include/strata/placement/root.hh": "100644:fff20bc81204b11230863f301f815563123776e8",
+            "test/placement/root.cmake": "100644:5e42a518fdb8aab4221c3b52b6c0727e9e6234c1",
+            "test/placement/root_corpus/command-erase-alias": "100644:619406b9ac9597172b80b1407ce72060ae3d9b48",
+            "test/placement/root_corpus/command-put-alias": "100644:57dda3bbd20063c249892b1a41a78eb4d8bce49b",
+            "test/placement/root_records_test.cc": "100644:da2a5da3d5813609b2a04a8ac5afcf65ff0bb68a"
+          },
+          "by": "review",
+          "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+          "criteria": "af4e15ca9e7c6e43",
+          "diffs": {
+            "": "486a26b80ed30a1c",
+            "docs/mechanisms/placement-root.md": "052868537c051130",
+            "include/strata/placement/records.hh": "7fe83bd8b3f043df",
+            "include/strata/placement/root.hh": "dd1791f7e7146e19",
+            "test/placement/root.cmake": "73c3a91c40f0ed18",
+            "test/placement/root_records_test.cc": "6ee6a9259d49d5ca"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/root-pin-aliases/alloc_cap.sh",
+                  "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-004037-7bdb4c",
+                  "level": "light",
+                  "seconds": 116.5,
+                  "state": "done",
+                  "what": "F1 probe: alloc_cap (1 GiB per allocation) passes at 153f0d02"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'set -e; ctest --test-dir build -R \"^placement_root_records$\" -V; out=$(build/placement_root_records_test \"$PWD/test/placement/root_corpus\"); echo \"$out\"; echo \"$out\" | grep -q \"aliases replayed: 7 commands\"'",
+                  "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-004025-8d044d",
+                  "level": "light",
+                  "seconds": 2.0,
+                  "state": "done",
+                  "what": "A2 aliases replayed, from build/ and the checkout root"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "test/placement/root.cmake"
+            ],
+            "reason": "root.cmake passes the corpus directory to the records test, F2's own fix (the review named root.cmake:6 as the cause); it adds no mechanism"
+          },
+          "note": "",
+          "review": "f52e69b6fd14300e0c0e76e03271efe6e3b11982",
+          "reviewed": "956915bbd4edeff47b36cef57aecc7d8aeda7071",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
       "branch": "quest/xapiand/root-pin-aliases",
@@ -53486,7 +53557,7 @@
       "risk": "high",
       "status": "review",
       "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
-      "updated": "2026-12-23T23:52:34",
+      "updated": "2026-12-24T03:22:17",
       "worktree": "../strata-wt/xapiand/root-pin-aliases"
     },
     "root-pin-index": {
