@@ -59470,6 +59470,38 @@
           "review": "11ea336da600cb15917206a9641d68fba04b8d66",
           "reviewed": "553d60b36bf75f829da5a37412d01b04ceb861df",
           "verdict": "APPROVE"
+        },
+        "design": {
+          "at": "2026-12-24T11:40:15",
+          "base": "ae1f709871ad8ddd9c1d5cd03d9bc0fdbdce6e5c",
+          "blobs": {
+            "docs/mechanisms/stop.md": "100644:7f912e8f3cc8ae1d4744990b8d12c3a35f3af097",
+            "src/cluster/node.cc": "100644:4751c1fc7f3515595fe85b7cdab641eb7861c626",
+            "src/cluster/shard_map.cc": "100644:46a4f869377e9d832e97373958fd0899a252199a",
+            "src/cluster/shard_map.h": "100644:75f0f266b749edd12fe631b1ed6df51176f37763",
+            "src/database/pool.cc": "100644:aa76cb15645168e442a1bf8c86f99cedc4cdbbaa",
+            "tests/cluster/CMakeLists.txt": "100644:0944e9713184349a231c0b078cd5dc8632fc1510",
+            "tests/cluster/test_shard_map.cc": "100644:3f782a66b3663c84845bf7f6aab2dfab4abb3aef",
+            "tests/test_stop_quorum.py": "100755:7db2382c942134a9d4cd16dfc7ffb274d58bee2e"
+          },
+          "by": "review",
+          "commit": "22ad6cddab27cd179ead698c0b4ddb3afeba10e3",
+          "criteria": "f77bef2c1826da9c",
+          "diffs": {
+            "docs/mechanisms/stop.md": "dbd4d05522847ef8",
+            "src/cluster/node.cc": "7139377e05248009",
+            "src/cluster/shard_map.cc": "cd9cb2aec794ae2c",
+            "src/cluster/shard_map.h": "317279fe77cc783a",
+            "src/database/pool.cc": "1189729680765cf7",
+            "tests/cluster/CMakeLists.txt": "09794664806bde71",
+            "tests/cluster/test_shard_map.cc": "94b7828be53b46b4",
+            "tests/test_stop_quorum.py": "ee59fa86c99cdd64"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a65d4f1c17e7760f80d9377322989c1c6e11f6a5",
+          "reviewed": "",
+          "verdict": "APPROVE"
         }
       },
       "after": [],
@@ -59532,7 +59564,7 @@
       "risk": "normal",
       "status": "review",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T11:35:22",
+      "updated": "2026-12-24T11:40:15",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
