@@ -25576,7 +25576,8 @@
         "test/transport/links_test.cc",
         "test/transport/connection_test.cc",
         "test/transport/graceful_test.cc",
-        "docs/mechanisms/host-transport.md"
+        "docs/mechanisms/host-transport.md",
+        "CMakeLists.txt"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-graceful-close",
       "landed": [],
@@ -25590,7 +25591,7 @@
       "risk": "high",
       "status": "review",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-24T02:47:08",
+      "updated": "2026-12-24T05:27:30",
       "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
