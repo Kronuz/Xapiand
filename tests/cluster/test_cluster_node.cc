@@ -68,6 +68,7 @@
 #include <algorithm>  // for std::reverse
 #include <atomic>     // for std::atomic
 #include <climits>    // for PATH_MAX
+#include <condition_variable>  // for std::condition_variable
 #include <cmath>      // for std::floor
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit, std::malloc, std::free
@@ -733,7 +734,7 @@ void test_departure_voters() {
 	{
 		std::promise<bool> p;
 		auto* root = c[lead].node->root();
-		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.has_value()); }); });
+		c[lead].node->at_home([&] { root->create_index("twitter", 1, rf, [&p](auto r) { p.set_value(r.record.has_value()); }); });
 		CHECK(p.get_future().get());
 	}
 	const auto names = [](const Departure& d, const std::string& what) { return d.reason.find(what) != std::string::npos; };
@@ -2187,6 +2188,235 @@ void test_root_read_handoff() {
 	CHECK_EQ(other.load(), 0);
 }
 
+// The write side of root_read_handoff: an attributes replace at its path's stamp and a create, asked through the
+// window the leaving leader's copy lags its replica, are refused before they are proposed and asked again, so each
+// answers its outcome: the replace applied (the record names its attributes, past the stamp's version), the create its
+// record. Writers at the leaving node take the leader branch; writers at another node ask it, and its `serve` answers
+// them not_leader (counted), never unavailable.
+void test_root_write_handoff() {
+	using Outcome = membership::RootRead::Outcome;
+	using Wrote = membership::AttributesAnswer::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	constexpr NodeId size = 4;
+	Cluster c(false, false, size, true);
+	std::set<NodeId> all;
+	for (NodeId n = 1; n <= size; ++n) {
+		c.start(n);
+		all.insert(n);
+	}
+	CHECK(until([&] { return voters_of(c[1]).size() == 3 && root_is(c, all, voters_of(c[1])); }, bounds::root_growth));
+	const auto lead = [&]() -> NodeId {
+		for (NodeId n = 1; n <= size; ++n)
+			if (const auto r = c[n].node->root()->replica(); r && r->voter && r->leader)
+				return n;
+		return 0;
+	};
+	NodeId leaving = 0;
+	CHECK(until([&] { return (leaving = lead()) != 0 && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == leaving; },
+				bounds::root_election + bounds::leader_change));
+	if (leaving == 0)
+		return;
+	const NodeId far = leaving == 1 ? 2 : 1;  // stays; its copy names the leaving leader until the lead moves
+	CHECK(until([&] { return c[far].node->at_home([&] { return c[far].node->root()->leader(); }) == leaving; }, bounds::root_growth));
+	const auto h = await(loop, c[leaving].node->shard_map().create("h", 1, 1, cluster::unrequested));
+	const auto g = await(loop, c[far].node->shard_map().create("g", 1, 1, cluster::unrequested));
+	REQUIRE(h);
+	REQUIRE(g);
+	const auto within = [] { return rpc::Clock::now() + std::chrono::seconds(6); };
+	std::atomic<bool> retired{false}, stop{false};
+	c[leaving].node->on_retired = [&] { retired = true; };
+	std::atomic<int> unknown{0}, other{0};
+	std::mutex misses_mutex;
+	std::vector<std::string> misses;  // each unknown or other: which ask, and how long it took
+	const auto miss = [&](std::atomic<int>& count, const std::string& what, rpc::Clock::time_point since) {
+		++count;
+		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(rpc::Clock::now() - since).count();
+		std::lock_guard lock(misses_mutex);
+		misses.push_back(what + " in " + std::to_string(ms) + " ms");
+	};
+	struct Side {
+		NodeId node;
+		std::string path, prefix;
+		decltype(h->shards.front().group) group;  // its path's: a leave may move the shard's members, never its group
+		std::atomic<int> replaced{0}, created{0};
+	};
+	Side sides[2] = {{leaving, "h", "c", h->shards.front().group}, {far, "g", "f", g->shards.front().group}};
+	std::vector<std::thread> writers;
+	for (auto& each : sides) {
+		Side* const side = &each;
+		const bool leaves = side->node == leaving;
+		auto* const map = &c[side->node].node->shard_map();
+		const std::string at = " at node " + std::to_string(side->node);
+		// One writer of each path, so each replace is at the stamp its read named: an unknown, a conflict or a wrong
+		// record fails.
+		writers.emplace_back([&, side, map, leaves, at] {
+			for (int i = 0; !stop.load(); ++i) {
+				auto since = rpc::Clock::now();
+				const auto read = await(loop, map->stamped(side->path, within()));
+				if (leaves && retired.load())
+					break;  // a retired node asks through no root of its own
+				if (read.outcome != Outcome::present || !read.record || read.record->shards.empty()) {
+					miss(read.outcome == Outcome::unknown ? unknown : other, (read.outcome == Outcome::unknown ? "read unknown" : "read other") + at, since);
+					continue;
+				}
+				since = rpc::Clock::now();
+				const auto mine = "w" + std::to_string(i);
+				const strata::placement::namespace_stamp stamp{read.record->shards.front().group, read.version};
+				const auto a = await(loop, map->replace_attributes(side->path, stamp, mine, within()));
+				if (leaves && retired.load())
+					break;
+				if (a.outcome == Wrote::unknown)
+					miss(unknown, "replace unknown" + at, since);
+				else if (a.outcome == Wrote::applied && a.current.record && a.current.record->attributes == mine && a.current.version > read.version &&
+						 a.current.record->shards.front().group == side->group)
+					++side->replaced;
+				else
+					miss(other, (a.outcome == Wrote::conflict ? "replace conflict" : "replace other") + at, since);
+			}
+		});
+		// Creates of fresh paths, each answering its own record: one shard, a group neither h nor g has.
+		writers.emplace_back([&, side, map, leaves, at] {
+			for (int i = 0; !stop.load(); ++i) {
+				const auto since = rpc::Clock::now();
+				const auto r = await(loop, map->create(side->prefix + std::to_string(i), 1, 1, cluster::unrequested));
+				if (leaves && retired.load())
+					break;
+				if (!r)
+					miss(unknown, "create unknown" + at, since);
+				else if (r->shards.size() == 1 && r->shards.front().group != h->shards.front().group && r->shards.front().group != g->shards.front().group)
+					++side->created;
+				else
+					miss(other, "create other" + at, since);
+			}
+		});
+	}
+	std::promise<rpc::DepartureAnswer> left;
+	c[leaving].node->at_home([&] { c[leaving].node->leave([&](rpc::DepartureAnswer a) { left.set_value(a); }); });
+	const auto answer = left.get_future().get();
+	// The lead moved, and the leaving node's copy names the new leader: its window passed.
+	CHECK(until([&] {
+		const NodeId now = lead();
+		return retired.load() || (now != 0 && now != leaving && c[leaving].node->at_home([&] { return c[leaving].node->root()->leader(); }) == now);
+	}, bounds::root_growth));
+	std::this_thread::sleep_for(std::chrono::milliseconds(300));
+	stop = true;
+	for (auto& w : writers)
+		w.join();
+	const auto served = c[leaving].node->shard_map().served_unplaced();
+	std::printf("root_write_handoff: node %llu left (%s): at it %d replaced, %d created; at node %llu %d replaced, %d created, "
+				"%llu of its asks served unplaced; %d unknown, %d other\n",
+				static_cast<unsigned long long>(leaving), rpc::name(answer.state), sides[0].replaced.load(), sides[0].created.load(),
+				static_cast<unsigned long long>(far), sides[1].replaced.load(), sides[1].created.load(), static_cast<unsigned long long>(served),
+				unknown.load(), other.load());
+	for (const auto& m : misses)
+		std::printf("  %s\n", m.c_str());
+	for (const auto& side : sides) {
+		CHECK_GT(side.replaced.load(), 0);
+		CHECK_GT(side.created.load(), 0);
+	}
+	CHECK_GT(served, 0u);  // node far's asks reached the leaving node's `serve` in its window
+	CHECK_EQ(unknown.load(), 0);
+	CHECK_EQ(other.load(), 0);
+}
+
+// Writes in flight at the root leader (3 nodes, node 1 leads): each round, writers at nodes 1 and 2, released at once,
+// replace a fresh path's attributes at the stamp they all read, then create one more path. A replace refused against
+// another's write not applied yet is decided: one applies, every other is a conflict naming that one's record; every
+// create answers the same record. None is unknown, none answers no record.
+void test_root_write_inflight() {
+	using Wrote = membership::AttributesAnswer::Outcome;
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	const auto within = [] { return rpc::Clock::now() + std::chrono::seconds(6); };
+	constexpr int writers = 8, rounds = 12;
+	int applied_total = 0, conflicts = 0, unknown = 0, wrong = 0, creates = 0, absent = 0;
+	for (int round = 0; round < rounds; ++round) {
+		const std::string path = "t" + std::to_string(round), made = "u" + std::to_string(round);
+		REQUIRE(await(loop, c[2].node->shard_map().create(path, 1, 1, cluster::unrequested)));
+		const auto held = await(loop, c[1].node->shard_map().stamped(path, within()));
+		REQUIRE(held.outcome == membership::RootRead::Outcome::present);
+		std::vector<membership::AttributesAnswer> answers(writers);
+		std::vector<std::optional<strata::placement::namespace_record>> records(writers);
+		std::mutex m;
+		std::condition_variable cv;
+		int phase = 0;  // 1 releases the replaces, 2 the creates
+		std::vector<std::thread> threads;
+		for (int k = 0; k < writers; ++k) {
+			threads.emplace_back([&, k] {
+				auto& map = c[k % 2 == 0 ? 1 : 2].node->shard_map();
+				{
+					std::unique_lock lock(m);
+					cv.wait(lock, [&] { return phase >= 1; });
+				}
+				answers[k] = await(loop, map.replace_attributes(path, held.stamp(), "a" + std::to_string(k), within()));
+				{
+					std::unique_lock lock(m);
+					cv.wait(lock, [&] { return phase >= 2; });
+				}
+				records[k] = await(loop, map.create(made, 1, 1, cluster::unrequested));
+			});
+		}
+		const auto release = [&](int to) {
+			{
+				std::lock_guard lock(m);
+				phase = to;
+			}
+			cv.notify_all();
+		};
+		release(1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));  // the replaces end well before
+		release(2);
+		for (auto& t : threads)
+			t.join();
+		int winner = -1, applied = 0;
+		for (int k = 0; k < writers; ++k)
+			if (answers[k].outcome == Wrote::applied) {
+				++applied;
+				winner = k;
+			}
+		applied_total += applied;
+		if (applied != 1) {
+			std::printf("  round %d: %d applied\n", round, applied);
+			++wrong;
+		}
+		for (int k = 0; k < writers; ++k) {
+			const auto& a = answers[k];
+			const bool named = a.current.record && winner >= 0 && a.current.record->attributes == "a" + std::to_string(winner) &&
+							   a.current.version > held.version && a.current.record->shards.front().group == held.record->shards.front().group;
+			if (a.outcome == Wrote::unknown) {
+				std::printf("  round %d: replace %d at node %d unknown\n", round, k, k % 2 == 0 ? 1 : 2);
+				++unknown;
+			} else if (!named) {
+				std::printf("  round %d: replace %d names another record\n", round, k);
+				++wrong;
+			} else if (a.outcome == Wrote::conflict) {
+				++conflicts;
+			}
+		}
+		for (int k = 0; k < writers; ++k) {
+			if (!records[k]) {
+				std::printf("  round %d: create %d at node %d answered no record\n", round, k, k % 2 == 0 ? 1 : 2);
+				++absent;
+			} else if (records[k] != records[0]) {
+				std::printf("  round %d: create %d answered another record\n", round, k);
+				++wrong;
+			} else {
+				++creates;
+			}
+		}
+	}
+	std::printf("root_write_inflight: %d rounds of %d writers: %d applied, %d conflicts, %d unknown; %d creates answered "
+				"the record, %d no record; %d wrong\n",
+				rounds, writers, applied_total, conflicts, unknown, creates, absent, wrong);
+	CHECK_EQ(unknown, 0);
+	CHECK_EQ(absent, 0);
+	CHECK_EQ(wrong, 0);
+	CHECK_EQ(applied_total, rounds);
+}
+
 // The root's lead moving, its replicas staying (root of 3): `take` empties the view of the node that gains the lead
 // and of the one that loses it. A record planted in each follower's view is gone at the new leader once it reads
 // itself leader, which then answers the root's record; with its last peer stopped it steps down, and the record
@@ -2311,7 +2541,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

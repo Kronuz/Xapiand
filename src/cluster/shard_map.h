@@ -155,6 +155,8 @@ public:
 	}
 	std::uint64_t bounded() const noexcept { return bounded_.load(std::memory_order_relaxed); }
 	std::uint64_t asked() const noexcept { return asked_.load(std::memory_order_relaxed); }
+	// The asks `serve` answered unplaced (refused before proposed), from any thread: a test's count.
+	std::uint64_t served_unplaced() const noexcept { return served_unplaced_.load(std::memory_order_relaxed); }
 	std::uint64_t founds() const noexcept { return founds_; }
 	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
 	// thread: an index placed here before answers at once; else the root's record is read. A record present is
@@ -193,7 +195,9 @@ private:
 	// Home loop: a fill's answer read at `at`: a present record kept unless an erase or clear since refused it, an
 	// absent one erased; unknown keeps nothing.
 	void fill(const membership::ViewKey& key, const membership::RootRead& r, Generation at) const;
-	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	// Home loop, at the root leader: its answer to `request`, and whether a write was unplaced (refused before it was
+	// proposed: nothing of it can commit, so it is asked again), which answers nullopt.
+	void answer(rpc::PlacementRequest request, std::function<void(Answer, bool)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, asked until `until`; nullopt when none answered,
 	// or when the home loop has not answered by `late_answer` past `until`.
 	Answer blocking(rpc::PlacementRequest request, rpc::Clock::time_point until) const;
@@ -228,6 +232,7 @@ private:
 	std::array<std::atomic<std::uint64_t>, rpc::RootChange::reasons> drops_{};
 	mutable std::atomic<std::uint64_t> bounded_{0};  // the view's clears at its bound; the home loop counts
 	mutable std::atomic<std::uint64_t> asked_{0};  // any thread reads it (/:metrics); the home loop counts
+	mutable std::atomic<std::uint64_t> served_unplaced_{0};  // any thread reads it; the home loop counts
 	mutable std::uint64_t founds_ = 0;
 };
 
