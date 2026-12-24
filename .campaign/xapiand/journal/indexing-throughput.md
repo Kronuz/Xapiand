@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs (A6, at Xapiand:f86ba3cdb) 00f6b4 69c646 09f2bf c2245b 7e5eac a48981 dfdc66 8e8737; Linux measure jobs after the VM builds
+State: waiting on jobs (A6, at Xapiand:f86ba3cdb) 00f6b4 69c646 09f2bf c2245b 7e5eac a48981 dfdc66 8e8737 89d0db afe0a5 9a6f3b f5bcfb 206ae9 2eb7b0 23fd25 e4b372 642b15 a1986c a21ed2
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,14 +19,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   wiki 261223-180335-a48981; outputs a6/mac (ab, aa) and a6/mac-sx. Linux (document-gate's VM, D105; driver
   a6/linux/job.sh, guest dir ~/it, memory-floor-linux's recipe with arms S, B = merge-base, X = its ~/mf/build-X and A
   = S again, S B X A in odd rounds, A X B S in even): VM builds 261223-180059-dfdc66 (S), 261223-180105-8e8737 (B),
-  light, chained. Then a dry run at 1,000 docs and ten exclusive measure jobs (one per corpus and round).
+  light, chained. Dry run 261223-180449-89d0db (light probe, `job.sh measure logs 1000 1`, after the B build), then
+  ten exclusive measure jobs after it, rows in a6/linux/out/CORPUS-LIMIT-rK/rows.tsv (docs/s, CPU per 1,000 docs,
+  cgroup cpu.stat us per doc, memory.peak, anon/file maxima, disk bytes): logs r1 261223-180453-afe0a5, wiki r1
+  261223-180456-9a6f3b, logs r2 261223-180459-f5bcfb, wiki r2 261223-180502-206ae9, logs r3 261223-180505-2eb7b0,
+  wiki r3 261223-180508-23fd25, logs r4 261223-180511-e4b372, wiki r4 261223-180515-642b15, logs r5
+  261223-180518-a1986c, wiki r5 261223-180522-a21ed2. A failed dry run skips them: fix a6/linux/vm/ (not part of the
+  jobs' identity; job.sh is) and resubmit.
 
 ## Next
 
 1. A5's jobs: crash test 9ded3f, TSan 0e8a1c, mutant 9c37f4 (must FAIL), suite 0bfcc8. Then CI at the pushed head
    (the async check, and the TSan job's crash test: a recurrence now prints its stack).
-2. A6: when the VM builds pass, dry-run `job.sh measure logs 1000 1` under a light hold, then queue the ten Linux
-   measure jobs (`job.sh measure CORPUS LIMIT K`, exclusive, `--after` 8e8737); then the table in the perf doc.
+2. A6: when the jobs above end, the final table in docs/perf/indexing-restructure.md (macOS: ab/aa/sx summaries in
+   the jobs' logs; Linux: medians of the rows.tsv per arm; S/B with A/A beside it, S/X), losses stated.
 
 ## For the lead
 
@@ -71,7 +77,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A4 | 261223-152426-6d9ff3 (turn tests), 261223-152426-649cc2 (TSan), 261223-152205-0bfcc8 (suite): reruns queued at Xapiand:9ff44cdd4 (the crash test changed); fails without: 261223-124224-d4fb19 (F1's mutant, holds). At Xapiand:89e543902 9746d6, 2b85f0, 07a710 passed |
 | A5 | 261223-152158-9ded3f (crash test, shards arm), 261223-152200-0e8a1c (TSan), 261223-152205-0bfcc8 (suite); fails without: 261223-152203-9c37f4 (one child): queued at Xapiand:5f37f5c1a |
-| A6 | queued at Xapiand:f86ba3cdb: macOS 261223-180317-00f6b4, 261223-180320-69c646, 261223-180323-09f2bf, 261223-180327-c2245b, 261223-180332-7e5eac, 261223-180335-a48981; Linux VM builds 261223-180059-dfdc66, 261223-180105-8e8737 (measure jobs to follow) |
+| A6 | queued at Xapiand:f86ba3cdb: macOS 261223-180317-00f6b4, 261223-180320-69c646, 261223-180323-09f2bf, 261223-180327-c2245b, 261223-180332-7e5eac, 261223-180335-a48981; Linux VM builds 261223-180059-dfdc66, 261223-180105-8e8737, measure 261223-180453-afe0a5, 261223-180456-9a6f3b, 261223-180459-f5bcfb, 261223-180502-206ae9, 261223-180505-2eb7b0, 261223-180508-23fd25, 261223-180511-e4b372, 261223-180515-642b15, 261223-180518-a1986c, 261223-180522-a21ed2 (after the dry-run probe 261223-180449-89d0db) |
 
 F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242-6f6203, 261223-124243-3df372,
 261223-124244-a7edd9, 261223-124246-194913, 261223-124247-02325a.
@@ -119,6 +125,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
 
 ## Rulings I made
+
+- A6 Linux: the VM builds are their own light jobs (the build is inside the VM, not the job's checkout), chained;
+  each measure job checks the guest's stamps (S, B trees and SF/CH refs) and refuses a mismatch, as memory-floor-linux
+  did. X is memory-floor-linux's ~/mf/build-X (Xapiand:cfc2a5b80), checked against its stamp, not rebuilt. One
+  exclusive job per corpus and round (memory-floor's two-arm C-logs job took 204 s; four arms fit 10 minutes).
+- A6 macOS: one exclusive job per mode (ab, aa, sx) and corpus, 5 rounds each (an F1 five-round ab took about 3
+  minutes of load), so rounds stay in one job and keep speed-floor's S X X S alternation.
 
 - CI async check: `seam_tap_mtx` gets its own allowlist row rather than a lock-free tap: the test thread reads the tap
   after the RESTOREs, and only a lock (or the turn, which the test does not take) orders that read for TSan.
