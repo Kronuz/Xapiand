@@ -37489,20 +37489,52 @@
     "indexing-allocations": {
       "accepted": {
         "design": {
-          "at": "2026-12-24T06:26:04",
-          "base": "a27c2a938e101360838c16cc3adf5e9fe4b07d7a",
+          "at": "2026-12-24T14:30:55",
+          "base": "98fc5a3eb912a0d9bf9245021b80009a572d1899",
           "blobs": {
-            "docs/design/indexing-allocations.md": "100644:db8242cdbb0a6f547eac23942acea975031efbeb"
+            "docs/design/indexing-allocations.md": "100644:384960a54c67cbde766454a0aaab1f4df1a2ee00",
+            "docs/perf/indexing-allocations.md": "100644:2c235847481ab0135a86b223f90382354d64ef21",
+            "src/database/data.cc": "100644:c032b993f216a48a2ac4506c0809a6a5548e478e",
+            "src/database/data.h": "100644:25af0e32d44bb0fdf3415a6a46d9e8f73a97a282",
+            "src/database/handler.cc": "100644:0761c65e6d693d85ceb055e74115edcf0fe70d1b",
+            "src/database/handler.h": "100644:4441e3c2f0ec832e2283bc5fa03ef1adb2d8d83f",
+            "src/database/schema.h": "100644:c704b255d71211e2d27d1d291c1d05a70e01f668",
+            "src/database/schema/index.cc": "100644:5a62b4825ce81c1beb294baf02ea6c2fe5f5d01b",
+            "src/database/schema/value.cc": "100644:4a11864a5b395ca5d9efb5eccc7ea29d2bbe9cb5",
+            "src/engine/document.cc": "100644:6a6d7080f03f1fdf85490d5b1b6364a6607707cc",
+            "src/engine/document.h": "100644:e96de6851573e5a27670b3525016ceb8738925cf",
+            "src/engine/strata/document.cc": "100644:e04c17f366d69bd8e39b57578633bb4d75634922",
+            "src/engine/strata/document.h": "100644:855eaa0c2a42dbcb1bfa0e395ac528fe8174ed12",
+            "src/multivalue/generate_terms.h": "100644:8188373445da284d98cb045a3982ca35f0e6d2ac",
+            "tests/test_engine_document.cc": "100644:d361ca4f3a8fd1811fa1b47bd5bb2c0d95e6f68c",
+            "tests/test_indexing_restructure_counted.cc": "100644:adc14e4d61c54dde6fcbec08f31a7cc5cc3c9091",
+            "tests/test_indexing_restructure_region.cc": "100644:5511d3689bdfb451105bba5d2850dc1574ffe21e"
           },
           "by": "review",
-          "commit": "7d4eb2b6c2814ef9db6c12a7e39d1a163efc5271",
+          "commit": "47fce104f5d450aed2b1d85c58927af5adb42b1e",
           "criteria": "cf0c35e395af9452",
           "diffs": {
-            "docs/design/indexing-allocations.md": "b2ad15ca0f450f88"
+            "docs/design/indexing-allocations.md": "2fe8c2cbd3ec2293",
+            "docs/perf/indexing-allocations.md": "c44487e9c75a690a",
+            "src/database/data.cc": "37ee29069a6d085b",
+            "src/database/data.h": "0b1b45514c19a592",
+            "src/database/handler.cc": "3495f1e49421ef70",
+            "src/database/handler.h": "d3e90d3c87509916",
+            "src/database/schema.h": "f1a867ee4a8811ab",
+            "src/database/schema/index.cc": "2767a191c8f4967b",
+            "src/database/schema/value.cc": "21dc415d851ca1d9",
+            "src/engine/document.cc": "729ce98d3f24f465",
+            "src/engine/document.h": "6cd4afa9b01cce24",
+            "src/engine/strata/document.cc": "f770978629af9cf0",
+            "src/engine/strata/document.h": "637ef69a9b945ff8",
+            "src/multivalue/generate_terms.h": "be7cf3bdd8204e70",
+            "tests/test_engine_document.cc": "60f9a2af47e5e382",
+            "tests/test_indexing_restructure_counted.cc": "4a5b4c892d8ece06",
+            "tests/test_indexing_restructure_region.cc": "7a2cac20132c5938"
           },
           "findings": {},
           "note": "",
-          "review": "9eace825756db49b8e3d073f3f4c7ca517686f18",
+          "review": "a26dda30f89ba70ac05a4bc60caa1ed9871e4c0d",
           "reviewed": "",
           "verdict": "APPROVE"
         }
@@ -37553,7 +37585,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T13:08:02",
+      "updated": "2026-12-24T14:30:55",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
