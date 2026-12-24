@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: ready for review
+State: waiting on jobs 261223-231953-52bf7a 261223-232216-08db89 261223-232251-155f6f 261223-232255-ad7e90 261223-232300-0f841b 261223-232305-9025fa 261223-232311-324185 261223-232317-ca6091 261223-232321-c56231
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,11 +45,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | (queued below) |
-| A2 | (queued below) |
+| A1 | 261223-232251-155f6f (`commands`, at Xapiand:0b711d1cd) |
+| A2 | 261223-232255-ad7e90 (`model`, seed 20261223, 10k commands); mutants, each --fails-without at its commit: record 261223-232300-0f841b, admit 261223-232305-9025fa, retired 261223-232311-324185, erase 261223-232317-ca6091 |
 | A3 | before (scan, bench at Xapiand:08f878c6b): 261223-231953-52bf7a; after (index, Xapiand:a05d5aae2): 261223-232216-08db89; both strict macOS, pending |
 | A4 | [artifact] docs/mechanisms/root-pin-index.md |
-| A5 | (queued below) |
+| A5 | 261223-232321-c56231 (check build-test at Xapiand:0b711d1cd) |
 
 Examined: 261223-224901-fb162b failed at Xapiand:848c9b4c5 (the moved bench's license comment
 unterminated, and `cluster::NodeId` is cert-ca-replace's): fixed at Xapiand:7390ecf3b and
