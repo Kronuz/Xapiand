@@ -252,7 +252,47 @@ def free_port() -> int:
 
 # A killed node's down, by the leader's line stamp: silent for down_after (3) keepalive intervals (500 ms,
 # src/cluster/membership_liveness.h), judged at the leader's next sweep (250 ms, src/cluster/membership_node.h).
+# On a loaded host two of the leader's wakes run late: the one that hears the last keepalive (silence counts from
+# then) and the sweep that judges it, so a check allows twice the slack SLACK measures over the same span.
 DOWN_WITHIN = 3 * 0.5 + 0.25
+DOWN_LATE_WAKES = 2
+# A node's stop ends by its one bound from the signal (D16, src/manager.cc default_shutdown_write_bound): the longer
+# of DB_TIMEOUT (30 s, src/database/pool.h) and SHUTDOWN_GRACE (5 s), and SHUTDOWN_RESERVE (5 s). A drain that meets a
+# task which does not end (an index registry task under load) waits to it, then exits abandoning the task.
+STOP_WITHIN = max(30.0, 5.0) + 5.0
+
+
+class Slack:
+    """The host's scheduling slack, measured while the harness runs: a thread asks for TICK-long sleeps and keeps
+    each wake's lateness. The nodes' timers share the host and its niceness, so a deadline derived from a node's
+    timer adds the worst lateness seen over the span it waits (docs/dev/cluster-tests.md)."""
+
+    TICK = 0.05
+    KEPT = 20000  # wakes kept, about 17 minutes of them
+
+    def __init__(self) -> None:
+        self.late: list[tuple[float, float]] = []  # (woke at, by how much past its tick), oldest first
+        self.lock = threading.Lock()
+        threading.Thread(target=self.run, name="slack", daemon=True).start()
+
+    def run(self) -> None:
+        while True:
+            asked = time.monotonic()
+            time.sleep(self.TICK)
+            woke = time.monotonic()
+            with self.lock:
+                self.late.append((woke, max(0.0, woke - asked - self.TICK)))
+                if len(self.late) > self.KEPT:
+                    del self.late[: self.KEPT // 2]
+
+    def worst(self, since: float, until: float) -> float:
+        """The worst lateness of a sleep that overlaps [since, until] (time.monotonic seconds)."""
+        with self.lock:
+            overlapping = (late for woke, late in self.late if woke >= since and woke - late - self.TICK <= until)
+            return max(overlapping, default=0.0)
+
+
+SLACK = Slack()
 
 
 def stamp_of(text: str) -> float:
@@ -332,16 +372,22 @@ class Process:
         except subprocess.TimeoutExpired:
             return None
 
-    def stop(self, seconds: float = 30.0) -> int | None:
+    def stop(self) -> int | None:
+        """SIGTERM, then the node's own stop bound (STOP_WITHIN) and the host's slack measured over it."""
         if self.process.poll() is None:
+            asked = time.monotonic()
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(seconds)
+                self.process.wait(STOP_WITHIN)
             except subprocess.TimeoutExpired:
-                hung(self, f"still running {seconds:g} s after SIGTERM")
-                self.process.kill()
-                self.process.wait()
-                return None
+                late = SLACK.worst(asked, time.monotonic())
+                try:
+                    self.process.wait(late)
+                except subprocess.TimeoutExpired:
+                    hung(self, f"still running {STOP_WITHIN:g} s and {late:.1f} s of measured slack after SIGTERM")
+                    self.process.kill()
+                    self.process.wait()
+                    return None
         return self.process.returncode
 
     def token(self, *args: str) -> subprocess.CompletedProcess[str]:
@@ -440,6 +486,14 @@ def sockets(pid: int) -> tuple[set[int], int]:
                 elif fields[3] == "0A":  # LISTEN
                     listening.add(int(fields[1].rsplit(":", 1)[1], 16))
         return listening, udp
+    if sys.platform.startswith("freebsd"):
+        # sockstat is base system; lsof is a package the FreeBSD row does not install (its PATH search fails EACCES).
+        def rows(*args: str) -> list[list[str]]:
+            out = subprocess.run(["sockstat", "-46", *args], capture_output=True, text=True, check=False).stdout
+            return [f for line in out.splitlines() if len(f := line.split()) >= 6 and f[2] == str(pid)]
+
+        listening = {int(f[5].rsplit(":", 1)[1]) for f in rows("-l", "-P", "tcp") if f[5].rsplit(":", 1)[1].isdigit()}
+        return listening, len(rows("-P", "udp"))
     out = subprocess.run(
         ["lsof", "-nP", "-a", "-p", str(pid), "-i"], capture_output=True, text=True, check=False
     ).stdout
@@ -815,7 +869,7 @@ def test_three(binary: str, root: Path) -> None:
         vid = node_of(victim)
         alive = [p for p in nodes if p is not victim and p.process.poll() is None]
         marks = [len(p.text()) for p in alive]
-        killed = time.time()
+        killed, since = time.time(), time.monotonic()
         victim.process.kill()
         victim.process.wait()
         down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
@@ -826,10 +880,12 @@ def test_three(binary: str, root: Path) -> None:
             return bool(found)
 
         took = min(found) - killed if until(logged, 10.0, 0.05) else float("inf")
+        late = DOWN_LATE_WAKES * SLACK.worst(since, since + min(took, 10.0))
         check(
-            took <= DOWN_WITHIN,
+            took <= DOWN_WITHIN + late,
             f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp"
-            f" (at most {DOWN_WITHIN * 1000:.0f} ms)",
+            f" (at most {DOWN_WITHIN * 1000:.0f} ms and {DOWN_LATE_WAKES} wakes of the host's measured slack,"
+            f" {late * 1000:.0f} ms)",
         )
     finally:
         for node in nodes:
@@ -1644,10 +1700,16 @@ def test_removed(binary: str, root: Path) -> None:
         check(r == "hello", f"control: node5's identity gets a hello from node2 while it is a member ({r})")
 
         # node5 dies and node4 stops; the root keeps three of five voters and removes node5.
-        at = len(one.text())
+        # Only the root leader's liveness table logs a down, and the leader may have moved from node1 (an election
+        # under load): any running node's line counts. The wait covers DOWN_WITHIN and an election past it.
+        running = (one, two, three, four)
+        at = [len(p.text()) for p in running]
         five.process.kill()
         five.process.wait()
-        check(until(lambda: f"node {id5} suspect -> down" in one.text()[at:], 15.0), f"node1 logs node {id5} down")
+        check(
+            until(lambda: any(f"node {id5} suspect -> down" in p.text()[m:] for p, m in zip(running, at)), 15.0),
+            f"the root leader logs node {id5} down",
+        )
         check(four.stop() == 0, "node4 stops on SIGTERM")
         at = [len(p.text()) for p in (one, two, three)]
         r = one.call("node", "remove", str(id5))
