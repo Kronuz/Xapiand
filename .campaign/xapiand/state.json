@@ -42381,12 +42381,18 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-23T23:37:54",
       "provides": [],
+      "question": "msgpack map ownership after five CHANGES: drop the quest and keep main's model (recommended), holds-only accepting the swap-cycle leak as a limit, or a new design quest",
+      "reason": "fifth CHANGES on the ownership mechanism (quest file, 2026-12-23)",
       "repo": "../msgpack",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T23:10:23",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-23T23:37:54",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
