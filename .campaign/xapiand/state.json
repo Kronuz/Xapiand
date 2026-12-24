@@ -22862,7 +22862,9 @@
     },
     "cluster-flakes": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "stop-registry-task"
+      ],
       "base": "aee26a01a9a47414bee5fb021df5574f649c7ea6",
       "branch": "quest/xapiand/cluster-flakes",
       "checks": [
@@ -22915,7 +22917,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-23T20:10:51",
+      "updated": "2026-12-24T02:27:58",
       "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
     },
     "cluster-gate": {
