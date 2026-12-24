@@ -102,6 +102,12 @@ extern malloc_logger_t* malloc_logger;
 #else
 #define IR_COUNTED 0
 #endif
+// The bounds are a Release build's counts: a build with asserts runs the cells for their checks, counts unchecked.
+#if IR_COUNTED && defined(NDEBUG)
+#define IR_BOUNDED 1
+#else
+#define IR_BOUNDED 0
+#endif
 
 namespace {
 
@@ -534,7 +540,7 @@ void test_allocations_per_document_at_the_bound() {
 		const auto& bound = bound_of(corpus.name);
 		const auto prepare = count_prepare(corpus, docs);
 		std::printf("counted %s: prepare %.2f allocations per document (bound %.2f), %zu documents\n", corpus.name, prepare, bound.prepare, docs.size());
-		if (IR_COUNTED) {
+		if (IR_BOUNDED) {
 			CHECK_LE(prepare, bound.prepare);
 		}
 		if (getenv_str("XAPIAND_IR_CELL") == "prepare") {
@@ -543,7 +549,7 @@ void test_allocations_per_document_at_the_bound() {
 		REQUIRE(node().ready());
 		const auto take = count_take(corpus, docs);
 		std::printf("counted %s: take %.2f allocations per document (bound %.2f), %zu documents\n", corpus.name, take, bound.take, docs.size() - 1);
-		if (IR_COUNTED) {
+		if (IR_BOUNDED) {
 			CHECK_LE(take, bound.take);
 		}
 	}
