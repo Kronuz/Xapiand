@@ -56,10 +56,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   threads; a scripted-prepare cell for L2). `prepare_plain` moved out of handler.cc's anonymous namespace (handler.h) so
   the cell counts the real prepare. msg-1405, msg-1407 to the lead: the file set names src/database/schema/schema.h
   (map_values is in src/database/schema.h) and S2 needs src/multivalue/generate_terms.h (doc_field).
+- Parent counts (Xapiand:750694f19, local run under quiet light): prepare 130.62 / 103.91, take 132.85 / 107.16 per
+  C-logs document / C-wiki article. Bounds per the rule: prepare 103.32 / 85.31, take 103.55 / 86.56. Scripted cell:
+  50 of 50 scripts ran, 49 resumed on another thread (sync_wait resumes on its own thread, so the cell spawns on a
+  two-thread ping-pong scheduler). Job 261224-070349-c3eca3 queued at Xapiand:750694f19 (`--fails-without --force`:
+  the lead asked for it at the first commit; the tool holds `--for` jobs until State is ready for review).
 
 ## Next
 
-1. S2: measure the parent head's counts, write the bounds (first commit), queue it `--fails-without`; then the change.
+1. S2: the change (map_values flat, Data's scratch record, `_pending_terms` views, doc_field's name), then the round's jobs.
 
 ## Blocked on
 
@@ -76,7 +81,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A3 | not yet: the design step proves nothing; A3's counting job runs at the landed head (design, "Proof of A3") |
+| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence: 261224-070349-c3eca3 (counted test fails at its parent Xapiand:750694f19, `--fails-without`, pending) |
 
 ## Result
 
