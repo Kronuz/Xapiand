@@ -29596,6 +29596,8 @@
     "doc-views-strata": {
       "accepted": {},
       "after": [],
+      "base": "153f0d02e74695c196cf40611790bec84e97828a",
+      "branch": "quest/xapiand/doc-views-strata",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -29618,6 +29620,7 @@
         "bench/**",
         "docs/mechanisms/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/doc-views-strata",
       "landed": [],
       "lenses": [
         "correctness"
@@ -29627,11 +29630,13 @@
       "provides": [
         "strata:document-views"
       ],
+      "reason": "started by force: group-commit-flush is parked with only its design doc on its branch (no code in group/); if it unparks it starts after doc-views-strata lands",
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T14:32:33"
+      "updated": "2026-12-24T14:33:49",
+      "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
       "accepted": {},
