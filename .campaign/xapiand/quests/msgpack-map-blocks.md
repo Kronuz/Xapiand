@@ -48,6 +48,18 @@ quest depending on it can start before it lands.>
   is ruled; if not, (a) is ruled, with its 11 rules, D1-D4's tests and the lifecycle table as the
   review's subject.
 
+- Lead, 2026-12-23 (bake-off ruled: (a), the block model): (b)'s cost step met no bar. Five
+  changes at msgpack:d742bf3 (power-of-two buckets, one lookup per new key, Body's flags packed,
+  the index holding its pool; unlocked nodes reverted) took it from 8,097 / 4,528 to 6,441 / 4,000
+  ns per C-logs / C-wiki document, still 31% / 26% slower than (a) at 4,929 / 3,178 (main 9,290 /
+  5,012; job 261223-204447-b16ed0, five interleaved rounds). The rest is main's ownership itself
+  (about 18 atomic read-modify-writes per key against (a)'s 8, about 1 us per C-logs document) and
+  the node-based table. (a) is ruled: 1.88x / 1.58x faster than main, less held memory than (b).
+  Its cost is the 11 ownership rules, so the quest's review subject is the lifecycle table and
+  D1-D4's tests, not prose. Body's packed flags (2933252) are ownership-neutral and join (a). This
+  is the third round on this mechanism (correctness F1/F2, design D1-D4, the bake-off): the owner
+  is told (rule V5); a fourth CHANGES on an ownership hole of the same class goes to the owner.
+
 ## May land early
 
 <Internal code behind tests, unless the quest is a format, wire or public API. "None" when
