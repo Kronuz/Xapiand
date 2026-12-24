@@ -190,3 +190,46 @@ The text half of B6 is closed. The test half is not, and the same review of the 
 
 Not run: no jobs, no builds. Reading settled every question. B6's test gap and B7 come from :3509 against design
 :300 and :181-187; their probes are the count and identity tests above.
+
+## Re-check 4 (Commit 08557247e)
+
+Commit: 08557247e
+Verdict: CHANGES
+
+Converge round on the lead's ruling (quest file, Lead 2026-12-24). I read the design diff 03517404c..cefb15630
+(08557247e adds only the journal) against handler.cc, handler.h, shard.cc, shard_group.cc, engine/document.h and
+engine/strata/{document,shard}.cc at cefb15630. Code reading only, no jobs.
+
+The pend-time account now meets the ruling as a class. The `Admitted` (handler.cc:2831-2845) has `idx`, `obj` (nullopt
+when pended, :3512), the tuple (term, `engine::Document`, body), `error`, `changed`, `offers`, `id_floor`; the table has
+a row for each, and `StrataDocument::held_bytes` counts `sizeof(*this)` (engine/strata/document.cc:442), so the native
+object is in it. `pend`'s callers are the two the rule names: `pend_range` from :3664 and :3685, prepared into the
+current region (a document in a swapped region would be charged `held_bytes` again, and L1.5's Debug check names
+exactly that case), and `take_one` :3741 after `prepare_inline`. :3689-3691 and :3736/:3749 apply without pending. The
+identity test fails on each mutant it names: a double `held_bytes`, the term charged on one path, uncharged failed
+objects, and `fields_` left on the heap (for_each_held reports it outside the region, but `pend` skips it because the
+document's resource is the region). The count cell does not read the account. Unchanged, eight documents of P/8 to P/7
+reach P and flush. In the mutant, each document charges about 8.3 KiB, so `pending()` reaches about 123. D3.5 holds:
+index.cc:397 sets the native key to the term at prepare, except for a new id, whose term is `NEW_NUMERIC_KEY`.
+
+The new mechanism, the seal at the swap (L1.5), rests on D3.3's claim that the apply changes a pended document at only
+five sites. That claim is false.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B6 | closed | | | every allocation a pending document holds is charged exactly once | no | design S3 (count cell); handler.cc:3741, :3775 | The count cell fails without the heap charge and does not read the account. |
+| B7 | closed | | | the same | no | design Limits (class table, `outside`), D3.1; handler.cc:2831-2845, :3505-3513; engine/strata/document.cc:442 | One row per member and allocation. The term is a heap string, charged on both paths, so the region path keeps today's charge. The wrapper is copied into the resource. The identity test's four mutants each break the equality. |
+| N15 | closed | | | the same | no | design Limits rows `Admitted`, `error`; `outside` | Every pended object pays `outside`. N17 covers the residue. |
+| N16 | closed | | | the same | no | design Limits, "Why the uncharged rows keep the bound" | The row and its reason: the record is charged, and these grow with it by a shape factor that A3's peak-RSS row measures. |
+| B8 | new | yes | defect | the apply's changes to a pended document after its swap (the seal's premise) | no (the seal is new) | design D3.3, L1.5; handler.cc:3324, :3328; shard.cc:295, :493, :1088, :1139, :1189 (reached from :1557 with `version_` false), :1100-1105 | D3.3 lists finalise's record (shard.cc:330, :489), the key (:492, strata :961) and the version stamp (strata :963). The apply also writes to the pended document at: `DB_SLOT_SHARDS` in `apply_range` (handler.cc:3324 for a new id, :3328 with more than one shard), its clear in `finalise_write` (shard.cc:295), `DB_SLOT_ID` for an issued id (:493), the stored blobs' `place_stored` record rewrite and its restore on failure (:1088, :1139), and `DB_SLOT_VERSION` cleared by `do_replace` on the slice path (:1189 from :1557). The group-less write (:1100-1105, `database_pool.groups()` null) has no command: `eng.apply(prepared, doc)` reads the document itself, so "the changes go to the command" has nowhere to go there. Not sites: shard_group.cc:375-419 works on a document unserialized from the command, on the heap. As written, each site either asserts on the sealed region in Debug or grows it uncharged in Release. The blob rewrite and finalise's record are each a full record copy. Fix, text only, confirmable by the lead against this row: (a, recommended) D3.3 states the class rule, "the apply never writes to a pended document; each change is an argument of `serialize_into`", lists every site above, and says whether the group-less apply builds a log form and applies from it or prepares onto the heap. The seal test's runs reach a new id, a 2-shard index, a stored blob, a slice replace and a group-less write, with a mutant at :3324 beside finalise's. (b) The seal allows a fixed per-document allowance for small value changes, charged in `outside`, with the record and blob rewrites moved into the command as in (a). |
+| N17 | new | no | note | the same | no (today a failed object pays nothing) | design Limits row `error` ("a message past that is uncharged") | Unlike the ruling's other non-charges, this one gives no reason the bound holds: P / 1 KiB failed objects whose messages each run to 100 KiB would hold 100 × P. Charge the measured `what()` (and `context`) where `error` is set. That code runs only on failure, so it costs nothing on the hot path. Or show that prepare messages are capped. |
+| N18 | new | no | note | allocations per document (A3) | no | handler.cc:3313, :3320, :3322; design D3.1 | `SliceWrite write;` then `write.doc = std::move(...)` move-assigns into a default-constructed document. `polymorphic_allocator` does not propagate on move assignment, so the pmr `fields_`, `table_` and names are copied element by element onto the heap. That is one allocation per container per document, and B8's :3324 write then lands on the heap copy. D3.1 should say the move keeps the source's resource: construct in place, or a move assignment that adopts the resource. S3's counted mode at the bound shows it. |
+| N19 | new | no | note | `_pending_terms` views (D3.5) | no | index.cc:397; design D3.5 | The view is valid only while the native key equals the term. A Debug assert in `pend` (`native.key() == term` or `term == NEW_NUMERIC_KEY`) keeps it so. |
+
+Ruling for the converge: the design is buildable once B8's text lands. The account, its one rule and its tests close
+the class the ruling named. B8 is the seal's premise, a site list and one path, and the lead can confirm the edit
+against this row without another review. N17-N19 are for the build.
+
+Not run: no jobs, no builds. Reading settled each fact. B8's sites come from grepping the document setters in
+handler.cc, shard.cc, shard_group.cc and strata/shard.cc at cefb15630 and tracing each to the pended document. Its
+probe is the seal test with the runs and the mutant above.
