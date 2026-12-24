@@ -88,8 +88,8 @@ Read every changed line of src/ and both new tests; scripts under
 ## Not run
 
 - Job 261223-180106-0e824c (the TSan soak for C2, loop_yield's serial-model restores under TSan) was
-  queued behind about 15 jobs when this review was written; its result is the next round's input for
-  C2. A pass does not attribute C2 (no repro is not a cause); a failure prints the stack.
+  cancelled while queued (exit -1, never ran); resubmit it at the next head (same script) as the next
+  round's input for C2. A pass does not attribute C2 (no repro is not a cause); a failure prints the stack.
 - No Linux TSan run of my own (CI's); no repro in document-gate's VM.
 - A6's Linux half and the final table at the landing code (queued by the contributor: jobs ending
   dfdc66, 8e8737, 00f6b4, 69c646, 09f2bf, c2245b, 7e5eac, a48981).

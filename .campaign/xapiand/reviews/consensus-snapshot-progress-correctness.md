@@ -67,7 +67,8 @@ Code read, by question:
 
 ## Not run
 
-- A3 under load: 261223-165122-742fe9 (ASan x20, -j4, rotate-* at 3 s) was still queued when I
-  wrote this. CI's single sanitizer run of each rotate case passed. A3 stands on that job.
+- A3 under load: 261223-165122-742fe9 finished after the first draft: it passed with exit 0, "100%
+  tests passed out of 10", ASan x20 at -j4, with rotate-* at the 3 s timeout. That job shows the
+  3 s bound holds under load.
 - I did not probe a Core without a Worker beyond the existing core tests in the suite.
 - TSan is CI's: it is green at 15f859c.
