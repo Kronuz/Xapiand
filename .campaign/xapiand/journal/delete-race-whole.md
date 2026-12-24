@@ -1,6 +1,6 @@
 # delete-race-whole: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
