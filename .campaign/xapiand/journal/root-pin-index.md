@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: waiting on landings: root-pin-aliases (then repin to strata main and rerun the suite, A1, A2 and A3 at the repinned head; the 15 jobs at 4713dacfb/bbf9243ce passed or killed as expected)
+State: ready for review (head df4379144 + this commit: strata main 153f0d02, master merged; evidence reruns follow)
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,9 +39,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Fill docs/perf/root-admit-rate.md's table from the before and after strict jobs (Evidence A3); check
-   A3's bars (100k renewal p50 at most 2x the 1k one; 1/p50 at 100k at least 1,110 a second). Linux VM
-   not run: the lead decides whether A3 needs it.
+1. When the reruns (Evidence) end: read each against the review's confirm map; if A3's after/before
+   numbers differ from docs/perf/root-admit-rate.md's table (bbf9243ce round), update the table.
+   Linux VM not run: the lead decides whether A3 needs it.
+
+## Hunt rows for the lead (review F2, Introduced main; add to hunt.md)
+
+| Target | Evidence | Start in | Repo | Status |
+|---|---|---|---|---|
+| The root leader's refresh after an admission that wrote is O(N) in node records: `RootRecords::refresh` runs `collect` over every record and repair's `nodes_of`, both on the apply chore. At N = 100k a refresh is about 575 ms (261224-004334-7b3c3e: 4.6 us a record at 1k, 5.8 at 100k), so about 2 joins a second and 100k nodes rejoining after a restart take about 16 h (main has the same refresh, main:1561). Apply only the records a command changed (the commands' own write sets name them) instead of rereading all | review F2, docs/perf/root-admit-rate.md | src/cluster/membership_root.cc `refresh`, `collect`, repair's `nodes_of` (:743, :1125, :1627) | Xapiand | open |
+| End-to-end renewal at 100k on Linux and arm64: A3 ran on macOS x86_64 only (prepare_admit 20 us, a renewal 10.5 us at 100k after; 595,979 us before); the 111/s design floor is cleared 858x there, but the refresh a join pays (above) was never timed on a Linux VM or arm64 | review F2, quest root-pin-index A3 | tests/cluster/test_root_admit_rate.cc on a Linux VM and arm64 | Xapiand | open, folds into cert-ca-replace's measurement |
 
 ## Blocked on
 

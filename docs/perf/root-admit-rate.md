@@ -23,11 +23,15 @@ admission that applied a write, so a renewal pays none. `test_root_pin_index ren
 fixed rule on a live root: 100 renewals run 0 node-record scans, a join runs 2 (one `collect`, one
 `nodes_of`), and an always-refresh mutant runs 158 scans for the same renewals.
 
-Runs: quiet strict, macOS arm64, Release, `xapiand_cluster_bench_root_admit_rate DIR 1000 10000 100000`.
+Runs: `quiet strict`, one job per N, Release, `-DASSERTS=OFF -DLTO=OFF`, on the dev host (macOS
+x86_64, Intel Core i9-9980HK, 8 cores / 16 threads, 32 GiB). Command per job, the N last:
+`build/bin/xapiand_cluster_bench_root_admit_rate build/root_admit_rate N`
+(`campaign job rerun JOB` runs it again at the quest's head).
 
 - Before: refs/bench/root-pin-index/before-renewal, Xapiand:dd6246a57 (master's membership_root at
-  Xapiand:08f878c6b, scan lookups and master's refresh rule, with this bench).
-- After: the quest head (index lookups, refresh only after a write).
+  Xapiand:08f878c6b, scan lookups and master's refresh rule, with this bench; strata be39b21b, master's pin).
+- After: the quest branch (index lookups, refresh only after a write; strata main 153f0d02), measured at
+  Xapiand:bbf9243ce, whose membership_root.cc is the head's.
 
 ## Results
 
