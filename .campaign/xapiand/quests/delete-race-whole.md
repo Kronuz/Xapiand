@@ -43,3 +43,4 @@ None.
 
 One contributor: implementation, strong tier, high effort. (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-23: fix round 1 (F1) also changes src/index_resolver_lru.cc and .h, held by query-floor-wiki (different hunks). This quest lands after query-floor-wiki; the files move here when it lands, and this branch merges master then. A strict create whose schema is refused after the resolve (an untyped field, 412) leaving a record and settings is on main too: hunt row, not this quest's.
