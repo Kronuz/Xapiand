@@ -40765,6 +40765,42 @@
       "title": "Fix Linux sanitizer failures",
       "updated": "2026-11-08T15:39:56"
     },
+    "log-full-turn": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/shard.cc",
+        "src/database/shard.h",
+        "tests/test_shard_group*",
+        "tests/test_log_full*",
+        "tests/CMakeLists.txt",
+        "docs/mechanisms/shard-checkpoint.md"
+      ],
+      "hunt": "A streamed write that fills",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A write that fills a shard's log checkpoints without holding the shard's turn past the checkpoint",
+      "updated": "2026-12-24T11:08:11"
+    },
     "logger-clock-bracket": {
       "accepted": {},
       "after": [],
