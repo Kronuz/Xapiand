@@ -40,6 +40,7 @@
 #include <string_view>  // for std::string_view
 #include <vector>       // for std::vector
 
+#include <openssl/err.h>
 #include <openssl/pem.h>
 
 #include <asio/any_io_executor.hpp>
@@ -55,6 +56,16 @@ namespace cluster {
 
 // A bundle's bound: the CA in use and, mid-replacement, the one it replaces.
 inline constexpr std::size_t max_bundle = 2;
+
+// Leaves the thread's OpenSSL error queue as it found it: a check that fails on a transport loop
+// must not leave an error for the loop's next SSL_read, which SSL_get_error would report as fatal.
+class OpensslErrors {
+public:
+	OpensslErrors() noexcept { ERR_set_mark(); }
+	~OpensslErrors() { ERR_pop_to_mark(); }
+	OpensslErrors(const OpensslErrors&) = delete;
+	OpensslErrors& operator=(const OpensslErrors&) = delete;
+};
 
 namespace bundle_detail {
 
@@ -72,6 +83,7 @@ inline std::string pin_hex(const kronuz::consensus::transport::Fingerprint& pin)
 // key, another block, text between blocks).
 inline std::vector<kronuz::consensus::transport::join_detail::Certificate> certificates(std::string_view text, std::string_view what) {
 	namespace jd = kronuz::consensus::transport::join_detail;
+	const OpensslErrors scope;
 	const auto refused = [&] { return std::runtime_error(std::string(what) + ": not a sequence of PEM certificates"); };
 	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(text.data(), int(text.size())), BIO_free);
 	if (!bio)
@@ -98,7 +110,7 @@ inline std::vector<kronuz::consensus::transport::join_detail::Certificate> certi
 		OPENSSL_free(name);
 		OPENSSL_free(header);
 		OPENSSL_free(data);
-		if (!c)
+		if (!c || !X509_get0_pubkey(c.get()))  // a damaged key, too: no pin names it
 			throw refused();
 		out.push_back(std::move(c));
 	}
@@ -108,6 +120,7 @@ inline std::vector<kronuz::consensus::transport::join_detail::Certificate> certi
 
 // The first certificate of PEM `pem`, null when none reads.
 inline kronuz::consensus::transport::join_detail::Certificate pem_certificate(std::string_view pem) {
+	const OpensslErrors scope;
 	std::unique_ptr<BIO, decltype(&BIO_free)> in(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
 	return kronuz::consensus::transport::join_detail::Certificate(in ? PEM_read_bio_X509(in.get(), nullptr, nullptr, nullptr) : nullptr);
 }
@@ -155,6 +168,7 @@ inline std::string bundle_text(const std::vector<std::string>& cas) {
 inline std::optional<std::size_t> issuer_index(const X509* leaf, const std::vector<std::string>& cas) {
 	if (!leaf)
 		return std::nullopt;
+	const OpensslErrors scope;  // the leaf fails every CA before its issuer's
 	for (std::size_t i = 0; i < cas.size(); ++i) {
 		const auto ca = pem_certificate(cas[i]);
 		if (ca && X509_verify(const_cast<X509*>(leaf), X509_get0_pubkey(ca.get())) == 1)

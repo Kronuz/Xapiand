@@ -1857,6 +1857,8 @@ void test_state_files() {
 	damaged[damaged.size() / 2] = damaged[damaged.size() / 2] == 'A' ? 'B' : 'A';
 	write("ca.pem", damaged);
 	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.pem"));
+	write("ca.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");  // a block that does not decode
+	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.pem"));
 	std::printf("state_files: removed and admission round-trip sealed; damaged lines, seals and flips refused naming the file; a foreign ca.key refused\n");
 	std::filesystem::remove_all(dir);
 }

@@ -87,16 +87,12 @@ task::task<Exchanged> exchange(asio::any_io_executor executor, task::scheduler_r
 
 // The notBefore of a PEM certificate, nullopt when it does not read.
 std::optional<std::chrono::system_clock::time_point> valid_from(const std::string& pem) {
-	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
-	const std::unique_ptr<X509, decltype(&X509_free)> c(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
-	const auto times = renewal_times(c.get(), 0.0);
+	const auto times = renewal_times(pem_certificate(pem).get(), 0.0);
 	return times ? std::optional(times->begins) : std::nullopt;
 }
 
 std::optional<std::chrono::system_clock::time_point> valid_until(const std::string& pem) {
-	std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
-	const std::unique_ptr<X509, decltype(&X509_free)> c(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
-	const auto times = renewal_times(c.get(), 0.0);
+	const auto times = renewal_times(pem_certificate(pem).get(), 0.0);
 	return times ? std::optional(times->expires) : std::nullopt;
 }
 

@@ -38,6 +38,8 @@
 //   renewal    a Renewal on a frozen clock: the start cells' due time, a trusting directory arms
 //              at R, a resigning one is due at apply + u x W with the start's u; a trust write
 //              saves and loads the bundle and reports trusts and signed; N15's settled directory
+//   errors     each check that fails (issuer_index, pem_certificate, split_bundle, save_joined, new_ca)
+//              leaves the thread's OpenSSL error queue as it found it (F1)
 //   xapiand_cluster_test_ca_replace [case]
 
 #include "cluster/ca_replace.h"
@@ -48,6 +50,7 @@
 #include "test_harness.h"
 
 #include <cstring>     // for std::strcmp
+#include <openssl/err.h>
 #include <fstream>     // for std::ofstream, std::ifstream
 #include <iterator>    // for std::istreambuf_iterator
 #include <unistd.h>    // for getpid
@@ -592,6 +595,50 @@ void test_driver() {
 }
 
 // D11's CA file checks, by message; a generated CA is a fresh key.
+// Each check that fails leaves the thread's OpenSSL error queue as it found it: a transport loop's next
+// would-block SSL_read would otherwise read the stale error as fatal and end its link (F1).
+void test_errors() {
+	const Fixture f;
+	const auto clean = [](std::string_view what) {
+		const bool empty = ERR_peek_error() == 0;
+		if (!empty)
+			std::fprintf(stderr, "  %s left an OpenSSL error\n", std::string(what).c_str());
+		ERR_clear_error();
+		return empty;
+	};
+	ERR_clear_error();
+	const std::vector<std::string> both{f.b.certificate, f.a.certificate};
+	const auto a = cluster::pem_certificate(f.under_a.certificate);
+	CHECK(cluster::issuer_index(a.get(), both) == std::optional<std::size_t>(1));  // fails B first
+	CHECK(clean("issuer_index under the second CA"));
+	CHECK(!cluster::issuer_index(a.get(), {f.b.certificate}));
+	CHECK(clean("issuer_index under none"));
+	CHECK(!cluster::pem_certificate("not a certificate"));
+	CHECK(clean("pem_certificate"));
+	CHECK(has(refusal([] { (void)cluster::split_bundle("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", "x"); }), "not a sequence"));
+	CHECK(clean("split_bundle"));
+	const auto dir = std::filesystem::current_path() / ("test_ca_replace_errors." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	write(dir / "node.key", f.under_a.key);
+	write(dir / "ca.pem", f.b.certificate + f.a.certificate);
+	write(dir / "node.pem", f.under_a.certificate);
+	(void)cluster::save_joined(dir, f.under_a, f.cluster, 2, both);  // chains to A after failing B
+	CHECK(clean("save_joined"));
+	CHECK(has(refusal([&] { (void)cluster::save_joined(dir, f.under_b, f.cluster, 2, {f.a.certificate}); }), "does not chain"));
+	CHECK(clean("save_joined refused"));
+	cluster::ClusterRecord r;
+	r.cas = {{f.a.certificate, f.a.key}};
+	r.ca_generation = 1;
+	write(dir / "ca-file.pem", f.b.certificate + f.a.key);
+	CHECK(!cluster::new_ca(f.cluster, dir / "ca-file.pem", r, std::chrono::seconds(86400)).refusal.empty());
+	CHECK(clean("new_ca refused"));
+	ERR_raise(ERR_LIB_X509, X509_R_CERT_ALREADY_IN_HASH_TABLE);  // an error from before is kept
+	(void)cluster::issuer_index(a.get(), both);
+	CHECK(ERR_peek_error() != 0);
+	ERR_clear_error();
+	std::filesystem::remove_all(dir);
+}
+
 void test_newca() {
 	const auto dir = std::filesystem::current_path() / ("test_ca_replace_newca." + std::to_string(::getpid()));
 	std::filesystem::create_directories(dir);
@@ -635,7 +682,8 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"record", test_record}, {"directory", test_directory}, {"keepalive", test_keepalive}, {"bundle", test_bundle},
 						  {"save", test_save},	   {"sign", test_sign},			  {"founder", test_founder},	 {"rules", test_rules},
-						  {"trust", test_trust},   {"renewal", test_renewal},		  {"driver", test_driver},	 {"newca", test_newca}};
+						  {"trust", test_trust},   {"renewal", test_renewal},		  {"driver", test_driver},	 {"newca", test_newca},
+						  {"errors", test_errors}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

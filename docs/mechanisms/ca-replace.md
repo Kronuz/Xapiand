@@ -13,6 +13,14 @@ answer carries the certificates, the generation G and the step (`DirectoryCa`,
 `src/cluster/rpc_methods.h`); `ca.pem` holds the same bundle. Every decoder (`bundle_pins`,
 `src/cluster/ca_replace.h`) refuses past two CAs and one CA twice.
 
+With two CAs, a leaf fails every check against the CA that did not sign it before it passes its
+own: `issuer_index` tries each CA, `save_joined` chains to each. Each such check, and every
+bundle primitive that may refuse its input, runs under `OpensslErrors`, which pops what it pushed
+onto the thread's OpenSSL error queue. These run on transport loops, and OpenSSL's `SSL_get_error`
+reads any queued error as fatal: one left behind turns the loop's next would-block `SSL_read` into
+a failed link, its peer reported gone, and every follower under that peer electing. Test:
+`xapiand_cluster_test_ca_replace errors`.
+
 ## The node: Renewal owns ca.pem
 
 `Renewal` (`src/cluster/cert_renewal.*`) is the one writer of the identity files at runtime, on the
@@ -128,3 +136,4 @@ No step rolls back once `ca_begin` commits (D13): every step's state is the repl
 | the leader killed or deposed mid-step | the step holds until the next leader's `full_at` | none: the next leader continues from the record |
 | a mint mid-replacement | 409 `in progress` | mint once settled |
 | a call outliving `drain_by` (30 s) during a rotation | `rotate_aborted` above 0 in `--local` | none in normal load; the caller's deadline |
+| a node's rotation closes its Control links | its peers report it gone; groups it leads elect; writes there answer 503 `not_leader` for about a second | none in Xapiand: consensus reports a graceful Control close as a node gone |

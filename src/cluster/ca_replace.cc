@@ -276,6 +276,7 @@ std::string ca_refusal(X509* cert, EVP_PKEY* key, const ClusterRecord& current, 
 
 NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<std::filesystem::path>& file, const ClusterRecord& current,
 			 std::chrono::seconds lifetime) {
+	const OpensslErrors scope;  // an operator's file refused at the root leader's loop
 	NewCa out;
 	if (!file) {
 		const auto ca = ct::found_ca(cluster, "Xapiand cluster", std::chrono::hours(24 * 365 * 10));

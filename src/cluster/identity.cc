@@ -366,7 +366,7 @@ std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter
 
 std::vector<std::string> read_bundle(const std::filesystem::path& dir) {
 	const auto path = dir / "ca.pem";
-	return split_bundle(read_file(path), path.string());
+	return split_bundle(read_file(path), "cluster: " + path.string() + " is damaged");
 }
 
 RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster) {
@@ -384,6 +384,7 @@ task::task<ct::Joined> join_exchange(asio::any_io_executor executor, task::sched
 
 NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joined, const Identity& cluster, NodeId node,
 						 const std::vector<std::string>& bundle) {
+	const OpensslErrors scope;  // the leaf fails to chain to every CA but its issuer's
 	const auto refused = [&](const std::string& why) {
 		return std::runtime_error("cluster: the issued certificate is not saved: " + why);
 	};
