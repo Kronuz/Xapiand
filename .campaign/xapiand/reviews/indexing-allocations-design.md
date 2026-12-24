@@ -160,3 +160,33 @@ This is the design's last text round. B6 closes with the sentence and the test c
 A lead can confirm that edit against this row; it needs no further review.
 
 Not run: no probes (none asked). B6 comes from reading :3741 with L1.4. The added S3 test cell is its probe.
+
+## Re-check 3 (Commit 03517404c)
+
+Commit: 03517404c
+Verdict: CHANGES
+
+Scope: B6 only. I read the design diff 549c15e9a..03517404c (Limits :271-273, S3 :300, change log :401) against
+handler.cc, handler.h and engine/document.h at the same commit. src/ is unchanged in that range. Code reading only, no jobs.
+
+`pend` is the only writer of `_pending` (handler.cc:3512). It is called from two paths:
+
+1. Region path: `pend_range` (:3641-3647, called at :3664 and :3685). Every document in it was prepared in
+   `pull_round` by `prepare_plain` (:3584), into the region (D3.1).
+2. Heap path: `take_one` at :3741, after `prepare_inline` (:3090-3097, :3736).
+
+The other two inline prepares do not pend. :3689 applies directly (:3691), and :3736 applies at :3751 when the term
+is not the key. So no third path admits a heap document, and the heap-path text now charges the document there.
+
+The text half of B6 is closed. The test half is not, and the same review of the allocations shows the rule
+"charged exactly once" is not stated for every allocation a pending document holds.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B6 | open (test) | yes | test gap | every allocation a pending document holds is charged exactly once | no | design :300; handler.cc:3509, :3741, :3782-3785 | The new S3 cell ("updates of distinct ids keep `pending_held_bytes()` at or under P plus one document") reads the account it is meant to check. If a heap document went uncharged, `_pending_bytes` would grow more slowly and stay under P, so the test still passes. It cannot fail without the fix. I proposed that cell in re-check 2; it was wrong. A test that fails without the fix asserts the count: "updates of distinct ids whose documents each hold about P / 8 flush by the ninth, so `pending()` (:3775) stays at or under 9". Uncharged, `pending()` grows to about P / (`sizeof(Admitted)` + `MSGPACK_ZONE_CHUNK_SIZE`). |
+| B7 | new | yes | defect | the same class | yes: today's `pend` charges the term for every document (:3509) | design :181-187, :271-273, D3.5 :196-197; handler.h:329; handler.cc:2841-2843, :3509; engine/document.h:172-178 | Revision 2 splits a pending document's allocations into "in the region (charged as growth)" and "charged by `pend`". Two allocations are in neither. (a) The term, `std::get<0>` of the prepared tuple (handler.h:329, read at handler.cc:2843). It is a `std::string` outside the region, since D3 moves only `StrataDocument`. Revision 2 charges it on the heap path only, so on the region path, which today's code charges (:3509), it goes uncharged. That is a regression. (b) `engine::Document`'s own `fields_`, `table_` and field names (document.h:172-176), which `held_bytes` counts today. D3.1 copies only `StrataDocument` into the region. S3 touches src/engine/document.{h,cc}, but the design never says whether the wrapper moves. If it stays on the heap, it is uncharged on the region path. If the term moves into the region while `pend` still charges it, it is charged twice. Fix for the class: a table in Limits, one row per allocation of a pended `Admitted` (the `Admitted` itself, term, wrapper, `StrataDocument`, the body's first and later zone chunks, an error's exception), each with where it lives and who charges it. Then one rule: `pend` charges what lives outside the region for every document, plus `held_bytes` when the document's resource is not the current region (the same check L1.5 makes in Debug). Test: in S3's RESTORE runs, at each swap, `pending_held_bytes()` equals the region's taken bytes (region stats) plus pend's outside charge per pending document. It fails on an uncharged term or wrapper and on a double charge. |
+| N15 | new | no | note | the same class | no (pre-existing, memory-floor) | handler.cc:3508-3512 | A failed or termless object is pended with no charge, not even `sizeof(Admitted)` or its exception. A stream of failing objects grows `_pending` without bound until the request closes. Charging `sizeof(Admitted)` for every pended object closes it. The class table should give it a row. Owner's or lead's call whether this quest does it. |
+| N16 | new | no | note | the same class | no (acknowledged at :3502-3503) | handler.cc:3502-3503 | The body's later zone chunks and its maps' key indexes are uncharged by an explicit comment. The class table should list them as silenced, not leave them unstated. |
+
+Not run: no jobs, no builds. Reading settled every question. B6's test gap and B7 come from :3509 against design
+:300 and :181-187; their probes are the count and identity tests above.
