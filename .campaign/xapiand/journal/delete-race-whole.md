@@ -1,6 +1,6 @@
 # delete-race-whole: journal
 
-State: ready for review (fix round 1, F1)
+State: waiting on jobs 261223-234223-aa44dd 261223-234232-b96078 261223-234235-d1e45c 261223-234237-ef1fa4 261223-234240-045767
 Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
@@ -47,15 +47,15 @@ Two failures in job 261223-212313-b34220's row, two causes.
 
 ## Evidence
 
-Fix round 1 at 90eb9a5f7 (ids filled in below once queued). Round 1's jobs at 809231001 are superseded: the code
+Fix round 1 at 90eb9a5f7 (jobs at 08cc97de4). Round 1's jobs at 809231001 are superseded: the code
 they ran changed.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | this journal, "A1: the cause"; NODE_MUTANT (node test at the settings-first mutant, fails-without) |
-| A2 | RACE20 (20 of 20 beside the suite, --cpus 8); NODE_MUTANT (the settings-first mutant killed on the node test's FAIL line) |
-| A3 | RACE20 (every race's values); NODE_TEST (node test: a create the tombstone refuses, and one per settings refusal, write nothing); F1_WITHOUT (the refusal test at 809231001's code, fails-without) |
-| A4 | SUITE (build-test gate) |
+| A1 | this journal, "A1: the cause"; 261223-234235-d1e45c (node test at the settings-first mutant, fails-without) |
+| A2 | 261223-234232-b96078 (20 of 20 beside the suite, --cpus 8); 261223-234235-d1e45c (the settings-first mutant killed on the node test's FAIL line) |
+| A3 | 261223-234232-b96078 (every race's values); 261223-234240-045767 (node test: a create the tombstone refuses, and one per settings refusal, write nothing); 261223-234237-ef1fa4 (the refusal test at 809231001's code, fails-without) |
+| A4 | 261223-234223-aa44dd (build-test gate) |
 | A5 | [ci] CI at the landed commit (branch pushed after the jobs) |
 
 Mutant: .scratch/delete-race-whole/mutant-settings-first.patch (the writable resolve moved back before the check and
