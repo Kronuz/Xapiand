@@ -73,3 +73,107 @@ before the code is built.
   covers the whole slot lifecycle (FREE, LIVE, KEPT, reclaim, orphan, index drop), not only the diff.
 - The number of arrays per C-logs / C-wiki document (N1's A3 delta) is not counted.
 - The noexcept fallback was checked on paper only (the slot and the parent's slot pinned, one per failure).
+
+## Design check of the holds-only ruling (msgpack:07c5c6f)
+
+Commit: 07c5c6f
+Verdict: CHANGES
+Date: 2026-12-23
+
+Scope: the lead's converge ruling (quest file, Decisions: remove rule 4's linking `Away`, every `Away` holds), as
+built at msgpack:07c5c6f: `_leave`, `_store`, `_owned_by` (msgpack_class.h:1265-1372), rules 4-5 and the Limits of
+docs/mechanisms/map-blocks.md, the tests in test/map_ownership.h and test/map_blocks/mutants.py. Whole diff read
+(`origin/main...07c5c6f`), fix diff `6939e30..07c5c6f`.
+
+### Evidence I relied on
+
+- None of the quest's jobs at 07c5c6f had run: A1 261223-230656-33f1b0, -230700-d15af1, -230704-094a3a,
+  fails-without -230710-bf04ae, suite -230844-127ee9, fuzz -230824-c702d7, cost -230431-923c21 and the mutant
+  jobs were all queued. I relied on none of them; CI was running.
+- The correctness re-review's R1 model and escape cases (reviews/msgpack-map-blocks-correctness.md) as the starting
+  point for my model.
+
+### What I checked myself
+
+Probes under `.scratch/xapiand/review-msgpack-map-blocks-design-r3/` in the home checkout: `run.sh` (probe_d.cc,
+built for head 07c5c6f, h0 6939e30 and main 38e58a0 under ASan+UBSan, plus -O2 head/main for costs; 200 seeds) and
+`run_e.sh` (probe_e.cc). Run locally under `quiet light` (log `run1.log` there; outputs in the msgpack worktree's
+`.scratch/review-design-r3/`). Rerun at a fix head with `JOB_SRC=<checkout> run.sh OUT 200`.
+
+1. **Last-owner stores** (`root_last`, `held_last`, `element_last`). A body stored into an emptied place of its own
+   tree, the place's old value dropped first, so the stored handle is the only owner of the place's tree. Head:
+   heap-use-after-free at msgpack_ctor.h:254 (`_const_body = _body.get()`), the place freed by `~Body` from :253,
+   in all three. h0 and main: `x.y = 2`, PASS (both keep a cycle: a leak, no crash).
+2. **Copy semantics** (`copy_values`, `ref_follow`). `std::swap(m.a.x, m.a.y)` then `std::swap(m.a, m.b)`: head
+   reads `b = {x:1, y:2}`, h0 and main read `{x:2, y:1}`. A `MsgPack&` into `m.a` taken before
+   `m.b = std::move(m.a)` (a sibling's emptied place): a write of 7 through it reads `m.b.x = 1` on head, 7 on h0
+   and main.
+3. **Cost** (-O2, one run each, local and unisolated, so the orders of magnitude matter, not the digits):
+   - `std::swap` of two sibling entries: 10 / 1,000 / 10,000 keys each, head 7 allocations and 7.8 us / 175 us /
+     3.4 ms, main 0 allocations and 2.8 us / 0.5 us / 1.4 us.
+   - Reversing an array of 1,000 indexed 100-key maps by `std::swap`: head 11,000 allocations, 8.06 ms. Main 0
+     allocations, 16 us. Array elements are bodies of their own, so this is `_owned_by`'s walk of each stored
+     subtree, which h0 skipped (`if (!b || !b->_home) return b;`).
+4. **Cycle model** (`model SEED`): R1's model plus cycle-closing stores. These are an ancestor stored into its
+   descendant's emptied place, `std::swap` of an ancestor with its descendant, the root stored into its own tree,
+   a pool part stored into its own tree, a tree part stored into a pool part, and swaps between the tree and pool
+   parts. After the root goes, each part is read through its handles, and the live `operator new` count must
+   return to its baseline. Results:
+   - `keep` mode (the place's old value pooled): 74 of 200 seeds clean.
+   - `last` mode (the old value dropped half the time): 4 of 200 clean.
+   - Every clean seed ends with 0 live allocations, and none of the 400 runs fails on a leak alone.
+   - 317 failures are heap-use-after-free, all at msgpack_ctor.h:254: 291 in root-into-own-tree, 18 pool part into
+     its own tree, 6 ancestor into descendant, 1 `std::swap(ancestor, descendant)`, plus 1 SEGV in a memmove under
+     `put`.
+   - 5 are UBSan at msgpack_modify.h:378, a put over a stored body's key. That is N6 (main's; the journal's hunt
+     row).
+   - Main: 0 clean, 37 leak only, 163 crash by its own stale reads.
+5. **Other non-owning pointers** (question 1), read against the code:
+   - `Away` now has only `hold` (msgpack_class.h:976-985).
+   - `_store` makes a use-count-0 alias only for the handle's own place (:1295-1297).
+   - `_leave`'s catch alias holds the head.
+   - `Away::block` and `_home` are raw, but the head they hold keeps them alive through `next`.
+   - `_parent` is weak, and the anchor owns nothing.
+   - The reclaim list holds slot numbers, pushed at `away` 0.
+   - A held part whose `_obj` is in a view parent's own entries (O7) reads correctly after the parent goes, on
+     head and main (`run_e.sh`: `held b.x = 1`, no ASan report).
+   - I found no dangling non-owning pointer beyond H1.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| H1 | yes | defect | this branch | `_store` copies when the stored body owns the place, then releases the body (msgpack_ctor.h:253). When that body was the place's last owner, the release frees the place itself. `operator=` then writes `_const_body` into freed memory (:254), and every reference to the place dangles. Reached by a body of its own (a root, an array element, a stored part) or a held part whose chain has no other owner, stored into an emptied place of its own tree, and by `std::swap` of such a body with its descendant. h0 and main keep a cycle there (a leak), never a use-after-free. | probe_d `root_last`, `held_last`, `element_last` (ASan heap-use-after-free at msgpack_ctor.h:254; h0 and main PASS); model: 317 of 322 failing runs at that line; msgpack_class.h:1299-1303; the test "a root stored into its own subtree" (test/map_ownership.h:193) passes only because `hx` holds the block | A design call for the lead. Options: 1. Where the place lives only through `b`, store `b` (main's cycle, h0's rule 5 as the documented limit). 2. Keep `b`'s tree alive past the store some other bounded way. Either way, `operator=` must not touch `this` after a release that can free it. Tests (balanced, ASan): the three probe cases, and `std::swap` of a root with its child. Probe: `run.sh` model clean in both modes for 200 seeds, 0 live allocations. | a store makes no cycle and frees nothing it stores into | this round (07c5c6f) |
+| H2 | yes | defect | this branch | The copy changes values on paths where main has no cycle. It copies the source's bytes (`make_shared<Body>(*b->_obj)`, msgpack_class.h:1300), and a block body "owns its whole chain" (:1332-1336), so every store into a sibling's emptied place copies (`std::swap` of two entries included). It loses what handles read in the source (stores into its emptied places), and later writes through references into the source no longer reach the place. Main and h0 keep the body itself. The doc's Limits call this a limit, but it diverges from main where main is correct, so it is not a narrowing the owner chose. | probe_d `copy_values` (head `{x:1,y:2}`, main and h0 `{x:2,y:1}`), `ref_follow` (head 1, main and h0 7); the in-suite model (test/map_ownership.h:410-501) reads only `serialize()`, which does not see handle stores, and has no prefix swaps or ancestor stores, so it cannot see this | Options: 1. A copy that reads through the handles (each stored body copied as reads see it), with references into the source documented. 2. Copy only where a hold would really cycle (the place reached through `b`'s count), and hold sibling stores. 3. An owner decision in PLAN.md that keeps it as a limit. Test: `copy_values` and `ref_follow` checked against main's values, and the suite model reading through handles. | a store keeps the value reads see | this round (07c5c6f) |
+| H3 | no | gap | this branch | Cost: a store now costs a walk of everything the stored body owns, and a deep copy where it owns the place. A sibling swap of 10,000-key entries costs 3.4 ms and 7 allocations, against main's 1.4 us and 0. Reversing 1,000 indexed maps costs 8.06 ms and 11,000 allocations, against 16 us and 0: the walk of bodies of their own is new this round. This is off Xapiand's path (earlier rounds' greps: no moves out of entries or elements), and A3's rows do not see it. | probe_d `swap_cost`, `reverse_cost` (-O2, local) | Report it beside the ruling's 1.5x rows; consider skipping the walk when `b` is a body of its own with `use_count()` above 1 and no handles out, or bound it | store cost | this round |
+| H5 | yes | gap | this branch | Model seed 44 (`keep` mode) ends in a SEGV inside `serialize`'s pack (a memmove), right after a `put` at `/c` (op4) whose key may already exist at a place holding a stored body. Not root-caused. It looks like N6 (main's put over a stored body's key writes `kv[_pos]` of another map), but main cannot attribute it: main crashes first in 163 of 200 seeds. | probe_d `model 44`, log `head/model_keep_44.log` | Rerun the seed at the fix head with op4 drawing fresh keys, as the suite model does. If it still fails, root-cause it; if it passes, it is N6's row. | unattributed probe failure | "" |
+| H4 | no | nit | this branch | The rule table names a test "churn of a long-lived map" (rule 9), but the suite's names are "churn, a child held at its entry's erase" and the two beside it (test/map_ownership.h:112). Rule 4's and 5's tests have no last-owner case (H1). | docs/mechanisms/map-blocks.md:59; test/map_ownership.h:112, :193 | Name the tests as the suite does, and add H1's cases to rule 4's row | docs | "" |
+
+### Answers
+
+1. **No alias that owns nothing.** Yes: every `Away` holds, and the only use-count-0 alias left is a handle in its
+   own place (msgpack_class.h:1295-1297). I found no other non-owning pointer, index or position into another
+   chain's block that a move, erase, swap or growth leaves dangling (checked item 5 above).
+2. **No cycle.** As a walk of ownership edges, `_owned_by` is complete: `_key`, elements, a body's chain, every
+   non-FREE slot's bodies and handles, and each held chain. It also catches a cycle closed later by a store or a
+   `std::swap`, because the second store walks through the first hold (the model's two-chain stores and swaps).
+   No clean seed leaks. But the mechanism that avoids the cycle, a copy followed by a release, frees the place when
+   the source was its last owner (H1). Only 78 of 400 model runs got past it, so the model's coverage of the rest
+   is partial until H1 is fixed.
+3. **The copy.** It does not keep main's semantics: values lost and writes through references cut (H2). Positions
+   are main's (`_pos` copied, N6 still main's). Its cost is O(size of the stored tree) per store, unbounded against
+   main's O(1) (H3), and off Xapiand's path.
+4. **Table, tests and mutants.** The new mutants match their sites and their rules (`inside-holds`,
+   `walk-skips-holds`, `root-skips-walk`, `inside-links`). Whether each dies on a CHECK line is in the queued mutant
+   jobs, which had not run. The table misses H1's case, and the suite model cannot see H2 (H4).
+
+### Not run
+
+- The quest's evidence jobs (all queued): A1, ASan, TSan, fails-without, suite, fuzz, cost and the 14 mutants. The
+  next round reads each mutant's log for a CHECK line.
+- The cycle model past H1: at the fix head, `run.sh` must have 200 of 200 seeds clean in both `keep` and `last`
+  modes, with 0 live allocations.
+- No isolated (strict) timing. H3's numbers come from one local run each.
+- Seed 44's SEGV is not reduced (H5).
+- Converge: H1 and H2 are holes in the new store mechanism, not in "in-block links own nothing", which the ruling
+  ended. The ownership mechanism has now had a fifth CHANGES, so under V5 this goes to the owner.
