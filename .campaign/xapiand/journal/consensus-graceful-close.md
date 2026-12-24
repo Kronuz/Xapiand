@@ -1,6 +1,6 @@
 # consensus-graceful-close: journal
 
-State: ready for review
+State: waiting on CI: consensus run 51581154263 at 2aa14c6, macos-x86_64 rerun (its one failure, connection_test read_slowly vacuity assert at connection_test.cc:1090, is a hunt row, not this quest's file); then the lead re-accepts correctness (--fix-scope, test model only) and lands
 Quest: .campaign/xapiand/quests/consensus-graceful-close.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
