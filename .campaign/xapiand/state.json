@@ -25446,6 +25446,8 @@
     "consensus-drain-feed": {
       "accepted": {},
       "after": [],
+      "base": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+      "branch": "quest/xapiand/consensus-drain-feed",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -25479,6 +25481,7 @@
         "test/CMakeLists.txt"
       ],
       "hunt": "consensus rotation drain stalls",
+      "journal": "../Xapiand-wt/xapiand/consensus-drain-feed",
       "landed": [],
       "lenses": [
         "correctness"
@@ -25488,9 +25491,10 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A rotation's drain keeps feeding started calls, so none is aborted inside drain_by",
-      "updated": "2026-12-24T09:59:36"
+      "updated": "2026-12-24T10:00:30",
+      "worktree": "../consensus-wt/xapiand/consensus-drain-feed"
     },
     "consensus-flow-bench": {
       "accepted": {
