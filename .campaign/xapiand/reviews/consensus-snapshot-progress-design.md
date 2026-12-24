@@ -179,7 +179,7 @@ By question:
    P2 passes. A step whose successor is unslowed (the open, then the first readback; the
    publication, then the ActivateImage answer) leaves no gap when its advance is dropped: P3 and
    P4 pass. Only the Worker-level exact count (install-position) kills them. `step` checks no
-   Accepted count. N6's exact count went to `first` instead (snapshot_first_flight_test.cc:346,
+   Accepted count. N6's exact count went to `first` instead (snapshot_first_flight_test.cc:347,
    `before == 1 && accepted > before`), so the ruling's "folds into the same test" is not met.
    The mutant set has whole-site mutants only, no per-step bypass. The class's other half is
    killed (repeat-always, advance-always, refused-advances).
