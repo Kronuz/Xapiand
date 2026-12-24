@@ -28079,6 +28079,35 @@
       "updated": "2026-12-01T15:37:56",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
+    "delete-race-whole": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_index_delete_http.py",
+        "docs/mechanisms/index-delete.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
+      "updated": "2026-12-23T21:56:35"
+    },
     "dir-shared-lock": {
       "accepted": {
         "correctness": {
