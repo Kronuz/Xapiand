@@ -19117,7 +19117,6 @@
         "docs/perf/ca-replace-*",
         "docs/design/cluster-membership.md",
         "src/cluster/CMakeLists.txt",
-        "src/cluster/membership_root.*",
         "tests/cluster/test_cluster_node.cc"
       ],
       "history": [
@@ -19151,7 +19150,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T21:02:37",
+      "updated": "2026-12-23T22:15:40",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
