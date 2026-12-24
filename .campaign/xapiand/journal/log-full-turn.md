@@ -1,54 +1,40 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261224-132951-c299b8 261224-132956-fc3340 261224-133001-b6fc19 261224-133004-7b451b 261224-133007-9355c0 (probe 261224-131934-416027)
+State: ready for review
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 3: A2's stream 503 attributed (below): not the fix's, a pre-existing request-deadline defect the fix exposes
-  (at the base the stream stalls before its end). The stream case now caches the root's record before its body
-  (b9b7cfff1, the test only). A2 local at b9b7cfff1: 3 of 3 rounds pass.
+- Round 4 (lead's prompt, 2026-12-24): D1's test, A2 restated, the stream's re-cache write kept naming A9, at
+  Xapiand:d6aa064c0. The lead cancelled round 3's five jobs.
+  - D1's test: `test_replica_checkpoint.py BINARY moved`. Switch XAPIAND_AUTOCOMMIT_DELAY_MS (shard.cc `autocommit`,
+    read once): every autocommit sleeps it (cancelled by the server's stop) before pinning. Sequence: one shard at
+    three copies (two copies cannot move the lead: a stopped leader's peer cannot elect alone, and at SIGCONT the
+    leader refuses its pre-votes, run moved3); a RESTORE `?ack=none` of 11 documents of 400 KiB (one entry each,
+    about 800 KB with terms: 8.80 MB in 14 entries, all but the last under half, so no in-turn proposal pays it);
+    A's `owes a checkpoint` notice; SIGSTOP A; a write lands at another copy, whose term is new; SIGCONT A; 6 s to
+    follow; SIGSTOP the other two; A logs `checkpointed what it owed` and closes with its log under half.
+  - Local: head 3 of 3 (moved4, runs/moved.out rounds 1-2): A closes with 0 bytes. No-D1 mutant (pool.cc skip
+    removed): fails as it must (moved-nod1: `Autocommit of 'xapiand://node1/moved' failed after 170µs: consensus call
+    rejected`, A closes with 8,803,511 bytes, 15 entries).
+  - A2: STREAM_SECONDS 4 (10 MiB/s); each document and the stream (from its body's end) answer within
+    REQUEST_SECONDS (8 s, request_budget); the follower's peak is printed against PEAK, no longer checked; RETAINED
+    kept (fails at the base by absence, at the no-owe mutant by value). Local 3 of 3 (runs/a2.out): docs 4.9-5.7 s,
+    the stream 204 0.0-0.1 s after its body, follower peaks 9.24-9.99 MB (docs), 8.39 MB (stream).
+  - Scratch: .scratch/xapiand/log-full-turn/r4/ (runs, mutants.sh).
 
 ## Next
 
-1. The round's jobs (State), at 604818c93: c299b8 A2 (the test at the head); fc3340 A2 `--fails-without` at the
-   no-owe mutant rebuilt at the head (refs/heads/mutant/log-full-turn/no-owe-r3, f12cf76c4); b6fc19 A1
-   `--fails-without` at the head's test over the base's code (refs/heads/mutant/log-full-turn/base-r3, b40802e93:
-   17efe9ad1's src reverted); 7b451b A4 TSan (test_shard_group, test_pool, the replica checkpoint test); 9355c0 A4
-   `campaign verify` (build-test). Round 2's baab3d, 94f3a2 (queued) and 5970a5 (running) are at 66b7c7d14,
-   superseded; I cancel no jobs (the lead's prompt): the lead cancels them. Probe 416027 at master (Blocked on 3).
-   Each > 40 min with queueing: a fresh agent reads them; then the lead's correctness review.
-2. D1's test (Blocked on 2): not written this session (budget); the sequence for the next agent is there.
+1. The round's jobs (State). Then the lead's correctness review.
 
 ## Blocked on
 
-1. File set: D1's site is pool.cc:390-392 (`take_turn`); per the lead's ruling it lands after stop-registry-task and
-   takes pool.{h,cc} then. Nothing to do here until then.
-2. D1's test (lead's ruling: a switch delaying the owed autocommit). Not written: it needs a seam in shard.cc's `owe`
-   (`XAPIAND_OWED_DELAY_MS`, read once; the delayed call via `database_pool.run_detached` + `task::sleep_for`, then
-   `committer_commit`) and a SIGSTOP choreography I could not iterate inside this session's budget. Sequence: A leads,
-   B follows; `?ack=none` writes at A whose last apply crosses half (no later in-turn writer pays it); SIGSTOP A at
-   once (inside the 1 s debounce, so no turn at A clears `unapplied_` while B is up); wait for B to lead; SIGSTOP B;
-   SIGCONT A (its overdue autocommit's barrier fails at CheckQuorum, `unapplied_` stays); the delayed owed attempt
-   (delay > the stop plus election_max) runs with no leader: with D1 it checkpoints (A's close notes < half),
-   without it `caught_up()` waits. The no-D1 mutant reverts pool.cc:390-397 only.
-3. For the lead (pre-existing, outside the file set): a request's one deadline runs from its arrival
-   (search_views.cc `deadline_of`, request_budget 8 s), so every wait after a body that outlasts 8 s runs past it: a
-   record read that misses the node's cache fails at once (`ShardMap::ask`: min(now+2 s, until) is past;
-   `again` gives up), and the write answers 503: pass_gates (search_views.cc:2994) "The root did not answer the record
-   of index ...: the write waits for it", or record_schema (schemas_lru.cc:398-400) "The root's record of ... is not
-   available". Probe 261224-131934-416027 at master (b818cdacf): 3 nodes, one copy, a 4 MiB blob over 11 s at a node
-   that does not lead the root, a new field written mid-body: local run at this branch answered 503 (pass_gates).
-   Options: (a) recommended: the waits after a streamed body take `part_of` (request_budget from where the body ends),
-   as a RESTORE's parts do, and shard-groups.md's table says so; (b) `request.begins` at the body's end for a body
-   past one budget; (c) leave it, documented. A hunt row or a quest, the lead's call.
-4. For the lead (A2's zero-refusal proxy depends on the rate): at the test's 5 MiB/s the follower peaks 8.0-11.1 MiB
-   past a cut (under 12 MiB); at ~8.5 MiB/s (a 4 s stream, run in .scratch/.../r3/runs-pace4) it peaked 12,583,470 B,
-   558 B past the proxy, with every other check passing (204, next write, read back): the peak is half the bound plus
-   rate x the follower's checkpoint latency. Past (bound/2 - window) / latency a follower refuses appends for capacity
-   transiently (back-pressure, no stall). A2's "refuses no append" holds at the test's rate; at any rate it is not a
-   property of this design. Options: (a) recommended: A2 states the rate (as the test does); (b) owe earlier (a
-   quarter) to widen the margin; (c) a rate-independent bound needs flow control from the follower's cut (consensus).
+1. File set: D1's site is pool.cc:390-397 (`take_turn`), unchanged this round; per the lead's ruling the quest lands
+   after stop-registry-task and takes pool.{h,cc} then.
+
+## Messages
+
+- None listed by `campaign brief` this session.
 
 ## Attribution (A2 round 2 failure: the stream's 503)
 
@@ -107,25 +93,33 @@ writer call that must not overlap the turn holder's lease-less reads (journal-du
 index"). Not prospect's or consensus's defect: the read and the refusal behave as their contracts say; the
 missing piece is Xapiand's follower checkpoint.
 
-
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix): done, failed as it must ("FAIL: docs: document 43 of 160 (10 MiB in) answers 0 in 30.0 s: TimeoutError"; exit 1) |
-| A2 | local at b9b7cfff1 (.scratch/xapiand/log-full-turn/r3/runs/rounds.out): rounds 1-3 all pass: the stream 204 in 8.4, 8.1, 8.3 s; followers peak 10.38, 11.14, 10.38 MiB (docs) and 8.39 MiB (stream) under 12 MiB. Round 2 jobs: 261224-130040-e1b974 (at 66b7c7d14) failed: the stream's 503 (attributed above); 261224-130045-baab3d (mutant d77160c32) queued, superseded by this round's |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1 |
-| A4 | round 2 (at 66b7c7d14): 261224-130052-5970a5 (`campaign verify`) running, 261224-130049-94f3a2 (TSan) queued; both superseded by this round's |
+| A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 4: JOB_A1 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r4) |
+| A2 | round 4: JOB_A2 (the test at the head); JOB_A2M (`--fails-without` at mutant/log-full-turn/no-owe-r4, the no-owe mutant rebuilt at the head); D1's test JOB_D1 (moved, at the head) and JOB_D1M (`--fails-without` at mutant/log-full-turn/no-d1-r4) |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; its Proof section names A2's rate and the moved case at d6aa064c0 |
+| A4 | round 4: JOB_TSAN (TSan: test_shard_group, test_pool, the replica checkpoint test and its moved case); JOB_VERIFY (`campaign verify`, build-test) |
 
 ## Result
 
 - docs/mechanisms/shard-checkpoint.md: the replica checkpoint's lifecycle, the follower's cut, leadership and
-  restart, on_checkpoint under the turn, every co_await under a shard's turn.
-- tests/cluster/test_replica_checkpoint.py: A1's test (3 nodes, one shard at two copies, 40 MiB of documents and a
-  40 MiB stream, the next write in its turn, read back at both copies, deadlines).
+  restart, on_checkpoint under the turn, every co_await under a shard's turn; the proof's two cases.
+- tests/cluster/test_replica_checkpoint.py: A1/A2's test (3 nodes, one shard at two copies, 40 MiB of documents and a
+  40 MiB stream in 4 s, the next write in its turn, read back at both copies, deadlines) and D1's `moved` case.
+- src/database/shard.cc: the test switch XAPIAND_AUTOCOMMIT_DELAY_MS; the owed checkpoint's notices.
 
 ## Rulings I made
 
+- Round 4: the switch delays every autocommit, not only the owed one: the debounced autocommit of the RESTORE fires at
+  A's SIGCONT, and its turn (barrier passing while a leader is up) would clear `unapplied_` and pay the owed checkpoint
+  before the others stop, so the mutant would pass. It lives in shard.cc's `autocommit`, in the file set.
+- Round 4: D1's test uses three copies, so the lead moves (two can elect) and the ex-leader is then alone; "the other
+  copy stopped" is every other copy.
+- Round 4: two L_INFO notices, `owes a checkpoint` (shard.cc owe hook) and `checkpointed what it owed` (commit_group,
+  when the owed flag was set), once per half bound each: L_DEBUG compiles out (LOGGER_DEBUG unset), and the test needs
+  both. An in-turn pressure payment is not noted.
 - Round 3: the stream's 503 is fixed in the test (the record cached before the body), not in the product: the
   defect is a request-deadline contract outside the file set (Blocked on 3). The stream keeps its 8 s pace: a faster
   one (4 s, within the budget) breaks A2's peak proxy (Blocked on 4), so pacing under the budget is no fix either.
