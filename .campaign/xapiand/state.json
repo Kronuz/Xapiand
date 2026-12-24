@@ -54021,14 +54021,14 @@
       "hunt": "cluster_process_routing: its 503",
       "landed": [],
       "lenses": [],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-24T05:40:59"
+      "updated": "2026-12-24T05:41:28"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
