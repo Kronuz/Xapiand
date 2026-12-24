@@ -50824,7 +50824,6 @@
         "src/aggregations/bucket_numeric.h",
         "src/index_resolver_lru.*",
         "src/endpoint.*",
-        "src/manager.*",
         "tests/test_node.cc",
         "src/database/wide_search.*",
         "src/database/schemas_lru.*",
@@ -50870,7 +50869,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-23T14:16:32",
+      "updated": "2026-12-23T23:08:57",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
