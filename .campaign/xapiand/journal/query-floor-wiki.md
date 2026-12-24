@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-231600-b56b9c 261223-231605-7273e5 261223-231608-9c3136 261223-231610-0c4688 261223-231612-0b5b97 261223-231614-c6df47 261223-231616-4a0c19
+State: waiting on jobs 261223-233115-af737f 261223-233120-b1459b 261223-233149-0e2720 261223-233207-036bf7 261223-231600-b56b9c 261223-231605-7273e5 (final head; the lead commits this edit per D228)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,19 +19,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   suite 261223-143954-148a11 (cluster_cert_renewal_process_exchange, the lead's rerun 261223-185026-0f27b1). Reader
   `$Q/r5read.py wiki|logs|stage` beside abread.py; finals via closing_floor.py at Xapiand:37f4fec42. Docs and journal
   only, one commit.
+- r6 close (A3 split to query-floor-table by the converge rule): change 5's identity run locally under quiet light at
+  Xapiand:a568c7d2e's binaries (iteration, not evidence): C-wiki base -> c5 0 of 876 bodies differ, C-logs 0 of 1290;
+  change 5 stays. Final-head evidence queued at fd94be68d (A1 p1 again, A2 stage split, A2b p2 again, the suite).
+  No master merge here: indexing-throughput lands first and changes search_views.cc, so the one merge waits for it.
 
 ## Next
 
-1. Read r6's A/B when its jobs end: identity b56b9c (C-wiki), 7273e5 (C-logs), `--for A3`; strict latclient rounds
-   1-5 on C-wiki 9c3136 0c4688 0b5b97 c6df47 4a0c19 (ab.sh into `$Q/r6/wiki`, names master = base
-   bin/xapiand-S-6e4ad7839, head = change 5 bin/xapiand-S-a568c7d2e, aa = change 5 again). Read with
-   `python3 $Q/r6ab.py wiki` (r5read.py on r6/); the decision: phrase/count and phrase/search p50 head/master past
-   the A/A's own median and range, no other class worse; also the phase-P check that `~GenericDocument`'s `madvise` is
-   gone (a p8 rerun at c5 is optional).
-2. Resolves: A3 table again at the head (five strict rounds and one exclusive final per corpus as r5's jobs,
-   `--for A3`), then the stage split as 261223-143856-8d9d35 at the final head with `--for A2`.
-   Does not resolve: revert change 5 (restore Request::decode), the third loser by site (D198): docs "r6", journal,
-   end; A3 reported as measured (r5), the gap to the owner. Then the A2 stage split at that final head.
+1. Read the final-head jobs when they end: identity b56b9c / 7273e5 (change 5 stays only if both exit 0; else revert
+   a568c7d2e's src/server/search_views.cc hunk and rerun A2's stage split with bin/xapiand-S-6e4ad7839), A2 stage
+   261223-233115-af737f, A1 p1 261223-233120-b1459b, A2b p2 261223-233149-0e2720, suite 261223-233207-036bf7; CI run
+   51516275952 at fd94be68d. A failed suite or CI test: compare with hunt.md (test_node ack_none is line 752).
+2. After indexing-throughput lands: `git -C <worktree> merge master` (search_views.cc), suite again; the jobs above
+   stay valid at the merge (main's code).
 
 ## Blocked on
 
@@ -48,12 +48,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
+| A1 (final head) | p1 again at fd94be68d: 261223-233120-b1459b (profpair.sh, S fix 2 444ba0a3d, S bump b8ba49455, X; docs "A1"); suite 261223-233207-036bf7 |
+| A2 (final head) | stage split at fd94be68d with change 5's binary: 261223-233115-af737f (r5's 8d9d35 again; docs "r5" "Per stage", "r6" p8 261223-191226-b009c9) |
+| A2b (final head, tagged A2: the tool has no A2b) | p2 again at fd94be68d: 261223-233149-0e2720 (profcorpus.sh, C-logs agg, S b8ba49455 and X; docs "e3", g1-g5) |
 | A3 (r6 change 5, docs "r6") | identity 261223-231600-b56b9c (C-wiki), 261223-231605-7273e5 (C-logs); A/B rounds 261223-231608-9c3136 -231610-0c4688 -231612-0b5b97 -231614-c6df47 -231616-4a0c19; build 261223-193954-35e2e6 (bin/xapiand-S-a568c7d2e) |
 | A2 (r6 profile p8, docs "r6") | 261223-191226-b009c9 (phrprof.sh: S and X up at once, both clients interleaved over 30 rounds, then `sample` per arm, client, phrase class): the excess is libmalloc's medium `madvise` in Request::decode's DOM free, not the engine |
 | A3 (r5 result, D224; docs "r5" "A3's result") | not met at and/phrase p50: strict median head/X and/count 0.91, and/search 0.92, phrase/count 0.91, phrase/search 0.90; final 0.788, 0.8005, 0.885, 0.817; phrase/count p99 final 1.155 (strict median 0.77); every other C-wiki class and the C-logs agg cells meet (jobs in the next row) |
 | A3 (r5 identity of the instrument, D224) | C-wiki 261223-143831-adff3e, C-logs 261223-143835-968395 (idcheck.sh: request bytes and S/X responses, latclient against the driver's client) |
 | A3 (r5, latclient; docs "r5") | builds master 261223-143151-ebc0a2 (bin/xapiand-S-c1c18c6da), head 261223-143155-b1c636 (bin/xapiand-S-6e4ad7839); strict rounds 1-5 in order (wiki: master, head, aa; logs: master and head; logs: aa) 261223-143856-8d9d35 261223-143859-69a8c6 261223-143901-03b8a5 261223-143903-233188 261223-143905-3c18ba 261223-143908-f158d5 261223-143910-66c0a0 261223-143912-b8789f 261223-143915-3272fe 261223-143917-60511e 261223-143920-e17860 261223-143923-547749 261223-143925-b50f45 261223-143928-2cb311 261223-143930-e8bbae 261223-143933-952cd7; exclusive finals wiki 261223-143944-696471, logs 261223-143947-e7a2fd |
-| A2 (r5 per-stage split with latclient; docs "r5" "Per stage with the C client") | stage 261223-143856-8d9d35 (exit 0, at 32bd28b59 = the head's code): phrase's Operation-Time is where S spends time X does not (+0.025/+0.034 ms); and/count below X in every stage. Measurement, not tagged `--for A2`: brief's A2 row still names 4a06fd (other code), the lead's to tag or rerun |
+| A2 (r5 per-stage split with latclient; docs "r5" "Per stage with the C client") | stage 261223-143856-8d9d35 (exit 0, at 32bd28b59 = the head's code): phrase's Operation-Time is where S spends time X does not (+0.025/+0.034 ms); and/count below X in every stage. Measurement, not tagged; its final-head rerun is af737f (row A2, final head) |
 | A1 (suite at the merged head) | 261223-143954-148a11 failed (exit 8, only cluster_cert_renewal_process_exchange `node1 logs node 4 down`, the cluster-flakes class); the lead's rerun 261223-185026-0f27b1 |
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
 | A1 (r3 revert, kept node walk) | 261223-103254-326971 (passed at f718bf93c, code = Xapiand:ecac0a647) |
@@ -63,7 +66,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 (site E suite, at E's code, reverted) | 261223-092231-b018a3 (passed at 26bf50359) |
 | A3 (r3 E1, done: not resolved, reverted at Xapiand:eafa425e7; docs "r3") | identity 261223-063719-dd791c, 261223-063722-0ff83d; A/B ab/e1 (abroundn.sh 15) 261223-063729-f7895e, -063733-d86ef0, -063740-5f8648, -063747-54ee0a, -063751-d81e7d |
 | A2 (r3, done; docs "r3") | t7 261223-063725-4a06fd; t8 261223-074907-922394, -074908-23aea8, -074910-52c2bc, -074911-392bcc, -074912-c931aa; build 261223-063716-93df47; site E's split from p5 261223-033939-4cf485 |
-| A4 [artifact] | No other repository changes: A1's profile (docs "A1") puts prospect's own growth at 0.004 ms per request (no prospect, termdict or automata function above +13 self samples); the cost was per-request medium frees, taken in Xapiand by changes 1 and 2 (strata's `stored(ordinal)` frame is reused per thread there, docs "Decisions on changes 1-3"). No pin moves. |
+| A4 [artifact] | `docs/perf/query-floor-wiki.md` (sections "A1" and "Decisions on changes 1-3"): no change in prospect, termdict, automata or strata; every change is in Xapiand, so no pin commit. None left unlanded. |
 | A3 (r2 change 4, done: not resolved, reverted at Xapiand:a18664ece; docs "ab/c4") | identity 261223-041047-ccce01, 261223-041050-5e9369; A/B ab/c4 261223-041052-a9225a, -041055-1a9c79, -041057-e0d8e2, -041059-4a057d, -041101-d790aa |
 | A2 (r2, done; docs "r2") | p5 261223-033939-4cf485, t5 261223-033940-406906, t6 261223-040944-d490a3; class bound ab/nm 261223-043256-f77cd3, -043257-3fce5a, -043258-c32df4, -043259-6001d1, -043300-cbfca8; agg_stats p99 attribution g1-g5 261223-033941-391e12, 261223-040946-fd33e8, -040949-fec737, -040952-932d87, -040954-189f61 |
 | A2 | profile p4 261221-192302-b820a3 (head, X, per class) and probe t2 261221-192302-8b17c5 (c1, c2, X; unsampled CPU): docs/perf/query-floor-wiki.md "A2 per class"; site R's share, docs "Probe r1": build 261221-204357-52a89d, identity 261221-204408-8aaad5, 261221-204411-3c61c6, t3 261221-204413-578a5a, A/B r1 261221-204415-72355f, -204417-be0fc2, -204420-48ceb5, -204422-8e5e03, -204424-e9da99, t4 261221-214006-f062b1; probe t1 261221-131325-da7c4a and profile p1 261221-130004-163c61 (docs "A2", "A1") |
@@ -71,7 +74,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
 | A2b | profile p2 261221-130148-dbb100; e3 (docs "e3", done) 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b |
 
-Examined, not evidence: suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+Examined, not evidence: suites 261223-143954-148a11 (exit 8, cluster_cert_renewal_process_exchange) and the lead's rerun 261223-185026-0f27b1 (exit 8, test_serialize_validation_date_http, cluster_process_fanout, cluster_parity_delete_removed), replaced by 036bf7; CI run 51477917739 at 00416dcfd red only on test_node's test_ack_none_answers_at_placement_and_linearizable_reads_wait_for_it under ASan+UBSan (the master flake hunt.md line 752); suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
 
 Criteria at Xapiand:42f8dd8e0 (src = master's + the node walk): A1 located and done in docs, suite rerun the lead's;
 A2 done (p4-p7, t2-t9, r5's stage split); A2b done (e3, g1-g5; r5: both cells meet at every reading); A3 identity done
@@ -79,12 +82,34 @@ per change and for latclient, timing not met at and/phrase p50 (r5); A4 row abov
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+What landed here: changes 1-3 (early), the records view, the resolver's node walk and r6 change 5 (Request::decode's
+DOM in a 4 KiB frame buffer, Xapiand:a568c7d2e). A1 located (docs "A1": no other repository's function holds the bump's
+cost; per-request medium frees, taken by changes 1 and 2), A2 per class and per stage (docs "A2 per class", "r4",
+"r5", "r6"), A2b (docs "e3", g1-g5, r5). r6's cause of phrase's Operation-Time excess: libmalloc's medium-zone
+`madvise` when the 64 KiB rapidjson pool chunk is freed per request (p8, 261223-191226-b009c9; docs "r6").
+
+For query-floor-table (A3, measured on master after this lands; `$S` = /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand,
+`$Q` = $S/query-floor-wiki, kept for it):
+- Instrument (D224): `harness/latency/ab.sh` (latclient, README there) with `--ref CH=Xapiand:ec4e6d937` (harness)
+  and `--ref SF=Xapiand:37f4fec42` (speed-floor's closing_floor.py); data `$S/speed-floor/data`; X `$Q/bin/xapiand-X`.
+- Corpora: C-wiki 50k (`$S/speed-floor/data/queries/wiki.kept.jsonl`), C-logs 200k (`logs.kept.jsonl`), `--runs 3`.
+- Round: `sh harness/latency/ab.sh $S/speed-floor/data $Q/bin/xapiand-X OUT ROUND CORPUS 3 QUERIES master=BIN head=BIN
+  aa=BIN`, strict, 10 min; C-logs in two jobs a round (master+head, then aa). Five strict rounds and one exclusive
+  final (master and head) per corpus. Readers: `harness/latency/abread.py`, `$Q/r5read.py wiki|logs|stage`,
+  `$Q/r6ab.py wiki`; finals with closing_floor.py report at SF.
+- Identity first: `sh $Q/idcheck.sh OUT CORPUS QUERIES base=BIN new=BIN` (light; refs as above).
+- Binaries: `$Q/buildq.sh` as a job's `--build` (Release, -G Ninja, copied to `$Q/bin/xapiand-S-<commit9>`).
+  Before = master Xapiand:c1c18c6da (`bin/xapiand-S-c1c18c6da`, build 261223-143151-ebc0a2); r5 head
+  Xapiand:6e4ad7839; change 5 Xapiand:a568c7d2e (build 261223-193954-35e2e6). After = master once this lands.
+- r6 change 5's A/B (C-wiki, base 6e4ad7839 vs c5 vs c5 again): 261223-231608-9c3136, -231610-0c4688, -231612-0b5b97,
+  -231614-c6df47, -231616-4a0c19, read with `$Q/r6ab.py wiki`; its result is query-floor-table's.
+- r5's reading of A3 (docs "A3's result"): misses at p50 and/count 0.91, and/search 0.92, phrase/count 0.91,
+  phrase/search 0.90 (strict median head/X; A/A 0.87-1.16); every other cell meets.
 
 ## Messages
 
+- msg-8 (lead: stop-registry-task edits src/manager.cc): this quest has no edit to src/manager.* (E1 was reverted at
+  Xapiand:eafa425e7) and plans none.
 - msg-7 (lead: r5 ruling, phrase's Operation-Time is the third site; profile both passes first): State is off
   "blocked"; r6 profiles it (Next 1) before any change.
 - msg-1 (lead: site M conditional on ab/nm): ab/nm does not confirm t6 (nomed slower at p50 on every class at the
@@ -109,6 +134,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- No master merge at this head: master's 9 files are cluster code and records, and indexing-throughput must land first
+  and changes src/server/search_views.cc; one merge after it, with the suite again. The final-head jobs run at
+  fd94be68d and stay valid at that merge (main's code).
+- A2b's job is tagged `--for A2`: the tool reads the quest's criteria as A1, A2, A4.
 - r6's change 5 edits `Request::decode` in src/server/search_views.cc, outside the set's list: the lead's msg-5 ruling
   builds search_views.cc on this branch (it joins the set when indexing-throughput lands). One piece, one site: the
   body's rapidjson DOM parses into a 4 KiB buffer in the decode's frame (a query body's DOM is a few hundred bytes;
