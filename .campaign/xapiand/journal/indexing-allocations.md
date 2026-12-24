@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review
+State: waiting on jobs 261224-120254-ff0d55 261224-120300-8a27c8 261224-120304-0065d8 261224-120308-6978d5 261224-120314-c07542 261224-120321-bc67d7 261224-120324-7e4665 261224-120331-6b3062 261224-120238-0007e8
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -107,7 +107,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at the ruled bound: 261224-103126-be824e (counted test at the bound, Xapiand:ae23878c6, pending; rerun of 261224-074418-f7383b, which ran Xapiand:d5764bedb), 261224-075320-33a0c8 (the same fails with S2's code reverted, `--fails-without` at the mutant Xapiand:1f22ca709: the head with the eight S2 sources at Xapiand:750694f19, the test kept; ref refs/scratch/indexing-allocations/s2-mutant, pending), 261224-103128-49d2ec (build-test at Xapiand:ae23878c6, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-103356-b9a1cb (rerun of a3cc1f at the head) (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
-| S3 (step, no `--for`: blocked) | probes at Xapiand:f26cd00ee: 261224-115641-14e836 (counted test, Release; C-logs expected over the bound), 261224-115642-3f6a4a (counted and region tests, ASSERTS=ON), 261224-115644-b49fc9 (identity harness, both corpora) |
+| S3 (step, at Xapiand:c359e8ba6) | 261224-120254-ff0d55 (counted test at 71.0 / 72.2 and 55.09 / 56.41), 261224-120300-8a27c8 (the same `--fails-without` at refs/scratch/indexing-allocations/s3-mutant-heap-document: the walk builds on the heap), 261224-120304-0065d8 (identity harness, both corpora), 261224-120308-6978d5 (counted and region tests, ASSERTS=ON), 261224-120314-c07542 / 261224-120321-bc67d7 (region test, ASSERTS=ON, `--fails-without` at s3-mutant-stragglers / s3-mutant-overlap), 261224-120324-7e4665 (region test under ASan: N12, L1), 261224-120331-6b3062 (`--fails-without` under ASan at s3-mutant-n12), 261224-120238-0007e8 (build-test, `campaign verify`); all pending |
+Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
 Other jobs: 261224-074434-2dc1e3 (build-test at Xapiand:d5764bedb) failed only in the scripted cell's test-driver
 assert (finding under Doing), fixed at Xapiand:fad1a76b1. 261224-103356-b9a1cb (rerun of a3cc1f at the head) runs the old cell under Debug and will
