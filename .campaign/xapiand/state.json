@@ -17421,6 +17421,21 @@
         "todo": "59a30790"
       },
       "text": "to do, critical path first:\ntodo: resume root-pin-index (its journal waits on jobs 261224-004232-0c4cbb, 261224-004246-4b70d5, 261224-004249-307986, 261224-004252-7ab0d2, 261224-004255-254427, 261224-004300-1b42c4, 261224-004304-f6aac8, 261224-004308-ce95ca, 261224-004311-158769, 261224-004321-f90c82, 261224-004325-d9d362, 261224-004328-b590b9, 261224-004331-e50d03, 261224-004334-7b3c3e and 261224-004337-d5bc4a, which passed 12 min ago; new): `campaign status root-pin-index`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T04:22:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T04:22:14",
+      "by": "campaign",
+      "closed": "design re-check ran at 789353d (CHANGES, C1 test-only, Xapiand:dab00e186); a contributor fixes the step test; C1 is confirmed by fails-without jobs via accept --confirm, no code change",
+      "id": "msg-1397",
+      "settles": {
+        "todo": "05654a5d"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-snapshot-progress (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set consensus-snapshot-progress status=review`"
     }
   ],
   "pins": [
