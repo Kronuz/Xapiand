@@ -300,6 +300,24 @@
         "text": "records-view's six evidence rounds are not one defect class: (1) load reruns of cluster tests that fail before this branch too (delete_down, index_delete_http, multishard, delete_writers: hunt row, Xapiand:54fd25c82); (2) one design gap at the root's leader branch, fixed in shard_map.cc with root_read_handoff and its killed mutant m8 (4ef3a3); (3) the correctness review's G1, the design's own named tests M8-M11 not built, closed by tests only (ddd3015b7) with a fails-without job per transition. No mechanism changes in round 3; the view's design (records-view.md rev 2) stands. Lands on G1's four mutant jobs, the suite at the head, and A4's table."
       }
     },
+    "stop-registry-task": {
+      "at": 1798133721.284232,
+      "base": {
+        "correctness": 2,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-24T11:35:22",
+          "was": "converge stop-registry-task: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge stop-registry-task --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: No design change: the fix at 9ab34e4c4 stands as accepted (correctness at 553d60b36). The six evidence rounds are reruns forced by the merge of master and one read-back failure in stop_quorum_frozen (db8e20, 1 of 4 rounds) that 48 probe rounds could not reproduce at the head, before the merge or on master (82f936, bd2512, ab6936: 0 of 16 each); it is filed in hunt.md with the test now printing every node's answer (14359d120). Evidence reruns once at the head: build-test, A1 (stop_quorum at head plus 1ef543's fails-without), A2, A3 (the suite).; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "No design change: the fix at 9ab34e4c4 stands as accepted (correctness at 553d60b36). The six evidence rounds are reruns forced by the merge of master and one read-back failure in stop_quorum_frozen (db8e20, 1 of 4 rounds) that 48 probe rounds could not reproduce at the head, before the merge or on master (82f936, bd2512, ab6936: 0 of 16 each); it is filed in hunt.md with the test now printing every node's answer (14359d120). Evidence reruns once at the head: build-test, A1 (stop_quorum at head plus 1ef543's fails-without), A2, A3 (the suite)."
+      }
+    },
     "strata-parallel-ingest": {
       "at": 1797351638.572242,
       "base": {
@@ -59489,7 +59507,8 @@
       ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -59498,7 +59517,7 @@
       "risk": "normal",
       "status": "review",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T09:12:21",
+      "updated": "2026-12-24T11:35:22",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
