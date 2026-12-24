@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review (fix round 2 at consensus:351458b: F2, N5, N6 under the converge ruling)
+State: ready for review (fix round 2 at consensus:351458b, pushed; jobs 261223-225949-5ccd8f 261223-225955-86b756 and 11 fails-without, Evidence; CI on the branch)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,8 +32,13 @@ position). consensus:351458b.
 
 ## Next
 
-1. Jobs at consensus:351458b (ids below once queued); then the lead's design-lens review of the
-   ruling's code and the correctness re-check.
+1. Jobs at consensus:351458b; then the lead's design-lens review of the ruling's code and the
+   correctness re-check. Finding map: F2 = 261223-225827-4d0429, -225832-334750, -225841-14400d,
+   -225847-be500f (advance-none fails step-readback, step-storage, answering, install-position),
+   -225853-036232, -225858-f40211 (phase-only fails step-readback, install-position),
+   -225905-3f599c (async-site fails step-storage), -225911-ce3a0d (sync-site fails
+   install-position) + suite 261223-225949-5ccd8f; N6 = 261223-225934-448c08 (repeat-before-final
+   fails first) + suite; F1 = 261223-225918-369b07; N1 = 261223-225926-02d6a9.
 
 ## Blocked on
 
@@ -49,10 +54,10 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-184144-34b4d1 (non-transport suite, Release, at c90da6e: steady, answering, worker_verify_progress); fails without: 261223-164811-c62cc5 (progress-never-stamped, core.h unchanged), 261223-184147-2f6a3d (verify-unstamped, F1), 261223-184150-77a4bc (installing-unstamped, N1) |
-| A2 | 261223-184144-34b4d1 (stalled, silent incl. node 3's reception end, first_flight, driver_install); fails without: 261223-164814-856d95 (progress-every-tick, core.h unchanged) |
-| A3 | 261223-184152-255052 (ASan/UBSan x20 -j4, rotate-* at 3 s, snapshot_progress_*, first_flight_*, at c90da6e); 261223-165122-742fe9 passed the same at 15f859c |
-| A4 | CI on quest/xapiand/consensus-snapshot-progress at c90da6e (pushed) |
+| A1 | 261223-225949-5ccd8f (non-transport suite, Release, at 351458b: steady, answering, step-readback, step-storage, worker_verify_progress, worker_install_position, first_flight); fails without: 261223-164811-c62cc5 (progress-never-stamped, core.h unchanged), 261223-225918-369b07 (verify-unstamped, F1), 261223-225926-02d6a9 (installing-unstamped, N1), 261223-225827-4d0429, 261223-225832-334750, 261223-225841-14400d, 261223-225847-be500f (advance-none, F2), 261223-225853-036232, 261223-225858-f40211 (phase-only, F2), 261223-225905-3f599c (async-site, F2), 261223-225911-ce3a0d (sync-site, F2), 261223-225934-448c08 (repeat-before-final, N6) |
+| A2 | 261223-225949-5ccd8f (stalled, silent, first_flight, driver_install); fails without: 261223-164814-856d95 (progress-every-tick, core.h unchanged) |
+| A3 | 261223-225955-86b756 (ASan/UBSan x20 -j4, rotate-* at 3 s, snapshot_progress_* incl. step-*, first_flight_*, worker_install_position, at 351458b) |
+| A4 | CI on quest/xapiand/consensus-snapshot-progress at 351458b (pushed) |
 
 ## Result
 
