@@ -35,6 +35,8 @@ quest depending on it can start before it lands.>
 
 <Decisions made, and by whom; open questions, naming the owner or the lead.>
 
+Lead, 2026-12-23 (converge): ruling: One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 <Internal code behind tests, unless the quest is a format, wire or public API. "None" when

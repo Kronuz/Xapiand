@@ -113,6 +113,24 @@
       "evidence": 121,
       "extend": 3
     },
+    "consensus-snapshot-progress": {
+      "at": 1798086999.131606,
+      "base": {
+        "correctness": 2,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T22:36:41",
+          "was": "converge consensus-snapshot-progress: a blocking correctness finding of class 'progress stamp per moving chunk, each site tested' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge consensus-snapshot-progress --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 2,
+      "ruling": {
+        "text": "One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test."
+      }
+    },
     "indexing-restructure": {
       "at": 1797877560.3604622,
       "base": {
@@ -196,6 +214,24 @@
         "text": "The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's."
       }
     },
+    "msgpack-map-blocks": {
+      "at": 1798086260.654637,
+      "base": {
+        "correctness": 2,
+        "design": 1
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T22:24:22",
+          "was": "converge msgpack-map-blocks: a blocking correctness finding of class 'in-block links own nothing' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge msgpack-map-blocks --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Remove rule 4's linking Away: every Away outside the place's own slot holds, so no alias that owns nothing survives a store; the class 'in-block links own nothing' ends with its mechanism (quest file, lead decision 2026-12-23). Holds-only must keep at least 1.5x main's speed on both rows, else the owner chooses a walk on every move or dropping the quest.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 3,
+      "ruling": {
+        "text": "Remove rule 4's linking Away: every Away outside the place's own slot holds, so no alias that owns nothing survives a store; the class 'in-block links own nothing' ends with its mechanism (quest file, lead decision 2026-12-23). Holds-only must keep at least 1.5x main's speed on both rows, else the owner chooses a walk on every move or dropping the quest."
+      }
+    },
     "parity-rows": {
       "at": 1797490291.1135979,
       "base": {
@@ -227,6 +263,18 @@
       "ruling": {
         "text": "D221: the C-wiki rows and the two C-logs agg cells are a different mechanism (a per-request fixed cost on sub-ms queries in prospect and its pins, plus the bump's +10-15%), split into query-floor-wiki; A4 asks 0.8 of the C-logs classes, which the exclusive finals 2786e1/245dd1 meet (0.008-0.737x X), and states the rest. No further fix rounds here: the gate at the final head, then land."
       }
+    },
+    "query-floor-wiki": {
+      "at": 1798089439.2058082,
+      "base": {},
+      "decisions": [
+        {
+          "at": "2026-12-23T23:17:19",
+          "was": "converge query-floor-wiki: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-floor-wiki --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "split A3 into query-floor-table"
+        }
+      ],
+      "evidence": 6
     },
     "records-view": {
       "at": 1798008872.5579488,
@@ -17181,6 +17229,183 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1383"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T21:01:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T21:01:20",
+      "by": "campaign",
+      "closed": "design reviewer launched on F2's table (appends a re-check to reviews/cert-ca-replace-design.md)",
+      "id": "msg-1384",
+      "settles": {
+        "todo": "75140084"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: design check (F2's table); it asks: **F2's design check (the lead launches a `design` reviewer).** The lifecycle table is docs/mechanisms/ca-replace.md \"The cut cell\" (states x events, races, a test per row). Points for the check: S = down_after x interval (1.5 s), the standing's existing `down`, rather than a longer new clock (a roo\u2026; new): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T22:24:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T22:24:30",
+      "by": "campaign",
+      "closed": "converge ruling recorded: remove rule 4's linking Away (holds-only, cycles copied or refused); fix contributor running; design review at its head",
+      "id": "msg-1385",
+      "settles": {
+        "todo": "cc0c86a5"
+      },
+      "text": "to do, critical path first:\ntodo: converge msgpack-map-blocks (a blocking correctness finding of class 'in-block links own nothing' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge msgpack-map-blocks --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge msgpack-map-blocks --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T22:36:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T22:36:17",
+      "by": "campaign",
+      "closed": "converge ruling recorded: one advance site, one parameterized per-step test; fix contributor next",
+      "id": "msg-1386",
+      "settles": {
+        "todo": "0a88b1a9"
+      },
+      "text": "to do, critical path first:\ntodo: converge consensus-snapshot-progress (a blocking correctness finding of class 'progress stamp per moving chunk, each site tested' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge consensus-snapshot-progress --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge consensus-snapshot-progress --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T23:26:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T23:26:43",
+      "by": "contributor delete-race-whole",
+      "closed": "resolver files move to delete-race-whole when query-floor-wiki lands (after=query-floor-wiki, quest file 2026-12-23)",
+      "id": "msg-1387",
+      "text": "delete-race-whole F1 fix needs src/index_resolver_lru.cc and src/index_resolver_lru.h in its file set: the one validation step (the request's settings checked over the index's current state, writing nothing) lives in the resolver, which the create runs before its place. Held by query-floor-wiki, whose hunks are resolve_nodes and resolve_index_endpoints; mine are resolve_index_settings and one new declaration. Widen with: campaign set delete-race-whole files=...,src/index_resolver_lru.cc,src/index_resolver_lru.h. I proceed in the worktree; flagged under Blocked on in the journal."
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:09:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:09:15",
+      "by": "campaign",
+      "closed": "cluster-flakes fix round 1 contributor launched 2026-12-24 after these jobs ended (A1 changed to stall probes; A3 logger hang repro); it updates the journal",
+      "id": "msg-1388",
+      "settles": {
+        "todo": "b18c74c2"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-flakes (its journal waits on jobs 261223-193505-9c015e, 261223-193516-6c260d, 261223-193521-afd0ca, 261223-193525-e8ef60, 261223-193530-c60fb4, 261223-193536-5d1cea, 261223-193541-3277e4 and 261223-193554-a7509b, which ended (done, failed, timeout) 10 min ago; new): `campaign status cluster-flakes`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:25:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:25:09",
+      "by": "campaign",
+      "closed": "set to review, correctness reviewer launched; build-test rerun at 120 min",
+      "id": "msg-1389",
+      "settles": {
+        "todo": "1ef0671d"
+      },
+      "text": "to do, critical path first:\ntodo: review duplicate-boot-clock (its journal says waiting on jobs 261223-195514-4b566e 261223-195522-d008a7 261223-195527-91aed0 261223-195536-6ba547 261223-195545-72f503; then launch its correctness review; new): `campaign set duplicate-boot-clock status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:30:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:30:39",
+      "by": "campaign",
+      "closed": "indexing-throughput review fix round contributor launched 2026-12-24 (TSan count, T4 M1 rebuild, T4 M2 test); it updates the journal",
+      "id": "msg-1390",
+      "settles": {
+        "todo": "963ad042"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-throughput (its jobs ended: waiting on jobs (fix round 1, at Xapiand:6e874cb67) 29ed59 b4cac7 62a55f 427521 079d39 3cdc57 da0a6f 581c98 19b6d7 1e871d 7b3f9e f985b0 ac0c65 8e57d5 4572cc 8359e4; new): `campaign status indexing-throughput`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:36:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:36:20",
+      "by": "campaign",
+      "closed": "stop-registry-task jobs passed (A2 b44931, mutant b44608 FAIL 27.62 s against 7 s, suite 057a48); set to review, correctness reviewer launched",
+      "id": "msg-1391",
+      "settles": {
+        "todo": "9fa58baa"
+      },
+      "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 0 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:42:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:42:03",
+      "by": "campaign",
+      "closed": "stop-registry-task is in review (reviewer running); its journal State is stale until the review's fixes",
+      "id": "msg-1392",
+      "settles": {
+        "todo": "14601cd3"
+      },
+      "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 6 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:47:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:47:15",
+      "by": "campaign",
+      "closed": "cert-ca-replace waits on root-pin-index (in fix round, reruns queued) and consensus-graceful-close (accepted, lands after consensus-snapshot-progress); msg-8/msg-9 queued for its next round",
+      "id": "msg-1393",
+      "settles": {
+        "todo": "1d1aa878"
+      },
+      "text": "to do, critical path first:\ntodo: resume cert-ca-replace (nothing moved it for 4 h: waiting on landings: root-pin-index (per_member from its indexed rate) and consensus-graceful-close (the pin bump, then live, live-file, rotate-stall); new): `campaign status cert-ca-replace`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T03:24:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T03:24:19",
+      "by": "campaign",
+      "closed": "root-pin-aliases' jobs passed; correctness accepted at strata:153f0d02 with confirms; landing waits on its CI",
+      "id": "msg-1394",
+      "settles": {
+        "todo": "422ac85c"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-pin-aliases (its journal waits on jobs 261224-004019-9f6631, 261224-004022-a83acf, 261224-004025-8d044d and 261224-004037-7bdb4c, which passed 2 min ago; new): `campaign status root-pin-aliases`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T03:29:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T03:29:33",
+      "by": "campaign",
+      "closed": "delete-race-whole: all five jobs passed; fix-scope/recheck review next, lands after query-floor-wiki (owner's journal-commit permission). duplicate-boot-clock: accepted; its suite rerun failed only on the delete race and the DELETE-creates-index hunt row (pre-existing); reruns after delete-race-whole lands",
+      "id": "msg-1395",
+      "settles": {
+        "todo": "356f2e7d"
+      },
+      "text": "to do, critical path first:\ntodo: resume delete-race-whole (its journal waits on jobs 261223-234223-aa44dd, 261223-234232-b96078, 261223-234235-d1e45c, 261223-234237-ef1fa4 and 261223-234240-045767, which passed 3 min ago; new): `campaign status delete-race-whole`, read them, or park it with a reason\ntodo: resume duplicate-boot-clock (its journal waits on jobs 261223-195514-4b566e, 261223-195522-d008a7, 261223-195527-91aed0, 261223-195536-6ba547 and 261223-195545-72f503, which ended (done, timeout) 64 min ago; new): `campaign status duplicate-boot-clock`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -19068,7 +19293,7 @@
         }
       },
       "after": [
-        "cert-renewal"
+        "root-pin-index"
       ],
       "base": "4b1d28a009e8cc4f55de45d1934a5193f9405da4",
       "branch": "quest/xapiand/cert-ca-replace",
@@ -19087,7 +19312,6 @@
         "src/cluster/identity.*",
         "src/cluster/joins.*",
         "src/cluster/cert_renewal.*",
-        "src/cluster/node.*",
         "src/cluster/membership_node.*",
         "src/cluster/membership_liveness.*",
         "src/cluster/server.*",
@@ -19103,9 +19327,7 @@
         "docs/perf/ca-replace-*",
         "docs/design/cluster-membership.md",
         "src/cluster/CMakeLists.txt",
-        "src/cluster/membership_root.*",
-        "tests/cluster/test_cluster_node.cc",
-        "tests/cluster/CMakeLists.txt"
+        "tests/cluster/test_cluster_node.cc"
       ],
       "history": [
         {
@@ -19138,7 +19360,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T20:09:29",
+      "updated": "2026-12-23T22:15:50",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -22730,7 +22952,9 @@
     },
     "cluster-flakes": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "stop-registry-task"
+      ],
       "base": "aee26a01a9a47414bee5fb021df5574f649c7ea6",
       "branch": "quest/xapiand/cluster-flakes",
       "checks": [
@@ -22781,9 +23005,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-23T20:10:51",
+      "updated": "2026-12-24T02:28:29",
       "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
     },
     "cluster-gate": {
@@ -25197,7 +25421,54 @@
       "worktree": ""
     },
     "consensus-graceful-close": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T02:47:08",
+          "base": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+          "blobs": {
+            "CMakeLists.txt": "100644:1d976155885c50d35976346cac78e5e3976263e0",
+            "docs/mechanisms/host-transport.md": "100644:6a6719c93402286e3f54f916cab58f34914adf65",
+            "include/consensus/transport/connection.h": "100644:aaf5c4b857af9e84db63ef51f8a897b1bcb0cddc",
+            "include/consensus/transport/host_transport.h": "100644:03b1be47304719a9231dd0f22cacb17f6d2aca62",
+            "test/transport/connection_test.cc": "100644:c8638a73ded036aad0eb207f548339f1c9630f6b",
+            "test/transport/graceful_test.cc": "100644:c0bec24757d5236f45ec5b409694abd01af69108"
+          },
+          "by": "review",
+          "commit": "6dce38a5377701aff7713342b11c13636978ab28",
+          "criteria": "06c4e70e21121253",
+          "diffs": {
+            "CMakeLists.txt": "ff888320a0458fbd",
+            "docs/mechanisms/host-transport.md": "4d335e3d93a1d0f9",
+            "include/consensus/transport/connection.h": "d8606d96b1032a35",
+            "include/consensus/transport/host_transport.h": "50d78c6628f059f5",
+            "test/transport/connection_test.cc": "5b3fc7824a635795",
+            "test/transport/graceful_test.cc": "2d8654513e69fad9"
+          },
+          "findings": {
+            "G1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build --output-on-failure -R 'consensus_tls_certificates|consensus_transport_graceful_(stopped|back|hang)'",
+                  "commit": "978d1fd1cb532ab5e0713ef0e1bfba0a3897bc15",
+                  "exit": 8,
+                  "host": "kronuz",
+                  "job": "261223-213823-2d0039",
+                  "level": "light",
+                  "seconds": 13.5,
+                  "state": "done",
+                  "what": "ctest --test-dir build --output-on-failure -R 'consensus_tls at 978d1fd1cb53"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "9cd4f8a23ade3155ec310ce9d1c768861cd3f586",
+          "reviewed": "890eba0519b8afa4abafa7c764b67d5142c44ee9",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "consensus-snapshot-progress"
       ],
@@ -25244,7 +25515,7 @@
       "risk": "high",
       "status": "review",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-23T20:53:45",
+      "updated": "2026-12-24T02:47:08",
       "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
@@ -26667,7 +26938,8 @@
       "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -26676,7 +26948,7 @@
       "risk": "high",
       "status": "review",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T18:45:14",
+      "updated": "2026-12-23T22:36:41",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
@@ -28065,6 +28337,43 @@
       "title": "The delete intent follows the flush mode and refuses a torn file",
       "updated": "2026-12-01T15:37:56",
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
+    },
+    "delete-race-whole": {
+      "accepted": {},
+      "after": [
+        "query-floor-wiki"
+      ],
+      "base": "1302b0e05494e186e45aa7fdfa1f6e59dc727a3b",
+      "branch": "quest/xapiand/delete-race-whole",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_index_delete_http.py",
+        "docs/mechanisms/index-delete.md",
+        "src/manager.cc",
+        "tests/test_index_delete_node.cc",
+        ".scratch/delete-race-whole/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "review",
+      "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
+      "updated": "2026-12-23T23:43:51",
+      "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
       "accepted": {
@@ -29512,7 +29821,32 @@
       "worktree": ""
     },
     "duplicate-boot-clock": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T02:41:03",
+          "base": "1d15be9f52cace7aac6df010561466b33dd7657f",
+          "blobs": {
+            "docs/mechanisms/membership-admission.md": "100644:a216ceec156dc2fc7c8f3bd9d58db3cf766ff8db",
+            "src/cluster/membership_admission.cc": "100644:d553bbff90770bc1ca4f13d4385502f5daa44068",
+            "src/cluster/membership_admission.h": "100644:ef62a02a0a90570527f1fbfa1e9968560777ebf3",
+            "tests/cluster/test_membership.cc": "100644:313fc07e164cb0b7656730d3454d8bd522b217bd"
+          },
+          "by": "review",
+          "commit": "b5b4aa14a150a7aa99e3143f734966a03a102d8f",
+          "criteria": "12665783c8638915",
+          "diffs": {
+            "docs/mechanisms/membership-admission.md": "16dad28a74c9c12f",
+            "src/cluster/membership_admission.cc": "50741de89d5e81f7",
+            "src/cluster/membership_admission.h": "99329e1763cf0a81",
+            "tests/cluster/test_membership.cc": "1b4b259958369669"
+          },
+          "findings": {},
+          "note": "",
+          "review": "64dab004ae3402e1ca32d51c9108053483051b8a",
+          "reviewed": "ac40073207ac96f23432fd9477ca131575ab5573",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "1d15be9f52cace7aac6df010561466b33dd7657f",
       "branch": "quest/xapiand/duplicate-boot-clock",
@@ -29565,9 +29899,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
-      "updated": "2026-12-23T20:10:55",
+      "updated": "2026-12-24T02:41:03",
       "worktree": "../Xapiand-wt/xapiand/duplicate-boot-clock"
     },
     "e2e-harness": {
@@ -42250,16 +42584,23 @@
       "journal": "../Xapiand-wt/xapiand/msgpack-map-blocks",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-23T23:37:54",
       "provides": [],
+      "question": "msgpack map ownership after five CHANGES: drop the quest and keep main's model (recommended), holds-only accepting the swap-cycle leak as a limit, or a new design quest",
+      "reason": "fifth CHANGES on the ownership mechanism (quest file, 2026-12-23)",
       "repo": "../msgpack",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T16:25:10",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-23T23:37:54",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
@@ -50689,6 +51030,35 @@
       "updated": "2026-12-21T12:53:14",
       "worktree": ""
     },
+    "query-floor-table": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/query-floor-wiki.md",
+        ".scratch/query-floor-table/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "query-floor-wiki"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost (split from query-floor-wiki)",
+      "updated": "2026-12-23T23:17:37"
+    },
     "query-floor-wiki": {
       "accepted": {},
       "after": [
@@ -50712,7 +51082,6 @@
         "src/aggregations/bucket_numeric.h",
         "src/index_resolver_lru.*",
         "src/endpoint.*",
-        "src/manager.*",
         "tests/test_node.cc",
         "src/database/wide_search.*",
         "src/database/schemas_lru.*",
@@ -50758,7 +51127,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-23T14:16:32",
+      "updated": "2026-12-23T23:17:19",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
@@ -53113,6 +53482,150 @@
       "title": "cluster_server_root_leave3: a departure refused under TSan",
       "updated": "2026-12-22T13:41:51",
       "worktree": ""
+    },
+    "root-pin-aliases": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T03:22:17",
+          "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+          "blobs": {
+            "docs/mechanisms/placement-root.md": "100644:7559e563ff68e52b9c7b2d827ed6d801af446b9d",
+            "include/strata/placement/records.hh": "100644:d3a0df8930212aad88483eb8aa7bb31285e7b7de",
+            "include/strata/placement/root.hh": "100644:fff20bc81204b11230863f301f815563123776e8",
+            "test/placement/root.cmake": "100644:5e42a518fdb8aab4221c3b52b6c0727e9e6234c1",
+            "test/placement/root_corpus/command-erase-alias": "100644:619406b9ac9597172b80b1407ce72060ae3d9b48",
+            "test/placement/root_corpus/command-put-alias": "100644:57dda3bbd20063c249892b1a41a78eb4d8bce49b",
+            "test/placement/root_records_test.cc": "100644:da2a5da3d5813609b2a04a8ac5afcf65ff0bb68a"
+          },
+          "by": "review",
+          "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+          "criteria": "af4e15ca9e7c6e43",
+          "diffs": {
+            "": "486a26b80ed30a1c",
+            "docs/mechanisms/placement-root.md": "052868537c051130",
+            "include/strata/placement/records.hh": "7fe83bd8b3f043df",
+            "include/strata/placement/root.hh": "dd1791f7e7146e19",
+            "test/placement/root.cmake": "73c3a91c40f0ed18",
+            "test/placement/root_records_test.cc": "6ee6a9259d49d5ca"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/root-pin-aliases/alloc_cap.sh",
+                  "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-004037-7bdb4c",
+                  "level": "light",
+                  "seconds": 116.5,
+                  "state": "done",
+                  "what": "F1 probe: alloc_cap (1 GiB per allocation) passes at 153f0d02"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'set -e; ctest --test-dir build -R \"^placement_root_records$\" -V; out=$(build/placement_root_records_test \"$PWD/test/placement/root_corpus\"); echo \"$out\"; echo \"$out\" | grep -q \"aliases replayed: 7 commands\"'",
+                  "commit": "153f0d02e74695c196cf40611790bec84e97828a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-004025-8d044d",
+                  "level": "light",
+                  "seconds": 2.0,
+                  "state": "done",
+                  "what": "A2 aliases replayed, from build/ and the checkout root"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "test/placement/root.cmake"
+            ],
+            "reason": "root.cmake passes the corpus directory to the records test, F2's own fix (the review named root.cmake:6 as the cause); it adds no mechanism"
+          },
+          "note": "",
+          "review": "f52e69b6fd14300e0c0e76e03271efe6e3b11982",
+          "reviewed": "956915bbd4edeff47b36cef57aecc7d8aeda7071",
+          "verdict": "CHANGES"
+        }
+      },
+      "after": [],
+      "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+      "branch": "quest/xapiand/root-pin-aliases",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 90,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/placement/records.hh",
+        "include/strata/placement/root.hh",
+        "test/placement/root_corpus/**",
+        "test/placement/root_records_test.cc",
+        "docs/mechanisms/placement-root.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/root-pin-aliases",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "review",
+      "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
+      "updated": "2026-12-24T03:22:17",
+      "worktree": "../strata-wt/xapiand/root-pin-aliases"
+    },
+    "root-pin-index": {
+      "accepted": {},
+      "after": [
+        "root-pin-aliases"
+      ],
+      "base": "c16ef89f5cc65c4fe106797c9a92bb7a226da0c5",
+      "branch": "quest/xapiand/root-pin-index",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.*",
+        "tests/cluster/test_root_pin_index.cc",
+        "tests/cluster/test_root_admit_rate.cc",
+        "docs/mechanisms/root-pin-index.md",
+        "docs/perf/root-admit-rate.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "review",
+      "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
+      "updated": "2026-12-23T23:52:37",
+      "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
       "accepted": {
@@ -57867,9 +58380,14 @@
       ],
       "consumes": [],
       "files": [
-        "src/manager.cc",
         "tests/test_stop*",
-        "docs/mechanisms/stop.md"
+        "docs/mechanisms/stop.md",
+        "src/cluster/shard_map.h",
+        "src/cluster/shard_map.cc",
+        "src/cluster/node.cc",
+        "tests/cluster/test_shard_map.cc",
+        "tests/cluster/CMakeLists.txt",
+        "src/database/pool.cc"
       ],
       "history": [
         {
@@ -57906,7 +58424,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-23T20:10:59",
+      "updated": "2026-12-24T03:49:26",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
