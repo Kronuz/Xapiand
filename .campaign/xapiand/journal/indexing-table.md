@@ -1,6 +1,6 @@
 # indexing-table: journal
 
-State: ready for review
+State: ready for review (D226: low risk, A6 [artifact]; set at this head)
 Quest: .campaign/xapiand/quests/indexing-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -56,12 +56,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A6 | [artifact] `docs/perf/indexing-restructure.md`, "indexing-throughput: the final table (A6)", at the quest head. macOS (build 261224-073539-1a8a63): C-logs A/B 261224-073553-f1045b, A/A 261224-073556-d63348, S/X 261224-073559-321659; C-wiki A/B 261224-073602-e09cd8, A/A 261224-073605-571913, S/X 261224-073608-1a8651. Linux VM (builds 261224-055227-0cce1c, 261224-055234-b75961): C-logs r1-r5 261224-065734-115f23, 261224-065738-870e7f, 261224-065743-b4f718, 261224-081443-c12fc5, 261224-081444-a09356; C-wiki r1-r5 261224-065736-a5f449, 261224-065741-1fab3c, 261224-065746-dd275a, 261224-081443-ea2c8a, 261224-081444-c7c13f. Gap probe 261224-104437-a6a11b (dry run 261224-104434-d2fa66). All exit 0. |
+| A6 | `docs/perf/indexing-restructure.md`: "indexing-throughput: the final table (A6)" |
 
 Other jobs examined: smokes 261224-055222-66ed15 (macOS), 261224-055241-2daac8 and 261224-055242-d621d8 (Linux),
 passed; refused before measuring (exit 125, the slot in use or moved, superseded by the reruns above): macOS
 261224-065711-10eeff, -065713-e3f2f2, -065716-0dea97, -065718-d324f9, -065721-7af79f, -065723-9df90a; Linux
 261224-065748-26b8aa, -065751-8c2b12, -065753-36ebd7, -065756-f085cd.
+A6 measurement jobs (the table cites them; D226 tags A6 [artifact]): [artifact] `docs/perf/indexing-restructure.md`, "indexing-throughput: the final table (A6)", at the quest head. macOS (build 261224-073539-1a8a63): C-logs A/B 261224-073553-f1045b, A/A 261224-073556-d63348, S/X 261224-073559-321659; C-wiki A/B 261224-073602-e09cd8, A/A 261224-073605-571913, S/X 261224-073608-1a8651. Linux VM (builds 261224-055227-0cce1c, 261224-055234-b75961): C-logs r1-r5 261224-065734-115f23, 261224-065738-870e7f, 261224-065743-b4f718, 261224-081443-c12fc5, 261224-081444-a09356; C-wiki r1-r5 261224-065736-a5f449, 261224-065741-1fab3c, 261224-065746-dd275a, 261224-081443-ea2c8a, 261224-081444-c7c13f. Gap probe 261224-104437-a6a11b (dry run 261224-104434-d2fa66). All exit 0.
 
 ## Result
 
