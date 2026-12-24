@@ -35,7 +35,8 @@ None.
 
 ## May land early
 
-The A1 document.
+The A1 document, and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's
+flakes entry: arm64's rows then run them on master while the FreeBSD fix waits for cluster-flakes.
 
 ## Tasks
 

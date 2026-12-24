@@ -22,11 +22,12 @@ time". Found by cert-ca-replace (F4 cause 2) and attributed by this quest's A1 (
   past twice the log bound stall there (503 or a deadline), and the test fails instead of hanging
   (`--fails-without` at the base); the journal holds the attribution with file:line and log lines.
 - A2 The same test passes at the fix: every acknowledged write reads back at both copies, the
-  next write is served in its turn, each copy's retained log after the run is at most half the
-  bound plus the 4 MiB window, and the follower refuses no append for capacity (a check that fails
-  at the base); a mutant that never checkpoints a replica that does not lead fails it. A second
-  test: after an ack=none RESTORE the lead moves, and the ex-leader completes an owed checkpoint
-  with the other copy stopped (fails without design check D1's fix).
+  next write is served in its turn, and each copy's retained log after the run is at most half the
+  bound plus the 4 MiB window (a check that fails at the base); at the test's fastest upload (40 MiB
+  in 4 s) any capacity refusal at the follower ends within the request deadline with no write
+  stalled; a mutant that never checkpoints a replica that does not lead fails it. A second test:
+  after an ack=none RESTORE the lead moves, and the ex-leader completes an owed checkpoint with the
+  other copy stopped (fails without design check D1's fix; a test switch delays the owed autocommit).
 - A3 [artifact] `docs/mechanisms/shard-checkpoint.md` holds the lifecycle table first: when a
   replica that does not lead owes a checkpoint (the bytes and entries it counts, the threshold),
   what a checkpoint cuts on a follower against what the leader may still need to send it, a
@@ -42,6 +43,8 @@ None changed: checkpoint and turn semantics stay as documented. cert-ca-replace'
 
 ## Decisions
 
+- Lead, 2026-12-24 (503 attribution, Xapiand:4e7957e92): the stream's 503 is master's request-deadline bug (the deadline counts the 8 s upload), now request-deadline's A9; this quest's test re-caches the record before the body until then, with a comment naming A9. A2 states its rate: refusals for capacity may happen at 40 MiB in 4 s, but end with no write stalled.
+- Lead, 2026-12-24 (fix round, Xapiand:17efe9ad1): D1's site is src/database/pool.{h,cc}, which stop-registry-task holds; log-full-turn lands after it and takes pool.{h,cc} into its set then, merging master. D1's test uses a test switch that delays the owed autocommit (an environment variable, as XAPIAND_CLUSTER_CA_DRAINED_MS is for cert-ca-replace), so the ex-leader's owed checkpoint runs with the peer stopped.
 - Lead, 2026-12-24 (design check 48bfa65bc, CHANGES): both calls approved (on_checkpoint runs on the group's chore under the turn, off `read_applied`; every replica counts applied bytes and entries in `advance`). D1: an owed checkpoint takes the turn without the `caught_up()` barrier (pool.cc:390-392) at a replica that does not lead; a checkpoint serves no read. D2: A2's log check is the retained-log and zero-refusal check above. D3-D6 go in the table. D7: one measure and one owed-checkpoint scheduler at every role, the leader included, unless the table shows the placement trigger measures something else; then it says what. D8 (`unapplied_` outliving a lost lead) is a hunt row.
 - Lead, 2026-12-24 (after A1): the fix is option 1, a replica that does not lead counts what it applies and owes a checkpoint past half the bound; the lifecycle table (A3) is design-checked before code. Releasing the turn is rejected (it does not end the stall and on_checkpoint's refresh must run under it).
 - Lead, 2026-12-24: a Xapiand database fix, not a cert-ca-replace change; consensus-drain-feed's
