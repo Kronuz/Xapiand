@@ -416,6 +416,19 @@ Landing order (intermediate states work):
 3. S6 changes no type Xapiand reads; it joins S5's pin bump or a later one.
 4. S7 is decided by the counting job after S6; its task change lands in Kronuz/task and Xapiand bumps the pin.
 
+Build order, by the lead's rulings on S3 (2026-12-24):
+
+1. S3's C-logs counted bound is its measured count plus one, 71.0 prepare and 72.2 take (local count at
+   Xapiand:f26cd00ee, docs/perf/indexing-allocations.md, "S3"). `DocField::name` and `DocValue::bytes` stay
+   `std::string` in S3: src/engine/strata/shard.cc's `fill` and src/engine/strata/values.h build `std::string`s from
+   them. S5 takes the 6.0 per C-logs document (2.1 per article): both become `std::pmr::string`s in the document's
+   resource when `fill` and values.h move to views.
+2. D3.3 (the apply never writes a pended document), L1.5's seal and the seal test, N20 and N21 move to S5, after
+   quest log-full-turn, whose files they touch. Until S5 the apply's writes into a pended document (the shards slot,
+   finalise's record, the issued key and id slot, the version stamp) allocate a few small strings per document in the
+   rotated region, through its lock, uncharged; the region is released after `objs.clear()`, so this is memory-safe,
+   and S5 owns the fix. L1.5's Debug check that `pend` sees a document of the current region or the heap is S3's.
+
 ## The remainder
 
 After S6, about 54 / 82 per document; A3's bar is 59.0 / 91.1.

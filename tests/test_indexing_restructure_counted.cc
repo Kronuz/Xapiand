@@ -400,10 +400,12 @@ struct Bound {
 };
 
 // Step S3 (D3.1-3, L1) over its parent head Xapiand:dd0311d16 (S2), which counts prepare 107.32 / 90.08 and take
-// 108.58 / 91.40 per C-logs document / C-wiki article, less S3's row as each cell holds it: the StrataDocument and
-// engine::Document sites, 43.31 / 36.99 in both cells, to about 1 (the design's row; docs/perf/indexing-allocations.md).
+// 108.58 / 91.40 per C-logs document / C-wiki article. C-wiki: the parent less S3's row as each cell holds it (the
+// StrataDocument and engine::Document sites, 36.99, to about 1), plus 1. C-logs, by the lead's ruling (b): S3's
+// measured count plus 1, since `DocField::name` and `DocValue::bytes` stay `std::string` until S5 (6.0 per document;
+// docs/perf/indexing-allocations.md, "S3").
 constexpr Bound BOUNDS[] = {
-	{"logs", 107.32 - (43.31 - 1) + 1, 108.58 - (43.31 - 1) + 1},
+	{"logs", 71.0, 72.2},
 	{"wiki", 90.08 - (36.99 - 1) + 1, 91.40 - (36.99 - 1) + 1},
 };
 

@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261224-103126-be824e 261224-103128-49d2ec 261224-074128-b8d65d 261224-103356-b9a1cb 261224-075320-33a0c8 261224-075321-832763
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -74,30 +74,26 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   C-logs misses by 4.0 / 3.9: `DocField::name` and `DocValue::bytes` stay `std::string` (6.0 per C-logs document,
   2.1 per article), because strata/shard.cc's `fill` and strata/values.h build `std::string`s from them, outside the
   set. Per-site table: docs/perf/indexing-allocations.md, "S3". Bound written by the rule, not moved.
+- S3 region test (tests/test_indexing_restructure_region.cc; its indexer on a loop bound like a reactor's, prepares in
+  IndexChores of the pool, so rounds race past schema changes): N12 (an indexer destroyed with 300 writes pending,
+  live region bytes back to zero), L1.3 (a schema change every 5th object, 4 per prepare, bound 1: 2264 / 2336
+  stragglers dropped, counted by `stats.stragglers`), L1.2 (bound 1, 2 per prepare: every round overlaps an apply).
+  Local, quiet light: Release OK 17 checks; Debug+ASan OK 17 checks. Mutants (refs/scratch/indexing-allocations/,
+  Debug+ASan, local): s3-mutant-stragglers (no drop) aborts on the swap's L1 assert (handler.cc:3593);
+  s3-mutant-overlap (`when_all(pull_round, apply_pending)`, the round reads the region before the swap)
+  heap-use-after-free; s3-mutant-n12 (`_region` after `_pending`) heap-use-after-free in `~Admitted` at the
+  indexer's destruction.
 
 ## Next
 
-1. S2: build-test 261224-103128-49d2ec and the counted test 261224-103126-be824e at Xapiand:ae23878c6; rerun the Debug
-   cell (a3cc1f, queued at Xapiand:f7c1f3c81, still has the ping-pong cell, so it aborts at processor.cc:931) at the
-   head; then review.
+1. S3: the round's jobs (State); then review.
+2. S3's design-column rows not built this round, for the lead: the peak test (2 × (P + R + width × B), three runs),
+   the charge's identity at each swap, the count cell, N17's `Admitted::fail` (`error_bytes`; failed objects pay
+   `outside` without it today), and the move's no-allocation count (D3.1's move assignment is in).
 
 ## Blocked on
 
-Lead, two rulings S3 needs (stopped per the assignment: the bound is not met by what the set allows):
-
-1. C-logs' counted bound (66.01 / 67.27; measured 70.04 / 71.18). Options: (a) add src/engine/strata/values.h and
-   src/engine/strata/shard.cc's `fill` (:714-725) to S3's set for compile adaptations only: `DocField::name` and
-   `DocValue::bytes` become `std::pmr::string`, `fill` declares from `std::string(name)`, values.h copies
-   `std::string(bytes)` (S5 rewrites both lines to views anyway); projected 64.1 / 65.2, both corpora under the bound;
-   (b) keep them `std::string` until S5 and rule S3's C-logs bound at the measured count plus one (71.0 / 72.2), S5's
-   row taking the 6.0. Recommend (a): three lines, no mechanism in them, and the bound holds by S3's mechanism.
-2. D3.3 (the apply never writes a pended document), L1.5's seal and the seal test: their sites are in
-   src/database/shard.cc (held by log-full-turn), src/engine/shard.h, src/engine/strata/shard.cc and
-   src/database/shard_group.cc, none in S3's set. Until then the apply's writes (the shards slot, finalise's record,
-   the issued key and id slot, the version stamp) allocate in the rotated region under its lock: memory-safe (it is
-   released after `objs.clear()`), uncharged, a few small strings per document. Options: (a) move D3.3, the seal and
-   its test (and N20, N21) to S5, after log-full-turn; (b) widen S3's set once log-full-turn lands. Recommend (a):
-   S5 owns those files and the apply's input already changes there (D4).
+Nothing.
 
 ## Evidence
 
@@ -111,6 +107,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at the ruled bound: 261224-103126-be824e (counted test at the bound, Xapiand:ae23878c6, pending; rerun of 261224-074418-f7383b, which ran Xapiand:d5764bedb), 261224-075320-33a0c8 (the same fails with S2's code reverted, `--fails-without` at the mutant Xapiand:1f22ca709: the head with the eight S2 sources at Xapiand:750694f19, the test kept; ref refs/scratch/indexing-allocations/s2-mutant, pending), 261224-103128-49d2ec (build-test at Xapiand:ae23878c6, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-103356-b9a1cb (rerun of a3cc1f at the head) (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
+| S3 (step, no `--for`: blocked) | probes at Xapiand:f26cd00ee: 261224-115641-14e836 (counted test, Release; C-logs expected over the bound), 261224-115642-3f6a4a (counted and region tests, ASSERTS=ON), 261224-115644-b49fc9 (identity harness, both corpora) |
 
 Other jobs: 261224-074434-2dc1e3 (build-test at Xapiand:d5764bedb) failed only in the scripted cell's test-driver
 assert (finding under Doing), fixed at Xapiand:fad1a76b1. 261224-103356-b9a1cb (rerun of a3cc1f at the head) runs the old cell under Debug and will
@@ -133,6 +130,21 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- Lead's rulings on S3 (2026-12-24, message during the round): (b) S3's C-logs bound is the measured count plus one,
+  71.0 prepare / 72.2 take (local count at Xapiand:f26cd00ee: 70.04 / 71.18; job 261224-115641-14e836 counts it at
+  that commit); S5 takes the 6.0 of `DocField::name`, `DocValue::bytes` and `fill`'s copy (strata/shard.cc is quest
+  drop-open-verify's). (a) D3.3, L1.5's seal and its test, N20 and N21 move to S5 after log-full-turn; the interim
+  is stated in the design's build order. Both recorded in docs/design/indexing-allocations.md ("Build order").
+- S3: the builder is a thread_local `engine::Document` over a thread `std::pmr::unsynchronized_pool_resource`: its
+  `clear()` keeps vector capacities and the pool recycles the strings and nodes a document frees, so the walk
+  allocates nothing once warm; released past 1 MiB (L2's 1 MiB rule), with S2's taken/released Debug guards.
+- S3: the copy-out stays in `Schema::index`'s `co_return` (the design's :402), the resource a defaulted last
+  parameter (heap for the inline path and tests); `finish_prepared`'s record then lands in the region through the
+  chore's lease, exact.
+- S3: `Region` allocations with no lease on the thread take the region's lock: the apply's writes into a pended
+  document (until D3.3) are thread-safe and stay in the rotated region, released after `objs.clear()`.
+- S3: one `Region` object per generation (`make_unique` at the swap); `stats.stragglers` counts L1.3's drops so the
+  test proves its case ran.
 - Lead's ruling (2026-12-24, option (a)): S2's counted bound is the parent's count less S2's rows as each cell holds
   them, plus one per document: prepare 108.30 / 91.04, take 109.53 / 92.29. The record row's out-of-cell 4 and the id
   row's last copy are S3's (hand-off in docs/perf/indexing-allocations.md, "S3: what S2 hands it"); the server count
