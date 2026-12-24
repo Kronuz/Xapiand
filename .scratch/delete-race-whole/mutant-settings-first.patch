@@ -1,14 +1,14 @@
 --- a/src/manager.cc
 +++ b/src/manager.cc
-@@ -1830,6 +1830,7 @@
- 	if (clustered && cluster_server) {
- 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+@@ -1849,6 +1849,7 @@
  	}
+ 	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
+ 	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
 +	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
- 	if (creates && clustered) {
- 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
- 		// root records the index with the settings resolved here, unless recorded, and each shard's voters found it.
-@@ -1864,7 +1865,6 @@
+ 	IndexSettings requested;
+ 	if ((writable || creates) && clustered) {
+ 		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+@@ -1890,7 +1891,6 @@
  	if (writable && !recorded.empty()) {
  		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
  	}

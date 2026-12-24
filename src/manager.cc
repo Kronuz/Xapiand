@@ -1814,6 +1814,23 @@ recorded_shards(cluster::IndexShards read, const std::string& index)
 }
 
 
+// The settings a writable resolve makes of an index's current ones for a request, or its refusal; writes nothing. The
+// current ones are the record's when the root names it (a loaded index of its count), else this node's.
+static task::task<IndexSettings>
+checked_settings(IndexResolverLRU& resolver, const std::string& index, const MsgPack* settings, const std::vector<cluster::ShardReplicas>& recorded)
+{
+	IndexSettings current;
+	if (recorded.empty()) {
+		current = co_await resolver.resolve_index_settings(index, false, nullptr, false, false, false);
+	} else {
+		current.loaded = true;
+		current.num_shards = recorded.size();
+		current.num_replicas_plus_master = recorded.front().replicas.size();
+	}
+	co_return requested_settings(std::move(current), settings);
+}
+
+
 task::task<Endpoints>
 XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound)
 {
@@ -1830,17 +1847,22 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	if (clustered && cluster_server) {
 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 	}
+	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
+	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
+	IndexSettings requested;
+	if ((writable || creates) && clustered) {
+		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+	}
 	if (creates && clustered) {
 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
-		// root records the index with the settings resolved here, unless recorded, and each shard's voters found it.
+		// root records the index with the settings checked here, unless recorded, and each shard's voters found it.
 		// Only a request that creates its index places it: a read or a not-found answer touches nothing. Nothing local
 		// is written before the root accepts: a refused place (a tombstone, no root) leaves no settings behind.
 		std::size_t shards = recorded.size();
 		auto rf = static_cast<std::uint32_t>(recorded.empty() ? 0 : recorded.front().replicas.size());
 		if (recorded.empty()) {
-			const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, settings, false, false, false);
-			shards = resolved.num_shards;
-			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
+			shards = requested.num_shards;
+			rf = static_cast<std::uint32_t>(requested.num_replicas_plus_master);
 		}
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
 			records->place_index(index, shards, rf, bound, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
@@ -1857,8 +1879,12 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 				throw engine::Error(engine::errc::not_available, placed.reason);
 		}
 		if (recorded.empty() && cluster_server) {
-			// Another node's create may have recorded it first, with its own settings: the record answers.
+			// Another node's create may have recorded it first, with its own settings: the record answers, and the
+			// request is checked against it before anything follows it.
 			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+			if (!recorded.empty()) {
+				(void)co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+			}
 		}
 	}
 	if (writable && !recorded.empty()) {
