@@ -17346,6 +17346,21 @@
         "todo": "9fa58baa"
       },
       "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 0 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:42:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:42:03",
+      "by": "campaign",
+      "closed": "stop-registry-task is in review (reviewer running); its journal State is stale until the review's fixes",
+      "id": "msg-1392",
+      "settles": {
+        "todo": "14601cd3"
+      },
+      "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 6 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
     }
   ],
   "pins": [
