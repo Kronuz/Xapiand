@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: blocked on lead: F4 cause 2 (a started Bulk stream does not finish on a draining link within drain_by, at either end's rotation, the shard leader's included); probe jobs PENDING_IDS
+State: blocked on lead: F4 cause 2 (a started Bulk stream does not finish on a draining link within drain_by, at either end's rotation, the shard leader's included); waiting on jobs 261224-095710-5cb19c 261224-095720-e19d29 261224-095723-503bed
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,7 +52,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 Round 6 (local, quiet light, worktree build at 514dbff43's code; logs .scratch/xapiand/cert-ca-replace/f4/): every ca_replace unit case passes (driver 32, cut 62 over 20 runs, bundle 13 after the msg-8 row); merge: cluster_root_pin_index_* and root_admit_rate_smoke pass, cert_renewal's pass. Mutant `settle-on-reports` (0b747b4f0): unit driver 4 of 32 FAILED (:792, :795, :805, :807). Mutant key-check at head (eafe4ab1b's change): unit bundle FAILED at :316. rotate-stall, no settle hold: rotate-stall.log and rotate-stall2.log (both ends rotated in generation 2: the sender renewed 130 ms after the held shard leader; 503 `not_leader: 1` at the receiver's, 504 at the sender's; unverified gates pass); rotate-stall3.log after the one-end fix (3073ab9f8's successor): both generations 504 `aborted` at drain_by, unverified 0 across each settle, the load 0 refused, rotate_aborted node2 1 and node3 1. Kept run dir: f4/ca_replace.rotate-stall.tteezt9d.
 
-Round 6 probe jobs (no `--for`; State blocked): PROBE_LINES
+Round 6 probe jobs (no `--for`; State blocked): 261224-095710-5cb19c at f7562a3d2 (every ca_replace unit case, root_pin_index's, the admit smoke, process live and rotate-stall; rotate-stall expected to fail on F4 cause 2); 261224-095720-e19d29 at settle-on-reports 0b747b4f0 (unit driver, expected to fail); 261224-095723-503bed at key-check-head eafe4ab1b (unit bundle, expected to fail). Superseded, not cancelled by me: 261224-090753-089e16 (pin round probe at 4ad153c22).
 
 Pin round (local, quiet light, worktree build at 4ad153c22, consensus 2aa14c6; logs .scratch/xapiand/cert-ca-replace/gc/): `live` OK, 42 checks, 0 of 720 calls refused during the replacement (14 warm-up refusals before it, cleared by the quiet period), pair check 22 samples; `live-file` OK, 42 checks, 0 of 808, 24 samples; `crash-K5` OK, pair check 11 samples (one run; msg-7's failure did not recur); `rotate-stall` FAILED 4 checks, the stream 504 `aborted` at both generations and the blob 404, the load 0 of 2280 refused, `rotate_aborted` 0 (docs/perf/ca-replace-rotation-stall.md). Diagnostics with patched copies of the test (gc/diag_hold_settle.py, gc/diag_stats.py): F4 under Open findings.
 
