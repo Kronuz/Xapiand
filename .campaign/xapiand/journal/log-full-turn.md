@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review
+State: waiting on jobs 261224-132951-c299b8 261224-132956-fc3340 261224-133001-b6fc19 261224-133004-7b451b 261224-133007-9355c0 (probe 261224-131934-416027)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -11,7 +11,13 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Next
 
-1. The round's jobs (State); then the lead's correctness review.
+1. The round's jobs (State), at 604818c93: c299b8 A2 (the test at the head); fc3340 A2 `--fails-without` at the
+   no-owe mutant rebuilt at the head (refs/heads/mutant/log-full-turn/no-owe-r3, f12cf76c4); b6fc19 A1
+   `--fails-without` at the head's test over the base's code (refs/heads/mutant/log-full-turn/base-r3, b40802e93:
+   17efe9ad1's src reverted); 7b451b A4 TSan (test_shard_group, test_pool, the replica checkpoint test); 9355c0 A4
+   `campaign verify` (build-test). Round 2's baab3d, 94f3a2 (queued) and 5970a5 (running) are at 66b7c7d14,
+   superseded; I cancel no jobs (the lead's prompt): the lead cancels them. Probe 416027 at master (Blocked on 3).
+   Each > 40 min with queueing: a fresh agent reads them; then the lead's correctness review.
 2. D1's test (Blocked on 2): not written this session (budget); the sequence for the next agent is there.
 
 ## Blocked on
