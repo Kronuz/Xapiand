@@ -810,9 +810,20 @@ def test_partition(binary: str, root: Path, point: str) -> None:
         leader.process.send_signal(signal.SIGSTOP)
         c.paused.add(leader.name)
         stopped = time.time()
-        moved = until(lambda: tcp.root_leader(c.running()) is not None, 60.0, 0.5)
-        check(moved, "the other voters elect a root leader")
-        s = status(c)
+        s: dict[str, object] = {}
+
+        answered = ""
+
+        def elected() -> bool:  # `cluster ca` answers only at the root leader: a running one is a new leader
+            nonlocal s, answered
+            for p in c.running():
+                if cli(p).returncode == 0:
+                    answered, s = p.name, status(c)
+                    return True
+            return False
+
+        check(until(elected, 60.0, 0.5), "the other voters elect a root leader")
+        print(f"  {answered} leads the root {time.time() - stopped:.1f} s after {leader.name} stopped", flush=True)
         check(
             s.get("generation") == 2 and s.get("step") in ("trusting", "resigning"),
             f"{point}: the new leader answers the replacement mid-way ({s.get('text')})",
