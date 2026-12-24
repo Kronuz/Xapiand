@@ -28159,7 +28159,9 @@
     },
     "delete-race-whole": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "query-floor-wiki"
+      ],
       "base": "1302b0e05494e186e45aa7fdfa1f6e59dc727a3b",
       "branch": "quest/xapiand/delete-race-whole",
       "checks": [
@@ -28189,7 +28191,7 @@
       "risk": "high",
       "status": "review",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-23T23:09:13",
+      "updated": "2026-12-23T23:43:51",
       "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
