@@ -53109,19 +53109,71 @@
         "src/cluster/membership_root.*",
         "tests/cluster/CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-23T20:07:00",
+          "ci": {
+            "commit": "08b27eb3c8aa40b52ffafd987232e04e07dab406",
+            "runs": [
+              51389627734
+            ]
+          },
+          "commit": "5bb1d531ac41a059203f767522c3e7a47ec9a44f",
+          "criteria": {
+            "A1": "261223-110258-a4c887, 261223-110252-eac9cd, 261223-110304-9a95ee; fails without: 261223-070229-fc5a95, 261223-070232-456442, 261223-070425-65dd9b, 261223-110311-7652b3, 261223-110320-25a63a, 261223-110328-814a95, 261223-111019-46cdd0, 261223-111028-52e41e",
+            "A2": "261223-110340-25dbb3; fails without: 261223-062646-43efd0, 261223-111037-4a8f5a",
+            "A3": "261223-110347-34caa9",
+            "A4": "261223-110354-71c797, 261223-184310-6c1696"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "8737e3105357c5246b48cd709560dd0f412d3632",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261223-184310-6c1696",
+              "level": "light",
+              "seconds": 1817.9,
+              "state": "done",
+              "what": "root-write-not-leader check build-test at 8737e3105357"
+            }
+          ],
+          "final": true,
+          "from": "59a2e9705af1eb612d33a15a5c01adafad78cd48",
+          "reason": "",
+          "tested": "8737e3105357c5246b48cd709560dd0f412d3632",
+          "waived": {
+            "261223-110359-b9045c": "the suite passed at this code (check build-test 261223-184310-6c1696); the failure is a cluster process flake present at the merge-base (A/B 261223-161317-630cbf fix 1/132 vs 261223-161318-d2b1a3 base 3/132), root-caused in cluster-flakes, duplicate-boot-clock and stop-registry-task",
+            "261223-135909-8835a3": "the suite passed at this code (check build-test 261223-184310-6c1696); the failure is a cluster process flake present at the merge-base (A/B 261223-161317-630cbf fix 1/132 vs 261223-161318-d2b1a3 base 3/132), root-caused in cluster-flakes, duplicate-boot-clock and stop-registry-task"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-23T03:43:36",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5bb1d531ac41",
+          "at": "2026-12-23T03:43:36",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: Option R ruled (quest file Decisions). Build the whole fix now on the branch, membership_root.* edits included, with A1/A2 tests, the A2 mutant (failed mapped to unplaced), A3's probe and TSan; the lead adds membership_root.* to the set when cert-renewal lands, then you merge master. Keep your membership_root edit inside submit and the answer types: cert-renewal adds cold_issue nearby."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Root writes at a non-leading replica are retried, not answered unknown",
-      "updated": "2026-12-23T13:58:45",
-      "worktree": "../Xapiand-wt/xapiand/root-write-not-leader"
+      "updated": "2026-12-23T20:08:34",
+      "worktree": ""
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
