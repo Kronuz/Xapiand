@@ -12,15 +12,19 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Step 1 (before): prepare_admit declared in membership_root.h; cert-ca-replace's bench moved to
+  tests/cluster/test_root_admit_rate.cc (its sign_renewal part dropped: master has no `cas`); its
+  target in tests/cluster/CMakeLists.txt. Before measurement queued at this commit.
+- Step 2 (index): strata branch quest/xapiand/root-pin-index (strata-wt/xapiand/root-pin-index):
+  the alias family `A` + bytes -> node id; then Xapiand's pin/name aliases, pin bump, tests.
 
 ## Next
 
-1. <step>
+1. Strata alias family green; Xapiand index (after.py in .scratch), tests, mutants, after measurement.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing yet.
 
 ## Evidence
 
@@ -43,4 +47,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Keys live in strata: placement owns the root's key space (decode_command refuses an unknown key
+  family as unsupported, fencing the group; valid_record refuses any other key). strata gets one
+  generic family, aliases (`A` + bytes -> node id), which the application writes; Xapiand defines
+  its keys in it (`p` + pin, `n` + lowercase name) in membership_root.cc. Not pin/name in strata:
+  strata's own tests give every node one pin (32 x 'k'), and the pin/name rules (case folding,
+  a retired node's name free) are Xapiand's (M5, M6).
+- Unique aliases: a record whose new pin or (unretired) name another node holds is refused
+  version_conflict (before: written, leaving two nodes one name). Flagged for the lead: a node
+  renamed in its config to a live node's name keeps its old record until renamed again.
+- No backfill for roots written before the index: formats open until release (D30).

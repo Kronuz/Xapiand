@@ -175,6 +175,8 @@ sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
 	return {sp::encode(c), true, std::nullopt};
 }
 
+} // namespace
+
 // The command admitting a joiner (M4): a node holding the key's pin answers itself and spends no
 // use; otherwise the token is checked and spent and the key takes the directory's next id.
 // `decided` hears the node, or the refusal's name.
@@ -240,6 +242,8 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 	decided.node = id;
 	return {sp::encode(c), true, std::nullopt};
 }
+
+namespace {
 
 // The command replacing the cluster record with `change`'s result; `change` false refuses.
 template <class Change> sg::prepared prepare_cluster(const sp::view& v, Change change) {

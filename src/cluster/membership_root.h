@@ -339,4 +339,9 @@ class RootRecords final : public Root {
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 
+// RootRecords::admit's command over `v` (M4); a renewal's admission is this lookup alone (a known pin
+// prepares nothing). Declared for tests/cluster/test_root_admit_rate.cc's in-process bound.
+strata::group::prepared prepare_admit(const strata::placement::view& v, const RootRecords::Join& join, std::int64_t now,
+									  RootRecords::Admission& decided);
+
 } // namespace cluster::membership
