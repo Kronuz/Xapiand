@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: fixing S1 (second cause: R1, the leading lookup at the quiesce) and the TSan admission mark
+State: ready for review
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,6 +35,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   2 in that run (join order): its own line was "admitted node 2", and the 3 was node2's. The mark is now "cluster:
   admitted node " (a node logs only its own admission, server.cc:272), and the 60 s wait is named START_BOUND.
   The review's early_stop.py has the same id assumption in `admitted` mode.
+- Local (iteration) at 9ab34e4c4: test_stop_quorum ready 10 of 10 beside 6 busy loops (stops 1.05-1.19 s), where
+  75a396317 failed 3 repros out of 3 within 3 rounds; cluster_shard_map quiesce, quiesce_leading, read, view_close,
+  view_lead_loss, attributes pass.
 - Local (iteration, not evidence) at d5da81eef: `ready` passes (stop 2.20 s), `admitted` passes (3.49 s); in both
   node2 and node3 start again within 30 s and every acknowledged write reads back: the review's unprobed second
   failure (no restart after the abort) does not occur once the abort is gone.
