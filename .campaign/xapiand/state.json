@@ -37052,7 +37052,7 @@
         "docs/design/indexing-allocations.md",
         "src/database/schema/index.cc",
         "src/database/schema/value.cc",
-        "src/database/schema/schema.h",
+        "src/database/schema.h",
         "src/multivalue/generate_terms.cc",
         "src/database/data.h",
         "src/database/data.cc",
@@ -37074,7 +37074,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:26:04",
+      "updated": "2026-12-24T06:33:07",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
