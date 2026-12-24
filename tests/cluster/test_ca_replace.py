@@ -1256,6 +1256,14 @@ def test_rotate_stall(binary: str, root: Path) -> None:
                 until(lambda: held_at(c, rotating) == "save", 90.0, 0.2),
                 f"generation {generation}: {rotating}'s renewal under B is held before its save",
             )
+            # Only the held end rotates in the window: every other node signed under B first.
+            others = {int(n.removeprefix("node")) for n in c.nodes if n != rotating}
+
+            def others_signed() -> bool:
+                members = status(c).get("members", {})
+                return all(members.get(i, (False, 0, 0))[2] == generation for i in others)  # type: ignore[union-attr]
+
+            check(until(others_signed, 90.0, 0.5), f"generation {generation}: every node but {rotating} signed under B first")
             first = threading.Event()
             size, pace = 64 << 20, 12.0
             answer: list[tuple[int, str, float]] = []
