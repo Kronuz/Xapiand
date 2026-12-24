@@ -82,3 +82,116 @@ I ran them under local `quiet light` holds, not campaign jobs.
 - Next round's required probes: probe_count.cc (F1 and both F2 loops bounded), and probe_lifetime.cc re-run
   against the fix for F2(a), because reclaiming KEPT slots touches the held/lent safety rule. That review covers
   the whole slot lifecycle (FREE, LIVE, KEPT, reclaim), not only the diff.
+
+## Re-review (the block model, msgpack:6939e30)
+
+Commit: 6939e30
+Verdict: CHANGES
+Date: 2026-12-23
+
+A fresh, independent reviewer read the block model as now built: docs/mechanisms/map-blocks.md's 11 rules,
+msgpack_class.h's `Index`, `Block`, `Away`, `_leave`, `_store` and `_place_in`, and the ctor, init and modify
+diffs against main (msgpack:38e58a0).
+
+### Evidence I relied on
+
+- 261223-215514-50171d (msgpack_alloc + msgpack_lifetime at 6939e30, passed). The rule paths in
+  test/map_ownership.h check values and counts, and the churn loops check `at1k == at4k`.
+- 261223-215630-215997 (the suite at 6939e30, passed).
+- 261223-215525-902e41 (mutant own-place-owns). It died on a CHECK line, alloc_test.cc:156
+  `after == before`. A count is the right observable for a leak rule.
+- The other mutants (-215529 to -215616), fuzz -215622-6db240, compare -215626-8e7f57, -215518 and -215521
+  were still queued. I did not need them: the verdict rests on R1.
+
+### What I checked myself
+
+The scripts are in `/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/review-msgpack-map-blocks-correctness-r2/`.
+`run.sh` builds `probe_r2.cc` under ASan+UBSan with asserts live, against the head and main, and compares
+them. `one.sh CASE` reruns one case. `reduce.sh SEED STEPS` shrinks a failing model seed. Job
+261223-221845-543e38 queues `run.sh` at 6939e30 with 200 seeds. The results below are from local `quiet light`
+runs at the same tree.
+
+- **Escape cases.** In each one, a store into an emptied place inside the source chain's tree takes rule 4's
+  linking `Away`. A move that does not hold the source chain then takes the place's subtree out, the source map
+  goes, and the probe reads through the part. Main passes all three. The head fails all three:
+  1. `nested_escape`. The place is in a sibling's nested map, and the part is moved out of that nested map,
+     so it holds only the nested chain. It reads a destroyed body: `std::out_of_range` from `Index::at`. ASan
+     cannot see this, because the link's `weak_ptr<Block>` keeps the block's storage allocated after the
+     block's destructor has run.
+  2. `root_escape`. The place is in a body of its own that was stored into the map, and that body is moved
+     out again. ASan reports heap-use-after-free.
+  3. `array_escape`. The place is in an array element's map, and the element is moved out (rule 7: it
+     leaves without a trace). It fails with `std::out_of_range`.
+- **Random model** (`probe_r2 model SEED`). Each seed runs 120 steps over a 3-level map and a pool of parts:
+  swaps, move out and replace, scalar assignment (an index drops), erase, put, rename, deep copy, and pool
+  drops. At the end the root is dropped and every part is read. Main is not a usable oracle here: it ends 58
+  of 60 seeds by its own stale-object reads. So the signal is the head's sanitizer output. Of 60 seeds, the
+  head completes 51 and fails 9:
+  - Seed 16 fails with UBSan "invalid vptr" inside `_place_in`'s walk (msgpack_class.h:1335 ← :1380 ←
+    `_store` :1306), which reads a destroyed handle. `reduce.sh 16 23` shrinks it to 9 steps:
+    1. `swap(/c/e, /c/d/x)`
+    2. `/a = 3`
+    3. `swap(/b/y/y, /c/e)`
+    4. `erase /c/d/x`
+    5. `put` into `/b`
+    6. `swap(/b/a, /c/d)`. Here `/c/d` takes a link to `/b/a`'s body. `_place_in` judged `/c/d` inside b's
+       tree because b's slot `a` holds c's chain (:1337). But c's chain has an owner of its own, the root.
+    7. `/b = 17`. b's chain goes, and the link dangles.
+    8. Move `/b` out.
+    9. A store into `/c/d` walks the dangling link.
+  - Seeds 19, 21, 22, 49 and 60 fail the same way (out_of_range, invalid vptr, or a SEGV). I attribute them to
+    R1 until the model passes at the fix's head.
+  - Seeds 3, 42 and 57 are N2's stack overflow (main's): `reduce.sh 57 13` gives 5 steps. A key renamed
+    through an iterator, at a place holding a stored body, renames that body's original key (`value._key`)
+    to one that exists there.
+- **Round-1 closure (F1, F2).** The previous reviewer's `build.sh`, rerun at the head:
+  - probe_count: move back, swap and key-renamed paths all at 0 live allocations.
+  - Lent, plain and held-at-erase churn: flat at 4,856 B after 1k, 10k and 30k iterations, against main's
+    1,264 B. Bounded, by slot reuse and rule 9's reclaim.
+  - probe_lifetime: same results as main in every case. Both fail `rename_existing` (N2) and `repeated` at
+    line 268.
+  - probe_diff: the 7,766-line trace is identical to main's.
+
+  F1 and F2 are closed.
+
+### The named questions
+
+1. **Is the table complete?** No. No rule covers the event "the subtree holding a linked place leaves the
+   source chain's tree, or the place's chain has an owner outside it". The linking `Away` assumes that the
+   place lives no longer than the source chain, but `_place_in` only checks that at store time (R1). Every
+   other move, copy, erase, swap, rename, initializer-list assignment and self-store I tried hits a rule: the
+   model's 51 clean seeds, and round 1's cases. An initializer list over a held map goes through
+   `_deinitialize` → `drop_children`, which is rule 6.
+2. **Do the tests check values, and do the mutants die on CHECK lines?** The tests check values: contents
+   after each operation, plus counts and `balanced()`. Of the mutants, only own-place-owns has run, and it died
+   on a CHECK line. The other 11 are queued. Rule 5 has neither a test nor a mutant, by the doc's own choice
+   (a documented limit).
+3. **The thread contract (D4).** It reads sound:
+   - A part's release touches only `away` (`fetch_sub` acq_rel) and the `reclaim` push (a CAS release),
+     which pairs with `_reclaim`'s acquire exchange.
+   - `detach` writes the part's header (rule 10, and the doc lists that as a limit).
+   - `clear`'s `_parent.reset()` of a kept slot writes a field that only writes through a part read.
+
+   I did not run TSan. CI's TSan job is the evidence, and it was still running at 6939e30.
+4. **Growth under churn.** Bounded, by slot reuse and reclaim: 4,856 B flat (main: 1,264 B), shown above.
+5. **Does Xapiand's use match the contract?** Its MsgPack moves into maps are `obj[key] = std::move(x)` onto
+   an existing handle. That is `_assignment`, a content copy, and never `_store`. Examples: handler.cc:767,
+   search_views.cc:868 and rpc_methods.cc:347. I grepped Xapiand's src and found no move construction out of
+   an entry and no `std::swap` of entries. R1 is unreachable from Xapiand today, which does not make it
+   non-blocking.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| R1 | yes | defect | this branch | Rule 4's linking `Away` (msgpack_class.h:1322) can outlive the body it points to. `_place_in` (:1327-1385) decides at store time that the place is inside the source chain's tree, and it follows `away->hold` (:1337) into chains that have other owners. Later, a move that holds only a nested chain (`_leave`), an independent body stored into the map, or an array element (rule 7) takes the place out of the tree. Dropping a chain that the place's chain does not depend on has the same effect (seed 16). The source chain is then destroyed while the link still reads it. Main passes the same cases. | probe_r2 `nested_escape` (out_of_range on a destroyed body, invisible to ASan), `root_escape` (ASan heap-use-after-free), `array_escape` (out_of_range); model seed 16 (UBSan invalid vptr in `_place_in`, 9-step reduction above); seeds 19, 21, 22, 49 and 60; job 261223-221845-543e38 | This is a design call for the lead, inside F1's class, so it opens the converge item. Options: 1. Link only within the source's own chain's blocks (sibling entries of one map: F1's swap and move back), where the place's storage cannot leave the chain. Hold everywhere else. "A store into a sibling's subtree" then becomes a cycle that main does not have, which needs a ruling. 2. Keep the link, and have every move out of a subtree (`_leave` of a block body, an element, a stored body) turn the links inside it into holds. That needs a back-pointer or a walk on each move. 3. Hold the source chain from the place's chain head. Whichever is chosen, add the three escape cases and seed 16's sequence to test/map_ownership.h, checked for values; make probe_r2's model clean for 200 seeds under ASan+UBSan; and give rule 4's row and the Limits the event. | in-block links own nothing | F1's fix (rule 4's linking `Away`) |
+| N5 | no | nit | this branch | After a swap across two maps, a growth of one map's entries makes the swapped-in handle read different objects than on main. `_update_map` (msgpack_init.h:111) repoints the slot's own body, which may now sit elsewhere; main repoints the handle in the place and leaves the other body on the old kv. The head is self-consistent and main reads stale, so this changes user-visible behavior and is the owner's call. | model seed 6, step 7: `took=5` on the head against `{"x":20,...}` on main | Options: keep it (recommended) and add a line to the doc's Limits, or match main. | handle and object agree | "" |
+| N6 | no | defect | main | A rename through an iterator at a place that holds a stored body renames that body's original key, through `value._key`. When the new key exists there, it reaches N2's recursion. | seeds 3, 42 and 57; `reduce.sh 57 13`; round-1 `rename_existing` fails on both trees | (hunt; N2's row) | key rename | "" |
+
+### Not run
+
+- TSan (D4): CI's job, which was running at 6939e30.
+- 11 of 12 mutants, fuzz, compare, and A3's jobs were queued. Next round: each mutant's log must name a CHECK
+  line, and 261223-221845-543e38 (or its rerun at the fix) must have all 200 seeds clean on the head.
+- I did not reduce seeds 19, 21, 22, 49 and 60 to root causes. They are R1's until the model passes at the
+  fix's head. Any that still fail there are new blocking findings.

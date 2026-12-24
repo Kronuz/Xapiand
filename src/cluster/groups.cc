@@ -153,7 +153,8 @@ void Groups::open_locked() {
 		throw std::logic_error("cluster groups: stopped");
 	}
 	std::filesystem::create_directories(journal_);
-	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(journal_.string(), io_options_), jn::Identity{'X', 'J'},
+	auto io = journal_io_ ? journal_io_ : std::make_shared<jn::PosixIO>(journal_.string(), io_options_);
+	host_ = std::make_unique<jn::Host>(std::move(io), jn::Identity{'X', 'J'},
 									   jn::HostOptions{std::uint32_t(loops_.size()), jn::TurnLogOptions{}});
 	chore_ = std::make_unique<Chore>("JC00");
 	for (std::uint32_t i = 0; i != shard_chores_; ++i) {

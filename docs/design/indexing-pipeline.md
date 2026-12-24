@@ -322,6 +322,75 @@ memory-floor and drop-open-verify release those files.
 S6 trims JC's apply (0.011 to 0.007, 0.023 to 0.015) and leaves the segment build. It is not the way past the
 JC cap; strata-parallel-ingest is.
 
+### S7. A RESTORE ends without its checkpoint (indexing-throughput; durability, the lead's check 2026-12-23)
+
+Before: every RESTORE request checkpointed at its end, whether it asked `?commit` or not. `restore_database_view`
+opened its `DocIndexer` with `DB_DISABLE_AUTOCOMMIT` and called `indexer->commit()` on every exit, success or
+failure: `DocIndexer::commit`, `ShardEndpoint::commit`, `commit_group`, `checkpoint(*group_)` and its
+`sync_and_commit`, whose device flush was 14.0% of C-logs' wall after T3 (docs/perf/indexing-restructure.md).
+speed-floor's driver sends `?commit` on its last batch only, so every other request paid a checkpoint it did not ask
+for: the Xapian path's closing commit, kept after journal-replaces-wal made the group's log the WAL.
+
+Mechanism: a RESTORE closes with the checkpoint only when it asks `?commit` or a refresh level (`refresh=true`,
+`wait_for`: the checkpoint is what refreshes a RESTORE before its answer). Otherwise it opens with the autocommit on,
+`DocIndexer::commit` writes what is pending and skips the checkpoint, and each slice's `finish_write(false)`
+schedules the debounced autocommit, as a PUT without `?commit` does. Every write, PUT or RESTORE, is acknowledged at
+the log's durability; `?commit` is the one opt-in to a checkpoint. A RESTORE that fails answers its error as before;
+what it wrote before the failure is logged and acknowledged per write, so it stands and replays as a PUT's would,
+and the autocommit checkpoints it.
+
+What an acknowledged write rests on: at `ack=none` its placement in the local log (strata/group/answer.hh), at
+`ack=quorum` the proposer's apply of that placement. Either way the log's turn sync came first, and the reopen replays
+the log past the last checkpoint. The checkpoint adds publication (the index's revision, the log's truncation point),
+not a write's durability, except where the log's sync is weaker than the checkpoint's device flush:
+
+| Platform, flush mode (D177) | the log's sync before an acknowledgement | the checkpoint's device flush | an acknowledged RESTORE write, before and after S7 |
+|---|---|---|---|
+| macOS, plain (the default) | `F_BARRIERFSYNC`: ordered ahead of later writes, left in the drive's cache | `F_FULLFSYNC`: `PosixIO::flush_device` in `sync_and_commit`'s `settle_journal` and `settle` (T3's profile: 985 samples); an ordering point instead where the loop's durability names one device | before: power-loss durable once the RESTORE answered (its checkpoint flushed the journal device first); after: survives a kill and an OS crash; a power loss can lose every acknowledged write since the last checkpoint (the crash test keeps 0 of 250 every run), as a PUT's write can today |
+| macOS, `--full-flush-ordering` | `F_FULLFSYNC` | `F_FULLFSYNC` | durable at its acknowledgement, before and after |
+| Linux | `fdatasync` | `syncfs` | durable at its acknowledgement, before and after |
+| FreeBSD | `fsync` | the directory's `fsync` | durable at its acknowledgement, before and after |
+
+So on macOS's default plain mode S7 gives a RESTORE a PUT's durability, where before its answer also meant a full
+flush: a client that needs the power-loss guarantee per request asks `?commit`, or runs the node with
+`--full-flush-ordering`. Elsewhere nothing changes per acknowledgement.
+
+Proof: tests/test_indexing_restructure_crash.cc puts the index's files and the group's journal on faultlab's faultfs
+(the journal through `Groups::set_journal_io`), writes a checkpointed slice, then a slice of replaces and new keys
+acknowledged with no checkpoint, cuts the power and crashes keeping durable bytes only. With full syncs and with
+Linux's calls, every acknowledged document is there at its version after the reopen, at `ack=quorum` and `ack=none`;
+in macOS plain mode the checkpoint survives whole and what survives past it is an ordered prefix, measured empty (0 of
+250 acknowledged writes every run), so that arm does not check the order of a non-empty prefix.
+Its mutant skips the strata write of every entry above strata's durable head at a recovered open (the replay past
+the checkpoint) and must fail. tests/test_indexing_restructure_turn.cc's `closing` shows a RESTORE without `?commit`
+answers with no checkpoint, reads its writes at once and is checkpointed by the autocommit, at both ack levels, and
+that `?commit` and the refresh levels close with one; its mutant restores `DB_DISABLE_AUTOCOMMIT` on every RESTORE.
+`failed` shows a RESTORE one of whose writes fails at the server (an encode that throws) answers that error, and the 299 writes it acknowledged stand and are checkpointed (the failed write's stale index is replaced, and that close may checkpoint first). Upper bound on C-logs:
+1 / (1 - 0.14) = 1.16x docs/s, less on this latency-bound load.
+
+Independent of group-commit-flush's B2 hazards (shard.cc `modified`, pool.h `committed_`, the single
+`commit_flight_`): no turn is released early, and the commit left is the one the autocommit already runs.
+
+Memory: what a RESTORE holds between checkpoints, and its bound. Without the closing checkpoint, a RESTORE's writes
+stay in two places until a checkpoint cuts them:
+
+1. The index's write buffer (prospect's `tuple_buffer` chunks, filled by `group::write`).
+2. The group log's retained entries (consensus `take_staged`, `persist`).
+
+At the high-water mark these two account for S7's extra heap; the turn's batches, the request bodies and the
+allocator are the same as T3's (docs/perf/indexing-restructure.md, "indexing-throughput S7"). The bound is the
+log's pressure checkpoint, one mechanism for every write. An in-turn proposal, PUT or RESTORE, checkpoints before
+its turn passes on once the shard's retained log reaches `LOG_BYTES / 2`: 8 MiB placed, or 32,768 entries
+(shard_group.cc `propose_entry`, `ShardGroup::pressed`). Within a load nothing else cuts: no strata indexing
+budget is configured (engine/strata/shard.cc `index_options`), and the autocommit waits 1 to 10 s. Per shard
+being written, that is at most 8 MiB of log, the write buffer of its documents (2.2 bytes per log byte measured,
+about 18 MiB), and the cut's segment build overlapping the next turn: about 30 MiB, the 38 MiB drop measured at
+C-logs' first cut. It scales with the shards written at once, not with a RESTORE's size. T3 bounded a RESTORE more
+tightly, by its request (1,000 documents under speed-floor's driver); S7 gives it the bound a PUT stream already
+has. The cost shows as a transient: the first cycle overlaps the load's start, so the peak is 33.5% higher on
+C-logs and 11.4% on C-wiki, while the settled footprint is lower than T3's (about 80 against 95-100 MiB on
+C-logs; T3 builds a segment per request, S7 one per cut: why the settled level differs is not profiled).
+
 ## Allocation ownership on the hot path
 
 | Object | Owner | Lifetime | Reset |

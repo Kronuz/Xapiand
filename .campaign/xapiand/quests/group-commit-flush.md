@@ -66,3 +66,4 @@ None.
 - T1 The design note (docs; design, strong, high).
 - T2 The mechanism, tests and measurements (after T1's design review; implementation, strong,
   high).
+- Lead, 2026-12-24: indexing-throughput landed (Xapiand:e5864abe0436) and keeps the request's checkpoint (Shard::commit counts it apart from the autocommit, Xapiand:49d498507), so the park's second condition is met. Next: rerun the design review's model (job ending 27fcc2) at master after indexing-table's table lands; unpark only if it predicts more than the A/A spread on C-logs or C-wiki.
