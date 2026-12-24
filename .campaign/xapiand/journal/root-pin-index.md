@@ -39,9 +39,18 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | pending |
 | A2 | pending |
-| A3 | before (master's scan, bench at Xapiand:848c9b4c5, strict macOS): 261223-224901-fb162b (pending) |
+| A3 | before (master's scan, bench at Xapiand:08f878c6b, strict macOS): 261223-231953-52bf7a (pending) |
 | A4 | [artifact] docs/mechanisms/root-pin-index.md |
 | A5 | pending |
+
+Examined: 261223-224901-fb162b failed at Xapiand:848c9b4c5 (the moved bench's license comment
+unterminated, and `cluster::NodeId` is cert-ca-replace's): fixed at Xapiand:7390ecf3b and
+Xapiand:08f878c6b, the after build compiling the same bench locally; 261223-230255-46acd3 cancelled
+by the tool when Xapiand:08f878c6b moved the head.
+
+Lead's message (the failed bench job): fixed as above; the before job resubmitted as
+261223-231953-52bf7a after the bench compiled locally (the after state, which differs from it only
+by the three alias writes).
 
 ## Result
 
