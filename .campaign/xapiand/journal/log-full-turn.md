@@ -86,7 +86,7 @@ missing piece is Xapiand's follower checkpoint.
 |---|---|
 | A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
 | A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: 261224-162143-c5cf8d (moved) and 261224-162150-23e119 (`--fails-without` at no-d1-r5); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 5: rows for every end of the owed autocommit (C1, C2, busy, published, not pinned) and the `failed` case in Proof, at 0667b05d5 |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 5: rows for every end of the owed autocommit (C1, C2, busy, published, not pinned) and the failed case in its Proof section, at 0667b05d5 |
 | A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
 
 ## Review findings (correctness, dbdfaa30f)
