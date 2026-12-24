@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review
+State: waiting on jobs 261224-040433-046262 261224-040437-14a9ec 261224-040448-de99d5 261224-040451-e70eff 261224-040454-e48197
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,15 +60,13 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 
 ## Next
 
-1. Read 261223-210015-b44931 (A2), 261223-210020-b44608 (A1, A2 at the mutant) and
-   261223-210024-057a48 (A3); CI on the pushed branch (A4).
+1. Read the fix round's jobs (table below); fold results into Evidence; answer the base attribution run
+   261224-034722-97e8c6 (the review's, at 12d5de49a) when it ends.
 
 ## Blocked on
 
-Lead: the fix's owner is outside the file set. Files it needs: src/cluster/shard_map.h,
-src/cluster/shard_map.cc, src/cluster/node.cc, tests/cluster/test_shard_map.cc,
-tests/cluster/CMakeLists.txt (registers tests/test_stop_quorum.py and the `quiesce` case). Built
-there anyway; please widen. None is a query-floor-wiki or cert-ca-replace file as far as I know.
+None. (Round 1's widening was granted; src/engine/sync.* would let `must_not_block()` move to its one home: see
+Rulings.)
 
 ## Evidence
 
@@ -78,6 +76,17 @@ there anyway; please widen. None is a query-floor-wiki or cert-ca-replace file a
 | A2 | stop_quorum 5 rounds beside 4 busy loops at 6cf876ff2: 261223-210015-b44931; at the mutant 2d0f4c64d (--fails-without): 261223-210020-b44608 |
 | A3 | build-test at 6cf876ff2: 261223-210024-057a48 |
 | A4 | <CI after push> |
+
+Fix round 1 (S1) at 75a396317 (code d5da81eef):
+
+| Job | What | For |
+|---|---|---|
+| 261224-040433-046262 | stop_quorum frozen, ready, admitted, 3 rounds beside 4 busy loops | A2 |
+| 261224-040437-14a9ec | the head's ready and admitted at 277bf2db7 (`--ref T=75a396317`), --fails-without | A2 |
+| 261224-040448-de99d5 | the review's probe, run.sh ready admitted acked | probe |
+| 261224-040451-e70eff | TSan: cluster_shard_map quiesce, stop_quorum all cases | probe |
+| 261224-040454-e48197 | build-test (campaign verify) | A3 |
+| 261224-034722-97e8c6 | the review's attribution run at the base 12d5de49a (ready, admitted) | review's |
 
 Superseded by the merge of master (277bf2db7): 261223-205449-2f78da, 261223-205508-fbc84a; and
 261223-205456-c7c2b9 (cancelled by the tool: base commit with the head's test, so "its test
