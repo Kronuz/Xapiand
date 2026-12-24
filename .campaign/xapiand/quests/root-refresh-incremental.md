@@ -5,32 +5,34 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A join, or any root command that writes, costs the root leader time in the records it changed,
+not in every node record. Today `RootRecords::refresh` rebuilds from every record (`collect`, and
+repair's `nodes_of`, src/cluster/membership_root.cc:743, :1125, :1627) on the apply chore: about
+575 ms at 100k records (job 261224-004334-7b3c3e), so about 2 joins a second, and 100k nodes
+rejoining after a restart take about 16 h. Outside the first release (D229).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A seeded model test: after any sequence of root commands, the incremental state equals a
+  full rebuild from the records (every index the refresh maintains); a mutant that skips one
+  command's write set fails it.
+- A2 A join's refresh at N = 1k, 10k and 100k, on macOS and a Linux VM, flat within 2x from 1k to
+  100k, in `docs/perf/root-admit-rate.md` with before and after at named commits.
+- A3 The full suite (build-test, ASSERTS=ON) and TSan on the root tests pass at the landed code.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: from hunt.md (the root leader's refresh row); the commands' own write sets name
+  the records to apply.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The A1 model test against the current full rebuild.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor.
