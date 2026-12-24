@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: waiting on jobs 261224-003301-e2d4eb 261224-003307-cd4f3f and 15 fails-without (fix round 3, F3, ready for review at consensus:29474a1, pushed; Evidence)
+State: ready for review (fix round 3, F3, at consensus:789353d: over-* end on a FAIL line)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -41,8 +41,17 @@ ways). consensus:29474a1.
   advance-none 3967ef7, phase-only 6246fbf, async-site 7684aff, sync-site e1c0479,
   advance-always 2e5e1c8, refused-advances 7ddad0c, verify-unstamped f1b1d4a,
   installing-unstamped 2eb1a14, repeat-before-final f81ae50, repeat-always 2f5bc83.
-- Local: repeat-always makes node 3's loop spin (no output in 120 s): its fails-without jobs
-  fail by ctest's 300 s timeout, not a FAIL line.
+- Local: repeat-always made node 3's loop spin (no output in 120 s; a sample shows node 3's
+  `Node::run` never returning inside one `deliver`): its fails-without jobs died on ctest's 300 s
+  timeout. consensus:789353d (test only) ends over-* on a FAIL line: node 3's Accepted counted at
+  the send, past 500 (R14) a FAIL naming the expected end (TimedOut snapshot_timeout after node 3's
+  last Accepted) and exit; a first flight open 3x snapshot_timeout after that Accepted FAILs the
+  same way. Local: head over-validate/over-activate pass (0 failures, all 8 cases 677 checks);
+  repeat-always FAILs "node 3 sent 501 Accepted" and exits 1 in 3.3 s and 0.04 s.
+- Mutants rebuilt at 789353d: refs/mutants/csp-f3b-* (`.scratch/csp-f3/mutants-b.sh`):
+  advance-none a3e7ceb, phase-only 0f778ff, async-site 3860dd2, sync-site 9be06ce,
+  advance-always beb2cf4, refused-advances 2df3873, verify-unstamped e920718,
+  installing-unstamped b2a6e50, repeat-before-final b1c89fa, repeat-always 0c32b63.
 
 ## Next
 
@@ -118,6 +127,10 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
   test can reach. A code change there would be a fix no test tells apart.
 - R14 (F3) over-* stop at 500 Accepted from node 3 (a step moves the install ~30 times here):
   past it, a repeat without a step is holding the flight; the check names the count.
+- R16 (F3) over-*'s bound on a spin is a count, not a time: node 3's loop repeating without a
+  step never idles, so the cluster's clock does not advance and a deadline in snapshot_timeout
+  cannot fire. The send-side count (R14's 500) catches it; the 3x snapshot_timeout deadline
+  covers a first flight that stays open with the clock moving.
 - R15 (F3) The refused-step test is Worker-level (retained mode 13), at the one refusal the
   install can meet past the final Chunk under quota; the Driver test cannot starve one group's
   replacement pool alone.
