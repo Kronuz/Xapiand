@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review (fix round 2 at consensus:351458b, pushed; jobs 261223-225949-5ccd8f 261223-225955-86b756 and 11 fails-without, Evidence; CI on the branch)
+State: ready for review (fix round 3, F3, at consensus:29474a1; jobs queuing)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,40 +9,52 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Fix round 2 (re-check CHANGES F2; lead's converge ruling d19e57df3: one site moves the install
-position). consensus:351458b.
-- F2: `Worker::snapshot_position` is the count `Checkpoint::moved`; `advance_install()` is its
-  one writer, called by `prepare_one` (a step done in place: sync storage, and the CPU steps on
-  async) and by `finish_maintenance_io` (each storage IO's completion). Class: "each receiver
-  install step moves the position"; sites: sync step, async completion (one call each).
-  Tests: `snapshot_progress_test step-readback` (node 3's 25 reads back at 150 ms each, via a
-  completion seam `SlowedCompletion` on the loop's clock: installed 3745 ms after the final
-  Credit, 1 flight Installed, 0 TimedOut) and `step-storage` (its 6 other storage steps at 1.2 s:
-  5995 ms, same), both checking boundary, term and image bytes by value;
-  `worker_test --install-position` (sync and async: 64 reads back, 68 moves, >= 6 past
-  validation). Docs claim only these steps (snapshot-progress.md table, CHANGELOG, DRIVER.md).
-- N5: gone with the packing (a 64-bit count +1 per step, compared for inequality only).
-- N6: `snapshot_first_flight_test first`: exactly 1 Accepted until node 3's last Credit, >= 1
-  after.
-- N7: nothing (ruling).
-- Mutant commits (refs/mutants/csp-f2-*, children of 351458b; `.scratch/csp-f2/mutants.sh`):
-  advance-none fe03905, phase-only 2f66a22 (64bae5's analog), async-site 4f7c4b7, sync-site
-  1e64804, verify-unstamped 202b5a7 (F1, as 2f6a3d), installing-unstamped 4ca58e2 (N1, as
-  77a4bc), repeat-before-final 29079c0 (N6, R2's).
+Fix round 3 (design CHANGES F3, N8-N10; owner rule V5: lifecycle table and a class sweep both
+ways). consensus:29474a1.
+- Lifecycle table: docs/mechanisms/snapshot-progress.md "Lifecycle past the final Chunk", every
+  receiver install event (each step kind, BeginApplication/BeginBundle completions (N10), steps
+  handed to IO, refused steps, request_install Pressure, ValidateImage, the cutover's durable
+  record, ActivateImage, an unchanged run_one, a fence, a restart, a term change) x moves
+  `moved`, its bound, its test.
+- Class (F3), the dual of F1/F2's: "no stamp without a step: the position moves, and Accepted
+  repeats, only on a completed install step". Sites and their value-checking tests:
+  1. the channel's repeat (only on a changed position): `snapshot_progress_test over-validate`,
+     `over-activate` (one wait 1.5x snapshot_timeout past the final Credit: first flight TimedOut
+     exactly 2000 ms after node 3's last Accepted (within a tick), then node 3 at the leader's
+     boundary, term and image bytes; over-validate by a second flight Installed, over-activate by
+     the first flight's install past the cutover, TooLate). Mutant repeat-always.
+  2. `prepare_one` counts only `prepare_step` true (a refused step): `worker_test` retained
+     mode 13 (incoming cutover refused under a 14000-byte replacement pool: 250 Pressure turns,
+     position held at 6). Mutant refused-advances (the refusal returns true). Runs in the
+     `consensus_worker_install_position` ctest (the prelude runs retained_checkpoint_funding).
+  3. steps handed to IO count once, at completion: `--install-position` exact counts (68 = the
+     last chunk's write, seal, open, 64 reads, end; 6 past validation), sync and async. Mutant
+     advance-always (prepare_one advances whatever prepare_step answers).
+  F1/F2's direction (every step advances) kept: advance-none, phase-only, async-site, sync-site,
+  verify-unstamped (F1), installing-unstamped (N1), repeat-before-final (N6).
+- over-validate and over-activate pass at the head (no defect).
+- N8: bound stated (snapshot-progress.md, DRIVER.md, CHANGELOG): each storage step (a seal) and
+  the cutover's durable record must finish within snapshot_timeout. Hunt row for the lead below.
+- N9: bounded in the table, no code change (R13).
+- N10: the table's "an artifact begun" row.
+- Mutants: refs/mutants/csp-f3-* (children of 29474a1, `.scratch/csp-f3/mutants.sh`):
+  advance-none 3967ef7, phase-only 6246fbf, async-site 7684aff, sync-site e1c0479,
+  advance-always 2e5e1c8, refused-advances 7ddad0c, verify-unstamped f1b1d4a,
+  installing-unstamped 2eb1a14, repeat-before-final f81ae50, repeat-always 2f5bc83.
+- Local: repeat-always makes node 3's loop spin (no output in 120 s): its fails-without jobs
+  fail by ctest's 300 s timeout, not a FAIL line.
 
 ## Next
 
-1. Jobs at consensus:351458b; then the lead's design-lens review of the ruling's code and the
-   correctness re-check. Finding map: F2 = 261223-225827-4d0429, -225832-334750, -225841-14400d,
-   -225847-be500f (advance-none fails step-readback, step-storage, answering, install-position),
-   -225853-036232, -225858-f40211 (phase-only fails step-readback, install-position),
-   -225905-3f599c (async-site fails step-storage), -225911-ce3a0d (sync-site fails
-   install-position) + suite 261223-225949-5ccd8f; N6 = 261223-225934-448c08 (repeat-before-final
-   fails first) + suite; F1 = 261223-225918-369b07; N1 = 261223-225926-02d6a9.
+1. Jobs at consensus:29474a1 (Evidence); then the design re-check of F3 and the correctness
+   re-check of F2.
 
 ## Blocked on
 
-Nothing. Outside the file set (journaled per the lead): `test/worker_test.cc` (F1's sync/async
+Nothing. For the lead, a hunt row (N8, with N1): progress inside one long storage step (a
+seal syncing a large image on a slow disk, or one long cutover record) restarts every flight;
+the bound is stated, not lifted.
+Outside the file set (journaled per the lead): `test/worker_test.cc` (F1's sync/async
 Worker cases; the Driver forces async storage, and the fixture lives there) and
 `test/snapshot_first_flight_test.cc` (`first` asserted exactly one Accepted; now >= 1, since
 the receiver repeats it past the final Chunk).
@@ -98,3 +110,12 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
 - R12 (F2) `step-storage` slows `StoreArtifactOperation`, `ArtifactOpen` and `StorePublication`
   only (not reclaim or appends, which no install step waits on): 6 such steps follow node 3's
   final Chunk.
+- R13 (N9) A fence is bounded in the table, not changed: `run_one` returns at its top for a
+  fenced Worker (close_fenced resets the reception) before the repeat, so the one spurious
+  Accepted needs a fence inside the same `run_one` after its frames are processed, which no
+  test can reach. A code change there would be a fix no test tells apart.
+- R14 (F3) over-* stop at 500 Accepted from node 3 (a step moves the install ~30 times here):
+  past it, a repeat without a step is holding the flight; the check names the count.
+- R15 (F3) The refused-step test is Worker-level (retained mode 13), at the one refusal the
+  install can meet past the final Chunk under quota; the Driver test cannot starve one group's
+  replacement pool alone.
