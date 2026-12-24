@@ -346,7 +346,7 @@ not a write's durability, except where the log's sync is weaker than the checkpo
 
 | Platform, flush mode (D177) | the log's sync before an acknowledgement | the checkpoint's device flush | an acknowledged RESTORE write, before and after S7 |
 |---|---|---|---|
-| macOS, plain (the default) | `F_BARRIERFSYNC`: ordered ahead of later writes, left in the drive's cache | `F_FULLFSYNC`: `PosixIO::flush_device` in `sync_and_commit`'s `settle_journal` and `settle` (T3's profile: 985 samples); an ordering point instead where the loop's durability names one device | before: power-loss durable once the RESTORE answered (its checkpoint flushed the journal device first); after: survives a kill and an OS crash, and a power loss keeps an ordered prefix of it, as a PUT's write does today |
+| macOS, plain (the default) | `F_BARRIERFSYNC`: ordered ahead of later writes, left in the drive's cache | `F_FULLFSYNC`: `PosixIO::flush_device` in `sync_and_commit`'s `settle_journal` and `settle` (T3's profile: 985 samples); an ordering point instead where the loop's durability names one device | before: power-loss durable once the RESTORE answered (its checkpoint flushed the journal device first); after: survives a kill and an OS crash; a power loss can lose every acknowledged write since the last checkpoint (the crash test keeps 0 of 250 every run), as a PUT's write can today |
 | macOS, `--full-flush-ordering` | `F_FULLFSYNC` | `F_FULLFSYNC` | durable at its acknowledgement, before and after |
 | Linux | `fdatasync` | `syncfs` | durable at its acknowledgement, before and after |
 | FreeBSD | `fsync` | the directory's `fsync` | durable at its acknowledgement, before and after |
@@ -359,7 +359,8 @@ Proof: tests/test_indexing_restructure_crash.cc puts the index's files and the g
 (the journal through `Groups::set_journal_io`), writes a checkpointed slice, then a slice of replaces and new keys
 acknowledged with no checkpoint, cuts the power and crashes keeping durable bytes only. With full syncs and with
 Linux's calls, every acknowledged document is there at its version after the reopen, at `ack=quorum` and `ack=none`;
-in macOS plain mode the checkpoint survives whole and the acknowledged writes past it survive as an ordered prefix.
+in macOS plain mode the checkpoint survives whole and what survives past it is an ordered prefix, measured empty (0 of
+250 acknowledged writes every run), so that arm does not check the order of a non-empty prefix.
 Its mutant skips the strata write of every entry above strata's durable head at a recovered open (the replay past
 the checkpoint) and must fail. tests/test_indexing_restructure_turn.cc's `closing` shows a RESTORE without `?commit`
 answers with no checkpoint, reads its writes at once and is checkpointed by the autocommit, at both ack levels, and

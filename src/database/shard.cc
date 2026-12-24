@@ -1510,6 +1510,9 @@ Shard::written_keys(const std::vector<std::string>& terms)
 }
 
 
+static void schedule_autocommit(const Shard& shard);
+
+
 task::task<void>
 Shard::apply_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std::size_t& at, std::chrono::nanoseconds slice, std::unordered_set<std::string>& missed_terms)
 {
@@ -1519,7 +1522,12 @@ Shard::apply_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std:
 	assert(is_write_active());
 
 	if (endpoint().group() != nullptr) {
-		co_await restore_slice(chores, writes, at, slice, missed_terms);
+		try {
+			co_await restore_slice(chores, writes, at, slice, missed_terms);
+		} catch (...) {
+			schedule_autocommit(*this);   // a cut slice's proposed writes still get their autocommit
+			throw;
+		}
 		co_await finish_write(false);
 		co_return;
 	}
@@ -1785,8 +1793,11 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 	std::exception_ptr moved;
 	if (!batches.empty() && entry.group()->marker.cluster != LOCAL_CLUSTER) {
 		entry.leadership_reads.fetch_add(1, std::memory_order_relaxed);
-		const auto lead = co_await leadership(*entry.group());
-		if (lead.term == 0 || lead.term != entry.ready_term_ || entry.seam_term_moves.exchange(false)) {
+		auto lead = co_await leadership(*entry.group());
+		if (entry.seam_term_moves.exchange(false)) {
+			++lead.term;   // the seam answers the next term, as a re-election would
+		}
+		if (lead.term == 0 || lead.term != entry.ready_term_) {
 			moved = std::make_exception_ptr(NotLeader(lead.leader, "The shard's group changed term during a RESTORE slice"));
 		}
 	}

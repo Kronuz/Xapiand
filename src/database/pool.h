@@ -277,7 +277,7 @@ class ShardEndpoint : public Endpoint
 	bool unapplied_ = false;
 
 public:
-	// leadership() reads by ensure_ready(), and a seam that moves the term before a slice proposes (tests only).
+	// leadership() reads by ensure_ready(), and a seam that moves the term a slice reads before it proposes (tests only).
 	static inline std::atomic<std::uint64_t> leadership_reads{0};
 	static inline std::atomic<bool> seam_term_moves{false};
 	// The checkpoints commit_group ran, every index's (tests only).
