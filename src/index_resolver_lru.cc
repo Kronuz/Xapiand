@@ -417,24 +417,6 @@ IndexResolverLRU::IndexResolverLRU(ssize_t resolver_cache_size, std::chrono::mil
 }
 
 
-std::vector<std::vector<std::shared_ptr<const Node>>>
-IndexResolverLRU::resolve_nodes(const IndexSettings& index_settings)
-{
-	L_CALL("IndexResolverLRU::resolve_nodes({})", shards_to_obj(index_settings.shards).to_string());
-
-	std::vector<std::vector<std::shared_ptr<const Node>>> nodes;
-	for (auto& shard : index_settings.shards) {
-		std::vector<std::shared_ptr<const Node>> node_replicas;
-		for (auto name : shard.nodes) {
-			auto node = Node::get_node(name);
-			node_replicas.push_back(std::move(node));
-		}
-		nodes.push_back(std::move(node_replicas));
-	}
-	return nodes;
-}
-
-
 // The settings of an index just read, as the resolver takes them: a missing replica asks to rebuild, no settings at all
 // are the defaults of a new index.
 static void
@@ -788,18 +770,18 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 		try {
 			Endpoints endpoints;
 
-			auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
-			auto nodes = resolve_nodes(index_settings);
+			const auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
 			bool retry = !rebuild;
 			rebuild = false;
 
-			int n_shards = nodes.size();
+			const auto n_shards = index_settings.shards.size();
 			size_t shard_num = 0;
-			for (const auto& shard_nodes : nodes) {
+			for (const auto& shard : index_settings.shards) {
 				auto path = n_shards == 1 ? unsharded_normalized_path : strings::format("{}/.__{}", unsharded_normalized_path, ++shard_num);
 				if (!unsharded.second || path == endpoint.path) {
 					Endpoint node_endpoint;
-					for (const auto& node : shard_nodes) {
+					for (const auto& name : shard.nodes) {
+						const auto node = Node::get_node(name);
 						node_endpoint = Endpoint(path, node);
 						if (writable) {
 							if (Node::is_active(node)) {
