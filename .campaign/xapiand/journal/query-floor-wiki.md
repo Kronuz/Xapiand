@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: ready for review (r7: master merged at Xapiand:2efe3567f, change 5 reverted at Xapiand:95a94b7e5; jobs next)
+State: waiting on jobs 261224-125355-9baa1e 261224-125416-09157b 261224-125418-edcfaf 261224-125430-5418a6 (r7, at the master merge Xapiand:2efe3567f; code = Xapiand:908ef1c2a)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,30 +12,17 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
-  (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
-  261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
-- r5 read (docs "r5": per stage with the C client, A3 before and after, A3's result): every r5 job exit 0 except the
-  suite 261223-143954-148a11 (cluster_cert_renewal_process_exchange, the lead's rerun 261223-185026-0f27b1). Reader
-  `$Q/r5read.py wiki|logs|stage` beside abread.py; finals via closing_floor.py at Xapiand:37f4fec42. Docs and journal
-  only, one commit.
-- r6 close (A3 split to query-floor-table by the converge rule): change 5's identity run locally under quiet light at
-  Xapiand:a568c7d2e's binaries (iteration, not evidence): C-wiki base -> c5 0 of 876 bodies differ, C-logs 0 of 1290;
-  change 5 stays. Final-head evidence queued at fd94be68d (A1 p1 again, A2 stage split, A2b p2 again, the suite).
-  No master merge here: indexing-throughput lands first and changes search_views.cc, so the one merge waits for it.
-- r6 A/B read, change 5 reverted (Xapiand:95a94b7e5): `$Q/r6ab.py wiki` over 9c3136..4a0c19, c5/base p50 1.10-1.27
-  on every C-wiki class against an A/A (c5 again / c5) of 0.84-0.98: no win, the third loser in a row (D198).
 - r7 (after indexing-throughput landed): `git merge master` at Xapiand:2efe3567f, clean (the revert left this branch
   no search_views.cc hunk; master's is restore_database_view, the write path). Final-head evidence at the merge.
 
 ## Next
 
-1. Read the final-head jobs when they end: identity b56b9c / 7273e5 (change 5 stays only if both exit 0; else revert
-   a568c7d2e's src/server/search_views.cc hunk and rerun A2's stage split with bin/xapiand-S-6e4ad7839), A2 stage
-   261223-233115-af737f, A1 p1 261223-233120-b1459b, A2b p2 261223-233149-0e2720, suite 261223-233207-036bf7; CI run
-   51516275952 at fd94be68d. A failed suite or CI test: compare with hunt.md (test_node ack_none is line 752).
-2. After indexing-throughput lands: `git -C <worktree> merge master` (search_views.cc), suite again; the jobs above
-   stay valid at the merge (main's code).
+1. Read r7's jobs when they end: suite 261224-125355-9baa1e (A1); A2b p2 split, S 261224-125416-09157b and X
+   261224-125418-edcfaf (out `$Q/r8/p2`, read as p2 was; a CPU-speed-limit exit 124 reruns that half alone); A2 stage
+   split at the merge 261224-125430-5418a6 (builds bin/xapiand-S-908ef1c2a; out `$Q/r8/stage`, read with
+   `$Q/r5read.py stage` as 8d9d35). A failed suite test: compare with hunt.md first (cluster flakes, test_node ack_none).
+2. Tabulate r7 in docs "r7" (stage split at the merged head beside r5's 8d9d35; p2 beside e3), then State "ready for
+   review" for the lead's landing; A3 stays query-floor-table's (converge split).
 
 ## Blocked on
 
@@ -52,10 +39,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 (final head) | p1 again at fd94be68d: 261223-233120-b1459b (profpair.sh, S fix 2 444ba0a3d, S bump b8ba49455, X; docs "A1"); suite 261223-233207-036bf7 |
-| A2 (final head) | stage split at fd94be68d with change 5's binary: 261223-233115-af737f (r5's 8d9d35 again; docs "r5" "Per stage", "r6" p8 261223-191226-b009c9) |
-| A2b (final head, tagged A2: the tool has no A2b) | p2 again at fd94be68d: 261223-233149-0e2720 (profcorpus.sh, C-logs agg, S b8ba49455 and X; docs "e3", g1-g5) |
-| A3 (r6 change 5, docs "r6") | identity 261223-231600-b56b9c (C-wiki), 261223-231605-7273e5 (C-logs); A/B rounds 261223-231608-9c3136 -231610-0c4688 -231612-0b5b97 -231614-c6df47 -231616-4a0c19; build 261223-193954-35e2e6 (bin/xapiand-S-a568c7d2e) |
+| A1 (merged head, r7) | suite 261224-125355-9baa1e at Xapiand:908ef1c2a; p1 at fd94be68d 261223-233120-b1459b (exit 0; profpair.sh on pinned binaries S fix 2 444ba0a3d, S bump b8ba49455, X: no head code in it, so it holds at the merge; docs "A1") |
+| A2 (merged head, r7) | stage split at the merge 261224-125430-5418a6 (bin/xapiand-S-908ef1c2a, the head's own binary; r5's 8d9d35 again, docs "r5" "Per stage", "r6" p8 261223-191226-b009c9) |
+| A2b (merged head, r7; untagged: the tool has no A2b) | p2 split in two: S 261224-125416-09157b, X 261224-125418-edcfaf (profcorpus.sh, C-logs agg, pinned S b8ba49455 and X; docs "e3", g1-g5) |
+| A3 (r6 change 5, reverted at Xapiand:95a94b7e5: no win; docs "r6") | identity 261223-231600-b56b9c (C-wiki), 261223-231605-7273e5 (C-logs); A/B rounds 261223-231608-9c3136 -231610-0c4688 -231612-0b5b97 -231614-c6df47 -231616-4a0c19; build 261223-193954-35e2e6 (bin/xapiand-S-a568c7d2e) |
 | A2 (r6 profile p8, docs "r6") | 261223-191226-b009c9 (phrprof.sh: S and X up at once, both clients interleaved over 30 rounds, then `sample` per arm, client, phrase class): the excess is libmalloc's medium `madvise` in Request::decode's DOM free, not the engine |
 | A3 (r5 result, D224; docs "r5" "A3's result") | not met at and/phrase p50: strict median head/X and/count 0.91, and/search 0.92, phrase/count 0.91, phrase/search 0.90; final 0.788, 0.8005, 0.885, 0.817; phrase/count p99 final 1.155 (strict median 0.77); every other C-wiki class and the C-logs agg cells meet (jobs in the next row) |
 | A3 (r5 identity of the instrument, D224) | C-wiki 261223-143831-adff3e, C-logs 261223-143835-968395 (idcheck.sh: request bytes and S/X responses, latclient against the driver's client) |
@@ -78,7 +65,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | identity 261221-180626-1fd96f (C-wiki kept set), 261221-180632-b4392a (C-logs agg): bodies master rebuild -> c1 -> c2 -> c3 -> head; timing part open (`and`/phrase p50, phrase p99) |
 | A2b | profile p2 261221-130148-dbb100; e3 (docs "e3", done) 261221-164521-c99861, -164523-42dc1e, -164524-b136c2, -164526-51c28e, -164527-91837b |
 
-Examined, not evidence: suites 261223-143954-148a11 (exit 8, cluster_cert_renewal_process_exchange) and the lead's rerun 261223-185026-0f27b1 (exit 8, test_serialize_validation_date_http, cluster_process_fanout, cluster_parity_delete_removed), replaced by 036bf7; CI run 51477917739 at 00416dcfd red only on test_node's test_ack_none_answers_at_placement_and_linearizable_reads_wait_for_it under ASan+UBSan (the master flake hunt.md line 752); suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
+Examined, not evidence: r7 replaced the fd94be68d final-head jobs (change 5's code): suite 261223-233207-036bf7
+(exit 0), stage 261223-233115-af737f (exit 0, change 5's binary bin/xapiand-S-a568c7d2e, not the reverted head's), identity
+261223-231600-b56b9c and -231605-7273e5 (exit 0, change 5's identity: moot after the revert), p2 261223-233149-0e2720
+(exit 124: quiet's CPU speed limit at 86% in the X arm, the command itself exit 0; split in two at r7); suites 261223-143954-148a11 (exit 8, cluster_cert_renewal_process_exchange) and the lead's rerun 261223-185026-0f27b1 (exit 8, test_serialize_validation_date_http, cluster_process_fanout, cluster_parity_delete_removed), replaced by 036bf7; CI run 51477917739 at 00416dcfd red only on test_node's test_ack_none_answers_at_placement_and_linearizable_reads_wait_for_it under ASan+UBSan (the master flake hunt.md line 752); suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
 
 Criteria at Xapiand:42f8dd8e0 (src = master's + the node walk): A1 located and done in docs, suite rerun the lead's;
 A2 done (p4-p7, t2-t9, r5's stage split); A2b done (e3, g1-g5; r5: both cells meet at every reading); A3 identity done
@@ -86,8 +76,8 @@ per change and for latclient, timing not met at and/phrase p50 (r5); A4 row abov
 
 ## Result
 
-What landed here: changes 1-3 (early), the records view, the resolver's node walk and r6 change 5 (Request::decode's
-DOM in a 4 KiB frame buffer, Xapiand:a568c7d2e). A1 located (docs "A1": no other repository's function holds the bump's
+What lands here: changes 1-3 (early), the records view and the resolver's node walk. r6 change 5 (Request::decode's
+DOM in a 4 KiB frame buffer, Xapiand:a568c7d2e) is reverted at Xapiand:95a94b7e5: its A/B shows no win. A1 located (docs "A1": no other repository's function holds the bump's
 cost; per-request medium frees, taken by changes 1 and 2), A2 per class and per stage (docs "A2 per class", "r4",
 "r5", "r6"), A2b (docs "e3", g1-g5, r5). r6's cause of phrase's Operation-Time excess: libmalloc's medium-zone
 `madvise` when the 64 KiB rapidjson pool chunk is freed per request (p8, 261223-191226-b009c9; docs "r6").
@@ -137,6 +127,16 @@ For query-floor-table (A3, measured on master after this lands; `$S` = /Users/kr
   E1 and its test are back on the branch (Next 1-3). State is off "blocked".
 
 ## Rulings I made
+
+- r7: change 5 stays reverted (Xapiand:95a94b7e5), against the lead's "change 5 stays" (which read Next 1's identity
+  rule, written before the A/B was read): identity passed, but the five strict rounds read c5/base 1.10-1.27 at p50 on
+  every C-wiki class beside an A/A of 0.84-0.98, no win (D198: one change, A/B beside an A/A, the third loser stops).
+  A no-win change is reverted, as changes 4, E1 and site E were. Restoring it is one revert of 95a94b7e5 if the lead
+  rules otherwise; the stage split would then rerun with its binary.
+- r7's merge does not change what the profiles measured: p1, p2 and p8 run pinned binaries (444ba0a3d, b8ba49455,
+  6e4ad7839, X), and the merged head's src differs from bin/xapiand-S-6e4ad7839's only in master's 11 files
+  (restore_database_view and DocIndexer::commit on the write path, shard.cc/pool.h restore slices, cluster root
+  membership); none is on the search request path the bench runs. The stage split still reruns on the head's own binary.
 
 - No master merge at this head: master's 9 files are cluster code and records, and indexing-throughput must land first
   and changes src/server/search_views.cc; one merge after it, with the suite again. The final-head jobs run at

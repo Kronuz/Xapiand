@@ -286,3 +286,20 @@ change set reaches 0.8; A4 row above.
 - E1's test (a read of a recorded index reads no settings, even uncached: loads() unchanged, endpoints equal the
   write's) is parked as .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch: tests/test_node.cc is
   outside the set (Blocked on).
+- r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
+  (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
+  261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
+
+- r5 read (docs "r5": per stage with the C client, A3 before and after, A3's result): every r5 job exit 0 except the
+  suite 261223-143954-148a11 (cluster_cert_renewal_process_exchange, the lead's rerun 261223-185026-0f27b1). Reader
+  `$Q/r5read.py wiki|logs|stage` beside abread.py; finals via closing_floor.py at Xapiand:37f4fec42. Docs and journal
+  only, one commit.
+
+- r6 close (A3 split to query-floor-table by the converge rule): change 5's identity run locally under quiet light at
+  Xapiand:a568c7d2e's binaries (iteration, not evidence): C-wiki base -> c5 0 of 876 bodies differ, C-logs 0 of 1290;
+  change 5 stays. Final-head evidence queued at fd94be68d (A1 p1 again, A2 stage split, A2b p2 again, the suite).
+  No master merge here: indexing-throughput lands first and changes search_views.cc, so the one merge waits for it.
+
+- r6 A/B read, change 5 reverted (Xapiand:95a94b7e5): `$Q/r6ab.py wiki` over 9c3136..4a0c19, c5/base p50 1.10-1.27
+  on every C-wiki class against an A/A (c5 again / c5) of 0.84-0.98: no win, the third loser in a row (D198).
+
