@@ -110,7 +110,7 @@ namespace {
 
 // The hook allocates nothing and reads no thread_local (a TLV's first touch allocates).
 std::atomic<bool> count_all{false};
-std::atomic<pthread_t> count_thread{nullptr};
+std::atomic<pthread_t> count_thread{};
 std::atomic<std::uint64_t> counted{0};
 
 #if IR_COUNTED
@@ -224,13 +224,13 @@ template <typename F>
 std::uint64_t count_allocations(bool all, F&& f) {
 #if IR_COUNTED
 	counted.store(0);
-	count_thread.store(all ? nullptr : pthread_self());
+	count_thread.store(all ? pthread_t{} : pthread_self());
 	count_all.store(all);
 	malloc_logger = &count_hook;
 	f();
 	malloc_logger = nullptr;
 	count_all.store(false);
-	count_thread.store(nullptr);
+	count_thread.store(pthread_t{});
 	return counted.load();
 #else
 	f();
