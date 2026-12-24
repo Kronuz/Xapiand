@@ -37708,9 +37708,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T05:45:19",
+      "updated": "2026-12-24T11:15:51",
       "worktree": "../Xapiand-wt/xapiand/indexing-table"
     },
     "indexing-throughput": {
