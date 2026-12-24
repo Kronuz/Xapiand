@@ -17361,6 +17361,21 @@
         "todo": "14601cd3"
       },
       "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261223-210015-b44931, 261223-210020-b44608 and 261223-210024-057a48, which passed 6 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T02:47:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T02:47:15",
+      "by": "campaign",
+      "closed": "cert-ca-replace waits on root-pin-index (in fix round, reruns queued) and consensus-graceful-close (accepted, lands after consensus-snapshot-progress); msg-8/msg-9 queued for its next round",
+      "id": "msg-1393",
+      "settles": {
+        "todo": "1d1aa878"
+      },
+      "text": "to do, critical path first:\ntodo: resume cert-ca-replace (nothing moved it for 4 h: waiting on landings: root-pin-index (per_member from its indexed rate) and consensus-graceful-close (the pin bump, then live, live-file, rotate-stall); new): `campaign status cert-ca-replace`, or park it with a reason"
     }
   ],
   "pins": [
