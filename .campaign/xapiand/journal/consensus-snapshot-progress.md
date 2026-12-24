@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: waiting on jobs 261224-004632-7efa38 261224-004632-28e28a and 15 fails-without (fix round 3, F3, ready for review at consensus:789353d, pushed; Evidence)
+State: ready for review (fix round 4, C1 + N11, test and docs only, at consensus:dc9a44a)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,6 +9,21 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+Fix round 4 (design re-check C1, N11; test and docs only, consensus:dc9a44a; no code moves).
+- Class (C1 = F2's): every install step moves the position, a test per step. Sites: each step
+  `advance_install` counts (the last chunk's write, the application's seal, the verification's
+  open, each 64 KiB read back, the verification's end, the cutover, the bundle's encoding,
+  begin, chunk and seal, the publication). One value-checking test covers them all: `step`
+  (both parameters) checks node 3's Accepted == 1 (the Begin) + 4 + reads + 6, reads derived
+  from the image (ceil(bytes / 64 KiB) = 25): 36. A dropped advance at any one step reads 35.
+- Local at dc9a44a: step-readback and step-storage pass (Accepted 36). Mutants at
+  refs/mutants/csp-c1-* (children of dc9a44a, `.scratch/csp-c1/mutants.sh`): phase-only
+  971c172 FAILs both (step-storage 1 failure, the count; step-readback 44 of 36, 10 timed out);
+  publish-skip 9f7eb46 and open-skip e7a0e67 FAIL both on the count alone (35 of 36).
+- Bundle (C1 item 3): docs narrowed, no multi-chunk case (R17).
+- N11: snapshot_first_flight_test.cc:215 indented.
+
+Fix round 3 (F3):
 Fix round 3 (design CHANGES F3, N8-N10; owner rule V5: lifecycle table and a class sweep both
 ways). consensus:29474a1.
 - Lifecycle table: docs/mechanisms/snapshot-progress.md "Lifecycle past the final Chunk", every
@@ -131,6 +146,13 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
   step never idles, so the cluster's clock does not advance and a deadline in snapshot_timeout
   cannot fire. The send-side count (R14's 500) catches it; the 3x snapshot_timeout deadline
   covers a first flight that stays open with the clock moving.
+- R17 (C1) No multi-chunk bundle case: the incoming bundle is the receiver's frozen state at
+  its cutover (configuration, hard state, retained entries), a few hundred bytes here; past
+  64 KiB needs retained entries the isolated receiver never holds before the install. The docs
+  name the one chunk the tests drive: the lifecycle table's "the bundle's chunk (the tests
+  drive one)", CHANGELOG "the bundle's chunk".
+- R18 (C1) `step`'s expected count is named by step, with the reads from the image size, not a
+  literal 36; both parameters check it (phase-only, publish-skip, open-skip each FAIL both).
 - R15 (F3) The refused-step test is Worker-level (retained mode 13), at the one refusal the
   install can meet past the final Chunk under quota; the Driver test cannot starve one group's
   replacement pool alone.
