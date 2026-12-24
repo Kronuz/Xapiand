@@ -18028,6 +18028,21 @@
         "todo": "e55350e3"
       },
       "text": "to do, critical path first:\ntodo: finish delete-race-whole (nothing moved it for 76 min: ready for review (fix round 1 passed: aa44dd, b96078, 045767; mutants d1e45c, ef1fa4; master merged at f20132089 after query-floor-wiki landed; reruns at the head queued by the lead); to land: criteria without evidence at 4c340874a8f3: A3 (A3: 261223-230642-870b98 cancelled, 261223-234237-ef1fa4: the code its mutation reverts, or its test, changed (src/index_resolver_lru.cc, src/index_resolver_lru.h): submit a mutant of the code at 4c340874a8f3; `campaign status delete-race-whole` lists them); new): `campaign status delete-race-whole`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T17:35:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T17:35:24",
+      "by": "campaign",
+      "closed": "master merged at 17e87ba91; the increment landed and pushed",
+      "id": "msg-1434",
+      "settles": {
+        "todo": "94da018c"
+      },
+      "text": "to do, critical path first:\ntodo: finish master-rows-red (nothing moved it for 77 min: ready for review (harness fixes land early; master merged at b04eaa14f; suite 8b2626 passed; the FreeBSD lsof fix waits for cluster-flakes, which owns its file); to land: master changed 14 files since quest/xapiand/master-rows-red branched (e.g. docs/perf/query-floor-wiki.md): merge master into it (`campaign land master-rows-red --merge-main`); new): `campaign land master-rows-red --merge-main`"
     }
   ],
   "pins": [
