@@ -25125,6 +25125,50 @@
       "updated": "2026-12-22T22:29:02",
       "worktree": ""
     },
+    "consensus-graceful-close": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:macos-arm64",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/host_transport.h",
+        "include/consensus/transport/connection.h",
+        "test/transport/links_test.cc",
+        "test/transport/connection_test.cc",
+        "docs/mechanisms/host-transport.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "planned",
+      "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
+      "updated": "2026-12-23T19:48:07"
+    },
     "consensus-group-last": {
       "accepted": {},
       "after": [],
