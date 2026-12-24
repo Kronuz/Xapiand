@@ -773,3 +773,5 @@ quest fixes them (2 of 5 on 11-20).
 - `owner_break` asserts do not print `what`, so a CI abort (owner.hh:55) names no site (2026-12-23).
 - strata write-buffer budget per index under many-indexes load: unmeasured (indexing-throughput architecture review, 2026-12-23).
 - msgpack: a body stored into a place keeps its original `_pos` and `_key`, so a put over that key writes `kv[-1]` (2026-12-23, msgpack-map-blocks R1 fix round N6; UBSan at msgpack_modify.h:379, on main too; repro msgpack-wt/xapiand/msgpack-map-blocks/.scratch/r1-fix/put_stored.cc). The random model uses fresh keys to avoid it; fix after msgpack-map-blocks lands.
+- A coordinator holding no replica of an index keeps its settings after a DELETE: the tombstone never names it (2026-12-23, delete-race-whole review F3, on master, unprobed: needs several nodes).
+- A relay with no place saves an index's settings after the leave dropped the index (2026-12-23, delete-race-whole review F4, on master, unprobed: needs several nodes).
