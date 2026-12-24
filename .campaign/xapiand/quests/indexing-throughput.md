@@ -16,7 +16,6 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 - A4 One encode: each document is encoded once on its way to strata; output identical.
 - A5 Parallel per-shard write (after cluster lands): documents for different shards index concurrently; one shard's order, durability and the commit row are unchanged. A TSan run, a crash test and a mutant.
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 ## Contracts
 
@@ -71,6 +70,17 @@ Changes no wire, disk or public API format: documents, ids, terms and index byte
 
 Lead, 2026-12-23 (converge): split A3 into indexing-allocations.
 
+- Lead, 2026-12-23 (A5, A6, CI): A5 means its text. Master already writes different shards at once,
+  one child per shard (handler.cc:3349-3397), and the two-shard crash arm, TSan and the
+  one-child mutant prove it. The design's S5 pipelining is not this quest's: it becomes a hunt row.
+  harness/async_allowlist.tsv joins the file set for `seam_tap_mtx`'s row (shard.cc:1620, test-only,
+  WorkPool worker). A6's Linux half runs on document-gate's qemu VM (D105) with
+  memory-floor-linux's job.sh, after the landing code is fixed. The TSan crash-test abort (strata
+  `owner_break`, plain_macos ack=none, 1 of 4 CI runs) blocks landing until its stack is read and
+  attributed.
+
+Lead, 2026-12-23 (converge): split A6 into indexing-table.
+
 ## May land early
 
 Behavior-preserving steps with identical output and their own before/after (a step that is slower is reverted, not landed).
@@ -79,3 +89,5 @@ Behavior-preserving steps with identical output and their own before/after (a st
 
 T1 Profile master: CPU per phase, allocations per site, pool lanes, both corpora, macOS (Linux in our VM for the lane question); a ranked list of steps with expected gains (performance, strong, high).
 T2 onward: the ranked steps, one at a time, each with identity and a before/after.
+- Lead, 2026-12-24: T4's mutants 261223-181906-1e871d and -7b3f9e are dropped from A4: they mutate T4's speculation, removed by T4's revert (Xapiand:16104062e); M2's pass was vacuous (its guard matched shard.cc:1555), not a survivor. A5 reads as written: different shards write concurrently with one shard's order, durability and commit row unchanged. Design S5 (pipelining one shard's chain past the quorum wait) is a separate mechanism, not this quest. C2 stays blocking until its CI TSan abort (owner_break, owner.hh:55) is root-caused from the CI stack.
+- Lead, 2026-12-24: C2 is root-caused as master's (job journal Xapiand:0f4a2107d): a shutdown close chore runs while a group's ack=none applies still read off the lease (shard_group.cc:386 vs pool.cc:1882); 6 of 6 old-shape runs break at master, 2 of 53 at the branch. Filed as quest shutdown-applies-race. C2 stops blocking this quest: it is confirmed by that root cause, not by a fix here.

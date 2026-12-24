@@ -32,6 +32,15 @@ quest depending on it can start before it lands.>
   3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
   own quests in those repositories.
 - Owner, 2026-12-23 (D223): in the first release.
+- Lead, 2026-12-23: the design step owns docs/design/indexing-allocations.md only; the code files
+  (indexing-throughput's set, Kronuz/msgpack and strata as their own quests) join when
+  indexing-throughput lands (`after`).
+
+- Lead, 2026-12-23 (design review, CHANGES B1-B4): the revision fixes B1-B4 and folds N1-N10.
+  Q1 (a): views only, strata owns what it keeps (B3). Q2 (a) once B2's links no longer own.
+  Q3 (a): merges count toward A3 (background work is not free); A3 is measured after
+  indexing-throughput lands. Q4: the msgpack, strata and prospect quests start once the revision's
+  re-check approves, and S4 lands with S5's pin bump (N8). A3's proof adds peak-memory rows (B1).
 
 ## May land early
 
@@ -42,3 +51,4 @@ everything waits for the review; `land --upto` refuses then.>
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-24 (converge, design round 3, owner rule V5): ruling: one charging rule for every pended `Admitted`. Limits gains a class table, one row per allocation a pending document holds (region, heap term, `engine::Document`'s fields_/table_/names, `held_bytes`, the body's later zone chunks and key indexes), each naming where it lives and who charges it, deliberate non-charges included (N16). `pend` charges what lives outside the region for every document, plus `held_bytes` when the document's resource is not the current region (L1.5's check). A failed or termless object pended today with no charge (N15, handler.cc:3508-3512) gets a row and a charge: the bound covers every pended object. The test is an identity, not a bound: at each swap in S3's RESTORE runs `pending_held_bytes()` equals the region's taken bytes plus `pend`'s outside charge per pending document, and a count cell (distinct ids each holding about P/8 flush by the ninth: `pending()` <= 9) fails without the heap charge. The next review is a design re-check of this ruling (review re-check 3, Xapiand:194c9f505).

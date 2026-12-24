@@ -53,6 +53,11 @@ Existing `reload(tls)` without rotate keeps today's behavior.
   (sanitizer CI slows heartbeats past the election timeout) is not the rotation's, and any term the
   rotation moves still moves after this read and fails :1803. K1's 15 s transfer bound is paired
   with `transfers_timed_out == 0`, so a restart can no longer hide inside the bound.
+- Lead, 2026-12-23 (R13): the rotate-held segfault was the test's own (node 3 read through
+  `c.nodes[3]` before the constructor returned, groups_test.cc:1679 at 7fa6d4a), fixed at
+  consensus:c9620a7. K1's 15 s stays: the `transfers_timed_out == 0` misses in local ASan runs of
+  48-101 s at load 70-100 are the leader's total-time snapshot deadline (core.h:1912), a
+  pre-existing liveness defect now its own quest, consensus-snapshot-progress; CI decides here.
 
 ## May land early
 
