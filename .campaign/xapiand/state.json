@@ -7,21 +7,27 @@
   ],
   "converge": {
     "cert-ca-replace": {
-      "at": 1798039919.237798,
+      "at": 1798125922.0459929,
       "base": {
         "correctness": 0,
-        "design": 2
+        "design": 5
       },
       "decisions": [
         {
           "at": "2026-12-23T09:32:02",
           "was": "converge cert-ca-replace: a blocking design finding of class 'link rotation without aborts' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "fb5395db750afb655d785c1edee970f15333f8b6",
+          "at": "2026-12-24T09:25:23",
+          "was": "converge cert-ca-replace: 3 design review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per the architecture review (reviews/cert-ca-replace-architecture.md, Xapiand:fb5395db7): delete the node-side narrowing timer and the F4 table (D10-D13, N23); one clause at ca_replace.cc:67: resigning advances to settle only when every up member signed and drain_by plus one handshake deadline (35 s) has passed since progress_, so a node narrows at apply as approved at bc2f7d31d. The invariant: a CA leaves a node's trust only after every live link carrying a leaf under it has ended. Tests: unit driver rows on the fake clock, mutant settle-on-reports, rotate-stall with no settle hold, unverified 0 and rotate_aborted 0. F4 cause 2 is root-caused from that run before another design round; a split only if it is a group leader's rotation with a call in flight (the owner's call).; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
       "evidence": 0,
       "ruling": {
-        "text": "Link rotation is break-before-make on consensus as pinned: started calls finish, queued calls wait for the redial within drain_by, and A1 reports the p99 during a rotation with a large streaming write in flight. Make-before-break is a follow-up decided by those numbers. Renewal answers every step, start included: at start, a two-CA bundle whose leaf is not under its first CA makes a round due within [0, W). Revision 3 is the last text round; a further finding of these classes is settled by an executable model."
+        "text": "Per the architecture review (reviews/cert-ca-replace-architecture.md, Xapiand:fb5395db7): delete the node-side narrowing timer and the F4 table (D10-D13, N23); one clause at ca_replace.cc:67: resigning advances to settle only when every up member signed and drain_by plus one handshake deadline (35 s) has passed since progress_, so a node narrows at apply as approved at bc2f7d31d. The invariant: a CA leaves a node's trust only after every live link carrying a leaf under it has ended. Tests: unit driver rows on the fake clock, mutant settle-on-reports, rotate-stall with no settle hold, unverified 0 and rotate_aborted 0. F4 cause 2 is root-caused from that run before another design round; a split only if it is a group leader's rotation with a call in flight (the owner's call)."
       }
     },
     "cert-renewal": {
@@ -19591,7 +19597,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-23T22:15:50",
+      "updated": "2026-12-24T09:25:23",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
