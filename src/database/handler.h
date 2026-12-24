@@ -32,6 +32,8 @@
 #include <cstdint>                           // for std::uint64_t
 #include <functional>                        // for std::function
 #include <memory>                            // for std::shared_ptr, std::make_shared
+#include <memory_resource>                   // for std::pmr::memory_resource
+#include <mutex>                             // for std::mutex
 #include <optional>                          // for std::optional
 #include <span>                              // for std::span
 #include <stddef.h>                          // for size_t
@@ -94,7 +96,7 @@ class Schema;
 class DatabaseHandler;
 
 // The prepare of a plain `index` object against `schema`, as a RESTORE's prepare chore runs it.
-std::tuple<std::string, engine::Document, MsgPack> prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq);
+std::tuple<std::string, engine::Document, MsgPack> prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq, std::pmr::memory_resource* resource = std::pmr::get_default_resource());
 
 // The key of a new document whose numeric id the shard issues: a numeric key always has a value after its 'N'.
 inline constexpr std::string_view NEW_NUMERIC_KEY = "N";
@@ -487,6 +489,7 @@ struct DocIndexerStats {
 	std::atomic<std::size_t> deferred{0};
 	std::atomic<std::size_t> children{0};   // the cap of the latest parallel run
 	std::atomic<std::size_t> freed_in_rounds{0};   // parsed bodies a run's prepare chores freed before its end
+	std::atomic<std::size_t> stragglers{0};   // documents prepared past a round's schema change, dropped (L1.3)
 
 	void reset() noexcept {
 		largest_range = 0;
@@ -496,6 +499,7 @@ struct DocIndexerStats {
 		deferred = 0;
 		children = 0;
 		freed_in_rounds = 0;
+		stragglers = 0;
 	}
 };
 
@@ -559,6 +563,62 @@ public:
 };
 
 
+// A pending generation's storage (docs/design/indexing-allocations.md, D1, L1): blocks of 64 KiB from the heap,
+// each prepare chore bump-allocating in a block of its own (a Lease) and handing its unused tail back when it ends;
+// nothing is freed before the whole region is. An allocation with no lease on its thread takes the lock.
+class Region final : public std::pmr::memory_resource {
+public:
+	static constexpr std::size_t BLOCK = 64 * 1024;
+
+	Region() = default;
+	~Region() override { release(); }
+	Region(const Region&) = delete;
+	Region& operator=(const Region&) = delete;
+
+	// The bytes of the blocks the region took from the heap: what it holds.
+	std::size_t taken() const noexcept { return taken_.load(std::memory_order_relaxed); }
+
+	// Frees every block; nothing may point into them.
+	void release() noexcept;
+
+	// This thread's block of the region for one synchronous section (a chore's prepares).
+	class Lease {
+	public:
+		explicit Lease(Region& region) noexcept;
+		~Lease();
+		Lease(const Lease&) = delete;
+		Lease& operator=(const Lease&) = delete;
+
+	private:
+		friend class Region;
+		Region& region_;
+		Lease* outer_;
+		char* at_ = nullptr;
+		char* end_ = nullptr;
+	};
+
+	// Every live region's bytes, and their high-water mark since a test reset it.
+	static inline std::atomic<std::size_t> live_bytes{0};
+	static inline std::atomic<std::size_t> peak_bytes{0};
+
+private:
+	void* do_allocate(std::size_t bytes, std::size_t align) override;
+	void do_deallocate(void*, std::size_t, std::size_t) noexcept override { }
+	bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override { return this == &other; }
+
+	// Under the lock: a returned tail of at least `bytes`, else a new block of at least BLOCK.
+	std::pair<char*, char*> take(std::size_t bytes);
+	void* block(std::size_t bytes);
+
+	std::mutex mutex_;
+	std::vector<std::pair<void*, std::size_t>> blocks_;
+	std::vector<std::pair<char*, char*>> tails_;
+	std::pair<char*, char*> shared_{nullptr, nullptr};   // the allocations with no lease
+	std::atomic<std::size_t> taken_{0};
+	static thread_local Lease* lease_;
+};
+
+
 struct DocIndexerSeams {
 	std::atomic<std::size_t> objects_per_prepare{0};
 	std::atomic<std::size_t> writes_per_slice{0};
@@ -605,6 +665,10 @@ class DocIndexer {
 	// other stored read is prepared, at their bound, and at the commit. Kept across batches: a body chunk holds a few
 	// objects. Each holds what its prepare left, not its parsed object. `_pending_terms` are their keys,
 	// `_pending_bytes` what they hold in memory (their bound's measure).
+	// `_region` holds their documents (D1): declared first, so it outlives them; `_region_charged` is the part of
+	// its bytes `_pending_bytes` counts already.
+	std::unique_ptr<Region> _region = std::make_unique<Region>();
+	std::size_t _region_charged = 0;
 	std::vector<Admitted> _pending;
 	PendingKeys _pending_terms;
 	size_t _pending_bytes = 0;

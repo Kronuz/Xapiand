@@ -30,6 +30,7 @@
 #include <cstdint>                                // for uint8_t
 #include <deque>                                  // for std::deque
 #include <memory>                                 // for std::shared_ptr
+#include <memory_resource>                        // for std::pmr::memory_resource
 #include <optional>                               // for std::optional
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
@@ -1145,7 +1146,8 @@ public:
 	 * Function to index object in doc.
 	 */
 	// Indexes the object. Its steps that read the database (a script's current document, the shard that holds fewest documents) are awaited.
-	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0);
+	// The prepared document is copied into `resource` (docs/design/indexing-allocations.md, D3.1).
+	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0, std::pmr::memory_resource* resource = std::pmr::get_default_resource());
 
 	/*
 	 * Function to update the schema according to obj_schema.

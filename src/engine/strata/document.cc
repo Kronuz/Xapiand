@@ -332,16 +332,17 @@ StrataDocument::field_of(const Field& field)
 {
 	constexpr std::uint32_t cached_ids = 1024;  // the host numbers a document's fields from 0
 	const auto id = field.id;
-	if (id < slot_.size() && slot_[id] && fields_[slot_[id] - 1].name == field.name) {
+	const std::string_view name = field.name;
+	if (id < slot_.size() && slot_[id] && fields_[slot_[id] - 1].name == name) {
 		return slot_[id] - 1;
 	}
 	std::size_t index = 0;
-	while (index < fields_.size() && fields_[index].name != field.name) {
+	while (index < fields_.size() && fields_[index].name != name) {
 		++index;
 	}
 	if (index == fields_.size()) {
 		fields_.emplace_back();
-		fields_.back().name = field.name;
+		fields_.back().name.assign(field.name);
 	}
 	if (id < cached_ids) {
 		if (id >= slot_.size()) {
@@ -401,13 +402,86 @@ StrataDocument::add_posting(const Field& field, std::string_view term, termpos p
 }
 
 
-void
-StrataDocument::add_value(valueno slot, std::string value)
+namespace {
+
+// The first value at or past a slot.
+template <typename Values>
+auto
+value_at(Values& values, valueno slot) noexcept
 {
+	return std::lower_bound(values.begin(), values.end(), slot, [](const DocValue& value, valueno s) { return value.slot < s; });
+}
+
+}  // namespace
+
+
+StrataDocument::StrataDocument(const allocator_type& alloc) :
+	fields_(alloc), terms_(alloc), table_(alloc), bytes_(alloc), nodes_(alloc), slot_(alloc), values_(alloc), data_(alloc), key_(alloc)
+{
+}
+
+
+StrataDocument::StrataDocument(const StrataDocument& other, const allocator_type& alloc) :
+	fields_(other.fields_, alloc),
+	terms_(other.terms_, alloc),
+	table_(other.table_, alloc),
+	bytes_(other.bytes_, alloc),
+	nodes_(other.nodes_, alloc),
+	slot_(other.slot_, alloc),
+	values_(other.values_, alloc),
+	data_(other.data_, alloc),
+	key_(other.key_, alloc),
+	key_wdf_(other.key_wdf_),
+	version_(other.version_),
+	replayed_(other.replayed_)
+{
+}
+
+
+Document::NativePtr
+StrataDocument::clone_into(std::pmr::memory_resource* resource) const
+{
+	void* at = resource->allocate(sizeof(StrataDocument));
+	try {
+		return Document::NativePtr(::new (at) StrataDocument(*this, resource), {resource, sizeof(StrataDocument)});
+	} catch (...) {
+		resource->deallocate(at, sizeof(StrataDocument));
+		throw;
+	}
+}
+
+
+void
+StrataDocument::clear() noexcept
+{
+	fields_.clear();
+	terms_.clear();
+	table_.clear();
+	bytes_.clear();
+	nodes_.clear();
+	slot_.clear();
+	values_.clear();
+	data_.clear();
+	key_.clear();
+	key_wdf_ = 0;
+	version_ = 0;
+	replayed_ = false;
+}
+
+
+void
+StrataDocument::add_value(valueno slot, std::string_view value)
+{
+	auto it = value_at(values_, slot);
+	const bool found = it != values_.end() && it->slot == slot;
 	if (value.empty()) {
-		values_.erase(slot);
+		if (found) {
+			values_.erase(it);
+		}
+	} else if (found) {
+		it->bytes.assign(value);
 	} else {
-		values_[slot] = std::move(value);
+		values_.insert(it, DocValue{slot, std::string(value)});
 	}
 }
 
@@ -415,38 +489,36 @@ StrataDocument::add_value(valueno slot, std::string value)
 std::string
 StrataDocument::get_value(valueno slot) const
 {
-	auto it = values_.find(slot);
-	return it == values_.end() ? std::string() : it->second;
+	auto it = value_at(values_, slot);
+	return it != values_.end() && it->slot == slot ? it->bytes : std::string();
 }
 
 
 void
-StrataDocument::set_data(std::string data)
+StrataDocument::set_data(std::string_view data)
 {
-	data_ = std::move(data);
+	data_.assign(data);
 }
 
 
 std::string
 StrataDocument::get_data() const
 {
-	return data_;
+	return std::string(data_);
 }
 
 
 std::size_t
 StrataDocument::held_bytes() const noexcept
 {
-	// A map node holds its value and the tree's three links and color.
-	constexpr std::size_t value_node = sizeof(std::map<valueno, std::string>::value_type) + 4 * sizeof(void*);
 	auto bytes = sizeof(*this) + fields_.capacity() * sizeof(DocField) + terms_.capacity() * sizeof(DocTerm) +
 		table_.capacity() * sizeof(std::uint32_t) + nodes_.capacity() * sizeof(Node) + slot_.capacity() * sizeof(std::uint32_t) +
-		Document::heap_bytes(bytes_) + Document::heap_bytes(data_) + Document::heap_bytes(key_);
+		values_.capacity() * sizeof(DocValue) + Document::heap_bytes(bytes_) + Document::heap_bytes(data_) + Document::heap_bytes(key_);
 	for (const auto& field : fields_) {
 		bytes += Document::heap_bytes(field.name);
 	}
-	for (const auto& [slot, value] : values_) {
-		bytes += value_node + Document::heap_bytes(value);
+	for (const auto& value : values_) {
+		bytes += Document::heap_bytes(value.bytes);
 	}
 	return bytes;
 }
@@ -505,7 +577,7 @@ StrataDocument::unserialize_from(std::string_view serialized)
 	if (format != serial_version) {
 		malformed("unknown version");
 	}
-	StrataDocument result;
+	StrataDocument result(get_allocator());
 	result.version_ = in.number();
 	result.replayed_ = result.version_ != 0;
 	result.key_.assign(in.bytes());
@@ -520,11 +592,11 @@ StrataDocument::unserialize_from(std::string_view serialized)
 		if (slot > 0xffffffffULL) {
 			malformed("value slot out of range");
 		}
-		auto value = std::string(in.bytes());
+		const auto value = in.bytes();
 		if (value.empty()) {
 			malformed("empty value");
 		}
-		result.values_[static_cast<valueno>(slot)] = std::move(value);
+		result.add_value(static_cast<valueno>(slot), value);
 	}
 	for (auto f = in.count(3); f; --f) {
 		auto name = std::string(in.bytes());
@@ -591,19 +663,20 @@ StrataDocument::census_values() const
 #endif
 
 
-std::unique_ptr<Document::Native>
-new_native()
+Document::NativePtr
+new_native(std::pmr::memory_resource* resource)
 {
-	return std::make_unique<StrataDocument>();
+	void* at = resource->allocate(sizeof(StrataDocument));
+	return Document::NativePtr(::new (at) StrataDocument(resource), {resource, sizeof(StrataDocument)});
 }
 
 
 Document
 unserialize_document(std::string_view serialized)
 {
-	auto native = std::make_unique<StrataDocument>();
-	native->unserialize_from(serialized);
-	return Document(std::move(native));
+	Document doc;
+	strata_document(doc).unserialize_from(serialized);
+	return doc;
 }
 
 

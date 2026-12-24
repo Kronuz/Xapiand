@@ -31,7 +31,18 @@
 
 // A document is built in the representation of the engine that will write it (engine-write-path.md).
 
-engine::Document::Document() : native_(strata::new_native()) { }
+engine::Document::Document() : Document(std::pmr::get_default_resource()) { }
+
+
+engine::Document::Document(std::pmr::memory_resource* resource) : native_(strata::new_native(resource)), fields_(resource), table_(resource) { }
+
+
+engine::Document::Document(const Document& other, std::pmr::memory_resource* resource) :
+	native_(other.native_->clone_into(resource)),
+	fields_(other.fields_, resource),
+	table_(other.table_, resource)
+{
+}
 
 
 namespace {
@@ -90,7 +101,7 @@ engine::Document::field(std::string_view name, FieldKind kind)
 		}
 		return FieldRef{static_cast<std::uint32_t>(id)};
 	}
-	fields_.push_back(Field{std::string(name), kind, static_cast<std::uint32_t>(id)});
+	fields_.emplace_back(name, kind, static_cast<std::uint32_t>(id));
 	if (fields_.size() > linear_fields) {
 		if (table_.size() < fields_.size() * 2) {
 			rebuild(std::max<std::size_t>(table_.size() * 2, 64));

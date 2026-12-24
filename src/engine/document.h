@@ -30,6 +30,8 @@
 #include <map>                     // for std::map
 #endif
 #include <memory>                  // for std::unique_ptr
+#include <memory_resource>         // for std::pmr::memory_resource, std::pmr::polymorphic_allocator
+#include <new>                     // for placement new
 #include <span>                    // for std::span
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
@@ -56,10 +58,22 @@ enum class FieldKind : std::uint8_t {
 
 // A field of one document: a name the host gives it (any bytes, matched exactly) and the widest
 // kind the document asked for.
+// Its name lives in the document's resource (allocator-aware, so a document's copy into a resource moves it there).
 struct Field {
-	std::string name;
+	using allocator_type = std::pmr::polymorphic_allocator<>;
+
+	std::pmr::string name;
 	FieldKind kind = FieldKind::terms;
 	std::uint32_t id = 0;  // the FieldRef that names it in its document: a native may index its fields by it
+
+	Field() = default;
+	Field(std::string_view name, FieldKind kind, std::uint32_t id, const allocator_type& alloc = {}) : name(name, alloc), kind(kind), id(id) { }
+	Field(const Field& other, const allocator_type& alloc) : name(other.name, alloc), kind(other.kind), id(other.id) { }
+	Field(Field&& other, const allocator_type& alloc) : name(std::move(other.name), alloc), kind(other.kind), id(other.id) { }
+	Field(const Field&) = default;
+	Field(Field&&) noexcept = default;
+	Field& operator=(const Field&) = default;
+	Field& operator=(Field&&) = default;
 };
 
 // A field as a document hands it out: valid for the document that made it.
@@ -78,8 +92,23 @@ using TermSink = std::function<void(std::string_view field, std::string_view ter
 // The document is built straight into the engine's own representation, so a shard writes it
 // without converting it and nothing is built twice. The representation is opaque here; the engine
 // that made it is the only one that reads it back.
+// A document lives in a memory resource (docs/design/indexing-allocations.md, D3.1): the heap by default, or a
+// scope the caller names (a pending generation's region). A copy into a resource is exact, and a move keeps the
+// source's resource.
 class Document {
 public:
+	using allocator_type = std::pmr::polymorphic_allocator<>;
+
+	class Native;
+
+	// Destroys a native through the resource it was made in.
+	struct NativeDeleter {
+		std::pmr::memory_resource* resource = nullptr;
+		std::size_t size = 0;
+		void operator()(Native* native) const noexcept;
+	};
+	using NativePtr = std::unique_ptr<Native, NativeDeleter>;
+
 	// The engine's side of a document: the calls below, over its own storage. The engine defines it.
 	class Native {
 	public:
@@ -89,9 +118,9 @@ public:
 		virtual void add_boolean_term(const Field& field, std::string_view term) = 0;
 		virtual void set_key(std::string_view key) = 0;
 		virtual void add_posting(const Field& field, std::string_view term, termpos position, termcount wdf_inc) = 0;
-		virtual void add_value(valueno slot, std::string value) = 0;
+		virtual void add_value(valueno slot, std::string_view value) = 0;
 		virtual std::string get_value(valueno slot) const = 0;
-		virtual void set_data(std::string data) = 0;
+		virtual void set_data(std::string_view data) = 0;
 		virtual std::string get_data() const = 0;
 		virtual std::string serialize() const = 0;
 		// Calls the sink for each term, in the order the terms first arrived.
@@ -99,6 +128,10 @@ public:
 		// The heap bytes the document holds, itself included (a Document owns it through a pointer): its storage's
 		// capacity, the stored data included.
 		virtual std::size_t held_bytes() const noexcept = 0;
+		// A copy of this native in `resource`, every container exact.
+		virtual NativePtr clone_into(std::pmr::memory_resource* resource) const = 0;
+		// Empties the native, keeping its storage.
+		virtual void clear() noexcept = 0;
 
 #ifdef ENGINE_CENSUS
 		// Calls visit(field name + term, wdf, positions) for each term in that order; the number of values set.
@@ -115,9 +148,36 @@ public:
 #endif
 	};
 
-	// An empty document. Defined in document.cc.
+	// An empty document, on the heap or in `resource`. Defined in document.cc.
 	Document();
-	explicit Document(std::unique_ptr<Native> native) : native_(std::move(native)) { }
+	explicit Document(std::pmr::memory_resource* resource);
+	explicit Document(NativePtr native) : native_(std::move(native)) { }
+	// A copy of `other` in `resource`: every container exact, so it holds no growth.
+	Document(const Document& other, std::pmr::memory_resource* resource);
+	Document(Document&&) noexcept = default;
+	// Adopts the source's resource and native: containers over two resources would copy element by element.
+	Document& operator=(Document&& other) noexcept {
+		if (this != &other) {
+			this->~Document();
+			::new (static_cast<void*>(this)) Document(std::move(other));
+		}
+		assert(resource() == other.resource());
+		return *this;
+	}
+	~Document() = default;
+
+	// The resource the document's storage comes from.
+	std::pmr::memory_resource* resource() const noexcept { return fields_.get_allocator().resource(); }
+
+	// True for a document moved from: it holds nothing, in no resource's storage.
+	bool moved_from() const noexcept { return native_ == nullptr; }
+
+	// Empties the document, keeping its storage: a builder reused document after document.
+	void clear() noexcept {
+		native_->clear();
+		fields_.clear();
+		table_.clear();
+	}
 
 	// The field of this name, declared by the first call; a later call with a wider kind widens it.
 	FieldRef field(std::string_view name, FieldKind kind = FieldKind::terms);
@@ -146,8 +206,8 @@ public:
 	}
 
 	// Sets the value of a slot; an empty value removes it.
-	void add_value(valueno slot, std::string value) {
-		native_->add_value(slot, std::move(value));
+	void add_value(valueno slot, std::string_view value) {
+		native_->add_value(slot, value);
 	}
 
 	// The value of a slot, empty when unset.
@@ -155,8 +215,8 @@ public:
 		return native_->get_value(slot);
 	}
 
-	void set_data(std::string data) {
-		native_->set_data(std::move(data));
+	void set_data(std::string_view data) {
+		native_->set_data(data);
 	}
 
 	std::string get_data() const {
@@ -178,8 +238,9 @@ public:
 	}
 
 	// The bytes a string holds past its own object: none while it is short enough to live inside it.
-	static std::size_t heap_bytes(const std::string& s) noexcept {
-		return s.capacity() > std::string().capacity() ? s.capacity() + 1 : 0;
+	template <typename Allocator>
+	static std::size_t heap_bytes(const std::basic_string<char, std::char_traits<char>, Allocator>& s) noexcept {
+		return s.capacity() > std::basic_string<char, std::char_traits<char>, Allocator>().capacity() ? s.capacity() + 1 : 0;
 	}
 
 	// The engine's own form of the document, for the engine that made it.
@@ -202,9 +263,16 @@ private:
 
 	void rebuild(std::size_t slots);
 
-	std::unique_ptr<Native> native_;
-	std::vector<Field> fields_;          // by FieldRef::id
-	std::vector<std::uint32_t> table_;  // open addressing over the names past the first few: an id plus one, 0 when empty
+	NativePtr native_;
+	std::pmr::vector<Field> fields_;          // by FieldRef::id
+	std::pmr::vector<std::uint32_t> table_;  // open addressing over the names past the first few: an id plus one, 0 when empty
 };
+
+inline void
+Document::NativeDeleter::operator()(Native* native) const noexcept
+{
+	native->~Native();
+	resource->deallocate(native, size);
+}
 
 }  // namespace engine

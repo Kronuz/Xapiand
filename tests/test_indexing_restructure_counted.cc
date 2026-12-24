@@ -399,13 +399,12 @@ struct Bound {
 	double take;
 };
 
-// Step S2 (D3.2's map_values, D3.4, D3.5, L2) over its parent head Xapiand:6c49dc4dd, which counts prepare 130.62 /
-// 103.91 and take 132.85 / 107.16 per C-logs document / C-wiki article, less S2's rows as each cell holds them (the
-// lead's ruling; docs/perf/indexing-allocations.md): walk nodes 12 / 4.22, the record 8.32 / 8.59, the slot list's
-// copies 1 / 1.05, term generation 2 / 0, and in take `_pending_terms` 1 / 2. The rest of the record and id rows is S3's.
+// Step S3 (D3.1-3, L1) over its parent head Xapiand:dd0311d16 (S2), which counts prepare 107.32 / 90.08 and take
+// 108.58 / 91.40 per C-logs document / C-wiki article, less S3's row as each cell holds it: the StrataDocument and
+// engine::Document sites, 43.31 / 36.99 in both cells, to about 1 (the design's row; docs/perf/indexing-allocations.md).
 constexpr Bound BOUNDS[] = {
-	{"logs", 130.62 - 23.32 + 1, 132.85 - 24.32 + 1},
-	{"wiki", 103.91 - 13.87 + 1, 107.16 - 15.87 + 1},
+	{"logs", 107.32 - (43.31 - 1) + 1, 108.58 - (43.31 - 1) + 1},
+	{"wiki", 90.08 - (36.99 - 1) + 1, 91.40 - (36.99 - 1) + 1},
 };
 
 const Bound& bound_of(const std::string& corpus) {
@@ -465,6 +464,8 @@ double count_prepare(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 	auto schema = std::make_unique<Schema>(snapshot, nullptr, "");
 	DatabaseHandler placement{Endpoints{}, cluster::unrequested};
 	auto bodies = copies(docs, 0, docs.size());
+	Region region;   // the chore's: prepared into a pending generation's region, through a lease, outliving `kept`
+	Region::Lease lease(region);
 	std::vector<std::tuple<std::string, engine::Document, MsgPack>> kept;   // freed after, as pending writes are
 	kept.reserve(bodies.size());
 	std::uint64_t total = 0;
@@ -472,7 +473,7 @@ double count_prepare(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 	for (std::size_t i = 0; i < bodies.size(); ++i) {
 		total += count_allocations(false, [&] {
 			try {
-				kept.push_back(prepare_plain(*schema, placement, bodies[i], i + 1));
+				kept.push_back(prepare_plain(*schema, placement, bodies[i], i + 1, &region));
 			} catch (const std::exception&) {
 				++errors;
 			}

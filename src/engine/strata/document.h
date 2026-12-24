@@ -24,8 +24,7 @@
 
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t
-#include <map>                     // for std::map
-#include <memory>                  // for std::unique_ptr
+#include <memory_resource>         // for std::pmr containers
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <vector>                  // for std::vector
@@ -50,42 +49,61 @@ struct DocTerm {
 	std::uint32_t count = 0;
 };
 
-// A field of a document: its name, the widest kind the document asked for, and how many terms it has.
+// A field of a document: its name, the widest kind the document asked for, and how many terms it has. The name is
+// a `std::string` because the shard declares fields from it (shard.cc's fill).
 struct DocField {
 	std::string name;
 	FieldKind kind = FieldKind::boolean;
 	std::uint32_t term_count = 0;
 };
 
+// A value of a document: its slot and bytes, a `std::string` because the values plugin copies from it (values.h).
+struct DocValue {
+	valueno slot = 0;
+	std::string bytes;
+};
+
 // The document of the strata implementation: its terms by field, values, stored data and key, held in
 // memory until the shard hands them to the index.
 class StrataDocument final : public Document::Native {
 public:
+	using allocator_type = std::pmr::polymorphic_allocator<>;
+
+	explicit StrataDocument(const allocator_type& alloc = {});
+	// A copy in `alloc`'s resource, every container exact.
+	StrataDocument(const StrataDocument& other, const allocator_type& alloc);
+	StrataDocument(StrataDocument&&) noexcept = default;
+	StrataDocument& operator=(StrataDocument&&) = default;
+
+	allocator_type get_allocator() const noexcept { return terms_.get_allocator(); }
+
 	void add_term(const Field& field, std::string_view term, termcount wdf_inc) override;
 	void add_boolean_term(const Field& field, std::string_view term) override;
 	void set_key(std::string_view key) override;
 	void add_posting(const Field& field, std::string_view term, termpos position, termcount wdf_inc) override;
-	void add_value(valueno slot, std::string value) override;
+	void add_value(valueno slot, std::string_view value) override;
 	std::string get_value(valueno slot) const override;
-	void set_data(std::string data) override;
+	void set_data(std::string_view data) override;
 	std::string get_data() const override;
 	std::string serialize() const override;
 	void terms(const TermSink& sink) const override;
 	std::size_t held_bytes() const noexcept override;
+	Document::NativePtr clone_into(std::pmr::memory_resource* resource) const override;
+	void clear() noexcept override;
 #ifdef ENGINE_CENSUS
 	std::size_t census_values() const override;
 #endif
 
 	// The key that names the document, empty when it has none.
-	const std::string& key() const noexcept { return key_; }
+	std::string_view key() const noexcept { return key_; }
 	// The frequencies the host gave the key field's terms: they count in the document's length but are
 	// not postings (the key is the index's, not a term).
 	termcount key_wdf() const noexcept { return key_wdf_; }
-	const std::string& data() const noexcept { return data_; }
+	std::string_view data() const noexcept { return data_; }
 	// The fields that have terms, in the order they first arrived.
-	const std::vector<DocField>& fields() const noexcept { return fields_; }
+	const std::pmr::vector<DocField>& fields() const noexcept { return fields_; }
 	// Every term of every field, in the order they first arrived.
-	const std::vector<DocTerm>& terms() const noexcept { return terms_; }
+	const std::pmr::vector<DocTerm>& terms() const noexcept { return terms_; }
 	// The terms grouped by field: order[starts[f] .. starts[f + 1]) are the indexes into terms() of field f's, in the
 	// order they arrived.
 	struct Grouped {
@@ -102,7 +120,8 @@ public:
 	// Replaces `out` with the term's positions, increasing and without repeats.
 	void positions_into(const DocTerm& term, std::vector<termpos>& out) const;
 	std::vector<termpos> positions_of(const DocTerm& term) const;
-	const std::map<valueno, std::string>& values() const noexcept { return values_; }
+	// The values, by slot.
+	const std::pmr::vector<DocValue>& values() const noexcept { return values_; }
 
 	// The version this document was written at: the shard stamps it when it writes, the log keeps it,
 	// and replay reads it back. 0 until written.
@@ -124,25 +143,26 @@ private:
 	void rebuild(std::size_t slots);
 	void push_position(DocTerm& term, termpos position);
 
-	std::vector<DocField> fields_;
-	std::vector<DocTerm> terms_;
-	std::vector<std::uint32_t> table_;  // open addressing over (field, bytes): a term's index plus one, 0 when empty
-	std::string bytes_;                // the bytes of every term
+	std::pmr::vector<DocField> fields_;
+	std::pmr::vector<DocTerm> terms_;
+	std::pmr::vector<std::uint32_t> table_;  // open addressing over (field, bytes): a term's index plus one, 0 when empty
+	std::pmr::string bytes_;                // the bytes of every term
 	struct Node {
 		termpos position;
 		std::uint32_t next;
 	};
-	std::vector<Node> nodes_;          // the positions of every term, chained per term
-	std::vector<std::uint32_t> slot_;  // the host's field id to its index in fields_ plus one, 0 when not seen
-	std::map<valueno, std::string> values_;
-	std::string data_;
-	std::string key_;
+	std::pmr::vector<Node> nodes_;          // the positions of every term, chained per term
+	std::pmr::vector<std::uint32_t> slot_;  // the host's field id to its index in fields_ plus one, 0 when not seen
+	std::pmr::vector<DocValue> values_;     // sorted by slot
+	std::pmr::string data_;
+	std::pmr::string key_;
 	termcount key_wdf_ = 0;
 	rev version_ = 0;
 	bool replayed_ = false;
 };
 
-std::unique_ptr<Document::Native> new_native();
+// An empty native in `resource`.
+Document::NativePtr new_native(std::pmr::memory_resource* resource = std::pmr::get_default_resource());
 
 // The document the journal's bytes hold.
 Document unserialize_document(std::string_view serialized);

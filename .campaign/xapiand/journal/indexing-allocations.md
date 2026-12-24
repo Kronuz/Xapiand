@@ -58,6 +58,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
     loop). Local, ASSERTS=ON RelWithDebInfo build-asserts under quiet light: "scripted: 50 of 50 prepares ran their
     script, 50 on the loop's thread throughout, 50 in flight at most", OK 8 checks (Xapiand:fad1a76b1).
 
+- S3 (strong, high), at Xapiand:dd0311d16. Built in S3's set (document.{h,cc}, strata/document.{h,cc}, S2's):
+  D3.1 (`engine::Document` and `StrataDocument` over a `std::pmr` resource: allocator-aware `Field`, `NativePtr` with
+  a resource deleter, the exact copy `Document(const Document&, resource)`, the move assignment that adopts the
+  source, `moved_from()`), D3.2's `values_` (a flat vector sorted by slot), the thread builder (index.cc: a
+  `BuilderLease` over a thread pool resource, released past 1 MiB; the copy-out at `co_return` into the resource
+  `Schema::index`'s caller names), the `Region` (handler.h/.cc: 64 KiB blocks, a chore's `Lease`, tails handed back,
+  live and peak stats), and L1 in the indexer: `_region` before `_pending` (N12), the rotation in apply_pending
+  (also with nothing pending once the region took bytes), the round reading `_region` at its start (L1.2), stragglers
+  dropped after each `accept` (L1.3), the growth charged in `pend_range`, `pend`'s one rule (every pended object:
+  `sizeof(Admitted)`, its term, a zone chunk per body and per changed schema; `held_bytes()` off the region), Debug
+  checks at the swap (no live document of the region outside `_pending`) and in `pend` (current region or heap).
+- S3 counted, local (quiet light, Release, sites): prepare 70.04 / 54.33, take 71.18 / 55.53 against the bound by the
+  S2 rule (parent less S3's row as the cells hold it, to about 1, plus 1): 66.01 / 55.09, 67.27 / 56.41. C-wiki passes;
+  C-logs misses by 4.0 / 3.9: `DocField::name` and `DocValue::bytes` stay `std::string` (6.0 per C-logs document,
+  2.1 per article), because strata/shard.cc's `fill` and strata/values.h build `std::string`s from them, outside the
+  set. Per-site table: docs/perf/indexing-allocations.md, "S3". Bound written by the rule, not moved.
+
 ## Next
 
 1. S2: build-test 261224-103128-49d2ec and the counted test 261224-103126-be824e at Xapiand:ae23878c6; rerun the Debug
@@ -66,7 +83,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing.
+Lead, two rulings S3 needs (stopped per the assignment: the bound is not met by what the set allows):
+
+1. C-logs' counted bound (66.01 / 67.27; measured 70.04 / 71.18). Options: (a) add src/engine/strata/values.h and
+   src/engine/strata/shard.cc's `fill` (:714-725) to S3's set for compile adaptations only: `DocField::name` and
+   `DocValue::bytes` become `std::pmr::string`, `fill` declares from `std::string(name)`, values.h copies
+   `std::string(bytes)` (S5 rewrites both lines to views anyway); projected 64.1 / 65.2, both corpora under the bound;
+   (b) keep them `std::string` until S5 and rule S3's C-logs bound at the measured count plus one (71.0 / 72.2), S5's
+   row taking the 6.0. Recommend (a): three lines, no mechanism in them, and the bound holds by S3's mechanism.
+2. D3.3 (the apply never writes a pended document), L1.5's seal and the seal test: their sites are in
+   src/database/shard.cc (held by log-full-turn), src/engine/shard.h, src/engine/strata/shard.cc and
+   src/database/shard_group.cc, none in S3's set. Until then the apply's writes (the shards slot, finalise's record,
+   the issued key and id slot, the version stamp) allocate in the rotated region under its lock: memory-safe (it is
+   released after `objs.clear()`), uncharged, a few small strings per document. Options: (a) move D3.3, the seal and
+   its test (and N20, N21) to S5, after log-full-turn; (b) widen S3's set once log-full-turn lands. Recommend (a):
+   S5 owns those files and the apply's input already changes there (D4).
 
 ## Evidence
 

@@ -35,7 +35,8 @@
 #include <limits>                                 // for std::numeric_limits
 #include <mutex>                                  // for std::mutex
 #include <ostream>                                // for operator<<, basic_ostream
-#include <memory>                                 // for std::weak_ptr
+#include <memory>                                 // for std::weak_ptr, std::destroy_at
+#include <memory_resource>                         // for std::pmr::unsynchronized_pool_resource
 #include <set>                                    // for std::set
 #include <stdexcept>                              // for std::out_of_range
 #include <type_traits>                            // for remove_reference<>::type
@@ -104,6 +105,53 @@ SlotValues::SlotValues() noexcept
 }
 
 
+namespace {
+
+// The thread's document builder (docs/design/indexing-allocations.md, D3.1): the walk fills it, and the prepared
+// document is its exact copy in the resource the caller names. Its storage comes from a pool kept per thread, so a
+// document allocates nothing once the pool holds its shape; a document that grew it past 1 MiB releases it.
+constexpr std::size_t BUILDER_KEPT = 1 << 20;
+
+struct Builder {
+	std::pmr::unsynchronized_pool_resource pool;
+	engine::Document doc{&pool};
+	bool taken = false;
+};
+
+thread_local Builder builder;
+
+// Holds the builder for one synchronous section (L2: never across a co_await).
+class BuilderLease {
+	Builder& builder_;
+
+public:
+	BuilderLease() : builder_(builder) {
+		assert(!builder_.taken);   // a coroutine resumed on this thread inside another's walk
+		builder_.taken = true;
+		builder_.doc.clear();
+	}
+
+	~BuilderLease() {
+		assert(&builder_ == &builder);   // released on the thread that took it
+		if (builder_.doc.held_bytes() > BUILDER_KEPT) {
+			std::destroy_at(&builder_.doc);
+			builder_.pool.release();
+			::new (static_cast<void*>(&builder_.doc)) engine::Document(&builder_.pool);
+		} else {
+			builder_.doc.clear();
+		}
+		builder_.taken = false;
+	}
+
+	BuilderLease(const BuilderLease&) = delete;
+	BuilderLease& operator=(const BuilderLease&) = delete;
+
+	engine::Document& doc() noexcept { return builder_.doc; }
+};
+
+}  // namespace
+
+
 SlotValues::~SlotValues()
 {
 	// Keeps the larger buffers, up to 1 MiB of value bytes.
@@ -119,7 +167,7 @@ SlotValues::~SlotValues()
 
 
 task::task<std::tuple<std::string, engine::Document, MsgPack>>
-Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq)
+Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq, std::pmr::memory_resource* resource)
 {
 	L_CALL("Schema::index({}, {}, <db_handler>)", object.to_string(), document_id.to_string());
 
@@ -412,7 +460,8 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			version_field = &fields.back();
 		}
 
-		engine::Document doc;
+		BuilderLease lease;
+		auto& doc = lease.doc();
 		std::optional<MsgPack> data_obj;
 		auto data_ptr = &data_obj.emplace();
 		index_fields(properties, doc, data_ptr, fields);
@@ -430,7 +479,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 		// L_INDEX("Indexed schema: " + DIM_GREY + "{}", get_newest_properties().to_string());
 
-		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(*data_obj));
+		co_return std::make_tuple(std::move(term_id), engine::Document(doc, resource), std::move(*data_obj));
 	} catch (...) {
 		L_DEBUG("ERROR IN {}: {}", document_id.to_string(), object.to_string());
 		memo_ = nullptr;

@@ -50,3 +50,37 @@ S3's bound counts, besides its own rows, what S2's rows name but the cells did n
   `set_obj`, `flush` and copies, shard.cc), in the shard's turn.
 - The id row's last copy, 1 / 1.05: the slot value list `StringList::serialize` builds, which `add_value` moves
   into the `StrataDocument` that owns it; it goes when the document borrows its storage.
+
+## S3: the prepared document in its generation's region
+
+Counted locally under `quiet light` at the parent (Xapiand:dd0311d16, S2) and at S3's first build, macOS x86_64,
+Release, `XAPIAND_IR_SITES=1`. The prepare cell prepares into a `Region` through a lease, as a chore does.
+
+| Cell | Parent | S3 | Change | Bound (S3's row as the cell holds it) |
+|---|---|---|---|---|
+| C-logs prepare | 107.32 | 70.04 | -37.28 | 66.01 |
+| C-logs take | 108.58 | 71.18 | -37.40 | 67.27 |
+| C-wiki prepare | 90.08 | 54.33 | -35.75 | 55.09 |
+| C-wiki take | 91.40 | 55.53 | -35.87 | 56.41 |
+
+S3's row in the cells, the `StrataDocument` and `engine::Document` sites (C-logs prepare; take holds the same):
+
+| Site | Parent | S3 |
+|---|---|---|
+| `values_`'s map nodes (`add_value`) | 6.00 | 0 |
+| `field_of`'s `slot_` and `fields_` vectors | 12.00 | 0 |
+| `engine::Document::field`'s `fields_` and `table_` | 7.00 | 0 |
+| `intern`'s terms, bytes and table; `push_position`'s nodes | 13.31 | 0 |
+| field names over 22 bytes (`Field`'s, `DocField`'s) | 4.00 | 4.00: `DocField::name`, the builder's 2 and the copy's 2 |
+| value bytes over 22 bytes | 0.99 (moved in) | 1.98: `DocValue::bytes`, the builder's and the copy's |
+| the native object (`new_native`) | 1.00 | 0 |
+| the region's blocks | | 0.06 |
+| **All** | **43.31** | **6.04** |
+
+C-wiki: 36.99 to 2.22 (value bytes 1.05 + 1.05, blocks 0.12).
+
+The two string rows stay because `DocField::name` and `DocValue::bytes` are `std::string`: the strata shard declares
+fields from the name (src/engine/strata/shard.cc's `fill`, `t.fields.push_back({name, ...})` into
+`field_declaration::name`) and the values plugin copies from the bytes (src/engine/strata/values.h, `{slot, bytes}`
+into `slot_value::bytes`), neither in S3's file set. As `std::pmr::string`s they go into the region like every other
+container: C-logs would count about 64.1 / 65.2, under the bound.
