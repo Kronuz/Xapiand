@@ -26461,7 +26461,9 @@
         "CHANGELOG.md",
         "docs/DRIVER.md",
         "docs/mechanisms/snapshot-channel.md",
-        "docs/mechanisms/snapshot-progress.md"
+        "docs/mechanisms/snapshot-progress.md",
+        "test/snapshot_first_flight_test.cc",
+        "test/worker_test.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
       "landed": [],
@@ -26475,7 +26477,7 @@
       "risk": "high",
       "status": "active",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T18:07:34",
+      "updated": "2026-12-23T18:42:35",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
