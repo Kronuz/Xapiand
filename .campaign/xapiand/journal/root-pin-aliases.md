@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: waiting on jobs 261223-235131-8dd12e 261223-235141-bb3b54 261223-235143-7913af
+State: ready for review
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,6 +20,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   from empty, snapshot after 3 then replayed, snapshot at the end; same digest, alias values and
   versions checked). docs/mechanisms/placement-root.md: alias writes row, who writes, refusals.
   Committed strata:956915bb; local run: root records ok, corpus 18 inputs replayed.
+
+- 2026-12-24, fix round 1 (correctness review F1, F2) at strata:153f0d02:
+  - F1 (class: a test's cost is bounded; sites: every boundary check at max_alias, root_records_test.cc
+    fixtures() and rules(); max_path's has only the identity): the boundary keys of 2^32-1 and 2^32 bytes
+    are views over a private anonymous mapping (MAP_NORESERVE where defined) whose first page alone is
+    written; known_family, alias_of (the decoder's erase check) and valid_record (its put check) run on
+    them, values checked (the alias's size and offset). The fixture's range check uses a 64 KiB 0xff alias.
+    Local: test peak RSS 9.3 MB (`/usr/bin/time -l`); the reviewer's alloc_cap (1 GiB per allocation)
+    prints `root records: ok`, exit 0, 9.8 MB.
+  - F2 (class: test fixtures independent of cwd; sites: root.cmake's add_test of the records test, the
+    only test reading the corpus by path besides the fuzz replay, which already passes it): the corpus is
+    the test's one required argument (no __FILE__ fallback; none given prints a FAIL usage line, exit 2);
+    root.cmake passes `${placement_root_dir}/root_corpus`. Local: from the checkout root with the path,
+    ok; ctest, passed. The A2 job's command now keeps the test's exit status.
 
 ## Next
 
@@ -64,5 +78,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   install is strata::group's, already tested for the root by root_group_test's replay oracle.
 - The corpus check reads the seeds beside the test's source (`__FILE__`), since root.cmake (which
   could pass the path) is outside the file set.
+- test/placement/root.cmake is outside the file set; the lead's fix-round assignment names its line 6
+  (F2), so it changes there alone.
+- F1: a 4 GiB address-space reservation of which one page is touched is not an allocation; the full
+  decoder is not run at the boundary because `write::key` copies the key (4 GiB). The decoder's wiring
+  to alias_of and valid_record is checked on short keys (the empty-alias put and erase refusals).
 - root_fuzz.cc (outside the file set) keeps no decode_alias slot: alias records are fuzzed through
   the command decoder, whose put check (valid_record) runs decode_alias on every `A` key.
