@@ -1,6 +1,6 @@
 # consensus-graceful-close: journal
 
-State: ready for review
+State: waiting on jobs 261223-204911-4940b5 261223-204914-20516b 261223-204917-0b578e 261223-204920-085e39 261223-204924-706389 261223-204926-7c4279 261223-204929-15a948 261223-204939-7fc224
 Quest: .campaign/xapiand/quests/consensus-graceful-close.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,10 +39,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | (jobs below) |
-| A2 | (jobs below) |
-| A3 | (jobs below) |
+| A1 | 261223-204911-4940b5 (graceful_rotate at 890eba0); fails-without 261223-204914-20516b at `graceful-gone` (846c942) |
+| A2 | 261223-204917-0b578e (graceful_stopped, graceful_back at 890eba0); fails-without 261223-204920-085e39 at `graceful-gone` (846c942), 261223-204924-706389 at `graceful-never-gone` (3912f93) |
+| A3 | 261223-204926-7c4279 (connection_test, every case, OpenSSL 3, at 890eba0); fails-without 261223-204929-15a948 at `error-queue-kept` (3ad3ebb), OpenSSL 3 |
 | A4 | CI on the pushed branch |
+
+Probe 261223-204939-7fc224 (no `--for`): rotate_test, groups driver/rotate-*/reconnect/threads/identity/refill, rpc_host, links, hello, graceful, connection at 890eba0. Mutant branches `mutant/xapiand/consensus-graceful-close/{graceful-gone,graceful-never-gone,error-queue-kept}` (written by consensus build/mutants.py, not committed).
 
 Local, at consensus:890eba0's code (quiet light, worktree build, OpenSSL 4.1 unless named): graceful_test `rotate` passed (node gone 0 at both hosts; follower term 2 -> 2, leader 2 -> 2; host 2 rotated 1), `stopped` passed (host 1 reported host 2 gone once, 1,502 ms after the close; dead_after 1,500, redial 200, lag 1 ms), `back` passed (2 of host 1's hellos refused, Control links 1 -> 2, node gone 0 at both); connection_test 21 cases passed; under OpenSSL 3 `queued_error` passed (2 frames, both open). Mutants (local): `graceful-gone` rotate FAIL "A1: no host reports the other gone" (gone 1 at both; term and leader kept: the pre-vote woke the resting leader), stopped FAIL "A2: not before dead_after past the close" (0 ms), back FAIL (link not redialed, gone 1); `graceful-never-gone` stopped FAIL "A2: host 1 reports host 2 gone", rotate and back pass; `error-queue-kept` under OpenSSL 3 queued_error FAIL (1 frame, both ends failed), under 4.1 passes. Probe (.scratch, OpenSSL alone, an established session over a socketpair, error raised before a would-block SSL_read): 3.6.5 SSL_get_error = SSL_ERROR_SSL, 4.1.0 = WANT_READ; a read that returns data clears the queue on both.
 
