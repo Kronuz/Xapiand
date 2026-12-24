@@ -5,32 +5,45 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A write that fills its shard's log (a 64 MiB streamed upload, or any burst past the log's bound)
+checkpoints and goes on: the shard's turn is held for the checkpoint and released, and no wait
+under the turn can depend on work that itself needs the turn. Found by cert-ca-replace (F4 cause
+2, journal and .scratch/xapiand/cert-ca-replace/f4c2/): with no CA rotation, a 64 MiB stream into
+one shard ends 504 `timed_out` after 72 s and the next write 503 "its turn did not come in
+time". The chain: the upload's chunk proposals hit `LogFull`, propose_entry checkpoints in turn
+(src/database/shard_group.cc:1042), `group.checkpoint()` returns in 70 ms (:876), then
+`read_applied(on_checkpoint)` (:881) never returns, so the turn (src/database/shard.cc:908) is
+never released; StreamedBody pauses at 4 MiB and the sender's credit freezes.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The wait is attributed before any change: a test at the base fills one shard's log with a
+  streamed write and stalls there, with the journal naming what `read_applied` waits for and why
+  it cannot come while the turn is held (file:line, log lines); `--fails-without` at the base.
+- A2 The same test passes at the fix: the whole stream lands, every acknowledged chunk reads back,
+  the shard's next write is served in its turn, and the checkpoint is published; a mutant
+  restoring the wait under the turn fails it.
+- A3 The class is swept: every `co_await` under a shard's turn in src/database/shard_group.cc
+  and shard.cc is listed in docs/mechanisms/shard-checkpoint.md with why it cannot need the turn
+  (a table), and any second instance found gets the same fix and a test.
+- A4 The full suite (build-test, ASSERTS=ON) and TSan on the touched tests pass at the landed code.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None changed: checkpoint and turn semantics stay as documented. cert-ca-replace's rotate-stall
+(its stream gate) waits on this landing and is rerun after it.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: a Xapiand database fix, not a cert-ca-replace change; consensus-drain-feed's
+  premise is refuted (its five stream cases land as regression coverage, the rest is dropped).
+- If A1 shows the wait is in prospect or consensus (`read_applied`'s own contract), the journal
+  names it and the contributor stops for the lead before fixing.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The A1 test, behind no switch: tests only.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor.
