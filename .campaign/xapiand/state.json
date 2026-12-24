@@ -22641,6 +22641,8 @@
     "cluster-flakes": {
       "accepted": {},
       "after": [],
+      "base": "aee26a01a9a47414bee5fb021df5574f649c7ea6",
+      "branch": "quest/xapiand/cluster-flakes",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -22663,9 +22665,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-23T18:43:25"
+      "updated": "2026-12-23T18:43:42",
+      "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
     },
     "cluster-gate": {
       "accepted": {},
