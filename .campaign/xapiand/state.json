@@ -196,6 +196,24 @@
         "text": "The design is final: the pending count is each document's held_bytes() plus the per-write constants, bounded at 8 MiB per child (Decisions Xapiand:f6eb04730, 3c169adc5). The 4 MiB flush cost is strata's merges per small batch (hunt row), not DocIndexer's; no more bound rounds here. Remaining: the review's F1 test with its fails-without mutant, then accept and land; Linux memory.peak is memory-floor-linux's."
       }
     },
+    "msgpack-map-blocks": {
+      "at": 1798086260.654637,
+      "base": {
+        "correctness": 2,
+        "design": 1
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T22:24:22",
+          "was": "converge msgpack-map-blocks: a blocking correctness finding of class 'in-block links own nothing' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge msgpack-map-blocks --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Remove rule 4's linking Away: every Away outside the place's own slot holds, so no alias that owns nothing survives a store; the class 'in-block links own nothing' ends with its mechanism (quest file, lead decision 2026-12-23). Holds-only must keep at least 1.5x main's speed on both rows, else the owner chooses a walk on every move or dropping the quest.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 3,
+      "ruling": {
+        "text": "Remove rule 4's linking Away: every Away outside the place's own slot holds, so no alias that owns nothing survives a store; the class 'in-block links own nothing' ends with its mechanism (quest file, lead decision 2026-12-23). Holds-only must keep at least 1.5x main's speed on both rows, else the owner chooses a walk on every move or dropping the quest."
+      }
+    },
     "parity-rows": {
       "at": 1797490291.1135979,
       "base": {
@@ -42294,7 +42312,8 @@
       "journal": "../Xapiand-wt/xapiand/msgpack-map-blocks",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -42303,7 +42322,7 @@
       "risk": "high",
       "status": "active",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T22:23:15",
+      "updated": "2026-12-23T22:24:22",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {

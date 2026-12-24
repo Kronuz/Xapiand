@@ -60,6 +60,8 @@ quest depending on it can start before it lands.>
   is the third round on this mechanism (correctness F1/F2, design D1-D4, the bake-off): the owner
   is told (rule V5); a fourth CHANGES on an ownership hole of the same class goes to the owner.
 
+Lead, 2026-12-23 (converge): ruling: Remove rule 4's linking Away: every Away outside the place's own slot holds, so no alias that owns nothing survives a store; the class 'in-block links own nothing' ends with its mechanism (quest file, lead decision 2026-12-23). Holds-only must keep at least 1.5x main's speed on both rows, else the owner chooses a walk on every move or dropping the quest.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 <Internal code behind tests, unless the quest is a format, wire or public API. "None" when
