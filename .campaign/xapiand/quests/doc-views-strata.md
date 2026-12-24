@@ -5,32 +5,45 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's document carriers own no bytes: `core_part::key` and `stored_plugin::part::stored` (reader.hh:97-99,
+:401-403) are `std::string_view`s borrowed until `index::apply` returns, and `group`'s application hook fills one
+transaction the group owns and clears with its capacity kept (`bool transaction(const state&, const entry&,
+transaction& out) const`, group.hh:1130). Where strata keeps a document past `apply` it copies what it keeps: a
+non-inverting index's whole record encodes the document into the write buffer's byte chunks with the existing
+`encode_document` and the flush decodes it; replay's `command::decode` returns views into the bytes its callers
+keep alive (`whole`, `r.payload`). Design: Xapiand docs/design/indexing-allocations.md (on quest/xapiand/indexing-allocations), D4 (strata's contract, items 1, 3 and 4), Steps row S4.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A non-inverting index (`flush_threads = 2`) applies documents whose bytes are poisoned after `apply` returns
+  and flushes them under ASan, its segment digests equal to an inverting index's on the same documents; it fails
+  with the buffer keeping a view (`--fails-without` at that mutant).
+- A2 A logged index replays after reopen under ASan with its documents' bytes views of the decoded entry, and its
+  digests equal the pre-close index's.
+- A3 N entries refill one group transaction with no allocation after the first (counted), and a retried entry
+  refills the same transaction to the same contents.
+- A4 The suite, fuzz targets and benches build and pass with every document builder in test/, fuzz/, bench/ and
+  include/ keeping its bytes in storage of its own (about 40 files); TSan on the group tests.
+- A5 [artifact] `docs/mechanisms/document-views.md`: the borrowing rule, the places strata copies what it keeps,
+  and replay's lifetime.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides strata:document-views: the two view members and the group hook above, with the rule "every byte is
+borrowed until `index::apply` returns". prospect (doc-views-prospect) and Xapiand (indexing-allocations S5) build
+against it.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: filed from indexing-allocations' build order (S3 done on its branch). Landing order (design,
+  Landing order 2): this quest and doc-views-prospect land on their mains only after indexing-allocations' branch
+  bumps both pins to their quest heads in one commit and its suite passes there; until then no other quest bumps
+  Xapiand's strata pin past them.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: a shared public API.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 the whole quest (implementation, Opus, high).

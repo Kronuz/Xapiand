@@ -5,32 +5,40 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+prospect's document carriers own no bytes: `term_entry` (term view, wdf, positions span), `field_part` (field ref,
+terms span, length, text view, tokens span, flags) and `slot_value` (slot, bytes view) are borrowed until
+`index::apply` returns. The in-place hooks `resolve` and `buffered` (reader.hh:231-235, :264-268) rewrite field
+headers in a scratch the buffer path lends instead of a copy of the document. Merges reuse one flat positions
+buffer per merge with (offset, count) per posting, cleared per term, and `positions_reader` decodes into a
+caller's buffer instead of allocating per call. Design: Xapiand docs/design/indexing-allocations.md (on quest/xapiand/indexing-allocations), D4 (prospect's types, item 2) and D5; Steps rows S4
+and S6.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A document whose bytes are poisoned after `apply` returns applies and flushes under ASan; it fails with a
+  hook keeping a view into the caller's document (`--fails-without` at that mutant).
+- A2 A counted apply of N documents allocates none per term.
+- A3 A counted merge of two segments allocates none per posting, and the merged segment's bytes equal today's
+  (digest against the base commit's merge of the same input).
+- A4 The suite, fuzz targets and benches build and pass with every document builder (about 36 files) keeping its
+  bytes in storage of its own, at a strata pin of doc-views-strata's head.
+- A5 [artifact] `docs/mechanisms/document-views.md`: prospect's borrowing rule, the hooks' scratch, and the merge's
+  positions buffer.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes strata:document-views. Provides prospect:document-views, the types above; Xapiand's JC
+(indexing-allocations S5) decodes into them.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: filed from indexing-allocations' build order; S6 (D5) joins S4's prospect half here, as the
+  design allows ("with S4 or after"). Landing order: as doc-views-strata's Decisions; this quest lands after it.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The merge's positions buffer (A3) alone, once its digest and counted tests pass: it changes no public type.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 the whole quest (implementation, Opus, high), after doc-views-strata's contract is on its branch.
