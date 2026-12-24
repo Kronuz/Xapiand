@@ -472,6 +472,15 @@ renewals a second, p50 and p99 latency, join-pool refusals, and the share of lea
 3. **The deadline** counts from the last progress (decision D1), so a leader slower than W
    predicted lengthens `resigning` instead of settling with most nodes unrenewed.
 
+**The result** (`docs/perf/ca-replace-renewal-rate.md`). The in-process bound came first: the
+scan alone, `prepare_admit` on a root index of N synthesized records (macOS arm64, quiet strict),
+costs a p50 of 363 us at 1k, 3.2 ms at 10k and 38 to 41 ms at 100k, linear at about 0.4 us per
+record. It caps r₁₀₀ₖ at 24 to 26 a second before any exchange, TLS or signature cost, below the
+111 floor, so the end-to-end run was not needed to decide item 2. The lead's ruling: the pin and
+name index is a predecessor, quest root-pin-index. c stays the provisional 20 ms (W = members ×
+20 ms, 33 min at 100k) until that quest's measured rate sets it here and in
+`Renewal::Options::per_member`.
+
 ## Never trusting neither CA (A3)
 
 Two invariants carry it:

@@ -23,6 +23,9 @@ partition-K3   the root leader SIGSTOPped at trusting (some applied) or resignin
 partition-K5   and settle under B; resumed, it renews under B (A3)
 partition-through-settle  the root leader SIGSTOPped at trusting until the others settle under B; resumed cut
                ([B, A], leaf A, peers at [B]), its cut cell renews it under B, same pid (F2)
+quorum-loss-trusting  two of three root voters SIGSTOPped at trusting, W 2 s: the running nodes cut and back off;
+               healed, Heard drops a pending retry; settles under B, no renewal after settle; reports the renewals
+               under A against the rounds in flight at the heal (F2, N21)
 cold-trusting  every node stopped at trusting (all applied) or resigning (some renewed) until every leaf expired, then
 cold-resigning all started: every node links, ca.pem [B, A] until settle, then A1's file checks (A3)
 rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation at its shard's leader, then at the
@@ -39,9 +42,9 @@ import hashlib
 import http.client
 import json
 import os
-import signal
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -901,6 +904,165 @@ def test_partition_through_settle(binary: str, root: Path) -> None:
         c.stop()
 
 
+RENEWAL_EVENTS = (
+    ("cut", re.compile(r"renews within (\d+) ms: it hears no root leader")),
+    ("failed", re.compile(r"certificate renewal failed .*next try in (\d+) ms")),
+    ("again", re.compile(r"certificate renewal failed .*it hears a root leader again")),
+    ("renewed", re.compile(r"renewed its certificate until")),
+)
+
+
+class RenewalLog(threading.Thread):
+    """Each node's Renewal lines as they appear (every 50 ms): (monotonic time, kind, ms) per node; `ms` is the
+    delay a `cut` or `failed` line schedules the next round at, 0 otherwise."""
+
+    def __init__(self, c: Cluster) -> None:
+        super().__init__(daemon=True)
+        self.c, self.stopped = c, threading.Event()
+        self.events: dict[str, list[tuple[float, str, int]]] = {}
+        self.offsets: dict[str, int] = {}
+
+    def poll(self) -> None:
+        for name, p in list(self.c.nodes.items()):
+            self.events.setdefault(name, [])
+            self.offsets.setdefault(name, 0)
+            try:
+                with p.log.open("rb") as f:
+                    f.seek(self.offsets[name])
+                    chunk = f.read()
+            except OSError:
+                continue
+            end = chunk.rfind(b"\n") + 1
+            self.offsets[name] += end
+            now = time.monotonic()
+            for line in chunk[:end].decode(errors="replace").splitlines():
+                for kind, pattern in RENEWAL_EVENTS:
+                    found = pattern.search(line)
+                    if found:
+                        self.events[name].append((now, kind, int(found.group(1)) if found.groups() else 0))
+                        break
+
+    def run(self) -> None:
+        while not self.stopped.is_set():
+            self.poll()
+            self.stopped.wait(0.05)
+
+    def finish(self) -> None:
+        self.stopped.set()
+        self.join()
+        self.poll()
+
+    def kinds(self, name: str, kind: str, since: float, until: float = float("inf")) -> list[float]:
+        return [t for t, k, _ in self.events.get(name, []) if k == kind and since <= t < until]
+
+
+def test_quorum_loss_trusting(binary: str, root: Path) -> None:
+    """F2 `quorum-loss-trusting` (N21): four nodes at trusting (every one applied, the driver held there), two of
+    the three root voters SIGSTOPped: the running voter and the node outside the root hear no root leader and fire
+    their cut rounds, which fail and back off. Healed at least 20 s later, right after the outside node's failure
+    scheduled its next try 8 s or more ahead: Heard drops that retry, so the node renews no more until a new episode
+    (mutant cut-kept renews it under A). Released, the replacement settles under B and no node renews after settle.
+    Reports the renewals under A (all signed while trusting) against the rounds in flight at the heal."""
+    c = Cluster(binary, root, 4, verbose=True)  # -v: the Renewal's notices
+    log = RenewalLog(c)
+    try:
+        c.up()
+        roles = tcp.root_roles(c.nodes["node1"].http) or {}
+        voters = sorted(n for n, r in roles.items() if r == "voter")
+        outside = [n for n in c.nodes if n not in voters]
+        check(len(voters) == 3 and len(outside) == 1, f"three root voters and one node outside the root ({roles})")
+        leader = tcp.root_leader(c.running())
+        check(leader is not None, "the root has a leader")
+        if leader is None or len(outside) != 1:
+            return
+        four = outside[0]
+        for name in c.nodes:  # whichever node leads after the heal holds trusting
+            hold(c, name, "trusting")
+        log.start()
+        pairs = PairCheck(c)
+        pairs.start()
+        _, new_pin = replace(c)
+        check(
+            until(lambda: all((local(p) or {}).get("trusts") == 2 for p in c.running()), 60.0, 0.2),
+            "every node trusts generation 2",
+        )
+        stop = [leader.name, next(n for n in voters if n != leader.name)]
+        for name in stop:
+            c.nodes[name].process.send_signal(signal.SIGSTOP)
+            c.paused.add(name)
+        stopped = time.monotonic()
+        running = [n for n in c.nodes if n not in stop]
+        check(
+            until(lambda: all(log.kinds(n, "cut", stopped) for n in running), 30.0, 0.1),
+            f"{', '.join(running)} hear no root leader and fire their cut rounds",
+        )
+
+        def retry_far() -> bool:  # the outside node just failed, its next try 8 s or more ahead
+            got = [(t, ms) for t, k, ms in log.events.get(four, []) if k == "failed" and t >= stopped]
+            return (
+                bool(got)
+                and time.monotonic() - stopped >= 20.0
+                and got[-1][1] >= 8000
+                and time.monotonic() - got[-1][0] < 0.5
+            )
+
+        check(until(retry_far, 180.0, 0.05), f"{four}'s cut round backs off 8 s or more within 180 s")
+        last = [(t, ms) for t, k, ms in log.events.get(four, []) if k == "failed"][-1]
+        for name in stop:
+            c.nodes[name].process.send_signal(signal.SIGCONT)
+            c.paused.discard(name)
+        healed = time.monotonic()
+        retry_at = last[0] + last[1] / 1000.0
+        print(
+            f"  healed {healed - stopped:.1f} s after the stop; {four}'s retry was due {retry_at - healed:.1f} s after it",
+            flush=True,
+        )
+        in_flight = {}
+        for name in running:
+            before = [(t, k, ms) for t, k, ms in log.events.get(name, []) if stopped <= t < healed]
+            in_flight[name] = (
+                bool(before) and before[-1][1] in ("cut", "failed") and before[-1][0] + before[-1][2] / 1000.0 < healed
+            )
+        time.sleep(max(0.0, retry_at + 12.0 - time.monotonic()))  # past the retry and one exchange's bound (10 s)
+        episodes = log.kinds(four, "cut", healed)
+        late = [t for t in log.kinds(four, "renewed", healed) if not any(e < t for e in episodes)]
+        check(
+            not late,
+            f"{four} renews no more after the heal but in a new episode ({len(late)} renewals, {len(episodes)} episodes)",
+        )
+        released = time.monotonic()
+        for name in c.nodes:
+            hold(c, name, None)
+        s = settled_at(c, 2, 180.0)
+        check(
+            s.get("step") == "settled" and s.get("cas") == [(new_pin, "signs")],
+            f"settled at generation 2 under B ({s.get('text')})",
+        )
+        settled = time.monotonic()
+        pairs.settled.set()
+        file_checks(c, new_pin, "quorum-loss-trusting")
+        time.sleep(10.0)  # five W: a round due after settle would have run
+        log.poll()
+        after = {n: len(log.kinds(n, "renewed", settled)) for n in c.nodes}
+        check(not any(after.values()), f"no node renews after settle ({after})")
+        pairs.finish()
+        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        under_a = {n: len(log.kinds(n, "renewed", stopped, released)) for n in c.nodes}
+        flight = sorted(n for n, f in in_flight.items() if f)
+        dropped = {n: len(log.kinds(n, "again", healed, released)) for n in c.nodes}
+        print(
+            f"  renewals under A while trusting {under_a}; rounds in flight at the heal {flight or 'none'}; "
+            f"in-flight rounds failed after Heard {dropped}; cut episodes "
+            f"{ {n: len(log.kinds(n, 'cut', stopped, released)) for n in c.nodes} }",
+            flush=True,
+        )
+    finally:
+        log.stopped.set()
+        for name in list(c.paused):
+            c.nodes[name].process.send_signal(signal.SIGCONT)
+        c.stop()
+
+
 def test_cold(binary: str, root: Path, step: str) -> None:
     """A3 `cold` (D4): every node stopped at `step` (trusting, all applied; resigning, some renewed), down until every
     leaf expired, then all started: they link (the pair check), ca.pem [B, A] until settle, then A1's file checks."""
@@ -1193,6 +1355,7 @@ def main() -> int:
         "partition-K3": partial(test_partition, point="K3"),
         "partition-K5": partial(test_partition, point="K5"),
         "partition-through-settle": test_partition_through_settle,
+        "quorum-loss-trusting": test_quorum_loss_trusting,
         "cold-trusting": partial(test_cold, step="trusting"),
         "cold-resigning": partial(test_cold, step="resigning"),
         "rotate-stall": test_rotate_stall,
@@ -1207,6 +1370,8 @@ def main() -> int:
     os.environ["XAPIAND_CLUSTER_CA_DEADLINE"] = str(20 if case in ("down-before", "late-save") else DEADLINE)
     if case == "blip":
         os.environ["XAPIAND_CLUSTER_CA_WINDOW_MS"] = "0"
+    elif case == "quorum-loss-trusting":
+        os.environ["XAPIAND_CLUSTER_CA_WINDOW_MS"] = "2000"
     root = Path(tempfile.mkdtemp(prefix=f"ca_replace.{case}.", dir=os.getcwd()))
     try:
         return tcp.spawn_user.as_node_user(root, partial(tcp.run_case, cases[case], binary, case, root))

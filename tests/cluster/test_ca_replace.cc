@@ -41,7 +41,8 @@
 //   cut        the cut cell on a frozen clock: Unheard fires once per down episode at the first
 //              moment two CAs, a leaf not under the first and armed at R hold (at the transition,
 //              at a load, after a start round re-armed); Heard drops it, a cut backoff and a failed
-//              in-flight round; nothing for one CA, a leaf under the first, a round already due
+//              in-flight round, at every node of a quorum loss; nothing for one CA, a leaf under the
+//              first, a round already due
 //   errors     each check that fails (issuer_index, pem_certificate, split_bundle, save_joined, new_ca)
 //              leaves the thread's OpenSSL error queue as it found it (F1)
 //   xapiand_cluster_test_ca_replace [case]
@@ -57,6 +58,9 @@
 #include <openssl/err.h>
 #include <fstream>     // for std::ofstream, std::ifstream
 #include <iterator>    // for std::istreambuf_iterator
+#include <memory>      // for std::unique_ptr
+#include <set>         // for std::set
+#include <vector>      // for std::vector
 #include <unistd.h>    // for getpid
 
 #include <asio/io_context.hpp>
@@ -674,6 +678,39 @@ void test_cut() {
 		h.renewal->unheard(false);
 		CHECK(h.renewal->state() == State::armed);
 		CHECK(h.renewal->until() == r);
+	}
+	{
+		// quorum-loss-trusting, every node: Unheard at once spreads the cut rounds over [0, W), one draw per
+		// node (W small: the round's timer runs on real time); each fails (no leader) and backs off; Heard:
+		// every node armed at R, none renewed (mutant cut-kept).
+		std::vector<std::unique_ptr<Harness>> nodes;
+		std::vector<std::chrono::system_clock::time_point> rs;
+		std::set<std::int64_t> dues;
+		for (int i = 0; i != 6; ++i) {
+			const auto d = dir / ("node" + std::to_string(i));
+			write(d / "node.key", f.under_a.key);
+			write(d / "node.pem", f.under_a.certificate);
+			write(d / "ca.pem", f.b.certificate + f.a.certificate);
+			auto& h = *nodes.emplace_back(std::make_unique<Harness>(d, f.cluster, std::nullopt, small));
+			h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);
+			h.poll();
+			rs.push_back(h.renewal->until());
+			h.renewal->unheard(true);
+			CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < small);
+			dues.insert(h.after(h.now).count());
+		}
+		CHECK(dues.size() > 1);
+		for (auto& h : nodes) {
+			h->now = h->renewal->until() + milliseconds(1);
+			h->run(milliseconds(200));
+			CHECK(h->renewal->state() == State::backoff);
+		}
+		for (std::size_t i = 0; i != nodes.size(); ++i) {
+			nodes[i]->renewal->unheard(false);
+			CHECK(nodes[i]->renewal->state() == State::armed);
+			CHECK(nodes[i]->renewal->until() == rs[i]);
+			CHECK_EQ(nodes[i]->renewal->renewed(), 0u);
+		}
 	}
 	{
 		// Heard while the cut round is in flight: it runs to its end; failing, it re-arms at R, no backoff.
