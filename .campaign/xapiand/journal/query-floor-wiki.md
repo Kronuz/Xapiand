@@ -40,8 +40,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 (merged head, r7) | suite 261224-125355-9baa1e at Xapiand:908ef1c2a; p1 at fd94be68d 261223-233120-b1459b (exit 0; profpair.sh on pinned binaries S fix 2 444ba0a3d, S bump b8ba49455, X: no head code in it, so it holds at the merge; docs "A1") |
-| A2 (merged head, r7) | stage split at the merge 261224-125430-5418a6 (bin/xapiand-S-908ef1c2a, the head's own binary; r5's 8d9d35 again, docs "r5" "Per stage", "r6" p8 261223-191226-b009c9) |
-| A2b (merged head, r7; untagged: the tool has no A2b) | p2 split in two: S 261224-125416-09157b, X 261224-125418-edcfaf (profcorpus.sh, C-logs agg, pinned S b8ba49455 and X; docs "e3", g1-g5) |
+| A2 | stage split at the merge 261224-125430-5418a6 (bin/xapiand-S-908ef1c2a, the head's own binary; r5's split again, docs "r5" "Per stage", "r6" p8) |
+| A2b | p2 split in two: S 261224-125416-09157b, X 261224-125418-edcfaf (profcorpus.sh, C-logs agg, pinned S b8ba49455 and X; docs "e3", g1-g5) |
 | A4 [artifact] | `docs/perf/query-floor-wiki.md` (sections "A1" and "Decisions on changes 1-3"): no change in prospect, termdict, automata or strata; every change is in Xapiand, so no pin commit. None left unlanded. |
 | (build) | head binary 261221-180543-cc2c90 (bin/xapiand-S-e9b56bd9e, code = Xapiand:3b7464d6b = the merged head's src) |
 
