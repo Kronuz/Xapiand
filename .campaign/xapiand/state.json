@@ -53158,6 +53158,38 @@
       "updated": "2026-12-22T13:41:51",
       "worktree": ""
     },
+    "root-pin-index": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.*",
+        "tests/cluster/test_root_pin_index.cc",
+        "tests/cluster/test_root_admit_rate.cc",
+        "docs/mechanisms/root-pin-index.md",
+        "docs/perf/root-admit-rate.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
+      "updated": "2026-12-23T22:15:45"
+    },
     "root-write-not-leader": {
       "accepted": {
         "correctness": {
