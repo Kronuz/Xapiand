@@ -25470,11 +25470,13 @@
       "files": [
         "include/consensus/transport/host_transport.h",
         "include/consensus/transport/connection.h",
+        "test/transport/rotate_test.cc",
+        "test/transport/rpc_host_test.cc",
         "test/transport/links_test.cc",
-        "test/transport/graceful_test.cc",
-        "test/transport/rpc_lane_test.cc",
         "docs/mechanisms/rpc-lane.md",
-        "docs/mechanisms/host-transport.md"
+        "docs/mechanisms/host-transport.md",
+        "CMakeLists.txt",
+        "test/CMakeLists.txt"
       ],
       "hunt": "consensus rotation drain stalls",
       "landed": [],
@@ -25488,7 +25490,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A rotation's drain keeps feeding started calls, so none is aborted inside drain_by",
-      "updated": "2026-12-24T09:59:06"
+      "updated": "2026-12-24T09:59:36"
     },
     "consensus-flow-bench": {
       "accepted": {
