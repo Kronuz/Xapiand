@@ -82,11 +82,71 @@ columns are from the after-against-X jobs. The A/As bound CPU to 1.001 and 0.991
 
 ### Why Linux gains more over before
 
-LINUX_GAP
+The before arm, not the after arm, differs between the platforms: Linux's larger ratio is before's slowness in the
+VM. After runs at 0.66 of its macOS rate on C-logs (18,827 against 28,384) and 0.74 on C-wiki (8,082 against 10,849);
+before runs at 0.16 (1,999 against 12,746) and 0.27 (1,811 against 6,762); X sits between, at 0.40 and 0.66.
+
+| Linux VM, per arm (medians, 5 rounds) | after | before | X |
+|---|---|---|---|
+| C-logs CPU-s per 1k docs, Linux / macOS | 0.108 / 0.106 | 0.446 / 0.139 | 0.471 / 0.244 |
+| C-logs user + system CPU-s, Linux | 16.8 + 4.9 | 36.7 + 52.9 | 62.6 + 31.8 |
+| C-logs send seconds, Linux / macOS | 10.6 / 7.0 | 100.0 / 15.7 | 61.7 / 25.0 |
+| C-wiki CPU-s per 1k docs, Linux / macOS | 0.218 / 0.213 | 0.534 / 0.248 | 0.907 / 0.616 |
+| C-wiki user + system CPU-s, Linux | 8.7 + 2.4 | 13.3 + 13.3 | 32.6 + 12.2 |
+| C-wiki send seconds, Linux / macOS | 6.2 / 4.6 | 27.6 / 7.4 | 33.3 / 21.9 |
+
+The user and system split is the cgroup's `cpu.stat` (Linux only; macOS's capture records their sum).
+
+1. **After's work per document costs the same in the VM** as on macOS (0.108 against 0.106 CPU-s per 1,000 C-logs
+   documents, 0.218 against 0.213 on C-wiki). Before's costs 3.2× its macOS CPU on C-logs and 2.2× on C-wiki.
+2. **The excess is mostly kernel time.** Before's VM CPU is 59% system on C-logs and 50% on C-wiki, against after's
+   23% and 22%. Before spends 48 more system seconds than after on C-logs and 10.9 more on C-wiki: about 240 and
+   220 µs per document, the same on both corpora although a C-wiki article is four times a C-logs line's bytes, so
+   the cost is per write or per request, not per byte. Page faults do not carry it (C-logs round 1: 65,825 before,
+   79,031 after, `memory.stat`).
+3. **It sits in the serial stage.** Before's C-logs load keeps 0.9 of the VM's 4 vCPUs busy on average (89.1 CPU-s
+   over about 101 s) against after's 1.9, and its send phase takes 100 s against 15.7 s on macOS: about 0.5 s per
+   1,000-document RESTORE through the index's write turn, against 53 ms for after.
+4. **Per document, not per RESTORE (probe 261224-104437-a6a11b, dry run 261224-104434-d2fa66).** Before on the VM,
+   C-logs 200,000, one job, RESTORE batches of 4,000, 1,000 and 4,000 documents (`linux/probe.sh`,
+   `linux/vm/batch.sh`): 2,046, 1,952 and 1,992 docs/s, system CPU 50.3, 54.7 and 51.2 s. A quarter of the requests,
+   and so a quarter of the per-RESTORE checkpoints S7 removed, gains 3% docs/s and 7% system time, so the
+   checkpoint's sync is not what the VM amplifies: at most about 25 ms of system time per RESTORE, against the
+   48 s the arm spends over after.
+5. **Which step removed it: T2, by elimination, unverified directly.** Of the four steps that landed, T3 adds
+   hand-offs (K encode chores per slice, per request), F1 removes allocations and S7 is per request (point 4); T2
+   removed the one per-document cross-thread round trip (the per-write `leadership()` hop onto the group's loop, 25%
+   of C-logs' wall on macOS in T1). A wake of a thread on another vCPU is an inter-processor interrupt, which under
+   HVF exits the guest, and the guest counts the time as kernel time; that fits points 2 and 3, and X, which pays
+   31.8 system seconds on C-logs, but these rows do not isolate it. The check that settles it: T2's probe (master at
+   Xapiand:43e748df7 with `one_ready.patch`, T2's section) against itself without the switch on the VM, with the
+   guest's context switches and IPIs per arm (`/proc/PID/status` switches, `/proc/interrupts` CAL) beside the docs/s.
+6. **No pinning skews it; the VM is the platform.** The VM jobs ran under `quiet exclusive` on the macOS host with
+   no `QUIET_VM` (the jobs' env is empty, and the hold pins VM threads only on a Linux host), so the vCPUs float on
+   the host's 16 threads as macOS schedules them, the same for every arm in a job. What the VM does skew is the price
+   of the mechanism: exits for IPIs and virtio flushes cost more than on bare metal. These are a VM's numbers; the
+   same rows on a bare-metal Linux host are unmeasured (none is available), so how much of the 9.4× and 4.5× a
+   bare-metal Linux keeps is unverified. After's equal CPU per document on both platforms suggests its own rates
+   carry; before's do not.
 
 ### What the Linux C-wiki A/A allows
 
-LINUX_AA
+The Linux C-wiki A/A, after against itself in each job, spans 0.800 to 1.117 per round (ratio of medians 0.956);
+C-logs' spans 0.907 to 1.098 (0.996). Most of it is the arm's place in the job, not the code: the after arm run last
+in a job (A in odd rounds, S in even ones) is faster than the one run first, right after the VM boots, in every
+round but C-wiki's third: medians 8,395 against 7,726 docs/s on C-wiki and 19,549 against 18,073 on C-logs, 8% both.
+C-wiki's third round (261224-065746-dd275a) is also disturbed past its middle: X at 1,137 docs/s with 38.7 system
+seconds against 12.2 in the other rounds, and the A/A arm at 6,002 with 6.7 against about 2.4; the cause is outside
+the logs.
+
+What that allows: on Linux C-wiki, a difference smaller than about 12% between two medians is not a result, and a
+single round tells nothing under 20%. The claims here clear it many times over: after/before is 4.46× (4.26 to 4.63×
+per round) and after/X 5.38× (5.18 to 6.60×); even after's slowest round against before's and X's fastest gives
+4.08× and 4.86×. So C-wiki on Linux states as "about 4.5× faster than before and about 5.4× faster than X, each
+good to roughly 12%", and the quest's 2× bar holds with any of that noise. Its CPU (A/A 1.047) and the memory and
+index-bytes differences under 12% on this row are not claims; the 23% index-bytes rise clears it, the 17% peak rise
+barely. Future rows on this VM should run an untimed warm-up arm after the boot, so no timed arm is the
+first.
 
 ## indexing-throughput T1: master against X, the lanes, the ranked steps
 
