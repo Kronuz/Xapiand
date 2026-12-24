@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261224-151531-d85711 261224-151535-b1b1bf 261224-151541-972c13 261224-151600-8c3935 261224-151608-99ad11 261224-151627-ab018d 261224-151636-d0fa2c 261224-151656-296e9c 261224-151705-2e3998 261224-151724-17a8d9 261224-151746-40ce6b 261224-151807-68fdc9 261224-151830-999013 261224-151843-9d331a (fix round 4, code 86878762c, head 4ccc76e21)
+State: ready for review (fix round 4 passed: L1's four destroyed paths fail at their mutants 8c3935 99ad11 ab018d d0fa2c 296e9c, life mutant 2e3998; master merged at 350d65b14; async lint row for N1's mutex at c492145e7; reruns at the head queued by the lead)
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
