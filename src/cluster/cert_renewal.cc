@@ -139,7 +139,7 @@ Renewal::Renewal(asio::any_io_executor home, task::scheduler_ref tasks, asio::an
 				 std::shared_ptr<asio::ssl::context> tls, std::function<std::vector<PeerAddress>()> targets, Reload reload)
 	: home_(home), writer_(std::move(writer)), tasks_(tasks), options_(std::move(options)), targets_(std::move(targets)),
 	  reload_(std::move(reload)), tls_(std::move(tls)), timer_(home), random_(std::random_device{}()), file_(options_.bundle),
-	  loaded_bundle_(options_.bundle), trust_timer_(home) {}
+	  loaded_bundle_(options_.bundle), trust_timer_(home), hold_timer_(home) {}
 
 Renewal::~Renewal() {
 	*alive_ = false;
@@ -284,6 +284,7 @@ void Renewal::stop() {
 	state_ = State::stopped;
 	timer_.cancel();
 	trust_timer_.cancel();
+	hold_timer_.cancel();
 }
 
 // The current certificate's times, a fresh jitter for it, and the wait for its R.
@@ -361,14 +362,18 @@ void Renewal::round() {
 								log(true, "cluster: node " + std::to_string(options_.node) + "'s renewal is refused: retired (" + x->why + ")");
 							} else if (x->joined) {
 								issued(std::move(*x->joined));
-							} else if (const bool all_ca = x->asked && x->ca == x->asked; all_ca || x->unknown || !local || !cold_ready || !cold_ready()) {
+							} else {
+								// D8: every member under a CA this node does not pin, or past its leaf's validity (a cold
+								// start after every leaf expired): a root voter hearing no leader renews from its copy.
+								const bool all_ca = x->asked && x->ca == x->asked;
 								auto why = std::move(x->why);
-								if (all_ca)  // D8: every member is under a CA this node does not pin
+								if (all_ca)
 									why += "; every member answered ca: this node pins " + pins_text(file_) +
 										   (options_.token_pin ? ", its token " + bundle_detail::pin_hex(*options_.token_pin) : std::string());
-								failed(why, x->unknown || all_ca, all_ca);
-							} else {
-								from_copy(std::move(request), std::move(x->why));  // every target failed at a root voter hearing no leader
+								if (x->unknown || !local || !cold_ready || !cold_ready())
+									failed(why, x->unknown || all_ca, all_ca);
+								else
+									from_copy(std::move(request), std::move(why));  // every target failed at a root voter hearing no leader
 							}
 						});
 		});
@@ -407,6 +412,21 @@ void Renewal::issued(ct::Joined joined) {
 		return;
 	}
 	state_ = State::saving;
+	save(std::move(joined));
+}
+
+// The issued certificate's save on the writer, then its reload; a test build holds it at `save`.
+void Renewal::save(ct::Joined joined) {
+	if (ca_held(options_.state, "save")) {
+		ca_at(options_.state, "save");
+		hold_timer_.expires_after(std::chrono::milliseconds(100));
+		hold_timer_.async_wait([this, alive = alive_, joined = std::move(joined)](const asio::error_code& e) mutable {
+			if (!e && *alive && state_ == State::saving)
+				save(std::move(joined));
+		});
+		return;
+	}
+	ca_at(options_.state, {});
 	std::optional<std::vector<std::string>> applied;
 	if (applied_)
 		applied = applied_->cas;

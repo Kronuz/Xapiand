@@ -288,6 +288,10 @@ struct CaSwitches {
 CaSwitches ca_switches();
 // A test build's hold at `point`: true while `state`/ca-hold holds that word. False in a release build.
 bool ca_held(const std::filesystem::path& state, std::string_view point);
+// A test build's marker: `state`/ca-at names the point a hold stopped at (empty `point` removes it).
+void ca_at(const std::filesystem::path& state, std::string_view point);
+// Blocks the calling thread while held at `point`, ca-at naming it (a writer's hold between file writes).
+void ca_wait(const std::filesystem::path& state, std::string_view point);
 
 class CaDriver {
   public:

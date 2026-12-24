@@ -15,14 +15,29 @@ down-before    node4 stopped before `ca replace`, past trusting's deadline: afte
                token, and rejoins as node4 with a one-use token minted after settle, the use left (A2)
 crash-K1..K6   the root leader SIGKILLed at each kill point, held there by a hold file: K1 leaves the record and every
                ca.pem as before; K2 to K6 end settled at generation 2 under B; the pair check throughout (A3)
+crash-save     a node SIGKILLed held at each identity write (trust: ca.key erased, ca.pem published; renewal: before and
+               after its save): its files load on restart, old or new, ca.key first; settles under B (A3)
+late-save      node3's routine round, issued under A at trusting, saved only once resigning applied: its node.pem is
+               under B before settled(B) commits, unverified 0 at settle (A2)
+partition-K3   the root leader SIGSTOPped at trusting (some applied) or resigning (some renewed): the others elect
+partition-K5   and settle under B; resumed, it renews under B (A3)
+cold-trusting  every node stopped at trusting (all applied) or resigning (some renewed) until every leaf expired, then
+cold-resigning all started: every node links, ca.pem [B, A] until settle, then A1's file checks (A3)
+rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation at its shard's leader, then at the
+               sender: it lands, no call refused or timed out, rotate_aborted 0; CA_STALL_REPORT=PATH writes the
+               latencies in and out of each window (A1, docs/perf/ca-replace-rotation-stall.md)
 
   test_ca_replace.py XAPIAND_BINARY CASE
 """
 
 from __future__ import annotations
 
+import calendar
+import hashlib
+import http.client
 import json
 import os
+import signal
 import re
 import shutil
 import subprocess
@@ -38,22 +53,28 @@ import test_cluster_process as tcp
 from test_cluster_process import CLUSTER_ID, Process, check, dial_as, free_port, root_grown, until
 
 LIFETIME = 600  # seconds: no routine renewal inside a case
-DEADLINE = 60  # seconds: both of the driver's deadlines, by switch (down-before: 20)
+DEADLINE = 60  # seconds: both of the driver's deadlines, by switch (down-before, late-save: 20)
+LATE_LIFETIME = 120  # late-save: a routine round (R at 2/3 L less up to L/12) falls inside a held trusting
+COLD_LIFETIME = 30  # cold: every leaf expires within a short down
 
 
 class Cluster:
     """`count` nodes, node1 founding, the root grown to three voters; restart() keeps a node's data."""
 
-    def __init__(self, binary: str, root: Path, count: int) -> None:
-        self.binary, self.root = binary, root
+    def __init__(self, binary: str, root: Path, count: int, verbose: bool = False) -> None:
+        self.binary, self.root, self.verbose = binary, root, verbose
         self.ports = {f"node{i}": free_port() for i in range(1, count + 1)}
         self.http = {name: free_port() for name in self.ports}
         self.nodes: dict[str, Process] = {}
+        self.paused: set[str] = set()  # SIGSTOPped: running, never asked
         self.cluster = b""
 
     def args(self, name: str) -> list[str]:
         seeds = [a for n, port in self.ports.items() if n != name for a in ("--seed", f"127.0.0.1:{port}")]
-        return ["--cluster-port", str(self.ports[name]), "--no-multicast"] + (seeds if name != "node1" else [])
+        verbose = ["-v"] if self.verbose else []  # -v: a shard leader's notice (led_terms)
+        return ["--cluster-port", str(self.ports[name]), "--no-multicast", *verbose] + (
+            seeds if name != "node1" else []
+        )
 
     def start(self, name: str, token: str | None = None) -> Process:
         p = Process(self.binary, self.root, name, self.args(name), token=token, http=self.http[name])
@@ -69,7 +90,7 @@ class Cluster:
         return self.nodes[name].data / ".xapiand" / "cluster"
 
     def running(self) -> list[Process]:
-        return [p for p in self.nodes.values() if p.process.poll() is None]
+        return [p for n, p in self.nodes.items() if p.process.poll() is None and n not in self.paused]
 
     def up(self) -> str:
         one = self.start("node1")
@@ -230,12 +251,78 @@ class Load(threading.Thread):
         self.join()
 
 
-def hold(c: Cluster, name: str, point: str | None) -> None:
+def quiet_load(load: Load | Timed) -> int:
+    """Waits until the load ran 3 s with no refusal (shard groups still electing answer not_leader before it), then
+    clears what it met; returns that count."""
+    quiet_since, waited = time.time(), time.time() + 60.0
+    while time.time() < waited and time.time() - quiet_since < 3.0:
+        seen = len(load.failures)
+        time.sleep(0.5)
+        if len(load.failures) != seen:
+            quiet_since = time.time()
+    check(time.time() - quiet_since >= 3.0, f"the load runs 3 s with no refusal ({load.failures[-3:]})")
+    warm = len(load.failures)
+    load.failures.clear()
+    return warm
+
+
+def hold(c: Cluster, name: str, *points: str | None) -> None:
+    """The node's hold file holds `points` (none, or None, removes it): ca_held matches any of its words."""
     path = c.state(name) / "ca-hold"
-    if point is None:
+    words = [w for w in points if w]
+    if not words:
         path.unlink(missing_ok=True)
     else:
-        path.write_text(point + "\n")
+        path.write_text(" ".join(words) + "\n")
+
+
+def held_at(c: Cluster, name: str) -> str:
+    """The point a hold stopped the node at (its ca-at marker), "" when none."""
+    try:
+        return (c.state(name) / "ca-at").read_text().strip()
+    except OSError:
+        return ""
+
+
+def pins(state: Path) -> tuple[list[str], str]:
+    """ca.pem's CA pins (SPKI SHA-256, newest first) and the pin of node.pem's issuer among them ("" for none)."""
+    text = (state / "ca.pem").read_text()
+    blocks = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----\n?", text, re.DOTALL)
+    out: list[str] = []
+    issuer = ""
+    for block in blocks:
+        key = subprocess.run(
+            ["openssl", "x509", "-pubkey", "-noout"], input=block, capture_output=True, text=True, check=False
+        ).stdout
+        der = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-outform", "DER"], input=key.encode(), capture_output=True, check=False
+        ).stdout
+        pin = hashlib.sha256(der).hexdigest()
+        out.append(pin)
+        one = state.parents[2].parent / f"ca-one.{os.getpid()}.pem"  # the case's root, not the node's state
+        one.write_text(block)
+        v = subprocess.run(
+            ["openssl", "verify", "-partial_chain", "-no_check_time", "-CAfile", str(one), str(state / "node.pem")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        one.unlink(missing_ok=True)
+        if v.returncode == 0 and not issuer:
+            issuer = pin
+    return out, issuer
+
+
+def not_after(state: Path) -> float:
+    """node.pem's notAfter, Unix seconds."""
+    out = subprocess.run(
+        ["openssl", "x509", "-enddate", "-noout", "-in", str(state / "node.pem")],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    stamp = out.strip().partition("=")[2]
+    return float(calendar.timegm(time.strptime(stamp, "%b %d %H:%M:%S %Y %Z"))) if stamp else 0.0
 
 
 def file_checks(c: Cluster, new_pin: str, what: str) -> None:
@@ -328,16 +415,7 @@ def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool =
         pairs, load = PairCheck(c), Load(c)
         pairs.start()
         load.start()
-        # The load counts from a quiet 3 s: shard groups still electing answer not_leader before it.
-        quiet_since, waited = time.time(), time.time() + 60.0
-        while time.time() < waited and time.time() - quiet_since < 3.0:
-            seen = len(load.failures)
-            time.sleep(0.5)
-            if len(load.failures) != seen:
-                quiet_since = time.time()
-        check(time.time() - quiet_since >= 3.0, f"the load runs 3 s with no refusal ({load.failures[-3:]})")
-        warm = len(load.failures)
-        load.failures.clear()
+        warm = quiet_load(load)
         load.sent = 0
         if baseline:  # the same load and checks with no replacement: what the load meets anyway
             mints = []
@@ -562,6 +640,480 @@ def test_crash(binary: str, root: Path, point: str) -> None:
         c.stop()
 
 
+def test_late_save(binary: str, root: Path) -> None:
+    """A2 `late-save` (D3): a routine round issued under A at trusting, its save held until resigning applied."""
+    c = Cluster(binary, root, 4)
+    try:
+        c.up()
+        leader = tcp.root_leader(c.running())
+        check(leader is not None, "the root has a leader")
+        if leader is None:
+            return
+        victim = "node3" if leader.name != "node3" else "node2"
+        vid = node_id(c.nodes[victim])
+        for name in c.nodes:
+            hold(c, name, "trusting", *(["save"] if name == victim else []))
+        pairs = PairCheck(c)
+        pairs.start()
+        old_pin = str((local(c.nodes[victim]) or {}).get("issuer", ""))
+        _, new_pin = replace(c)
+        check(
+            until(lambda: all((local(p) or {}).get("trusts") == 2 for p in c.running()), 30.0, 0.5),
+            "every node trusts generation 2",
+        )
+        check(
+            until(lambda: held_at(c, victim) == "save", 2.5 * LATE_LIFETIME, 0.5),
+            f"{victim}'s routine round, issued at trusting, is held before its save",
+        )
+        got = local(c.nodes[victim]) or {}
+        check(got.get("issuer") == old_pin, f"{victim}'s leaf is still under A while held ({got.get('issuer')})")
+        for name in c.nodes:
+            hold(c, name, "save" if name == victim else None)
+        check(until(lambda: status(c).get("step") == "resigning", 30.0, 0.2), "resigning commits")
+        others = [p for p in c.running() if p.name != victim]
+        check(
+            until(lambda: any((local(p) or {}).get("signed") == 2 for p in others), 30.0, 0.2),
+            "a node renews under B: resigning is applied",
+        )
+        time.sleep(2.0)  # the victim's keepalive brought the same directory
+        hold(c, victim, None)
+        released = time.time()
+        at_settle: dict[str, object] = {}
+
+        def settled() -> bool:
+            nonlocal at_settle
+            s = status(c)
+            if s.get("generation") == 2 and s.get("step") == "settled":
+                at_settle = {"status": s, "local": local(c.nodes[victim]) or {}}
+                return True
+            return False
+
+        check(until(settled, 120.0, 0.25), "the record settles")
+        pairs.settled.set()
+        mine = at_settle.get("local", {})
+        check(
+            mine.get("issuer") == new_pin,  # type: ignore[union-attr]
+            f"{victim}'s node.pem chains to B when settled(B) commits ({mine}, {time.time() - released:.1f} s after its save)",
+        )
+        members = at_settle.get("status", {}).get("members", {})  # type: ignore[union-attr]
+        check(members.get(vid, (False, 0, 0))[2] == 2, f"{victim} signed under generation 2 at settle ({members})")
+        unverified = {p.name: (local(p) or {}).get("unverified") for p in c.running()}
+        check(all(v == 0 for v in unverified.values()), f"unverified 0 at every node at settle ({unverified})")
+        pairs.finish()
+        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        file_checks(c, new_pin, "late-save")
+    finally:
+        c.stop()
+
+
+def test_crash_save(binary: str, root: Path) -> None:
+    """A3 `crash-save`: a node SIGKILLed at each point of its identity writes, held there, restarts with files that load:
+    the trust write after ca.key's erase and after ca.pem's publish, the renewal before and after its save."""
+    c = Cluster(binary, root, 3)
+    try:
+        c.up()
+        leader = tcp.root_leader(c.running())
+        check(leader is not None, "the root has a leader")
+        if leader is None:
+            return
+        others = [n for n in c.nodes if n != leader.name]
+        erase_at = "node1"
+        publish_at = next(n for n in others if n != erase_at)
+        save_at, saved_at = others[0], others[-1] if len(others) > 1 else others[0]
+        steps = {n: "trusting" for n in c.nodes}
+        points = {erase_at: "erased", publish_at: "published"}
+        for name in c.nodes:
+            hold(c, name, steps[name], points.get(name))
+        pairs = PairCheck(c)
+        before = {n: pins(c.state(n)) for n in c.nodes}
+        # The founding erased ca.key (on_founded); the unit case `trust` covers a ca.key present at a trust write.
+        _, new_pin = replace(c)
+
+        def killed_at(name: str, point: str) -> None:
+            check(until(lambda: held_at(c, name) == point, 60.0, 0.1), f"{name} is held at {point}")
+            c.kill(name)
+            hold(c, name, steps[name])
+            (c.state(name) / "ca-at").unlink(missing_ok=True)
+
+        def restarts(name: str, point: str) -> None:
+            check(c.start(name).ready(), f"{name} restarts after a kill at {point}")
+
+        for name, point in points.items():
+            killed_at(name, point)
+            cas, issuer = pins(c.state(name))
+            check(
+                issuer != "" and issuer in cas,
+                f"{point}: {name}'s node.pem chains to a CA of its ca.pem ({issuer[:12]} {cas})",
+            )
+            if point == "erased":
+                check(
+                    not (c.state(name) / "ca.key").exists() and cas == before[name][0],
+                    f"erased: {name} has no ca.key and its ca.pem as before ({cas})",
+                )
+            else:
+                check(cas == [new_pin, *before[name][0]], f"published: {name}'s ca.pem is [B, A] ({cas})")
+            restarts(name, point)
+        pairs.start()
+        check(
+            until(lambda: all((local(p) or {}).get("trusts") == 2 for p in c.running()), 60.0, 0.5),
+            "every node trusts generation 2 after its restart",
+        )
+        steps = {n: "resigning" for n in c.nodes}
+        points = {save_at: "save", saved_at: "saved"} if save_at != saved_at else {save_at: "saved"}
+        for name in c.nodes:
+            hold(c, name, steps[name], points.get(name))
+        check(until(lambda: status(c).get("step") == "resigning", 60.0, 0.2), "resigning commits")
+        for name, point in points.items():
+            killed_at(name, point)
+            cas, issuer = pins(c.state(name))
+            check(cas == [new_pin, before[name][0][0]], f"{point}: {name}'s ca.pem is [B, A] ({cas})")
+            want = new_pin if point == "saved" else before[name][1]
+            check(
+                issuer == want,
+                f"{point}: {name}'s node.pem is under {'B' if point == 'saved' else 'A'} ({issuer[:12]})",
+            )
+            restarts(name, point)
+            check(
+                until(lambda name=name: (local(c.nodes[name]) or {}).get("issuer") == new_pin, 60.0, 0.5),
+                f"{point}: {name} runs under B after its restart",
+            )
+        for name in c.nodes:
+            hold(c, name, None)
+        s = settled_at(c, 2, 120.0)
+        check(s.get("step") == "settled", f"the record settles ({s.get('text')})")
+        pairs.settled.set()
+        pairs.finish()
+        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        file_checks(c, new_pin, "crash-save")
+    finally:
+        c.stop()
+
+
+def test_partition(binary: str, root: Path, point: str) -> None:
+    """A3 `partition-K3`/`-K5` (N10): the root leader SIGSTOPped (every link to it ends) at trusting with some nodes
+    applied, or at resigning with some renewed; resumed once the others elect, deposed; the replacement settles."""
+    c = Cluster(binary, root, 4)
+    try:
+        c.up()
+        leader = tcp.root_leader(c.running())
+        check(leader is not None, "the root has a leader")
+        if leader is None:
+            return
+        step = "trusting" if point == "K3" else "resigning"
+        hold(c, leader.name, step)
+        pairs = PairCheck(c)
+        pairs.start()
+        _, new_pin = replace(c)
+        rest = [p for p in c.running() if p is not leader]
+        field = "trusts" if point == "K3" else "signed"
+        check(until(lambda: any((local(p) or {}).get(field) == 2 for p in rest), 60.0, 0.1), f"{point} is reached")
+        leader.process.send_signal(signal.SIGSTOP)
+        c.paused.add(leader.name)
+        stopped = time.time()
+        moved = until(lambda: tcp.root_leader(c.running()) is not None, 60.0, 0.5)
+        check(moved, "the other voters elect a root leader")
+        s = status(c)
+        check(
+            s.get("generation") == 2 and s.get("step") in ("trusting", "resigning"),
+            f"{point}: the new leader answers the replacement mid-way ({s.get('text')})",
+        )
+        hold(c, leader.name, None)
+        leader.process.send_signal(signal.SIGCONT)  # healed once the others elect (N10)
+        c.paused.discard(leader.name)
+        print(f"  paused {time.time() - stopped:.1f} s", flush=True)
+        check(
+            until(lambda: (local(leader) or {}).get("issuer") == new_pin, 120.0, 0.5),
+            f"{point}: the old leader renews under B once resumed",
+        )
+        s = settled_at(c, 2, 120.0)
+        check(
+            s.get("step") == "settled" and s.get("cas") == [(new_pin, "signs")],
+            f"{point}: settled at generation 2 under B ({s.get('text')})",
+        )
+        pairs.settled.set()
+        pairs.finish()
+        check(not pairs.failures, f"{point}: the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        file_checks(c, new_pin, f"partition-{point}")
+    finally:
+        for name in list(c.paused):
+            c.nodes[name].process.send_signal(signal.SIGCONT)
+        c.stop()
+
+
+def test_cold(binary: str, root: Path, step: str) -> None:
+    """A3 `cold` (D4): every node stopped at `step` (trusting, all applied; resigning, some renewed), down until every
+    leaf expired, then all started: they link (the pair check), ca.pem [B, A] until settle, then A1's file checks."""
+    c = Cluster(binary, root, 3)
+    try:
+        c.up()
+        for name in c.nodes:
+            hold(c, name, step)
+        _, new_pin = replace(c)
+        check(
+            until(lambda: all((local(p) or {}).get("trusts") == 2 for p in c.running()), 30.0, 0.5),
+            "every node trusts generation 2",
+        )
+        if step == "resigning":
+            check(until(lambda: status(c).get("step") == "resigning", 30.0, 0.2), "resigning commits")
+            check(
+                until(lambda: any((local(p) or {}).get("signed") == 2 for p in c.running()), 30.0, 0.2),
+                "a node renews under B",
+            )
+        renewed = {p.name: (local(p) or {}).get("issuer") for p in c.running()}
+        for p in c.running():
+            p.stop()
+        for name in c.nodes:
+            hold(c, name, None)
+            cas, _ = pins(c.state(name))
+            check(len(cas) == 2 and cas[0] == new_pin, f"{name} stopped with ca.pem [B, A] ({cas})")
+        expired = max(not_after(c.state(n)) for n in c.nodes)
+        time.sleep(max(0.0, expired + 2.0 - time.time()))
+        started = time.time()
+        for name in c.nodes:
+            c.start(name)
+        for name, p in c.nodes.items():
+            check(p.ready(90.0), f"{name} starts with its leaf expired ({renewed.get(name, '')[:12]} before)")  # type: ignore[index]
+        pairs = PairCheck(c)
+        pairs.start()
+
+        def linked() -> bool:
+            seen = [local(p) for p in c.running()]
+            return all(x is not None and x.get("issuer") in x["bundle"] for x in seen) and len(seen) == len(c.nodes)  # type: ignore[operator]
+
+        check(until(linked, 60.0, 0.5), "every node loads a leaf under its bundle")
+        bundles: list[str] = []
+
+        def settled() -> bool:
+            s = status(c)
+            if s.get("generation") == 2 and s.get("step") == "settled":
+                return True
+            for p in c.running():
+                got = local(p) or {}
+                if got and len(got.get("bundle", [])) != 2:  # type: ignore[arg-type]
+                    bundles.append(f"{p.name} {got.get('bundle')}")
+            return False
+
+        check(until(settled, 180.0, 0.5), f"the record settles after the cold start ({time.time() - started:.1f} s)")
+        check(not bundles, f"every node loads [B, A] until settle ({bundles[:3]})")
+        pairs.settled.set()
+        pairs.finish()
+        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        file_checks(c, new_pin, f"cold-{step}")
+    finally:
+        c.stop()
+
+
+def put_streamed(
+    port: int, path: str, size: int, seconds: float, first: threading.Event, chunk: int = 1 << 16
+) -> tuple[int, str, float]:
+    """A blob PUT of `size` bytes paced over `seconds`; `first` set once 1 MiB is sent. The status (0 when the
+    connection broke), the body's head and the time the answer came."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=seconds + 120.0)
+    try:
+        conn.putrequest("PUT", path)
+        conn.putheader("Content-Type", "application/octet-stream")
+        conn.putheader("Content-Length", str(size))
+        conn.endheaders()
+        block = hashlib.sha256(path.encode()).digest() * (chunk // 32)
+        start, sent = time.monotonic(), 0
+        while sent < size:
+            n = min(chunk, size - sent)
+            conn.send(block[:n])
+            sent += n
+            if sent >= 1 << 20:
+                first.set()
+            ahead = start + seconds * sent / size - time.monotonic()
+            if ahead > 0:
+                time.sleep(ahead)
+        r = conn.getresponse()
+        return r.status, r.read().decode(errors="replace")[:200], time.time()
+    except OSError as e:
+        first.set()
+        return 0, f"{type(e).__name__}: {e}", time.time()
+    finally:
+        conn.close()
+
+
+def streamed_digest(path: str, size: int, chunk: int = 1 << 16) -> str:
+    """The SHA-256 of what put_streamed sends for `path`."""
+    block = hashlib.sha256(path.encode()).digest() * (chunk // 32)
+    h = hashlib.sha256()
+    for at in range(0, size, chunk):
+        h.update(block[: min(chunk, size - at)])
+    return h.hexdigest()
+
+
+def blob_digest(port: int, path: str) -> tuple[int, str]:
+    """A stored blob's GET: the status and its SHA-256 (empty unless 200)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120.0)
+    try:
+        conn.request("GET", path, headers={"Accept": "application/octet-stream"})
+        r = conn.getresponse()
+        h = hashlib.sha256()
+        while block := r.read(1 << 20):
+            h.update(block)
+        return r.status, h.hexdigest() if r.status == 200 else ""
+    except OSError:
+        return 0, ""
+    finally:
+        conn.close()
+
+
+class Timed(threading.Thread):
+    """A1's load with each call's start and latency: at every running node a write and a count every ~100 ms."""
+
+    def __init__(self, c: Cluster) -> None:
+        super().__init__(daemon=True)
+        self.c, self.stopped = c, threading.Event()
+        self.calls: list[tuple[float, float, str, str, int]] = []  # start, seconds, kind, node, status
+        self.failures: list[str] = []
+
+    def run(self) -> None:
+        n = 0
+        while not self.stopped.is_set():
+            for p in self.c.running():
+                n += 1
+                t0 = time.time()
+                code, _, body = tcp.http_put(p.http, f"/ca/doc{n}", json.dumps({"text": f"alpha {n}"}), timeout=30.0)
+                self.calls.append((t0, time.time() - t0, "write", p.name, code))
+                if not 200 <= code < 300:
+                    self.failures.append(f"{t0:.1f} write doc{n} at {p.name}: {code} {body[:160]}")
+                t0 = time.time()
+                code, answer = tcp.fan_answer(p.http, "/ca/:count", {"_query": {"text": "alpha"}})
+                self.calls.append((t0, time.time() - t0, "count", p.name, code))
+                if code != 200:
+                    self.failures.append(f"{t0:.1f} count at {p.name}: {code} {str(answer)[:160]}")
+            self.stopped.wait(0.1)
+
+    def finish(self) -> None:
+        self.stopped.set()
+        self.join()
+
+
+def percentile(xs: list[float], q: float) -> float:
+    if not xs:
+        return 0.0
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+
+def test_rotate_stall(binary: str, root: Path) -> None:
+    """A1 `rotate-stall` (D7, N16): a 64 MiB blob streamed from a node into a shard led at another, while one end's
+    renewal rotates its links (a hold releases the save once the first MiB went): the stream lands, no call refused,
+    5xx, timed out or rotate_aborted; the latencies in and out of each rotation window, for the perf note."""
+    c = Cluster(binary, root, 4, verbose=True)
+    report: dict[str, object] = {"runs": []}
+    try:
+        c.up()
+        c.index()
+        settings = json.dumps({"_settings": {"number_of_shards": 1, "number_of_replicas": 1}})
+        code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/", settings), 30.0)
+        check(200 <= code < 300, f"PUT /stall/ (1 shard rf 2) answers {code} ({body[:160]})")
+        code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/warm", '{"text": "warm"}'), 60.0)
+        check(200 <= code < 300, f"a write lands in /stall/ ({code} {body[:160]})")
+        terms = tcp.led_terms(list(c.nodes.values()), "stall")
+        check(bool(terms), f"a node leads /stall/'s group ({terms})")
+        led = max(terms, key=lambda n: terms[n]) if terms else "node2"
+        sender = next(n for n in c.nodes if n != led and not (c.nodes[n].data / "stall" / "group").exists())
+        load = Timed(c)
+        load.start()
+        quiet_load(load)
+        load.calls.clear()
+
+        def one(generation: int, rotating: str) -> None:
+            hold(c, rotating, "save")
+            replace(c)
+            check(
+                until(lambda: held_at(c, rotating) == "save", 90.0, 0.2),
+                f"generation {generation}: {rotating}'s renewal under B is held before its save",
+            )
+            first = threading.Event()
+            size, pace = 64 << 20, 12.0
+            answer: list[tuple[int, str, float]] = []
+            put = threading.Thread(
+                target=lambda: answer.append(
+                    put_streamed(c.nodes[sender].http, f"/stall/big{generation}", size, pace, first)
+                ),
+                daemon=True,
+            )
+            started = time.time()
+            put.start()
+            first.wait(60.0)
+            before = int((local(c.nodes[rotating]) or {}).get("rotated", 0))  # type: ignore[arg-type]
+            hold(c, rotating, None)
+            released = time.time()
+            put.join(pace + 150.0)
+            code, text, answered = answer[0] if answer else (0, "no answer", time.time())
+            check(
+                200 <= code < 300,
+                f"generation {generation}: the 64 MiB stream from {sender} to {led}'s shard lands "
+                f"across {rotating}'s rotation ({code} {text})",
+            )
+            after = local(c.nodes[rotating]) or {}
+            check(
+                int(after.get("rotated", 0)) > before,
+                f"generation {generation}: {rotating}'s links rotated "  # type: ignore[arg-type]
+                f"({before} -> {after.get('rotated')})",
+            )
+            st, digest = blob_digest(c.nodes[led].http, f"/stall/big{generation}")
+            check(
+                st == 200 and digest == streamed_digest(f"/stall/big{generation}", size),
+                f"generation {generation}: the blob reads back by value ({st})",
+            )
+            s = settled_at(c, generation, 120.0)
+            check(s.get("step") == "settled", f"generation {generation} settles ({s.get('text')})")
+            remaining = max(0.0, pace - (released - started))
+            window = answered + 1.0 - released
+            check(
+                window < remaining + 5.0 + 1.0,
+                f"generation {generation}: the window ({window:.1f} s) within the stream's rest ({remaining:.1f} s) plus a dial",
+            )
+            inside = [x for x in load.calls if released <= x[0] <= answered + 1.0]
+            outside = [x for x in load.calls if x[0] < started - 1.0 or x[0] > answered + 5.0]
+            report["runs"].append(
+                {  # type: ignore[union-attr]
+                    "generation": generation,
+                    "rotating": rotating,
+                    "sender": sender,
+                    "leader": led,
+                    "window_s": round(window, 3),
+                    "stream_rest_s": round(remaining, 3),
+                    "stream_status": code,
+                    "inside": {
+                        "calls": len(inside),
+                        "p50": percentile([x[1] for x in inside], 0.5),
+                        "p99": percentile([x[1] for x in inside], 0.99),
+                        "max": max((x[1] for x in inside), default=0.0),
+                    },
+                    "outside": {
+                        "calls": len(outside),
+                        "p50": percentile([x[1] for x in outside], 0.5),
+                        "p99": percentile([x[1] for x in outside], 0.99),
+                        "max": max((x[1] for x in outside), default=0.0),
+                    },
+                    "raw_inside": [[round(x[0] - released, 3), round(x[1], 4), x[2], x[3], x[4]] for x in inside],
+                }
+            )
+            print(
+                f"  generation {generation}: {json.dumps({k: v for k, v in report['runs'][-1].items() if k != 'raw_inside'})}",
+                flush=True,
+            )  # type: ignore[index]
+
+        one(2, led)
+        one(3, sender)
+        load.finish()
+        check(
+            not load.failures,
+            f"no write or search refused, 5xx or timed out of {len(load.calls)} ({load.failures[:10]})",
+        )
+        aborted = {p.name: (local(p) or {}).get("rotate_aborted") for p in c.running()}
+        check(all(v == 0 for v in aborted.values()), f"rotate_aborted 0 at every node ({aborted})")
+    finally:
+        if out := os.environ.get("CA_STALL_REPORT"):
+            Path(out).write_text(json.dumps(report, indent=1) + "\n")
+        c.stop()
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
@@ -575,9 +1127,22 @@ def main() -> int:
         "down-during": test_down_during,
         "down-before": test_down_before,
         **{f"crash-K{k}": partial(test_crash, point=f"K{k}") for k in range(1, 7)},
+        "crash-save": test_crash_save,
+        "late-save": test_late_save,
+        "partition-K3": partial(test_partition, point="K3"),
+        "partition-K5": partial(test_partition, point="K5"),
+        "cold-trusting": partial(test_cold, step="trusting"),
+        "cold-resigning": partial(test_cold, step="resigning"),
+        "rotate-stall": test_rotate_stall,
     }
-    os.environ["XAPIAND_CLUSTER_CERT_LIFETIME"] = str(LIFETIME)  # a test build's switches
-    os.environ["XAPIAND_CLUSTER_CA_DEADLINE"] = str(20 if case == "down-before" else DEADLINE)
+    if case not in cases:
+        print(__doc__, file=sys.stderr)
+        return 2
+    lifetime = {"late-save": LATE_LIFETIME, "cold-trusting": COLD_LIFETIME, "cold-resigning": COLD_LIFETIME}.get(
+        case, LIFETIME
+    )
+    os.environ["XAPIAND_CLUSTER_CERT_LIFETIME"] = str(lifetime)  # a test build's switches
+    os.environ["XAPIAND_CLUSTER_CA_DEADLINE"] = str(20 if case in ("down-before", "late-save") else DEADLINE)
     if case == "blip":
         os.environ["XAPIAND_CLUSTER_CA_WINDOW_MS"] = "0"
     root = Path(tempfile.mkdtemp(prefix=f"ca_replace.{case}.", dir=os.getcwd()))

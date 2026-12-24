@@ -38,7 +38,7 @@
 
 #include <consensus/transport/founding.h>  // for found_ca, found_node, node_prefix, publish
 
-#include "cluster/ca_replace.h"  // for split_bundle, bundle_pins, bundle_text
+#include "cluster/ca_replace.h"  // for split_bundle, bundle_pins, bundle_text, ca_wait
 
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
@@ -415,6 +415,7 @@ NodeIdentity save_joined(const std::filesystem::path& dir, const ct::Joined& joi
 	checked.ca = bundle_text(bundle);
 	auto io = identity_io(dir);
 	checked.save(io);
+	ca_wait(dir, "saved");
 	auto id = load_identity(dir);
 	if (!id || id->cluster != cluster || (node && id->node != node))
 		throw std::runtime_error("cluster: the saved identity does not load as node " + std::to_string(node ? node : joined.node) +
@@ -431,7 +432,9 @@ NodeIdentity save_trust(const std::filesystem::path& dir, const std::vector<std:
 		throw std::runtime_error(std::string("cluster: the trusted bundle is not saved: ") + e.what());
 	}
 	erase_ca_key(dir);
+	ca_wait(dir, "erased");
 	publish(dir, "ca.pem", bundle_text(bundle));
+	ca_wait(dir, "published");
 	auto id = load_identity(dir);
 	if (!id)
 		throw std::runtime_error("cluster: the trusted bundle is saved, but " + (dir / "node.pem").string() + " does not load");

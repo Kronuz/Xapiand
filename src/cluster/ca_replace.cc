@@ -26,6 +26,7 @@
 #include <ctime>    // for std::time_t
 #include <fstream>  // for std::ifstream
 #include <sstream>  // for std::ostringstream
+#include <thread>   // for std::this_thread::sleep_for
 
 #include <openssl/bio.h>
 #include <openssl/evp.h>
@@ -115,11 +116,34 @@ bool ca_held([[maybe_unused]] const std::filesystem::path& state, [[maybe_unused
 	if (state.empty())
 		return false;
 	std::ifstream in(state / "ca-hold");
-	std::string word;
-	return in && (in >> word) && word == point;
+	for (std::string word; in >> word;)
+		if (word == point)
+			return true;
+	return false;
 #else
 	return false;
 #endif
+}
+
+void ca_at([[maybe_unused]] const std::filesystem::path& state, [[maybe_unused]] std::string_view point) {
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
+	if (state.empty())
+		return;
+	std::error_code ec;
+	if (point.empty())
+		std::filesystem::remove(state / "ca-at", ec);
+	else
+		std::ofstream(state / "ca-at") << point << '\n';
+#endif
+}
+
+void ca_wait(const std::filesystem::path& state, std::string_view point) {
+	if (!ca_held(state, point))
+		return;
+	ca_at(state, point);
+	while (ca_held(state, point))
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	ca_at(state, {});
 }
 
 CaDriver::CaDriver(asio::any_io_executor home, Options options, Hooks hooks)

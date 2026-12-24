@@ -307,7 +307,7 @@ The remaining rows add only the writer's ordering to the cert-renewal lifecycle
 | saving | `trust` | saving; the trust write runs after the save on the writer |
 | saving | saved and loaded, the leaf's issuer changed | `reload` with `rotate` (D9); reports `signed` once applied; then the invariant |
 | any write | a trust write throws | backoff (1 s doubling to the cap, `cert_renewal.cc:286-292`), retried while the held bundle differs from the file; reports the old `trusts` |
-| due | that round: every target `ca` | backoff at the cap, a warning naming the CA pins this node holds and that its token, if any, pins |
+| due | that round: every target `ca` | a warning naming the CA pins this node holds and that its token, if any, pins; at a root voter hearing no leader, the copy path (a member whose leaf expired answers `ca` too), else backoff at the cap |
 | stopped | `trust` | stopped; nothing written |
 
 A trust write persists, then loads (Q8 below): `trusts` means what survives a restart. One owner

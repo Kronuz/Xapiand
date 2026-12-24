@@ -33,7 +33,7 @@ node's writer thread, so a trust write and a renewal's save are ordered.
 | `trust`, the same bundle | `trusts` = G at once; the invariant runs |
 | a trust write throws | a warning; retried 1 s doubling to 5 min while the held bundle differs from the file; `trusts` keeps the old value |
 | a round's certificate saved | the bundle is D7's source (`save_source`); a reload, rotating (D9, `drain_by` 30 s) when the leaf's issuer changed; `signed` once applied; the invariant runs with the save as its event |
-| every target answered `ca` | backoff at the cap, a warning naming the pins this node holds and its token's |
+| every target answered `ca` | a warning naming the pins this node holds and its token's; at a root voter hearing no leader, the copy path (an expired member leaf answers `ca` too: a cold start after every leaf expired), else backoff at the cap |
 
 **The invariant** (`invariant_due`): with a directory applied, the step `resigning` or settled and
 the leaf not under the bundle's first CA, a round is due u x W after the event that made it true
@@ -108,9 +108,13 @@ behind), 503 off the leader, 400 for the file, 409 at a closed cluster of one.
 
 **Test switches** (test builds only, `XAPIAND_CLUSTER_TEST_SWITCHES`):
 `XAPIAND_CLUSTER_CA_DEADLINE` (seconds, both deadlines), `XAPIAND_CLUSTER_CA_WINDOW_MS` (W fixed,
-per member 0), and the hold file `ca-hold` in a node's state directory naming `begin` (before
-`replace` commits), `answer` (after it commits, before the answer), `trusting` or `resigning` (the
-driver does not advance from that step).
+per member 0), and the hold file `ca-hold` in a node's state directory, whose words each hold one
+point: `begin` (before `replace` commits), `answer` (after it commits, before the answer),
+`trusting` or `resigning` (the driver does not advance from that step), `save` (a renewal's issued
+certificate waits on the home loop before its save), and on the writer thread `erased` (a trust
+write after `ca.key`'s erase, before `ca.pem`), `published` (after `ca.pem`, before the identity
+loads) and `saved` (a renewal's files written, before they load). A hold that stops a node writes
+the point to `ca-at` in the same directory until it is released, so a test kills it there.
 
 ## The kill points (A3)
 
@@ -124,6 +128,15 @@ driver does not advance from that step).
 | K6, settled(B) committed | settled(B) | every node applies [B] |
 
 No step rolls back once `ca_begin` commits (D13): every step's state is the replicated record.
+
+A node killed inside its own identity writes restarts on old or new files, never a mix that does
+not load: a trust write erases `ca.key` first, then publishes `ca.pem` ([B, A]); a renewal writes
+`node.pem` under B last. Restarted, it runs the start cells over what it finds (`crash-save` kills
+at `erased`, `published`, `save` and `saved`). A root leader cut from the other voters (SIGSTOP in
+`partition-K3`, `-K5`) is deposed; the others elect, and its late `ca_advance`, conditional on the
+generation and step, commits nothing. With every node down past its leaf's notAfter at `trusting` or
+`resigning` (`cold-trusting`, `cold-resigning`), the voters renew from their copies (signer: A at
+`trusting`, B at `resigning`) into their saved bundle [B, A], link, and the next leader settles.
 
 ## Failure rows
 

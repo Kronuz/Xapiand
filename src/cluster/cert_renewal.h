@@ -134,6 +134,7 @@ class Renewal {
 	void failed(const std::string& why, bool at_cap, bool warn = false);
 	void from_copy(RenewalRequest request, std::string why);
 	void issued(kronuz::consensus::transport::Joined joined);
+	void save(kronuz::consensus::transport::Joined joined);
 	void log(bool warning, const std::string& line) const;
 
 	asio::any_io_executor home_, writer_;
@@ -164,6 +165,7 @@ class Renewal {
 	std::optional<std::chrono::system_clock::time_point> true_since_;
 	bool writing_ = false;  // a trust write posted and not answered
 	asio::steady_timer trust_timer_;
+	asio::steady_timer hold_timer_;  // a test build's `save` hold
 	std::chrono::milliseconds trust_pause_{1000};
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);  // false once stopped or destroyed
 };
