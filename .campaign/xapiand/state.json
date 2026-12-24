@@ -53272,6 +53272,8 @@
     "root-pin-aliases": {
       "accepted": {},
       "after": [],
+      "base": "be39b21bcfb797be3cf5daf12a609b66bf0b0852",
+      "branch": "quest/xapiand/root-pin-aliases",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -53288,6 +53290,7 @@
         "test/placement/root_records_test.cc",
         "docs/mechanisms/placement-root.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/root-pin-aliases",
       "landed": [],
       "lenses": [
         "correctness"
@@ -53297,9 +53300,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
-      "updated": "2026-12-23T23:24:38"
+      "updated": "2026-12-23T23:25:21",
+      "worktree": "../strata-wt/xapiand/root-pin-aliases"
     },
     "root-pin-index": {
       "accepted": {},
