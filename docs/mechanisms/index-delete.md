@@ -1,6 +1,7 @@
 > Status: CURRENT (quests index-delete, one-delete). `DatabasePool::drop_local` in `src/database/pool.cc`,
 > `ShardGroups::delete_group` in `src/database/shard_group.cc`, `delete_database_view` in
-> `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`. Journal:
+> `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`, a create's
+> place in `XapiandManager::resolve_index_endpoints_impl` (`src/manager.cc`). Journal:
 > `docs/mechanisms/host-delete.md` (`Host::delete_group`).
 > Tests: `tests/test_index_delete.cc`, `tests/test_index_delete_node.cc`, `tests/test_index_delete_http.py`.
 
@@ -57,6 +58,13 @@ docs/design/one-delete.md):
    stops the node and its reachability probe). A cluster of one is its tombstones' only holder: its start leaves
    each one it finds, so a restart mid-delete completes it once.
 
+A holder's leave releases its gate before its ack, so a create that waited at the gate runs while the tombstone
+still stands, until the last ack erases the record. A create therefore places first and writes after: its resolve
+(`resolve_index_endpoints_impl`) asks the root to place the index before it stores the index's settings document or
+follows a record, and a refused place (`deleted` for a tombstone, 503) has written nothing on this node. After the
+erase the place records a new index, and the create writes it whole: settings, shards and documents. No settings
+document outlives its record (tests/test_index_delete_node.cc, `test_a_create_the_tombstone_refuses_writes_nothing`).
+
 A second DELETE that finds the tombstone asks its holders again and answers `404`. The node's own indexes
 (`.`-paths, `.xapiand/...` among them) and a pool with no cluster server have no record: their delete runs whole on
 this node under its gate, as below, with the same `leave.` intent a holder writes.
@@ -70,7 +78,7 @@ this node under its gate, as below, with the same `leave.` intent a holder write
 | DELETE whose drop fails past its first replica | `204`, the leave logged; the tombstone keeps the path fenced | `500`, the intent kept, the gate released |
 | DELETE, the root does not answer | `503`, nothing touched | (no root read) |
 | a write (PUT, POST, PATCH, document DELETE, COMMIT) while a leave is pending | `503` with Retry-After until the tombstone is gone (`pass_gates`) | waits at the gate |
-| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`) | waits at the gate (a save); `--restore` takes no gate |
+| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`), before the create writes anything here | waits at the gate (a save); `--restore` takes no gate |
 
 ### The root read's states
 

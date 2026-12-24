@@ -388,6 +388,54 @@ void test_a_foreign_save_into_a_tombstoned_index_is_refused() {
 	CHECK_EQ(call("GET", "/fb/w2").status, 200);
 }
 
+// A create the tombstone refuses writes nothing here. Each leave pauses at its ack: its replicas and settings are gone,
+// its gate is free and the tombstone still stands. A foreign save into the index and a write of the index itself
+// then answer 503 and leave no settings document (the write waits for the leaves, then is refused or makes a new
+// index): a create places at the root before it writes anything here, so the index ends deleted or new, whole, its old
+// documents not found, never settings with no record.
+void test_a_create_the_tombstone_refuses_writes_nothing() {
+	const auto made = call("PUT", "/fc/", R"({"_schema": {"_type": "foreign/object", "_foreign": "fz/schema1"}})");
+	show("foreign", made);
+	CHECK(ok(made));
+	CHECK(ok(call("PUT", "/fc/seed?commit", R"({"f0": "x"})")));
+	CHECK(ok(call("PUT", "/fz/99?commit", R"({"m": "old"})")));
+	task::event reached;
+	task::event go;
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "acking") {
+			reached.set();
+			co_await go;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/fz/"); });
+	CHECK(eventually([&] { return reached.is_set(); }));
+	const auto saved = call("PUT", "/fc/w1?commit", R"({"f1": "x"})");   // a new field: the schema is saved into fz
+	std::fprintf(stderr, "  the foreign save at the ack: %d %s\n", saved.status, saved.body.substr(0, 160).c_str());
+	CHECK_EQ(saved.status, 503);
+	CHECK_EQ(call("GET", "/.xapiand/indexes/fz").status, 404);   // the refused save stored no settings
+	Response own;
+	std::thread writer([&] { own = call("PUT", "/fz/2?commit", R"({"user": 7})"); });   // waits for the holders' leaves
+	std::this_thread::sleep_for(500ms);
+	CHECK_EQ(call("GET", "/.xapiand/indexes/fz").status, 404);   // nor did the write of the index, waiting
+	go.set();
+	deleter.join();
+	writer.join();
+	auto& pool = *XapiandManager::manager()->database_pool;
+	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+	index_delete::step = nullptr;
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	std::fprintf(stderr, "  the write of the index after the leave: %d %s\n", own.status, own.body.substr(0, 160).c_str());
+	CHECK(own.status == 503 || ok(own));   // refused while the tombstone stood, or a new index after its erase
+	CHECK(whole("fz"));
+	CHECK_EQ(call("GET", "/.xapiand/indexes/fz").status, ok(own) ? 200 : 404);
+	const auto marker = call("GET", "/fz/99");
+	std::fprintf(stderr, "  the deleted index's document: %d %s\n", marker.status, marker.body.substr(0, 160).c_str());
+	CHECK_EQ(marker.status, 404);   // the deleted index's documents are gone either way
+	CHECK_EQ(call("GET", "/fc/seed").status, 200);   // the writer's own index keeps its acknowledged write
+}
+
 // A read creates no index: a HEAD or a CHECK of a missing one leaves nothing on disk.
 void test_a_read_creates_no_index() {
 	CHECK_EQ(call("HEAD", "/nothere/1").status, 404);
@@ -1325,6 +1373,8 @@ int main(int argc, char** argv) {
 		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
 		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (closed)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data"); }},
 		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (open)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data", true); }},
+		{"test_a_create_the_tombstone_refuses_writes_nothing (closed)", [] { in_node(test_a_create_the_tombstone_refuses_writes_nothing, "index_delete_refused_create_data"); }},
+		{"test_a_create_the_tombstone_refuses_writes_nothing (open)", [] { in_node(test_a_create_the_tombstone_refuses_writes_nothing, "index_delete_refused_create_data", true); }},
 		{"test_a_read_creates_no_index", [] { in_node(test_a_read_creates_no_index, "index_delete_read_data"); }},
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},

@@ -1,0 +1,18 @@
+--- a/src/manager.cc
++++ b/src/manager.cc
+@@ -1830,6 +1830,7 @@
+ 	if (clustered && cluster_server) {
+ 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+ 	}
++	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+ 	if (creates && clustered) {
+ 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
+ 		// root records the index with the settings resolved here, unless recorded, and each shard's voters found it.
+@@ -1864,7 +1865,6 @@
+ 	if (writable && !recorded.empty()) {
+ 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+ 	}
+-	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+ 	if (!recorded.empty()) {
+ 		endpoints = recorded_endpoints(endpoint, index, recorded.size());
+ 	}

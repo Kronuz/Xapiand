@@ -143,19 +143,40 @@ try:
     status, data = call("SEARCH", "/live/", json.dumps({"_query": "*"}))
     check("the new index holds only its document", status == 200 and json.loads(data)["total"] == 1, (status, data[:160]))
 
-    # Writers whose schema lives in another user index (`_foreign`) save it there while that index is DELETEd: each
-    # save holds its gate, so the index is whole after the 204, shard files only with its settings document. A save
-    # that meets the delete's tombstone answers 503 (the placement refuses a deleted index), never a 5xx of another kind.
+    # Writers whose schema lives in another user index (`_foreign`) save it there while that index is DELETEd. The
+    # index ends whole: deleted (no settings, no shard files, its documents not found) or created again by a write that
+    # placed it after the delete erased its record (settings and shard files, its old documents still not found). A
+    # write the root refuses while the tombstone stays answers 503 and writes nothing, its settings included (a create
+    # places at the root before it writes anything here), and its writer stops there; any other error is a FAIL. Every
+    # write that answered 2xx is read back. A setup 503 (a create that did not open by its deadline under load) is
+    # retried: it is not the race.
+    def until_placed(method, path, body):
+        for _ in range(5):
+            status, data = call(method, path, body)
+            if status != 503:
+                break
+            time.sleep(1)
+        return status, data
+
     def foreign_race(i):
         fs, fa = "fs%d" % i, "fa%d" % i
-        call("PUT", "/%s/" % fa, json.dumps({"_schema": {"_type": "foreign/object", "_foreign": "%s/schema1" % fs}}))
-        call("PUT", "/%s/seed?commit" % fa, json.dumps({"f0": "x"}))
-        stop, statuses, counter = threading.Event(), [], iter(range(1, 10**9))
+        link = json.dumps({"_schema": {"_type": "foreign/object", "_foreign": "%s/schema1" % fs}})
+        setup = [until_placed("PUT", "/%s/" % fa, link)[0],
+                 until_placed("PUT", "/%s/seed?commit" % fa, json.dumps({"f0": "x"}))[0],
+                 until_placed("PUT", "/%s/marker?commit" % fs, json.dumps({"m": "old"}))[0]]
+        if any(st >= 300 for st in setup):
+            return ("setup", setup)
+        stop, statuses, acked, counter = threading.Event(), [], [], iter(range(1, 10**9))
 
         def writer():
             while not stop.is_set():
                 k = next(counter)
-                statuses.append(call("PUT", "/%s/w%d?commit" % (fa, k), json.dumps({"f%d" % k: "x"}))[0])
+                status, body = call("PUT", "/%s/w%d?commit" % (fa, k), json.dumps({"f%d" % k: "x"}))
+                statuses.append(status if status != 500 else (status, body[:120]))
+                if status < 300:
+                    acked.append(k)
+                elif status == 503:
+                    return   # a refusal is this writer's last word: no later create of it hides what the refusal left
 
         writers = [threading.Thread(target=writer) for _ in range(3)]
         for t in writers:
@@ -167,10 +188,19 @@ try:
             t.join()
         settings = call("GET", "/.xapiand/indexes/%s" % fs)[0]
         shards = [r for r, _, _ in os.walk(os.path.join(work, "data", fs)) if os.path.basename(r) == "strata"]
-        return deleted, bool(shards), settings, sorted(set(statuses))
+        marker = call("GET", "/%s/marker" % fs)[0]
+        lost = [k for k in acked if call("GET", "/%s/w%d" % (fa, k))[0] != 200]
+        return deleted, bool(shards), settings, marker, lost, sorted(set(statuses), key=str)
+
+    def whole(r):
+        if r[0] == "setup":
+            return False
+        deleted, shards, settings, marker, lost, statuses = r
+        return (deleted == 204 and shards == (settings == 200) and marker == 404 and not lost and
+                all(isinstance(st, int) and (st < 300 or st == 503) for st in statuses))
 
     races = [foreign_race(i) for i in range(10)]
-    broken = [r for r in races if r[0] != 204 or r[1] != (r[2] == 200) or any(st >= 300 and st != 503 for st in r[3])]
+    broken = [r for r in races if not whole(r)]
     check("foreign-schema writers racing a DELETE leave the index whole (10 races)", not broken, broken or races[:2])
 finally:
     node.kill()

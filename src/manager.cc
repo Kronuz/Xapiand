@@ -1830,18 +1830,15 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	if (clustered && cluster_server) {
 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 	}
-	if (writable && !recorded.empty()) {
-		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
-	}
-	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (creates && clustered) {
 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
-		// root records the index with the settings just resolved, unless recorded, and each shard's voters found it.
-		// Only a request that creates its index places it: a read or a not-found answer touches nothing.
+		// root records the index with the settings resolved here, unless recorded, and each shard's voters found it.
+		// Only a request that creates its index places it: a read or a not-found answer touches nothing. Nothing local
+		// is written before the root accepts: a refused place (a tombstone, no root) leaves no settings behind.
 		std::size_t shards = recorded.size();
 		auto rf = static_cast<std::uint32_t>(recorded.empty() ? 0 : recorded.front().replicas.size());
 		if (recorded.empty()) {
-			const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+			const auto resolved = co_await index_settings_resolver->resolve_index_settings(index, false, settings, false, false, false);
 			shards = resolved.num_shards;
 			rf = static_cast<std::uint32_t>(resolved.num_replicas_plus_master);
 		}
@@ -1862,11 +1859,12 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		if (recorded.empty() && cluster_server) {
 			// Another node's create may have recorded it first, with its own settings: the record answers.
 			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
-			if (!recorded.empty()) {
-				co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
-			}
 		}
 	}
+	if (writable && !recorded.empty()) {
+		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+	}
+	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (!recorded.empty()) {
 		endpoints = recorded_endpoints(endpoint, index, recorded.size());
 	}
