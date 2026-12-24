@@ -29389,6 +29389,36 @@
       "updated": "2026-11-19T21:23:30",
       "worktree": ""
     },
+    "duplicate-boot-clock": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_admission.*",
+        "tests/cluster/test_membership.cc",
+        "docs/mechanisms/membership-admission.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
+      "updated": "2026-12-23T19:41:08"
+    },
     "e2e-harness": {
       "accepted": {},
       "after": [],
