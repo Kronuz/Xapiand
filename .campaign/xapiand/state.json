@@ -17781,6 +17781,21 @@
         "todo": "04d68182"
       },
       "text": "to do, critical path first:\ntodo: answer log-full-turn (its journal waits on the lead: blocked on lead: A1 attributes the stall to a follower that never checkpoints, not to the leader's turn; the fix, its test's file set and the quest's premise are the lead's (Blocked on); it asks: The lead. A1's attribution refutes the quest's premise (the leader's turn is not in the cycle) and the fix needs a mechanism and test files outside the file set.; new): `campaign status log-full-turn`, answer it (`campaign message log-full-turn TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T12:00:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T12:00:56",
+      "by": "campaign",
+      "closed": "both answered by message to their contributors: log-full-turn re-scoped (replica checkpoint, table first); indexing-allocations S3 bound (b) 71.0/72.2, D3.3 to S5 (a)",
+      "id": "msg-1421",
+      "settles": {
+        "todo": "2b59490b"
+      },
+      "text": "to do, critical path first:\ntodo: answer log-full-turn (its journal waits on the lead: blocked on lead: A1 attributes the stall to a follower that never checkpoints, not to the leader's turn; the fix, its test's file set and the quest's premise are the lead's (Blocked on); it asks: The lead. A1's attribution refutes the quest's premise (the leader's turn is not in the cycle) and the fix needs a mechanism and test files outside the file set.; new): `campaign status log-full-turn`, answer it (`campaign message log-full-turn TEXT`), or park it with a reason\ntodo: answer indexing-allocations (its journal waits on the lead: blocked on lead: S3's C-logs counted bound and D3.3's files (Blocked on); probes 261224-115641-14e836 261224-115642-3f6a4a 261224-115644-b49fc9 queued; it asks: Nothing.; new): `campaign status indexing-allocations`, answer it (`campaign message indexing-allocations TEXT`), or park it with a reason"
     }
   ],
   "pins": [
