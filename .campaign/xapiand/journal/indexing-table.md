@@ -1,6 +1,6 @@
 # indexing-table: journal
 
-State: ready for review (D226: low risk, A6 [artifact]; set at this head)
+State: ready for review (D226: low risk, A6 [artifact]; raw outputs dropped, harness kept; set at this head)
 Quest: .campaign/xapiand/quests/indexing-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
