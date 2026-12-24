@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: blocked on lead: r5's A3 reading (docs "r5"; A3 missed at and/phrase p50 with the C client, For the lead)
+State: working: r6, phrase's Operation-Time (the r5 ruling's third site): profile in both passes first
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,34 +22,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The lead rules on r5 (For the lead): A3 at the and/phrase p50 classes with the C client. No code round is open;
-   the head's `src/` is master's plus the kept node walk.
-2. If the lead keeps A3 as written and names a site: phrase's Operation-Time (S over X by 0.008-0.034 ms) is the only
-   stage S spends more on than X at latclient; its A/B needs the longer latency phase (A/A 0.87-1.16 at the median).
-
-## For the lead
-
-- r5 (docs "r5", C client per D224): A3 not met. Strict medians (five rounds), S against X: term, or and every p99 but
-  phrase meet (term/count 3.0x faster, and/count p99 3.3x); C-logs agg cells meet (histogram p50 1.9x, stats p50
-  1.5x, stats p99 1.45x). Missed at p50: and/count 1.10x faster, and/search 1.09x, phrase/count 1.10x, phrase/search
-  1.11x, against the 1.25x bar. Exclusive final: and/count 1.27x (meets), and/search 0.8005 (misses by 0.06%),
-  phrase/count 1.13x, phrase/search 1.22x; p99 phrase/count 15% slower than X (strict median 1.30x faster).
-- The instrument: A/A medians 0.87-1.16 on the and/phrase classes, 0.7-1.6 per round; the remaining cut is 11-13%
-  (0.024-0.052 ms), the size of the A/A's median offset. 0.8x X on and/count and phrase/count is 0.02-0.03 ms above
-  latclient's missing-id GET (0.145 ms S, 0.151 X). head/master resolves nothing (0.83-1.08; head = master + node walk).
-- Per stage at latclient: S's client CPU 0.015-0.023 ms (the driver's 0.158-0.183). and/count: S below X in every stage
-  (window 0.125 / 0.164). phrase: S's Operation-Time over X's by 0.025 (count) and 0.034 (search) at latclient, 0.008
-  and 0.012 at the driver in the same job: the engine's phrase cost is the one stage S spends more on, and it moves
-  between passes by as much as it exceeds X.
-- Recommendation: rule A3 at the and/phrase p50 classes against what latclient resolves (S 1.09-1.11x faster than X,
-  no class slower at the strict median) as a Decisions row, or name phrase's Operation-Time as one more site with a
-  longer latency phase for its A/B. A third site would be this quest's third loser by site (D198) if it does not
-  resolve.
+1. r6 profile (msg-7): `phrprof.sh` (quest scratch; reader `r6read.py`): S and X up at once, both clients interleaved
+   within seconds over many rounds (phase T: Operation-Time per class and client), then `sample` per arm, client and
+   phrase class (phase P). Locates the excess and says whether it moves with the client or with the job's drift.
+2. Only if phase P names a site: one change, its identity test, A/B beside an A/A (strict, five rounds, latclient,
+   both phrase classes on C-wiki, the other classes for no regression). Otherwise the third loser (D198): docs, journal, end.
+3. A2: resubmit the stage split (as 261223-143856-8d9d35) at the final head with `--for A2`.
 
 ## Blocked on
 
-- For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the
-  instrument question (msg-6).
+- Nothing (msg-7 ruled r5).
 
 ## Evidence
 
@@ -97,6 +79,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Messages
 
+- msg-7 (lead: r5 ruling, phrase's Operation-Time is the third site; profile both passes first): State is off
+  "blocked"; r6 profiles it (Next 1) before any change.
 - msg-1 (lead: site M conditional on ab/nm): ab/nm does not confirm t6 (nomed slower at p50 on every class at the
   median, four of five rounds), so site M is dropped as ruled: no src/msgpack.cc request, no http quest request for
   M3/M4. Change 4 is reverted (its A/B resolves no win). Next site ranked: E, resolve (Next, Blocked on).
