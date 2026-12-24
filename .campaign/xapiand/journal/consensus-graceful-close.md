@@ -1,6 +1,6 @@
 # consensus-graceful-close: journal
 
-State: ready for review
+State: working
 Quest: .campaign/xapiand/quests/consensus-graceful-close.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,9 +16,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Fix round 1 (correctness review CHANGES: G1; N1-N4), consensus:6dce38a. graceful_test `hang` (G1); connection_test `queued_error_write`, `queued_error_handshake` (N1); CMakeLists rotate comment back on its target and `hang` ctest entry (N2); host-transport.md cases table gains `hang`, rotate's row says why the term check holds under `graceful-gone` (N3). Mutants regenerated at 6dce38a, one site each (~/.scratch/xapiand/consensus-graceful-close/r1/mutants.py): graceful-gone 3b57935, graceful-never-gone 978d1fd, dialing-stops-confirm 8ceba30, read-clear-kept 3ee6b32, handshake-clear-kept 3860a45, write-clear-kept ace479b (branches `mutant/xapiand/consensus-graceful-close/NAME`). Pushed.
 
+- CI fix round (CI run 51502331901 at 6dce38a: `back` FAIL on linux-asan-ubsan and linux-arm64-gcc, "node gone 2 at host 1", links 1 -> 4; `hang` FAIL on macos-arm64, gone 6 ms after the close). Cause, a test model, not a product race: `Linked` refused hellos at host 2 alone. Each end checks its peer's hello (links.h offer:234, adopt:372) and the acceptor starts its link before the dialer checks the reply, so host 2's own confirm redials, accepted by host 1, became links at host 1 that host 2 then aborted (refusing host 1's reply): a `failed` Control end, reported gone at once (the designed rule). It happens whenever host 1 has no offered dial to win the tie-break (lower node wins), i.e. on the hosts' redial phase: slower hosts drift into it. Fix consensus:b78d29d: both hosts refuse while `refusing` holds; `back` checks "no Control link while the hosts refuse" (stats.links unchanged over the window), which fails under the old model; host-transport.md says why. Bounds unchanged (dead_after, redial, measured lag). Local ASan under 2 busy loops, fixed: back 0/24, hang 0/24, stopped 0/24.
+
 ## Next
 
-1. Round 1's jobs (Evidence) and CI end; then the lead re-runs the correctness review.
+1. Before/after rates under load (Evidence: probes), then State at the head, rerun the evidence jobs, push, ready for review.
 
 ## Blocked on
 
@@ -46,6 +48,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | 261223-213840-0b86b5 (connection_test, every case, OpenSSL 3, at 6dce38a); fails-without 261223-213845-9f5e0f (queued_error) at `read-clear-kept` (3ee6b32), 261223-213850-032502 (queued_error_write) at `write-clear-kept` (ace479b), OpenSSL 3 |
 | A4 | CI on the pushed branch at 6dce38a |
 
+Probes, CI fix round (ASan+UBSan RelWithDebInfo, loop.sh in ~/.scratch/xapiand/consensus-graceful-close: 200 runs, 2 at once, beside 2 busy loops, `--cpus 4`): before, at 7514053: `back` 261224-053248-5fb614 (pending); `hang` 261224-053249-6af061 cancelled as superseded (head moved before it was cited), resubmitted below.
+
 Round 0's jobs (261223-204911-4940b5 ... -204939-7fc224, at 890eba0 and its mutants) are superseded by round 1's.
 
 Local, round 1 at 6dce38a's code (quiet light; OpenSSL 4.1 unless named): graceful `hang` passed (listener up 13 ms after the close; host 1 reported host 2 gone once, 1,501 ms after the close; dead_after 1,500, redial 200, lag 2 ms), `stopped` passed (once, 1,501 ms); connection queued_error, queued_error_handshake, queued_error_write passed under 4.1 and 3 (write: 1 frame of 1,048,576 bytes, both ends open). Mutants (local): dialing-stops-confirm `hang` FAIL "A2: host 1 reports host 2 gone" (0 reports at 3.5 s); write-clear-kept (OpenSSL 3) queued_error_write FAIL (0 frames, both ends failed); handshake-clear-kept (OpenSSL 3) queued_error_handshake passes (an equivalent mutant: Review findings, N1).
@@ -67,7 +71,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - **Only `ConnectionEnd::closed` defers**: `failed` (truncated stream, TLS/socket error, abort; a peer's `stop()` aborts, so no close_notify), `dead` and `stuck` report at once. The local end's own graceful close (the rotating host) defers too, so the rotating host does not drop its peers' leaders either.
 - **After the report** the lane dials on demand only (Raft's next send), as after a failed link: no endless redial of a gone node.
 - **Per-site mutants** (round 1): the clears are one mutant each (read-clear-kept, handshake-clear-kept, write-clear-kept) instead of round 0's all-four `error-queue-kept`, so each fails-without job names the clear it proves; A3's fails-without jobs run their one case after the certificates fixture.
-- **"Stops cleanly" in A2**: host 2 refuses every hello (check_boot), closes by a rotating reload, then stops (no listener): host 1's redials meet a refusal, then ECONNREFUSED. A pure "stop" aborts (failed) and is reported at once, covered by groups_test driver/quiescent.
+- **"Stops cleanly" in A2**: both hosts refuse every hello (check_boot; one end alone makes the other's redials links it then aborts, CI fix round), closes by a rotating reload, then stops (no listener): host 1's redials meet a refusal, then ECONNREFUSED. A pure "stop" aborts (failed) and is reported at once, covered by groups_test driver/quiescent.
 
 ## Review findings (correctness, round 0 at 890eba0)
 
