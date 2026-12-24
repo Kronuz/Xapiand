@@ -25705,20 +25705,62 @@
         "docs/mechanisms/host-transport.md",
         "CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-graceful-close",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-24T08:37:43",
+          "ci": {
+            "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+            "runs": [
+              51581154263
+            ]
+          },
+          "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+          "criteria": {
+            "A1": "261224-060433-55efe1; fails without: 261223-204914-20516b, 261223-213808-b5ee5a",
+            "A2": "261224-060437-177b2e; fails without: 261223-204920-085e39, 261223-204924-706389, 261223-213817-e014b6, 261223-213823-2d0039, 261223-213828-31e47b",
+            "A3": "261224-060440-b0901c; fails without: 261223-204929-15a948, 261223-213845-9f5e0f, 261223-213850-032502",
+            "A4": "CI green at 2aa14c68f478"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+          "reason": "",
+          "tested": "2aa14c68f478645c418b45f3fa4e52c1bff34a63"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-24T08:37:23",
-      "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
+      "updated": "2026-12-24T08:37:58",
+      "worktree": ""
     },
     "consensus-group-last": {
       "accepted": {},
