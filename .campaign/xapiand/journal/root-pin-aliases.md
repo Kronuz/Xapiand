@@ -56,7 +56,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | job 261224-004022-a83acf (placement_root_records + fuzz_placement_root_replay at strata:153f0d02) |
 | A2 | job 261224-004025-8d044d (ctest from build/, then the test from the checkout root with the corpus path; exits on the test's status, then greps "aliases replayed: 7 commands") |
-| A3 | [artifact] `docs/mechanisms/placement-root.md` (strata:153f0d02): Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph, the boundary check's method |
+| A3 | `docs/mechanisms/placement-root.md` at strata:153f0d02: Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph, the boundary check's method |
 | A4 | build-test 261224-004019-9f6631 |
 | A5 | [ci] CI on quest/xapiand/root-pin-aliases at strata:153f0d02 (pushed) |
 
