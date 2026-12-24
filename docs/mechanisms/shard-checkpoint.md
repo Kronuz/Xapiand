@@ -143,9 +143,20 @@ reads. They end once each peer has log room, which its own owed checkpoint gives
 ## Proof
 
 `tests/cluster/test_replica_checkpoint.py`: three nodes, one shard at two copies, both voters; 40 MiB (2.5 times the
-bound) of documents written in turn at quorum, and a 40 MiB streamed blob, each followed by a write served in its turn
-and read back at both copies, under deadlines. Once the nodes stop, each copy's close notice (`closes_notice`) gives
-its measure: at most half the bound plus the window applied past its last checkpoint, and at the follower a peak under
-the bound less the window, so its log never filled (consensus refuses an append for capacity only past the bound, and
-at most a window is received and not applied). The peak is Xapiand's measure, not consensus's charged bytes: a cut's
-stepwise retirement (about a command per step) is outside it.
+bound) of documents written in turn at quorum, each answered within the request's budget, and a 40 MiB blob streamed
+in 4 s (the test's fastest upload), answered within the budget of its body's end, each followed by a write served in
+its turn and read back at both copies. At that rate a follower may refuse appends for capacity: its peak is half the
+bound plus the rate times its checkpoint's latency (about 12.6 MB at 10 MiB/s against the bound less the window,
+12 MiB). A quorum write waits for the follower's acknowledgment, so writes answered within the budget show that every
+refusal ended within it; the follower's peak is printed. Once the nodes stop, each copy's close notice
+(`closes_notice`) gives its measure: at most half the bound plus the window applied past its last checkpoint. The
+peak is Xapiand's measure, not consensus's charged bytes: a cut's stepwise retirement (about a command per step) is
+outside it.
+
+Its `moved` case is D1's: one shard at three copies; a RESTORE at ack=none whose last entry's apply passes half the
+bound at the leader A, so no proposal in the turn pays it and the owed checkpoint is left to the autocommit; A stopped
+until the others elect and a write lands there; A resumed, following the new leader, then the others stopped. A's
+owed checkpoint completes alone (`checkpointed what it owed`) and its close notes its log cut. Without D1 the turn's
+barrier is refused with no leader (`consensus call rejected`) and A closes with the log owed. The test switch
+`XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc `autocommit`) delays every autocommit, so no turn at A clears `unapplied_`
+while a leader is up. A replica notes each owed checkpoint (`owes a checkpoint`) and the autocommit that pays it.

@@ -26,7 +26,9 @@
 #include <algorithm>              // for std::move
 #include <array>                  // for std::array
 #include <cassert>                // for assert
+#include <chrono>                 // for std::chrono::milliseconds
 #include <cstdint>                // for std::uint64_t
+#include <cstdlib>                // for std::getenv, std::strtoull
 #include <exception>              // for std::exception_ptr
 #include <functional>             // for std::function
 #include <limits>                 // for std::numeric_limits
@@ -40,6 +42,7 @@
 #include "database/pool.h"        // for ShardEndpoint
 #include "database/restore_batch.h" // for RestoreBatcher, restore_results
 #include "cluster/groups.h"       // for cluster::Groups
+#include "cluster/server.h"       // for cluster::Server::stopping
 #include "database/shard_group.h" // for ShardGroup, GroupMarker
 #include "database/handler.h"     // for committer
 #include "database/utils.h"       // for DB_SLOT_VERSION
@@ -593,6 +596,8 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		group_->owe = [this] {
 			// Past half the log's bound, at any role: the autocommit at once, which retries itself when its turn does
 			// not come (docs/mechanisms/shard-checkpoint.md).
+			L_INFO("The index {} owes a checkpoint: {} bytes and {} entries applied past its last", repr(to_string()),
+				group_->log_bytes(), group_->log_entries());
 			applied_.fetch_add(1);
 			modified.store(true);
 			committer_commit(*this);
@@ -898,10 +903,14 @@ ShardEndpoint::commit_group()
 	auto& eng = dynamic_cast<engine::strata::Shard&>(*engine_);
 	const auto covers = applied_.load();
 	const auto freed = freed_.load();
+	const bool owed = group_->owed.load();
 	try {
 		co_await checkpoint(*group_);
 	} catch (...) {
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
+	}
+	if (owed) {
+		L_INFO("The index {} checkpointed what it owed: {} bytes applied past it", repr(to_string()), group_->log_bytes());
 	}
 	freed_covered_ = freed;
 	modified.store(applied_.load() != covers);   // a file freed meanwhile (app.freed) owes the next checkpoint
@@ -2285,9 +2294,28 @@ Shard::__repr__() const
 
 // The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled; nothing
 // when the index is not open. A busy index's merges are published and synced here, since no write's turn may come.
+// A test's switch (XAPIAND_AUTOCOMMIT_DELAY_MS): how long every autocommit waits before it pins its index.
+static std::chrono::milliseconds
+autocommit_delay()
+{
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_AUTOCOMMIT_DELAY_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	return delay;
+}
+
+
 task::task<bool>
 autocommit(DatabasePool& pool, Endpoint endpoint)
 {
+	if (const auto delay = autocommit_delay(); delay.count() != 0) {
+		auto* manager = XapiandManager::manager(true).get();
+		auto* server = manager != nullptr ? manager->cluster_server.get() : nullptr;
+		if (!co_await task::sleep_for(delay, server != nullptr ? server->stopping() : task::cancel_token{})) {
+			co_return false;   // the server stops: its close commits what is pending
+		}
+	}
 	auto entry = co_await pool.pin_chore(endpoint);
 	if (!entry) {
 		co_return false;

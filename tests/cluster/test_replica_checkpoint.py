@@ -8,20 +8,29 @@ Three nodes, two indexes of one shard at two copies each. Into each, past 2.5 ti
 (LOG_BYTES, 16 MiB, src/database/shard_group.h), at the shard's leader:
 
 documents  160 documents of 192 KiB of random bytes (base64), each in its turn at quorum, each answered
-           2xx within WRITE_SECONDS
-stream     a 40 MiB blob streamed over STREAM_SECONDS, answered 2xx
+           2xx within the request's budget (REQUEST_SECONDS)
+stream     a 40 MiB blob streamed over STREAM_SECONDS (the test's fastest upload), answered 2xx within the budget
+           of its body's end
 
 then one small write, served in its turn (2xx within NEXT_SECONDS, under the turn's 30 s timeout), and every
 acknowledged write read back at both copies. A replica that does not lead and never checkpoints fills its log
 after about 16 MiB applied: it refuses every append, the leader's writes and reads wait for it, and the next
 write answers 503 when its turn does not come. Every call has a deadline, and the whole run has DEADLINE.
 
-Once the nodes stop, each copy's close notice (src/database/shard_group.cc, closes_notice) gives its log: what
-applied past its last checkpoint is at most half the bound plus consensus's window (RETAINED), and the follower's
-most since its open (its peak) stayed under the bound less the window (PEAK), so its log never filled and it
-refused no append for capacity (consensus refuses one only past the bound, with at most the window unapplied).
+A follower may refuse an append for capacity at this rate (its peak is half the bound plus the rate times its
+checkpoint's latency): each quorum write waits for the follower's acknowledgment, so a write answered within the
+budget is one whose refusals ended within it. Once the nodes stop, each copy's close notice
+(src/database/shard_group.cc, closes_notice) gives its log: what applied past its last checkpoint is at most half
+the bound plus consensus's window (RETAINED); the follower's peak is printed beside PEAK, past which it may refuse.
 
-  test_replica_checkpoint.py XAPIAND_BINARY [ROUNDS [HOGS]]
+moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at three copies: a RESTORE at
+           ack=none past half the bound at the leader A, every autocommit delayed by AUTOCOMMIT_DELAY_MS
+           (XAPIAND_AUTOCOMMIT_DELAY_MS) so no turn at A clears what it left unapplied; A stopped until the others
+           elect and a write lands there, resumed to follow, then the others stopped; A, alone and not leading,
+           completes its owed checkpoint and closes with its log under half the bound. Without D1 the checkpoint's
+           turn awaits a leader that never comes (refused: no leader).
+
+  test_replica_checkpoint.py XAPIAND_BINARY [moved] [ROUNDS [HOGS]]
 
 The harness is test_cluster_process.py's: its processes, checks, rounds and logs.
 """
@@ -54,17 +63,22 @@ import spawn_user
 LOG_BYTES = 16 << 20  # src/database/shard_group.h LOG_BYTES (16 * COMMAND_ENTRY_BYTES)
 TOTAL = LOG_BYTES * 5 // 2  # past twice the bound
 DOC_BYTES = 192 << 10  # random bytes per document, 256 KiB of base64
-WRITE_SECONDS = 30.0  # a document write's answer; the turn's own timeout is 30 s
-# The stream's pace (5 MiB/s). It outlasts the request's budget (request_budget, 8 s, src/cluster/deadline.h), whose one
-# deadline runs from the request's arrival, so the reads after its body find the root's record only in the node's cache.
-STREAM_SECONDS = 8.0
+WRITE_SECONDS = 30.0  # a document write's client timeout; the turn's own timeout is 30 s
+REQUEST_SECONDS = 8.0  # the request's budget (request_budget, src/cluster/deadline.h): no write stalls past it
+STREAM_SECONDS = 4.0  # the stream's pace (10 MiB/s), the test's fastest upload
 SETTLE_SECONDS = 2.0  # before the stream: the root's notices of the index's last record change reach every node
 NEXT_SECONDS = 25.0  # the write after: served in its turn, before the turn's 30 s timeout answers 503
 READ_SECONDS = 30.0  # a copy's read back of an acknowledged write
 WINDOW = 4 << 20  # consensus's Flow::window_bytes (types.h): at most this much received and not yet applied
 RETAINED = LOG_BYTES // 2 + WINDOW  # a copy's log after the run: owed at half, cut before it fills
-PEAK = LOG_BYTES - WINDOW  # the follower's most applied past a cut: the bound less the window, so it never filled
+PEAK = LOG_BYTES - WINDOW  # the follower's most applied past a cut past which it may refuse an append for capacity
 DEADLINE = 20 * 60  # the whole run, in seconds, under the job's 30 minutes
+AUTOCOMMIT_DELAY_MS = 45000  # moved: past A's stop, the new lead, A's resume and the others' stop
+FOLLOW_SECONDS = 6.0  # moved: A, resumed, hears the new leader before the others stop
+# moved: the RESTORE's documents, one entry each of about 800 KB (the text's terms add half): all but the last
+# entry stay under half the bound, so no proposal in the turn sees it owed, and the last entry's apply passes half.
+RESTORE_DOC_BYTES = 400 << 10
+RESTORE_DOCS = 11
 
 
 class Deadline(Exception):
@@ -117,10 +131,10 @@ def read_back(p: t.Process, path: str, accept: str, good: object) -> tuple[bool,
     return ok, f"{got[0]}: {got[1][:120]!r}"
 
 
-def put_streamed(port: int, path: str, size: int, seconds: float, block: bytes) -> tuple[int, str, float]:
+def put_streamed(port: int, path: str, size: int, seconds: float, block: bytes) -> tuple[int, str, float, float]:
     """PUT `size` bytes of `block` repeated as a blob, paced over `seconds`: the status (0 for a broken or timed out
-    call), the body's head and the seconds it took."""
-    began, sent = time.monotonic(), 0
+    call), the body's head, the seconds it took and the seconds from its body's end to its answer."""
+    began, sent, ended = time.monotonic(), 0, 0.0
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=seconds + WRITE_SECONDS)
     try:
         conn.putrequest("PUT", path)
@@ -134,10 +148,13 @@ def put_streamed(port: int, path: str, size: int, seconds: float, block: bytes) 
             ahead = began + seconds * sent / size - time.monotonic()
             if ahead > 0:
                 time.sleep(ahead)
+        ended = time.monotonic()
         r = conn.getresponse()
-        return r.status, r.read().decode(errors="replace")[:200], time.monotonic() - began
+        now = time.monotonic()
+        return r.status, r.read().decode(errors="replace")[:200], now - began, now - ended
     except (TimeoutError, OSError) as e:
-        return 0, f"{type(e).__name__}: {e} ({sent} bytes sent)", time.monotonic() - began
+        now = time.monotonic()
+        return 0, f"{type(e).__name__}: {e} ({sent} bytes sent)", now - began, now - (ended or now)
     finally:
         conn.close()
 
@@ -151,23 +168,21 @@ def shard_of(nodes: list[t.Process], index: str) -> tuple[list[t.Process], t.Pro
     return copies, leader
 
 
-def create(nodes: list[t.Process], index: str) -> tuple[list[t.Process], t.Process | None]:
-    """`index` with one shard at two copies, a first write landed so its leader ran its ready point."""
-    st, body = t.landed(
-        lambda: t.http_put(nodes[0].http, f"/{index}/", '{"_settings":{"number_of_shards":1,"number_of_replicas":1}}'),
-        30.0,
-    )
+def create(nodes: list[t.Process], index: str, count: int = 2) -> tuple[list[t.Process], t.Process | None]:
+    """`index` with one shard at `count` copies, a first write landed so its leader ran its ready point."""
+    settings = f'{{"_settings":{{"number_of_shards":1,"number_of_replicas":{count - 1}}}}}'
+    st, body = t.landed(lambda: t.http_put(nodes[0].http, f"/{index}/", settings), 30.0)
     t.check(200 <= st < 300, f"{index}: created ({st} {body[:160]})")
     st, body = t.landed(lambda: t.http_put(nodes[0].http, f"/{index}/warm", '{"x": 1}'), 60.0)
     t.check(200 <= st < 300, f"{index}: its first write lands ({st} {body[:160]})")
     t.until(lambda: shard_of(nodes, index)[1] is not None, 10.0, 0.1)
     copies, leader = shard_of(nodes, index)
-    t.check(len(copies) == 2, f"{index}: two copies ({[p.name for p in copies]})")
+    t.check(len(copies) == count, f"{index}: {count} copies ({[p.name for p in copies]})")
     markers = t.group_holders(nodes, index)
     voters = {m[4] for m in markers.values()}
     t.check(
-        len(voters) == 1 and all(len(v) == 2 and all(m[3] in v for m in markers.values()) for v in voters),
-        f"{index}: both copies are voters of its group (members {[m[3] for m in markers.values()]}, voters {voters})",
+        len(voters) == 1 and all(len(v) == count and all(m[3] in v for m in markers.values()) for v in voters),
+        f"{index}: every copy is a voter of its group (members {[m[3] for m in markers.values()]}, voters {voters})",
     )
     t.check(leader is not None, f"{index}: a copy's log names it leading the group")
     print(f"  {index}: copies {[p.name for p in copies]}, leader {leader.name if leader else None}", flush=True)
@@ -199,9 +214,8 @@ def logs_bounded(nodes: list[t.Process]) -> None:
             )
             if role == "follower":
                 peak = max(c[2] for c in closes)
-                t.check(
-                    peak <= PEAK, f"{index}: {p.name} (follower) applied at most {peak} bytes past a cut, under {PEAK}"
-                )
+                past = "past it: it may have refused appends for capacity" if peak > PEAK else "under it"
+                print(f"  {index}: {p.name} (follower) applied at most {peak} bytes past a cut; PEAK {PEAK}, {past}")
 
 
 def next_write(index: str, leader: t.Process) -> None:
@@ -224,17 +238,21 @@ def documents(nodes: list[t.Process]) -> None:
     for i in range(count):
         text = base64.b64encode(os.urandom(DOC_BYTES)).decode()
         st, said, took = put_doc(leader.http, f"/{index}/d{i}", json.dumps({"text": text}), WRITE_SECONDS)
-        if not (200 <= st < 300):
+        if not (200 <= st < 300 and took < REQUEST_SECONDS):
             t.check(
                 False,
-                f"{index}: document {i} of {count} ({i * DOC_BYTES * 4 // 3 >> 20} MiB in) answers {st} in {took:.1f} s: {said}",
+                f"{index}: document {i} of {count} ({i * DOC_BYTES * 4 // 3 >> 20} MiB in) answers {st} in {took:.1f} s, "
+                f"within {REQUEST_SECONDS:g} s: {said}",
             )
+            if 200 <= st < 300:
+                texts[f"d{i}"] = text
             break
         texts[f"d{i}"] = text
     else:
         t.check(
             True,
-            f"{index}: {count} documents ({count * DOC_BYTES * 4 // 3 >> 20} MiB) acknowledged in {time.monotonic() - began:.1f} s",
+            f"{index}: {count} documents ({count * DOC_BYTES * 4 // 3 >> 20} MiB) acknowledged in {time.monotonic() - began:.1f} s, "
+            f"each within {REQUEST_SECONDS:g} s",
         )
     next_write(index, leader)
     for p in copies:
@@ -255,13 +273,18 @@ def stream(nodes: list[t.Process]) -> None:
     if leader is None:
         return
     # A notice of the record's change that reaches the leader after its last read erases the record it cached, and the
-    # stream's reads after its body then ask the root again; the leader's write after the notices caches it again.
+    # stream's reads after its body then ask the root with the request's deadline, which runs from its arrival and
+    # counts the upload (request-deadline's A9); the leader's write after the notices caches it again.
     time.sleep(SETTLE_SECONDS)
     st, body = t.landed(lambda: t.http_put(leader.http, f"/{index}/warm", '{"x": 1}'), 60.0)
     t.check(200 <= st < 300, f"{index}: a write at its leader lands after the record's notices ({st} {body[:160]})")
     block = hashlib.sha256(index.encode()).digest() * (1 << 11)  # 64 KiB
-    st, said, took = put_streamed(leader.http, f"/{index}/big", TOTAL, STREAM_SECONDS, block)
-    t.check(200 <= st < 300, f"{index}: a {TOTAL >> 20} MiB stream answers {st} in {took:.1f} s: {said}")
+    st, said, took, after = put_streamed(leader.http, f"/{index}/big", TOTAL, STREAM_SECONDS, block)
+    t.check(
+        200 <= st < 300 and after < REQUEST_SECONDS,
+        f"{index}: a {TOTAL >> 20} MiB stream answers {st} in {took:.1f} s, {after:.1f} s after its body, "
+        f"within {REQUEST_SECONDS:g} s: {said}",
+    )
     next_write(index, leader)
     if not 200 <= st < 300:
         return
@@ -276,36 +299,27 @@ def stream(nodes: list[t.Process]) -> None:
         t.check(ok, f"{index}: {p.name} reads back the blob, {TOTAL} bytes ({said[:60]})")
 
 
+def start(binary: str, root: Path, nodes: list[t.Process]) -> bool:
+    """Three nodes in `nodes`, the root grown to three voters: whether they are."""
+    port1 = t.free_port()
+    nodes.append(t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v", "-v"]))
+    if not t.check(nodes[0].ready(), "node1 ready"):
+        return False
+    token = nodes[0].create("--uses", "3")
+    for i in (2, 3):
+        args = ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v", "-v"]
+        nodes.append(t.Process(binary, root, f"node{i}", args, token=token))
+    if not all(t.check(p.ready(), f"{p.name} ready") for p in nodes[1:]):
+        return False
+    return t.check(t.root_grown(nodes, 3, 60.0), "the root grows to three voters")
+
+
 def test_replica_checkpoint(binary: str, root: Path) -> None:
     signal.signal(signal.SIGALRM, expired)
     signal.alarm(DEADLINE)
-    port1 = t.free_port()
-    nodes = [t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v", "-v"])]
+    nodes: list[t.Process] = []
     try:
-        if not t.check(nodes[0].ready(), "node1 ready"):
-            return
-        token = nodes[0].create("--uses", "3")
-        for i in (2, 3):
-            nodes.append(
-                t.Process(
-                    binary,
-                    root,
-                    f"node{i}",
-                    [
-                        "--cluster-port",
-                        str(t.free_port()),
-                        "--seed",
-                        f"127.0.0.1:{port1}",
-                        "--no-multicast",
-                        "-v",
-                        "-v",
-                    ],
-                    token=token,
-                )
-            )
-        if not all(t.check(p.ready(), f"{p.name} ready") for p in nodes[1:]):
-            return
-        if not t.check(t.root_grown(nodes, 3, 60.0), "the root grows to three voters"):
+        if not start(binary, root, nodes):
             return
         for case in (documents, stream):
             try:
@@ -324,20 +338,97 @@ def test_replica_checkpoint(binary: str, root: Path) -> None:
     logs_bounded(nodes)  # after the stop: each group's close notes its log
 
 
+def test_moved(binary: str, root: Path) -> None:
+    """Design check D1: after an ack=none RESTORE the lead moves, and the ex-leader completes an owed checkpoint with
+    the other copies stopped. Three copies: two alone elect, and the ex-leader then learns it no longer leads."""
+    signal.signal(signal.SIGALRM, expired)
+    signal.alarm(DEADLINE)
+    os.environ["XAPIAND_AUTOCOMMIT_DELAY_MS"] = str(AUTOCOMMIT_DELAY_MS)  # every node's, from its start
+    nodes: list[t.Process] = []
+    stopped: list[t.Process] = []
+    index = "moved"
+    a: t.Process | None = None
+    try:
+        if not start(binary, root, nodes):
+            return
+        copies, a = create(nodes, index, 3)
+        if a is None:
+            return
+        others = [p for p in copies if p is not a]
+        count = RESTORE_DOCS
+        docs = [
+            {"_id": f"r{i}", "text": base64.b64encode(os.urandom(RESTORE_DOC_BYTES)).decode()} for i in range(count)
+        ]
+        st, _, text = t.http_put(a.http, f"/{index}/?ack=none", json.dumps(docs), WRITE_SECONDS, method="RESTORE")
+        if not t.check(
+            200 <= st < 300, f"{index}: a RESTORE at ack=none of {count} documents at {a.name} ({st} {text[:160]})"
+        ):
+            return
+        owes = re.compile(rf"The index \S*{index}\S* owes a checkpoint")
+        if not t.check(t.until(lambda: bool(owes.search(a.text())), 10.0, 0.1), f"{index}: {a.name} owes a checkpoint"):
+            return
+        term = t.led_terms(nodes, index).get(a.name, 0)
+        # A stopped: the others elect once its node is gone (the transport's dead_after, 5 s) and a write lands there.
+        a.process.send_signal(signal.SIGSTOP)
+        stopped.append(a)
+        st, body = t.landed(lambda: t.http_put(others[0].http, f"/{index}/moved", '{"x": 3}', timeout=10.0), 30.0)
+        terms = t.led_terms(nodes, index)
+        lead = max((p for p in others), key=lambda p: terms.get(p.name, 0))
+        if not t.check(
+            200 <= st < 300 and terms.get(lead.name, 0) > term,
+            f"{index}: the lead moves from {a.name} (a write {st} {body[:120]}; terms {terms}, {a.name} led {term})",
+        ):
+            return
+        # A resumed hears the new leader's term and follows it; then the others stop, and A is alone.
+        a.process.send_signal(signal.SIGCONT)
+        stopped.remove(a)
+        time.sleep(FOLLOW_SECONDS)
+        for p in others:
+            p.process.send_signal(signal.SIGSTOP)
+            stopped.append(p)
+        mark = len(a.text())
+        done = re.compile(rf"The index \S*{index}\S* checkpointed what it owed")
+        t.check(
+            t.until(lambda: bool(done.search(a.text()[mark:])), AUTOCOMMIT_DELAY_MS / 1000 + 20.0, 0.25),
+            f"{index}: {a.name}, the ex-leader alone, completes its owed checkpoint with {[p.name for p in others]} stopped",
+        )
+        a.stop()  # with the others stopped: its close notes the log the checkpoint left
+        closes = re.compile(CLOSES.pattern.format(index=re.escape(index)))
+        found = [tuple(int(x) for x in m) for m in closes.findall(a.text())]
+        if t.check(bool(found), f"{index}: {a.name} notes the log its group closes with"):
+            retained, entries, peak, logged = found[-1]
+            t.check(
+                retained < LOG_BYTES // 2,
+                f"{index}: {a.name} closes with {retained} bytes ({entries} entries; {logged} in consensus's log; peak "
+                f"{peak}) applied past its last checkpoint, under half the bound ({LOG_BYTES // 2})",
+            )
+    except Deadline as e:
+        t.check(False, str(e))
+    finally:
+        signal.alarm(0)
+        os.environ.pop("XAPIAND_AUTOCOMMIT_DELAY_MS", None)
+        for p in stopped:
+            p.process.send_signal(signal.SIGCONT)
+        for p in nodes:
+            p.stop()
+
+
 def main() -> int:
     binary = sys.argv[1]
+    args = sys.argv[2:]
+    case, label = test_replica_checkpoint, "replica_checkpoint"
+    if args[:1] == ["moved"]:
+        case, label, args = test_moved, "replica_checkpoint_moved", args[1:]
 
     def once() -> int:
-        root = Path(tempfile.mkdtemp(prefix="replica_checkpoint.", dir=os.getcwd()))
+        root = Path(tempfile.mkdtemp(prefix=f"{label}.", dir=os.getcwd()))
         try:
-            return spawn_user.as_node_user(
-                root, partial(t.run_case, test_replica_checkpoint, binary, "replica_checkpoint", root)
-            )
+            return spawn_user.as_node_user(root, partial(t.run_case, case, binary, label, root))
         finally:
             if "CLUSTER_PROCESS_KEEP" not in os.environ:  # set, a probe keeps every directory and log
                 shutil.rmtree(root, ignore_errors=True)
 
-    return t.rounds(once, sys.argv[2:])
+    return t.rounds(once, args)
 
 
 if __name__ == "__main__":
