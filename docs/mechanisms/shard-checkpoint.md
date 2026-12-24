@@ -1,0 +1,131 @@
+> Status: design (quest log-full-turn, A3), awaiting its design check. Built: the leader's triggers (pressure,
+> a full log; journal-durability.md "The log's bound"). Pending: the replica's trigger below, and on_checkpoint
+> run on the chore instead of through `read_applied`. Proof: `tests/cluster/test_replica_checkpoint.py`.
+
+# Shard checkpoints (how it works)
+
+A checkpoint (`checkpoint()`, src/database/shard_group.cc:867) commits the shard's index at the position its
+group applied and cuts the group's retained log there. The log's bound (16 MiB, 65,536 entries) holds at every
+replica, so every replica checkpoints: the leader in its writes' turn (pressure, a full log), and every replica,
+leader or not, once what it applied since its last cut passes half the bound (the owed checkpoint).
+
+## Lifecycle
+
+The measure of the log a replica can cut is what it applied since its last cut: `applied_bytes - cut_applied_bytes`
+and `applied_entries - cut_applied_entries` on `ShardGroup`, beside the leader's placement measure (`placed_*`,
+`cut_*`). `owed` is one flag: a checkpoint is scheduled and has not ended. All counters only grow.
+
+| Event | Where | Bumps | Watches, then | `owes()` after |
+|---|---|---|---|---|
+| an entry applies (`ShardApplication::advance`), any kind, the open's replay included | the group's chore, any replica, no turn | `applied_bytes` by its payload, `applied_entries` by 1 | past half of either bound and `owed` clear: sets `owed`, `modified`, `applied_`, spawns the owed task; never awaits | true |
+| a placement (the leader's proposal) | the group's loop | `placed_*` (unchanged, L1) | the leader's `pressed()`: the pressure checkpoint in its turn (unchanged) | unchanged |
+| the owed task runs | a pinned chore task (`pin_chore`, the autocommit's shape with no debounce) | nothing | `commit()`: takes the turn (`turn_timeout`), `commit_group` checkpoints | true |
+| a checkpoint captures | the chore (strata capture_work, group.hh:1331) | reads `placed_*` and `applied_*` before the capture | | unchanged |
+| a checkpoint publishes | the loop, then the chore | raises `cut_*` and `cut_applied_*` to what was read before the capture, never lowers | `on_checkpoint` on the chore, still in the turn; clears `owed` | false unless applies past half came during it, then the next apply sets it |
+| a checkpoint fails or its turn did not come (busy) | the owed task | nothing (`modified` stays) | clears `owed`; while `owes()` holds, `schedule_autocommit` retries it (1 s debounce): nothing waits on a further apply, which a full log never brings | true |
+| an install activates (D209) | the chore | nothing | the log restarts at the install's boundary; the measure overcounts, so the next apply owes a checkpoint that publishes nothing fresh (group.hh:1460) and raises the cut | true at worst, once |
+| the leader changes, mid-checkpoint or not | the loop | nothing | the checkpoint is role-free (below); `owed` and the task stand | unchanged |
+| the index reopens (restart, wake) | the open | counters start at 0 | the replay applies the retained suffix through `advance`, so the measure is what the log holds; past half, the owed task runs once the open listed the index | true when the log was past half |
+| the group closes | the catalog | nothing | the close's own checkpoints (group-close.md); a pending owed task finds no pin and ends | moot |
+
+`owes()` is `applied_bytes - cut_applied_bytes >= bound_bytes / 2 || applied_entries - cut_applied_entries >= LOG_ENTRIES / 2`.
+
+## When a replica owes a checkpoint
+
+Past half the bound of what it applied, by bytes (the entries' payloads, as consensus charges them:
+retained_log.h:164) or by entries. It counts at apply, on the chore, because a checkpoint cuts only what applied
+(consensus core.h:1035, `through <= applied_`), and because every entry kind reaches `advance` (strata
+group.hh:1114-1145, a replay's too). What it received and has not applied is at most consensus's window
+(`Flow::window_bytes`, 4 MiB, types.h:131) uncommitted, plus committed entries its chore still applies, which
+count once applied and need no new append to be cut.
+
+The other half is headroom, and it is needed: a cut retires stepwise (`charged_bytes` holds the cut until each
+step retires about a command's worth), so appends that arrive during the checkpoint and its retirement fit. A
+replica that fills anyway refuses appends (core.h:1701-1712) until its own cut retires, a wait on itself and never on
+the leader. At the leader the measure duplicates the placement trigger, which fires first; it also checkpoints an
+upload's chunks (pinned, no pressure checkpoint) at half instead of at a full log.
+
+The trigger never awaits on the chore: it spawns. The task takes the turn the usual way, so the owed checkpoint is
+ordered with the replica's other users like any commit (a checkpoint runs only for a pinned task in the turn,
+journal-durability.md "Who writes the index").
+
+## What a follower's cut cuts
+
+Its own retained log through its applied position, which is at or below its commit index (core.h:1032-1045): a
+checkpoint past `applied_` or with `applied_ > commit` is `InvalidCheckpoint`. The log keeps every entry after the cut
+(core.h:1046-1062). So the cut drops only committed, applied entries, never an uncommitted suffix the leader may
+overwrite, and nothing the leader needs: the leader replicates from its own log or bundle, never the follower's.
+
+| A follower that | After its cut |
+|---|---|
+| lags (the leader resends from below the cut: a lost ack, a retry) | it answers the append with its base as `compacted` (core.h:1659-1660); the leader moves `next` past it (core.h:1790-1797) and sends from there: nothing is lost, it held those entries |
+| lags behind the leader's base | the leader installs its bundle (strata group.hh:548-556, 611-621); the follower's cut changes nothing in that path |
+| is installing a snapshot | consensus refuses the checkpoint `Busy` while an install is pending (core.h:1033); an install that lands during the seal voids it (group.hh:1407, D209): nothing publishes, the cut is raised over an empty measure |
+| becomes leader with a full log | its first proposal meets `LogFull` and checkpoints in the turn (journal-durability.md, "A full log"), or its owed task already runs; laggers below its new base are installed from its bundle, as for any leader's cut |
+
+No library change is needed: consensus's checkpoint is role-free (`checkpoint_rejection` names no role; its one leader
+case, a `Sending` flight's bundle, core.h:1042, is the existing Busy wait, group.hh:1474-1492), and strata's checkpoint
+captures at the applied position on any replica (group.hh:1331-1345, 438-441).
+
+## A leadership change, a restart
+
+- **Mid-checkpoint.** The capture, the syncs, the commit and the publication run on the chore and the loop, none
+  on the role. A leader that lost its lead finishes and cuts its log at or below the commit; a follower that won it
+  finishes the same way, and its publication waits behind its own install flight only if it already began one.
+- **Restart.** The measure is not persisted: the open's replay recounts the suffix past the last checkpoint, which is
+  exactly what the log holds. A crash mid-checkpoint leaves the last published bundle and the whole log; the replay
+  owes the checkpoint again.
+
+## Why on_checkpoint's refresh stays under the turn
+
+`on_checkpoint` (`engine::strata::Shard::checkpointed`, src/engine/strata/shard.cc:1093) is a writer call: it clears the
+commit's `pending` and refreshes the view. The turn orders the host's users of the index: its holder may read outside a
+view (prepare's `find_key`, the buffers), which no writer call may overlap (journal-durability.md, "Who writes the
+index"). The checkpoint runs in the turn, so its refresh does, before the turn passes on; released before it, the next
+holder's reads could overlap the refresh.
+
+It stays under the turn but leaves `read_applied`. Today it runs as `read_applied`'s function (shard_group.cc:880-882),
+a linearizable read: at the leader a quorum probe (consensus core.h:1276), at a follower a read forwarded to the leader
+(core.h:1267). That is the A1 cycle: the leader's checkpoint, in its turn, waits for a probe that a full follower
+never acknowledges (core.h:1784, a refused append acknowledges no probe). The refresh needs only the chore, between two
+items: it runs there through `GroupChores::within` (`ShardGroup::chore()`), the hop the engine's chores already take. A
+checkpoint then waits on no peer, and a follower's checkpoint works with no leader.
+
+## Every co_await under a shard's turn
+
+The lock order is turn, then the group (loop, chore, peers). Nothing the group runs awaits a turn: the chore's items
+and `advance` are synchronous, and the loop runs consensus. One task holds one index's turn at most (pool.cc:386). So no
+await below can need the turn it is under; each needs the group, the engine's chores on the group's chore, or a peer's
+progress, which needs that peer's own turn at most (its owed checkpoint), never this one.
+
+| Site | Awaits | Why it cannot need this turn |
+|---|---|---|
+| shard_group.cc:870, 888, 1007, 1040, 1047, 1049, 1072, 1081, 1092, 1094, 1103, 1114, 1127, 1135, 807 | `schedule_on` the loop or home | a scheduler hop |
+| shard_group.cc:876 `group.checkpoint()` | strata's checkpoint: chore items, the seal's builds, consensus's publication | the chore, a work pool, the loop; a Busy wait on this leader's own install flight |
+| shard_group.cc:881 `read_applied` for `on_checkpoint` (moves to the chore hop) | today: a linearizable read | the read needs a quorum's probe acknowledgements, each a peer's log room: the peer's owed checkpoint, in the peer's turn |
+| shard_group.cc:794 `read_applied` (`read_caught_up`, the ready point) | a linearizable read, then `at` on the chore | as above; at a replica that does not lead it is forwarded and answered by the leader, or refused `NotLeader` |
+| shard_group.cc:823 `propose` (aborts, `ack::none`) | the placement | the loop; a full log refuses it, caught and retired by the next term |
+| shard_group.cc:1022 `group.propose` | the placement, at `quorum` this replica's apply | the loop and the chore; `quorum` needs a quorum's acks (peers' log room, their own turns) |
+| shard_group.cc:1042 `checkpoint()` (in turn) or `checkpoint_in_turn()` (pinned) | a checkpoint | `in_turn` calls `checkpoint()` directly, never taking the turn; only a pinned proposer, which holds none, takes it (T1) |
+| shard_group.cc:1057 the pressure `checkpoint()` | a checkpoint | as shard_group.cc:876 |
+| shard_group.cc:1075 `read_applied` (`caught_up`) | a linearizable read | as shard_group.cc:794 |
+| shard.cc:420, 1796 `leadership()` | a read on the loop | the loop |
+| shard.cc:432 `ready_point()` | shard_group.cc:1099 | as its rows |
+| shard.cc:861, 893, 909, 936 `commit_group` / `checkpoint()` | a checkpoint | as shard_group.cc:876 |
+| shard.cc:929, 937, 1538, 1710, 1767 `index_chores().run`, `chores.run` | an engine chore | the group's chore (GroupChores), between its items; an inline chore runs on this task |
+| shard.cc:956, 958, 1104, 1105, 1111, 1321, 1338, 1355, 1482, 1493, 1507, 2147 engine calls (`set_metadata`, `commit`, `prepare`, `apply`, spelling, `written_key`, `written_count`, `check`) | the engine through its chores | as above: the engine holds no turn and its chores never take one |
+| shard.cc:992, 994, 1007, 1126, 1319, 1816, 1849 `propose`, `propose_command`, `propose_upload_final`, `propose_entry` | proposals (handler.h:397-466) | as shard_group.cc:1022 and 1042 |
+| shard.cc:1099, 1208, 1307, 1481, 1492, 1502, 1611 `ensure_ready()` | the ready point, once per term | as shard.cc:420 and 432 |
+| shard.cc:1162, 1193, 1249, 1273, 1293, 2000-2134 `do_*`, `write_document` | the rows above | composed of them |
+| shard.cc:1753 `task::when_all(encodes)` | a RESTORE slice's encodes | the group's chores, as above |
+| pool.cc:391 `caught_up()` in `take_turn`; pool.cc:415 the refresh in `fresh` | a linearizable read; an engine refresh | as shard_group.cc:1075; an engine chore |
+
+The awaits a turn's holder makes that wait on peers are the quorum ones: a placement at `quorum` and the linearizable
+reads. They end once each peer has log room, which its own owed checkpoint gives with no help from this replica.
+`commit()`'s `joined->done` (shard.cc:841) and `take_turn` itself are before the turn.
+
+## Proof
+
+`tests/cluster/test_replica_checkpoint.py`: three nodes, one shard at two copies; 40 MiB (2.5 times the bound) of
+documents written in turn at quorum, and a 40 MiB streamed blob, each followed by a write served in its turn and read
+back at both copies, under deadlines.
