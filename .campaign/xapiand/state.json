@@ -37327,7 +37327,11 @@
         "tests/test_indexing_restructure*",
         "tests/CMakeLists.txt",
         "docs/perf/indexing-allocations.md",
-        "src/multivalue/generate_terms.h"
+        "src/multivalue/generate_terms.h",
+        "src/engine/document.h",
+        "src/engine/document.cc",
+        "src/engine/strata/document.h",
+        "src/engine/strata/document.cc"
       ],
       "landed": [],
       "lenses": [
@@ -37341,7 +37345,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T06:44:57",
+      "updated": "2026-12-24T11:18:34",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
