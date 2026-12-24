@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review
+State: waiting on jobs 261224-135944-c77081 261224-135946-688569 261224-135948-852770 261224-135951-101a73 261224-135954-f9b13b 261224-140002-991cf7 261224-140004-4d9a21
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -25,7 +25,12 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Next
 
-1. The round's jobs (State). Then the lead's correctness review.
+1. The round's jobs, at dfd357ba2 (code d6aa064c0): c77081 A2 at the head; 688569 A2 `--fails-without` at
+   mutant/log-full-turn/no-owe-r4 (91eb0d9e7); 852770 D1's test at the head; 101a73 D1's test `--fails-without` at
+   mutant/log-full-turn/no-d1-r4 (c4f565a5a); f9b13b A1 `--fails-without` at mutant/log-full-turn/base-r4 (9ec591bee,
+   the base's src under the head's test); 991cf7 A4 TSan (test_shard_group, test_pool, both cases); 4d9a21
+   `campaign verify` (build-test). The mutants are built by .scratch/xapiand/log-full-turn/r4/mutants.sh. TSan risk:
+   A2's 8 s per-write bound under TSan's slowdown is unproven locally. Then the lead's correctness review.
 
 ## Blocked on
 
@@ -97,10 +102,10 @@ missing piece is Xapiand's follower checkpoint.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 4: JOB_A1 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r4) |
-| A2 | round 4: JOB_A2 (the test at the head); JOB_A2M (`--fails-without` at mutant/log-full-turn/no-owe-r4, the no-owe mutant rebuilt at the head); D1's test JOB_D1 (moved, at the head) and JOB_D1M (`--fails-without` at mutant/log-full-turn/no-d1-r4) |
+| A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 4: 261224-135954-f9b13b (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r4) |
+| A2 | round 4: 261224-135944-c77081 (the test at the head); 261224-135946-688569 (`--fails-without` at mutant/log-full-turn/no-owe-r4, the no-owe mutant rebuilt at the head); D1's test 261224-135948-852770 (moved, at the head) and 261224-135951-101a73 (`--fails-without` at mutant/log-full-turn/no-d1-r4) |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; its Proof section names A2's rate and the moved case at d6aa064c0 |
-| A4 | round 4: JOB_TSAN (TSan: test_shard_group, test_pool, the replica checkpoint test and its moved case); JOB_VERIFY (`campaign verify`, build-test) |
+| A4 | round 4: 261224-140002-991cf7 (TSan: test_shard_group, test_pool, the replica checkpoint test and its moved case); 261224-140004-4d9a21 (`campaign verify`, build-test) |
 
 ## Result
 
@@ -121,8 +126,7 @@ missing piece is Xapiand's follower checkpoint.
   when the owed flag was set), once per half bound each: L_DEBUG compiles out (LOGGER_DEBUG unset), and the test needs
   both. An in-turn pressure payment is not noted.
 - Round 3: the stream's 503 is fixed in the test (the record cached before the body), not in the product: the
-  defect is a request-deadline contract outside the file set (Blocked on 3). The stream keeps its 8 s pace: a faster
-  one (4 s, within the budget) breaks A2's peak proxy (Blocked on 4), so pacing under the budget is no fix either.
+  defect is request-deadline's A9 (the lead's ruling).
 
 - Seen once (run2, not this quest's): a fresh index's leader answered its own 40 MiB stream 503 `shard rpc: not_leader: 3`
   naming itself, 8 s in, with Retry-After 1, right after its ready point. The test now lands a write at the leader
