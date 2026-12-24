@@ -123,9 +123,12 @@ if (Python3_FOUND)
 		add_test(NAME cluster_cert_renewal_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cert_renewal.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
 	endforeach()
-	# A stop beside a root without quorum ends in its own work (tests/test_stop_quorum.py, docs/mechanisms/stop.md).
-	add_test(NAME stop_quorum COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/test_stop_quorum.py" $<TARGET_FILE:${PROJECT_NAME}>)
-	set_tests_properties(stop_quorum PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+	# A stop beside a root without quorum, or at a start's Ready or admission, ends in its own work
+	# (tests/test_stop_quorum.py, docs/mechanisms/stop.md).
+	foreach(c frozen ready admitted)
+		add_test(NAME stop_quorum_${c} COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/test_stop_quorum.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(stop_quorum_${c} PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+	endforeach()
 	# A root leader's stop with its checkpoint's install in flight (test_root_close.py): rounds of up to 60 s.
 	foreach(c held_learner in_flight)
 		add_test(NAME cluster_root_close_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_root_close.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})

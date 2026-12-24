@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261223-210015-b44931 261223-210020-b44608 261223-210024-057a48
+State: fixing S1, R2, R3
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,11 +9,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Round 1 code done: an open node's quiesce quiesces its shard map, so a root lookup in flight
-  answers unknown within its current ask (2 s) instead of asking again to its caller's bound.
-  Local (iteration, not evidence): test_stop_quorum 3 of 3 beside 4 busy loops on the fix (stops
-  1.52, 1.54, 1.55 s) against 27.04 s at the base; cluster_shard_map quiesce, read, view_close
-  pass.
+- Fix round 1 (review stop-registry-task-correctness, CHANGES at 277bf2db7): S1, R2, R3.
+- S1's cause (review's 06abc5, node3's stack): the stop's drains resume the control's tasks on the join thread
+  (`run_control`, manager.cc:1482), a task scheduler's thread that is not `reactor::inside_run()`. reconcile's
+  `drop_holding` ends an `in_chore` there; `~IndexChores` reaped its group on a worker only `inside_run()`
+  (pool.cc), so `~WorkGroup` waited inline and `check_may_block` aborted (-6) under ASSERTS, a blocking wait on
+  the drain thread otherwise.
+- Fix (pool.cc only): `must_not_block()`, the rule `engine::check_may_block` enforces asked without reporting (a
+  reactor loop, or a task on a scheduler `sync_wait` does not drive); `~IndexChores` reaps on a worker whenever it
+  holds. No manager.cc change.
 
 ## A1: the registry task that outlives the drain
 
@@ -87,7 +91,34 @@ main thread in `drain_control`: a suspended coroutine, not a blocked thread).
 
 <pending>
 
+## Messages
+
+- msg-1 (SIGTERM 5 ms after Ready, afd0ca run 16): round 1's quiesce did not cover it whole. The lookups end (the
+  review's 06abc5: the stop took 0.11 s, no registry task outlived the drain), but the drain then aborted the node
+  (S1). Fix round 1 adds the case: tests/test_stop_quorum.py `ready` (SIGTERM within 1 ms of "Ready to Rock") and
+  `admitted` (at "admitted node 3", before reconcile settles), each failing at 277bf2db7 and passing at the fix.
+
 ## Rulings I made
+
+- S1's class: "a group whose last owner is destroyed on a thread that must not block (a loop's, or a task
+  scheduler's that is no loop: the stop's drain, `shutdown_wait`'s poll) never joins it inline there". The rule is
+  named once in pool.cc, `must_not_block()`, which asks `engine::check_may_block`'s condition without reporting.
+  Sites of `inside_run()` used as "may not block", all checked:
+  1. pool.cc `~IndexChores` reap: the hole; now `must_not_block()`. It covers every `IndexChores` a task frame
+     owns (found, found_replica, join_replica, index_delete's in_chore, ...), not only reconcile's.
+  2. pool.cc `place_replica`'s assert (founder lock across I/O): the same hole as an assert; now
+     `assert(!must_not_block())`. Its callers run it inside chores, on workers, where it holds.
+  3. engine/sync.cc `check_may_block`: the rule itself, already counting a task scheduler's thread.
+  4. reactor.h `launch_session` (`.deps`): a frame-pool choice for sessions, not a blocking one; not this class.
+  The one copy left: `must_not_block()` restates sync.cc's condition because src/engine/sync.* is outside the file
+  set. Recommended follow-up (lead's): move it to `engine::may_block()` in sync.h, used by `check_may_block` and
+  pool.cc, so the rule has one home. No other quest holds sync.*.
+- No manager.cc change (held by delete-race-whole): marking `run_control`'s thread `inside_run()` would fix only
+  that thread; the reap condition is where the choice is made, so any thread that runs tasks without a loop is
+  covered.
+- R2 not done: a redirect unit case needs a placement server that answers not_leader naming another node over a
+  real `rpc::Client`/`HostTransport` (test_cert_renewal's fixture scale); not cheap. The process test covers the
+  stop as a whole; R1's hunt can carry it.
 
 - The probe stays scratch (never committed).
 - The fix is in the shard map, not in reconcile: the class is "a root lookup in flight at an open

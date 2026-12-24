@@ -30,7 +30,10 @@ lookup in flight gets no answer; node3 is stopped while it waits and node1 resum
 node3 stopping. The stop exits 0 within STOP_OWN_WORK. Then nodes 2 and 3 start again and every acknowledged write
 reads back at node3.
 
-    test_stop_quorum.py BINARY [ROUNDS [HOGS]]
+CASE frozen is that stop. CASE ready and admitted stop node3 instead the instant its log shows "is Ready to Rock" or
+"admitted node 3", node1 running: the drain resumes reconcile's leaves, whose chores end on the join thread.
+
+    test_stop_quorum.py BINARY [CASE] [ROUNDS [HOGS]]
 """
 
 from __future__ import annotations
@@ -54,9 +57,10 @@ SHUTDOWN_GRACE = 5.0
 STOP_OWN_WORK = ASK_BOUND + SHUTDOWN_GRACE  # well under D16's 35 s (DB_TIMEOUT 30 s + SHUTDOWN_RESERVE 5 s)
 SETTINGS = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
 LEFT = "Left the deleted index"
+CASES = {"frozen": None, "ready": "is Ready to Rock", "admitted": "admitted node 3"}
 
 
-def test(binary: str, root: Path) -> None:
+def test(binary: str, root: Path, case: str) -> None:
     ports = {f"node{i}": tcp.free_port() for i in range(1, 4)}
     nodes: list[tcp.Process] = []
 
@@ -93,29 +97,39 @@ def test(binary: str, root: Path) -> None:
             tcp.check(200 <= status < 300, f"DELETE /gone{i}/ lands with node3 down ({status} {body[:200]})")
         tcp.check(two.stop() == 0, "node2 stops: node1 runs alone, with no root quorum")
 
+        mark = CASES[case]
+        before = three.text().count(mark) if mark else 0  # the log appends across node3's lives
         three = start("node3", http=three.http)
-        seen = tcp.until(lambda: LEFT in three.text(), 60.0, 0.005)
-        os.kill(one.process.pid, signal.SIGSTOP)
-        frozen = one
-        left = three.text().count(LEFT)
-        tcp.check(
-            seen and left < GONE, f"node3's start leaves the deleted indexes, frozen at its leave {left} of {GONE}"
-        )
-        time.sleep(ASK_BOUND + 1.0)  # past a leave's ask that ends unanswered: a read waits on node1 now
-        began = time.monotonic()
-        three.process.send_signal(signal.SIGTERM)
-        os.kill(one.process.pid, signal.SIGCONT)
-        frozen = None
+        if mark is None:
+            seen = tcp.until(lambda: LEFT in three.text(), 60.0, 0.005)
+            os.kill(one.process.pid, signal.SIGSTOP)
+            frozen = one
+            left = three.text().count(LEFT)
+            tcp.check(
+                seen and left < GONE, f"node3's start leaves the deleted indexes, frozen at its leave {left} of {GONE}"
+            )
+            time.sleep(ASK_BOUND + 1.0)  # past a leave's ask that ends unanswered: a read waits on node1 now
+            began = time.monotonic()
+            three.process.send_signal(signal.SIGTERM)
+            os.kill(one.process.pid, signal.SIGCONT)
+            frozen = None
+        else:
+            seen = tcp.until(lambda: three.text().count(mark) > before, 60.0, 0.001)
+            three.process.send_signal(signal.SIGTERM)
+            began = time.monotonic()
+            tcp.check(seen, f"node3's restart logs {mark!r}")
         code = three.exited(60.0)
         took = time.monotonic() - began
-        tcp.check(code == 0, f"node3's stop beside a root without quorum exits 0 ({code})")
-        tcp.check(took < STOP_OWN_WORK, f"node3's stop ends in its own work: {took:.2f} s, under {STOP_OWN_WORK:g} s")
+        tcp.check(code == 0, f"node3's {case} stop exits 0 ({code})")
+        tcp.check(
+            took < STOP_OWN_WORK, f"node3's {case} stop ends in its own work: {took:.2f} s, under {STOP_OWN_WORK:g} s"
+        )
         tcp.check("tasks of the index registry did not end" not in three.text(), "no registry task outlives the drain")
 
         two = start("node2", http=two.http)
         three = start("node3", http=three.http)
         for p in (two, three):
-            tcp.check(p.ready(30.0), f"{p.name} starts again beside node1")
+            tcp.check(p.ready(30.0), f"{p.name} starts again beside node1 within 30 s")
 
         def read(i: int) -> tuple[int, str, str]:
             status, body = tcp.http_get(three.http, f"/kept/d{i}")
@@ -135,20 +149,26 @@ def test(binary: str, root: Path) -> None:
 
 
 def main() -> int:
-    binary = sys.argv[1]
+    binary, extra = sys.argv[1], sys.argv[2:]
+    cases = [extra.pop(0)] if extra and extra[0] in CASES else list(CASES)
 
     def once() -> int:
         import shutil
         import tempfile
 
-        root = Path(tempfile.mkdtemp(prefix="stop_quorum.", dir=os.getcwd()))
-        try:
-            return tcp.spawn_user.as_node_user(root, partial(tcp.run_case, test, binary, "stop_quorum", root))
-        finally:
-            if "CLUSTER_PROCESS_KEEP" not in os.environ:
-                shutil.rmtree(root, ignore_errors=True)
+        for case in cases:
+            root = Path(tempfile.mkdtemp(prefix=f"stop_quorum_{case}.", dir=os.getcwd()))
+            try:
+                run = partial(tcp.run_case, partial(test, case=case), binary, f"stop_quorum_{case}", root)
+                code = tcp.spawn_user.as_node_user(root, run)
+            finally:
+                if "CLUSTER_PROCESS_KEEP" not in os.environ:
+                    shutil.rmtree(root, ignore_errors=True)
+            if code != 0:
+                return code
+        return 0
 
-    return tcp.rounds(once, sys.argv[2:])
+    return tcp.rounds(once, extra)
 
 
 if __name__ == "__main__":

@@ -33,10 +33,19 @@ its quorum (the stopping node was one of the two voters left) ends in its own wo
 with its writes abandoned. A closed cluster of one keeps its own root open until `unbind`, so its map is not
 quiesced: its drain's writes, creates and deletes still read it.
 
-The other waits a detached task can hold at the stop end by their own short bounds: a leave's nudge of a holder
-(`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a turn, a commit,
-an open), which Stop 3 ends.
+The other waits a detached task can hold at the stop end by their own bounds: a leave's nudge of a holder
+(`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a chore, a turn,
+a commit, an open). The workers keep running through the drains, so a chore ends in its own work; a wait for a turn
+another task holds ends at the turn timeout (`DB_TIMEOUT`, 30 s). Neither is cut before the drains: Stop 2's drain
+waits for them up to the stop's deadline, and what is left then is cancelled by Stop 3.
 
-Tests: `tests/test_stop_quorum.py` (a stop beside a root without quorum, while the start's reconcile waits on a
-lookup, exits 0 within 7 s and every acknowledged write reads back after the restart) and
-`tests/cluster/test_shard_map.cc` `quiesce` (a lookup in flight answers unknown within one backoff of the quiesce).
+The drains resume the control's tasks on the join thread (`run_control`), which runs no reactor loop but is a task
+scheduler's thread: it must not block. A task that ends there destroys its `IndexChores`, whose group is then reaped
+on a worker, as on a loop: `must_not_block()` in `src/database/pool.cc` names the threads that hand the join over,
+the rule `engine::check_may_block` enforces.
+
+Tests: `tests/test_stop_quorum.py` (`frozen`: a stop beside a root without quorum, while the start's reconcile waits
+on a lookup, exits 0 within 7 s; `ready` and `admitted`: a stop at the restart's "Ready to Rock" or admission, the
+drain resuming reconcile's leaves, exits 0 within 7 s; in each, nodes 2 and 3 start again within 30 s and every
+acknowledged write reads back) and `tests/cluster/test_shard_map.cc` `quiesce` (a lookup in flight answers unknown
+within one backoff of the quiesce).
