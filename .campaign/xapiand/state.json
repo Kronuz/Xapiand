@@ -25740,11 +25740,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "premise refuted: the five stream rotation tests pass at the base (8448965, 2a594ac; mutant at host_transport.h:1205 fails all five), landed as an increment at consensus:2a594ac; the real stall was a follower that never checkpoints (log-full-turn)",
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "dropped",
       "title": "A rotation's drain keeps feeding started calls, so none is aborted inside drain_by",
-      "updated": "2026-12-24T12:34:51",
+      "updated": "2026-12-24T12:35:42",
       "worktree": "../consensus-wt/xapiand/consensus-drain-feed"
     },
     "consensus-flow-bench": {
