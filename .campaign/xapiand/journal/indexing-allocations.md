@@ -12,32 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- S3 (strong, high), at Xapiand:dd0311d16. Built in S3's set (document.{h,cc}, strata/document.{h,cc}, S2's):
-  D3.1 (`engine::Document` and `StrataDocument` over a `std::pmr` resource: allocator-aware `Field`, `NativePtr` with
-  a resource deleter, the exact copy `Document(const Document&, resource)`, the move assignment that adopts the
-  source, `moved_from()`), D3.2's `values_` (a flat vector sorted by slot), the thread builder (index.cc: a
-  `BuilderLease` over a thread pool resource, released past 1 MiB; the copy-out at `co_return` into the resource
-  `Schema::index`'s caller names), the `Region` (handler.h/.cc: 64 KiB blocks, a chore's `Lease`, tails handed back,
-  live and peak stats), and L1 in the indexer: `_region` before `_pending` (N12), the rotation in apply_pending
-  (also with nothing pending once the region took bytes), the round reading `_region` at its start (L1.2), stragglers
-  dropped after each `accept` (L1.3), the growth charged in `pend_range`, `pend`'s one rule (every pended object:
-  `sizeof(Admitted)`, its term, a zone chunk per body and per changed schema; `held_bytes()` off the region), Debug
-  checks at the swap (no live document of the region outside `_pending`) and in `pend` (current region or heap).
-- S3 counted, local (quiet light, Release, sites): prepare 70.04 / 54.33, take 71.18 / 55.53 against the bound by the
-  S2 rule (parent less S3's row as the cells hold it, to about 1, plus 1): 66.01 / 55.09, 67.27 / 56.41. C-wiki passes;
-  C-logs misses by 4.0 / 3.9: `DocField::name` and `DocValue::bytes` stay `std::string` (6.0 per C-logs document,
-  2.1 per article), because strata/shard.cc's `fill` and strata/values.h build `std::string`s from them, outside the
-  set. Per-site table: docs/perf/indexing-allocations.md, "S3". Bound written by the rule, not moved.
-- S3 region test (tests/test_indexing_restructure_region.cc; its indexer on a loop bound like a reactor's, prepares in
-  IndexChores of the pool, so rounds race past schema changes): N12 (an indexer destroyed with 300 writes pending,
-  live region bytes back to zero), L1.3 (a schema change every 5th object, 4 per prepare, bound 1: 2264 / 2336
-  stragglers dropped, counted by `stats.stragglers`), L1.2 (bound 1, 2 per prepare: every round overlaps an apply).
-  Local, quiet light: Release OK 17 checks; Debug+ASan OK 17 checks. Mutants (refs/scratch/indexing-allocations/,
-  Debug+ASan, local): s3-mutant-stragglers (no drop) aborts on the swap's L1 assert (handler.cc:3593);
-  s3-mutant-overlap (`when_all(pull_round, apply_pending)`, the round reads the region before the swap)
-  heap-use-after-free; s3-mutant-n12 (`_region` after `_pending`) heap-use-after-free in `~Admitted` at the
-  indexer's destruction.
-
 - S3 round 2 (design check CHANGES at Xapiand:c2479a501; the lead's amended ruling, Decisions), at Xapiand:de12a2285:
   B2: apply_pending takes `region` before `objs`. N17: `Admitted::fail` sets `error` and measures `error_bytes`
   (ERROR_OBJECT 512 with a `static_assert` on `Exception`, the message and context made at once, `runtime_error`'s
