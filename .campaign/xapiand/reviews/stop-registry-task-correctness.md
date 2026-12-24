@@ -133,3 +133,62 @@ My probe's `admitted` mark is now "cluster: admitted node " (early_stop.py:70), 
 Not run: R2 (the not-leader redirect after the quiesce, no unit case; the journal defers it to R1's hunt); the
 registry's other detached tasks stopped mid-step (replica steps, wakes, schema moves) as runs; TSan again (no race
 left open by the reading above; 072bef covers the new map).
+
+## Re-check: fix round 3, the shard map's life (Commit 917988323)
+
+Commit: 917988323 (code 9bca35de6; `git diff c07956382..9bca35de6 -- . ':!.campaign'` read whole, with
+src/cluster/shard_map.cc at 9bca35de6, node.cc's unbind, membership_root.cc's `run`, the journal's lifecycle table
+and class sweep)
+Verdict: CHANGES
+
+### Evidence I relied on
+
+None of round 3's jobs has passed yet: at review time 261224-132728-5afbc3 (ASan + UBSan `destroyed`),
+261224-132733-55b312 (life mutant 3fced5ab2), 261224-132737-99c2b4 (stop_quorum 4x4) and 261224-132744-b6e5a9
+(build-test) are queued, and CI at 917988323 is running. The answers below are from the code; L2 waits on my probe.
+
+### The six questions
+
+1. Destroyed from inside a handler: `Life` is shared, and every handler holds the copy it captured (`hold(*life)`,
+   shard_map.cc:337, 384, 419, 445, 474, 484, 792, 977, 991); `end()` locks the member `life_` only inside the
+   destructor's body (shard_map.cc:121-132), released before the members go. No locked mutex is destroyed: the
+   running handler's capture keeps `Life` alive past its own unlock. A destruction inside a handler is allowed by the
+   recursion and then is a use-after-free on return (found_here's lambda calls `found_here` after `answered`,
+   shard_map.cc:961-964). Node cannot do it: the map is destroyed only at node.cc:651, on the thread that blocked on
+   posts to every loop at node.cc:642-647, so never on home. The header states the contract (shard_map.h, `~ShardMap`).
+2. Lock order: `Life::m` is taken by handlers on the home loop and by `end()` on the destroying thread. That thread
+   (manager.cc:1653 → Server::unbind → Node::unbind) holds no lock; the root answers by a post to home, never inline
+   and never under a root lock (membership_root.cc:1480, 1488); `asio::post` never runs inline. No cycle.
+3. Members before the check: none. The off-loop callbacks (ask's reply, shard_map.cc:436-443; serve's call,
+   468-473; found's `heard`, 975-976) copy `home` and `life` and name no member before the hop; every on-loop
+   handler holds on its first line. The uncaptured nested callbacks (place's steps 803, 838, 845; found_all's
+   `finish`; found_here's; lookup_until's inner 348) run only inside a held handler or the owner's `quiesce()`.
+4. Unbind's ordering: unchanged against the quiesce answer, which stays at node.cc:593. The map's end moves from a
+   post before the two drain rounds to `shard_map_.reset()` after them (node.cc:642-651). In that window a
+   quiesced map's handlers ask nothing (shard_map.cc:375, 413, the redirect gated at 450); everything they name
+   (root_, client_, membership_, hints_) is reset after the map (node.cc:652-659); `end()` waits for a running handler.
+   A closed node's lookups in flight keep trying through the two rounds (an ask on the stopped transport fails, a
+   timer fires after the reset and returns at its hold), as they already did through the request drain before.
+5. Sub-cases: they cover the backoff's timer, the root's op answer, a found's retry, a place's post and a lookup's
+   post. They do not cover the ask's reply or serve (L1). That each sub-case fails alone at its own site is a
+   journal sentence; 55b312 runs the five in one process. Probe f30770 shows each one fails at its own site's mutant (L2, closed).
+6. Cost: 42 ns per uncontended hold and 12 ns per `shared_ptr` copy on this host (rmutex.cc, below). A view hit
+   (`shards`, `record`, `stamped`) takes no hold. A miss takes two (the lookup's post, then the root's answer or the
+   ask's reply), and a served call takes two. Each sits beside an asio post and a root op or an RPC (microseconds to
+   milliseconds), so none is on a per-request hot path.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| L1 | yes | gap | this branch | Three handler paths in the class sweep have no fails-without test (probe f30770: their mutants pass `destroyed`): site 4, the ask's reply (the off-loop lambda that read `this->home_` before the hop: the product hole the journal names, now a copy) and its post; and site 5, serve's handler, its post and its root answer (unchecked before this round); and site 7's `heard` post (shard_map.cc:978; the journal credits it to "a found's retry", whose pending handler at the reset is the retry timer). Life mutant 3fced5ab2 (`~ShardMap` without `end()`) does not revert site 4's copy, and no `destroyed` sub-case runs either path. | journal "Rulings I made" 4-5; shard_map.cc:436-446, 468-485; test_shard_map.cc `test_destroyed`; probe 261224-133325-f30770 mutants `ask_reply_post`, `serve_post`, `serve_answer` and `found_heard_post`: all four pass `destroyed` | sub-cases with a real `rpc::Client`/`Service` (test_route's fixture, the file set widened): an ask whose reply arrives after the map's reset, a served call posted, a served call whose root op answers after it, and a found's answer posted after it; each one fails at a mutant of its site (the reply lambda reading `home_`; the hold check removed) | no handler runs `this` after the map ends | 3fced5ab2 does not cover it; per-site mutants needed |
+| L2 | no | gap | this branch | Closed by probe 261224-133325-f30770 (exit 0, ASan + UBSan at 917988323): with one site's hold check disabled at a time, each of the five sub-cases aborts with heap-use-after-free in its own sub-case (lookup's post at :338, root's op at :385, backoff's timer at :420, found's retry timer at :992, place's post at :793), and the unmutated run passes. The same run shows found's `heard` post (:978) uncovered: its mutant passes `destroyed` (folded into L1). | f30770's log, /Users/kronuz/.scratch/campaign/jobs/261224-133325-f30770/a1/log | - | as L1 | f30770 |
+| N1 | no | design | this branch | No path re-enters a hold: the root posts its answers, `heard` and the replies post, and `asio::post` never runs inline. The recursion only turns a forbidden destruction inside a handler from a hang into a silent use-after-free (Q1). A plain `std::mutex` costs less per hold and makes that mistake hang where it happens. Keeping the recursive one is fine; owner's or contributor's call. | membership_root.cc:1480, 1488; shard_map.cc:961-964, 975-980 | optional: `std::mutex`, the comment in shard_map.h updated | - | "" |
+| N2 | no | cost | this branch | 42 ns per hold, two per lookup miss or served call, none on a view hit; no per-request hot path (Q6). | rmutex.cc on this host, 3 reps 41.9-43.1 ns | - | - | "" |
+| N3 | no | nit | this branch | `stop()` stays only for test_route.cc's five calls; the journal's follow-up (drop them, the destructor the one end) is the lead's. | journal, Rulings | the follow-up | one end of the map | "" |
+
+Not run: L1's ask and serve paths (they need test_route's fixture; this re-check builds no new test). Probe
+261224-133325-f30770 (`.scratch/xapiand/review-stop-registry-task-correctness/life_mutants.sh`) ran after the first
+write of this section and closed L2.
+TSan of the new hold was not run: the only shared state is `Life` under its mutex, read on home only. The recursive
+mutex cost was measured with `rmutex.cc` in the same directory (`quiet light`, `c++ -O2`), not in the product.
