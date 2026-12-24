@@ -59197,7 +59197,6 @@
         "src/cluster/shard_map.cc",
         "src/cluster/node.cc",
         "tests/cluster/test_shard_map.cc",
-        "tests/cluster/CMakeLists.txt",
         "src/database/pool.cc"
       ],
       "history": [
@@ -59237,7 +59236,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T07:06:06",
+      "updated": "2026-12-24T09:11:08",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
