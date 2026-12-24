@@ -90,6 +90,14 @@ foreach(c renew skew issued retired copy seed-rejoin not-newer reload-throws)
 	set_tests_properties(cluster_cert_renewal_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# The root leader's admission cost (docs/perf/root-admit-rate.md): prepare_admit over N node records.
+add_executable(xapiand_cluster_bench_root_admit_rate test_root_admit_rate.cc)
+target_include_directories(xapiand_cluster_bench_root_admit_rate PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_bench_root_admit_rate PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_bench_root_admit_rate)
+add_test(NAME cluster_root_admit_rate_smoke COMMAND xapiand_cluster_bench_root_admit_rate "${CMAKE_CURRENT_BINARY_DIR}/root_admit_rate" smoke)
+set_tests_properties(cluster_root_admit_rate_smoke PROPERTIES TIMEOUT 60)
+
 # The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
 # drops, and index patterns over the records (src/index_pattern.cc).
 add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURCE_DIR}/src/index_pattern.cc")
