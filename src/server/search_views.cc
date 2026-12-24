@@ -2263,9 +2263,11 @@ restore_database_view(Request& request)
 
 			request.processing = std::chrono::steady_clock::now();
 
-			// The ack level goes to every write; the refresh levels ask nothing more of the closing commit, the
-			// group's checkpoint, which refreshes before the answer.
+			// The ack level goes to every write. An acknowledged write is durable in the group's log, so only `?commit`
+			// and the refresh levels close the restore with the group's checkpoint, which refreshes before the
+			// answer; without them the autocommit checkpoints it, as after a PUT.
 			levels = write_levels(request, query_field);
+			const bool closing = query_field.commit || has_db_refresh(levels) || has_db_refresh_wait_for(levels);
 			const auto shard = co_await document_shard(request, recorded);
 			auto* hreq = request.http_req;
 			if (shard && hreq != nullptr && !relayed(*hreq) && XapiandManager::manager(true)->cluster_server && !node_local(unsharded_path(request.endpoints[0].path).first)) {
@@ -2275,7 +2277,7 @@ restore_database_view(Request& request)
 			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
 			// received here outlasts one budget, so each batch is a part with its own bound (take() below).
 			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : part_of(request);
-			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
+			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | (closing ? DB_DISABLE_AUTOCOMMIT : 0) | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
 		};
 		auto take = [&](std::vector<MsgPack>& batch) -> task::task<void> {
@@ -2383,7 +2385,7 @@ restore_database_view(Request& request)
 		error = std::current_exception();
 	}
 
-	// What was indexed before a failure stays: the closing commit runs on every exit.
+	// What was indexed before a failure stays: the pending writes are written and closed as on success, every exit.
 	if (error && indexer) {
 		try {
 			co_await indexer->commit();

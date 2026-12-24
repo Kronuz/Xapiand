@@ -20,32 +20,31 @@
  * THE SOFTWARE.
  */
 
-// The renewal rate's in-process bound (docs/perf/ca-replace-renewal-rate.md): the root leader
-// prepares one admission command per renewal (`prepare_admit`, a scan of every node record), one
-// at a time, so 1 / t bounds its renewal rate. Each N builds a root placement index of N
-// synthesized node records on disk (PosixIO, as the root's), then times prepare_admit for a known
-// member's pin, uncommitted (after the applies) and committed (refresh and commit); then times
-// sign_renewal, the issuer's certificate for one renewal. Medians and percentiles, one line each.
-//   xapiand_cluster_bench_ca_renewal_rate DIR [N ...]   (default N: 1000 10000 100000)
-//   xapiand_cluster_bench_ca_renewal_rate DIR smoke     (N 100 and 1000, few calls; asserts the answers)
+// The root leader's admission cost (docs/perf/root-admit-rate.md): every renewal and join prepares
+// one admission command (`prepare_admit`), one at a time, so 1 / t bounds the leader's rate. Each N
+// builds a root placement index of N node records on disk (PosixIO, as the root's), written as the
+// root writes them, then times prepare_admit for a random member's pin, uncommitted (after the
+// applies) and committed (refresh and commit); the refresh alone (collect and repair's nodes_of);
+// and a whole renewal: prepare_admit, then the refresh when RootRecords::admit runs one. Percentiles,
+// one line each.
+//   xapiand_cluster_bench_root_admit_rate DIR [N ...]   (default N: 1000 10000 100000)
+//   xapiand_cluster_bench_root_admit_rate DIR smoke     (N 100 and 1000, few calls; asserts the answers)
 
-#include "cluster/identity.h"              // for sign_renewal, node_prefix
 #include "cluster/membership_admission.h"  // for AdmissionRecord, encode
 #include "cluster/membership_root.h"       // for prepare_admit, RootRecords
-#include "cluster/tokens.h"                // for ClusterRecord
 
-#include <algorithm>   // for std::sort
+#include <algorithm>   // for std::sort, std::min, std::max
 #include <chrono>      // for std::chrono::steady_clock
-#include <cstdio>      // for std::printf
+#include <cstdio>      // for std::printf, std::snprintf
 #include <cstdlib>     // for std::exit, std::strtoull
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
+#include <optional>    // for std::optional
 #include <random>      // for std::mt19937_64
 #include <string>      // for std::string
 #include <vector>      // for std::vector
 
-#include <completion/posix.h>                // for kronuz::journal::PosixIO
-#include <consensus/transport/founding.h>  // for found_ca, found_node, fresh_identity
+#include <completion/posix.h>  // for kronuz::journal::PosixIO
 
 namespace {
 
@@ -73,12 +72,13 @@ Stats stats(std::vector<double> v) {
 	return {v.front(), at(0.5), at(0.9), at(0.99), v.back()};
 }
 void print(const char* what, std::size_t n, std::size_t calls, const Stats& s) {
-	std::printf("%-28s N %7zu  calls %5zu  min %9.1f  p50 %9.1f  p90 %9.1f  p99 %9.1f  max %9.1f us  (1/p50 %.0f /s, %.1f ns per record)\n",
-				what, n, calls, s.min, s.p50, s.p90, s.p99, s.max, 1e6 / s.p50, s.p50 * 1e3 / double(n));
+	std::printf("%-28s N %7zu  calls %5zu  min %9.2f  p50 %9.2f  p90 %9.2f  p99 %9.2f  max %9.2f us  (1/p50 %.0f /s)\n", what, n, calls,
+				s.min, s.p50, s.p90, s.p99, s.max, 1e6 / s.p50);
 }
 
 // A root placement index of `n` node records shaped as the root writes them (prepare, admit_boot):
-// a name, the peer and HTTP addresses, a 32-byte pin, M7's admission attributes, a load record.
+// a name, the peer and HTTP addresses, a 32-byte pin, M7's admission attributes, a load record,
+// the pin's and name's aliases.
 struct Root {
 	std::filesystem::path dir;
 	jn::PosixIO io;
@@ -108,8 +108,9 @@ struct Root {
 		sp::command c;
 		for (std::size_t i = 1; i <= n; ++i) {
 			ct::Fingerprint pin;
-			for (auto& b : pin)
+			for (auto& b : pin) {
 				b = static_cast<unsigned char>(random());
+			}
 			pins.push_back(pin);
 			sp::node_record r;
 			char name[32], peer[48], http[48];
@@ -120,9 +121,12 @@ struct Root {
 			r.addresses = {peer, http};
 			r.pin = std::string(reinterpret_cast<const char*>(pin.data()), pin.size());
 			r.directory_version = i;
-			r.attributes = cluster::membership::encode(cluster::membership::AdmissionRecord{1, 0, 0, random()});
+			r.attributes = cm::encode(cm::AdmissionRecord{1, 0, 0, random()});
 			c.writes.push_back({sp::write::put, sp::node_key(sp::node_id(i)), 0, sp::encode(r)});
 			c.writes.push_back({sp::write::put, sp::load_key(sp::node_id(i)), 0, sp::encode(sp::load_record{})});
+			// Its pin's and name's aliases (docs/mechanisms/root-pin-index.md).
+			c.writes.push_back({sp::write::put, sp::alias_key("p" + r.pin), 0, sp::encode(sp::alias_record{sp::node_id(i)})});
+			c.writes.push_back({sp::write::put, sp::alias_key("n" + r.name), 0, sp::encode(sp::alias_record{sp::node_id(i)})});
 			if (c.writes.size() >= 4096) {
 				apply(c);
 				c.writes.clear();
@@ -135,9 +139,20 @@ struct Root {
 	}
 };
 
-// prepare_admit for a random member's pin, `calls` times after `warm` untimed; each must answer
-// that member and prepare nothing (a renewal's admission).
-std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t warm, std::mt19937_64& random) {
+// The refresh RootRecords::admit runs on the apply chore after an admission: the copy's read
+// (collect) and the leader's repair pass over every node record (nodes_of). Its member count.
+std::size_t refresh(const sp::view& v, std::uint64_t now) {
+	const auto s = cm::collect(v);
+	const auto nodes = sp::nodes_of(v, sp::liveness{}, now);
+	return s.members.size() + nodes.size();
+}
+
+enum class Timed { admit, refresh, renewal };
+
+// prepare_admit for a random member's pin (`admit`), the refresh alone (`refresh`), or both as a
+// renewal at the leader runs them (`renewal`), `calls` times after `warm` untimed; each admission
+// must answer that member and prepare nothing (a renewal's admission).
+std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t warm, std::mt19937_64& random, Timed what = Timed::admit) {
 	std::vector<double> out;
 	const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	for (std::size_t k = 0; k != warm + calls; ++k) {
@@ -146,11 +161,19 @@ std::vector<double> time_admit(const Root& r, std::size_t calls, std::size_t war
 		cm::RootRecords::Admission decided;
 		const auto t = clock_type::now();
 		const sp::view v(r.ix);
-		const auto p = cm::prepare_admit(v, join, now, decided);
+		std::optional<sg::prepared> p;
+		if (what != Timed::refresh) {
+			p = cm::prepare_admit(v, join, now, decided);
+		}
+		// RootRecords::admit refreshes only after an admission that applied a write.
+		if (what == Timed::refresh || (what == Timed::renewal && !p->refused)) {
+			require(refresh(v, std::uint64_t(now)) == 2 * r.pins.size(), "a refresh reads every member");
+		}
 		const double us = std::chrono::duration<double, std::micro>(clock_type::now() - t).count();
-		require(p.refused && decided.node == cluster::NodeId(i + 1) && decided.refusal.empty(), "a member's pin answers itself");
-		if (k >= warm)
+		require(!p || (p->refused && decided.node == cs::NodeId(i + 1) && decided.refusal.empty()), "a member's pin answers itself");
+		if (k >= warm) {
 			out.push_back(us);
+		}
 	}
 	return out;
 }
@@ -165,33 +188,13 @@ void admit(const std::filesystem::path& base, std::size_t n, std::size_t calls) 
 	r.ix.refresh();
 	r.ix.commit();
 	print("prepare_admit committed", n, calls, stats(time_admit(r, calls, 3, random)));
+	print("refresh committed", n, calls, stats(time_admit(r, calls, 3, random, Timed::refresh)));
+	print("renewal committed", n, calls, stats(time_admit(r, calls, 3, random, Timed::renewal)));
 	r.ix.close();
 	std::filesystem::remove_all(r.dir);
 }
 
-// sign_renewal: one leaf under the record's signer for a saved key, the issuer's part of a renewal.
-void sign(std::size_t calls) {
-	const auto id = ct::fresh_identity();
-	const auto ca = ct::found_ca(id, "Xapiand cluster", std::chrono::hours(24 * 365));
-	cluster::ClusterRecord record;
-	record.cas = {{ct::certificate_pem(ca.certificate.get()), ct::key_pem(ca.key.get())}};
-	record.ca_generation = 1;
-	const auto node = ct::found_node(ca.certificate.get(), ca.key.get(), cluster::node_prefix(id), 2, {},
-									 std::chrono::system_clock::now() + std::chrono::hours(1));
-	std::vector<double> out;
-	for (std::size_t k = 0; k != calls + 3; ++k) {
-		const auto t = clock_type::now();
-		const auto j = cluster::sign_renewal(record, id, 2, node.key);
-		const double us = std::chrono::duration<double, std::micro>(clock_type::now() - t).count();
-		require(!j.certificate.empty(), "a renewal is signed");
-		if (k >= 3)
-			out.push_back(us);
-	}
-	const auto s = stats(out);
-	std::printf("%-28s calls %5zu  min %9.1f  p50 %9.1f  p90 %9.1f  p99 %9.1f  max %9.1f us\n", "sign_renewal", calls, s.min, s.p50, s.p90, s.p99, s.max);
-}
-
-// Calls per N: about two seconds of scanning at 100 ns a record, at least 30.
+// Calls per N: 2000 up to N = 10k, then fewer (the scan before the index took 400 ns a record), at least 30.
 std::size_t calls_for(std::size_t n) {
 	return std::max<std::size_t>(30, std::min<std::size_t>(2000, 20'000'000 / n));
 }
@@ -207,17 +210,18 @@ int main(int argc, char** argv) {
 	if (argc > 2 && std::strcmp(argv[2], "smoke") == 0) {
 		admit(base, 100, 10);
 		admit(base, 1000, 10);
-		sign(10);
 		std::printf("OK\n");
 		return 0;
 	}
 	std::vector<std::size_t> ns;
-	for (int i = 2; i < argc; ++i)
+	for (int i = 2; i < argc; ++i) {
 		ns.push_back(std::strtoull(argv[i], nullptr, 10));
-	if (ns.empty())
+	}
+	if (ns.empty()) {
 		ns = {1000, 10000, 100000};
-	for (const auto n : ns)
+	}
+	for (const auto n : ns) {
 		admit(base, n, calls_for(n));
-	sign(500);
+	}
 	return 0;
 }

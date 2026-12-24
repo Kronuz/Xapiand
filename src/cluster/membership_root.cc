@@ -111,6 +111,82 @@ std::uint64_t held(const sp::view& v, const std::vector<rpc::RootMember>& root, 
 	return (l ? l->record.groups : 0) + (in_root(root, node) ? 1 : 0);
 }
 
+// The root's pin and name index (docs/mechanisms/root-pin-index.md): strata aliases naming a node by its key's pin
+// and by its name without ASCII case. Every node's pin has one, a retired node's too (M6: its identity never comes
+// back); only an unretired node's name has one, since a retired node's name is free.
+std::string pin_alias(std::string_view pin) { return "p" + std::string(pin); }
+std::string name_alias(std::string_view name) {
+	std::string out = "n" + std::string(name);
+	std::transform(out.begin() + 1, out.end(), out.begin() + 1, [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return out;
+}
+
+std::vector<std::string> aliases_of(const sp::node_record& n) {
+	std::vector<std::string> out;
+	if (!n.pin.empty()) {
+		out.push_back(pin_alias(n.pin));
+	}
+	if (n.state != sp::node_state::retired && !n.name.empty()) {
+		out.push_back(name_alias(n.name));
+	}
+	return out;
+}
+
+// The alias writes moving node `id`'s record from `before` (none: a new node) to `after`, into `c`; a refusal when
+// `after` takes an alias another node holds (a pin, or an unretired node's name) or one past strata's key limit.
+std::optional<strata::verdict::outcome> index_into(const sp::view& v, NodeId id, const sp::node_record* before, const sp::node_record& after,
+												   sp::command& c) {
+	const auto old = before ? aliases_of(*before) : std::vector<std::string>{};
+	const auto now = aliases_of(after);
+	const auto in = [](const std::vector<std::string>& set, const std::string& a) { return std::find(set.begin(), set.end(), a) != set.end(); };
+	for (const auto& a : now) {
+		if (a.size() > sp::max_alias) {
+			return strata::verdict::invalid;
+		}
+		const auto cur = v.alias(a);
+		if (cur && cur->record.node != id) {
+			return strata::verdict::version_conflict;
+		}
+		if (!cur) {
+			c.writes.push_back({sp::write::put, sp::alias_key(a), 0, sp::encode(sp::alias_record{id})});
+		}
+	}
+	for (const auto& a : old) {
+		if (in(now, a)) {
+			continue;
+		}
+		if (const auto cur = v.alias(a); cur && cur->record.node == id) {
+			c.writes.push_back({sp::write::erase, sp::alias_key(a), cur->version, {}});
+		}
+	}
+	return std::nullopt;
+}
+
+// Node `id`'s record written as `n` over `cur` (none: a new node, with its load record) into `c`, with the directory
+// `dr` its change rewrites and the aliases it holds; a refusal as index_into's.
+std::optional<strata::verdict::outcome> node_into(const sp::view& v, NodeId id, const std::optional<sp::versioned<sp::node_record>>& cur,
+												  sp::node_record n, const sp::directory_record& dr, sp::command& c) {
+	const auto d = v.directory();
+	n.directory_version = (d ? d->version : 0) + 1;
+	if (auto why = index_into(v, id, cur ? &cur->record : nullptr, n, c)) {
+		return why;
+	}
+	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
+	c.writes.push_back({sp::write::put, sp::node_key(id), cur ? cur->version : 0, sp::encode(n)});
+	if (!cur) {
+		c.writes.push_back({sp::write::put, sp::load_key(id), 0, sp::encode(sp::load_record{})});
+	}
+	return std::nullopt;
+}
+
+sg::prepared refusal(strata::verdict::outcome why) {
+	strata::verdict verdict;
+	verdict.result = why;
+	return sg::prepared{{}, false, verdict};
+}
+
+} // namespace
+
 RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
@@ -144,8 +220,8 @@ RootSnapshot collect(const sp::view& v) {
 
 // The command recording `node` (M1's Node record): a new id at its own number, the directory's
 // counter moved past it; a known one updated in place. A retired node is refused, an unchanged one
-// skipped.
-sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
+// skipped, and a pin or name another node holds refused (the index holds one node per alias).
+sg::prepared prepare_record(const sp::view& v, NodeId node, const Root::Record& r) {
 	sp::node_record n;
 	n.name = r.name;
 	n.addresses = {r.peer};  // strata refuses an empty address: a node without HTTP lists its peer alone
@@ -153,35 +229,29 @@ sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
 		n.addresses.push_back(r.http);
 	}
 	n.pin = bytes(r.pin);
-	const auto refuse = [](strata::verdict::outcome why) {
-		strata::verdict verdict;
-		verdict.result = why;
-		return sg::prepared{{}, false, verdict};
-	};
-	if (const auto cur = v.node(node)) {
+	const auto cur = v.node(node);
+	if (cur) {
 		if (cur->record.state == sp::node_state::retired) {
-			return refuse(strata::verdict::version_conflict);
+			return refusal(strata::verdict::version_conflict);
 		}
 		n.state = cur->record.state;
 		n.attributes = cur->record.attributes;
 		n.directory_version = cur->record.directory_version;
 		if (n == cur->record) {
-			return refuse(strata::verdict::skipped);
+			return refusal(strata::verdict::skipped);
 		}
-		return sp::update_node(v, node, std::move(n));
 	}
 	const auto d = v.directory();
 	sp::directory_record dr = d ? d->record : sp::directory_record{};
-	dr.next_node = std::max<sp::node_id>(dr.next_node, node + 1);
-	n.directory_version = (d ? d->version : 0) + 1;
+	if (!cur) {
+		dr.next_node = std::max<sp::node_id>(dr.next_node, node + 1);
+	}
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
-	c.writes.push_back({sp::write::put, sp::node_key(node), 0, sp::encode(n)});
-	c.writes.push_back({sp::write::put, sp::load_key(node), 0, sp::encode(sp::load_record{})});
+	if (const auto why = node_into(v, node, cur, std::move(n), dr, c)) {
+		return refusal(*why);  // its new pin or name is another node's
+	}
 	return {sp::encode(c), true, std::nullopt};
 }
-
-} // namespace
 
 // The command admitting a joiner (M4): a node holding the key's pin answers itself and spends no
 // use; otherwise the token is checked and spent and the key takes the directory's next id.
@@ -194,33 +264,20 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 		return sg::prepared{{}, false, verdict};
 	};
 	const auto pin = bytes(join.key);
-	bool retired = false, taken = false;
-	const auto lower = [](std::string_view name) {
-		std::string out(name);
-		std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-		return out;
-	};
-	const auto wanted = lower(join.name);
-	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
-		const auto n = sp::decode_node(value);
-		if (n.pin != pin) {
-			// A node's name is its own in the cluster, without case; a retired node's is free.
-			taken = taken || (n.state != sp::node_state::retired && !wanted.empty() && lower(n.name) == wanted);
-			return;
+	if (const auto a = v.alias(pin_alias(pin))) {
+		const auto n = v.node(a->record.node);
+		if (!n || n->record.pin != pin) {
+			throw sp::corrupt_record("cluster: a pin alias not its node's");
 		}
-		if (n.state == sp::node_state::retired) {
-			retired = true;  // M6: a retired identity never comes back, as itself or as a new node
-		} else if (!decided.node) {
-			decided.node = *sp::node_of(key);
+		if (n->record.state == sp::node_state::retired) {
+			decided.refusal = "retired";  // M6: a retired identity never comes back, as itself or as a new node
+			return refuse(strata::verdict::version_conflict);
 		}
-	});
-	if (decided.node) {
+		decided.node = a->record.node;
 		return refuse(strata::verdict::skipped);
 	}
-	if (retired) {
-		decided.refusal = "retired";
-		return refuse(strata::verdict::version_conflict);
-	}
+	// A node's name is its own in the cluster, without case; a retired node's is free.
+	const bool taken = !join.name.empty() && v.alias(name_alias(join.name)).has_value();
 	const auto d = v.directory();
 	sp::directory_record dr = d ? d->record : sp::directory_record{};
 	auto record = decode_cluster_record(dr.attributes);
@@ -240,11 +297,11 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 	sp::node_record n;
 	n.name = join.name;
 	n.pin = pin;
-	n.directory_version = (d ? d->version : 0) + 1;
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
-	c.writes.push_back({sp::write::put, sp::node_key(id), 0, sp::encode(n)});
-	c.writes.push_back({sp::write::put, sp::load_key(id), 0, sp::encode(sp::load_record{})});
+	if (node_into(v, id, std::nullopt, std::move(n), dr, c)) {
+		decided.refusal = "name: longer than " + std::to_string(sp::max_alias - 1) + " bytes";  // its pin and name are free
+		return refuse(strata::verdict::invalid);
+	}
 	decided.node = id;
 	return {sp::encode(c), true, std::nullopt};
 }
@@ -366,10 +423,10 @@ sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, 
 		return sp::update_node(v, node, std::move(n));  // refused there
 	}
 	const auto d = v.directory();
-	n.directory_version = (d ? d->version : 0) + 1;
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(d ? d->record : sp::directory_record{})});
-	c.writes.push_back({sp::write::put, sp::node_key(node), cur->version, sp::encode(n)});
+	if (const auto why = node_into(v, node, cur, std::move(n), d ? d->record : sp::directory_record{}, c)) {
+		return refusal(*why);  // never: retiring only drops its name's alias
+	}
 	LoadDelta delta;
 	v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t version, std::string_view value) {
 		sp::namespace_record record;
@@ -394,6 +451,8 @@ sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, 
 	loads_into(v, delta, c);
 	return {sp::encode(c), true, std::nullopt};
 }
+
+} // namespace
 
 // M6's check and mark, one command over the view with the pending commands, so two leaves see
 // each other: the rest must hold the root and every index's rf, counting only active nodes outside
@@ -458,8 +517,6 @@ sg::prepared prepare_remove(const sp::view& v, NodeId node, bool up, bool force,
 	}
 	return prepare_retired(v, node, std::move(*n), decided);
 }
-
-}  // namespace
 
 void RootChanges::applied(std::uint64_t index, bool command, std::string_view bytes) {
 	std::optional<sp::command> c;
@@ -554,6 +611,7 @@ struct RootRecords::Group {
 	cs::Identity cluster;
 	task::scheduler_ref chore;
 	std::string last_repair;  // on the loop: the last repair step and its outcome, for replica()
+	std::atomic<std::uint64_t> scans{0};  // the node-record scans run: each read's collect, each repair's nodes_of
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
@@ -675,6 +733,7 @@ struct RootRecords::Group {
 			auto peers = std::move(s.peers);
 			try {
 				co_await task::schedule_on{chore};
+				++scans;
 				s = collect(sp::view(*index));
 				s.local = true;
 			} catch (const std::exception&) {
@@ -689,7 +748,10 @@ struct RootRecords::Group {
 			co_return s;
 		}
 		try {
-			auto records = co_await group->read_applied([](index_type& ix) { return collect(sp::view(ix)); });
+			auto records = co_await group->read_applied([this](index_type& ix) {
+				++scans;
+				return collect(sp::view(ix));
+			});
 			records.leader = s.leader;
 			records.epoch = group->applied();
 			records.peers = std::move(s.peers);
@@ -701,11 +763,14 @@ struct RootRecords::Group {
 		co_return s;
 	}
 
-	enum class Outcome { applied, skipped, refused, failed };
+	// unplaced: refused before it was proposed (this replica does not lead, or is not ready), so nothing of it can
+	// commit; failed: anything else that did not apply, its outcome unknown once it was proposed.
+	enum class Outcome { applied, skipped, refused, failed, unplaced };
 
 	// Proposes the command `prepare` makes from the records at this leader; a full log is cut by a
-	// checkpoint and the command prepared once more.
-	template <class Prepare> task::task<Outcome> submit(Prepare prepare) {
+	// checkpoint and the command prepared once more. Unplaced is answered failed unless `apart`.
+	template <class Prepare> task::task<Outcome> submit(Prepare prepare, bool apart = false) {
+		const auto unplaced = apart ? Outcome::unplaced : Outcome::failed;
 		co_await task::schedule_on{loop->scheduler()};
 		for (int attempt = 0;; ++attempt) {
 			try {
@@ -717,11 +782,12 @@ struct RootRecords::Group {
 				if (sub.refused) {
 					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
-				const bool applied = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
-				co_return applied ? Outcome::applied : Outcome::failed;
+				const bool accepted = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
+				const auto p = placed(sub.placements, sub.reply.has_value(), accepted);
+				co_return p == Placed::applied ? Outcome::applied : p == Placed::unplaced ? unplaced : Outcome::failed;
 			} catch (const cs::rejected& e) {
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
-					co_return Outcome::failed;
+					co_return unplaced;  // Core's refusal of a read or a propose: nothing placed
 				}
 			}
 			co_await group->checkpoint();  // the log is full: a checkpoint cuts it
@@ -730,7 +796,7 @@ struct RootRecords::Group {
 
 	// Records `node` at this leader: the directory's version once applied, or nullopt.
 	task::task<std::optional<std::uint64_t>> record(NodeId node, Root::Record r) {
-		const auto o = co_await submit([&](const sp::view& v) { return prepare(v, node, r); });
+		const auto o = co_await submit([&](const sp::view& v) { return prepare_record(v, node, r); });
 		if (o != Outcome::applied && o != Outcome::skipped) {
 			co_return std::nullopt;
 		}
@@ -751,12 +817,28 @@ struct RootRecords::Group {
 		}
 	}
 
-	// The record and the applied index it is read at, in one read: a path no record can have is unknown.
-	task::task<RootRead> index_at(std::string path) {
+	// Reads this replica's own applied records on the chore, between two entries, whatever its role: past every write
+	// it applied and every refusal it prepared, so a write's answer reads them once the lead moved; nullopt when it
+	// cannot read.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> own(F fn) {
+		std::optional<std::invoke_result_t<F&, const sp::view&>> out;
+		try {
+			co_await task::schedule_on{chore};
+			out.emplace(fn(sp::view(*index)));
+		} catch (const std::exception&) {
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		co_return out;
+	}
+
+	// The record and the applied index it is read at, in one read, at this leader or, `here`, in this replica's own
+	// records: a path no record can have is unknown.
+	task::task<RootRead> index_at(std::string path, bool here = false) {
 		if (!sp::valid_path(path)) {
 			co_return RootRead{};
 		}
-		auto r = co_await applied([&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); });
+		const auto at = [&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); };
+		auto r = here ? co_await own(at) : co_await applied(at);
 		if (!r) {
 			co_return RootRead{};
 		}
@@ -767,19 +849,30 @@ struct RootRecords::Group {
 	}
 
 	// An index placed when first created; an existing one answers its record.
-	task::task<std::optional<sp::namespace_record>> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
+	task::task<CreateAnswer> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
 		if (!sp::valid_path(path)) {
-			co_return std::nullopt;
+			co_return CreateAnswer{};
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf, ROOT_COMMAND); });
-		if (o == Outcome::failed) {
-			co_return std::nullopt;
+		bool exists = false;  // the last prepare refused it as existing, this leader's writes in flight included
+		const auto o = co_await submit([&](const sp::view& v) {
+			auto p = sp::create_namespace(v, path, shards, rf, ROOT_COMMAND);
+			exists = p.refused && p.refused->result == strata::verdict::version_conflict;
+			return p;
+		}, true);
+		if (o == Outcome::failed || o == Outcome::unplaced) {
+			co_return CreateAnswer{std::nullopt, o == Outcome::unplaced};
 		}
-		auto r = (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
+		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
+		// nothing, so one it cannot read, or whose record is a create in flight not applied yet, is asked again.
+		const auto read = co_await index_at(std::move(path), true);
+		if (read.outcome == RootRead::Outcome::unknown || (!read.record && exists && o != Outcome::applied)) {
+			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
+		}
+		auto r = read.record;
 		if (r && cluster::tombstoned(r->attributes)) {
-			co_return std::nullopt;  // its delete still drops its replicas: no create until it is gone
+			co_return CreateAnswer{};  // its delete still drops its replicas: no create until it is gone
 		}
-		co_return r;
+		co_return CreateAnswer{std::move(r)};
 	}
 
 	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
@@ -853,25 +946,30 @@ struct RootRecords::Group {
 			co_return AttributesAnswer{};
 		}
 		// Refused at prepare, or at apply (the caller's condition, `proposal(c, false)`): either is a conflict once the
-		// record is read at another stamp. Still at the caller's stamp, nothing was decided.
+		// record is read at another stamp.
 		// A tombstone with no holders is never stored: its replace is the record's erase, at the same stamp.
 		const bool erase = attributes == cluster::tombstone({});
 		const auto o = co_await submit([&](const sp::view& v) {
 			return erase ? prepare_erase_at(v, path, read) : sp::replace_attributes(v, path, read, attributes);
-		});
-		auto current = co_await index_at(std::move(path));
-		if (current.outcome == RootRead::Outcome::unknown) {
-			co_return AttributesAnswer{};
+		}, true);
+		if (o == Outcome::unplaced) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}};
 		}
-		if (o == Outcome::applied) {
+		// Applied or refused here: this replica's own records hold the outcome. A failed one is read at the leader.
+		const bool decided = o != Outcome::failed;
+		auto current = co_await index_at(std::move(path), decided);
+		const bool known = current.outcome != RootRead::Outcome::unknown;
+		if (known && o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
 		}
-		const bool moved = !current.record || current.version != read.version || current.record->shards.empty() ||
-						   current.record->shards.front().group != read.group;
-		if (!moved) {
-			co_return AttributesAnswer{};
+		const bool moved = known && (!current.record || current.version != read.version || current.record->shards.empty() ||
+									 current.record->shards.front().group != read.group);
+		if (moved) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
 		}
-		co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
+		// Not read, or still at the caller's stamp: a refusal placed nothing (it rests on a write of this leader not
+		// applied yet), so it is asked again; a failed one is unknown.
+		co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
@@ -1011,7 +1109,12 @@ struct RootRecords::Group {
 			}
 			auto n = cur->record;
 			n.attributes = encode(r);
-			return sp::update_node(v, node, std::move(n));
+			const auto d = v.directory();
+			sp::command c;
+			if (const auto why = node_into(v, node, cur, std::move(n), d ? d->record : sp::directory_record{}, c)) {
+				return refusal(*why);  // never: its pin and name do not change
+			}
+			return {sp::encode(c), true, std::nullopt};
 		});
 		if (o == Outcome::failed || (decided && decided->first.outcome != membership::Admission::stale && o != Outcome::applied)) {
 			co_return std::nullopt;
@@ -1019,13 +1122,14 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	task::task<RootRecords::Admission> admit(RootRecords::Join join, std::int64_t now) {
+	// The admission, and whether it applied a write: a renewal (a known pin) writes nothing.
+	task::task<std::pair<RootRecords::Admission, bool>> admit(RootRecords::Join join, std::int64_t now) {
 		RootRecords::Admission decided;
 		const auto o = co_await submit([&](const sp::view& v) { return prepare_admit(v, join, now, decided); });
 		if (o == Outcome::failed) {
-			co_return RootRecords::Admission{0, "unavailable"};
+			co_return std::pair{RootRecords::Admission{0, "unavailable"}, false};
 		}
-		co_return decided;
+		co_return std::pair{std::move(decided), o == Outcome::applied};
 	}
 
 	task::task<std::optional<RootRecords::CopyIssue>> issue_from_copy(RootRecords::Join join, std::int64_t now) {
@@ -1068,6 +1172,7 @@ struct RootRecords::Group {
 				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");
 		}
 		r.repair = last_repair;
+		r.scans = scans.load();
 		co_return r;
 	}
 
@@ -1085,6 +1190,7 @@ struct RootRecords::Group {
 		}
 		const sp::report report{state->membership, incarnation, false};
 		auto planned = co_await applied([&](const sp::view& v) {
+			++scans;
 			const auto nodes = sp::nodes_of(v, l, now);
 			std::size_t usable = 0;
 			for (const auto& [id, n] : nodes) {
@@ -1121,6 +1227,10 @@ struct RootRecords::Group {
 		}
 	}
 };
+
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept {
+	return replied && accepted ? Placed::applied : placements == 0 && !replied ? Placed::unplaced : Placed::unknown;
+}
 
 std::size_t root_voters(std::size_t usable) noexcept {
 	return usable < 3 ? 1 : usable < 5 ? 3 : 5;
@@ -1446,10 +1556,9 @@ template <class T, class Work, class Done> void RootRecords::run(T fallback, Wor
 }
 
 // A write's answer refreshes the copy first, so the root epoch keepalives answer moves at once.
-void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf,
-							   std::function<void(std::optional<sp::namespace_record>)> done) {
-	run(std::optional<sp::namespace_record>{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
-		[this, done = std::move(done)](std::optional<sp::namespace_record> r) {
+void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done) {
+	run(CreateAnswer{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
+		[this, done = std::move(done)](CreateAnswer r) {
 			refresh();
 			done(std::move(r));
 		});
@@ -1597,13 +1706,15 @@ void RootRecords::ca_advance(std::uint64_t generation, CaStep from, std::functio
 		});
 }
 
+// Only an admission that applied a write refreshes: a renewal changes no record, so it scans none.
 void RootRecords::admit(Join join, std::function<void(Admission)> done) {
-	run(Admission{0, "unavailable"}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
-		[this, done = std::move(done)](Admission a) {
-			if (a.node) {
+	using Admitted = std::pair<Admission, bool>;
+	run(Admitted{Admission{0, "unavailable"}, false}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
+		[this, done = std::move(done)](Admitted a) {
+			if (a.second) {
 				refresh();
 			}
-			done(std::move(a));
+			done(std::move(a.first));
 		});
 }
 

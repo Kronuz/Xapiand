@@ -75,7 +75,7 @@ add_executable(xapiand_cluster_test_server test_cluster_node.cc)
 target_include_directories(xapiand_cluster_test_server PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_server PRIVATE xapiand_cluster_server)
 add_dependencies(check xapiand_cluster_test_server)
-foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave root_leave3 root_leave_early root_read_handoff view_lead_gain view_write_answer departure_voters standing reachable placement paths placed join clusters resolve socket joincap root_id first_token stored_closed stored_set state_files close_home_late close_loop_late closed_unbind)
+foreach(c multicast forged crossed root root_grow root_grow_reopened root_leave root_leave3 root_leave_early root_read_handoff root_write_handoff root_write_inflight view_lead_gain view_write_answer departure_voters standing reachable placement paths placed join clusters resolve socket joincap root_id first_token stored_closed stored_set state_files close_home_late close_loop_late closed_unbind)
 	add_test(NAME cluster_server_${c} COMMAND xapiand_cluster_test_server ${c})
 	set_tests_properties(cluster_server_${c} PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
 endforeach()
@@ -100,13 +100,23 @@ foreach(c record directory keepalive bundle save sign founder rules trust renewa
 	set_tests_properties(cluster_ca_replace_${c} PROPERTIES TIMEOUT 60)
 endforeach()
 
-# The renewal rate's in-process bound (docs/perf/ca-replace-renewal-rate.md): prepare_admit over N node records.
-add_executable(xapiand_cluster_bench_ca_renewal_rate test_ca_replace_rate.cc)
-target_include_directories(xapiand_cluster_bench_ca_renewal_rate PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(xapiand_cluster_bench_ca_renewal_rate PRIVATE xapiand_cluster_server)
-add_dependencies(check xapiand_cluster_bench_ca_renewal_rate)
-add_test(NAME cluster_ca_replace_rate_smoke COMMAND xapiand_cluster_bench_ca_renewal_rate "${CMAKE_CURRENT_BINARY_DIR}/ca_replace_rate" smoke)
-set_tests_properties(cluster_ca_replace_rate_smoke PROPERTIES TIMEOUT 60)
+# The root's pin and name index (docs/mechanisms/root-pin-index.md): each command's aliases, and a seeded model.
+add_executable(xapiand_cluster_test_root_pin_index test_root_pin_index.cc)
+target_include_directories(xapiand_cluster_test_root_pin_index PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_root_pin_index PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_root_pin_index)
+foreach(c commands model renewals)
+	add_test(NAME cluster_root_pin_index_${c} COMMAND xapiand_cluster_test_root_pin_index "${CMAKE_CURRENT_BINARY_DIR}/root_pin_index_${c}" ${c})
+	set_tests_properties(cluster_root_pin_index_${c} PROPERTIES TIMEOUT 300)
+endforeach()
+
+# The root leader's admission cost (docs/perf/root-admit-rate.md): prepare_admit over N node records.
+add_executable(xapiand_cluster_bench_root_admit_rate test_root_admit_rate.cc)
+target_include_directories(xapiand_cluster_bench_root_admit_rate PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_bench_root_admit_rate PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_bench_root_admit_rate)
+add_test(NAME cluster_root_admit_rate_smoke COMMAND xapiand_cluster_bench_root_admit_rate "${CMAKE_CURRENT_BINARY_DIR}/root_admit_rate" smoke)
+set_tests_properties(cluster_root_admit_rate_smoke PROPERTIES TIMEOUT 60)
 
 # The shard map over the root's placement records (src/cluster/shard_map*): rf, joins, drains, restarts,
 # drops, and index patterns over the records (src/index_pattern.cc).
@@ -114,7 +124,7 @@ add_executable(xapiand_cluster_test_shard_map test_shard_map.cc "${PROJECT_SOURC
 target_include_directories(xapiand_cluster_test_shard_map PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(xapiand_cluster_test_shard_map PRIVATE xapiand_cluster_server xapiand_cluster_route)
 add_dependencies(check xapiand_cluster_test_shard_map)
-foreach(c place join leave restart install drop read patterns attributes changes departure_size departure_race departure_concurrent departure_retire departure_remove
+foreach(c place join leave restart install drop read patterns attributes placed_boundary changes departure_size departure_race departure_concurrent departure_retire departure_remove
 		view_schema_replace view_tombstone view_erase view_fill_race view_hit_no_post view_lead_loss view_close view_bound view_readers
 		view_install view_damaged)
 	add_test(NAME cluster_shard_map_${c} COMMAND xapiand_cluster_test_shard_map ${c})
