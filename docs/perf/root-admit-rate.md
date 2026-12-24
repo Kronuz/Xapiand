@@ -31,16 +31,22 @@ Runs: quiet strict, macOS arm64, Release, `xapiand_cluster_bench_root_admit_rate
 
 ## Results
 
-Pending: the strict jobs named in .campaign/xapiand/journal/root-pin-index.md (A3). Each row gets
-p50 in microseconds and 1 / p50.
+p50 in microseconds, committed view, and 1 / p50 a second. Jobs: before 261224-004325-d9d362,
+261224-004331-e50d03, 261224-004337-d5bc4a; after 261224-004321-f90c82, 261224-004328-b590b9,
+261224-004334-7b3c3e.
 
 | N | before `prepare_admit` | before refresh | before renewal | after `prepare_admit` | after refresh | after renewal |
 |---|---|---|---|---|---|---|
-| 1k | | | | | | |
-| 10k | | | | | | |
-| 100k | | | | | | |
+| 1k | 407 (2,457/s) | 5,851 | 5,851 (171/s) | 6.7 (149,790/s) | 4,637 | 6.1 (162,866/s) |
+| 10k | 4,234 (236/s) | 49,343 | 53,523 (19/s) | 8.5 (117,220/s) | 55,535 | 6.4 (155,642/s) |
+| 100k | 42,158 (24/s) | 559,760 | 595,979 (2/s) | 20.0 (50,010/s) | 575,439 | 10.5 (95,247/s) |
 
-A local smoke run (quiet light, a loaded host, not a measurement) at N = 1k showed the refresh at
-about 6.8 ms (6.8 us a record) and a renewal at the fixed rule at about 10 us. Master's scan
-lookup at 1k was 363 us (job 261223-213635-0a6916): if the strict runs agree, the refresh, not the
-lookup, dominated a renewal before the fix.
+A renewal at the leader is about 950x faster at 1k, 8,300x at 10k and 57,000x at 100k. At 100k it
+clears the 111/s floor 858x and the quest's 1,110/s bar 86x; its 100k p50 is 1.7x the 1k p50
+(bar: at most 2x). Before the fix the refresh, not the lookup, dominated a renewal: master fell
+under the floor near N = 1.7k.
+
+The refresh stays linear in node records (4.6 us a record at 1k, 5.8 at 100k) and now runs only
+after an admission that wrote: a join, a rename, a retire, a new key. At 100k that is about 2 joins
+a second, so 100k nodes rejoining after a restart take about 16 hours. A refresh that applies only
+the records a command changed is the fix; it is a separate change (hunt list, 2026-12-24).
