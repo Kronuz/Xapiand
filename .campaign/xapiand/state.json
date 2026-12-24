@@ -17829,6 +17829,21 @@
         "todo": "b3fea1a7"
       },
       "text": "to do, critical path first:\ntodo: answer log-full-turn (its journal waits on the lead: blocked on lead: design check of the replica checkpoint table (A1 job 261224-120838-2c3b0a queued); it asks: The lead: design check of the replica checkpoint table (docs/mechanisms/shard-checkpoint.md). Two choices in it to rule on, both inside the quest's scope as I read it:; new): `campaign status log-full-turn`, answer it (`campaign message log-full-turn TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T12:15:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T12:15:48",
+      "by": "campaign",
+      "closed": "master-rows-red answered by message (file set widened; lsof after cluster-flakes; ALLOW to the owner); indexing-table parked on the owner's risk/lens decision (A6 [artifact], command given)",
+      "id": "msg-1423",
+      "settles": {
+        "todo": "38820f18"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-table (State 'ready for review' was set before the head b156346c9079: set State at b156346c9079; new): `campaign status indexing-table`, or park it with a reason\ntodo: answer master-rows-red (its journal waits on the lead: blocked on lead: file set for the fixes; it asks: Lead: the file set for the fixes (Next 1). Owner (through the lead): the ALLOW addition of Xapiand:T.; new): `campaign status master-rows-red`, answer it (`campaign message master-rows-red TEXT`), or park it with a reason"
     }
   ],
   "pins": [
