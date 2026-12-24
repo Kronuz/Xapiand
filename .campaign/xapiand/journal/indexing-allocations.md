@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261224-074418-f7383b 261224-075320-33a0c8 261224-074434-2dc1e3 261224-074128-b8d65d 261224-074130-a3cc1f 261224-075321-832763
+State: working
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -62,9 +62,30 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   two-thread ping-pong scheduler). Job 261224-070349-c3eca3 queued at Xapiand:750694f19 (`--fails-without --force`:
   the lead asked for it at the first commit; the tool holds `--for` jobs until State is ready for review).
 
+- Finding (build-test 261224-074434-2dc1e3 at Xapiand:d5764bedb, ASSERTS=ON): test_indexing_restructure_counted aborts
+  at src/lua/processor.cc:931 `assert(owner == std::this_thread::get_id())` (its "scripted:" line is lost with the
+  abort's stdout buffer; the log shows only the assert). Root cause: the test's driver, not production (question 2).
+  - The hop: Processor::operator() passes :890, then a light scope moves to the heavy lane at :896
+    (`schedule_on{task::current().with_heavy(true)}`); PingPong (the test's scheduler) has no `post_heavy`, so the
+    hop falls back to `post`, which queues on the other thread; `run` then completes there and :931 fires. The
+    owner rule is master's (src/lua/processor.cc:865/:890/:931, Xapiand:ad3f375b9 and 309df5cf1, 2026-11-16; src/lua
+    unchanged on this branch), and the cache is thread_local (processor.cc:567).
+  - Production never resumes a prepare elsewhere: a Reactor is one io_context on one thread (reactor's
+    docs/mechanisms/sessions-and-schedulers.md, "Scheduler ownership"); sessions spawn on `reactor.scheduler()`;
+    a heavy hop posts to the same asio_scheduler's demoted queue (.deps/task-src/task_asio.hh:86-88); reads hop to
+    the group owner and back `home` (shard_group.cc:870/:888, shard_group.h:300/:306); Debug's `counted()` returns to
+    the loop (host_asio.h:221/:233). In `take`, scripted objects take `prepare_inline` on the loop (handler.cc:3090,
+    :3693, :3740); chores run only `prepare_plain` (handler.cc:2994-3004, `sync_wait`, no script, no suspension).
+    The PingPong pattern is new on this branch (Xapiand:750694f19), so no master job applies.
+  - Fix (test only, Xapiand: tests/test_indexing_restructure_counted.cc): `test_scripted_prepares_interleave_on_one_loop`
+    runs 50 scripted prepares on one io_context + asio_scheduler + AsioHost (bound like a reactor), each with its own
+    DatabaseHandler as a request has; checks all ran their script, all started and ended on the loop's thread, and
+    more than one was in flight (they suspended and interleaved, the case L2's guards catch). The design's S2 row now
+    names that test.
+
 ## Next
 
-1. S2: the round's jobs at the ruled bound; then review.
+1. S2: the scripted cell's fix (finding above) under an ASSERTS build; then `campaign verify` build-test; then review.
 
 ## Blocked on
 
@@ -109,6 +130,8 @@ article; the remainder; Decisions; Revision 1); no code.
 - S2: `map_values` becomes `SlotValues` (schema.h), a member of the Schema like the map it replaces: one walk uses a
   Schema at a time and nothing in it crosses a suspension, so it keeps its capacity per Schema with no guard. Sorted
   and deduplicated per slot at `take`, the order and bytes `std::set` gave (identity harness proves it).
+- S2: the scripted cell drives prepares the way a reactor does (one loop thread), not on a two-thread ping-pong
+  scheduler: production never moves a prepare between threads, and the Processor's owner rule (master) forbids it.
 - S2: the record scratch (data.cc) is one thread_local pair (packed object, record) behind `ScratchLease`, whose Debug
   asserts are L2's guard (not taken twice; released on the taking thread); capacities above 1 MiB are dropped.
 - S2: `finish_prepared` no longer mutates `data`: `Data::record_with(object)` writes the record `set_obj(o, false)` then
