@@ -54271,7 +54271,8 @@
         "tests/cluster/test_root_pin_index.cc",
         "tests/cluster/test_root_admit_rate.cc",
         "docs/mechanisms/root-pin-index.md",
-        "docs/perf/root-admit-rate.md"
+        "docs/perf/root-admit-rate.md",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -54284,7 +54285,7 @@
       "risk": "high",
       "status": "review",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-23T23:52:37",
+      "updated": "2026-12-24T09:00:27",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
