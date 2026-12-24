@@ -46,7 +46,7 @@ deadline has one, run at the merge-base (it must print a FAIL line) and at the h
 |---|---|---|---|
 | A down (`three`) | `three kill:* leader 2.5`: the root leader stalls 2.5 s from the kill | 1,750 ms | 1,750 ms + slack + the followers' lapse (about 2 s) |
 | Who logs a down (`removed`) | `removed kill:node5 node1 17`: node1 stalls past the 15 s wait | node1's log only | any running node's |
-| A stop (`cold_lagging`) | `cold_lagging term:node3#2 node3 32`: node3 stalls 32 s, then takes its SIGTERM | 30 s | 35 s + 2 s + slack |
+| A stop (`removed`) | `removed term:node4 node4 31`: node4 stalls 31 s, then takes its SIGTERM (the root keeps its quorum, so the stop is short) | 30 s | 35 s + 2 s + slack |
 
 ## Platform probes
 
