@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review (fix round 1 at consensus:c90da6e, pushed; jobs 261223-184144-34b4d1 261223-184147-2f6a3d 261223-184150-77a4bc 261223-184152-255052; CI on the branch)
+State: ready for review (fix round 2 at consensus:351458b: F2, N5, N6 under the converge ruling)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,34 +9,31 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-Fix round 1 (review consensus-snapshot-progress-correctness, CHANGES F1; lead: keep R1, fix F1,
-N1 in scope, N2-N4 cheap).
-- F1: `test/worker_test.cc --verify-progress` (ctest consensus_worker_verify_progress), a Worker
-  with a 500 ms `snapshot_timeout` verifying a 64-chunk source at 25 ms of clock per turn, sync
-  and async storage: verified in 6850 / 10150 ms (13.7x / 20x), chunks <= 100 / 150 ms apart,
-  0 TimedOut.
-- N1 (class: a phase whose work grows with the image is bounded on progress, not total time;
-  sites: source verify sync, async; Credit; post-final install). Past the final Chunk the
-  receiver's channel repeats Accepted whenever `Worker::snapshot_position` changes (each storage
-  step, readback chunk, application answer); the leader, after its final Credit, takes it as
-  progress (`Worker::source_installing` -> `SnapshotProgress`). Rule: the flight ends
-  `snapshot_timeout` after the install last moved; each of ValidateImage / ActivateImage must
-  answer within `snapshot_timeout` of its call. Test `snapshot_progress_test answering`: 1.5 s +
-  1.5 s holds, answered 2995 ms after the final Credit, one flight Installed, 0 TimedOut.
-- N2: snapshot-progress.md reworded (stamp is the Core's last Tick, short by an un-ticked turn).
-- N3: `silent` checks node 3 drops its reception 2000 ms after its last Chunk (new
-  `GroupState::receiving`). N4: `stalled`/`silent` print the gap only when released.
+Fix round 2 (re-check CHANGES F2; lead's converge ruling d19e57df3: one site moves the install
+position). consensus:351458b.
+- F2: `Worker::snapshot_position` is the count `Checkpoint::moved`; `advance_install()` is its
+  one writer, called by `prepare_one` (a step done in place: sync storage, and the CPU steps on
+  async) and by `finish_maintenance_io` (each storage IO's completion). Class: "each receiver
+  install step moves the position"; sites: sync step, async completion (one call each).
+  Tests: `snapshot_progress_test step-readback` (node 3's 25 reads back at 150 ms each, via a
+  completion seam `SlowedCompletion` on the loop's clock: installed 3745 ms after the final
+  Credit, 1 flight Installed, 0 TimedOut) and `step-storage` (its 6 other storage steps at 1.2 s:
+  5995 ms, same), both checking boundary, term and image bytes by value;
+  `worker_test --install-position` (sync and async: 64 reads back, 68 moves, >= 6 past
+  validation). Docs claim only these steps (snapshot-progress.md table, CHANGELOG, DRIVER.md).
+- N5: gone with the packing (a 64-bit count +1 per step, compared for inequality only).
+- N6: `snapshot_first_flight_test first`: exactly 1 Accepted until node 3's last Credit, >= 1
+  after.
+- N7: nothing (ruling).
+- Mutant commits (refs/mutants/csp-f2-*, children of 351458b; `.scratch/csp-f2/mutants.sh`):
+  advance-none fe03905, phase-only 2f66a22 (64bae5's analog), async-site 4f7c4b7, sync-site
+  1e64804, verify-unstamped 202b5a7 (F1, as 2f6a3d), installing-unstamped 4ca58e2 (N1, as
+  77a4bc), repeat-before-final 29079c0 (N6, R2's).
 
 ## Next
 
-1. Jobs and CI at consensus:c90da6e; then the lead's review of fix round 1. Finding map:
-   F1 = 261223-184147-2f6a3d (fails without, mutant verify-unstamped consensus:ac57602, both
-   SourceVerify `source_progressed()` calls removed) + suite 261223-184144-34b4d1
-   (consensus_worker_verify_progress); N1 = 261223-184150-77a4bc (fails without, mutant
-   installing-unstamped consensus:6eb53ba, the leader's `source_installing` call removed) +
-   suite (consensus_snapshot_progress_answering); N3/N4 = suite (silent, stalled).
-   Local at c90da6e: 42 targeted tests pass (worker, driver_*, snapshot_*, transport
-   groups_install).
+1. Jobs at consensus:351458b (ids below once queued); then the lead's design-lens review of the
+   ruling's code and the correctness re-check.
 
 ## Blocked on
 
@@ -83,3 +80,16 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
 - R8 (N3) `Driver::GroupState::receiving` (additive, trailing default) is how a test sees a
   follower's reception end; the old mutants' code (core.h) did not move, so their
   fails-without jobs (261223-164811-c62cc5, 261223-164814-856d95) still hold.
+- R9 (F2, ruling) The position is a step count with one writer, `advance_install`, called where a
+  storage step completes (`prepare_one` for a step done in place, `finish_maintenance_io` for an
+  IO's completion). A step handed to IO or refused (cutover not funded, no verification open)
+  returns false from `prepare_step` and moves nothing, so R6's property holds.
+- R10 (F2) The application's answers and the cutover's durable record do not move the position:
+  each is a wait between two storage steps (validation: last readback to cutover; activation:
+  publication to Result), so it is bounded by `snapshot_timeout` as DRIVER.md states, and a call
+  there would be a site no test can tell apart. `answering` still holds 1.5 s + 1.5 s in one flight.
+- R11 (N5) No edge test: the packed field is gone, and a 64-bit count that moves by one per step
+  never equals its previous value, wrap included.
+- R12 (F2) `step-storage` slows `StoreArtifactOperation`, `ArtifactOpen` and `StorePublication`
+  only (not reclaim or appends, which no install step waits on): 6 such steps follow node 3's
+  final Chunk.
