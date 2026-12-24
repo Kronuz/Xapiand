@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review
+State: waiting on jobs 261224-103126-be824e 261224-103128-49d2ec 261224-074128-b8d65d 261224-074130-a3cc1f 261224-075320-33a0c8 261224-075321-832763
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,33 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- Design step (strong, high): docs/design/indexing-allocations.md. Full by-layer count at the A3 baseline
-  (Xapiand:fda5726eb) queued as job 261223-142415-3b03b8 (probe, .scratch/xapiand/indexing-allocations/:
-  counts_all.sh, sites_all.py classify every count_interpose site, not the top 60).
-- Job 261223-142415-3b03b8 done: 306.3 / 438.5 per document (merges vary by run: 28.6 vs 14.2 on C-logs); layers in
-  the design's table (reclassified on the job's binary with the fixed layer order). Design written: class = every
-  layer owns a per-document copy (node per element, grown from empty, copy at hand-off); mechanism = four scopes
-  (batch region, thread scratch, entry views, write buffer) and flat structures; steps S0-S6 reach about 29 / 46.
-- Design review CHANGES (B1-B4, N1-N10; .campaign/xapiand/reviews/indexing-allocations-design.md). Revision 1 of
-  docs/design/indexing-allocations.md: region per pending generation (L1, peak 2 x (P + R + width x B), test in S3);
-  msgpack in-block links borrowed (L4); strata's contract for the write buffer, hooks, replay, core key/stored (D4,
-  L5); `Fields` in the frame, L2 table; N1-N10 folded; recount: about 55 / 83 after S6 (not 29 / 46). Mapping in the
-  design's "Revision 1".
-- Re-check 1 CHANGES (B5, N11-N14). Revision 2: the bound charges region growth once per round in `pend_range`
-  (tails, stragglers, re-prepares), chores hand tails back, swap with nothing pending; S3 peak test at
-  `objects_per_prepare = 1` and a schema change every round; `_parent` from the block's owning alias (N11);
-  `_region` declared first (N12); 8-key first block, margin uncertainties, conditional S7 (post, `take`) (N13);
-  `finalise_write`'s map in S0 (N14): S0 274.0 / 412.0 ... S6 53.6 / 81.8. Mapping in "Revision 2".
-- Re-check 2 CHANGES (B6), re-check 3 CHANGES (B6's test, B7, N15, N16); lead's converge ruling 2026-12-24.
-  Revision 3 (master merged first, Xapiand:ff9d382fc): Limits' class table, one row per allocation a pended
-  `Admitted` holds; one rule, `outside(one)` for every pended object plus `held_bytes()` off the region, checked
-  against `pend_range` (:3664, :3685) and `take_one` (:3741); the term stays a heap string charged on both paths;
-  the whole `engine::Document` moves to the document's resource (D3.1). Sweep found two more sites: apply-time changes
-  (finalise's record shard.cc:330/:489, issued key :492 and strata/shard.cc:961, `stamp_version` :963) grew the
-  applying region uncharged, so D3.3 writes them into the command's log form (shard_group.cc:126) and L1.5 seals a
-  region at its swap; `_pending_terms` views point at the native's key, not the tuple's SSO term (D3.5). S3 tests:
-  the identity (4 mutants), the seal, the count cell. Step counts unchanged (wrapper sites already in S3's row).
 
 - Re-check 4 CHANGES (B8, N17-N19); lead's ruling 2026-12-24 (fix (a), no allowance). Revision 4: D3.3's rule "the
   apply never writes to a pended document; every change is an argument of `serialize_into`", carried by the
@@ -87,7 +60,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. S2: the scripted cell's fix (finding above) under an ASSERTS build; then `campaign verify` build-test; then review.
+1. S2: build-test 261224-103128-49d2ec and the counted test 261224-103126-be824e at Xapiand:ae23878c6; rerun the Debug
+   cell (a3cc1f, queued at Xapiand:f7c1f3c81, still has the ping-pong cell, so it aborts at processor.cc:931) at the
+   head; then review.
 
 ## Blocked on
 
@@ -104,9 +79,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at Xapiand:d5764bedb (the lead's ruled bound): 261224-074418-f7383b (counted test at the bound, pending), 261224-075320-33a0c8 (the same fails with S2's code reverted, `--fails-without` at the mutant Xapiand:1f22ca709: the head with the eight S2 sources at Xapiand:750694f19, the test kept; ref refs/scratch/indexing-allocations/s2-mutant, pending), 261224-074434-2dc1e3 (build-test, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-074130-a3cc1f (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
+| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at the ruled bound: 261224-103126-be824e (counted test at the bound, Xapiand:ae23878c6, pending; rerun of 261224-074418-f7383b, which ran Xapiand:d5764bedb), 261224-075320-33a0c8 (the same fails with S2's code reverted, `--fails-without` at the mutant Xapiand:1f22ca709: the head with the eight S2 sources at Xapiand:750694f19, the test kept; ref refs/scratch/indexing-allocations/s2-mutant, pending), 261224-103128-49d2ec (build-test at Xapiand:ae23878c6, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-074130-a3cc1f (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
 
-Other jobs: 261224-074422-f350c0 (fails-without submitted at the head, so it ran S2's code and passed: proves
+Other jobs: 261224-074434-2dc1e3 (build-test at Xapiand:d5764bedb) failed only in the scripted cell's test-driver
+assert (finding under Doing), fixed at Xapiand:fad1a76b1. 261224-074130-a3cc1f runs the old cell under Debug and will
+abort the same way; it needs a rerun at the head (not cancelled: the lead's rule). 261224-074422-f350c0 (fails-without submitted at the head, so it ran S2's code and passed: proves
 nothing; replaced by 33a0c8 at the mutant, lead's msg). 261224-074124-66af43 (server count at S2) failed before
 counting: submitted without `--ref CH=...`, so counts_all.sh:14 stopped on `JOB_REF_CH: unbound variable`;
 resubmitted with it as 261224-075321-832763. 261224-070349-c3eca3 (counted test at the design-row bound failed at its parent, as it must; superseded
