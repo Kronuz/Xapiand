@@ -57882,7 +57882,12 @@
       "files": [
         "src/manager.cc",
         "tests/test_stop*",
-        "docs/mechanisms/stop.md"
+        "docs/mechanisms/stop.md",
+        "src/cluster/shard_map.h",
+        "src/cluster/shard_map.cc",
+        "src/cluster/node.cc",
+        "tests/cluster/test_shard_map.cc",
+        "tests/cluster/CMakeLists.txt"
       ],
       "history": [
         {
@@ -57919,7 +57924,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-23T20:10:59",
+      "updated": "2026-12-23T21:02:46",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
