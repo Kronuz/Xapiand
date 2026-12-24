@@ -28161,7 +28161,10 @@
       "consumes": [],
       "files": [
         "tests/test_index_delete_http.py",
-        "docs/mechanisms/index-delete.md"
+        "docs/mechanisms/index-delete.md",
+        "src/manager.cc",
+        "tests/test_index_delete_node.cc",
+        ".scratch/delete-race-whole/**"
       ],
       "landed": [],
       "lenses": [
@@ -28174,7 +28177,7 @@
       "risk": "high",
       "status": "active",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-23T21:57:48",
+      "updated": "2026-12-23T23:09:05",
       "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
