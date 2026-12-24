@@ -23,7 +23,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs and CI at strata:956915bb; fill Evidence from `campaign brief`.
+1. Jobs and CI at strata:956915bb: `campaign wait --quest root-pin-aliases`; update Evidence.
 
 ## Blocked on
 
@@ -40,7 +40,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | job 261223-235141-bb3b54 (placement_root_records + fuzz_placement_root_replay at strata:956915bb), pending |
+| A2 | job 261223-235143-7913af (placement_root_records, its "aliases replayed: 7 commands" line), pending |
+| A3 | [artifact] `docs/mechanisms/placement-root.md` (strata:956915bb): Keys table `A` row, "Aliases" bullet, Records rule, Commands "alias writes" row and paragraph |
+| A4 | build-test 261223-235131-8dd12e, pending |
+| A5 | [ci] CI on quest/xapiand/root-pin-aliases at strata:956915bb (pushed), pending |
+
+Note: job 7913af's second command runs the binary from the checkout root, where the relative
+`__FILE__` corpus path misses, so its log carries a "corpus seed ... opens" FAIL on stderr; the
+grep it gates on and the ctest run before it (from build/, the corpus found) are the proof.
 
 ## Result
 
