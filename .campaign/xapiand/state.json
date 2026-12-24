@@ -17718,6 +17718,21 @@
         "todo": "ebe1d5ca"
       },
       "text": "to do, critical path first:\ntodo: resume consensus-drain-feed (its jobs ended: waiting on CI: consensus:8448965 (run 51623083747), then blocked on: cert-ca-replace attribution (H1/H2); new): `campaign status consensus-drain-feed`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T11:30:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T11:30:47",
+      "by": "campaign",
+      "closed": "S2 is one step: S3 builds on the branch now (whole feature, one review at the end); review follows S3 and S5",
+      "id": "msg-1418",
+      "settles": {
+        "todo": "2a397c25"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says waiting on jobs 261224-103126-be824e 261224-103128-49d2ec 261224-074128-b8d65d 261224-103356-b9a1cb 261224-075320-33a0c8 261224-075321-832763; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
     }
   ],
   "pins": [
