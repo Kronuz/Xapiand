@@ -25,7 +25,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. **F1 cause 2 (consensus, blocks A1's 0 refused).** The lead opens the consensus quest (Blocked on); then bump the pin and run A1 `live` and `live-file` with 0 refused.
-2. Queue this round's evidence once a code commit holds it: the `errors` unit case `--for A1 --fails-without` at a mutant dropping `OpensslErrors` from `issuer_index`; `state_files` `--fails-without` at a mutant without the key check.
+2. At ready for review: `--for A1 --fails-without --commit mutant/xapiand/cert-ca-replace/issuer-errors -- build/bin/xapiand_cluster_test_ca_replace errors` (build `--target xapiand_cluster_test_ca_replace`). Read 261223-195305-e7cf57 and 261223-195313-0b9c31.
 3. Read probe 261223-182919-436bad (fe1ed57ed). Local runs at the fix: Evidence.
 4. Not built yet: A1 `rotate-stall` (N16; docs/perf/ca-replace-rotation-stall.md; needs a save-hold switch), A2 `late-save`, A3 `crash-save`, `partition-K3/K5`, `cold`, kill-point runs K3, K4, K6; the renewal-rate measurement (docs/perf/ca-replace-renewal-rate.md, strict) that replaces the provisional 20 ms `per_member`.
 5. Mutants for the driver's rules (each `--fails-without` at a mutant branch off the head): `trusting` counts up members only (blip: node4 cut); settle without waiting for `signed` (live: a node cut); deadline from the step's start instead of the last progress (the `driver` unit case, :resigning rows).
@@ -54,6 +54,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A3 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A4 | docs/mechanisms/ca-replace.md (the bundle, the node, the driver, the routes, the kill points, the failure rows), at fe1ed57ed |
+
+F1 round jobs (queued): 261223-195305-e7cf57, the probe at 6605e33cf (ca_replace unit and process cases plus the touched cluster suites; `live` expected to fail on cause 2 only); 261223-195313-0b9c31, state_files at the mutant `mutant/xapiand/cert-ca-replace/key-check` (163a56284, expected to fail). The `errors` mutant `mutant/xapiand/cert-ca-replace/issuer-errors` (09536e7cf) is not queued: `--for A1 --fails-without` holds until State is ready for review.
 
 F1 round (local, quiet light, worktree build at this round's code; logs .scratch/xapiand/cert-ca-replace/f1/): xapiand_cluster_test_ca_replace 179 checks passed (`errors` new, 14); cluster_server state_files 33 passed (the probe's :1859 failure fixed); xapiand_cluster_test_cert_renewal 64 passed. `live`: before the fix 2-23 refused per run with SSL_ERROR_SSL reads after every trust reload (live-diag4.log); after it 1 and 2 refused (live-fix1.log, live-fix3.log), each 0.06-0.7 s after a node's renewal rotation, none at the trust reloads; every other live check passed.
 
