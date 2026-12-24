@@ -17622,6 +17622,21 @@
         "todo": "093475e8"
       },
       "text": "to do, critical path first:\ntodo: resume root-pin-index (its journal waits on jobs 261224-072106-976f1c, 261224-072106-75c378, 261224-072107-27183b, 261224-072107-ce2fa4, 261224-072152-d8a0ea, 261224-072153-9087a1 and 261224-072154-faa48b, which passed 2 min ago; new): `campaign status root-pin-index`, read them, or park it with a reason\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: design check of the narrowing trust write's table (docs/mechanisms/ca-replace.md, F4 cause 1); waiting on jobs 261224-090753-089e16; waiting on landings: root-pin-index (per_member from its indexed rate); it asks: **root-pin-index's rate (msg-6, the lead's ruling).** Job 261223-213635-0a6916 (macOS arm64, quiet strict, Release): `prepare_admit` p50 363 us at 1k, 3.2 ms at 10k, 38-41 ms at 100k, so 1 / t(100k) = 24-26 a second against the 111 floor. The pin and name index is the predecessor quest root-pin-ind\u2026; new): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T09:17:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T09:17:10",
+      "by": "campaign",
+      "closed": "a repeat converge: the fresh architect (strongest model) is writing reviews/cert-ca-replace-architecture.md; campaign converge follows citing it",
+      "id": "msg-1412",
+      "settles": {
+        "todo": "91c818dc"
+      },
+      "text": "to do, critical path first:\ntodo: converge cert-ca-replace (3 design review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
     }
   ],
   "pins": [
