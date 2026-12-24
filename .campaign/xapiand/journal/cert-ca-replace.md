@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: blocked on lead: root-pin-index's landing (per_member from its indexed rate, msg-6) and consensus-graceful-close's landing (the pin bump, then live, live-file, rotate-stall)
+State: waiting on landings: root-pin-index (per_member from its indexed rate) and consensus-graceful-close (the pin bump, then live, live-file, rotate-stall)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,6 +47,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A4 | docs/mechanisms/ca-replace.md (the bundle, the node, the driver, the routes, the kill points, the failure rows), at fe1ed57ed |
 
 Round 5 (local, quiet light, worktree build at 413077a5a's code; logs .scratch/xapiand/cert-ca-replace/qlt/): unit `cut` 62 checks passed (cut2.log). `quorum-loss-trusting` passed (qlt2.log, 37 checks): healed 90.1 s after the stop (rounds to SIGSTOPped voters run to the 10 s exchange bound), node4's retry due 8.0 s after the heal and dropped; settled under B; no renewal after settle; pair check 164 samples. Report: renewals under A while trusting node3 1 (the running voter, from its copy), others 0; rounds in flight at the heal none; one cut episode per node. At the mutant (cut-kept applied, qlt-cut-kept.log): FAIL "node4 renews no more after the heal" (1 renewal, 0 episodes); renewals under A 1 at every node.
+
+Round 5 probe (queued, no `--for`): 261223-224831-492d3b at 9b7fbaaa3 (413077a5a's code), ctest `cluster_ca_replace_(cut|process_quorum-loss-trusting)`. Tried and held by the tool while State is blocked: `--for A3` quorum-loss-trusting at the head and `--for A3 --fails-without` at `qlt-cut-kept` ("set State ready for review"); no `--force`.
 
 Renewal rate (done, no `--for`): 261223-213635-0a6916 at 84867f733, the bound; docs/perf/ca-replace-renewal-rate.md holds its table.
 
