@@ -33,7 +33,20 @@ quest depending on it can start before it lands.>
 
 - Lead, 2026-12-23 (design check CHANGES D1-D4 on the lifecycle table): the block model makes ownership a rule set (in-block aliases, `away`, anchors, pins, orphan marks) and each review finds a new hole of F1's or F2's class, so the model is in question, not the rule. Next step is a bake-off, before more code: (a) the lifecycle table with D1-D4 fixed, against (b) main's ownership unchanged (every body its own control block) with its memory from a msgpack-private pool: `allocate_shared` and the map's hash nodes through a pool allocator whose chunk holds a map's bodies, freed bodies back on the pool's free list, the pool owned by the control blocks' allocator state (no cycle, churn reuses). Decided by allocations per document on C-logs / C-wiki at S1, CPU per document, peak memory under the review's churn loops, and the number of ownership rules; a prototype of each runs the counting test and the review's probes. R6 and R7 wait on it.
 - Lead, 2026-12-23 (fix round 1, journal R6, R7): R6 accepted: eager reclaim through a per-slot `away` count on the moved-out handle's deleter, and a parent anchor that expires with the parent, replace the earlier ruling's means (reclaim before chaining, `_lent` as a list); its cost (one allocation per handle moved out of a map, one anchor per array stored in a block) is counted in A1's test and reported. R7 is held for the design check of the lifecycle table (docs/mechanisms/map-blocks.md at msgpack:3d557ce): a slot pinned by a move deeper into its own tree is a documented limit only if the check finds no bounded alternative.
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-23 (bake-off CPU, strict, 9 rounds of 20,000 documents each, ns per document,
+  median (min-max)): main 10,124 (8,147-11,484) C-logs, 4,645 (4,529-6,057) C-wiki (job
+  261223-175136-a35bcd); (a) 4,823 (3,845-4,922) and 3,175 (2,631-3,650) (261223-175130-35d323);
+  (b) 7,018 (6,730-7,311) and 4,951 (4,171-5,324) (261223-175133-db9078). (a)'s and (b)'s ranges
+  do not overlap: (b) is 46% slower than (a) on C-logs and 56% on C-wiki, and 6.6% slower than main
+  on C-wiki with a sixth of its allocations. Allocations are equal and (a) holds less (23,280 against
+  28,800 bytes per C-logs document), so (b) wins only on ownership rules (1 against 11). Before the
+  ruling, (b) gets one cost step, because the simpler shape is made cheaper before the complex one
+  is chosen: profile where its extra 2.2 us per C-logs document goes (map-ownership.md names a spin
+  lock per allocation and free, two 272-byte control blocks per key, the 240-byte `Body`), then
+  change the cost that profile names, measured strict against (a) and main in one job each. Bar:
+  (b) within 10% of (a) on both corpora. Stop at the bar or the third loser. If (b) meets it, (b)
+  is ruled; if not, (a) is ruled, with its 11 rules, D1-D4's tests and the lifecycle table as the
+  review's subject.
 
 ## May land early
 
