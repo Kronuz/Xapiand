@@ -1,6 +1,6 @@
 # doc-views-strata: journal
 
-State: ready for review (round 1 at strata:159c2ff6)
+State: waiting on jobs 261224-160932-679bf5 261224-160936-5831b5 261224-160942-a44485 261224-160946-7f8d4a 261224-160950-773e94 261224-160955-fc8548 261224-161007-731528 261224-161011-c91d90 261224-161014-e73b9b 261224-161018-a297c6 (round 1 at strata:159c2ff6, pushed)
 Quest: .campaign/xapiand/quests/doc-views-strata.md (the lead's; never edit it)
 
 ## Doing
@@ -24,8 +24,7 @@ Quest: .campaign/xapiand/quests/doc-views-strata.md (the lead's; never edit it)
 
 ## Next
 
-1. Push; queue A1-A3 (each with its mutant, `--fails-without`), the suite (`campaign verify`), ASan
-   fuzz replays, TSan on the group tests, the bench builds; State "waiting on jobs".
+1. Read the jobs' results (`campaign wait --quest doc-views-strata`); then the lead's correctness review.
 - Mutants (local branches, plumbing-built by .scratch/xapiand/doc-views-strata/mutant.sh):
   A1 strata:15e7b6d6 (keep_whole returns the caller's document), A2 strata:feb14272 (a chunk run
   decodes from a temporary), A3 strata:9c0f671b (a fresh transaction per attempt).
@@ -44,11 +43,11 @@ Nothing yet; see "Questions for the lead".
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
-| A5 | <no evidence yet> |
+| A1 | 261224-160932-679bf5 (ASan write_buffer_test whole_records_keep_their_bytes); fails-without 261224-160936-5831b5 at mutant strata:15e7b6d6 |
+| A2 | 261224-160942-a44485 (ASan standalone_turn_log_test views codec t12); fails-without 261224-160946-7f8d4a at mutant strata:feb14272 |
+| A3 | 261224-160950-773e94 (group_build_wait_test refill); fails-without 261224-160955-fc8548 at mutant strata:9c0f671b |
+| A4 | suite 261224-161007-731528; ASan fuzz replays 261224-161011-c91d90; TSan group tests 261224-161014-e73b9b; bench builds 261224-161018-a297c6 (prospect-built benches wait for doc-views-prospect) |
+| A5 | [artifact] docs/mechanisms/document-views.md at strata:159c2ff6 |
 
 ## Result
 
