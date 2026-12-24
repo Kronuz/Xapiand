@@ -59,6 +59,8 @@
 
 #include <cstring>     // for std::strcmp
 #include <openssl/err.h>
+#include <openssl/evp.h>   // for EVP_EncodeBlock
+#include <openssl/x509.h>  // for i2d_X509, d2i_X509
 #include <fstream>     // for std::ofstream, std::ifstream
 #include <iterator>    // for std::istreambuf_iterator
 #include <memory>      // for std::unique_ptr
@@ -258,6 +260,29 @@ void test_keepalive() {
 	}
 }
 
+// `ca`'s certificate with its public key's point moved off the curve: it parses, its key does not decode.
+std::string off_curve(const Ca& ca, bool& parses) {
+	const auto c = cluster::pem_certificate(ca.certificate);
+	unsigned char* der = nullptr;
+	const int n = i2d_X509(c.get(), &der);
+	std::string d(reinterpret_cast<const char*>(der), std::size_t(n));
+	OPENSSL_free(der);
+	const ASN1_BIT_STRING* key = X509_get0_pubkey_bitstr(c.get());
+	const auto at = d.find(std::string(reinterpret_cast<const char*>(key->data), std::size_t(key->length)));
+	d[at + 2] = char(d[at + 2] ^ 0x01);  // X's first byte, after the 0x04 prefix
+	const auto* p = reinterpret_cast<const unsigned char*>(d.data());
+	X509* parsed = d2i_X509(nullptr, &p, long(d.size()));
+	parses = parsed && !X509_get0_pubkey(parsed);
+	X509_free(parsed);
+	ERR_clear_error();
+	std::string b64(4 * ((d.size() + 2) / 3) + 1, '\0');
+	b64.resize(std::size_t(EVP_EncodeBlock(reinterpret_cast<unsigned char*>(b64.data()), reinterpret_cast<const unsigned char*>(d.data()), int(d.size()))));
+	std::string pem = "-----BEGIN CERTIFICATE-----\n";
+	for (std::size_t i = 0; i < b64.size(); i += 64)
+		pem += b64.substr(i, 64) + "\n";
+	return pem + "-----END CERTIFICATE-----\n";
+}
+
 void test_bundle() {
 	const Fixture f;
 	const auto dir = std::filesystem::current_path() / ("test_ca_replace_bundle." + std::to_string(::getpid()));
@@ -284,6 +309,11 @@ void test_bundle() {
 	CHECK(refused(f.a.certificate + f.a.key, "not a sequence of PEM certificates"));
 	CHECK(refused("", "no certificate"));
 	CHECK(refused("garbage\n" + f.a.certificate, "not a sequence of PEM certificates"));
+	// msg-8: a CA that parses but whose key does not decode has no pin: refused, naming the file.
+	bool parses = false;
+	const auto bad_key = off_curve(f.b, parses);
+	CHECK(parses);
+	CHECK(refused(bad_key + f.a.certificate, ""));
 	std::filesystem::remove_all(dir);
 }
 
