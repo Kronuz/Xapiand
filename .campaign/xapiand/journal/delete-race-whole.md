@@ -6,15 +6,18 @@ Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 ## Doing
 
 - Round 1 code done at 983bccb48 (fix 1de554664, setup retry and runner 983bccb48); evidence queued (below).
+- Fix round 1 (correctness review, F1 blocking, F2 gap): every refusal of the writable resolve runs before the place;
+  code at 90eb9a5f7. Jobs queued below.
 
 ## Next
 
-1. Wait on the round's jobs; fold their results into Evidence; push the branch once only jobs remain.
+1. Wait on fix round 1's jobs; fold their results into Evidence.
 
 ## Blocked on
 
-Nothing. For the lead: the fix is in src/manager.cc (and the new test in tests/test_index_delete_node.cc), both outside
-the file set; src/manager.* is held by query-floor-wiki and stop-registry-task (src/manager.cc): widen the set.
+For the lead (msg-1387): F1's one validation step lives in src/index_resolver_lru.cc and .h, outside the file set
+(held by query-floor-wiki, whose hunks are `resolve_nodes` and `resolve_index_endpoints`; this branch's are
+`resolve_index_settings`, two new static helpers and one declaration). Widen the set with both files.
 
 ## A1: the cause
 
@@ -44,20 +47,44 @@ Two failures in job 261223-212313-b34220's row, two causes.
 
 ## Evidence
 
+Fix round 1 at 90eb9a5f7 (ids filled in below once queued). Round 1's jobs at 809231001 are superseded: the code
+they ran changed.
+
 | Criterion | Evidence |
 |---|---|
-| A1 | this journal, "A1: the cause"; 261223-230639-707af8 (node test at the settings-first mutant, fails-without) |
-| A2 | 261223-230631-3eb145 (20 of 20 beside the suite, --cpus 8); 261223-230635-df0fe0 (fails-without, the same 20 at the mutant); 261223-230639-707af8 (mutant killed on the node test's FAIL line) |
-| A3 | 261223-230631-3eb145 (every race's values); 261223-230642-870b98 (node test: a refused create writes nothing) |
-| A4 | 261223-230619-37aa8a (build-test gate) |
+| A1 | this journal, "A1: the cause"; NODE_MUTANT (node test at the settings-first mutant, fails-without) |
+| A2 | RACE20 (20 of 20 beside the suite, --cpus 8); NODE_MUTANT (the settings-first mutant killed on the node test's FAIL line) |
+| A3 | RACE20 (every race's values); NODE_TEST (node test: a create the tombstone refuses, and one per settings refusal, write nothing); F1_WITHOUT (the refusal test at 809231001's code, fails-without) |
+| A4 | SUITE (build-test gate) |
 | A5 | [ci] CI at the landed commit (branch pushed after the jobs) |
 
-Mutant: .scratch/delete-race-whole/mutant-settings-first.patch (the settings resolve moved back before the place).
-Superseded, not evidence: 261223-225801-9d3c88 (build-test at 1de554664, before the setup retry).
+Mutant: .scratch/delete-race-whole/mutant-settings-first.patch (the writable resolve moved back before the check and
+the place), regenerated for 90eb9a5f7.
 
-Local iteration (quiet light, not evidence): tests/test_index_delete_node.cc
-`test_a_create_the_tombstone_refuses_writes_nothing` (closed and open) fails at the base on
-`CHECK(call("GET", "/.xapiand/indexes/fz").status == 404)` (line 416) and passes with the fix.
+Local iteration (quiet light, not evidence): `xapiand_test_index_delete_node refuse` at 90eb9a5f7, closed and open:
+rs1-rs7 PUT 412/400, settings 404, DELETE 404; rs1 corrected takes 3 shards. The reviewer's probe
+(strict-local.log) shows the same requests at 1de554664 answer DELETE 204.
+
+### Review findings (correctness, 809231001)
+
+- F1 (blocking), fixed at 90eb9a5f7. Class: no root record or local settings for a request its settings refuse.
+  Sites, each now refused before the place (docs/mechanisms/index-delete.md, "Refusals before the place"), one test
+  case each in `test_a_refused_create_is_neither_recorded_nor_saved`:
+  1. strict, `number_of_shards` missing (412) - was after the place: rs1, fails at 809231001.
+  2. strict, `number_of_replicas` missing (412) - was after the place: rs2.
+  3. strict, no `_settings` (412) - was after the place: rs3, fails at 809231001.
+  4. `_strict` not boolean (400), 5. `number_of_shards` 0 (400), 6. not integer (400), 7. `number_of_replicas` not
+     numeric (400) - already before the place (non-writable checks); rs4-rs7 hold that.
+  8. a changed `number_of_shards` of a loaded or recorded index (400) - before the place for a local index (rs8:
+     refused, keeps 2); for a recorded one it ran after the place and the follow's save, now against the record
+     before both. Multi-node only (a cluster of one reads no record), so no single-node test reaches it.
+  The refused request's defaults no longer fix a later create's count: rs1's corrected create stores 3 shards.
+- F2 (non-blocking): left unmutated. In a cluster of one `Server::shards` answers closed, so `recorded` is empty and
+  `follow_record` never runs in the node or HTTP test; a mutant there would survive every test this quest has. A
+  multi-node test is not cheap here; the move rests on the cluster gate. Site 8's record check shares this gap.
+- Found while sweeping (pre-existing on main, not fixed): a refusal after the resolve, the strict schema's "Type of
+  field 'a' is missing" (412), leaves the record and the settings. .scratch/delete-race-whole/schema_probe.py: base
+  ac4007320 and this branch both answer PUT 412, settings 200, DELETE 204. Hunt candidate for the lead.
 
 ## Result
 
@@ -75,6 +102,11 @@ paragraph after step 4) and the answers table.
   resolve, so the same order; (4) a writable resolve of a recorded index (`follow_record`, which saves settings) - now
   after the place, so a stale cached record whose place answers `deleted` writes nothing; no deterministic test (a
   stale shards cache is not reachable from the node test's hooks).
+- F1's one validation step is `apply_settings` (src/index_resolver_lru.cc); `requested_settings` exposes it for the
+  check before the place. A recorded index is checked as a loaded index of the record's count: the follow makes this
+  node's settings the record's, so the writable resolve after it refuses nothing the check did not. The check runs
+  for every clustered writable resolve (an LRU hit for a known index), so a relay's follow is never followed by a
+  refusal either.
 - The HTTP race test retries a setup call that answers 503 (up to 5, 1 s apart): the setup is not the race, and the
   Dec 23 failure's second row was a setup create that did not open by its deadline under load. Any other setup failure
   is a FAIL row of its own (`("setup", statuses)`), never read as a half-whole index.
