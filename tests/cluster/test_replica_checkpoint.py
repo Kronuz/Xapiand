@@ -20,7 +20,7 @@ write answers 503 when its turn does not come. Every call has a deadline, and th
 A follower may refuse an append for capacity at this rate (its peak is half the bound plus the rate times its
 checkpoint's latency): each quorum write waits for the follower's acknowledgment, so a write answered within the
 budget is one whose refusals ended within it. Once the nodes stop, each copy's close notice
-(src/database/shard_group.cc, closes_notice) gives its log: what applied past its last checkpoint is at most half
+(src/database/shard.cc, close_group) gives its log: what applied past its last checkpoint is at most half
 the bound plus consensus's window (RETAINED); the follower's peak is printed beside PEAK, past which it may refuse.
 
 moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at three copies: a RESTORE at
@@ -30,7 +30,11 @@ moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at t
            completes its owed checkpoint and closes with its log under half the bound. Without D1 the checkpoint's
            turn awaits a leader that never comes (refused: no leader).
 
-  test_replica_checkpoint.py XAPIAND_BINARY [moved] [ROUNDS [HOGS]]
+failed     (correctness review C1) A2's cases, the stream first, with the first owed checkpoint's turn at each node
+           failing once with a non-busy error (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE): the autocommit owes it again on the
+           debounce. Without that, the follower's owed checkpoint is never scheduled again and its log fills (A1's stall).
+
+  test_replica_checkpoint.py XAPIAND_BINARY [moved | failed] [ROUNDS [HOGS]]
 
 The harness is test_cluster_process.py's: its processes, checks, rounds and logs.
 """
@@ -88,8 +92,9 @@ class Deadline(Exception):
 SHARDS: dict[str, tuple[list[str], str]] = {}  # each case's index: its copies' names and its leader's
 CLOSES = re.compile(
     r"The index \S*{index}\S* closes its group with (\d+) bytes and (\d+) entries applied past its last checkpoint "
-    r"\(at most (\d+) bytes\), (\d+) entries in its log"
+    r"\(at most (\d+) bytes\)"
 )
+FAILS = "XAPIAND_OWED_CHECKPOINT_FAILS_ONCE"  # failed: the first owed checkpoint's turn per node fails, non-busy
 
 
 def expired(signum: int, frame: object) -> None:
@@ -206,10 +211,10 @@ def logs_bounded(nodes: list[t.Process]) -> None:
             role = "leader" if p.name == leader else "follower"
             if not t.check(bool(closes), f"{index}: {p.name} ({role}) notes the log its group closes with"):
                 continue
-            retained, entries, _, logged = closes[-1]
+            retained, entries, _ = closes[-1]
             t.check(
                 retained <= RETAINED,
-                f"{index}: {p.name} ({role}) closes with {retained} bytes ({entries} entries; {logged} in consensus's log) "
+                f"{index}: {p.name} ({role}) closes with {retained} bytes ({entries} entries) "
                 f"applied past its last checkpoint, at most {RETAINED}",
             )
             if role == "follower":
@@ -314,14 +319,14 @@ def start(binary: str, root: Path, nodes: list[t.Process]) -> bool:
     return t.check(t.root_grown(nodes, 3, 60.0), "the root grows to three voters")
 
 
-def test_replica_checkpoint(binary: str, root: Path) -> None:
+def test_replica_checkpoint(binary: str, root: Path, cases: tuple = (documents, stream)) -> list[t.Process]:
     signal.signal(signal.SIGALRM, expired)
     signal.alarm(DEADLINE)
     nodes: list[t.Process] = []
     try:
         if not start(binary, root, nodes):
             return
-        for case in (documents, stream):
+        for case in cases:
             try:
                 case(nodes)
             except Deadline:
@@ -336,6 +341,26 @@ def test_replica_checkpoint(binary: str, root: Path) -> None:
         for p in nodes:
             p.stop()
     logs_bounded(nodes)  # after the stop: each group's close notes its log
+    return nodes
+
+
+def test_failed(binary: str, root: Path) -> None:
+    """Review C1: the first owed checkpoint's turn at each node fails once, non-busy, and A2's cases still pass: the
+    autocommit's end owes it again on the debounce. The stream runs first, so the failure meets the case that makes no
+    merges (a merge's commit would pay the owed checkpoint without the fix)."""
+    os.environ[FAILS] = "1"  # every node's, from its start
+    try:
+        nodes = test_replica_checkpoint(binary, root, (stream, documents))
+    finally:
+        os.environ.pop(FAILS, None)
+    copies, leader = SHARDS.get("stream", ([], ""))
+    failed = re.compile(r"Autocommit of \S*stream\S* failed after .*The owed checkpoint fails once")
+    follower = next((name for name in copies if name != leader), None)
+    p = next((p for p in nodes if p.name == follower), None)
+    t.check(
+        p is not None and bool(failed.search(p.text())),
+        f"stream: the follower {follower}'s first owed checkpoint failed (the switch {FAILS})",
+    )
 
 
 def test_moved(binary: str, root: Path) -> None:
@@ -396,11 +421,11 @@ def test_moved(binary: str, root: Path) -> None:
         closes = re.compile(CLOSES.pattern.format(index=re.escape(index)))
         found = [tuple(int(x) for x in m) for m in closes.findall(a.text())]
         if t.check(bool(found), f"{index}: {a.name} notes the log its group closes with"):
-            retained, entries, peak, logged = found[-1]
+            retained, entries, peak = found[-1]
             t.check(
                 retained < LOG_BYTES // 2,
-                f"{index}: {a.name} closes with {retained} bytes ({entries} entries; {logged} in consensus's log; peak "
-                f"{peak}) applied past its last checkpoint, under half the bound ({LOG_BYTES // 2})",
+                f"{index}: {a.name} closes with {retained} bytes ({entries} entries; peak {peak}) applied past its last "
+                f"checkpoint, under half the bound ({LOG_BYTES // 2})",
             )
     except Deadline as e:
         t.check(False, str(e))
@@ -419,6 +444,8 @@ def main() -> int:
     case, label = test_replica_checkpoint, "replica_checkpoint"
     if args[:1] == ["moved"]:
         case, label, args = test_moved, "replica_checkpoint_moved", args[1:]
+    elif args[:1] == ["failed"]:
+        case, label, args = test_failed, "replica_checkpoint_failed", args[1:]
 
     def once() -> int:
         root = Path(tempfile.mkdtemp(prefix=f"{label}.", dir=os.getcwd()))

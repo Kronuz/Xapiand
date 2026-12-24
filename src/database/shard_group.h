@@ -230,8 +230,37 @@ void write_file(kronuz::journal::IO& directory, std::string_view name, std::stri
 // snapshots on as the root's, the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing and quiescence.
 kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, std::size_t log_bytes);
 
+// The log a replica applied past its last cut, and the owed checkpoint it schedules, at every role
+// (docs/mechanisms/shard-checkpoint.md). `owed`: the owed checkpoint's autocommit is scheduled or running. It is set
+// once the log is past half, and cleared only at that autocommit's end, which schedules it again while owes() holds.
+struct LogMeasure {
+	explicit LogMeasure(std::size_t bound) noexcept : bound_bytes(bound) {}
+
+	const std::size_t bound_bytes;   // the log's bound in bytes it opened with
+	// What applied and the part a published checkpoint cut, counted at each apply on the chore. All four only grow: a
+	// checkpoint raises `cut_*` to what applied before it began, so checkpoints that overlap never subtract twice.
+	std::atomic<std::size_t> applied_bytes{0}, applied_entries{0}, cut_bytes{0}, cut_entries{0};
+	std::atomic<std::size_t> peak_bytes{0};   // the most `log_bytes()` reached since the open
+	std::atomic<bool> owed{false};
+	// Schedules the owed checkpoint (the shard's autocommit): `now` at once, else on the autocommit's debounce.
+	std::function<void(bool now)> owe;
+
+	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return applied_bytes.load() - cut; }
+	std::size_t log_entries() const noexcept { const auto cut = cut_entries.load(); return applied_entries.load() - cut; }
+	// What applied since the last cut is at or past half the bound in bytes or entries: a checkpoint is owed.
+	bool owes() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
+
+	// On the chore, after each apply: counts it; past half the bound with nothing owed, owes a checkpoint at once.
+	void counted(std::size_t bytes);
+	// A published checkpoint cut what applied before its capture (`bytes`, `entries`, read then).
+	void cut(std::size_t bytes, std::size_t entries) noexcept;
+	// At the end of an autocommit, and of the open: clears `owed`; while owes() holds, owes again, on the debounce
+	// after a failure (`failed`), else at once (what applied meanwhile, or the replay, is past half already).
+	void settled(bool failed);
+};
+
 // A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.
-struct ShardGroup {
+struct ShardGroup : LogMeasure {
 	using group_type = strata::group::group<ShardApplication>;
 
 	ShardApplication app;
@@ -239,7 +268,6 @@ struct ShardGroup {
 	cluster::Groups* groups;
 	GroupMarker marker;
 	kronuz::journal::IO* directory;   // the slot's, where the file set lives; blobs are read through it
-	const std::size_t bound_bytes;   // the log's bound in bytes it opened with
 	std::optional<ChunkedIds> ids;   // this leader's chunked-command ids, on the loop
 	std::atomic<std::uint64_t> checkpointed{0};   // the log index the last checkpoint() published through
 	// Run on the chore after every checkpoint() publishes, with the index as it committed it: the engine's view
@@ -248,18 +276,6 @@ struct ShardGroup {
 	// Takes the shard's turn and runs checkpoint() in it (ShardEndpoint::checkpoint_in_turn): a pinned proposer's,
 	// which holds no turn (Proposer::pinned).
 	std::function<task::task<void>()> checkpoint_in_turn;
-
-	// The log applied and the part a published checkpoint cut, counted at each apply on the chore, at every replica:
-	// the one measure of the log a checkpoint can cut (docs/mechanisms/shard-checkpoint.md). All four only grow: a
-	// checkpoint raises `cut_*` to what applied before it began, so checkpoints that overlap never subtract twice.
-	std::atomic<std::size_t> applied_bytes{0}, applied_entries{0}, cut_bytes{0}, cut_entries{0};
-	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return applied_bytes.load() - cut; }
-	std::size_t log_entries() const noexcept { const auto cut = cut_entries.load(); return applied_entries.load() - cut; }
-	std::atomic<std::size_t> peak_bytes{0};   // the most `log_bytes()` reached since the open
-	// A checkpoint is owed and has not ended: set at the apply that left the log past half, cleared by the checkpoint.
-	std::atomic<bool> owed{false};
-	// Called on the chore when the log passes half its bound: schedules the shard's checkpoint (the autocommit, at once).
-	std::function<void()> owe;
 
 	// `closed` is the record its last close in this process kept, so the reopen resumes its term with no election.
 	ShardGroup(cluster::Groups& groups, const GroupMarker& marker, std::optional<std::string> closed, kronuz::journal::IO& directory,
@@ -270,16 +286,6 @@ struct ShardGroup {
 	// stays stored closed, and a frame for it wakes it. The close runs before closing(): the transport carries its frames.
 	void stored();
 	void closing();
-	// Blocks the calling thread: notes the log the group closes with, its measure and consensus's retained entries.
-	void closes_notice(const std::string& name);
-
-	// What applied since the last cut is at or past half the bound in bytes or entries: a checkpoint is owed.
-	bool owes() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
-
-	// On the chore, after each apply: counts it, and past half the bound schedules the owed checkpoint once.
-	void counted(std::size_t bytes);
-	// After a checkpoint ends, published or not: the next owed one may be scheduled, now if one is owed already.
-	void settled();
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.

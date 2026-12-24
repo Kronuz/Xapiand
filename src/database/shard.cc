@@ -25,11 +25,13 @@
 
 #include <algorithm>              // for std::move
 #include <array>                  // for std::array
+#include <atomic>                 // for std::atomic
 #include <cassert>                // for assert
 #include <chrono>                 // for std::chrono::milliseconds
 #include <cstdint>                // for std::uint64_t
 #include <cstdlib>                // for std::getenv, std::strtoull
 #include <exception>              // for std::exception_ptr
+#include <stdexcept>              // for std::runtime_error
 #include <functional>             // for std::function
 #include <limits>                 // for std::numeric_limits
 #include <mutex>                  // for std::lock_guard
@@ -593,13 +595,16 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			modified.store(true);
 			XapiandManager::schedule_autocommit(*this);
 		};
-		group_->owe = [this] {
-			// Past half the log's bound, at any role: the autocommit at once, which retries itself when its turn does
-			// not come (docs/mechanisms/shard-checkpoint.md).
+		group_->owe = [this](bool now) {
+			// Past half the log's bound, at any role: the autocommit, whose end owes it again while the log is past half
+			// (docs/mechanisms/shard-checkpoint.md).
 			L_INFO("The index {} owes a checkpoint: {} bytes and {} entries applied past its last", repr(to_string()),
 				group_->log_bytes(), group_->log_entries());
 			applied_.fetch_add(1);
 			modified.store(true);
+			if (!now && XapiandManager::schedule_autocommit(*this)) {
+				return;
+			}
 			committer_commit(*this);
 		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
@@ -612,7 +617,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				DatabasePool::create_step("row", path);
 			}
 			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
-			group_->settled();   // a replay past half owes a checkpoint, which the listed index can now take
+			group_->settled(false);   // a replay past half owes a checkpoint, which the listed index can now take
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
 			// P_b > P_H) and tore the group down: nothing was written, and every open refuses the same way.
@@ -730,7 +735,8 @@ ShardEndpoint::close_group()
 			entry.group_chores_off();
 		}
 	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
-	group_->closes_notice(to_string());
+	L_INFO("The index {} closes its group with {} bytes and {} entries applied past its last checkpoint (at most {} bytes)",
+		repr(to_string()), group_->log_bytes(), group_->log_entries(), group_->peak_bytes.load(std::memory_order_relaxed));
 	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
 }
@@ -831,6 +837,17 @@ struct ShardEndpoint::CommitFlight {
 };
 
 
+// A test's switch (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE): the first owed checkpoint's turn in the process fails, a
+// non-busy error before the checkpoint, as a barrier refused on a lost lead does.
+static bool
+owed_checkpoint_fails()
+{
+	static const bool armed = std::getenv("XAPIAND_OWED_CHECKPOINT_FAILS_ONCE") != nullptr;
+	static std::atomic<bool> thrown{false};
+	return armed && !thrown.exchange(true);
+}
+
+
 task::task<bool>
 ShardEndpoint::commit(int flags, task::cancel_token cancel)
 {
@@ -860,6 +877,9 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 	}
 
 	auto turn_ = co_await take_turn(flags, std::move(cancel), TurnUse::checkpoint);
+	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
+		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
+	}
 	if (committed_ >= mine || !modified.load()) {
 		co_return false;  // a commit that ran while this one waited covers it
 	}
@@ -2339,6 +2359,9 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		L_DEBUG("Autocommit of {} succeeded after {}", repr(entry->to_string()), strings::from_delta(start, end));
 	} else {
 		L_WARNING("Autocommit of {} failed after {}: {}", repr(entry->to_string()), strings::from_delta(start, end), error);
+	}
+	if (auto* group = entry->group()) {
+		group->settled(!error.empty());   // every end leaves an owed checkpoint scheduled (shard-checkpoint.md)
 	}
 	co_return pending;
 }

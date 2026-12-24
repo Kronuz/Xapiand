@@ -878,8 +878,7 @@ checkpoint(ShardGroup& shard_group)
 		const auto entries = shard_group.applied_entries.load();
 		const auto published = co_await shard_group.group.checkpoint();
 		shard_group.checkpointed.store(published.through, std::memory_order_release);
-		raise(shard_group.cut_bytes, bytes);
-		raise(shard_group.cut_entries, entries);
+		shard_group.cut(bytes, entries);
 		if (shard_group.on_checkpoint) {
 			// On the chore, between two applies, under the caller's turn: no peer is awaited (shard-checkpoint.md).
 			co_await task::schedule_on{shard_group.chore()};
@@ -890,7 +889,6 @@ checkpoint(ShardGroup& shard_group)
 	} catch (...) {
 		error = std::current_exception();
 	}
-	shard_group.settled();
 	co_await task::schedule_on{home};
 	if (error) {
 		std::rethrow_exception(error);
@@ -916,19 +914,19 @@ shard_config(const GroupMarker& marker, std::optional<std::string> closed, const
 
 ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std::optional<std::string> closed, kronuz::journal::IO& directory_,
 					   prospect::index& index, std::size_t log_bytes) :
+	LogMeasure(log_bytes),
 	app(index),
 	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, groups_.chore(marker_.group)),
 	groups(&groups_),
 	marker(marker_),
-	directory(&directory_),
-	bound_bytes(log_bytes)
+	directory(&directory_)
 {
 	app.advanced = [this](std::size_t bytes) { counted(bytes); };
 }
 
 
 void
-ShardGroup::counted(std::size_t bytes)
+LogMeasure::counted(std::size_t bytes)
 {
 	applied_bytes.fetch_add(bytes);
 	applied_entries.fetch_add(1);
@@ -937,17 +935,25 @@ ShardGroup::counted(std::size_t bytes)
 		peak_bytes.store(now, std::memory_order_relaxed);   // only the chore writes it
 	}
 	if (owes() && !owed.exchange(true) && owe) {
-		owe();
+		owe(true);
 	}
 }
 
 
 void
-ShardGroup::settled()
+LogMeasure::cut(std::size_t bytes, std::size_t entries) noexcept
+{
+	raise(cut_bytes, bytes);
+	raise(cut_entries, entries);
+}
+
+
+void
+LogMeasure::settled(bool failed)
 {
 	owed.store(false);
 	if (owes() && !owed.exchange(true) && owe) {
-		owe();   // what applied during it is past half already: no further apply may come (a full log)
+		owe(!failed);   // no further apply may come to owe it (a full log, a replica alone)
 	}
 }
 
@@ -996,21 +1002,6 @@ ShardGroup::closing()
 		g.groups->closing(g.marker.group);
 		co_return;
 	}(*this));
-}
-
-
-void
-ShardGroup::closes_notice(const std::string& name)
-{
-	std::uint64_t last = 0;
-	run_blocking(group.owner().scheduler(), [](ShardGroup& g, std::uint64_t& out) -> task::task<void> {
-		const auto state = g.group.owner().driver().state(g.group.id());
-		out = state ? std::uint64_t(state->last) : 0;
-		co_return;
-	}(*this, last));
-	const auto through = checkpointed.load(std::memory_order_acquire);
-	L_INFO("The index {} closes its group with {} bytes and {} entries applied past its last checkpoint (at most {} bytes), {} entries in its log",
-		repr(name), log_bytes(), log_entries(), peak_bytes.load(std::memory_order_relaxed), last > through ? last - through : 0);
 }
 
 
@@ -1093,7 +1084,7 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	}
 	if (proposer == Proposer::in_turn && shard_group.owes()) {
 		// The pressure trigger: a holder of the turn pays the owed checkpoint before the turn passes on (L1). The
-		// write stands whatever it answers; a failed checkpoint leaves the owed one scheduled again.
+		// write stands whatever it answers; a failed checkpoint leaves the owed autocommit to pay it (`owed`).
 		try {
 			co_await checkpoint(shard_group);
 		} catch (const std::exception& exc) {

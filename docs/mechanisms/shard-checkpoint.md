@@ -12,15 +12,18 @@ application, so the same path. A witness (strata's `witness`, strata witness.hh:
 ## Lifecycle
 
 One measure at every role, the leader included: what a replica applied since its last cut, `applied_bytes -
-cut_bytes` and `applied_entries - cut_entries` on `ShardGroup` (`log_bytes()`, `log_entries()`). It replaces the
-leader's placement count: both measured one log, the placement count at most a window ahead, and only what applied
-can be cut. `owed` is one flag: a checkpoint is scheduled and has not ended. All counters only grow.
+cut_bytes` and `applied_entries - cut_entries` on `LogMeasure`, `ShardGroup`'s base (`log_bytes()`, `log_entries()`).
+It replaces the leader's placement count: both measured one log, the placement count at most a window ahead, and only
+what applied can be cut. All counters only grow.
 
-One scheduler: the autocommit. The owed trigger fires it at once (`committer_commit`, the debounce's own call, app.freed's
-shape with no debounce); a turn that does not come re-arms it debounced (`autocommit_and_rearm`). The leader's in-turn
-pressure check is not a second scheduler: a writer that holds the turn and leaves a checkpoint owed pays it before the
-turn passes on (L1, journal-durability.md "The log's bound"), on the same measure; the autocommit it fired then finds
-little fresh to publish.
+One scheduler: the autocommit. `owed` is one flag: the owed checkpoint's autocommit is scheduled or running. The
+invariant is `owes()` implies `owed`, and `owed` implies an autocommit that has not ended: the apply that passes half sets
+`owed` and fires the autocommit at once (`committer_commit`, the debounce's own call); only that autocommit's end clears
+it (`settled`, every end of `autocommit` that pinned the index), and the end owes it again while `owes()` holds: on the
+debounce (`schedule_autocommit`) after a failure, before the checkpoint or in it, at once otherwise. A checkpoint itself
+does not touch `owed`. The leader's in-turn pressure check is not a second scheduler: a writer that holds the turn and
+leaves a checkpoint owed pays it before the turn passes on (L1, journal-durability.md "The log's bound"), on the same
+measure; the autocommit it fired then finds little fresh to publish.
 
 | Event | Where | Bumps | Watches, then | `owes()` after |
 |---|---|---|---|---|
@@ -28,15 +31,20 @@ little fresh to publish.
 | a writer in the turn proposes (the leader) | the loop, then the caller | nothing | `owes()` after its answer: the checkpoint in its turn (L1) | false after it, unless applies past half came during it |
 | the owed autocommit runs | a pinned chore task (`pin_chore`) | nothing | `commit()`: takes the turn for a checkpoint (`turn_timeout`; at a replica that does not lead, no ack=none barrier: D1), `commit_group` checkpoints | true |
 | a checkpoint captures | the chore (strata capture_work, group.hh:1331) | reads `applied_*` before the capture | | unchanged |
-| a checkpoint publishes | the loop, then the chore | raises `cut_*` to what was read before the capture, never lowers | `on_checkpoint` on the chore, still in the turn | false unless applies past half came during it |
-| a checkpoint ends, published or failed | the caller | nothing | clears `owed`; if `owes()` still holds, sets it and fires the autocommit again: nothing waits on a further apply, which a full log never brings | as before |
-| the owed autocommit's turn did not come (busy) | the autocommit | nothing (`modified` stays) | re-armed, 1 s debounce | true |
+| a checkpoint publishes | the loop, then the chore | raises `cut_*` to what was read before the capture, never lowers | `on_checkpoint` on the chore, still in the turn; `owed` stands | false unless applies past half came during it |
+| a checkpoint fails, in any caller (the autocommit's, a pressure or full-log one in the turn, a COMMIT) | the caller | nothing | `owed` stands: the autocommit that set it is scheduled or running, and its own end decides | true |
+| the owed autocommit ends with no error (its checkpoint published, or another commit's covered it) | the autocommit | nothing | `settled`: clears `owed`; if `owes()` still holds (applies during it), sets it and fires the autocommit at once: a full log brings no further apply | false, or true and scheduled |
+| the owed autocommit fails before its checkpoint (a non-busy error: its turn's ack=none barrier refused `NotLeader` on a lost lead, review C1) or in it (review C2) | the autocommit | nothing (`modified` stays) | `settled`: clears `owed`; `owes()` holds, so sets it and re-arms on the debounce: a failure that persists retries once a debounce, never in a spin | true, scheduled |
+| the owed autocommit's turn did not come (busy) | the autocommit | nothing (`modified` stays) | as a failure: re-armed on the debounce (`autocommit_and_rearm` re-arms a busy index too; the debounce coalesces both) | true, scheduled |
+| the owed autocommit finds the index not open (`pin_chore` empty) or the server stopping | the autocommit | nothing | nothing to settle: the group is closing, and the reopen's replay recounts the log and settles at the open's end | moot |
 | an install activates (D209) | the chore | nothing | the log restarts at the install's boundary; the measure overcounts, so the next apply owes a checkpoint that publishes nothing fresh (group.hh:1460) and raises the cut | true at worst, once |
 | the leader changes, mid-checkpoint or not | the loop | nothing | the checkpoint is role-free (below); `owed` and the task stand | unchanged |
-| the index reopens (restart, wake) | the open | counters start at 0 | the replay applies the retained suffix through `advance`, so the measure is what the log holds; past half, the owed task runs once the open listed the index | true when the log was past half |
-| the group closes | the catalog | nothing | the close's own checkpoints (group-close.md); a pending owed task finds no pin and ends | moot |
+| the index reopens (restart, wake) | the open | counters start at 0 | the replay applies the retained suffix through `advance`, so the measure is what the log holds; the open's end settles (`settled`, no failure): past half, the owed autocommit runs at once on the listed index | true when the log was past half |
+| the group closes | the catalog | nothing | the close's own checkpoints (group-close.md); a pending owed task finds no pin and ends. The close notes the measure from the closing thread (`log_bytes`, `log_entries`, `peak_bytes`: atomics, no hop) | moot |
 
-`owes()` is `log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2`.
+`owes()` is `log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2`. test_shard_group's
+`test_an_owed_checkpoint_stays_scheduled` checks each `settled` row's value: owed once at half, again on the
+debounce after a failure, at once after an end past half, nothing under half.
 
 ## When a replica owes a checkpoint
 
@@ -149,14 +157,20 @@ its turn and read back at both copies. At that rate a follower may refuse append
 bound plus the rate times its checkpoint's latency (about 12.6 MB at 10 MiB/s against the bound less the window,
 12 MiB). A quorum write waits for the follower's acknowledgment, so writes answered within the budget show that every
 refusal ended within it; the follower's peak is printed. Once the nodes stop, each copy's close notice
-(`closes_notice`) gives its measure: at most half the bound plus the window applied past its last checkpoint. The
+(`close_group`, shard.cc) gives its measure: at most half the bound plus the window applied past its last checkpoint. The
 peak is Xapiand's measure, not consensus's charged bytes: a cut's stepwise retirement (about a command per step) is
 outside it.
 
 Its `moved` case is D1's: one shard at three copies; a RESTORE at ack=none whose last entry's apply passes half the
 bound at the leader A, so no proposal in the turn pays it and the owed checkpoint is left to the autocommit; A stopped
 until the others elect and a write lands there; A resumed, following the new leader, then the others stopped. A's
-owed checkpoint completes alone (`checkpointed what it owed`) and its close notes its log cut. Without D1 the turn's
+owed checkpoint completes alone (`checkpointed what it owed`) and its close notes its log cut.
+
+Its `failed` case is review C1's: A2's cases, the stream first (it makes no merges, whose commit would pay an owed
+checkpoint anyway), with the test switch `XAPIAND_OWED_CHECKPOINT_FAILS_ONCE` (shard.cc `commit`): the first owed
+checkpoint's turn at each node fails once with a non-busy error, as a barrier refused on a lost lead does. The
+follower's failed end owes the checkpoint again on the debounce, and every A2 check holds; without that, its
+`owed` stays set with nothing scheduled and its log fills (A1's stall). Without D1 the turn's
 barrier is refused with no leader (`consensus call rejected`) and A closes with the log owed. The test switch
 `XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc `autocommit`) delays every autocommit, so no turn at A clears `unapplied_`
 while a leader is up. A replica notes each owed checkpoint (`owes a checkpoint`) and the autocommit that pays it.
