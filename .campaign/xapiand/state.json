@@ -52370,6 +52370,8 @@
     "query-floor-table": {
       "accepted": {},
       "after": [],
+      "base": "d4aed236719051b2167c3c1e051c4084a389a734",
+      "branch": "quest/xapiand/query-floor-table",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -52392,9 +52394,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost (split from query-floor-wiki)",
-      "updated": "2026-12-23T23:17:37"
+      "updated": "2026-12-24T16:03:21",
+      "worktree": "../Xapiand-wt/xapiand/query-floor-table"
     },
     "query-floor-wiki": {
       "accepted": {},
