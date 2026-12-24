@@ -58013,7 +58013,6 @@
       ],
       "consumes": [],
       "files": [
-        "src/manager.cc",
         "tests/test_stop*",
         "docs/mechanisms/stop.md",
         "src/cluster/shard_map.h",
@@ -58057,7 +58056,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-23T21:02:46",
+      "updated": "2026-12-23T23:09:01",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
