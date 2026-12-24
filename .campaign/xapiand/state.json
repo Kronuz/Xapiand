@@ -17643,6 +17643,21 @@
         "todo": "91c818dc"
       },
       "text": "to do, critical path first:\ntodo: converge cert-ca-replace (3 design review rounds, the last CHANGES. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T10:04:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T10:04:32",
+      "by": "campaign",
+      "closed": "evidence reruns forced by merge-main, no code change since accepted; reported to campaign-v3 (msg-696); the queued head jobs decide the landing",
+      "id": "msg-1413",
+      "settles": {
+        "todo": "66792ee6"
+      },
+      "text": "to do, critical path first:\ntodo: converge stop-registry-task (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge stop-registry-task --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge stop-registry-task --ruling TEXT`"
     }
   ],
   "pins": [
