@@ -27123,9 +27123,9 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-24T04:54:39",
+      "updated": "2026-12-24T05:20:07",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
