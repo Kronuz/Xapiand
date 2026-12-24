@@ -765,3 +765,4 @@ quest fixes them (2 of 5 on 11-20).
 - Indexing pipelining across the prepare and commit turns (indexing-pipeline design S5) is unbuilt (2026-12-23): indexing-throughput's A5 holds by per-shard children, not by pipelining one shard's turns.
 - msgpack: renaming a key to one that already exists recurses until the stack overflows (msgpack_ctor.h:146; also on main; msgpack-map-blocks correctness review N2, 2026-12-23).
 - msgpack: an initializer-list assignment onto an existing entry dereferences null (msgpack_modify.h:355; also on main; seen in the review's 40-seed random trace, no minimal repro yet; msgpack-map-blocks review N3, 2026-12-23).
+- msgpack: a map entry moved out, the entry erased, then the moved-out handle released on another thread segfaults (`_erase`, `_update_map`; also on main; bake-off probe d4k, msgpack-map-blocks, 2026-12-23).
