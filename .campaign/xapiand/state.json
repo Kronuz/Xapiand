@@ -42302,9 +42302,9 @@
       "provides": [],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
-      "updated": "2026-12-23T16:25:10",
+      "updated": "2026-12-23T21:58:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-unpacker-limits": {
