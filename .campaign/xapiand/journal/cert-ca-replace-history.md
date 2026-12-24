@@ -26,3 +26,16 @@ Doing entries trimmed from the journal, oldest first.
 - F2 table (msg-3, docs only): docs/mechanisms/ca-replace.md "The cut cell": S, Unheard/Heard, one per episode, the round's path; node states x events with races and a test per row; the duplicate-boot clock; a cut node still leading. Read at 323c57e3d (membership_node.cc judge/answered, cert_renewal.cc evaluate/failed, r4/f2-paused-through-settle.log).
 
 
+- Pin round (at 4ad153c22): consensus pinned at 2aa14c6 (consensus-graceful-close; also ERR_clear_error before each SSL call, snapshot progress). `live`, `live-file`, `crash-K5` pass locally; `rotate-stall` fails on F4 (Evidence). docs/perf/ca-replace-rotation-stall.md filled with the 2aa14c6 rows, F4 and the N16 verdict.
+
+
+## Evidence moved from the journal (2026-12-24)
+
+Step 3 (local, quiet light, worktree build at fe1ed57ed's code): xapiand_cluster_test_ca_replace 165 checks passed (cases `driver`, `newca` new). Process cases as in Next 2. Probe 261223-182919-436bad queued at fe1ed57ed (no `--for`: A1 fails on F1).
+
+Step 2 (local, quiet light, worktree build at 95267128d): xapiand_cluster_test_ca_replace 131 checks passed (cases rules, trust, renewal new). Mutants, each failing as it must (local; their jobs are held until the round is ready for review, Next 6): `membership-only-start` (fd7e85c50) renewal 4 of 25 FAILED, test_ca_replace.cc:477/482/492/504; `no-ca-key-erase` (6cc5e2dfa) trust FAIL :390; `event-moves` (9c01f86de) renewal 1 of 25 FAILED, :496. Probe 261223-173519-a0174a queued at 95267128d.
+
+Other jobs: 261223-170018-8dab4a, a probe (no `--for`) of the touched cluster suites at Xapiand:e9fc2c49b. Locally (quiet light, worktree build): xapiand_cluster_test_ca_replace 70 checks, xapiand_cluster_test_cert_renewal 64, xapiand_cluster_test_rpc_methods 264, all passed.
+
+F2 build (local, quiet light, worktree build at this round's code; .scratch/xapiand/cert-ca-replace/rate/run2.log): xapiand_cluster_test_ca_replace `cut` 31 checks passed, `renewal` 25, `trust` 9; the rate bench's smoke OK (N 100, 1k; numbers under light load, not measurements).
+
