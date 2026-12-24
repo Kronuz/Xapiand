@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review (fix round 1b, code at Xapiand:49d498507, master merged)
+State: waiting on jobs (fix round 1b, at Xapiand:20772d649) 8e1951 a5f5b5 2f412f 80aec3 fc464d 4146e7 bd7abd 15fe3b 8a0efe 641fd6 855504 066814 705ec9
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,8 +36,9 @@ belong to other quests or files. A3's 5x is indexing-allocations'.
 ## Blocked on
 
 1. Lead: C2, the CI TSan abort (owner_break, owner.hh:55, crash test's plain_macos ack=none arm; cause unknown).
-   The reviewer's soak is resubmitted at this round's head (Evidence); its result decides the next step (Next 1).
-2. Lead: A5's reading. I read A5 as its text: different shards write concurrently (master's per-shard children) with
+   The reviewer's soak 8359e4 passed at Xapiand:6e874cb67 (no repro in its run): not attributed, the lead's call.
+2. Lead: waive the moot T4 mutants 261223-181906-1e871d and 261223-181906-7b3f9e (A4 lists them failed; Rulings).
+3. Lead: A5's reading. I read A5 as its text: different shards write concurrently (master's per-shard children) with
    one shard's order, durability and commit row unchanged, proved by the jobs above. The design's S5 ("the turn only
    orders": pipelining one shard's chain past the quorum wait) is a different mechanism, a durability and ordering
    change that needs a design check and strata group API (placement index before the verdict, `applied_at`); if you
@@ -54,13 +55,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | queued at Xapiand:6e874cb67 (fix round 1): turn tests 261223-181832-b4cac7, TSan (turn, crash, loop_yield) 261223-181835-62a55f, suite 261223-181917-079d39; fails without: C1 compare 261223-181828-29ed59 (`moved`), F1 261223-181904-3cdc57, T3 261223-181904-da0a6f, 261223-181905-581c98, 261223-181905-19b6d7, T4 261223-181906-1e871d, 261223-181906-7b3f9e |
-| A5 | queued at Xapiand:6e874cb67: crash test 261223-181838-427521, TSan 261223-181835-62a55f, suite 261223-181917-079d39; fails without: one child 261223-181907-f985b0 |
-| A6 | the lead's to resubmit (its f86ba3cdb jobs were cancelled when the head moved). Step mutants refreshed at Xapiand:6e874cb67: T2 261223-181907-ac0c65, M-replay 261223-181907-8e57d5, M-close 261223-181907-4572cc |
+| A4 | queued at Xapiand:20772d649 (fix round 1b): turn tests 261224-025111-2f412f, TSan (turn, crash, loop_yield) 261224-025111-a5f5b5, suite 261224-025110-8e1951; fails without: C1 compare 261224-025124-fc464d (`moved`), F1 261224-025124-4146e7, T3 261224-025125-bd7abd, 261224-025125-15fe3b, 261224-025126-8a0efe |
+| A5 | queued at Xapiand:20772d649: crash test 261224-025112-80aec3, TSan 261224-025111-a5f5b5, suite 261224-025110-8e1951; fails without: one child 261224-025126-641fd6 |
+| A6 | the lead's to resubmit. Step mutants at Xapiand:20772d649: T2 261224-025127-855504, M-replay 261224-025127-066814, M-close 261224-025128-705ec9 (killed locally at `closing`'s new count, 2 of 19) |
 
-C2 probe (the reviewer's TSan soak, resubmitted at this head with 0e824c's build and command; untagged: `--for` takes
-criteria only): 261223-181927-8359e4. Cancelled by the head move: 0e824c and A6's queued jobs. Suite 0bfcc8 failed
-only cluster_parity_delete_writers (main's, per the review).
+Round 1 (Xapiand:6e874cb67), examined: TSan 62a55f failed 1 of 1,708 (turn.cc:486, the autocommit's checkpoint inside a
+RESTORE: fixed in 1b); suite 079d39 failed (exit 8), 7a0057 at 3d6626a7f passed, until-fail 11ced2 passed; T4 M1
+1e871d (no build) and M2 7b3f9e (vacuous pass): moot since T4's revert (Rulings), need the lead's waiver; the rest
+passed or killed (b4cac7, 427521, 29ed59, 3cdc57, da0a6f, 581c98, 19b6d7, f985b0, ac0c65, 8e57d5, 4572cc). C2 probe
+(the reviewer's TSan soak): 261223-181927-8359e4 passed (no repro). Suite 0bfcc8 failed only
+cluster_parity_delete_writers (main's, per the review).
 
 F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242-6f6203, 261223-124243-3df372,
 261223-124244-a7edd9, 261223-124246-194913, 261223-124247-02325a.
@@ -68,28 +72,13 @@ F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242
 Profile at S7 (measured, at Xapiand:ef3d3113e, in the perf doc): 261223-114651-4bf78f, 261223-114700-822810,
 261223-114711-7a865f, 261223-114712-384506, 261223-114714-7ed86f.
 
-S7 step evidence at Xapiand:917da32c5 (all passed or killed): T2 turn test 261223-105601-58e17f, crash test
-261223-105602-cef47c, M-replay 261223-105612-79ca14 and M-close 261223-105615-9ddfec killed (--for A6, step evidence).
-Earlier at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
-261223-063756-978de9 killed (`survive`: 0 of 250 at full and Linux, 4 of 6,008 checks failed); M-close
-261223-063759-bf119c killed (`closing`: group_checkpoints moved, 2 of 16 failed). Measurements: as in Doing.
+S7 step evidence (917da32c5, 2f2e8cf60): moved to indexing-throughput-history.md with T2-T4's.
 
 Earlier step evidence (T2, T3, T4): moved to indexing-throughput-history.md, "Evidence, earlier steps".
 
 ## Result
 
-T1 (docs/perf/indexing-restructure.md, "indexing-throughput T1"): S/X docs/s 1.575 on C-logs and 2.832 on C-wiki
-(exclusive, 5 rounds, b35464 and 9f2fc2), CPU per document 0.588 and 0.430 of X's; C-logs short of 2x by 27% while
-using under 2 of 16 threads. open_for: forwarding changes neither concurrency (at most 2 background items, one build,
-never at the slot cap) nor docs/s at 16, 8 or 4 workers (0ef2a2, 1be2b8). Ranked steps: the serial stage capping
-C-logs first; allocation churn, one encode, builds and merges, open_for after it. Other jobs examined: 414319 (build
-and smoke, passed); 4e8cb4 and 29353f failed in the harness (`closing_floor` not on the profiler's path), requeued as
-17372c and a132a6.
-
-T2 and T3 (docs/perf/indexing-restructure.md; docs/mechanisms/indexing-pipeline.md): one leadership check per turn
-1.466x C-logs, 1.257x C-wiki docs/s (strict probes 0103b1, 4ac0e0); the slice's encode in K parallel chores 1.161x
-and 1.169x over T2 (exclusive a5a81a, fbf2d0; A/A 885206 1.004, b93e92 0.983), CPU per document +3.5% / +1.4%.
-Cross-job against X: about 2.69x C-logs, 4.02x C-wiki. Open: T3 short of plan; what the turn holds now.
+T1-T3 results: in docs/perf/indexing-restructure.md and indexing-throughput-history.md, "Result, T1-T3".
 
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed

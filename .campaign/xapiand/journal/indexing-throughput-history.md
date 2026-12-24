@@ -459,3 +459,25 @@ cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for th
   moved the quest head and the tool cancelled the reviewer's probe 0e824c (and A6's queued jobs): resubmitted at the
   head (below); A6's are the lead's.
 
+
+S7 step evidence at Xapiand:917da32c5 (all passed or killed): T2 turn test 261223-105601-58e17f, crash test
+261223-105602-cef47c, M-replay 261223-105612-79ca14 and M-close 261223-105615-9ddfec killed (--for A6, step evidence).
+Earlier at Xapiand:2f2e8cf60: crash test 261223-063753-071bd3 passed (10,610 checks); M-replay
+261223-063756-978de9 killed (`survive`: 0 of 250 at full and Linux, 4 of 6,008 checks failed); M-close
+261223-063759-bf119c killed (`closing`: group_checkpoints moved, 2 of 16 failed).
+
+## Result, T1-T3
+
+T1 (docs/perf/indexing-restructure.md, "indexing-throughput T1"): S/X docs/s 1.575 on C-logs and 2.832 on C-wiki
+(exclusive, 5 rounds, b35464 and 9f2fc2), CPU per document 0.588 and 0.430 of X's; C-logs short of 2x by 27% while
+using under 2 of 16 threads. open_for: forwarding changes neither concurrency (at most 2 background items, one build,
+never at the slot cap) nor docs/s at 16, 8 or 4 workers (0ef2a2, 1be2b8). Ranked steps: the serial stage capping
+C-logs first; allocation churn, one encode, builds and merges, open_for after it. Other jobs examined: 414319 (build
+and smoke, passed); 4e8cb4 and 29353f failed in the harness (`closing_floor` not on the profiler's path), requeued as
+17372c and a132a6.
+
+T2 and T3 (docs/perf/indexing-restructure.md; docs/mechanisms/indexing-pipeline.md): one leadership check per turn
+1.466x C-logs, 1.257x C-wiki docs/s (strict probes 0103b1, 4ac0e0); the slice's encode in K parallel chores 1.161x
+and 1.169x over T2 (exclusive a5a81a, fbf2d0; A/A 885206 1.004, b93e92 0.983), CPU per document +3.5% / +1.4%.
+Cross-job against X: about 2.69x C-logs, 4.02x C-wiki. Open: T3 short of plan; what the turn holds now.
+
