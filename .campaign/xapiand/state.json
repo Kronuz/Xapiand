@@ -58422,9 +58422,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T03:48:57",
+      "updated": "2026-12-24T03:49:26",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
