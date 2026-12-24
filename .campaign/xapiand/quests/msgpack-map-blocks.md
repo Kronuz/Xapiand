@@ -1,0 +1,46 @@
+# msgpack-map-blocks: msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)
+
+Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status msgpack-map-blocks`.
+
+## Outcome
+
+A MessagePack map's bodies (keys and values) live in one block per map instead of one heap node per
+element, as Xapiand's design docs/design/indexing-allocations.md (D2, S1; accepted at Xapiand:03517404c)
+specifies: links inside a block do not own it (a value body's `_key`, msgpack_class.h:590,
+msgpack_init.h:54), only a handle copied out of the block owns it; a nested body's `_parent` is taken
+from the enclosing block's owning alias (msgpack_init.h:516, :625; msgpack_ctor.h:133); a map's first
+block holds 8 keys; growth by `_put` chains blocks. Behavior and the wire format are unchanged.
+
+## Acceptance criteria
+
+Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
+needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
+(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
+(CI green at the landed commit) when no job can show it.
+
+- A1 A counting test: decoding, modifying (including a nested map changed after a search) and destroying maps of 1, 8, 9 and 1,000 keys allocates one block per map plus chained growth, and allocations equal frees; fails without the change.
+- A2 The existing test suite and fuzz corpus pass unchanged (decode, encode, modify, compare byte for byte), and ASan/UBSan is clean.
+- A3 Xapiand's indexing count at S1 (indexing-allocations, its counted mode) moves by the design's S1 delta: a map's index 40.0 / 30.1 to about 4 / 3 per document on C-logs / C-wiki, measured after the pin moves.
+- A4 [ci] CI green on msgpack's main at the landed commit.
+
+## Contracts
+
+<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
+quest depending on it can start before it lands.>
+
+## Decisions
+
+- Lead, 2026-12-23 (design check CHANGES D1-D4 on the lifecycle table): the block model makes ownership a rule set (in-block aliases, `away`, anchors, pins, orphan marks) and each review finds a new hole of F1's or F2's class, so the model is in question, not the rule. Next step is a bake-off, before more code: (a) the lifecycle table with D1-D4 fixed, against (b) main's ownership unchanged (every body its own control block) with its memory from a msgpack-private pool: `allocate_shared` and the map's hash nodes through a pool allocator whose chunk holds a map's bodies, freed bodies back on the pool's free list, the pool owned by the control blocks' allocator state (no cycle, churn reuses). Decided by allocations per document on C-logs / C-wiki at S1, CPU per document, peak memory under the review's churn loops, and the number of ownership rules; a prototype of each runs the counting test and the review's probes. R6 and R7 wait on it.
+- Lead, 2026-12-23 (fix round 1, journal R6, R7): R6 accepted: eager reclaim through a per-slot `away` count on the moved-out handle's deleter, and a parent anchor that expires with the parent, replace the earlier ruling's means (reclaim before chaining, `_lent` as a list); its cost (one allocation per handle moved out of a map, one anchor per array stored in a block) is counted in A1's test and reported. R7 is held for the design check of the lifecycle table (docs/mechanisms/map-blocks.md at msgpack:3d557ce): a slot pinned by a move deeper into its own tree is a documented limit only if the check finds no bounded alternative.
+<Decisions made, and by whom; open questions, naming the owner or the lead.>
+
+## May land early
+
+<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
+everything waits for the review; `land --upto` refuses then.>
+
+## Tasks
+
+<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
+after T0)`. Each merges into the quest branch on its own tests.>

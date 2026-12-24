@@ -47,6 +47,17 @@ D221 (lead, 2026-12-17): split from query-floor; C-logs met there. D198 applies:
   index phase and the gate's other phases stay on speed-floor's driver. Before/after reruns at
   master and at this branch with the C client; the r4 per-stage split rerun with it.
 
+- Lead, 2026-12-23 (r5 read, docs/perf/query-floor-wiki.md "r5" at Xapiand:00416dcfd): with the
+  C client, A3 is met at term, or, the `and` p99 cells and C-logs' agg cells; it misses at p50 for
+  and/count 1.10x faster than X, and/search 1.09x, phrase/count 1.10x, phrase/search 1.11x (strict
+  medians; A/A 0.87-1.16). For `and`, S is under X on every stage, so no site remains there. One
+  site is left: phrase's Operation-Time, 0.025-0.034 ms over X's in the latclient passes and
+  0.008-0.012 ms in the driver passes of the same job. It is the third site under D198: profile
+  it first in both passes, so the excess is located before any change, then one change with its
+  identity test, A/B beside an A/A. If it resolves, rerun the A3 table; if it does not (or the
+  excess does not reproduce), A3 is reported as measured and the remaining gap goes to the
+  owner. The target stands until then.
+
 ## May land early
 
 Each change with its identity test once it is measured.

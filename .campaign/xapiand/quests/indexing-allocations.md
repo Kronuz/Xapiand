@@ -36,6 +36,12 @@ quest depending on it can start before it lands.>
   (indexing-throughput's set, Kronuz/msgpack and strata as their own quests) join when
   indexing-throughput lands (`after`).
 
+- Lead, 2026-12-23 (design review, CHANGES B1-B4): the revision fixes B1-B4 and folds N1-N10.
+  Q1 (a): views only, strata owns what it keeps (B3). Q2 (a) once B2's links no longer own.
+  Q3 (a): merges count toward A3 (background work is not free); A3 is measured after
+  indexing-throughput lands. Q4: the msgpack, strata and prospect quests start once the revision's
+  re-check approves, and S4 lands with S5's pin bump (N8). A3's proof adds peak-memory rows (B1).
+
 ## May land early
 
 <Internal code behind tests, unless the quest is a format, wire or public API. "None" when
