@@ -17844,6 +17844,21 @@
         "todo": "38820f18"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-table (State 'ready for review' was set before the head b156346c9079: set State at b156346c9079; new): `campaign status indexing-table`, or park it with a reason\ntodo: answer master-rows-red (its journal waits on the lead: blocked on lead: file set for the fixes; it asks: Lead: the file set for the fixes (Next 1). Owner (through the lead): the ALLOW addition of Xapiand:T.; new): `campaign status master-rows-red`, answer it (`campaign message master-rows-red TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T12:32:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T12:32:28",
+      "by": "campaign",
+      "closed": "not ready: S3's remaining rows (B2, peak, identity, count cell, N17, move count) and its compile failure are in progress; one review after the last stage",
+      "id": "msg-1424",
+      "settles": {
+        "todo": "47c975ae"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says waiting on jobs 261224-120254-ff0d55 261224-120300-8a27c8 261224-120304-0065d8 261224-120308-6978d5 261224-120314-c07542 261224-120321-bc67d7 261224-120324-7e4665 261224-120331-6b3062 261224-120238-0007e8; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
     }
   ],
   "pins": [
