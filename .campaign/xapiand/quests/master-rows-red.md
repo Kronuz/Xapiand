@@ -5,32 +5,37 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Master's arm64 and FreeBSD workflows pass again, each red row attributed to its commit and cause.
+arm64 has been red on 10 of its last 11 master runs, since the memory-floor-wiki landing
+(Xapiand:19bb39afc): gate7c_rows fails on t10_lua (run 51197208722), then on t1_census
+(`offender Xapiand:T`) and t2_stored_asan ("a client that left mid-upload: volumes 7 -> 8, GET
+200") through run 51612011836 at 973056022, while ctest passes 285 of 285. FreeBSD fails
+cluster_process_single, _tokens and _removed with `PermissionError: 'lsof'` on its runner.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/dev/platform-rows-red.md`: per red row, the first red master commit (from
+  the workflow history), the cause at file:line with the run's log lines, and whether it is the
+  product, the row's harness or the runner.
+- A2 Each product cause is fixed with a test that fails without it; each harness cause is fixed
+  in the harness; a runner cause (lsof's permission) is worked around in the harness without
+  weakening what the row checks.
+- A3 [ci] arm64 and FreeBSD green on a dispatched run at the quest head (freebsd.yml dispatch
+  builds only; the rows run on master pushes, so the landing's master run is the final proof).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: attribution first (A1); the file set widens to the files A1 names. Gate and
+  CI workflow changes need the owner's explicit yes; a fix that edits a workflow file stops for it.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The A1 document.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor.
