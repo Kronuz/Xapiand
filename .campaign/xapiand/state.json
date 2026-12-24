@@ -17094,6 +17094,21 @@
         "todo": "98168339"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-throughput (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-throughput --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-throughput-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-throughput --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T18:49:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T18:49:37",
+      "by": "campaign",
+      "closed": "query-floor-wiki resumed: r5 jobs all ended; contributor writes the tables; suite and CI rerun queued",
+      "id": "msg-1377",
+      "settles": {
+        "todo": "3fb314ed"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-wiki (its journal waits on jobs 261223-143831-adff3e, 261223-143835-968395 and 261223-143954-148a11, which ended (done, failed) 2 h ago; new): `campaign status query-floor-wiki`, read them, or park it with a reason"
     }
   ],
   "pins": [
