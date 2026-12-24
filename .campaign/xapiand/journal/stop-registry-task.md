@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: waiting on jobs 261224-101720-82f936 261224-101721-bd2512 261224-101723-ab6936 (probes: A2's read-back failure at the merged head, attribution)
+State: ready for review (converge ruling 2026-12-24, design check APPROVE at 22ad6cdda; evidence reruns at this head)
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -82,6 +82,7 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
    exits 75, as in the failing job.
 
 ## Next
+- Lead, 2026-12-24 (design check F3): if A2's rerun hits the read-back again, classify it with the new print and file it in hunt.md (row 'stop_quorum_frozen: two acknowledged'); the quest does not loop on it unless node3's log ties it to the frozen life. A 404 at both nodes is a lost acknowledged write: it goes to the owner as a durability defect.
 
 1. Read the three probes (82f936 head, bd2512 pre-merge, ab6936 master): the count of read-back failures at each
    and the new print's answers. Then answer question 3 above: stop for the lead on (a) or a loss, or fix the test's
