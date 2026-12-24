@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261224-130323-8fc0dc 261224-130327-271e7c 261224-130330-9ab01c 261224-130334-9feab8 261224-130337-65dff9 261224-130344-8b42aa 261224-130351-5cbe16 261224-130358-457731 261224-130405-c84b78 261224-130409-12550b
+State: S3 done (r2 jobs at code de12a2285 passed, mutants failed: counted 8fc0dc, identity 271e7c, region 9ab01c, asserts 9feab8, ASan 65dff9, build-test 12550b; mutants 8b42aa, 5cbe16, 457731, c84b78); next S4 and S6 (prospect and strata quests), S5 after log-full-turn and S4, S1 per D227
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,9 +32,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. S3: this round's jobs (State); then the lead's review of S3.
-2. Lead: the S3 mutant jobs of the last round (8a27c8, c07542, bc67d7, 6b3062) ran mutants of Xapiand:c359e8ba6;
-   if the tool no longer counts them at the head, rebase those four refs onto it and resubmit.
+1. Lead: file S4 (prospect and strata, library half of D4) and S6 (prospect, D5) as their own quests, ordered before S5.
+2. S5 on this branch after log-full-turn lands and S4 is ready (its pin bump), then S1 per D227.
+3. One correctness review of the whole quest at the end, then land.
 
 ## Blocked on
 
