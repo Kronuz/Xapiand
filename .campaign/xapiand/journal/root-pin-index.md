@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,22 +9,30 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- Step 1 (before): prepare_admit declared in membership_root.h; cert-ca-replace's bench moved to
-  tests/cluster/test_root_admit_rate.cc (its sign_renewal part dropped: master has no `cas`); its
-  target in tests/cluster/CMakeLists.txt. Before measurement queued at this commit.
-- Step 2 (index): strata branch quest/xapiand/root-pin-index (strata-wt/xapiand/root-pin-index):
-  the alias family `A` + bytes -> node id; then Xapiand's pin/name aliases, pin bump, tests.
+- Index landed on the branch at Xapiand:08b2e1126 (membership_root.*, test, bench, mechanism doc);
+  strata pin Xapiand:6ba1ecb3a; lent tests/cluster/CMakeLists.txt at Xapiand:848c9b4c5 and
+  Xapiand:a05d5aae2. Mutants: refs/mutants/root-pin-index/{record,admit,retired,erase}
+  (.scratch/root-pin-index/mutants.py makes them on HEAD).
+- Local (quiet light, macOS, Release): `commands` OK; `model` seeds 1, 2, 3 x 10k commands OK,
+  about 2,500 applied each (786 admissions, 820 records, 449 removals, 123 retirements, 333
+  leaves for seed 2), about 1,000 aliases, 41 s each.
 
 ## Next
 
-1. Strata alias family green; Xapiand index (after.py in .scratch), tests, mutants, after measurement.
+1. docs/perf/root-admit-rate.md from 261223-231953-52bf7a (before) and 261223-232216-08db89
+   (after): p50 at N = 1k, 10k, 100k, uncommitted and committed, 1/p50; A3's bars (100k p50 at
+   most 2x the 1k p50; 1/p50 at 100k at least 1,110 a second). Linux VM not run (none free was
+   checked; budget): the lead decides whether A3 needs it.
 
 ## Blocked on
 
-Nothing yet.
+The lead, for landing (nothing blocks review):
+1. strata branch quest/xapiand/root-pin-index (strata:b3c20365, pushed; root alias family,
+   records test and corpus seeds) must land on strata main; then repin CMakeLists.txt to it
+   (Xapiand:6ba1ecb3a pins the branch commit, outside this quest's file set).
+2. tests/cluster/CMakeLists.txt (lent to stop-registry-task): Xapiand:848c9b4c5 (bench target)
+   and Xapiand:a05d5aae2 (test target), to carry.
+3. Ruling to confirm: a record whose new pin or name another node holds is refused (see Rulings).
 
 ## Evidence
 
@@ -37,11 +45,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending |
-| A2 | pending |
-| A3 | before (master's scan, bench at Xapiand:08f878c6b, strict macOS): 261223-231953-52bf7a (pending) |
+| A1 | (queued below) |
+| A2 | (queued below) |
+| A3 | before (scan, bench at Xapiand:08f878c6b): 261223-231953-52bf7a; after (index, Xapiand:a05d5aae2): 261223-232216-08db89; both strict macOS, pending |
 | A4 | [artifact] docs/mechanisms/root-pin-index.md |
-| A5 | pending |
+| A5 | (queued below) |
 
 Examined: 261223-224901-fb162b failed at Xapiand:848c9b4c5 (the moved bench's license comment
 unterminated, and `cluster::NodeId` is cert-ca-replace's): fixed at Xapiand:7390ecf3b and
