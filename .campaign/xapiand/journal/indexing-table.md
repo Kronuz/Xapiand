@@ -1,6 +1,6 @@
 # indexing-table: journal
 
-State: working (smoke jobs running)
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,6 +21,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Smoke: macOS 261224-055222-66ed15 (build both arms, ab/aa/sx at 1,000 docs, 2 rounds, both corpora); Linux VM builds
   261224-055227-0cce1c (after) -> 261224-055234-b75961 (before) -> smokes 261224-055241-2daac8 (logs),
   261224-055242-d621d8 (wiki; queued without a chain to logs' smoke: if it meets the VM in use it fails, harmless).
+- macOS smoke 261224-055222-66ed15 passed (186 s; both arms Mach-O x86_64, every mode and corpus summarized).
+  Linux after build 261224-055227-0cce1c passed (291 s, 1.0.0-alpha.10, fresh ~/itab/deps-S).
 
 ## Next
 
