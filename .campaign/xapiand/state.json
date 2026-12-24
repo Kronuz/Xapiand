@@ -17451,6 +17451,21 @@
         "todo": "8df176ec"
       },
       "text": "to do, critical path first:\ntodo: resume root-pin-index (nothing moved it for 61 min: waiting on landings: root-pin-aliases (then repin to strata main and rerun the suite, A1, A2 and A3 at the repinned head; the 15 jobs at 4713dacfb/bbf9243ce passed or killed as expected); new): `campaign status root-pin-index`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T05:20:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T05:20:02",
+      "by": "campaign",
+      "closed": "both reviews accepted at dc9a44a (design APPROVE Xapiand:2897f8c94, correctness confirmed by suite fdaa9f); status set to review; lands when consensus CI is green",
+      "id": "msg-1399",
+      "settles": {
+        "todo": "7bfc3ac8"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-snapshot-progress (its journal says waiting on jobs 261224-042853-fdaa9f 261224-042854-13659e 261224-042834-f2e121 261224-042839-845689 261224-042845-d1d3ce (fix round 4, C1 + N11, ready for review at consensus:dc9a44a, pushed; Evidence); then launch its correctness and design review; new): `campaign set consensus-snapshot-progress status=review`"
     }
   ],
   "pins": [
