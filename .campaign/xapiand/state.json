@@ -57656,6 +57656,8 @@
     "stop-registry-task": {
       "accepted": {},
       "after": [],
+      "base": "12d5de49a26254d82d724f99907f8cb367fc9309",
+      "branch": "quest/xapiand/stop-registry-task",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -57675,11 +57677,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: query-floor-wiki lists src/manager.* (site E) but has not edited it (empty diff at its head); its r6 work is the phrase request path; coordinate by message",
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-23T19:43:40"
+      "updated": "2026-12-23T19:44:46",
+      "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
       "accepted": {
