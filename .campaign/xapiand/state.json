@@ -52450,9 +52450,140 @@
           "from": "4281e333c8e81095723976f237d324990bd730ad",
           "reason": "changes 1-3 (lazy body unpacker, per-thread stored-frame buffer, histogram key cached per run) per the quest file's May land early and the lead's 2026-12-21 contract: identity on both corpora (1fd96f, b4392a), suite ce5d28, t2 31a283/8b17c5, CI 50931863041 green at aaf866f6a; agg_histogram 34% faster at p50, no class slower beyond the 10% A/A spread",
           "tested": "aaf866f6a1f5b26428737a110363dcc5787608a5"
+        },
+        {
+          "at": "2026-12-24T15:59:27",
+          "ci": {
+            "carried": true,
+            "commit": "042c264268b9aba5b1aafe3a1df7ace906b94e96",
+            "runs": [
+              51647983814
+            ]
+          },
+          "commit": "5507a40643ccbf515dcff0afb4aee81301b9a703",
+          "criteria": {
+            "A1": "261224-125355-9baa1e (passed at 053d69bc3eec; only 1 merge from main since, none touching its files)",
+            "A2": "261224-153720-2cca0e",
+            "A4": "`docs/perf/query-floor-wiki.md` (sections \"A1\" and \"Decisions on changes 1-3\"): no change in prospect, termdict, automata or strata; every change is in Xapiand, so no pin commit. None left unlanded."
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "908ef1c2a00a517fcb37a59505d26aec1fb7d6ec",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-125355-9baa1e",
+              "level": "light",
+              "seconds": 1532.1,
+              "state": "done",
+              "what": "query-floor-wiki check build-test at 908ef1c2a00a"
+            }
+          ],
+          "final": true,
+          "from": "1361d2b00eddf9baef2e0386369ad3ea06581cfc",
+          "reason": "",
+          "tested": "ad2bb08f764fb8ee558921d018dc28b8dd457bc8"
         }
       ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-23T04:35:16",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T04:35:16",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: agreed, conditional on ab/nm. If ab/nm confirms t6 (5 rounds against an A/A), src/msgpack.cc joins the set and the two http_lib sites go through the http library: a quest there with its tests, then the pin. One mechanism, not four pools: the per-request scratch that change 4 gives rapidjson should be the shape every Xapiand site uses (one per-thread buffer type, reused), and http gets its own reuse for its two sites behind its API; say in the plan why any site can't share it. If ab/nm doesn't confirm, drop site M and rank the next."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T06:29:42",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T06:29:42",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: site E's files are in the set (LRU released by indexing-throughput). Deciding A/Bs may use a longer latency phase, named in each job; the gate's harness stays. Quest file Decisions, 2026-12-23."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T06:39:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T06:39:53",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead: tests/test_node.cc is in the set; apply the parked E1 test (.scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch) with a fails-without job."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T08:26:05",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T08:26:05",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead: option (a): site E is one change, pieces land together, one A/B with an A/A; each piece keeps its test and identity. Quest file Decisions, 2026-12-23."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T08:41:06",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T08:41:06",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Lead: wide_search.*, schemas_lru.* and tests/test_endpoint.cc are in the set. Build pass_gates (search_views.cc, held by indexing-throughput) on your branch; it joins when indexing-throughput lands, and this quest lands after it."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T14:26:16",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T14:26:16",
+          "by": "lead",
+          "id": "msg-6",
+          "text": "Lead: answered by the owner, D224 (PLAN.md, quest file Decisions): A3's latency phase uses a C client under harness/latency/; the current contributor is building it."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T19:05:27",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T19:05:27",
+          "by": "lead",
+          "id": "msg-7",
+          "text": "Lead's r5 ruling (quest file Decisions, last entry, on master): phrase Operation-Time is the third site under D198; profile it in both passes first, then one change, A/B beside an A/A; if it does not resolve, A3 is reported as measured and the gap goes to the owner. The target stands. Set State off 'blocked on lead' in the journal."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T19:44:50",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "5507a40643cc",
+          "at": "2026-12-23T19:44:50",
+          "by": "lead",
+          "id": "msg-8",
+          "text": "Lead: stop-registry-task (new) edits src/manager.cc (the stop's drain); your set lists src/manager.*, which you have not edited. If you need to edit it, tell the lead first."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "query-floor"
@@ -52461,10 +52592,10 @@
       "reason": "Owner D228 authorized the denied journal commit (committed by the lead)",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-24T14:03:26",
-      "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
+      "updated": "2026-12-24T16:00:05",
+      "worktree": ""
     },
     "queryparser-restructure": {
       "accepted": {},
