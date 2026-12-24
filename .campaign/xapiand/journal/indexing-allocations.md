@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -64,11 +64,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. S2: the change (map_values flat, Data's scratch record, `_pending_terms` views, doc_field's name), then the round's jobs.
+1. S2: the lead rules on the counted bound (Blocked on); then the counted job at the ruled bound.
 
 ## Blocked on
 
-Nothing.
+- Lead: S2's counted bound. Written from the design's rows (rule: parent minus rows plus one per document) it
+  is unreachable in the cells: S2 removes every row in full where the cells hold it, but the record row's other 4
+  (`Data::Data`'s parse 3, the finalise side) run in the shard's turn, outside both cells, and the id row's last
+  copy is `StrataDocument`'s value (S3). Measured: prepare 107.32 / 90.08, take 108.47 / 91.29 against 103.32 /
+  85.31 and 103.55 / 86.56 (docs/perf/indexing-allocations.md, per-site table). Options: (a) the bound from the
+  rows as the cells hold them: prepare 108.30 / 91.04, take 109.53 / 92.29 (passes by about one); (b) keep the
+  design's bound and widen S2 to the out-of-cell sites (finalise_write is shard.cc, S3's file set); (c) move the
+  bound to the server count. Recommend (a), with the server count recording the out-of-cell part.
 
 ## Evidence
 
