@@ -23,9 +23,13 @@
 
 #pragma once
 
+#include <cstddef>                                // for std::size_t
 #include <cstdint>
+#include <memory>                                 // for std::construct_at, std::destroy_n
+#include <new>                                    // for std::launder
 #include <string>
 #include <string_view>
+#include <utility>                                // for std::forward, std::move
 #include <vector>                                 // for std::vector
 #include <set>                                    // for std::set
 
@@ -123,6 +127,101 @@ struct accept_preference_comp {
 using accept_set_t = std::set<Accept, accept_preference_comp<Accept>>;
 
 
+// A few elements inline and the rest on the heap, contiguous either way: a record holds its main object and rarely
+// more (docs/design/indexing-allocations.md, D3.4). Once past N, every element moves to the heap until clear().
+template <typename T, std::size_t N>
+class InlineVector {
+	alignas(T) unsigned char inline_[N * sizeof(T)];
+	std::size_t inline_size_ = 0;
+	std::vector<T> heap_;   // every element, while more than N are held
+
+	T* inline_data() noexcept { return std::launder(reinterpret_cast<T*>(inline_)); }
+	const T* inline_data() const noexcept { return std::launder(reinterpret_cast<const T*>(inline_)); }
+
+	void spill() {
+		heap_.reserve(2 * N);
+		for (std::size_t i = 0; i < inline_size_; ++i) {
+			heap_.push_back(std::move(inline_data()[i]));
+		}
+		std::destroy_n(inline_data(), inline_size_);
+		inline_size_ = 0;
+	}
+
+public:
+	InlineVector() noexcept = default;
+
+	InlineVector(const InlineVector& other) {
+		for (const auto& v : other) {
+			emplace_back(v);
+		}
+	}
+
+	InlineVector(InlineVector&& other) noexcept : heap_(std::move(other.heap_)) {
+		for (std::size_t i = 0; i < other.inline_size_; ++i) {
+			std::construct_at(inline_data() + i, std::move(other.inline_data()[i]));
+		}
+		inline_size_ = other.inline_size_;
+		other.clear();
+	}
+
+	InlineVector& operator=(const InlineVector& other) {
+		if (this != &other) {
+			clear();
+			for (const auto& v : other) {
+				emplace_back(v);
+			}
+		}
+		return *this;
+	}
+
+	InlineVector& operator=(InlineVector&& other) noexcept {
+		if (this != &other) {
+			clear();
+			heap_ = std::move(other.heap_);
+			for (std::size_t i = 0; i < other.inline_size_; ++i) {
+				std::construct_at(inline_data() + i, std::move(other.inline_data()[i]));
+			}
+			inline_size_ = other.inline_size_;
+			other.clear();
+		}
+		return *this;
+	}
+
+	~InlineVector() { std::destroy_n(inline_data(), inline_size_); }
+
+	template <typename... Args>
+	T& emplace_back(Args&&... args) {
+		if (heap_.empty()) {
+			if (inline_size_ < N) {
+				auto* v = std::construct_at(inline_data() + inline_size_, std::forward<Args>(args)...);
+				++inline_size_;
+				return *v;
+			}
+			T v(std::forward<Args>(args)...);   // built before the spill: args may name an element
+			spill();
+			return heap_.emplace_back(std::move(v));
+		}
+		return heap_.emplace_back(std::forward<Args>(args)...);
+	}
+
+	// Empties it; the heap keeps its capacity.
+	void clear() noexcept {
+		std::destroy_n(inline_data(), inline_size_);
+		inline_size_ = 0;
+		heap_.clear();
+	}
+
+	T* begin() noexcept { return heap_.empty() ? inline_data() : heap_.data(); }
+	T* end() noexcept { return begin() + size(); }
+	const T* begin() const noexcept { return heap_.empty() ? inline_data() : heap_.data(); }
+	const T* end() const noexcept { return begin() + size(); }
+	std::size_t size() const noexcept { return heap_.empty() ? inline_size_ : heap_.size(); }
+	bool empty() const noexcept { return size() == 0; }
+	T& operator[](std::size_t i) noexcept { return begin()[i]; }
+	const T& operator[](std::size_t i) const noexcept { return begin()[i]; }
+};
+
+
 class Locator {
 	std::string _raw_holder;
 	mutable std::string _raw_decompressed;
@@ -177,7 +276,8 @@ public:
 
 	static Locator unserialize(std::string_view locator_str);
 
-	std::string serialize() const;
+	// Appends its serialized form to `out`; nothing when it has no data.
+	void serialize_into(std::string& out) const;
 
 	// How many records this process has zstd-compressed (tests count a write's compressions).
 	static std::uint64_t compressions() noexcept;
@@ -191,17 +291,21 @@ public:
 
 
 class Data {
-	std::string serialized;
-	std::vector<Locator> locators;
+public:
+	using Locators = InlineVector<Locator, 2>;
 
-	std::vector<Locator> pending;
+private:
+	std::string serialized;
+	Locators locators;
+
+	Locators pending;
 
 	void feed(std::string&& new_serialized, std::string&& new_version);
 
 	// Reads the locators from `serialized`: each views these bytes.
 	void parse();
 
-	void flush(const std::vector<Locator>& ops);
+	void flush(const Locators& ops);
 
 public:
 	mutable std::string version;
@@ -254,13 +358,13 @@ public:
 
 	size_t size() const;
 
-	std::vector<Locator>::iterator begin();
+	Locator* begin();
 
-	std::vector<Locator>::iterator end();
+	Locator* end();
 
-	std::vector<Locator>::const_iterator begin() const;
+	const Locator* begin() const;
 
-	std::vector<Locator>::const_iterator end() const;
+	const Locator* end() const;
 
 	const Locator* get(const ct_type_t& ct_type) const;
 
@@ -268,6 +372,10 @@ public:
 
 	// Sets the main object; `compress` false keeps it raw for a later writer to compress once.
 	void set_obj(const MsgPack& object, bool compress = true);
+
+	// The record `set_obj(object, false)` then `flush()` would leave, as `serialize()` returns it, with this data
+	// unchanged: built in the thread's scratch and copied out once (docs/design/indexing-allocations.md, D3.4).
+	std::string record_with(const MsgPack& object) const;
 
 	std::pair<const Locator*, const Accept*> get_accepted(const accept_set_t& accept_set, const ct_type_t& mime_type = {}) const;
 };

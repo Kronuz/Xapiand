@@ -27,7 +27,8 @@
 //
 //   XAPIAND_IR_LOGS, XAPIAND_IR_WIKI   the corpora (sample-200000/logs.ndjson, sample-50000/wiki.ndjson); the counted
 //                                      cells skip without them (XAPIAND_IR_REQUIRE=1 fails instead)
-//   XAPIAND_IR_CELL=prepare            the prepare cell alone, with no node (a count_interpose run's sites)
+//   XAPIAND_IR_CELL=prepare            the prepare cell alone, with no node
+//   XAPIAND_IR_SITES=1                 also print each cell's allocation sites (first two frames in this binary)
 //
 // The scripted cell runs without corpora: a prepare whose root script reads the stored document suspends in
 // call_script and resumes on another worker; with asserts on, the thread scratch's guards hold across it (L2).
@@ -37,6 +38,7 @@
 
 #include <signal.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -57,7 +59,13 @@
 #include <thread>
 #include <vector>
 
+#include <cxxabi.h>
+#include <dlfcn.h>
 #include <pthread.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
+#endif
 
 #include "database/flags.h"
 #include "database/handler.h"
@@ -105,15 +113,108 @@ std::atomic<std::uint64_t> counted{0};
 #if IR_COUNTED
 constexpr std::uint32_t MALLOC_LOG_TYPE_ALLOCATE = 2;
 
+// With XAPIAND_IR_SITES=1 the hook also keys each allocation by its first two return addresses in this binary.
+struct Site {
+	std::atomic<std::uint64_t> key{0};
+	std::uintptr_t a = 0, b = 0;
+	std::atomic<std::uint64_t> calls{0};
+};
+constexpr std::size_t SITES = 1 << 16;
+Site sites[SITES];
+bool record_sites = false;
+std::uintptr_t text_lo = 0, text_hi = 0;
+
+void note_site() {
+	std::uintptr_t f[2] = {0, 0};
+	int got = 0;
+	auto* fp = static_cast<std::uintptr_t*>(__builtin_frame_address(0));
+	for (int depth = 0; fp != nullptr && depth < 32 && got < 2; ++depth) {
+		const auto ret = fp[1];
+		if (ret >= text_lo && ret < text_hi) {
+			f[got++] = ret;
+		}
+		auto* next = reinterpret_cast<std::uintptr_t*>(fp[0]);
+		if (next <= fp || reinterpret_cast<std::uintptr_t>(next) - reinterpret_cast<std::uintptr_t>(fp) > (1u << 20)) {
+			break;
+		}
+		fp = next;
+	}
+	const std::uint64_t key = (f[0] * 0x9E3779B97F4A7C15ull) ^ (f[1] * 0xC2B2AE3D27D4EB4Full) ^ 1;
+	for (std::size_t i = 0, h = (key >> 40) & (SITES - 1); i < 64; ++i, h = (h + 1) & (SITES - 1)) {
+		auto cur = sites[h].key.load(std::memory_order_acquire);
+		if (cur == 0) {
+			std::uint64_t zero = 0;
+			if (sites[h].key.compare_exchange_strong(zero, key)) {
+				sites[h].a = f[0];
+				sites[h].b = f[1];
+				cur = key;
+			} else {
+				cur = zero;
+			}
+		}
+		if (cur == key) {
+			sites[h].calls.fetch_add(1, std::memory_order_relaxed);
+			return;
+		}
+	}
+}
+
 void count_hook(uint32_t type, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t) {
 	if ((type & MALLOC_LOG_TYPE_ALLOCATE) == 0) {
 		return;
 	}
 	if (count_all.load(std::memory_order_relaxed) || pthread_equal(pthread_self(), count_thread.load(std::memory_order_relaxed))) {
 		counted.fetch_add(1, std::memory_order_relaxed);
+		if (record_sites) {
+			note_site();
+		}
+	}
+}
+
+std::string symbol(std::uintptr_t addr) {
+	Dl_info info{};
+	if (addr == 0 || ::dladdr(reinterpret_cast<void*>(addr), &info) == 0 || info.dli_sname == nullptr) {
+		return addr == 0 ? std::string("-") : std::to_string(addr);
+	}
+	int status = 0;
+	char* demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+	std::string name = status == 0 && demangled != nullptr ? demangled : info.dli_sname;
+	std::free(demangled);
+	if (name.size() > 90) {
+		name = name.substr(0, 90);
+	}
+	return name + " + " + std::to_string(addr - reinterpret_cast<std::uintptr_t>(info.dli_saddr));
+}
+
+// Prints the recorded sites with at least 0.05 allocations per document, and forgets them.
+void print_sites(const char* what, std::size_t docs) {
+	std::vector<const Site*> found;
+	for (const auto& site : sites) {
+		if (site.calls.load() * 20 >= docs) {
+			found.push_back(&site);
+		}
+	}
+	std::sort(found.begin(), found.end(), [](const Site* x, const Site* y) { return x->calls.load() > y->calls.load(); });
+	for (const auto* site : found) {
+		std::printf("  site %s %7.2f  %s <- %s\n", what, static_cast<double>(site->calls.load()) / static_cast<double>(docs), symbol(site->a).c_str(), symbol(site->b).c_str());
+	}
+	for (auto& site : sites) {
+		site.key.store(0);
+		site.calls.store(0);
 	}
 }
 #endif
+
+void init_sites() {
+#if IR_COUNTED
+	record_sites = getenv("XAPIAND_IR_SITES") != nullptr;
+	const auto* mh = reinterpret_cast<const struct mach_header_64*>(_dyld_get_image_header(0));
+	unsigned long size = 0;
+	const auto* text = getsectiondata(mh, "__TEXT", "__text", &size);
+	text_lo = reinterpret_cast<std::uintptr_t>(text);
+	text_hi = text_lo + size;
+#endif
+}
 
 // Counts the allocations `f` makes: on this thread, or on every thread with `all`.
 template <typename F>
@@ -378,6 +479,11 @@ double count_prepare(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 		}
 	}
 	CHECK_EQ(errors, std::size_t{0});
+#if IR_COUNTED
+	if (record_sites) {
+		print_sites(corpus.name, bodies.size());
+	}
+#endif
 	return static_cast<double>(total) / static_cast<double>(bodies.size());
 }
 
@@ -401,6 +507,11 @@ double count_take(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 	auto batch = copies(docs, 1, docs.size());
 	const auto n = batch.size();
 	const auto total = count_allocations(true, [&] { engine::sync_wait(indexer->index(batch)); });
+#if IR_COUNTED
+	if (record_sites) {
+		print_sites(corpus.name, n);
+	}
+#endif
 	CHECK_EQ(indexer->pending(), n);
 	engine::sync_wait(indexer->commit());
 	DocIndexer::seams.pending_bytes = 0;
@@ -410,6 +521,7 @@ double count_take(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 }
 
 void test_allocations_per_document_at_the_bound() {
+	init_sites();
 	bool any = false;
 	for (const auto& corpus : corpora()) {
 		const auto path = getenv_str(corpus.env);

@@ -87,6 +87,37 @@ required_spc_t _get_data_id(required_spc_t& spc_id, const MsgPack& id_properties
  * |_____|_____|_____|_____|_____|_____|_____|_____|
  */
 
+SlotValues::Buffers&
+SlotValues::spare() noexcept
+{
+	thread_local Buffers buffers;
+	return buffers;
+}
+
+
+SlotValues::SlotValues() noexcept
+{
+	auto& s = spare();
+	bytes_.swap(s.bytes);
+	entries_.swap(s.entries);
+	values_.swap(s.values);
+}
+
+
+SlotValues::~SlotValues()
+{
+	// Keeps the larger buffers, up to 1 MiB of value bytes.
+	auto& s = spare();
+	clear();
+	values_.clear();
+	if (bytes_.capacity() > s.bytes.capacity() && bytes_.capacity() <= (1 << 20)) {
+		bytes_.swap(s.bytes);
+		entries_.swap(s.entries);
+		values_.swap(s.values);
+	}
+}
+
+
 task::task<std::tuple<std::string, engine::Document, MsgPack>>
 Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq)
 {
@@ -387,11 +418,11 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		index_fields(properties, doc, data_ptr, fields);
 		memo_ = nullptr;
 
-		for (const auto& elem : map_values) {
-			const auto val_ser = StringList::serialize(elem.second.begin(), elem.second.end());
-			doc.add_value(elem.first, val_ser);
-			L_INDEX("Slot: {}  Values: {}", elem.first, repr(val_ser));
-		}
+		map_values.take([&doc](engine::valueno slot, const SlotValues::Value* first, const SlotValues::Value* last) {
+			auto val_ser = StringList::serialize(first, last);
+			L_INDEX("Slot: {}  Values: {}", slot, repr(val_ser));
+			doc.add_value(slot, std::move(val_ser));
+		});
 
 		if (term_id != NEW_NUMERIC_KEY) {
 			doc.set_key(term_id);  // a new numeric id's key is set when the shard issues it

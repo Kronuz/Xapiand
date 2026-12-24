@@ -92,6 +92,18 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- S2: `map_values` becomes `SlotValues` (schema.h), a member of the Schema like the map it replaces: one walk uses a
+  Schema at a time and nothing in it crosses a suspension, so it keeps its capacity per Schema with no guard. Sorted
+  and deduplicated per slot at `take`, the order and bytes `std::set` gave (identity harness proves it).
+- S2: the record scratch (data.cc) is one thread_local pair (packed object, record) behind `ScratchLease`, whose Debug
+  asserts are L2's guard (not taken twice; released on the taking thread); capacities above 1 MiB are dropped.
+- S2: `finish_prepared` no longer mutates `data`: `Data::record_with(object)` writes the record `set_obj(o, false)` then
+  `flush()` would, straight from scratch, copied once into the document.
+- S2: `Locator::serialize()` (one caller) becomes `serialize_into(out)`; the locator lists are an inline vector of 2.
+- S2: `_pending_terms` is `PendingKeys`, views of the native document's key (stable: `native_` is a unique_ptr held by
+  the pending Admitted until `apply_pending`'s swap clears the set) or of `NEW_NUMERIC_KEY`; N19's assert in `pend`.
+- S2: `doc_field` names a field under 128 bytes on the stack.
+
 - Revision 4: the group-less write applies from its log form (not a heap copy): one apply input for both paths; it
   runs only on pools without the server's groups (manager.cc:551), so A3's load never takes it.
 - Revision 4: `DB_SLOT_SHARDS` leaves the document (a placement argument), since its only reader is shard.cc:1216 and

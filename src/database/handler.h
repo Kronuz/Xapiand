@@ -25,6 +25,7 @@
 
 #include "config.h"
 
+#include <algorithm>                         // for std::fill, std::max
 #include <atomic>                            // for std::atomic
 #include <cassert>                           // for assert
 #include <chrono>                            // for std::chrono
@@ -504,6 +505,60 @@ struct DocIndexerStats {
 // an apply slice takes, with a step awaited on the loop between two slices (the turn released) given the term of the
 // slice's last write and whether it missed, the shard (plus one) whose next placement read times out busy, and the
 // pending writes' bound in bytes (1: each round of objects is written before the next).
+// The keys of an indexer's pending writes (docs/design/indexing-allocations.md, D3.5): views of each document's key
+// in its native object, which stays in place when the pending writes move, or of NEW_NUMERIC_KEY; open addressing
+// over a power-of-two table kept across generations, so a generation's keys allocate nothing once it has grown.
+class PendingKeys {
+	std::vector<std::string_view> slots_;   // an empty view is a free slot: no key is empty
+	std::size_t size_ = 0;
+
+	std::size_t slot_of(std::string_view key) const noexcept {
+		const auto mask = slots_.size() - 1;
+		auto i = std::hash<std::string_view>{}(key) & mask;
+		while (!slots_[i].empty() && slots_[i] != key) {
+			i = (i + 1) & mask;
+		}
+		return i;
+	}
+
+public:
+	bool contains(std::string_view key) const noexcept {
+		return !slots_.empty() && !slots_[slot_of(key)].empty();
+	}
+
+	// Adds a key, viewed: its bytes must stay in place until clear().
+	void insert(std::string_view key) {
+		assert(!key.empty());
+		if (2 * (size_ + 1) > slots_.size()) {
+			std::vector<std::string_view> old(std::max<std::size_t>(64, 2 * slots_.size()));
+			old.swap(slots_);
+			size_ = 0;
+			for (auto k : old) {
+				if (!k.empty()) {
+					slots_[slot_of(k)] = k;
+					++size_;
+				}
+			}
+		}
+		auto& slot = slots_[slot_of(key)];
+		if (slot.empty()) {
+			slot = key;
+			++size_;
+		}
+	}
+
+	// Forgets every key; the table keeps its size.
+	void clear() noexcept {
+		if (size_ != 0) {
+			std::fill(slots_.begin(), slots_.end(), std::string_view());
+			size_ = 0;
+		}
+	}
+
+	std::size_t size() const noexcept { return size_; }
+};
+
+
 struct DocIndexerSeams {
 	std::atomic<std::size_t> objects_per_prepare{0};
 	std::atomic<std::size_t> writes_per_slice{0};
@@ -551,7 +606,7 @@ class DocIndexer {
 	// objects. Each holds what its prepare left, not its parsed object. `_pending_terms` are their keys,
 	// `_pending_bytes` what they hold in memory (their bound's measure).
 	std::vector<Admitted> _pending;
-	std::unordered_set<std::string> _pending_terms;
+	PendingKeys _pending_terms;
 	size_t _pending_bytes = 0;
 
 	// index(), and with `close` the writes still pending.

@@ -69,6 +69,7 @@
 #include "engine/host_asio.h"               // for engine::AsioHost, engine::counted
 #include "engine/open.h"                    // for engine::check
 #include "engine/search.h"                  // for engine::search, prepare
+#include "engine/strata/document.h"      // for engine::strata::StrataDocument::key
 #include "engine/sync.h"                    // for engine::sync_wait
 #include "query_dsl.h"                      // for QueryDSL
 #include "random.hh"                        // for random_int
@@ -317,16 +318,14 @@ take_op_type(MsgPack& body)
 
 
 // Finishes a prepared document: its record, raw (finalise_write compresses it once, in the shard's turn), and the
-// version the write asks for. After Schema::index, which reads `data` for a script's old document.
+// version the write asks for. After Schema::index, which reads `data` for a script's old document; `data` is left as
+// it was.
 static void
-finish_prepared(std::tuple<std::string, engine::Document, MsgPack>& prepared, Data& data, engine::rev document_ver)
+finish_prepared(std::tuple<std::string, engine::Document, MsgPack>& prepared, const Data& data, engine::rev document_ver)
 {
 	auto& doc = std::get<1>(prepared);
-	data.set_obj(std::get<2>(prepared), false);
-	data.flush();
-	auto serialized = data.serialize();
-	if (!serialized.empty()) {
-		doc.set_data(serialized);
+	if (auto record = data.record_with(std::get<2>(prepared)); !record.empty()) {
+		doc.set_data(std::move(record));
 	}
 	if (document_ver != UNKNOWN_REVISION) {
 		doc.add_value(DB_SLOT_VERSION, Serialize::version(document_ver));
@@ -3507,8 +3506,12 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	const auto pending_bound = bound_seam != 0 ? bound_seam : PENDING_BYTES * std::max<std::size_t>(1, children);
 	const auto pend = [this, pending_bound](Admitted& one) {
 		if (const auto& term = one.term(); !one.error && !term.empty()) {
-			_pending_bytes += sizeof(Admitted) + std::get<1>(*one.prepared).held_bytes() + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE;
-			_pending_terms.insert(term);
+			const auto& doc = std::get<1>(*one.prepared);
+			_pending_bytes += sizeof(Admitted) + doc.held_bytes() + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE;
+			// The key's view is the native object's (it stays in place) or the constant's, never the term's.
+			const auto& key = static_cast<const engine::strata::StrataDocument&>(doc.native()).key();
+			assert(key == term || term == NEW_NUMERIC_KEY);
+			_pending_terms.insert(term == NEW_NUMERIC_KEY ? NEW_NUMERIC_KEY : std::string_view(key));
 		}
 		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers});
 		return _pending_bytes >= pending_bound;
@@ -3729,7 +3732,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		Admitted one{*idx, std::move(obj), {}, {}, {}};
 		const auto key = co_await merge_key(*one.obj);
 		// Its read sees every earlier write of its id: a new id's document (no key yet) could be it too.
-		if (const bool new_pending = _pending_terms.contains(std::string(NEW_NUMERIC_KEY)); key.empty() || _pending_terms.contains(key) || new_pending) {
+		if (const bool new_pending = _pending_terms.contains(NEW_NUMERIC_KEY); key.empty() || _pending_terms.contains(key) || new_pending) {
 			// The pending new ids go above the id it names, but an update's (it applies to what the id names then).
 			const auto later = new_pending && !updates_an_id(*one.obj) ? co_await named_id(*one.obj) : 0;
 			co_await apply_pending(later);
