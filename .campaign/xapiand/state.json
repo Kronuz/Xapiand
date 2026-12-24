@@ -113,6 +113,24 @@
       "evidence": 121,
       "extend": 3
     },
+    "consensus-snapshot-progress": {
+      "at": 1798086999.131606,
+      "base": {
+        "correctness": 2,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-23T22:36:41",
+          "was": "converge consensus-snapshot-progress: a blocking correctness finding of class 'progress stamp per moving chunk, each site tested' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge consensus-snapshot-progress --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 2,
+      "ruling": {
+        "text": "One site moves the install position: every receiver install step (each 64 KiB read back, each bundle chunk, each storage step) calls one advance function; the docs claim only the steps a test drives. One parameterized test makes each step in turn outlast snapshot_timeout while each step stays within it, and checks the flight ends Installed; the mutant at the one site (position only on phase change, probe 64bae5's) fails it for every step. N6's exact-Accepted count folds into the same test."
+      }
+    },
     "indexing-restructure": {
       "at": 1797877560.3604622,
       "base": {
@@ -26712,7 +26730,8 @@
       "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -26721,7 +26740,7 @@
       "risk": "high",
       "status": "review",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-23T18:45:14",
+      "updated": "2026-12-23T22:36:41",
       "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
     },
     "consensus-spki-pin": {
