@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: waiting on jobs (A6, at Xapiand:f86ba3cdb) 00f6b4 69c646 09f2bf c2245b 7e5eac a48981 dfdc66 8e8737 89d0db afe0a5 9a6f3b f5bcfb 206ae9 2eb7b0 23fd25 e4b372 642b15 a1986c a21ed2
+State: ready for review (fix round 1: C1, C3, C5, C6 at Xapiand:d3ba2eb3a)
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,27 +12,21 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A6 final table at Xapiand:f86ba3cdb (the head under review), against master's merge-base Xapiand:fda5726eb.
-  macOS (exclusive, 5 rounds, S X X S, speed-floor's driver; drivers in the home's .scratch/xapiand/indexing-throughput:
-  ab.sh, sx.sh; dry run at 1,000 docs passed, a6/dry-mac.log): ab logs 261223-180317-00f6b4, aa logs
-  261223-180320-69c646, sx logs 261223-180323-09f2bf, ab wiki 261223-180327-c2245b, aa wiki 261223-180332-7e5eac, sx
-  wiki 261223-180335-a48981; outputs a6/mac (ab, aa) and a6/mac-sx. Linux (document-gate's VM, D105; driver
-  a6/linux/job.sh, guest dir ~/it, memory-floor-linux's recipe with arms S, B = merge-base, X = its ~/mf/build-X and A
-  = S again, S B X A in odd rounds, A X B S in even): VM builds 261223-180059-dfdc66 (S), 261223-180105-8e8737 (B),
-  light, chained. Dry run 261223-180449-89d0db (light probe, `job.sh measure logs 1000 1`, after the B build), then
-  ten exclusive measure jobs after it, rows in a6/linux/out/CORPUS-LIMIT-rK/rows.tsv (docs/s, CPU per 1,000 docs,
-  cgroup cpu.stat us per doc, memory.peak, anon/file maxima, disk bytes): logs r1 261223-180453-afe0a5, wiki r1
-  261223-180456-9a6f3b, logs r2 261223-180459-f5bcfb, wiki r2 261223-180502-206ae9, logs r3 261223-180505-2eb7b0,
-  wiki r3 261223-180508-23fd25, logs r4 261223-180511-e4b372, wiki r4 261223-180515-642b15, logs r5
-  261223-180518-a1986c, wiki r5 261223-180522-a21ed2. A failed dry run skips them: fix a6/linux/vm/ (not part of the
-  jobs' identity; job.sh is) and resubmit.
+- Fix round 1 (correctness review C1-C6), code at Xapiand:d3ba2eb3a. C1: the seam adds one to the term the slice's
+  leadership read answers (shard.cc restore_slice), so `lead.term != entry.ready_term_` is what fails it; `moved`'s
+  checks unchanged. Locally: `moved` passes at the fix (6 checks); the mutant without the compare fails it (2 of 6:
+  the reply and the count). C5: apply_slice schedules the autocommit before rethrowing a cut. C3: the S7 table and
+  its proof paragraph state macOS plain as measured (0 of 250 kept). C6: the three .scratch harness edits were
+  formatter-only reflows (88 columns), reverted; lapsed mutants resubmitted at the head (below). The local commit
+  moved the quest head and the tool cancelled the reviewer's probe 0e824c (and A6's queued jobs): resubmitted at the
+  head (below); A6's are the lead's.
 
 ## Next
 
-1. A5's jobs: crash test 9ded3f, TSan 0e8a1c, mutant 9c37f4 (must FAIL), suite 0bfcc8. Then CI at the pushed head
-   (the async check, and the TSan job's crash test: a recurrence now prints its stack).
-2. A6: when the jobs above end, the final table in docs/perf/indexing-restructure.md (macOS: ab/aa/sx summaries in
-   the jobs' logs; Linux: medians of the rows.tsv per arm; S/B with A/A beside it, S/X), losses stated.
+1. Fix round 1's jobs (Evidence): turn tests, the C1 mutant (must FAIL `moved`), the refreshed mutants, TSan, the
+   suite, the reviewer's soak for C2. Soak: a stack names the `owner_break` site (fix with a fails-without test if it
+   is this branch's); a pass is "no repro in 20 min", C2 left to the lead.
+2. A6 (the lead's resubmission): the final table in docs/perf/indexing-restructure.md when its jobs end.
 
 ## For the lead
 
@@ -42,27 +36,13 @@ belong to other quests or files. A3's 5x is indexing-allocations'.
 
 ## Blocked on
 
-1. Lead: the CI TSan abort (owner_break in the crash test's plain_macos ack=none arm, 1 of 4 Linux TSan runs, no
-   local repro in 28). Cause unknown; my hypothesis is teardown at ack=none with the group's apply still in flight
-   while the power-off fails the group's close (strata group.hh close: checkpoint fails, then the index closes), so
-   the index close meets a lease another thread holds. Options: (a) wait for the next CI TSan run, which now prints
-   the stack (cheapest; recommended), (b) a Linux TSan repro in document-gate's VM, (c) make the arm wait for the
-   group to apply before the cut, which hides a possible library race (not recommended). Fixing it may need
-   src/engine or strata files outside the set.
+1. Lead: C2, the CI TSan abort (owner_break, owner.hh:55, crash test's plain_macos ack=none arm; cause unknown).
+   The reviewer's soak is resubmitted at this round's head (Evidence); its result decides the next step (Next 1).
 2. Lead: A5's reading. I read A5 as its text: different shards write concurrently (master's per-shard children) with
    one shard's order, durability and commit row unchanged, proved by the jobs above. The design's S5 ("the turn only
    orders": pipelining one shard's chain past the quorum wait) is a different mechanism, a durability and ordering
    change that needs a design check and strata group API (placement index before the verdict, `applied_at`); if you
    want it, it is a quest of its own. On speed-floor's `--shards 1` loads neither moves docs/s (perf doc, T1 step 4).
-3. Lead (A6's Linux half, information): there is a Linux host for us: document-gate's Ubuntu 24.04 qemu VM (D105,
-   `~/.scratch/vm-document-gate/vm.sh linux`, 4 vCPUs, hvf, virtio disk cache=none), used by memory-floor-linux
-   (docs/perf/memory-floor.md, "Linux: cgroup v2 memory.peak"; scripts in the home's
-   .scratch/xapiand/memory-floor-linux/: job.sh build|measure, one exclusive host job per round, VM stopped on every
-   exit). Not Detent's (18762/18763) or strata's (18772/18774). Plan: adapt job.sh to S = the landing head, X =
-   speed-floor's X, rounds 1-5 alternated, plus an S-against-S A/A, recording docs/s, CPU per document (the cgroup's
-   cpu.stat usage_usec over documents), memory.peak and index bytes; one build job (light, long: -j2 in the 6 GiB VM),
-   then one exclusive job per round (under 30 min). Its numbers are a VM's, stated as such (memory-floor-linux found
-   S at 0.645 of X on C-logs there, a virtio disk miss not investigated).
 
 ## Evidence
 
@@ -114,17 +94,25 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Messages
 
+- msg (lead, fix round 1: the probe cancelled): the head moved by my local commit Xapiand:d3ba2eb3a (no push had
+  happened yet); I pushed only once the round was complete, and resubmitted the reviewer's TSan soak at the final head
+  with its exact build and command (id in Evidence). A6's jobs left to the lead.
+
 - msg-6 (S7 approved with three conditions; build on the branch): built and measured as S7 (history: "S7 code", "S7
   results"); the three conditions are met in docs/design/indexing-pipeline.md "S7" (per-platform table), the crash
   test (faultfs power cut, both acks, M-replay killed) and the turn test `failed`; the lead ruled its memory trade.
 
-- msg-2 (T3 option 1 with conditions): done in T3 (Xapiand:9bf6c55c5, master merged); rows in the perf doc's T3 section.
-- msg-4 (design checks ruled; build T4, T5 if the mutexes show): T4 built, measured a loser and reverted (Decision
-  2026-12-23); T5 planned above, built only if S7's profile raises the mutexes' share.
-- msg-5 (why each RESTORE checkpoints when the journal is the WAL): answered by S7's design section in
-  docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
+- msg-2, msg-4, msg-5: answered; in indexing-throughput-history.md, "Messages, T3-S7".
 
 ## Rulings I made
+
+- C1: the seam moves the term the compare reads (`++lead.term` once), not `ready_term_`: lowering `ready_term_`
+  would also rerun the next turn's ready point, a different path than a moved term at the proposal.
+- C5: no test. The cut needs a later prepare chore to throw within one slice, and the handler retries the rest in a
+  new slice that schedules the autocommit itself, so the difference is unobservable outside teardown without a new
+  seam and a handler change; the fix is one call before the rethrow.
+- C6: the harness edits were a formatter's 88-column reflow of committed scripts, no behavior: reverted, not
+  committed.
 
 - A6 Linux: the VM builds are their own light jobs (the build is inside the VM, not the job's checkout), chained;
   each measure job checks the guest's stamps (S, B trees and SF/CH refs) and refuses a mismatch, as memory-floor-linux
@@ -158,21 +146,4 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   recovered open, `head_.index != 0`), built from a copy of .deps/strata-src via FETCHCONTENT_SOURCE_DIR_STRATA in
   its own build dir, so the slot's .deps stays clean; M-close (search_views.cc: DB_DISABLE_AUTOCOMMIT on every
   RESTORE again): `closing` must fail. Tagged --for A6 as T2's mutant was; step evidence, not A6's row.
-
-- T4: the speculation is the record (`finalised_record`), not the whole `command_write`: the serialize needs the
-  engine's stamp (`StrataDocument::stamp`), which `engine::Document::Native` does not offer and src/engine/strata is
-  outside the set. It moves `finalise_write` (22.0% of the encode's 33.6% busy) off the turn; `command_write` (5.0%)
-  stays in the turn's encode chores.
-- T4: speculated are writes with no placed docid, not NEW_NUMERIC_KEY, naming no stored blob: the turn changes no
-  other write's record before finalising it (issue_id, stage_blobs), so the version is the one input compared in the
-  turn. The stored-blob guard has no mutant: no RESTORE test input names a stored blob.
-- T4: the A/B baseline is Xapiand:55f81c9ad (T3 with master merged, T4's parent), not 9bf6c55c5, so master's merge
-  is in both arms.
-
-- T3: K = min(4, n/32 rounded up), contiguous runs; one batching chore after the encode. If the batching chore fails,
-  every encoded write fails with its error and no command is proposed; the trailing id counter still logs the ids.
-- T3: `entries` compares each batched write encoded alone with its docid cleared, not whole entries (whose bounds
-  and prepare's docids follow the slices' timing: an A/A of one arm differs there).
-- T2: a term moved since the turn's ready point fails the slice's writes with NotLeader, unproposed, as a refusal
-  at the proposal would; the ready point runs again at the next turn's `ensure_ready()`.
-- T2: the per-turn flag is cleared before the proposals, so only the prepare's writes skip the check.
+- T2-T4 rulings: in indexing-throughput-history.md, "Rulings, T2-T4".

@@ -394,3 +394,59 @@ cancelled on the lead's word; 0ab502, 90701f, 9ce98e, 4bbaf5 were skipped for th
   mutant 261223-152203-9c37f4 (n_kids 1: loop_yield's peak check must FAIL, --fails-without); suite
   261223-152205-0bfcc8 (campaign verify --for A4,A5).
 
+- A6 final table at Xapiand:f86ba3cdb (the head under review), against master's merge-base Xapiand:fda5726eb.
+  macOS (exclusive, 5 rounds, S X X S, speed-floor's driver; drivers in the home's .scratch/xapiand/indexing-throughput:
+  ab.sh, sx.sh; dry run at 1,000 docs passed, a6/dry-mac.log): ab logs 261223-180317-00f6b4, aa logs
+  261223-180320-69c646, sx logs 261223-180323-09f2bf, ab wiki 261223-180327-c2245b, aa wiki 261223-180332-7e5eac, sx
+  wiki 261223-180335-a48981; outputs a6/mac (ab, aa) and a6/mac-sx. Linux (document-gate's VM, D105; driver
+  a6/linux/job.sh, guest dir ~/it, memory-floor-linux's recipe with arms S, B = merge-base, X = its ~/mf/build-X and A
+  = S again, S B X A in odd rounds, A X B S in even): VM builds 261223-180059-dfdc66 (S), 261223-180105-8e8737 (B),
+  light, chained. Dry run 261223-180449-89d0db (light probe, `job.sh measure logs 1000 1`, after the B build), then
+  ten exclusive measure jobs after it, rows in a6/linux/out/CORPUS-LIMIT-rK/rows.tsv (docs/s, CPU per 1,000 docs,
+  cgroup cpu.stat us per doc, memory.peak, anon/file maxima, disk bytes): logs r1 261223-180453-afe0a5, wiki r1
+  261223-180456-9a6f3b, logs r2 261223-180459-f5bcfb, wiki r2 261223-180502-206ae9, logs r3 261223-180505-2eb7b0,
+  wiki r3 261223-180508-23fd25, logs r4 261223-180511-e4b372, wiki r4 261223-180515-642b15, logs r5
+  261223-180518-a1986c, wiki r5 261223-180522-a21ed2. A failed dry run skips them: fix a6/linux/vm/ (not part of the
+  jobs' identity; job.sh is) and resubmit.
+
+
+
+## Rulings, T2-T4
+
+- T4: the speculation is the record (`finalised_record`), not the whole `command_write`: the serialize needs the
+  engine's stamp (`StrataDocument::stamp`), which `engine::Document::Native` does not offer and src/engine/strata is
+  outside the set. It moves `finalise_write` (22.0% of the encode's 33.6% busy) off the turn; `command_write` (5.0%)
+  stays in the turn's encode chores.
+- T4: speculated are writes with no placed docid, not NEW_NUMERIC_KEY, naming no stored blob: the turn changes no
+  other write's record before finalising it (issue_id, stage_blobs), so the version is the one input compared in the
+  turn. The stored-blob guard has no mutant: no RESTORE test input names a stored blob.
+- T4: the A/B baseline is Xapiand:55f81c9ad (T3 with master merged, T4's parent), not 9bf6c55c5, so master's merge
+  is in both arms.
+
+- T3: K = min(4, n/32 rounded up), contiguous runs; one batching chore after the encode. If the batching chore fails,
+  every encoded write fails with its error and no command is proposed; the trailing id counter still logs the ids.
+- T3: `entries` compares each batched write encoded alone with its docid cleared, not whole entries (whose bounds
+  and prepare's docids follow the slices' timing: an A/A of one arm differs there).
+- T2: a term moved since the turn's ready point fails the slice's writes with NotLeader, unproposed, as a refusal
+  at the proposal would; the ready point runs again at the next turn's `ensure_ready()`.
+- T2: the per-turn flag is cleared before the proposals, so only the prepare's writes skip the check.
+
+## Messages, T3-S7
+
+- msg-2 (T3 option 1 with conditions): done in T3 (Xapiand:9bf6c55c5, master merged); rows in the perf doc's T3 section.
+- msg-4 (design checks ruled; build T4, T5 if the mutexes show): T4 built, measured a loser and reverted (Decision
+  2026-12-23); T5 planned above, built only if S7's profile raises the mutexes' share.
+- msg-5 (why each RESTORE checkpoints when the journal is the WAL): answered by S7's design section in
+  docs/design/indexing-pipeline.md (the Xapian path's closing commit) and built as S7 after the lead's check.
+
+## Blocked on, A6 Linux host (acted on)
+
+3. Lead (A6's Linux half, information): there is a Linux host for us: document-gate's Ubuntu 24.04 qemu VM (D105,
+   `~/.scratch/vm-document-gate/vm.sh linux`, 4 vCPUs, hvf, virtio disk cache=none), used by memory-floor-linux
+   (docs/perf/memory-floor.md, "Linux: cgroup v2 memory.peak"; scripts in the home's
+   .scratch/xapiand/memory-floor-linux/: job.sh build|measure, one exclusive host job per round, VM stopped on every
+   exit). Not Detent's (18762/18763) or strata's (18772/18774). Plan: adapt job.sh to S = the landing head, X =
+   speed-floor's X, rounds 1-5 alternated, plus an S-against-S A/A, recording docs/s, CPU per document (the cgroup's
+   cpu.stat usage_usec over documents), memory.peak and index bytes; one build job (light, long: -j2 in the 6 GiB VM),
+   then one exclusive job per round (under 30 min). Its numbers are a VM's, stated as such (memory-floor-linux found
+   S at 0.645 of X on C-logs there, a virtio disk miss not investigated).
