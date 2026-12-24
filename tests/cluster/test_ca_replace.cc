@@ -537,6 +537,95 @@ void test_renewal() {
 	std::filesystem::remove_all(dir);
 }
 
+// D1's driver on a fake steady clock (N12): trusting waits for every member, down ones included,
+// until its deadline from the start; resigning for every up node, until its deadline from the last
+// progress; a new step restarts both.
+void test_driver() {
+	using C = cluster::CaClock::Clock;
+	using cluster::CaAdvance;
+	using cluster::CaMember;
+	const auto t0 = C::time_point(std::chrono::hours(1));
+	const auto T = std::chrono::seconds(600);
+	cluster::CaClock k;
+	k.observe(2, CaStep::trusting, t0);
+	// Node 3 down and never reported: trusting waits for it.
+	std::vector<CaMember> m{{1, true, {2, 1}}, {2, true, {2, 1}}, {3, false, {0, 0}}};
+	auto d = k.decide(m, t0 + std::chrono::seconds(599), T, T);
+	CHECK(d.advance == CaAdvance::none);
+	CHECK(d.behind == (std::vector<std::uint64_t>{3}));
+	d = k.decide(m, t0 + T, T, T);
+	CHECK(d.advance == CaAdvance::resign);
+	CHECK(d.deadline);
+	CHECK(d.behind == (std::vector<std::uint64_t>{3}));
+	// Every member trusting: at once, no deadline; a stale report (trusts 1) holds it.
+	m[2] = {3, true, {1, 1}};
+	CHECK(k.decide(m, t0, T, T).advance == CaAdvance::none);
+	m[2] = {3, false, {2, 1}};  // reported trusting before it went down: its ca.pem holds [B, A] (Q8)
+	d = k.decide(m, t0, T, T);
+	CHECK(d.advance == CaAdvance::resign);
+	CHECK(!d.deadline);
+	// The same step observed again keeps its start; a new one restarts.
+	k.observe(2, CaStep::trusting, t0 + std::chrono::seconds(300));
+	CHECK(k.start() == t0);
+	const auto t1 = t0 + std::chrono::seconds(10);
+	k.observe(2, CaStep::resigning, t1);
+	CHECK(k.start() == t1);
+	CHECK(k.progress() == t1);
+	// resigning: a down node is not waited for; progress moves the deadline.
+	m = {{1, true, {2, 2}}, {2, true, {2, 1}}, {3, false, {2, 1}}};
+	d = k.decide(m, t1 + std::chrono::seconds(500), T, T);
+	CHECK(d.advance == CaAdvance::none);
+	CHECK(d.behind == (std::vector<std::uint64_t>{2}));
+	CHECK(k.progress() == t1 + std::chrono::seconds(500));  // node 1 seen signed under G
+	CHECK(k.decide(m, t1 + std::chrono::seconds(1000), T, T).advance == CaAdvance::none);  // 500 s after the progress
+	d = k.decide(m, t1 + std::chrono::seconds(1100), T, T);
+	CHECK(d.advance == CaAdvance::settle);
+	CHECK(d.deadline);
+	CHECK(k.progress() == t1 + std::chrono::seconds(500));  // a node seen once moves it once
+	m[1].report.signed_by = 2;
+	d = k.decide(m, t1 + std::chrono::seconds(1101), T, T);
+	CHECK(d.advance == CaAdvance::settle);
+	CHECK(!d.deadline);
+	// settled: nothing to drive.
+	k.observe(2, CaStep::settled, t1);
+	CHECK(k.decide(m, t1 + std::chrono::hours(9), T, T).advance == CaAdvance::none);
+}
+
+// D11's CA file checks, by message; a generated CA is a fresh key.
+void test_newca() {
+	const auto dir = std::filesystem::current_path() / ("test_ca_replace_newca." + std::to_string(::getpid()));
+	std::filesystem::create_directories(dir);
+	const auto cluster_id = ct::fresh_identity();
+	const auto a = ct::found_ca(cluster_id, "Xapiand cluster", std::chrono::hours(24 * 365));
+	cluster::ClusterRecord r;
+	r.cas = {{ct::certificate_pem(a.certificate.get()), ct::key_pem(a.key.get())}};
+	r.ca_generation = 1;
+	const auto day = std::chrono::seconds(86400);
+	const auto made = cluster::new_ca(cluster_id, std::nullopt, r, day);
+	CHECK(made.refusal.empty());
+	CHECK(!made.entry.certificate.empty() && !made.entry.key.empty());
+	CHECK(made.entry.certificate != r.cas[0].certificate);
+	const auto refused = [&](const std::string& text, std::string_view why) {
+		write(dir / "ca-file.pem", text);
+		const auto got = cluster::new_ca(cluster_id, dir / "ca-file.pem", r, day);
+		CHECK(got.refusal.find(why) != std::string::npos);
+		if (got.refusal.find(why) == std::string::npos)
+			std::fprintf(stderr, "  refusal: %s (wanted %s)\n", got.refusal.c_str(), std::string(why).c_str());
+		CHECK(got.entry.certificate.empty());
+	};
+	refused(r.cas[0].certificate + r.cas[0].key, "the key of a CA in the bundle");
+	const auto b = ct::found_ca(cluster_id, "Xapiand cluster", std::chrono::hours(24 * 365));
+	refused(ct::certificate_pem(b.certificate.get()) + r.cas[0].key, "the key is not the certificate's");
+	refused(ct::certificate_pem(b.certificate.get()), "no one certificate and one private key");
+	const auto short_lived = ct::found_ca(cluster_id, "Xapiand cluster", std::chrono::hours(1));
+	refused(ct::certificate_pem(short_lived.certificate.get()) + ct::key_pem(short_lived.key.get()), "less than one certificate lifetime");
+	write(dir / "ca-file.pem", ct::certificate_pem(b.certificate.get()) + ct::key_pem(b.key.get()));
+	const auto ok = cluster::new_ca(cluster_id, dir / "ca-file.pem", r, day);
+	CHECK(ok.refusal.empty());
+	CHECK_EQ(ok.entry.certificate, ct::certificate_pem(b.certificate.get()));
+	std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -546,7 +635,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"record", test_record}, {"directory", test_directory}, {"keepalive", test_keepalive}, {"bundle", test_bundle},
 						  {"save", test_save},	   {"sign", test_sign},			  {"founder", test_founder},	 {"rules", test_rules},
-						  {"trust", test_trust},   {"renewal", test_renewal}};
+						  {"trust", test_trust},   {"renewal", test_renewal},		  {"driver", test_driver},	 {"newca", test_newca}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

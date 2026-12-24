@@ -191,6 +191,16 @@ class Node {
 	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
 	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	// On the home loop, at the root leader (ca-replace.md D11): `cluster ca`'s text, nullopt elsewhere;
+	// a replacement begun with `file`'s CA or a generated one, as a status and a text.
+	void ca_status(std::function<void(std::optional<std::string>)> done);
+	void ca_replace(std::optional<std::filesystem::path> file, std::function<void(int, std::string)> done);
+	// On the home loop, at the root leader: the committed cluster record, nullopt elsewhere.
+	void ca_record(std::function<void(std::optional<ClusterRecord>)> done);
+	// From a thread that is none of its loops: `cluster ca --local`, the loaded state's text.
+	std::string ca_local();
+	// A test build's hold at `point` (ca_held), in this node's state directory.
+	bool ca_held(std::string_view point) const;
 	// On the home loop (M6): this node's leave, the root's check answered, then driven to its
 	// retirement; and another node's removal. Both at the root leader, wherever it runs.
 	void leave(std::function<void(rpc::DepartureAnswer)> done) { departures_->leave(std::move(done)); }
@@ -261,6 +271,9 @@ class Node {
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
+	std::vector<CaMember> ca_members() const;  // home loop, at the root leader: D1's members
+	std::unique_ptr<CaDriver> ca_driver_;  // D1, with a root replica: drives a replacement while this node leads
+	std::optional<kronuz::consensus::transport::NodePins> pins_;  // the transport's, for `--local`'s refusals
 	std::unique_ptr<Renewal> renewal_;  // M8, with a state directory: started once the node serves its port
 	std::vector<PeerAddress> contacts_;  // the seeds and saved peers start() dials, a renewal's last targets
 	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet

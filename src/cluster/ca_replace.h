@@ -27,6 +27,9 @@
 #pragma once
 
 #include <algorithm>    // for std::find, std::max
+#include <filesystem>   // for std::filesystem::path
+#include <functional>   // for std::function
+#include <set>          // for std::set
 #include <cctype>       // for std::isspace
 #include <chrono>       // for std::chrono::milliseconds
 #include <cstdint>      // for std::uint64_t
@@ -38,6 +41,9 @@
 #include <vector>       // for std::vector
 
 #include <openssl/pem.h>
+
+#include <asio/any_io_executor.hpp>
+#include <asio/steady_timer.hpp>
 
 #include <consensus/transport/admission_join.h>  // for join_detail::Certificate
 #include <consensus/transport/founding.h>        // for certificate_pem
@@ -221,5 +227,115 @@ inline std::vector<std::string> save_source(const std::optional<std::vector<std:
 	}
 	return *saved;
 }
+
+// D1's driver at the root leader. One member as the leader's keepalive table holds it: `up`, not
+// down there (the leader itself is up), and its last report since this leader's election.
+struct CaMember {
+	std::uint64_t node = 0;
+	bool up = false;
+	CaReport report;
+};
+
+enum class CaAdvance : std::uint8_t { none, resign, settle };
+struct CaDecision {
+	CaAdvance advance = CaAdvance::none;
+	bool deadline = false;              // advanced by the step's deadline, leaving `behind`
+	std::vector<std::uint64_t> behind;  // trusting: members not trusting G; resigning: up nodes not signed under G
+};
+
+// The step a leader drives, on its own steady clock (N12): `start` is the step's commit at this
+// leader, else this leader's full_at; `progress` the last time an up node's `signed` reached G.
+class CaClock {
+  public:
+	using Clock = std::chrono::steady_clock;
+	// The committed record's generation and step; a step other than the held one starts at `start`.
+	void observe(std::uint64_t generation, CaStep step, Clock::time_point start);
+	// trusting: every member trusts G (down ones count as not), else `trusting` after the start;
+	// resigning: every up node signed under G, else `resigning` after the last progress.
+	CaDecision decide(const std::vector<CaMember>& members, Clock::time_point now, Clock::duration trusting, Clock::duration resigning);
+	std::uint64_t generation() const noexcept { return generation_; }
+	CaStep step() const noexcept { return step_; }
+	Clock::time_point start() const noexcept { return start_; }
+	Clock::time_point progress() const noexcept { return progress_; }
+
+  private:
+	std::uint64_t generation_ = 0;
+	CaStep step_ = CaStep::settled;
+	Clock::time_point start_{}, progress_{};
+	std::set<std::uint64_t> signed_;  // up nodes seen signed under G during this step
+};
+
+// Test builds' switches (XAPIAND_CLUSTER_TEST_SWITCHES); release builds read none. Both deadlines,
+// XAPIAND_CLUSTER_CA_DEADLINE seconds; W fixed at XAPIAND_CLUSTER_CA_WINDOW_MS (per member 0).
+struct CaSwitches {
+	std::optional<std::chrono::seconds> deadline;
+	std::optional<std::chrono::milliseconds> window;
+};
+CaSwitches ca_switches();
+// A test build's hold at `point`: true while `state`/ca-hold holds that word. False in a release build.
+bool ca_held(const std::filesystem::path& state, std::string_view point);
+
+class CaDriver {
+  public:
+	using Clock = CaClock::Clock;
+	struct Options {
+		std::chrono::milliseconds interval{500};
+		Clock::duration trusting = std::chrono::minutes(10), resigning = std::chrono::minutes(10);
+		std::filesystem::path state;  // a test build's holds
+	};
+	// On the home loop. `record` reads the committed cluster record at the leader (nullopt off it);
+	// `advance` commits the step after (generation, from), nullopt when the record moved.
+	struct Hooks {
+		std::function<bool()> leads;
+		std::function<std::optional<Clock::time_point>()> full_at;  // nullopt: no keepalive table yet
+		std::function<std::vector<CaMember>()> members;             // non-retired, this node included
+		std::function<void(std::function<void(std::optional<ClusterRecord>)>)> record;
+		std::function<void(std::uint64_t, CaStep, std::function<void(std::optional<ClusterRecord>)>)> advance;
+		std::function<void(bool warning, const std::string&)> log;
+	};
+	CaDriver(asio::any_io_executor home, Options options, Hooks hooks);
+	CaDriver(const CaDriver&) = delete;
+	CaDriver& operator=(const CaDriver&) = delete;
+	// On the home loop: ticks every interval while this node leads the root; stop() ends it.
+	void start();
+	void stop();
+	// On the home loop: this leader committed `r`'s step now (`ca replace` or its own advance).
+	void committed(const ClusterRecord& r);
+	struct Status {
+		bool known = false;  // this leader observed the record since its election
+		std::uint64_t generation = 0;
+		CaStep step = CaStep::settled;
+		Clock::time_point start{}, progress{};
+		std::vector<std::uint64_t> behind, left;  // behind now; the members the last deadline left behind
+	};
+	Status status() const;
+
+  private:
+	void arm();
+	void tick();
+	void decided(const ClusterRecord& r);
+
+	asio::steady_timer timer_;
+	Options options_;
+	Hooks hooks_;
+	CaClock clock_;
+	bool running_ = false, busy_ = false, leading_ = false, known_ = false;
+	std::optional<std::pair<std::pair<std::uint64_t, CaStep>, Clock::time_point>> committed_;  // a commit here: its step and time
+	std::vector<std::uint64_t> behind_, left_;
+	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
+
+// D11: the CA a replacement adds, generated (P-256, ten years, as founding) or read from `file`
+// (one certificate and its key, PEM); `refusal` names why not, and the entry is then empty.
+struct NewCa {
+	CaEntry entry;
+	std::string refusal;
+};
+NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<std::filesystem::path>& file, const ClusterRecord& current,
+			 std::chrono::seconds lifetime);
+// D11's `cluster ca` text: the generation, the step and since when, each CA, the members behind.
+std::string describe_ca(const ClusterRecord& r, const CaDriver::Status& s, const std::vector<CaMember>& members);
+// A CA's SHA-256 of its SPKI, subject and notAfter, tab-separated; empty when it does not read.
+std::string ca_line(const std::string& pem);
 
 } // namespace cluster

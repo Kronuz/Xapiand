@@ -273,6 +273,15 @@ class RootRecords final : public Root {
 	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.
 	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done);
 	void revoke(std::uint64_t id, std::function<void(bool)> done);
+	// docs/design/ca-replace.md D1, at the leader: `ca_begin` commits trusting with `next` (refused,
+	// `refusal` naming why: not founded, in progress, unavailable); `ca_advance` the step after
+	// `from` at `generation`, nullopt when the record moved or nothing committed.
+	struct CaCommand {
+		std::optional<ClusterRecord> record;
+		std::string refusal;
+	};
+	void ca_begin(CaEntry next, std::function<void(CaCommand)> done);
+	void ca_advance(std::uint64_t generation, CaStep from, std::function<void(std::optional<ClusterRecord>)> done);
 	// A joiner's admission, by one command: a node already holding the key's pin answers itself
 	// and spends no use (a retry); else the token is checked and spent, and the key gets the
 	// directory's next id with its pin recorded. `refusal` names why not: a TokenVerdict's name,

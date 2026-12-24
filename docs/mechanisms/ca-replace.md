@@ -1,8 +1,8 @@
 # CA replacement
 
 How a node follows a replacement of the cluster CA: the design is `docs/design/ca-replace.md`
-(decisions D1 to D13); this note is how the code does it. The root leader's driver (D1) and the
-CLI (D11) are described in their own section once they land.
+(decisions D1 to D13); this note is how the code does it: the bundle, the node's side, the root
+leader's driver, the routes, and the failure rows.
 
 ## The bundle
 
@@ -56,3 +56,75 @@ drain_by}` to `HostTransport::reload`: each Bulk link drains (started calls fini
 wait for the redial), Control links close gracefully, and each dials again under the new leaf.
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
+
+## The root leader: CaDriver
+
+`CaDriver` (`src/cluster/ca_replace.*`) runs on the home loop of every node with a root replica and
+acts only while that node leads the root and its keepalive table exists. Each interval (500 ms) it
+reads the committed cluster record and decides with `CaClock`, on the leader's steady clock:
+
+| Step | Members it waits for | Advances when | Command |
+|---|---|---|---|
+| settled | none | `ca replace` (the route) | `ca_begin`: [B, A] with both keys, G + 1, every token revoked |
+| trusting | every member of the applied directory not retired, down ones included | each reports `trusts` = G, or the deadline (10 min) after the step's start | `ca_advance`: A's key dropped (resigning) |
+| resigning | every up member | each reports `signed` = G, or the deadline (10 min) after the last progress | `ca_advance`: A dropped (settled) |
+
+- **The start** of a step is its commit when this leader committed it (`committed()`), else this
+  leader's `full_at` (its election plus `down_after` intervals). Nothing is decided before
+  `full_at`, so a new leader never advances on an empty table. An election only lengthens a step.
+- **Progress** is the last time an up member was first seen with `signed` = G during the step.
+- **Reports** come from the keepalive table (`Membership::ca_heard`, the last `trusts` and
+  `signed` per node since this leader's election, cleared at each election); the leader counts
+  itself from its own `Renewal::report()`. A member that reported `trusts` = G and then went down
+  still counts as trusting: `trusts` is reported only after the trust write persisted (Q8).
+- **Commands** are conditional on the record's generation and step (`ca_advance(G, from)`), so a
+  deposed leader's late command commits nothing. A deadline commit logs a warning naming the
+  members left behind; `cluster ca` lists them under `left` until the next settle.
+- Minting is refused while the step is not settled (409 `in progress` at the route; the root
+  command refuses it too), so every token pins the one CA every member holds (D12).
+
+## The routes and the CLI (D11)
+
+| CLI | Route | Answered by |
+|---|---|---|
+| `xapiand cluster ca` | `GET /:cluster/ca` | the root leader: generation, step, since (Unix ms), the last progress, each CA (SPKI SHA-256, subject, notAfter, `signs` or `trusted until settled`), each member's `up`, `trusts`, `signed`, `behind`, `left` |
+| `xapiand cluster ca replace [--ca FILE]` | `POST /:cluster/ca/:replace[?ca=PATH]` | the root leader: commits trusting, answers the new CA's line |
+| `xapiand cluster ca --local` | `GET /:cluster/ca/:local` | the node asked, from its loaded state: `bundle` pins, `issuer` (its leaf's), `trusts`, `signed`, Links' `unverified` (summed over loops), NodePins' `pins_unverified`, the transport's `rotated` and `rotate_aborted` |
+
+`replace` generates a P-256 CA for ten years (`found_ca`), or reads FILE at the leader's process
+(the CLI sends its absolute path percent-encoded): one certificate and its key, refused naming the
+reason (`new_ca`): the key not the certificate's, not self-signed, not CA:TRUE with keyCertSign, no
+subjectKeyIdentifier, not P-256, not valid now, notAfter less than one certificate lifetime away,
+or the key of a CA in the bundle. Refusals: 409 `in progress` (naming G, the step and the members
+behind), 503 off the leader, 400 for the file, 409 at a closed cluster of one.
+
+**Test switches** (test builds only, `XAPIAND_CLUSTER_TEST_SWITCHES`):
+`XAPIAND_CLUSTER_CA_DEADLINE` (seconds, both deadlines), `XAPIAND_CLUSTER_CA_WINDOW_MS` (W fixed,
+per member 0), and the hold file `ca-hold` in a node's state directory naming `begin` (before
+`replace` commits), `answer` (after it commits, before the answer), `trusting` or `resigning` (the
+driver does not advance from that step).
+
+## The kill points (A3)
+
+| Killed at | Record | Ends |
+|---|---|---|
+| K1, before `ca_begin` commits | settled(A), unchanged | settled(A); every `ca.pem` unchanged |
+| K2, committed, before the answer | trusting | the next leader waits `full_at`, then drives to settled(B) |
+| K3, trusting, some nodes trust G | trusting | as K2; the restarted node applies its directory and trusts G |
+| K4, resigning committed | resigning | renewals go through the next leader; settled(B) |
+| K5, resigning, some renewed | resigning | as K4 |
+| K6, settled(B) committed | settled(B) | every node applies [B] |
+
+No step rolls back once `ca_begin` commits (D13): every step's state is the replicated record.
+
+## Failure rows
+
+| What breaks | How it shows | The fix |
+|---|---|---|
+| a node cannot write `ca.pem` | warnings; it stays in `behind`; trusting advances at its deadline, naming it under `left` | free the disk; the token flow after settle if it was cut |
+| a member down past trusting's deadline | `left` names it; its peers count it `unverified` after settle | mint a token after settle and restart it with it (D10) |
+| an up node fails to renew | `signed` below G in `cluster ca`; resigning settles 10 min after the last progress | fix its clock; the invariant renews it under B |
+| the root without quorum | `cluster ca` answers 503; the step holds | restore quorum; the next leader continues |
+| the leader killed or deposed mid-step | the step holds until the next leader's `full_at` | none: the next leader continues from the record |
+| a mint mid-replacement | 409 `in progress` | mint once settled |
+| a call outliving `drain_by` (30 s) during a rotation | `rotate_aborted` above 0 in `--local` | none in normal load; the caller's deadline |

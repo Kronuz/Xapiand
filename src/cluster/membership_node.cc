@@ -843,6 +843,7 @@ std::uint64_t Membership::election() const noexcept {
 void Membership::lead() {
 	const auto now = Clock::now();
 	liveness_.emplace(now, options_.timing);
+	ca_heard_.clear();
 	for (const auto& m : root_->members()) {
 		if (m.node != self_) {
 			liveness_->expect(m.node, 0, now);
@@ -857,6 +858,7 @@ void Membership::heard(NodeId node, const rpc::Keepalive& k) {
 	if (const auto t = liveness_->heard(node, k.boot, Clock::now()); t && on_transition) {
 		on_transition(*t);
 	}
+	ca_heard_[node] = {k.trusts, k.signed_by};
 	const auto it = directory_.find(node);
 	if ((it != directory_.end() && it->second.peer == k.peer) || recording_.count(node)) {
 		return;

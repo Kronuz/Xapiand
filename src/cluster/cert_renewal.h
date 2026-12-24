@@ -108,6 +108,9 @@ class Renewal {
 	std::uint64_t renewed() const noexcept { return renewed_; }
 	// On the home loop: the keepalive's `trusts` and `signed` (D4), of what every loop loaded.
 	CaReport report() const noexcept { return report_; }
+	// On the home loop (D11 `--local`): the bundle every loop loaded, newest first, and its leaf.
+	const std::vector<std::string>& loaded_bundle() const noexcept { return loaded_bundle_; }
+	const X509* leaf() const noexcept { return leaf_.get(); }
 	// On the home loop: when the current wait ends (R, a due round, or a backoff's retry).
 	std::chrono::system_clock::time_point until() const noexcept { return until_; }
 	// On the home loop: a line for the log, a warning past the certificate's warn point or for a refusal.

@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: working (step 2 committed at 95267128d; step 3 next, see Next)
+State: working (step 3: driver, routes, CLI, cluster tests written; building)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,6 +18,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Implementation step 1 (formats; design APPROVE at bc2f7d31d, N13-N16; consensus-rotate landed at consensus:c9620a7): master merged; consensus pin bumped to c9620a7 and `join` callers adapted (cluster, pin set, secret); D2 record v3 (`cas`, `ca_generation`, `ca_since`, derived `step()`, `signer()`); D3 directory `c`/`g`/`s` through RootSnapshot and Membership (`Root::ca()`, `Membership::ca()`); D4 keepalive `t`/`s` fields (sent 0 until D8 fills them); D5 `read_bundle`, `renewal_request` pins every CA; D7 `save_joined(..., bundle)` with the C5 checks, `sign_renewal` answers the certificate alone, joins sign with `signer()`; `src/cluster/ca_replace.h` (bundle primitives, header-only); unit tests tests/cluster/test_ca_replace.cc (record, directory, keepalive, bundle, save, sign, founder).
 - Implementation step 2 (node side; D4, D5's trust write, D7's source, D8, D9's rotate, D10's pin): `Renewal::trust(DirectoryCa, members)` from `on_directory`; `save_trust` (ca.key erased first, ca.pem published, identity loaded); the invariant (`invariant_due`), start cells with N15 (`start_due`), the draw per signer pin, the event kept per step; `save_source` (D7 rows, token CA first only when outside and offered); reload with `Reload{rotate, 30 s, applied}` when the leaf's issuer changes; keepalive `t`/`s` from `Renewal::report()` (`Membership::ca_report`); token pin from the run command (`NodeOptions::token_pin`) pinned in rounds; every-target-`ca` backoff at the cap with a warning. Unit cases `rules`, `trust`, `renewal` (frozen clock). docs/mechanisms/ca-replace.md (node side; A4 grows with step 3).
+- Implementation step 3 (D1 driver, D11 routes and CLI, D12 mint refusal, test switches, cluster tests A1-A3): `CaClock` (pure, steady clock) and `CaDriver` (home loop, 500 ms tick at the root leader) in `src/cluster/ca_replace.*`; root commands `ca_begin` (settled -> trusting, every token revoked) and `ca_advance(G, from)` in `membership_root.*` (built ahead); `Membership::ca_heard` (each node's last `trusts`/`signed`, cleared at each election); Node `ca_status`/`ca_replace`/`ca_local`/`ca_record`; routes `GET /:cluster/ca`, `POST /:cluster/ca/:replace[?ca=PATH]`, `GET /:cluster/ca/:local`; `xapiand cluster ca [--local]`, `cluster ca replace [--ca FILE]`; switches `XAPIAND_CLUSTER_CA_DEADLINE`, `XAPIAND_CLUSTER_CA_WINDOW_MS`, hold file `ca-hold` (`begin`, `answer`, `trusting`, `resigning`); unit cases `driver`, `newca`; `tests/cluster/test_ca_replace.py` cases live, live-file, blip, down-during, down-before, crash-K1..K6; docs/mechanisms/ca-replace.md gains the driver, routes, kill points and failure rows (A4).
 
 ## Next
 
@@ -82,6 +83,11 @@ Design round: docs/design/ca-replace.md revision 3 (D1-D13, the Renewal invarian
 
 ## Rulings I made
 
+- Lead ruling (2026-12-23, journaled as the lead's): W's per-member cost stays the provisional 20 ms until step 3's renewal-rate measurement sets it; the measurement's result replaces it in the code and the design note.
+- Step 3: a member that reported `trusts` = G to this leader and then went down still counts as trusting at `trusting` (the design says a down member counts as not trusting): `trusts` is reported only after the trust write persisted (Q8), so its ca.pem holds [B, A] across the down; a new leader's table starts empty, so it waits for the member's report or the deadline as the design says.
+- Step 3: "up" for `resigning` is "not down" in the leader's liveness table (suspect counts as up: it waits up to 1.5 s more, never less).
+- Step 3: the kill-point holds are a file `ca-hold` in the node's state directory (test builds only), so a test releases a hold and a new leader (another state directory) is never held.
+- Step 3: the mint refusal is checked at the route (409 `in progress`) and again in the root's mint command (refused there, so a race answers 503 after the route's 5 s of retries, never a token mid-replacement).
 - Step 2: "the leaf is under CA X" is X's key verifying the leaf's signature (`issuer_index`, no validity check), so an expired leaf still names its issuer.
 - Step 2: a trust write that throws retries on its own timer (1 s doubling to 5 min) while the held bundle differs from ca.pem; the round's state machine (armed, due, saving, backoff) is unchanged, as in cert-renewal.
 - Step 2: the invariant's event is kept while the directory's generation and step stay, and reset by a save; in backoff the invariant only brings a round earlier, never later.

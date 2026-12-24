@@ -190,6 +190,9 @@ class Membership {
 	// The applied directory's CAs (docs/design/ca-replace.md D3), served on with it.
 	const rpc::DirectoryCa& ca() const noexcept { return ca_; }
 	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
+	// While this node leads the root (ca-replace.md D4): each node's last `trusts` and `signed`
+	// since this leader's election.
+	const std::map<NodeId, std::pair<std::uint64_t, std::uint64_t>>& ca_heard() const noexcept { return ca_heard_; }
 	// This node's own liveness: `up` while it leads the root or the root leader answered its
 	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
 	Liveness standing() const noexcept { return standing_; }
@@ -257,6 +260,7 @@ class Membership {
 	rpc::DirectoryCa ca_;                                      // applied with it
 	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
+	std::map<NodeId, std::pair<std::uint64_t, std::uint64_t>> ca_heard_;  // with it: each node's last trusts and signed
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
 	Clock::time_point answered_at_;            // the root leader's last answer, or this node's start
 	Liveness standing_ = Liveness::up;

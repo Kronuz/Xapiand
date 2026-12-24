@@ -73,6 +73,23 @@ std::int64_t now_ms() {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
+// A query value's %XX escapes decoded; nullopt for a malformed one.
+std::optional<std::string> percent_decoded(std::string_view v) {
+	std::string out;
+	for (std::size_t i = 0; i < v.size(); ++i) {
+		if (v[i] != '%') {
+			out += v[i];
+			continue;
+		}
+		unsigned value = 0;
+		if (i + 2 >= v.size() || std::from_chars(v.data() + i + 1, v.data() + i + 3, value, 16).ptr != v.data() + i + 3)
+			return std::nullopt;
+		out += char(value);
+		i += 2;
+	}
+	return out;
+}
+
 std::string utc(std::int64_t ms) {
 	if (!ms)
 		return "never";
@@ -336,6 +353,12 @@ struct Server::Impl {
 		at_leader(std::move(done), [this, ttl, uses, until](std::function<void(ControlAnswer)> done) {
 			auto* node = running.load();
 			node->at_home([this, node, ttl, uses, until, done = std::move(done)]() mutable {
+				node->ca_record([this, node, ttl, uses, until, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+				if (r && !r->cas.empty() && r->step() != CaStep::settled) {
+					done({409, "refused: in progress: CA generation " + std::to_string(r->ca_generation) + " " + cluster::name(r->step()) +
+								   ": mint once settled (cluster ca)\n"});
+					return;
+				}
 				node->mint_token(ttl, uses, [this, node, ttl, uses, until, done = std::move(done)](std::optional<IssuedToken> t) mutable {
 					if (!t) {
 						if (std::chrono::steady_clock::now() >= until) {
@@ -356,8 +379,68 @@ struct Server::Impl {
 								   (uses ? std::to_string(uses) + " uses" : std::string("unlimited uses")) + "\nXAPIAND_TOKEN=" + t->text +
 								   " xapiand --seed " + host + ":" + std::to_string(seed.port) + "\n"});
 				});
+				});
 			});
 		}, until);
+	}
+
+	// A test build's hold at `point` (Node::ca_held): `then` runs once it is released.
+	void ca_hold(std::string_view point, std::function<void()> then) {
+		auto* node = running.load();
+		if (node && node->ca_held(point)) {
+			control->after(std::chrono::milliseconds(100), [this, point, then = std::move(then)]() mutable { ca_hold(point, std::move(then)); });
+			return;
+		}
+		then();
+	}
+
+	// D11's routes: the replacement's state and its start at the root leader, the node's loaded state here.
+	bool ca_route(const ControlRequest& r, std::function<void(ControlAnswer)>& done, std::chrono::steady_clock::time_point until) {
+		if (r.path == "/:cluster/ca/:local" && r.method == "GET") {
+			auto* node = running.load();
+			done(node ? ControlAnswer{200, node->ca_local()} : ControlAnswer{503, "refused: the cluster's node does not run\n"});
+			return true;
+		}
+		const bool status = r.path == "/:cluster/ca" && r.method == "GET";
+		const bool replace = r.path == "/:cluster/ca/:replace" && r.method == "POST";
+		if (!status && !replace)
+			return false;
+		if (closed.load()) {
+			done({409, "refused: a closed cluster of one: open it with `xapiand token create` first\n"});
+			return true;
+		}
+		std::optional<std::filesystem::path> file;
+		if (auto f = r.query.find("ca"); replace && f != r.query.end()) {
+			const auto path = percent_decoded(f->second);
+			if (!path || path->empty() || !std::filesystem::path(*path).is_absolute()) {
+				done({400, "refused: ca " + f->second + " is not an absolute path\n"});
+				return true;
+			}
+			file = *path;
+		}
+		at_leader(std::move(done), [this, status, file](std::function<void(ControlAnswer)> done) {
+			auto* node = running.load();
+			if (status) {
+				node->at_home([node, done = std::move(done)]() mutable {
+					node->ca_status([done = std::move(done)](std::optional<std::string> text) {
+						done(text ? ControlAnswer{200, std::move(*text)} : ControlAnswer{503, "refused: the root group did not read its CA\n"});
+					});
+				});
+				return;
+			}
+			ca_hold("begin", [this, node, file, done = std::move(done)]() mutable {
+				node->at_home([this, node, file, done = std::move(done)]() mutable {
+					node->ca_replace(file, [this, done = std::move(done)](int code, std::string text) mutable {
+						control->post([this, code, text = std::move(text), done = std::move(done)]() mutable {
+							ca_hold("answer", [code, text = std::move(text), done = std::move(done)]() mutable {
+								done({code, (code == 200 ? "" : "refused: ") + text + "\n"});
+							});
+						});
+					});
+				});
+			});
+		}, until);
+		return true;
 	}
 
 	// The membership routes, on the socket's thread.
@@ -446,6 +529,8 @@ struct Server::Impl {
 			}, until);
 			return;
 		}
+		if (ca_route(r, done, until))
+			return;
 		if (r.path == "/:cluster/leave" && r.method == "POST") {
 			leave(std::move(done));
 			return;
