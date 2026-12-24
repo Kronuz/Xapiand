@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: blocked on lead: F4 cause 2 (a started Bulk stream does not finish on a draining link within drain_by, at either end's rotation, the shard leader's included); waiting on jobs 261224-095710-5cb19c 261224-095720-e19d29 261224-095723-503bed
+State: waiting on landings: consensus-drain-feed (F4 cause 2, the lead ruling 2026-12-24: a consensus fix, then repin); waiting on jobs 261224-095710-5cb19c 261224-095720-e19d29 261224-095723-503bed
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
