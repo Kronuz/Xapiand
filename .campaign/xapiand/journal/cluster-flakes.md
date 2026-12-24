@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review (fix round 1, at 7261f9853; jobs 261224-022638-f1c0e5 261224-022036-6200df 261224-022642-580637 261224-022042-56304e 261224-022645-a7d283 261224-022048-6fb874 261224-022100-262893 261224-022101-9da2ed 261224-022101-99c784 261224-022102-8325f4 261224-022103-1b6fe8 261224-022655-858c15)
+State: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs below)
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,11 +9,29 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Fix round 1 (merged master 8028ce396): the down bound adds the nodes' standing lapses
-  (`standing_lapse`, covers 6c260d's 2,620 ms down); the stop bound adds the exit's log flush
-  (EXIT_TAIL 2 s); stall probes per changed deadline: tests/cluster/harness_stall.py
-  (docs/dev/cluster-tests.md "Stall probes": the stop's runs in removed). A3 repro probe:
-  ~/.scratch/xapiand/cluster-flakes/cold_alone.sh (cold_lagging alone, 40 runs, 4 at a time).
+- Fix round 2 (review cluster-flakes-correctness F1, F2, N1, N2): `standing_lapse` removed; the
+  down check counts a root leader change from the old leader's step-down line (`down_bound`,
+  `check_down`); `run_case` fails on a stop's deadline lines (`deadline_lines`); self-tests
+  tests/cluster/harness_selftest.py; named-FAIL base probes tests/cluster/harness_expect.py.
+
+## F1: why node 2 stopped leading in 6c260d run 4 (not a product defect, as far as the logs go)
+
+- The root had 5 members (waiter joined as node 5 at 230010.32), so D5 grows its voters from 3 to
+  5 (`root_voters`, src/cluster/membership_root.cc:1100-1101): node 2 logged "root install under
+  way to node 4" at 230011.905, 47 ms before node 3's kill (~230011.952), "no root install under
+  way" at 12.156. node 4 was still a learner or just promoted, so the voters were 3 or 4: with one
+  dead, the rest are exactly a quorum.
+- The root's timing is `cs::Timing{50, 150, 250, 500}` (membership_root.cc:569): CheckQuorum steps
+  a leader down once fewer than a quorum of voters answered within election_max, 500 ms
+  (consensus bc89f1a include/consensus/core.h:1867-1870). One voter answering >500 ms late in the
+  kill's wake steps node 2 down; node 2 logged it at its next judge (12.405828: `up -> suspect ->
+  down` in one pass, membership_node.cc:506-525, its answer time from before it led at 06.4).
+  node 1 was elected (its "root install under way to node 4" at 12.998), its table started at its
+  next tick (~13.07, membership_node.cc:434-437 `lead()`), and it logged the down at 14.571756.
+- So the 2,620 ms is a leader change by design (CheckQuorum under load at a 500 ms window, on a
+  root mid-growth), not a stall and not a defect I can show. Not proven: which voter answered
+  late; the default log level names neither the voter set nor term changes. A -vvv repro of
+  `three` beside the suite (CLUSTER_PROCESS_ARGS=-vvv) would name it if the lead wants it.
 
 ## Causes, one per test (from the logs named)
 
@@ -45,9 +63,8 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
    first hello refusal at 41.80. Repro alone: duplicate_clock_repro.cc prints "DEFECT" (exit 1).
    Also hunt.md:708's 2545 ms down against the fixed bound: the down deadline now adds two wakes
    of the measured slack (DOWN_LATE_WAKES). 261223-193516-6c260d run 4: down at 2,620 ms with
-   20 ms of harness slack: the leader's judging lapsed (node 2's standing suspect 450 ms after the
-   kill, back 1.26 s later; node 1 logged the down). The harness thread does not see one node's
-   stall, so the bound adds the nodes' own standing lapses (1,970 ms there: bound 3,740 ms).
+   20 ms of harness slack: a root leader change (F1 above); the bound counts it from node 2's
+   step-down line, 454 ms after the kill, + ELECTION_WITHIN 1.3 s + DOWN_WITHIN (3,504 ms).
 4. process_leader_restart, "node6 joins" (CI 49977371659 attempt 1 at 21572ef35): node6's HTTP
    port was its own cluster port, 45695 ("cannot be bound: Address already in use", exit 69):
    free_port then bound port 0, and the kernel handed one port twice. Fixed in the base by
@@ -65,7 +82,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Read the round's jobs (Evidence) when they end; the lead reviews.
+1. Read the round-2 jobs (Evidence) when they end; the lead reviews.
 
 ## Blocked on
 
@@ -138,9 +155,18 @@ ae0f1f, 4cfeb5 (queued) and build-test e82be8 (running). Base probes run the hea
   the nodes share the host and the niceness; the bound adds it per late wake the mechanism has.
 - The down bound allows two late wakes (the one that hears the last keepalive and the sweep).
 - `Process.stop` lost its `seconds` parameter: no caller passed one; one bound for every stop.
-- A down's bound adds the nodes' standing lapses: the harness's slack thread cannot see one node's
-  stall (6c260d: 20 ms of slack, a 1.26 s lapse of the leader's standing), and a follower's own
-  `up -> suspect` line is the mechanism's own measure of it (suspect_after, Membership::judge).
+- Round 2: a down across a root leader change counts from the old leader's own step-down line
+  (its first `this node (N) up -> suspect` before the down), else CHECK_QUORUM past the kill when
+  another node logged it, + ELECTION_WITHIN (election_max + 2 rpc_timeout + one membership tick:
+  1.3 s) + DOWN_WITHIN, with 2 more late wakes. Keyed on the leader's line, not "a different node
+  logged it", so a leader that steps down and wins again is covered; no follower's standing counts.
+- Round 2: the deadline lines are matched as manager.cc logs them (1477, 1529, 1574, 1589, 1610,
+  1638, 1660), not the bare words "did not end"/"abandoned": cluster/server.cc:564's "a schema
+  write in flight did not end" is a request's error, not a stop's deadline.
+- Round 2: the self-tests are not a ctest case (tests/cluster/CMakeLists.txt:118's case list is
+  outside the file set); they run as jobs. The lead may register `harness_selftest.py` there.
+- Round 2, N2: `three`'s 10 s and `removed`'s 15 s are caps past the leader-change bound (3.55 s
+  and slack), named as caps (DOWN_WAIT and the removed comment): neither is the claim's bound.
 - The stop's bound adds the exit's log flush (EXIT_TAIL, Logging::finish(10)'s 2 s): D16 bounds the
   stop's work, and the exit flushes after it.
 - Stall probes run the head's harness_stall.py at the base by `--ref PROBE=<head>`: one probe, two
