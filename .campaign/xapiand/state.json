@@ -27127,21 +27127,63 @@
         "test/snapshot_first_flight_test.cc",
         "test/worker_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-snapshot-progress",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-24T05:25:20",
+          "ci": {
+            "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+            "runs": [
+              51565793103
+            ]
+          },
+          "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+          "criteria": {
+            "A1": "261224-042853-fdaa9f; fails without: 261223-164811-c62cc5, 261223-184147-2f6a3d, 261223-184150-77a4bc, 261223-225827-4d0429, 261223-225841-14400d, 261223-225853-036232, 261223-225926-02d6a9, 261224-003355-4eb1f2, 261224-004642-427912, 261224-004643-3348aa, 261224-004650-f28595, 261224-004654-55519f, 261224-004701-aa497b, 261224-004701-2750bc, 261224-004701-fccf26, 261224-004702-8f76d5, 261224-004705-0523a0, 261224-004709-a78be4, 261224-004715-8a3ef0, 261224-042834-f2e121, 261224-042839-845689, 261224-042845-d1d3ce",
+            "A2": "261224-042853-fdaa9f; fails without: 261223-164814-856d95, 261224-004637-d18efd, 261224-004638-86b5a8, 261224-004646-436b37, 261224-004712-5cb28e",
+            "A3": "261224-045752-f2ac97, 261224-042854-13659e",
+            "A4": "CI green at dc9a44a29ae0"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "c9620a717c1abd080f5d4997c29ec9bd5fab8dad",
+          "reason": "",
+          "tested": "dc9a44a29ae0ea656c51d85877cf7b6ee7694f12"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "consensus: a snapshot transfer times out on no progress, not on its total time",
-      "updated": "2026-12-24T05:20:07",
-      "worktree": "../consensus-wt/xapiand/consensus-snapshot-progress"
+      "updated": "2026-12-24T05:25:30",
+      "worktree": ""
     },
     "consensus-spki-pin": {
       "accepted": {},
