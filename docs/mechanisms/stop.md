@@ -15,9 +15,21 @@ from the signal:
 5. Stop 3, the indexes; Stop 4, the journal host; then `Server::unbind`.
 
 A drain waits for two counts: the control loop's tasks and the index registry's detached tasks
-(`DatabasePool::run_detached`: a start's reconcile of deleted indexes, a timer's commit, a group frame's wake, a
-replica call from the root, a schema move). A task still running at the deadline is reported ("N tasks of the index
-registry did not end") and the process exits 75 without closing what it holds.
+(`DatabasePool::run_detached`). Each registry task ends in its own work:
+
+1. The start's reconcile of deleted indexes (`index_delete::reconcile`) ends when the leaves it runs end.
+2. A leave of a deleted index that names this node (`index_delete::met`, detached from the request that learned of
+   it) ends when its lookups and nudges answer or pass their bounds (30 s unrequested), whether it leaves or fails
+   (logged); it then clears its `leaving` entry.
+3. A timer's commit (`autocommit_and_rearm`) ends when the index's turn is taken and the commit done (a turn another
+   task holds: `DB_TIMEOUT`).
+4. A group frame's wake (`wake_index`) ends when the open ends, or logs why it did not.
+5. A replica call from the root (`found`, `join`, `leave`) ends when its step answers; a step that fails answers
+   `internal`, and a cancelled one `unavailable`.
+6. A schema move (`PoolReplicas::run`) ends when the move ends and its `done` is called.
+
+A task still running at the deadline is reported ("N tasks of the index registry did not end") and the process
+exits 75 without closing what it holds.
 
 ## Root lookups at the stop
 
@@ -50,7 +62,8 @@ The other waits a detached task can hold at the stop end by their own bounds: a 
 (`Server::ask`, 5 s, answered `not_connected` at once after the quiesce), and the local index work (a chore, a turn,
 a commit, an open). The workers keep running through the drains, so a chore ends in its own work; a wait for a turn
 another task holds ends at the turn timeout (`DB_TIMEOUT`, 30 s). Neither is cut before the drains: Stop 2's drain
-waits for them up to the stop's deadline, and what is left then is cancelled by Stop 3.
+waits for them up to the stop's deadline, and what is left then stays running: the control loop is not closed and the
+process exits 75 (`join`'s "unfinished tasks are left running"), so Stop 3 does not cancel it.
 
 The drains resume the control's tasks on the join thread (`run_control`), which runs no reactor loop but is a task
 scheduler's thread: it must not block. A task that ends there destroys its `IndexChores`, whose group is then reaped
