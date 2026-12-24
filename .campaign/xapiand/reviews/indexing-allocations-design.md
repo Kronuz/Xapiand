@@ -290,3 +290,52 @@ a sentence and the S3 run named above, and N21 needs a cell. A test settles each
 
 Not run: no jobs, no builds. The sweep is the grep and trace described above at 7d4eb2b6c. N20's probe is the
 deferred-path stored-blob seal run.
+
+## Design check: converge ruling (Commit 6d781160e)
+
+Commit: 6d781160e
+Verdict: CHANGES
+
+Scoped to the lead's converge ruling (quest file, Lead 2026-12-24, converge), the design's Steps and Build order, the
+perf doc's "S3", the journal, and the S3 diff ae23878c6..f26cd00ee (src/ at 6d781160e equals f26cd00ee's). Code
+reading only, no jobs or builds.
+
+Q1, stages or a loop: stages. The S2 rounds changed three different things: the bound's rule (design rows, then the
+rows as the cells hold them), the scripted cell's driver (fad1a76b1, a test-only fix), and reruns at the head. None
+of them re-fixed S2's code. S3 is one build of a new mechanism (pmr documents, the thread builder, flat values, the
+Region) with one round of rulings. So no code mechanism loops. One rule did repeat: each step's counted bound was
+re-ruled at S2 ("as the cells hold it") and again at S3 ("measured plus one"). That is N23.
+
+Q2, the S3 rulings. The C-logs bound of 71.0 / 72.2 is safe as a ratchet: the heap-document mutant still fails it
+(107 against 71). The 6.0 / 2.1 strings are recorded with a named owner (S5's files include strata/shard.cc and
+values.h), so the 5x outcome is not quietly weakened. It does leave A3's C-logs margin, 5.4 after S6, depending on
+S5 removing all 6.0 (54 + 6 = 60 > 59.0), which the Steps table does not yet show (N22).
+The D3.3 interim is memory-safe as stated. Every apply-time write ends inside `apply_range` (handler.cc:3601-3603).
+`SliceWrite::doc` lives in `subruns`, inside `apply_range`. The deferred path keeps only a `PreparedWrite` and blobs
+(shard.cc:336-340, :1113-1114). `fill` copies (strata/shard.cc:733-745). `command_write` serializes into its own
+bytes (shard_group.cc:125-126). So nothing that holds region storage outlives `objs.clear()`; region.reset()
+(handler.cc:3609-3612) frees the region at the same point master freed the heap documents. The "few small strings"
+wording understates the cost (N24), and the interim makes S3's peak bound untrue (B1).
+
+Q3, Region lifetime: one hole (B2). Rotation at the swap is sound because `when_all` resumes its children in argument
+order (task/sync.hh:452-457), so apply_pending rotates before pull_round reads `_region` (:3692). Stragglers are dropped
+after every `accept` (:3789-3800, :3816), after the round's chores have joined. The growth charge in pend_range
+(:3772-3775) runs with no rotation between a round and its charge. Applies on another thread fall to the locked
+shared span, because `do_allocate` matches the lease to its own region.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B1 | new | yes | design | S3's stage proof: the charging rule's identity and the regions' peak | no | journal Next 2; design Steps S3 row; handler.cc pend (`outside` without `error_bytes`) | The ruling closes S3 at jobs ff0d55..0007e8 and lists only S4, S5 and S1 as remaining. The journal's Next 2 says S3's peak test, the charge's identity at each swap, the count cell, N17's `Admitted::fail` (`error_bytes`) and the move's no-allocation count were not built, and no ruling moves them. The identity test and the count cell are the round-3 converge ruling's own test (owner rule V5). Fix: the Build order names them as S3's remaining rows, built before S3's review, or moves each by ruling with its interim stated. The peak test must also state its bound under the D3.3 interim (N24's record bytes), or move to S5 with D3.3. |
+| B2 | new | yes | defect | a region outlives every object that points into it (N12's class) | yes (new in S3) | handler.cc:3596-3597, :3609-3612 | `objs` is declared before `region`, so an unwind that skips the flush chore destroys the Region (its blocks, and the resource the documents point to) before `objs`' documents. Two such paths: a throw from `chores.run` before it runs `fn` (its frame or `std::function`), or a frame destroyed while suspended. Then the destructors walk freed blocks and call `deallocate` on a deleted resource. Fix: take `region` first, then `objs`. Fails-without test: a Chores seam whose flush `run` throws before calling `fn`, with writes pending, under ASan. A heap-use-after-free without the reorder. |
+| N22 | new | no | note | one source per step's rows | no | design Steps S3 and S5 rows; Build order 1-2 | The Steps table still gives S3 D3.3's files, its seal test and the record rows. S5's row omits the 6.0 / 2.1 strings, D3.3 and the seal test. Each step's bound is written from its row, so move them in the table; leave the Build order to say only why. |
+| N23 | new | no | note | the step bound's rule | no | perf doc "S2", "S3"; design Steps intro | The rule was re-ruled at each stage. Write the one rule the next steps use (measured plus one, with the design rows recorded beside it), so S4 and S5 don't re-rule it. |
+| N24 | new | no | note | the interim's uncharged growth | no | shard.cc:330 (`finalise_write`'s `set_data`), :1088 (`place_stored`); Region `do_deallocate` no-op | These are whole records, not "a few small strings": each document's record is copied again into the rotated region, and the old copy is not freed. During the apply, a region grows by up to its generation's record bytes, uncharged. That memory is bounded and freed after `objs.clear()`. Correct the Build order's wording. |
+| N25 | new | no | note | the rotation's ordering | no | handler.cc:3811; task/sync.hh:452-457 | Correctness rests on the argument order of `when_all` (s3-mutant-overlap catches a swap). Rotating before `when_all` would make it local. |
+| N26 | new | no | note | crediting allocation counts per step | no | design D3.3 (record becomes a heap `PreparedWrite::record`) | Until S5, the apply's writes are region bumps, not mallocs, so a server count at S3 is lower than the end state for those rows. Don't credit them to S3. A3 at the landed head is unaffected. |
+
+Ruling: CHANGES. The rounds are stages, and both S3 rulings are safe and recorded. But the ruling closes S3 without
+the stage's charge-identity, count-cell, peak and `error_bytes` proofs, built or ruled (B1). The Region also has one
+destruction-order hole on the unwind path (B2), which is the reorder of two lines plus an ASan test.
+
+Not run: no jobs, no builds. B2 has no probe yet. Its probe is the throwing-Chores ASan cell above, the same shape as
+s3-mutant-n12's job 261224-120331-6b3062. The S3 jobs ff0d55..0007e8 were still queued at review time.
