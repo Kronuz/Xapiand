@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review
+State: waiting on jobs 261224-074418-f7383b 261224-074422-f350c0 261224-074434-2dc1e3 261224-074128-b8d65d 261224-074130-a3cc1f 261224-074124-66af43
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -81,10 +81,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at Xapiand:f7c1f3c81: 261224-070349-c3eca3 (counted test fails at its parent Xapiand:750694f19, `--fails-without`: failed as it must), 261224-074128-b8d65d (identity harness, pending), 261224-074130-a3cc1f (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert, pending), 261224-074133-940a1b (build-test, pending); the counted job at the bound waits on the lead's ruling (Blocked on) |
+| A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at Xapiand:d5764bedb (the lead's ruled bound): 261224-074418-f7383b (counted test at the bound, pending), 261224-074422-f350c0 (the same fails at its parent, `--fails-without`, pending), 261224-074434-2dc1e3 (build-test, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-074130-a3cc1f (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
 
-Probes: 261224-071315-38c367 (server count at the parent: 250.53 / 394.97, done), 261224-074124-66af43 (server count
-at S2, pending). ASan+UBSan and TSan (Debug, asserts on, ctest): CI run 51596995327 on the pushed head. Local
+Other jobs: 261224-070349-c3eca3 (counted test at the design-row bound failed at its parent, as it must; superseded
+by the ruled bound), 261224-074133-940a1b (build-test at Xapiand:f7c1f3c81, superseded). Probes:
+261224-071315-38c367 (server count at the parent: 250.53 / 394.97, done), 261224-074124-66af43 (server count at S2,
+pending). ASan+UBSan and TSan (Debug, asserts on, ctest): CI on the pushed head.
+Local
 iteration (not evidence): harness check OK 109 checks at S2; counted S2 107.32 / 90.08 prepare, 108.47 / 91.29 take.
 
 ## Result
