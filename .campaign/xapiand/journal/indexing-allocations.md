@@ -39,9 +39,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   region at its swap; `_pending_terms` views point at the native's key, not the tuple's SSO term (D3.5). S3 tests:
   the identity (4 mutants), the seal, the count cell. Step counts unchanged (wrapper sites already in S3's row).
 
+- Re-check 4 CHANGES (B8, N17-N19); lead's ruling 2026-12-24 (fix (a), no allowance). Revision 4: D3.3's rule "the
+  apply never writes to a pended document; every change is an argument of `serialize_into`", carried by the
+  `PreparedWrite` (+`record`, `id_slot`; pre-prepare changes via `WriteArgs`), with a site table: the reviewer's 12
+  plus 4 from the sweep (handler.cc:2199, :2220 serial path; shard.cc:1234; stamp_version from strata :873, :930).
+  Sweep: grep every engine::Document/StrataDocument mutator in src/database/, src/engine/ at cefb15630, trace each to
+  `apply_range`'s slice writes (shard.cc:1557/:1570/:1692) or the serial `apply` (handler.cc:3148). `DB_SLOT_SHARDS`
+  becomes a placement argument. Group-less write applies from its log form on the heap (shard_group.cc:375's path).
+  N17 measured `error_bytes` via one `Admitted::fail`; N18 move assignment adopts the source's resource; N19 Debug
+  key assert in `pend`. S3 seal runs: new id (1 and 2 shards), 2-shard keys, stored blob, slice replace, group-less;
+  mutant at :3324.
+
 ## Next
 
-1. Design re-check (lens `design`) of revision 3, against the converge ruling (B6, B7, N15, N16); then the lead files the msgpack (S1) and
+1. Scoped design re-check of revision 4 (B8, N17-N19 only, per the lead's ruling); then the lead files the msgpack (S1) and
    prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
 
 ## Blocked on
@@ -70,10 +81,17 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- Revision 4: the group-less write applies from its log form (not a heap copy): one apply input for both paths; it
+  runs only on pools without the server's groups (manager.cc:551), so A3's load never takes it.
+- Revision 4: `DB_SLOT_SHARDS` leaves the document (a placement argument), since its only reader is shard.cc:1216 and
+  finalise clears it; the version-slot clears (:1189, :1234) go, since the stamp writes the slot.
+- Revision 4: N18 by a move assignment that destroys and move-constructs in place (covers :3415 too), not by
+  constructing `SliceWrite` in place only.
+
 - Revision 3: the term stays a `std::string` in the `Admitted` (charged by `pend` on both paths, today's charge)
   rather than moving into the region: no tuple type change, and the region path keeps :3509's charge.
 - Revision 3: `changed` (a schema the prepare left) and a failed object's exception get charges: a zone chunk, and
-  a fixed `ERROR_HELD` of 1 KiB (messages longer than that stay uncharged past it).
+  a fixed `ERROR_HELD` of 1 KiB; revision 4 replaces it with the measured `error_bytes` (N17).
 - Revision 3: apply-time document changes go into the command's log form, not the region (seal at swap). F1's final
   version patch (S0) is not checked against this; S3 verifies it at indexing-throughput's landed code.
 
