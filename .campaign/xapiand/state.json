@@ -57667,7 +57667,6 @@
       "consumes": [],
       "files": [
         "src/manager.cc",
-        "src/index_resolver_lru.*",
         "tests/test_stop*",
         "docs/mechanisms/stop.md"
       ],
@@ -57680,7 +57679,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-23T19:41:14"
+      "updated": "2026-12-23T19:43:40"
     },
     "stopword-lists": {
       "accepted": {
