@@ -29552,6 +29552,47 @@
       "title": "Fan-out, exact statistics, merged aggregations, patterns from the root",
       "updated": "2026-11-20T05:26:47"
     },
+    "doc-views-prospect": {
+      "accepted": {},
+      "after": [
+        "doc-views-strata"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [
+        "strata:document-views"
+      ],
+      "files": [
+        "include/prospect/reader.hh",
+        "include/prospect/values.hh",
+        "include/prospect/merge.hh",
+        "CMakeLists.txt",
+        "test/**",
+        "fuzz/**",
+        "bench/**",
+        "docs/mechanisms/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "prospect:document-views"
+      ],
+      "repo": "../prospect",
+      "risk": "high",
+      "status": "planned",
+      "title": "prospect's terms, fields and slot values are views borrowed until apply returns; merges reuse one positions buffer (indexing-allocations S4 and S6, prospect half)",
+      "updated": "2026-12-24T14:32:49"
+    },
     "doc-views-strata": {
       "accepted": {},
       "after": [],
