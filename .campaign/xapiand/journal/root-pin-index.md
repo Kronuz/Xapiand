@@ -1,6 +1,6 @@
 # root-pin-index: journal
 
-State: ready for review (head df4379144 + this commit: strata main 153f0d02, master merged; evidence reruns follow)
+State: waiting on jobs 261224-072106-976f1c 261224-072106-75c378 261224-072107-27183b 261224-072107-ce2fa4 261224-072152-d8a0ea 261224-072153-9087a1 261224-072154-faa48b
 Quest: .campaign/xapiand/quests/root-pin-index.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -70,11 +70,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | at Xapiand:4713dacfb: `commands` 261224-004246-4b70d5; `renewals` (0 scans per renewal, 2 per join) 261224-004249-307986; refresh mutant (every renewal refreshes) --fails-without 261224-004311-158769 |
-| A2 | `model` seed 20261223, 10k commands, 261224-004252-7ab0d2; mutants, each --fails-without at its commit off Xapiand:4713dacfb: record 261224-004255-254427, admit 261224-004300-1b42c4, retired 261224-004304-f6aac8, erase 261224-004308-ce95ca |
-| A3 | strict macOS, one job per N (1k, 10k, 100k): after (Xapiand:4713dacfb) 261224-004321-f90c82, 261224-004328-b590b9, 261224-004334-7b3c3e; before (Xapiand:dd6246a57, master's code and rule) 261224-004325-d9d362, 261224-004331-e50d03, 261224-004337-d5bc4a; table in docs/perf/root-admit-rate.md once they end |
+| A1 | at Xapiand:a8167c800 (code of df4379144, strata main 153f0d02): `commands` 261224-072106-75c378; `renewals` (0 scans per renewal, 2 per join) 261224-072107-27183b; refresh mutant (every renewal refreshes, refs/mutants/root-pin-index/refresh) --fails-without 261224-004311-158769 (holds: the code it reverts is unchanged) |
+| A2 | `model` seed 20261223, 10k commands, 261224-072107-ce2fa4; mutants, each --fails-without, all hold at the head (membership_root.cc unchanged since 4713dacfb): record 261224-004255-254427, admit 261224-004300-1b42c4, retired 261224-004304-f6aac8, erase 261224-004308-ce95ca |
+| A3 | strict macOS x86_64, one job per N (1k, 10k, 100k): after at a8167c800 261224-072152-d8a0ea, 261224-072153-9087a1, 261224-072154-faa48b (the same jobs ran at bbf9243ce: 261224-004321-f90c82, 261224-004328-b590b9, 261224-004334-7b3c3e, the table's numbers); before (Xapiand:dd6246a57, master's code and rule, strata be39b21b) 261224-004325-d9d362, 261224-004331-e50d03, 261224-004337-d5bc4a (reused: same code); table in docs/perf/root-admit-rate.md, to refresh from the after reruns |
 | A4 | [artifact] docs/mechanisms/root-pin-index.md |
-| A5 | check build-test 261224-004232-0c4cbb |
+| A5 | check build-test 261224-072106-976f1c (at a8167c800; was 261224-004232-0c4cbb at bbf9243ce) |
+
+Finding to job (for `campaign accept --confirm`): F1 = renewals 261224-072107-27183b (passes) with the
+refresh mutant 261224-004311-158769 (fails without the fix); F2 = hunt rows above (A3 jobs measure the
+end-to-end renewal at 100k); F3, F4, F5, F6 are non-blocking and need no job. A2's four mutants and
+the model confirm the review's reading that each alias write is caught.
 
 Round 0 jobs (155f6f, ad7e90, 0f841b, 9025fa, 324185, ca6091, c56231, 08db89) were at Xapiand:0b711d1cd and
 the old mutants, superseded by this round; 261223-231953-52bf7a (prepare_admit alone at 08f878c6b) was
