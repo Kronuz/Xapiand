@@ -1,6 +1,6 @@
 # consensus-snapshot-progress: journal
 
-State: ready for review (fix round 1 at consensus:c90da6e; jobs being queued)
+State: ready for review (fix round 1 at consensus:c90da6e, pushed; jobs 261223-184144-34b4d1 261223-184147-2f6a3d 261223-184150-77a4bc 261223-184152-255052; CI on the branch)
 Quest: .campaign/xapiand/quests/consensus-snapshot-progress.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -29,8 +29,14 @@ N1 in scope, N2-N4 cheap).
 
 ## Next
 
-1. Commit, mutant commits (verify-unstamped; installing-unstamped), queue suite + mutants + A3
-   ASan x20, push; State ready for review with the ids.
+1. Jobs and CI at consensus:c90da6e; then the lead's review of fix round 1. Finding map:
+   F1 = 261223-184147-2f6a3d (fails without, mutant verify-unstamped consensus:ac57602, both
+   SourceVerify `source_progressed()` calls removed) + suite 261223-184144-34b4d1
+   (consensus_worker_verify_progress); N1 = 261223-184150-77a4bc (fails without, mutant
+   installing-unstamped consensus:6eb53ba, the leader's `source_installing` call removed) +
+   suite (consensus_snapshot_progress_answering); N3/N4 = suite (silent, stalled).
+   Local at c90da6e: 42 targeted tests pass (worker, driver_*, snapshot_*, transport
+   groups_install).
 
 ## Blocked on
 
@@ -46,10 +52,10 @@ without the rule (it only sets `accepted`), and a receiver without the rule send
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261223-164808-e369f8 (non-transport suites, Release, at c928ab6; snapshot_progress_steady); 261223-164811-c62cc5 (fails-without at mutant progress-never-stamped, consensus:cc75e6e) |
-| A2 | 261223-164808-e369f8 (snapshot_progress_stalled/silent, first_flight gone/corrupt, driver_install orphan); 261223-164814-856d95 (fails-without at mutant progress-every-tick, consensus:4580865) |
-| A3 | 261223-164817-c05130 (ASan/UBSan, -j4 x20: groups rotate-sender/receiver/held at their current 15 s, snapshot_progress_*, first_flight_*) |
-| A4 | CI on quest/xapiand/consensus-snapshot-progress at c928ab6 (pushed) |
+| A1 | 261223-184144-34b4d1 (non-transport suite, Release, at c90da6e: steady, answering, worker_verify_progress); fails without: 261223-164811-c62cc5 (progress-never-stamped, core.h unchanged), 261223-184147-2f6a3d (verify-unstamped, F1), 261223-184150-77a4bc (installing-unstamped, N1) |
+| A2 | 261223-184144-34b4d1 (stalled, silent incl. node 3's reception end, first_flight, driver_install); fails without: 261223-164814-856d95 (progress-every-tick, core.h unchanged) |
+| A3 | 261223-184152-255052 (ASan/UBSan x20 -j4, rotate-* at 3 s, snapshot_progress_*, first_flight_*, at c90da6e); 261223-165122-742fe9 passed the same at 15f859c |
+| A4 | CI on quest/xapiand/consensus-snapshot-progress at c90da6e (pushed) |
 
 ## Result
 
