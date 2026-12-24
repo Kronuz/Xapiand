@@ -22915,9 +22915,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-24T02:27:58",
+      "updated": "2026-12-24T02:28:29",
       "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
     },
     "cluster-gate": {
