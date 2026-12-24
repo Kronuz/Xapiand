@@ -19530,7 +19530,7 @@
         }
       },
       "after": [
-        "root-pin-index"
+        "consensus-drain-feed"
       ],
       "base": "4b1d28a009e8cc4f55de45d1934a5193f9405da4",
       "branch": "quest/xapiand/cert-ca-replace",
@@ -19597,7 +19597,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-24T09:25:23",
+      "updated": "2026-12-24T09:59:46",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
