@@ -17181,6 +17181,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1383"
+    },
+    {
+      "announced": {
+        "at": "2026-12-23T21:01:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-23T21:01:20",
+      "by": "campaign",
+      "closed": "design reviewer launched on F2's table (appends a re-check to reviews/cert-ca-replace-design.md)",
+      "id": "msg-1384",
+      "settles": {
+        "todo": "75140084"
+      },
+      "text": "to do, critical path first:\ntodo: answer cert-ca-replace (its journal waits on the lead: blocked on lead: design check (F2's table); it asks: **F2's design check (the lead launches a `design` reviewer).** The lifecycle table is docs/mechanisms/ca-replace.md \"The cut cell\" (states x events, races, a test per row). Points for the check: S = down_after x interval (1.5 s), the standing's existing `down`, rather than a longer new clock (a roo\u2026; new): `campaign status cert-ca-replace`, answer it (`campaign message cert-ca-replace TEXT`), or park it with a reason"
     }
   ],
   "pins": [
