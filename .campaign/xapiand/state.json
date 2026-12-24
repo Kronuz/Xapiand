@@ -17544,6 +17544,18 @@
       "closed": "right: the file set now names src/database/schema.h (my typo)",
       "id": "msg-1405",
       "text": "indexing-allocations S2: the file set names src/database/schema/schema.h, which does not exist; map_values (design D3.2, schema.h:584) is in src/database/schema.h. I am editing src/database/schema.h as the intended file (only map_values' declaration and the walk's scratch types); please correct the file set (campaign set indexing-allocations files=...) or tell me to stop."
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T06:39:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T06:39:09",
+      "by": "indexing-allocations",
+      "closed": "added src/multivalue/generate_terms.h to the file set; fix doc_field's field_name there",
+      "id": "msg-1407",
+      "text": "indexing-allocations S2, second file: the term-generation row (GenerateTerms::datetime's 2 / 1 strings) is doc_field's field_name string (src/multivalue/generate_terms.h:61, inline, used only by generate_terms.cc). The fix is in doc_field itself (build the name in thread scratch, L2), so S2 needs src/multivalue/generate_terms.h too. Please add src/database/schema.h and src/multivalue/generate_terms.h to the file set; I build the rest meanwhile and leave the generate_terms.h edit for last."
     }
   ],
   "pins": [
