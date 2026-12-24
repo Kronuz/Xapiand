@@ -1,6 +1,6 @@
 # root-pin-aliases: journal
 
-State: waiting on jobs 261224-004019-9f6631 261224-004022-a83acf 261224-004025-8d044d 261224-004037-7bdb4c
+State: waiting on CI: strata run 51528596183 at 153f0d02, macos-arm64 never acquired a hosted runner twice (GitHub capacity); every other platform green; correctness accepted
 Quest: .campaign/xapiand/quests/root-pin-aliases.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
