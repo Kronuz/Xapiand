@@ -17703,6 +17703,21 @@
         "todo": "d1d661a7"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-table (its journal waits on jobs 261224-073539-1a8a63, 261224-073553-f1045b, 261224-073556-d63348, 261224-073559-321659, 261224-073602-e09cd8, 261224-073605-571913, 261224-073608-1a8651, 261224-065734-115f23, 261224-065736-a5f449, 261224-065738-870e7f, 261224-065741-1fab3c, 261224-065743-b4f718, 261224-065746-dd275a, 261224-065748-26b8aa, 261224-065751-8c2b12, 261224-065753-36ebd7 and 261224-065756-f085cd, which ended (done, failed) 25 min ago; new): `campaign status indexing-table`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T11:25:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T11:25:25",
+      "by": "campaign",
+      "closed": "resumed: a contributor fixes the paced cases' host-speed dependence (macOS CI), then the tests land --upto",
+      "id": "msg-1417",
+      "settles": {
+        "todo": "ebe1d5ca"
+      },
+      "text": "to do, critical path first:\ntodo: resume consensus-drain-feed (its jobs ended: waiting on CI: consensus:8448965 (run 51623083747), then blocked on: cert-ca-replace attribution (H1/H2); new): `campaign status consensus-drain-feed`, or park it with a reason"
     }
   ],
   "pins": [
