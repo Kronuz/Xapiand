@@ -1,6 +1,6 @@
 # indexing-table: journal
 
-State: ready for review
+State: waiting on jobs 261224-065711-10eeff 261224-065713-e3f2f2 261224-065716-0dea97 261224-065718-d324f9 261224-065721-7af79f 261224-065723-9df90a 261224-065734-115f23 261224-065736-a5f449 261224-065738-870e7f 261224-065741-1fab3c 261224-065743-b4f718 261224-065746-dd275a 261224-065748-26b8aa 261224-065751-8c2b12 261224-065753-36ebd7 261224-065756-f085cd
 Quest: .campaign/xapiand/quests/indexing-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,9 +26,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the smokes pass: commit State "ready for review", then the rows tagged --for A6: macOS exclusive ab, aa, sx
-   per corpus (5 rounds each, one job each); Linux exclusive one job per corpus and round (arms S B X A, order
-   alternated), chained.
+1. When the rows end: `python3 -I .scratch/indexing-table/table.py mac .scratch/indexing-table/mac/rows` and
+   `table.py linux .scratch/indexing-table/linux/out 200000|50000 5` (the Linux dirs are CORPUS-LIMIT-rK).
+   Linux rows wait on the logs smoke 261224-055241-2daac8 (after build B 261224-055234-b75961).
 2. Table into docs/perf/indexing-restructure.md with commits, job ids, host, rerun commands; a Linux loss goes here
    with numbers and stops for the lead (quest Outcome).
 
@@ -47,7 +47,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A6 | pending: macOS (exclusive, 5 rounds each) C-logs ab 261224-065711-10eeff, aa 261224-065713-e3f2f2, sx 261224-065716-0dea97; C-wiki ab 261224-065718-d324f9, aa 261224-065721-7af79f, sx 261224-065723-9df90a. Linux VM (exclusive, one job per corpus and round, arms S B X A): r1 logs 261224-065734-115f23, wiki 261224-065736-a5f449; r2 870e7f, 1fab3c; r3 b4f718, dd275a; r4 26b8aa, 8c2b12; r5 36ebd7, f085cd (same 261224-0657 prefix); then the table in docs/perf/indexing-restructure.md |
 
 ## Result
 
