@@ -1,29 +1,40 @@
 # doc-views-strata: journal
 
-State: working (round 1 code in progress: callers' migration uncommitted in the worktree; no jobs yet)
+State: ready for review (round 1 at strata:159c2ff6)
 Quest: .campaign/xapiand/quests/doc-views-strata.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1 in strata worktree /Users/kronuz/code/Kronuz/strata-wt/xapiand/doc-views-strata (build/ configured
-  RelWithDebInfo with `-Werror=dangling-assignment-gsl -Werror=dangling-gsl`). Committed: strata:f63fe5e4 (core:
-  view_storage, views, decode into a transaction, keep_whole, replay reuse, group hook + tx_, root.hh) and
-  strata:20937c6e (test/whole_records.hh A1 test, docs/mechanisms/document-views.md A5, kv_test.hh arena helpers,
-  blob_app.hh allocation-free fill + `wrote` hook, direct hook callers).
-- A caller-migration subagent was editing test/ fuzz/ bench/ (about 30 files, uncommitted, its build running) when
-  this session was told to hand back; its edits are in the worktree, unreviewed. Review `git -C <wt> diff` before
-  committing it.
+- Round 1 in strata worktree /Users/kronuz/code/Kronuz/strata-wt/xapiand/doc-views-strata (build/
+  RelWithDebInfo, `-Werror=dangling-assignment-gsl -Werror=dangling-gsl`). Committed before this
+  session: strata:f63fe5e4, strata:20937c6e.
+- This session: reviewed the helper's 30-file callers' migration (test/, fuzz/, bench/): every view
+  points at storage that outlives its apply (t.storage, kv_test.hh's kept(), locals in scope across
+  the apply); core_kv_test's put/erase take string_views, every caller applies within one
+  full-expression (safe, commented).
+- Lead's ruling on group_footprint (bound stays): the apply chore moves `tx_` out under the group's
+  lock whenever it stops (queue empty, park, stall, hold, close) and frees it outside; a moved-from
+  view_storage is now empty (its defaulted move left at_/used_ stale: a refill after a move would
+  have looped allocating).
+- A1 wired: write_buffer_test whole_records_keep_their_bytes (whole_records.hh: find_key replaces
+  get, which needs the plain stored plugin). A2: standalone_turn_log_test views (drafts were gone
+  from .scratch; written anew). A3: group_build_wait_test refill (+ every mode checks its fills;
+  operator new counted on the chore between before_write and wrote; blob_app's wrote gains the
+  refill flag).
 
 ## Next
 
-1. Review and finish the callers' migration (test/, fuzz/, bench/); build all targets clean.
-2. Wire the tests: A1 `whole_records::whole_records_keep_their_bytes` into test/write_buffer_test.cc's table;
-   A2 draft .scratch/xapiand/doc-views-strata/a2_views.cc into test/standalone_turn_log_test.cc (`views` case);
-   A3 draft .scratch/xapiand/doc-views-strata/a3_refill.cc into test/group/build_wait_test.cc (`refill` mode,
-   counting operator new). New executables need CMakeLists.txt, outside the file set, hence these hosts.
-3. A1 mutant branch: keep_whole returns `d` unchanged; `--fails-without --for A1` at it.
-4. Commit, State "ready for review", jobs: suite, ASan (write_buffer, standalone_turn_log), TSan (group tests),
-   fuzz and bench builds; push the branch.
+1. Push; queue A1-A3 (each with its mutant, `--fails-without`), the suite (`campaign verify`), ASan
+   fuzz replays, TSan on the group tests, the bench builds; State "waiting on jobs".
+- Mutants (local branches, plumbing-built by .scratch/xapiand/doc-views-strata/mutant.sh):
+  A1 strata:15e7b6d6 (keep_whole returns the caller's document), A2 strata:feb14272 (a chunk run
+  decodes from a temporary), A3 strata:9c0f671b (a fresh transaction per attempt).
+- Targeted local results at strata:b6c66894 (quiet light): whole_records ok, views ok, refill
+  162 fills / 146 refills / 0 news / 82 retries all the same, group_footprint ok (own heap -502 B,
+  was 3722), core_kv, write_buffer_reads ok. Probe: `tx_.storage = {}` per attempt makes refill
+  count 292 news in 146 refills (the counter sees allocations).
+- Prospect-built benches (bench/eager_open, test/group/ingest_bench, test/prospect_parallel_ingest)
+  build only against doc-views-prospect's prospect: not provable in this quest.
 
 ## Blocked on
 
@@ -58,6 +69,13 @@ Nothing yet; see "Questions for the lead".
   the open block's unused tail is uncharged.
 - R5. Every layout needs the codec hooks (`static_assert` in keep_whole): any layout can hold a document
   whole (one past a chunk). prospect adds `encode_part`/`decode_part` in doc-views-prospect.
+
+- R6. An idle group frees its transaction in the chore's stop, the one place every idle and close
+  path passes (tear_down waits for chore_idle), not separately on close.
+- R7. A3's "no allocation after the first" is per chore run: the first fill after a stop refills a
+  fresh transaction; the test counts allocations in refills (a fill that found capacity).
+- R8. whole_records compares presence by find_key: `get` is for layouts with the plain stored
+  plugin; the stored bytes and marks are compared through the flush's builder.
 
 ## Questions for the lead
 
