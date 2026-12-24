@@ -53357,9 +53357,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-23T23:24:44",
+      "updated": "2026-12-23T23:52:37",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
