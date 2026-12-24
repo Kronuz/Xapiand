@@ -40,6 +40,11 @@ against it.
   bumps both pins to their quest heads in one commit and its suite passes there; until then no other quest bumps
   Xapiand's strata pin past them.
 
+- Lead, 2026-12-24 (contributor's Q1-Q2): R1 accepted: a whole record is encoded into the write buffer's kept
+  bytes and decoded there when it is written, so its views point into the buffer and the flush (index_flush.hh,
+  index_read.hh) is unchanged; the buffer charges `kept.taken()` (R4). The outcome's "the flush decodes it" reads as
+  this. include/strata/core/index_buffer.hh joins the file set for the scratch prospect's rewrite hooks borrow (Q2).
+
 ## May land early
 
 None: a shared public API.

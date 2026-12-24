@@ -35,6 +35,9 @@ Consumes strata:document-views. Provides prospect:document-views, the types abov
 - Lead, 2026-12-24: filed from indexing-allocations' build order; S6 (D5) joins S4's prospect half here, as the
   design allows ("with S4 or after"). Landing order: as doc-views-strata's Decisions; this quest lands after it.
 
+- Lead, 2026-12-24 (doc-views-strata's Q3): prospect's inverter keeps a document's key until its next flush, past
+  `apply`, so it copies the key it keeps; A1's poisoned document covers it.
+
 ## May land early
 
 The merge's positions buffer (A3) alone, once its digest and counted tests pass: it changes no public type.
