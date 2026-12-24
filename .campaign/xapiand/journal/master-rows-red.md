@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: waiting on landings: cluster-flakes (lsof); ALLOW done per D225
+State: ready for review (harness fixes land early; the FreeBSD lsof fix waits for cluster-flakes, which owns its file)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
