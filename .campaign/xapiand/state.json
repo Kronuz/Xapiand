@@ -29552,6 +29552,46 @@
       "title": "Fan-out, exact statistics, merged aggregations, patterns from the root",
       "updated": "2026-11-20T05:26:47"
     },
+    "doc-views-strata": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/core/reader.hh",
+        "include/strata/core/command.hh",
+        "include/strata/core/index.hh",
+        "include/strata/core/index_apply.hh",
+        "include/strata/core/index_turns.hh",
+        "include/strata/group/group.hh",
+        "include/strata/placement/root.hh",
+        "test/**",
+        "fuzz/**",
+        "bench/**",
+        "docs/mechanisms/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "strata:document-views"
+      ],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
+      "updated": "2026-12-24T14:32:33"
+    },
     "docs-platform-drift": {
       "accepted": {},
       "after": [],
