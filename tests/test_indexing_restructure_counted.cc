@@ -1,0 +1,549 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The indexing harness's counted mode (docs/design/indexing-allocations.md, "Steps"): heap allocations per document
+// of a RESTORE's prepare (prepare_plain, on this thread) and of its `take` (DocIndexer::index with every write left
+// pending, all threads), on the speed-floor corpora, each against the bound the current step writes. Every malloc,
+// calloc and realloc counts, operator new's included, as count_interpose counts them in a server.
+//
+//   XAPIAND_IR_LOGS, XAPIAND_IR_WIKI   the corpora (sample-200000/logs.ndjson, sample-50000/wiki.ndjson); the counted
+//                                      cells skip without them (XAPIAND_IR_REQUIRE=1 fails instead)
+//   XAPIAND_IR_CELL=prepare            the prepare cell alone, with no node (a count_interpose run's sites)
+//
+// The scripted cell runs without corpora: a prepare whose root script reads the stored document suspends in
+// call_script and resumes on another worker; with asserts on, the thread scratch's guards hold across it (L2).
+
+#include "test_harness.h"
+#include "utils_node.h"
+
+#include <signal.h>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <coroutine>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <pthread.h>
+
+#include "database/flags.h"
+#include "database/handler.h"
+#include "database/pool.h"
+#include "database/schema.h"
+#include "database/utils.h"        // for query_field_t
+#include "endpoint.h"
+#include "engine/chores.h"
+#include "engine/sync.h"
+#include "manager.h"
+#include "msgpack.h"
+#include "opts.h"
+#include "task.hh"
+#include "rapidjson/document.h"
+#include "reserved/fields.h"
+#include "traceback.h"
+#include "xapiand_exception.h"
+
+using namespace std::chrono_literals;
+
+// ---- The count: libmalloc's logger hook sees every allocation of every zone (macOS).
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define IR_SANITIZED 1
+#endif
+#endif
+#if defined(__APPLE__) && !defined(IR_SANITIZED)
+#define IR_COUNTED 1
+extern "C" {
+typedef void(malloc_logger_t)(uint32_t type, uintptr_t arg1, uintptr_t arg2, uintptr_t arg3, uintptr_t result, uint32_t num_hot_frames_to_skip);
+extern malloc_logger_t* malloc_logger;
+}
+#else
+#define IR_COUNTED 0
+#endif
+
+namespace {
+
+// The hook allocates nothing and reads no thread_local (a TLV's first touch allocates).
+std::atomic<bool> count_all{false};
+std::atomic<pthread_t> count_thread{nullptr};
+std::atomic<std::uint64_t> counted{0};
+
+#if IR_COUNTED
+constexpr std::uint32_t MALLOC_LOG_TYPE_ALLOCATE = 2;
+
+void count_hook(uint32_t type, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32_t) {
+	if ((type & MALLOC_LOG_TYPE_ALLOCATE) == 0) {
+		return;
+	}
+	if (count_all.load(std::memory_order_relaxed) || pthread_equal(pthread_self(), count_thread.load(std::memory_order_relaxed))) {
+		counted.fetch_add(1, std::memory_order_relaxed);
+	}
+}
+#endif
+
+// Counts the allocations `f` makes: on this thread, or on every thread with `all`.
+template <typename F>
+std::uint64_t count_allocations(bool all, F&& f) {
+#if IR_COUNTED
+	counted.store(0);
+	count_thread.store(all ? nullptr : pthread_self());
+	count_all.store(all);
+	malloc_logger = &count_hook;
+	f();
+	malloc_logger = nullptr;
+	count_all.store(false);
+	count_thread.store(nullptr);
+	return counted.load();
+#else
+	f();
+	return 0;
+#endif
+}
+
+std::string getenv_str(const char* name) {
+	const char* v = std::getenv(name);
+	return v != nullptr ? std::string(v) : std::string();
+}
+
+// ---- A node in this process, in a data directory of its own.
+
+const test_utils::ReservedPort node_port;
+
+class RunningNode {
+public:
+	RunningNode() {
+		::signal(SIGPIPE, SIG_IGN);
+		struct sigaction sa;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_flags = SA_RESTART | SA_SIGINFO;
+		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+		::sigaction(SIGUSR2, &sa, nullptr);
+		const auto root = std::filesystem::current_path() / "indexing_restructure_counted_data";
+		std::filesystem::remove_all(root);
+		std::filesystem::create_directories(root / ".xapiand");
+		std::filesystem::current_path(root);
+		Endpoint::cwd = root.string() + "/";
+		std::vector<std::string> args = {"xapiand", "--port", std::to_string(node_port.port()), "--name", "restructurecounted", "-D", root.string(), "--shards", "1", "--processors", "4"};
+		std::vector<char*> argv;
+		for (auto& arg : args) {
+			argv.push_back(arg.data());
+		}
+		opts = parseOptions(static_cast<int>(argv.size()), argv.data());
+		XapiandManager::make();
+		thread_ = std::thread([this] {
+			try {
+				XapiandManager::manager()->run();
+			} catch (const SystemExit&) {
+			} catch (const std::exception& e) {
+				std::fprintf(stderr, "FAIL: the node's run threw %s\n", e.what());
+			}
+			exited_ = true;
+		});
+		const auto end = std::chrono::steady_clock::now() + 30s;
+		while (!exited_.load() && XapiandManager::get_state() != XapiandManager::State::READY && std::chrono::steady_clock::now() < end) {
+			std::this_thread::sleep_for(5ms);
+		}
+		ready_ = !exited_.load() && XapiandManager::get_state() == XapiandManager::State::READY;
+	}
+
+	~RunningNode() {
+		if (auto manager = XapiandManager::manager()) {
+			const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+			manager->shutdown(now, now);
+		}
+		if (thread_.joinable()) {
+			thread_.join();
+		}
+		XapiandManager::reset();
+	}
+
+	bool ready() const { return ready_; }
+
+private:
+	std::thread thread_;
+	bool ready_ = false;
+	std::atomic<bool> exited_{false};
+};
+
+RunningNode& node() {
+	static RunningNode n;
+	return n;
+}
+
+constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT;
+
+Endpoints endpoints_of(const std::string& index) {
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+}
+
+void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) {
+	query_field_t query_field;
+	indexer.emplace(endpoints_of(index), cluster::unrequested, DB_FLAGS, false, false, query_field, engine::inline_chores());
+}
+
+// ---- The corpora, as the identity harness reads them.
+
+struct Corpus {
+	const char* name;
+	const char* env;
+	std::size_t docs;        // the documents each cell counts
+	MsgPack schema;
+	std::string id_field;    // the line's key whose string is `_id`; empty: a UUID per line
+};
+
+std::vector<Corpus> corpora() {
+	std::vector<Corpus> all;
+	all.push_back(Corpus{"logs", "XAPIAND_IR_LOGS", 20000, MsgPack({
+		{"@timestamp", MsgPack({{"_type", "date"}})},
+		{"clientip", MsgPack({{"_type", "keyword"}})},
+		{"request", MsgPack({{"_type", "text"}})},
+		{"status", MsgPack({{"_type", "integer"}})},
+		{"size", MsgPack({{"_type", "integer"}})},
+		{"stream", MsgPack({{"_type", "keyword"}})},
+		{"seq", MsgPack({{"_type", "integer"}})},
+	}), ""});
+	all.push_back(Corpus{"wiki", "XAPIAND_IR_WIKI", 5000, MsgPack({
+		{"text", MsgPack({{"_type", "text"}})},
+		{"sort_field", MsgPack({{"_type", "integer"}})},
+		{"id", MsgPack({{"_type", "keyword"}, {"_index", "none"}})},
+	}), "id"});
+	return all;
+}
+
+// The first `n` documents of a corpus, each with its `_id` set last as the harness's bulk sets it.
+std::vector<MsgPack> load_documents(const Corpus& corpus, const std::string& path, std::size_t n) {
+	std::vector<MsgPack> docs;
+	std::ifstream file(path);
+	if (!file) {
+		std::fprintf(stderr, "  FAIL: cannot read %s\n", path.c_str());
+		++testh::failures;
+		return docs;
+	}
+	std::string line;
+	while (docs.size() < n && std::getline(file, line)) {
+		if (line.empty()) {
+			continue;
+		}
+		rapidjson::Document rdoc;
+		json_load(rdoc, line);
+		MsgPack obj(rdoc);
+		if (!corpus.id_field.empty()) {
+			auto it = obj.find(corpus.id_field);
+			if (it != obj.end()) {
+				obj[ID_FIELD_NAME] = it.value().is_string() ? it.value().str() : it.value().to_string();
+			}
+		} else {
+			char uuid[40];
+			std::snprintf(uuid, sizeof uuid, "00000000-0000-4000-8000-%012zu", docs.size() + 1);
+			obj[ID_FIELD_NAME] = std::string(uuid);
+		}
+		docs.push_back(std::move(obj));
+	}
+	return docs;
+}
+
+// Copies of `docs` with no node shared with them: a taken object is consumed.
+std::vector<MsgPack> copies(const std::vector<MsgPack>& docs, std::size_t from, std::size_t to) {
+	std::vector<MsgPack> batch;
+	batch.reserve(to - from);
+	for (std::size_t i = from; i < to; ++i) {
+		batch.push_back(MsgPack::unserialize(docs[i].serialize()));
+	}
+	return batch;
+}
+
+// ---- The bounds: allocations per document, written by each step's first commit (docs/design/indexing-allocations.md,
+// "Steps"): the parent head's measured count, less the step's rows, plus one per document of slack.
+
+struct Bound {
+	const char* corpus;
+	double prepare;
+	double take;
+};
+
+// Step S2 (D3.2's map_values, D3.4, D3.5, L2) over its parent head Xapiand:6c49dc4dd, which counts prepare 130.62 /
+// 103.91 and take 132.85 / 107.16 per C-logs document / C-wiki article. S2's rows: walk nodes 12 / 4, id strings
+// 2 / 2.1, the record 12.3 / 12.5 (14.3 / 14.5 to 2 / 2), term generation 2 / 1, and in take `_pending_terms` 2 / 2.
+constexpr Bound BOUNDS[] = {
+	{"logs", 130.62 - 28.3 + 1, 132.85 - 30.3 + 1},
+	{"wiki", 103.91 - 19.6 + 1, 107.16 - 21.6 + 1},
+};
+
+const Bound& bound_of(const std::string& corpus) {
+	for (const auto& b : BOUNDS) {
+		if (corpus == b.corpus) {
+			return b;
+		}
+	}
+	return BOUNDS[0];
+}
+
+// ---- Cells.
+
+// The hook counts what it should: 1,000 operator new and 1,000 malloc calls on this thread, nothing of another's.
+void test_the_count_sees_every_allocation() {
+	if (!IR_COUNTED) {
+		std::printf("SKIP count: no allocation hook on this platform or under a sanitizer\n");
+		return;
+	}
+	std::vector<void*> blocks(2000);
+	std::thread other;
+	const auto mine = count_allocations(false, [&] {
+		for (std::size_t i = 0; i < 1000; ++i) {
+			blocks[i] = ::operator new(16 + i);
+		}
+		for (std::size_t i = 1000; i < 2000; ++i) {
+			blocks[i] = std::malloc(16 + i);
+		}
+		other = std::thread([] {
+			for (int i = 0; i < 100; ++i) {
+				std::free(std::malloc(32));
+			}
+		});
+		other.join();
+	});
+	for (std::size_t i = 0; i < 1000; ++i) {
+		::operator delete(blocks[i]);
+	}
+	for (std::size_t i = 1000; i < 2000; ++i) {
+		std::free(blocks[i]);
+	}
+	std::printf("count: %llu allocations seen for 2,000 made on this thread\n", static_cast<unsigned long long>(mine));
+	CHECK_GE(mine, std::uint64_t{2000});
+	CHECK_LE(mine, std::uint64_t{2010});   // the thread's start may allocate on this thread
+}
+
+// Allocations per document of prepare_plain, the chore's prepare, on a schema that evolves as a round's does.
+double count_prepare(const Corpus& corpus, const std::vector<MsgPack>& docs) {
+	auto snapshot = Schema::get_initial_schema();
+	{
+		Schema writer(snapshot, nullptr, "");
+		writer.write(corpus.schema);
+		if (auto changed = writer.get_modified_schema()) {
+			snapshot = changed;
+		}
+	}
+	auto schema = std::make_unique<Schema>(snapshot, nullptr, "");
+	DatabaseHandler placement{Endpoints{}, cluster::unrequested};
+	auto bodies = copies(docs, 0, docs.size());
+	std::vector<std::tuple<std::string, engine::Document, MsgPack>> kept;   // freed after, as pending writes are
+	kept.reserve(bodies.size());
+	std::uint64_t total = 0;
+	std::size_t errors = 0;
+	for (std::size_t i = 0; i < bodies.size(); ++i) {
+		total += count_allocations(false, [&] {
+			try {
+				kept.push_back(prepare_plain(*schema, placement, bodies[i], i + 1));
+			} catch (const std::exception&) {
+				++errors;
+			}
+		});
+		if (auto changed = schema->get_modified_schema()) {
+			snapshot = changed;
+			schema = std::make_unique<Schema>(snapshot, nullptr, "");
+		}
+	}
+	CHECK_EQ(errors, std::size_t{0});
+	return static_cast<double>(total) / static_cast<double>(bodies.size());
+}
+
+// Allocations per document of DocIndexer::index (take: admit, the rounds' prepares, pend), every write left pending,
+// on an index whose schema is the corpus's and whose first document is written.
+double count_take(const Corpus& corpus, const std::vector<MsgPack>& docs) {
+	const std::string index = std::string("counted_") + corpus.name;
+	{
+		DatabaseHandler db_handler(endpoints_of(index), cluster::unrequested, DB_FLAGS);
+		engine::sync_wait(db_handler.write_schema(corpus.schema));
+		std::optional<DocIndexer> warm;
+		open_indexer(warm, index);
+		auto batch = copies(docs, 0, 1);
+		engine::sync_wait(warm->index(batch));
+		engine::sync_wait(warm->commit());
+		CHECK_EQ(warm->indexed(), std::size_t{1});
+	}
+	DocIndexer::seams.pending_bytes = std::size_t{1} << 40;
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, index);
+	auto batch = copies(docs, 1, docs.size());
+	const auto n = batch.size();
+	const auto total = count_allocations(true, [&] { engine::sync_wait(indexer->index(batch)); });
+	CHECK_EQ(indexer->pending(), n);
+	engine::sync_wait(indexer->commit());
+	DocIndexer::seams.pending_bytes = 0;
+	CHECK_EQ(indexer->indexed(), n);
+	CHECK_EQ(indexer->unwritten_status(), 0u);
+	return static_cast<double>(total) / static_cast<double>(n);
+}
+
+void test_allocations_per_document_at_the_bound() {
+	bool any = false;
+	for (const auto& corpus : corpora()) {
+		const auto path = getenv_str(corpus.env);
+		if (path.empty()) {
+			continue;
+		}
+		any = true;
+		const auto docs = load_documents(corpus, path, corpus.docs);
+		REQUIRE_EQ(docs.size(), corpus.docs);
+		const auto& bound = bound_of(corpus.name);
+		const auto prepare = count_prepare(corpus, docs);
+		std::printf("counted %s: prepare %.2f allocations per document (bound %.2f), %zu documents\n", corpus.name, prepare, bound.prepare, docs.size());
+		if (IR_COUNTED) {
+			CHECK_LE(prepare, bound.prepare);
+		}
+		if (getenv_str("XAPIAND_IR_CELL") == "prepare") {
+			continue;
+		}
+		REQUIRE(node().ready());
+		const auto take = count_take(corpus, docs);
+		std::printf("counted %s: take %.2f allocations per document (bound %.2f), %zu documents\n", corpus.name, take, bound.take, docs.size() - 1);
+		if (IR_COUNTED) {
+			CHECK_LE(take, bound.take);
+		}
+	}
+	if (!any) {
+		std::printf("SKIP counted cells: XAPIAND_IR_LOGS and XAPIAND_IR_WIKI are not set\n");
+		CHECK(getenv_str("XAPIAND_IR_REQUIRE") != "1");
+	}
+	if (!IR_COUNTED) {
+		std::printf("SKIP bounds: no allocation hook on this platform or under a sanitizer\n");
+	}
+}
+
+// Two threads, each post queued on the thread that did not make it: a coroutine posted back to it resumes on the
+// other thread.
+class PingPong {
+public:
+	PingPong() {
+		for (int i = 0; i < 2; ++i) {
+			threads_[i] = std::thread([this, i] { run(i); });
+		}
+	}
+
+	~PingPong() {
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			stop_ = true;
+		}
+		cv_.notify_all();
+		for (auto& t : threads_) {
+			t.join();
+		}
+	}
+
+	void post(std::coroutine_handle<> h) {
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			queues_[current_ == 0 ? 1 : 0].push_back(h);
+		}
+		cv_.notify_all();
+	}
+
+	std::uint64_t now() const noexcept {
+		return static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+	}
+
+private:
+	void run(int i) {
+		current_ = i;
+		for (;;) {
+			std::coroutine_handle<> h;
+			{
+				std::unique_lock<std::mutex> lk(mtx_);
+				cv_.wait(lk, [&] { return stop_ || !queues_[i].empty(); });
+				if (queues_[i].empty()) {
+					return;
+				}
+				h = queues_[i].front();
+				queues_[i].pop_front();
+			}
+			task::running_on scope(task::scheduler_ref::of(*this));
+			h.resume();
+		}
+	}
+
+	static inline thread_local int current_ = -1;
+	std::mutex mtx_;
+	std::condition_variable cv_;
+	std::deque<std::coroutine_handle<>> queues_[2];
+	bool stop_ = false;
+	std::thread threads_[2];
+};
+
+// A prepare whose root script reads the stored document suspends in call_script (the read) and resumes on another
+// thread of its scheduler; the thread scratch it takes after (the record, D3.4) is that thread's, and with asserts on
+// its guards hold (docs/design/indexing-allocations.md, L2).
+void test_a_scripted_prepare_resumes_on_another_worker() {
+	REQUIRE(node().ready());
+	DatabaseHandler db_handler(endpoints_of("counted_scripted"), cluster::unrequested, DB_FLAGS);
+	constexpr int objects = 50;
+	std::atomic<int> resumed_elsewhere{0};
+	std::atomic<int> scripted{0};
+	PingPong scheduler;
+	for (int i = 0; i < objects; ++i) {
+		auto obj = MsgPack::MAP();
+		obj["_script"] = "_doc.c = 2";
+		obj["k"] = "value " + std::to_string(i);
+		const auto id = MsgPack("s" + std::to_string(i));
+		std::promise<void> done;
+		task::spawn(task::scheduler_ref::of(scheduler), [](DatabaseHandler& db, const MsgPack& id, const MsgPack& obj, std::atomic<int>& elsewhere, std::atomic<int>& ran) -> task::task<void> {
+			const auto before = std::this_thread::get_id();
+			auto prepared = co_await db.prepare(id, UNKNOWN_REVISION, false, obj, ct_type_t());
+			elsewhere += std::this_thread::get_id() != before ? 1 : 0;
+			const auto& stored = std::get<2>(prepared);
+			ran += stored.find("c") != stored.end() && stored.at("c").as_i64() == 2 && !std::get<1>(prepared).get_data().empty() ? 1 : 0;
+		}(db_handler, id, obj, resumed_elsewhere, scripted), [&done](std::exception_ptr e) {
+			if (e) {
+				try {
+					std::rethrow_exception(e);
+				} catch (const std::exception& exc) {
+					std::fprintf(stderr, "  FAIL: a scripted prepare threw %s\n", exc.what());
+				}
+				++testh::failures;
+			}
+			done.set_value();
+		});
+		done.get_future().wait();
+	}
+	std::printf("scripted: %d of %d prepares ran their script, %d resumed on another thread\n", scripted.load(), objects, resumed_elsewhere.load());
+	CHECK_EQ(scripted.load(), objects);
+	CHECK_GT(resumed_elsewhere.load(), 0);
+}
+
+}  // namespace
+
+TEST_MAIN(test_the_count_sees_every_allocation, test_allocations_per_document_at_the_bound, test_a_scripted_prepare_resumes_on_another_worker)

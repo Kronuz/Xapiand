@@ -89,6 +89,12 @@ bool has_document_id(const MsgPack& document_id);
 // The id an object names: its `_id`, or the `_value` of an `_id` map; undefined when it names none.
 MsgPack document_id_of(const MsgPack& body);
 
+class Schema;
+class DatabaseHandler;
+
+// The prepare of a plain `index` object against `schema`, as a RESTORE's prepare chore runs it.
+std::tuple<std::string, engine::Document, MsgPack> prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq);
+
 // The key of a new document whose numeric id the shard issues: a numeric key always has a value after its 'N'.
 inline constexpr std::string_view NEW_NUMERIC_KEY = "N";
 

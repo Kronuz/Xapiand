@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review
+State: working
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -50,10 +50,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   key assert in `pend`. S3 seal runs: new id (1 and 2 shards), 2-shard keys, stored blob, slice replace, group-less;
   mutant at :3324.
 
+- S2 (strong, high), design accepted at Xapiand:7d4eb2b6c; master merged (Xapiand:6c49dc4dd). Counted test:
+  tests/test_indexing_restructure_counted.cc (libmalloc's logger hook, every malloc/calloc/realloc as count_interpose
+  counts; prepare cell = `prepare_plain` on this thread, take cell = `DocIndexer::index` with every write pending, all
+  threads; a scripted-prepare cell for L2). `prepare_plain` moved out of handler.cc's anonymous namespace (handler.h) so
+  the cell counts the real prepare. msg-1405, msg-1407 to the lead: the file set names src/database/schema/schema.h
+  (map_values is in src/database/schema.h) and S2 needs src/multivalue/generate_terms.h (doc_field).
+
 ## Next
 
-1. Scoped design re-check of revision 4 (B8, N17-N19 only, per the lead's ruling); then the lead files the msgpack (S1) and
-   prospect/strata (S4, S6) quests and the Xapiand steps (S2, S3, S5) after indexing-throughput lands.
+1. S2: measure the parent head's counts, write the bounds (first commit), queue it `--fails-without`; then the change.
 
 ## Blocked on
 

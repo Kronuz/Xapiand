@@ -2989,6 +2989,9 @@ updates_an_id(const MsgPack& obj)
 constexpr std::size_t PENDING_BYTES = 8 * COMMAND_ENTRY_BYTES;
 
 
+}  // namespace
+
+
 // The prepare of a plain `index` object against `schema`, in a chore: DatabaseHandler::prepare once its schema is
 // fetched. `Schema::index` is CPU only here: no script (no call_script), and `seq` is never 0 (no lock_shard).
 std::tuple<std::string, engine::Document, MsgPack>
@@ -3002,8 +3005,6 @@ prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::si
 	finish_prepared(prepared, data, UNKNOWN_REVISION);
 	return prepared;
 }
-
-}  // namespace
 
 
 DocIndexer::~DocIndexer() = default;
