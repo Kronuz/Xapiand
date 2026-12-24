@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: fixing S1, R2, R3
+State: ready for review
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,6 +18,9 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - Fix (pool.cc only): `must_not_block()`, the rule `engine::check_may_block` enforces asked without reporting (a
   reactor loop, or a task on a scheduler `sync_wait` does not drive); `~IndexChores` reaps on a worker whenever it
   holds. No manager.cc change.
+- Local (iteration, not evidence) at d5da81eef: `ready` passes (stop 2.20 s), `admitted` passes (3.49 s); in both
+  node2 and node3 start again within 30 s and every acknowledged write reads back: the review's unprobed second
+  failure (no restart after the abort) does not occur once the abort is gone.
 
 ## A1: the registry task that outlives the drain
 
