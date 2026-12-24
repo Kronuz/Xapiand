@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review
+State: blocked on lead: design check of the replica checkpoint table (A1 job 261224-120838-2c3b0a queued)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -73,7 +73,7 @@ missing piece is Xapiand's follower checkpoint.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); the test at base, local (run3, logs .scratch/xapiand/log-full-turn/a1/): 6 checks FAILED, as the stall predicts: document 43 of 160 (10 MiB) times out at 30 s, the next write 503 "its turn did not come in time", the follower misses the last acknowledged document (404), the stream times out at 33,685,504 bytes sent and the next write 503; job JOB1 (`--fails-without`, at 41a6c20db, no fix) |
+| A1 | attribution above (round 0, logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); the test at base, local (run3, logs .scratch/xapiand/log-full-turn/a1/): 6 checks FAILED, as the stall predicts: document 43 of 160 (10 MiB) times out at 30 s, the next write 503 "its turn did not come in time", the follower misses the last acknowledged document (404), the stream times out at 33,685,504 bytes sent and the next write 503; job 261224-120838-2c3b0a (`--fails-without`, at 09a0c6140, the test with no fix; pending) |
 | A2 | none (the fix waits on the design check) |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first; design check pending |
 | A4 | none |
