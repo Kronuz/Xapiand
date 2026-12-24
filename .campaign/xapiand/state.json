@@ -17766,6 +17766,21 @@
         "todo": "c65133b0"
       },
       "text": "to do, critical path first:\ntodo: resume stop-registry-task (its journal waits on jobs 261224-101720-82f936, 261224-101721-bd2512 and 261224-101723-ab6936, which passed 7 min ago; new): `campaign status stop-registry-task`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T11:45:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T11:45:24",
+      "by": "campaign",
+      "closed": "answered: quest re-scoped (followers checkpoint past half the bound, option 1); tests/cluster/test_replica_checkpoint.py added to the set; a contributor writes the lifecycle table and A1 test for a design check",
+      "id": "msg-1420",
+      "settles": {
+        "todo": "04d68182"
+      },
+      "text": "to do, critical path first:\ntodo: answer log-full-turn (its journal waits on the lead: blocked on lead: A1 attributes the stall to a follower that never checkpoints, not to the leader's turn; the fix, its test's file set and the quest's premise are the lead's (Blocked on); it asks: The lead. A1's attribution refutes the quest's premise (the leader's turn is not in the cycle) and the fix needs a mechanism and test files outside the file set.; new): `campaign status log-full-turn`, answer it (`campaign message log-full-turn TEXT`), or park it with a reason"
     }
   ],
   "pins": [
