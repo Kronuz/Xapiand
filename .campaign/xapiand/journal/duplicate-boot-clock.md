@@ -1,6 +1,6 @@
 # duplicate-boot-clock: journal
 
-State: ready for review
+State: waiting on jobs 261223-195514-4b566e 261223-195522-d008a7 261223-195527-91aed0 261223-195536-6ba547 261223-195545-72f503
 Quest: .campaign/xapiand/quests/duplicate-boot-clock.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,7 +42,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261223-195514-4b566e (cluster_membership_* at ac4007320, pending); fails without: 261223-195522-d008a7 (`mutant/duplicate-boot-clock/base` fba86fedf: the base clock under the new test_retry, pending) |
+| A2 | 261223-195514-4b566e (pending); mutant 261223-195527-91aed0 (`mutant/duplicate-boot-clock/named-restart` 88231a666: `election != 0`, every named answer restarts; pending) |
+| A3 | 261223-195536-6ba547 (~/.scratch/xapiand/duplicate-boot-clock/a3.sh 10 2: suite at -j4 beside process_three and cert_renewal_process_crash 10 runs each, 2 at a time, `--cpus 8`, pending); build-test 261223-195545-72f503 (`campaign verify`, pending) |
+| A4 | [ci] CI on the pushed quest branch at ac4007320 |
 
 ## Result
 
