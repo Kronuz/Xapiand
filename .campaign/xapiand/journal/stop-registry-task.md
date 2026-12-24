@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review (fix round 4: L1, L2, N1; code 86878762c)
+State: waiting on jobs 261224-151531-d85711 261224-151535-b1b1bf 261224-151541-972c13 261224-151600-8c3935 261224-151608-99ad11 261224-151627-ab018d 261224-151636-d0fa2c 261224-151656-296e9c 261224-151705-2e3998 261224-151724-17a8d9 261224-151746-40ce6b 261224-151807-68fdc9 261224-151830-999013 261224-151843-9d331a (fix round 4, code 86878762c, head 4ccc76e21)
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,17 +35,10 @@ L1, L2, N1. Round 3 (owner V5's third round on the shard map's life) is in stop-
 5. Mutant branches off 86878762c: site-{ask,ask-home,served,served-op,found-heard}, a1, s1-abort, s1-hang, s1-cause,
    life.
 
-## Lifecycle: the shard map's life (docs/mechanisms/stop.md, "The shard map's life")
+## Lifecycle: the shard map's life
 
-`alive`: cleared only by `end()` (`~ShardMap`, `stop()`), any thread, under `Life::m`; read only under `Life::m` by
-handlers on the home loop. Construction: `alive` true, nothing pending. Node: built in `Node::start`, quiesced at an
-open node's `quiesce` (home loop), destroyed in `unbind` on the join thread after the transport drained.
-
-| State | lookup posted | backoff / found-retry timer | ask reply, found answer (off loop) | root op answers | place / served call posted | quiesce | end |
-|---|---|---|---|---|---|---|---|
-| live | held, first try | next try | hop home; next try or answer | answer or ask again | runs | callers answered unknown | ended |
-| quiesced | unknown at once | asks nothing; answer finds no entry | hop; no redirect; dropped | dropped | place's lookups unknown; served call answered | - | ended |
-| ended | returns at hold | returns at hold | names no member; returns at hold | returns at hold | returns at hold | - | no change |
+The table (states x events) and its four rules are docs/mechanisms/stop.md, "The shard map's life", current at
+86878762c (N1's plain mutex: an end inside a handler hangs there; an ended map answers no served call).
 
 ## A1: the registry task that outlives the drain
 
@@ -87,7 +80,10 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 - Lead, 2026-12-24 (design check F3): if A2's rerun hits the read-back again, classify it with the new print and file it in hunt.md (row 'stop_quorum_frozen: two acknowledged'); the quest does not loop on it unless node3's log ties it to the frozen life. A 404 at both nodes is a lost acknowledged write: it goes to the owner as a durability defect.
 
 1. Read round 4's jobs (Evidence); on all green, State "ready for review" for the correctness re-check of L1, L2.
-2. Not this quest's: test_indexing_restructure_crash's TSan abort in CI run 51623766157 (a hunt row); seed-rejoin's
+2. Round 3's build-test b6e5a9 failed only test_query_dsl_date_http (its first PUT answered 503, single node; the
+   test sends no retry, flake-hunt R8's "a 503 can precede the create"): outside the file set, not a shard map path.
+   If 9d331a repeats it, the lead's (a master job).
+3. Not this quest's: test_indexing_restructure_crash's TSan abort in CI run 51623766157 (a hunt row); seed-rejoin's
    rare failure (under probe).
 
 ## Blocked on
@@ -97,14 +93,16 @@ Rulings.)
 
 ## Evidence
 
+Round 4, at 4ccc76e21 (mutants off 86878762c):
+
 | Criterion | Evidence |
 |---|---|
-| A1 | fails without: 261224-132657-9280d5 (stop_quorum, all cases, at the mutant 74cd97b5d: `Node::quiesce` without the map's quiesce, off ec4d0e054); the -vvv repro naming the task is the journal's A1 section |
-| A2 | at ec4d0e054: 261224-132737-99c2b4 (quiesce, quiesce_leading, destroyed, stop_quorum 4x4), 261224-132728-5afbc3 (destroyed, quiesce, quiesce_leading under ASan + UBSan); fails without: 261224-132733-55b312 (destroyed under ASan at the life mutant 3fced5ab2: `~ShardMap` without `end()`), 261224-132702-0a9728 (S1 abort mutant 45fcebde2), 261224-132707-ced72d (S1 hang mutant 1bfef5895), 261224-132713-7a46d6 (S1 cause mutant 41c2fefb6) |
-| A3 | `campaign verify`: build-test 261224-132744-b6e5a9 at ec4d0e054 |
+| A1 | 261224-151531-d85711 (stop_quorum 4x4 at the head, with A2's units); fails without: 261224-151724-17a8d9 (stop_quorum, all cases, A1 mutant c4c2f93db); the -vvv repro naming the task is the A1 section |
+| A2 | at the head: 261224-151531-d85711 (destroyed all parts, quiesce, quiesce_leading, stop_quorum 4x4), 261224-151535-b1b1bf (ASan + UBSan) and 261224-151541-972c13 (TSan): destroyed, quiesce, quiesce_leading, route's five deadline cases (N1). Fails without, each part alone under ASan (L1): 261224-151600-8c3935 (`ask`, site-ask 5364f8350), 261224-151608-99ad11 (`ask`, site-ask-home f5e5e4fae), 261224-151627-ab018d (`served`, site-served 712a060a7), 261224-151636-d0fa2c (`served_op`, site-served-op 05b4b800d), 261224-151656-296e9c (`found_answer`, site-found-heard de51233c8); 261224-151705-2e3998 (destroyed, life mutant 4e5d329f6), 261224-151746-40ce6b (S1 abort 796c7f07d), 261224-151807-68fdc9 (S1 hang 6f3229dc8), 261224-151830-999013 (S1 cause b97be3e22). L2: the reviewer's 261224-133325-f30770 |
+| A3 | `campaign verify`: build-test 261224-151843-9d331a at 4ccc76e21 |
 | A4 | CI at the pushed head |
 
-Earlier rounds' job tables and reads: stop-registry-task-history.md ("Evidence of fix round 1").
+Earlier rounds' job tables and reads: stop-registry-task-history.md (rounds 1 and 3).
 
 ## Result
 
@@ -145,15 +143,7 @@ Earlier rounds' job tables and reads: stop-registry-task-history.md ("Evidence o
   (every `answer()` path goes through `run`).
 - Rounds 1-2 rulings (S1 class, R1 class, R2, manager.cc): stop-registry-task-history.md, "Rulings of rounds 1-2".
 - The probe stays scratch (never committed).
-- The fix is in the shard map, not in reconcile: the class is "a root lookup in flight at an open
-  node's quiesce asks again to its caller's bound". Its sites, all ShardMap::lookup_from/again
-  (record, read, stamped, paths, tombstones, create, attributes, index_at, the blocking reads of
-  register_indexes): one flag covers them; the not-leader redirect is skipped once quiesced too.
-  Checked, not changed: `Server::ask` (a leave's nudge) answers not_connected at once after the
-  quiesce (`serving()` is null) and an ask in flight ends at its 5 s; `found_at`'s retries are a
-  create request's, bounded by its deadline and the HTTP stop's graces; local index work
-  (wake_index, replica steps) has no root wait. A closed cluster of one is not quiesced: its own
-  root serves its drain until unbind.
+- Round 0's ruling (the fix in the shard map, not reconcile; its sites): stop-registry-task-history.md.
 - A2's bound: STOP_OWN_WORK = 2 s (one root ask) + 5 s (SHUTDOWN_GRACE), against D16's 35 s.
 - The test lives at tests/test_stop_quorum.py (the file set) and reuses
   tests/cluster/test_cluster_process.py's harness; registered as ctest `stop_quorum`.

@@ -186,3 +186,15 @@ expected; build-test b6e5a9 failed only test_query_dsl_date_http, a first PUT's 
 | A2 | at ec4d0e054: 261224-132737-99c2b4 (quiesce, quiesce_leading, destroyed, stop_quorum 4x4), 261224-132728-5afbc3 (destroyed, quiesce, quiesce_leading under ASan + UBSan); fails without: 261224-132733-55b312 (destroyed under ASan at the life mutant 3fced5ab2: `~ShardMap` without `end()`), 261224-132702-0a9728 (S1 abort mutant 45fcebde2), 261224-132707-ced72d (S1 hang mutant 1bfef5895), 261224-132713-7a46d6 (S1 cause mutant 41c2fefb6) |
 | A3 | `campaign verify`: build-test 261224-132744-b6e5a9 at ec4d0e054 |
 | A4 | CI at the pushed head |
+
+## Round 0's ruling (trimmed at round 4)
+
+- The fix is in the shard map, not in reconcile: the class is "a root lookup in flight at an open
+  node's quiesce asks again to its caller's bound". Its sites, all ShardMap::lookup_from/again
+  (record, read, stamped, paths, tombstones, create, attributes, index_at, the blocking reads of
+  register_indexes): one flag covers them; the not-leader redirect is skipped once quiesced too.
+  Checked, not changed: `Server::ask` (a leave's nudge) answers not_connected at once after the
+  quiesce (`serving()` is null) and an ask in flight ends at its 5 s; `found_at`'s retries are a
+  create request's, bounded by its deadline and the HTTP stop's graces; local index work
+  (wake_index, replica steps) has no root wait. A closed cluster of one is not quiesced: its own
+  root serves its drain until unbind.
