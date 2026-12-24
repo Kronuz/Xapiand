@@ -17562,6 +17562,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1408"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T07:13:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T07:13:58",
+      "by": "campaign",
+      "closed": "root-pin-aliases landed (strata:153f0d02) after arm64 passed on attempt 6",
+      "id": "msg-1409",
+      "settles": {
+        "todo": "a34db877"
+      },
+      "text": "to do, critical path first:\ntodo: resume root-pin-aliases (its jobs ended: waiting on CI: strata run 51528596183 at 153f0d02, attempt 5: macos-arm64 was never acquired by a hosted runner in 4 attempts (GitHub arm64 capacity notice); every other platform green; correctness accepted; new): `campaign status root-pin-aliases`, or park it with a reason"
     }
   ],
   "pins": [
