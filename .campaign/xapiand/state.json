@@ -25443,6 +25443,53 @@
       "updated": "2026-11-18T14:46:51",
       "worktree": ""
     },
+    "consensus-drain-feed": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:macos-arm64",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/host_transport.h",
+        "include/consensus/transport/connection.h",
+        "test/transport/links_test.cc",
+        "test/transport/graceful_test.cc",
+        "test/transport/rpc_lane_test.cc",
+        "docs/mechanisms/rpc-lane.md",
+        "docs/mechanisms/host-transport.md"
+      ],
+      "hunt": "consensus rotation drain stalls",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "planned",
+      "title": "A rotation's drain keeps feeding started calls, so none is aborted inside drain_by",
+      "updated": "2026-12-24T09:59:06"
+    },
     "consensus-flow-bench": {
       "accepted": {
         "correctness": {
