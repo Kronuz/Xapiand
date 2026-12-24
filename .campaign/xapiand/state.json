@@ -25698,7 +25698,42 @@
       ],
       "hunt": "consensus rotation drain stalls",
       "journal": "../Xapiand-wt/xapiand/consensus-drain-feed",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T12:34:50",
+          "ci": {
+            "commit": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+            "runs": [
+              51634902345
+            ]
+          },
+          "commit": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+              "state": "done"
+            }
+          ],
+          "final": false,
+          "from": "2aa14c68f478645c418b45f3fa4e52c1bff34a63",
+          "reason": "The A1 tests (five rotate_test stream cases, paced in 512 KiB rounds) refute the drain stall premise and stay as regression tests; CI run 51634902345 green on every platform; the rest of the quest is dropped",
+          "tested": "2a594ac799a7756970ce6ef0b7200f7c23b216d2"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -25709,7 +25744,7 @@
       "risk": "high",
       "status": "active",
       "title": "A rotation's drain keeps feeding started calls, so none is aborted inside drain_by",
-      "updated": "2026-12-24T10:00:30",
+      "updated": "2026-12-24T12:34:51",
       "worktree": "../consensus-wt/xapiand/consensus-drain-feed"
     },
     "consensus-flow-bench": {
