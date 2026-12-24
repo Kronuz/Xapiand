@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: S3 done (r2 jobs at code de12a2285 passed, mutants failed: counted 8fc0dc, identity 271e7c, region 9ab01c, asserts 9feab8, ASan 65dff9, build-test 12550b; mutants 8b42aa, 5cbe16, 457731, c84b78); next S4 and S6 (prospect and strata quests), S5 after log-full-turn and S4, S1 per D227
+State: S1 design revised under D227, for the lead's design check
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -29,6 +29,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   docs/perf/indexing-allocations.md, "S3: the regions' peak, ...". Mutants (refs/scratch/indexing-allocations/):
   s3-mutant-b2 (old order), s3-mutant-held-all (`pend` charges `held_bytes()` for every document),
   s3-mutant-inline-uncharged (no `held_bytes()` on the inline path), s3-mutant-error-uncharged (no `error_bytes`).
+- S1 redesign under D227 (design assignment), docs/design/indexing-allocations.md D2, L4, the N16 sentence, S1's row,
+  Revision 5: main's ownership over one pool per map (msgpack-map-blocks bake-off candidate (b), msgpack:d742bf3;
+  msgpack docs/design/map-ownership.md at msgpack:a1e93c8). Every link owns or is weak; the pool owns only its
+  chunks, so no cycle; parts moved out hold a pool count. Count per map stays one (walk 10 / 6 per document against
+  the block model's 11 / 6, main 65 / 41), so S1 stays 232.0 / 376.9 and A3's margins 5.4 / 9.3; CPU 31% / 26%
+  above the block model, 1.44x / 1.25x faster than main; held 26,168 / 15,688 bytes per document. No machine work.
+  Open for the lead: Xapiand's counted load at the pool's head (only the walk has counted it).
 
 ## Next
 
