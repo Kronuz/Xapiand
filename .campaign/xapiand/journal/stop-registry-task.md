@@ -1,6 +1,6 @@
 # stop-registry-task: journal
 
-State: ready for review (fix round 3 at 9bca35de6: the shard map's life; evidence queued next)
+State: waiting on jobs 261224-132657-9280d5 261224-132702-0a9728 261224-132707-ced72d 261224-132713-7a46d6 261224-132728-5afbc3 261224-132733-55b312 261224-132737-99c2b4 261224-132744-b6e5a9 (fix round 3, code 9bca35de6, head ec4d0e054)
 Quest: .campaign/xapiand/quests/stop-registry-task.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -81,9 +81,9 @@ Named with a probe build (base 27a13b91b + `~/.scratch/xapiand/stop-registry-tas
 ## Next
 - Lead, 2026-12-24 (design check F3): if A2's rerun hits the read-back again, classify it with the new print and file it in hunt.md (row 'stop_quorum_frozen: two acknowledged'); the quest does not loop on it unless node3's log ties it to the frozen life. A 404 at both nodes is a lost acknowledged write: it goes to the owner as a durability defect.
 
-1. Read the three probes (82f936 head, bd2512 pre-merge, ab6936 master): the count of read-back failures at each
-   and the new print's answers. Then answer question 3 above: stop for the lead on (a) or a loss, or fix the test's
-   bound on (b).
+1. Read round 3's jobs (Evidence); on all green, State "ready for review" for the lead's review of round 3.
+2. Not this quest's: test_indexing_restructure_crash's TSan abort in CI run 51623766157 (a hunt row); seed-rejoin's
+   rare failure (under probe).
 
 ## Blocked on
 
@@ -94,10 +94,10 @@ Rulings.)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261224-071321-1ef543: stop_quorum (all cases) fails as required at the mutant 5c141ee47 (branch mutant/stop-registry-task-a1, off 10b1c28a7: `Node::quiesce` without the map's quiesce, --fails-without); the -vvv repro naming the task is the journal's A1 section (probe build at 27a13b91b, logs under ~/.scratch/xapiand/stop-registry-task) |
-| A2 | at 78bf2f21a: 261224-100151-db8e20 FAILED (read-back, Doing above); at 4554c51d5: 261224-054228-bca8ab; fails without: 261224-054231-019840 (S1 abort mutant), 261224-054234-11cfd6 (S1 hang mutant); round 0 at 6cf876ff2: 261223-210015-b44931, mutant 2d0f4c64d: 261223-210020-b44608 |
-| A3 | build-test at 28a1dfeef (code 9ab34e4c4): 261224-062701-11f773, 284 of 284, reused at the head 5db0b97c2 (rerun: the tool reuses it, no code since; 366fb1 before it hit the known restore_deadline flake and still shows failed: waive it) |
-| A4 | <CI after push> |
+| A1 | fails without: 261224-132657-9280d5 (stop_quorum, all cases, at the mutant 74cd97b5d: `Node::quiesce` without the map's quiesce, off ec4d0e054); the -vvv repro naming the task is the journal's A1 section |
+| A2 | at ec4d0e054: 261224-132737-99c2b4 (quiesce, quiesce_leading, destroyed, stop_quorum 4x4), 261224-132728-5afbc3 (destroyed, quiesce, quiesce_leading under ASan + UBSan); fails without: 261224-132733-55b312 (destroyed under ASan at the life mutant 3fced5ab2: `~ShardMap` without `end()`), 261224-132702-0a9728 (S1 abort mutant 45fcebde2), 261224-132707-ced72d (S1 hang mutant 1bfef5895), 261224-132713-7a46d6 (S1 cause mutant 41c2fefb6) |
+| A3 | `campaign verify`: build-test 261224-132744-b6e5a9 at ec4d0e054 |
+| A4 | CI at the pushed head |
 
 Earlier rounds' job tables and reads: stop-registry-task-history.md ("Evidence of fix round 1").
 
@@ -131,6 +131,8 @@ Earlier rounds' job tables and reads: stop-registry-task-history.md ("Evidence o
      found's retry".
 - `stop()` stays as `end()`: tests/cluster/test_route.cc (outside the file set) calls it five times. Follow-up for the
   lead: drop those calls and `stop()`, the destructor being the one end.
+- Round 3's mutants are refs mutant/stop-registry-task-{a1,s1-abort,s1-hang,s1-cause,life} off ec4d0e054, the lead's
+  e337a7eff, 7dc9b1b85, 96263fdb6, 429a3e2c8 diffs applied unchanged; `-a1` moved from my old 5c141ee47 (local ref).
 - Recursive mutex: a held handler's body may run another handler inline (a root op answered synchronously). The
   lock spans one handler's body, a caller's inline resume included; home-loop code never blocks, so `~ShardMap` on
   another thread waits at most one slice. `~ShardMap` from inside a handler of the map is a caller error.
