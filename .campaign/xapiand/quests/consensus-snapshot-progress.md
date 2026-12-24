@@ -46,3 +46,4 @@ everything waits for the review; `land --upto` refuses then.>
 
 <The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
 after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-24 (owner rule V5, round 4 on this mechanism): the converge re-check (reviews/consensus-snapshot-progress-design.md, at 789353d) found the code implements the ruling as a class (one writer, `advance_install`, worker.h:1257; no bypass) and all 15 mutants killed, but C1: `step` misses per-step bypasses (phase-only, publish-skip, open-skip pass step-storage). The fix is test-only: an exact receiver Accepted count in `step`, fails-without jobs for those three mutants, and a multi-chunk bundle case or docs narrowed to the single chunk. Confirmed by jobs (`accept design --confirm C1=...`), no new design review: no code changes.
