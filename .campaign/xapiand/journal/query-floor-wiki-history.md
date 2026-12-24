@@ -242,3 +242,47 @@ Doing entries trimmed from the journal, oldest first.
   per reading thread (dropped past 1 MiB).
 - CI's red at Xapiand:4221d0a24 is test_loop_yield under TSan, a known flake other quests own (loop-yield-tsan,
   loop-yield-race); nothing here touches the loop.
+
+## For the lead, r3-r4, and criteria at Xapiand:eafa425e7 (moved from the journal at r5)
+
+- r3: site E resolves no win (ab/e, docs "ab/e"); second loser by site. Reverted at Xapiand:ecac0a647; kept the
+  resolver's node walk (simplification, identity unchanged; Rulings).
+- r4 (docs "r4", t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa; p5 beside it): of and/count's client 0.352 ms
+  (mean), 0.172 is the Python driver's own CPU (same in X), 0.032 loopback and server outside its window, 0.148 the
+  server window (0.040 resolve+serialize, 0.108 open+parse+search). phrase/count: 0.368 = 0.175 + 0.044 + 0.150.
+  S's server CPU already equals X's on and/count (0.203 / 0.267 unsampled).
+- Third site: none can. 0.8 needs a 0.091 ms cut on and/count (0.367 -> 0.276), 0.092 on phrase/count (0.347 -> 0.255),
+  0.087 on phrase/search: 61%/61%/44% of S's whole server window. The largest stage, routing and resolve, is 0.043-0.058
+  ms unsampled: removed whole, and/count reaches (0.367-0.058)/0.345 = 0.90, phrase/count (0.347-0.058)/0.319 = 0.91;
+  at X's cost 0.92-0.96. phrase/count's 0.8 target (0.255) is below a missing-id GET at the same client (S 0.268, X
+  0.260). All of S's excess over X combined (three components: resolve, http library, engine) is 0.06-0.14 ms CPU,
+  an upper bound of 0.66-0.86 that needs every stage cut at once.
+- Recommendation: rule A3 for the sub-0.4 ms classes at this client unreachable by a site (a Decisions row), or change
+  the instrument (a C client, or server-window S/X), the owner's call as a gate change (Blocked on).
+
+Criteria at Xapiand:eafa425e7 (src = Xapiand:3a438929b's): A1 located and done in docs (the next code round needs its
+suite); A2 done (p4, p5, t2-t8; docs "A2 per class", "r2", "r3"); A2b done (e3, g1-g5: both cells meet 0.8 on every
+arm); A3 identity done per change, timing open: at the head p50 `and` 0.92-1.01, phrase 0.94-0.97, phrase p99 1.00,
+against 0.8; the release floor needs the A3 table at the gate's procedure (five strict rounds, one exclusive) once a
+change set reaches 0.8; A4 row above.
+
+## Rulings, r3 E1 (moved from the journal at r5)
+
+- E1 dropped from site E (its code reverted again, its test removed): `Server::shards` answers `closed` on a node that
+  is its own root (src/cluster/server.cc), so a closed cluster of one, the bench's node and test_node's, records no
+  shards and never takes E1's branch. Its parked test failed in the worktree on exactly that (recorded empty), and p5
+  shows `Server::shards` with no callee (the early return). ab/e1's 5-8% lean was therefore noise; E1 changes only a
+  real cluster's read, which no test in the set can reach. No fails-without job at E1 reverted: there is nothing
+  for it to fail on.
+- t8 before the revert: t7 was one run, and the keep rule allows a measured server-CPU drop; t8's own A/A (the head
+  twice, 0.73-2.21 a round) showed reqcpu cannot decide a 5% site, so E1 is reverted on both instruments.
+- No suite at Xapiand:eafa425e7: its src equals Xapiand:3a438929b's (master merged, no quest change), nothing in it
+  lands, and the next code round queues its own.
+
+- E1's shape (p5's resolve_index tree): XapiandManager::resolve_index_endpoints_impl already answered a recorded
+  index's endpoints from the record (recorded_endpoints) and dropped the resolver's; a plain read (not writable, no
+  settings, no create) now skips the resolver. Identical by construction; the one difference is a failing settings read
+  (.xapiand/indexes), which no longer fails a read whose record answers. Writes and creates are untouched.
+- E1's test (a read of a recorded index reads no settings, even uncached: loads() unchanged, endpoints equal the
+  write's) is parked as .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch: tests/test_node.cc is
+  outside the set (Blocked on).

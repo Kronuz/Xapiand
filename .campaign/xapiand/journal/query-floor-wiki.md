@@ -1,6 +1,6 @@
 # query-floor-wiki: journal
 
-State: waiting on jobs 261223-143831-adff3e 261223-143835-968395 261223-143954-148a11 (r5 measurements beside them: Evidence)
+State: blocked on lead: r5's A3 reading (docs "r5"; A3 missed at and/phrase p50 with the C client, For the lead)
 Quest: .campaign/xapiand/quests/query-floor-wiki.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,43 +15,41 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - r4 done (docs "r4"; t9 and p7 exit 0, no CPU-limit note): per-stage wall split, head (bin/xapiand-S-3a438929b) against X: t9 261223-103148-7d7e5b
   (reqstage.sh: client send/wait/read and CPU, Response-Time, Operation-Time, server CPU; S X X S), p7
   261223-103155-eabaaa (profclass.sh as p5, strict). Smoke ran in the worktree under quiet light (light numbers).
+- r5 read (docs "r5": per stage with the C client, A3 before and after, A3's result): every r5 job exit 0 except the
+  suite 261223-143954-148a11 (cluster_cert_renewal_process_exchange, the lead's rerun 261223-185026-0f27b1). Reader
+  `$Q/r5read.py wiki|logs|stage` beside abread.py; finals via closing_floor.py at Xapiand:37f4fec42. Docs and journal
+  only, one commit.
 
 ## Next
 
-1. When r5's jobs end (Evidence rows "r5"): read them and write docs "r5" (the section's tables are pending):
-   - identity: `cat $Q/r5/id-wiki/idcheck.json $Q/r5/id-logs/idcheck.json` (job logs: bytes and responses lines).
-   - stage: `python3 $Q/r4read.py`-style over `$Q/r5/stage/{S,X}/stage-{a,b}.json` (latclient) beside
-     `reqstage-{a,b}.json` (the driver's client, same job): client total, its CPU, Response-Time,
-     Operation-Time, outside, server CPU, per class; the r4 table's shape with both clients.
-   - A3 strict: `python3 harness/latency/abread.py wiki master=$Q/r5/wiki/master head=$Q/r5/wiki/head
-     aa=$Q/r5/wiki/aa --aa head,aa --aa master,head`; logs the same over $Q/r5/logs (aa from its own job).
-   - A3 final: `python3 $JOB_REF_SF/harness/closing_floor.py report --out $Q/r5/final-wiki/head` (and master,
-     logs); every C-wiki class and the two C-logs agg cells, p50 and p99, losses stated.
-2. Then State "blocked on lead: r5's A3 reading" with the met/missed table under "For the lead".
+1. The lead rules on r5 (For the lead): A3 at the and/phrase p50 classes with the C client. No code round is open;
+   the head's `src/` is master's plus the kept node walk.
+2. If the lead keeps A3 as written and names a site: phrase's Operation-Time (S over X by 0.008-0.034 ms) is the only
+   stage S spends more on than X at latclient; its A/B needs the longer latency phase (A/A 0.87-1.16 at the median).
 
 ## For the lead
 
-- r3: site E resolves no win (ab/e, docs "ab/e"); second loser by site. Reverted at Xapiand:ecac0a647; kept the
-  resolver's node walk (simplification, identity unchanged; Rulings).
-- r4 (docs "r4", t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa; p5 beside it): of and/count's client 0.352 ms
-  (mean), 0.172 is the Python driver's own CPU (same in X), 0.032 loopback and server outside its window, 0.148 the
-  server window (0.040 resolve+serialize, 0.108 open+parse+search). phrase/count: 0.368 = 0.175 + 0.044 + 0.150.
-  S's server CPU already equals X's on and/count (0.203 / 0.267 unsampled).
-- Third site: none can. 0.8 needs a 0.091 ms cut on and/count (0.367 -> 0.276), 0.092 on phrase/count (0.347 -> 0.255),
-  0.087 on phrase/search: 61%/61%/44% of S's whole server window. The largest stage, routing and resolve, is 0.043-0.058
-  ms unsampled: removed whole, and/count reaches (0.367-0.058)/0.345 = 0.90, phrase/count (0.347-0.058)/0.319 = 0.91;
-  at X's cost 0.92-0.96. phrase/count's 0.8 target (0.255) is below a missing-id GET at the same client (S 0.268, X
-  0.260). All of S's excess over X combined (three components: resolve, http library, engine) is 0.06-0.14 ms CPU,
-  an upper bound of 0.66-0.86 that needs every stage cut at once.
-- Recommendation: rule A3 for the sub-0.4 ms classes at this client unreachable by a site (a Decisions row), or change
-  the instrument (a C client, or server-window S/X), the owner's call as a gate change (Blocked on).
+- r5 (docs "r5", C client per D224): A3 not met. Strict medians (five rounds), S against X: term, or and every p99 but
+  phrase meet (term/count 3.0x faster, and/count p99 3.3x); C-logs agg cells meet (histogram p50 1.9x, stats p50
+  1.5x, stats p99 1.45x). Missed at p50: and/count 1.10x faster, and/search 1.09x, phrase/count 1.10x, phrase/search
+  1.11x, against the 1.25x bar. Exclusive final: and/count 1.27x (meets), and/search 0.8005 (misses by 0.06%),
+  phrase/count 1.13x, phrase/search 1.22x; p99 phrase/count 15% slower than X (strict median 1.30x faster).
+- The instrument: A/A medians 0.87-1.16 on the and/phrase classes, 0.7-1.6 per round; the remaining cut is 11-13%
+  (0.024-0.052 ms), the size of the A/A's median offset. 0.8x X on and/count and phrase/count is 0.02-0.03 ms above
+  latclient's missing-id GET (0.145 ms S, 0.151 X). head/master resolves nothing (0.83-1.08; head = master + node walk).
+- Per stage at latclient: S's client CPU 0.015-0.023 ms (the driver's 0.158-0.183). and/count: S below X in every stage
+  (window 0.125 / 0.164). phrase: S's Operation-Time over X's by 0.025 (count) and 0.034 (search) at latclient, 0.008
+  and 0.012 at the driver in the same job: the engine's phrase cost is the one stage S spends more on, and it moves
+  between passes by as much as it exceeds X.
+- Recommendation: rule A3 at the and/phrase p50 classes against what latclient resolves (S 1.09-1.11x faster than X,
+  no class slower at the strict median) as a Decisions row, or name phrase's Operation-Time as one more site with a
+  longer latency phase for its A/B. A third site would be this quest's third loser by site (D198) if it does not
+  resolve.
 
 ## Blocked on
 
-- For the owner (A3's instrument at the sub-0.4 ms classes): the driver's Python CPU is half of each request in both
-  arms, so 0.8 at the client needs S's server window at 39-56% of its size; options and numbers under "For the lead".
-
-- For the owner (instrument, the gate's harness): its 0.64-0.86 s latency phase per arm resolves about 10% at p50.
+- For the lead: r5's A3 reading (For the lead), and/phrase p50 short of 0.8 with the C client. D224 answered the
+  instrument question (msg-6).
 
 ## Evidence
 
@@ -64,10 +62,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
+| A3 (r5 result, D224; docs "r5" "A3's result") | not met at and/phrase p50: strict median head/X and/count 0.91, and/search 0.92, phrase/count 0.91, phrase/search 0.90; final 0.788, 0.8005, 0.885, 0.817; phrase/count p99 final 1.155 (strict median 0.77); every other C-wiki class and the C-logs agg cells meet (jobs in the next row) |
 | A3 (r5 identity of the instrument, D224) | C-wiki 261223-143831-adff3e, C-logs 261223-143835-968395 (idcheck.sh: request bytes and S/X responses, latclient against the driver's client) |
 | A3 (r5, latclient; docs "r5") | builds master 261223-143151-ebc0a2 (bin/xapiand-S-c1c18c6da), head 261223-143155-b1c636 (bin/xapiand-S-6e4ad7839); strict rounds 1-5 in order (wiki: master, head, aa; logs: master and head; logs: aa) 261223-143856-8d9d35 261223-143859-69a8c6 261223-143901-03b8a5 261223-143903-233188 261223-143905-3c18ba 261223-143908-f158d5 261223-143910-66c0a0 261223-143912-b8789f 261223-143915-3272fe 261223-143917-60511e 261223-143920-e17860 261223-143923-547749 261223-143925-b50f45 261223-143928-2cb311 261223-143930-e8bbae 261223-143933-952cd7; exclusive finals wiki 261223-143944-696471, logs 261223-143947-e7a2fd |
-| A2 (r5 per-stage split with latclient; docs "r5") | stage 261223-143856-8d9d35 |
-| A1 (suite at the merged head) | 261223-143954-148a11 |
+| A2 (r5 per-stage split with latclient; docs "r5" "Per stage with the C client") | stage 261223-143856-8d9d35 (exit 0, at 32bd28b59 = the head's code): phrase's Operation-Time is where S spends time X does not (+0.025/+0.034 ms); and/count below X in every stage. Measurement, not tagged `--for A2`: brief's A2 row still names 4a06fd (other code), the lead's to tag or rerun |
+| A1 (suite at the merged head) | 261223-143954-148a11 failed (exit 8, only cluster_cert_renewal_process_exchange `node1 logs node 4 down`, the cluster-flakes class); the lead's rerun 261223-185026-0f27b1 |
 | A1 | profile p1 261221-130004-163c61 (docs "A1"); e1 261221-131318-00dcb9, -131319-9b375e, -131320-4f1b07, -131321-21ff16, -131323-cc2e9e; p3 261221-131324-05532a; builds 261221-131019-28d2e0, -131317-b7a3cb, 261221-152049-c649c1, -152051-db7b07; e2 (docs "e2", all done) 261221-152053-c7d818, -160233-e8ae70, -160248-d154cb, -160250-0c4a4e, -160252-510a9d, -160254-b013c9, -160256-33466c, 261221-164519-b9bffb, -164520-e2b299; suite 261221-180638-ce5d28 |
 | A1 (r3 revert, kept node walk) | 261223-103254-326971 (passed at f718bf93c, code = Xapiand:ecac0a647) |
 | A2 (r4, per stage; docs "r4") | t9 261223-103148-7d7e5b, p7 261223-103155-eabaaa |
@@ -86,11 +85,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 Examined, not evidence: suite 261223-063759-4bc9c6 at db49cd393 (E1, reverted): failed only cluster_process_cold_lagging `node3 stops`, the master flake hunt.md records (line 709); the next code round's suite replaces it; p4's first run 261221-180650-9a556b (exit 125, the slot moved under it), superseded by b820a3; t2's first run 261221-180648-31a283 (exit 0, its files overwritten by the rerun 8b17c5); e2 5a first try 261221-160259-368561 (exit 124, CPU speed limit); -160302-64e65c and e3 -160306-b745c6, -160309-0cb4a5, -160311-a8ea12, -160313-ac4a55 skipped after it; CI run 50902102058 red on test_loop_yield under TSan (known flake, loop-yield-tsan).
 
-Criteria at Xapiand:eafa425e7 (src = Xapiand:3a438929b's): A1 located and done in docs (the next code round needs its
-suite); A2 done (p4, p5, t2-t8; docs "A2 per class", "r2", "r3"); A2b done (e3, g1-g5: both cells meet 0.8 on every
-arm); A3 identity done per change, timing open: at the head p50 `and` 0.92-1.01, phrase 0.94-0.97, phrase p99 1.00,
-against 0.8; the release floor needs the A3 table at the gate's procedure (five strict rounds, one exclusive) once a
-change set reaches 0.8; A4 row above.
+Criteria at Xapiand:42f8dd8e0 (src = master's + the node walk): A1 located and done in docs, suite rerun the lead's;
+A2 done (p4-p7, t2-t9, r5's stage split); A2b done (e3, g1-g5; r5: both cells meet at every reading); A3 identity done
+per change and for latclient, timing not met at and/phrase p50 (r5); A4 row above.
 
 ## Result
 
@@ -114,11 +111,17 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - msg-5 (lead: wide_search.*, schemas_lru.*, tests/test_endpoint.cc in the set; search_views.cc built here, joins
   after indexing-throughput lands): done; E4 edits src/server/search_views.cc and src/database/wide_search.* on this
   branch; schemas_lru.* gets no piece (Rulings). State is off "blocked".
+- msg-6 (lead: D224 answered by the owner, a C client under harness/latency/): built (Xapiand:6e4ad7839), identity
+  jobs 261223-143831-adff3e and 261223-143835-968395 passed, r5 ran A3 and the per-stage split with it; results in
+  docs "r5", reading under For the lead. The owner's instrument item under Blocked on is closed by it.
 - msg-4 (lead: option a, site E as one change measured as one A/B; the third-loser rule counts sites): building it;
   E1 and its test are back on the branch (Next 1-3). State is off "blocked".
 
 ## Rulings I made
 
+- r5's reading: "mean" is the harness's own mean measure, the geometric mean of each query's fastest run
+  (`geomean_fastest_ms`); X's ms pool its 15 strict runs, ratios are medians of per-round S over the X run beside it.
+  The reader (`$Q/r5read.py`) stays in the quest's scratch beside r4read.py: the round is docs and journal only.
 - r5's instrument: the harness still builds every request (its `search_request`, `vary`, floor request, order);
   latclient only sends and times them, so the plan cannot drift from the driver's; statistics are loadtest's own
   functions. The A/A runs inside each round (head twice as names head and aa), so S-vs-S and X-vs-X (three X runs
@@ -134,12 +137,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   Xapiand:3a438929b's, not `git revert` (which would bring E1 back), is the revert.
 - r4's arm is bin/xapiand-S-3a438929b, the A/B's head arm: the head's src differs from it only by the kept node walk.
 
-- E1 dropped from site E (its code reverted again, its test removed): `Server::shards` answers `closed` on a node that
-  is its own root (src/cluster/server.cc), so a closed cluster of one, the bench's node and test_node's, records no
-  shards and never takes E1's branch. Its parked test failed in the worktree on exactly that (recorded empty), and p5
-  shows `Server::shards` with no callee (the early return). ab/e1's 5-8% lean was therefore noise; E1 changes only a
-  real cluster's read, which no test in the set can reach. No fails-without job at E1 reverted: there is nothing
-  for it to fail on.
 - Site E's pieces, as the bench's node runs them: E2 the Endpoint parse (src/endpoint.cc: a relative name under a
   plain data directory normalizes alone, no concatenation with cwd; a segment is checked for a UUID before it is
   copied); E3 the resolver sets each shard's endpoint (`Endpoint::normal`, the path already normal) instead of parsing
@@ -152,17 +149,3 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   (p5 0.7%, `validate_schema`) and two LRU lookups; dropping the check needs a memo per cached schema, a cache the
   lead's rule for this round excludes (the record version does not give it). Its foreign-URI output is needed each
   time.
-
-- t8 before the revert: t7 was one run, and the keep rule allows a measured server-CPU drop; t8's own A/A (the head
-  twice, 0.73-2.21 a round) showed reqcpu cannot decide a 5% site, so E1 is reverted on both instruments.
-- No suite at Xapiand:eafa425e7: its src equals Xapiand:3a438929b's (master merged, no quest change), nothing in it
-  lands, and the next code round queues its own.
-
-- E1's shape (p5's resolve_index tree): XapiandManager::resolve_index_endpoints_impl already answered a recorded
-  index's endpoints from the record (recorded_endpoints) and dropped the resolver's; a plain read (not writable, no
-  settings, no create) now skips the resolver. Identical by construction; the one difference is a failing settings read
-  (.xapiand/indexes), which no longer fails a read whose record answers. Writes and creates are untouched.
-- E1's test (a read of a recorded index reads no settings, even uncached: loads() unchanged, endpoints equal the
-  write's) is parked as .scratch/xapiand/query-floor-wiki/e1/test_node-recorded-read.patch: tests/test_node.cc is
-  outside the set (Blocked on).
-

@@ -980,8 +980,150 @@ responses each (584 2xx; the floor's GETs answer 404), 0 differ.
 
 ### Per stage with the C client (job ending 8d9d35)
 
-Pending.
+`stage.sh` as t9: the head (`bin/xapiand-S-6e4ad7839`) and X, each loaded once, the kept set run S, X, X, S (passes a
+and b), 20 runs per query, each pass timed through latclient (`stage-*.json`) and through the driver's client beside it
+(`reqstage-*.json`). Mean of passes a and b, ms per request, S / X; "outside" is the client's wall less its own CPU
+and the server's Response-Time (loopback, wakes, socket reads and writes, the server's work outside its window).
+
+| Stage (latclient) | floor | term/count | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|---|
+| client p50 | 0.128 / 0.129 | 0.110 / 0.366 | 0.179 / 0.193 | 0.395 / 0.390 | 0.201 / 0.180 | 0.272 / 0.229 |
+| client mean | 0.133 / 0.144 | 0.117 / 0.354 | 0.188 / 0.245 | 0.445 / 0.468 | 0.209 / 0.187 | 0.317 / 0.260 |
+| client CPU (latclient's thread) | 0.015 / 0.017 | 0.015 / 0.019 | 0.016 / 0.019 | 0.023 / 0.026 | 0.018 / 0.018 | 0.023 / 0.020 |
+| outside the server's window | 0.037 / 0.047 | 0.039 / 0.061 | 0.047 / 0.061 | 0.085 / 0.084 | 0.051 / 0.054 | 0.079 / 0.063 |
+| server response (Response-Time) | 0.081 / 0.080 | 0.063 / 0.274 | 0.125 / 0.164 | 0.337 / 0.359 | 0.140 / 0.115 | 0.214 / 0.178 |
+| of it, routing, resolve and serialize | - | 0.019 / 0.026 | 0.021 / 0.025 | 0.060 / 0.059 | 0.024 / 0.024 | 0.037 / 0.034 |
+| of it, operation (Operation-Time) | - | 0.043 / 0.247 | 0.104 / 0.138 | 0.277 / 0.299 | 0.116 / 0.091 | 0.178 / 0.144 |
+| server CPU per request (whole process) | 0.120 / 0.129 | 0.103 / 0.335 | 0.171 / 0.229 | 0.405 / 0.443 | 0.192 / 0.171 | 0.287 / 0.243 |
+
+The driver's client in the same job (send, wait and read split the client's wall):
+
+| Stage (the driver) | floor | term/count | and/count | and/search | phrase/count | phrase/search |
+|---|---|---|---|---|---|---|
+| client p50 | 0.267 / 0.254 | 0.250 / 0.554 | 0.354 / 0.449 | 0.526 / 0.662 | 0.325 / 0.327 | 0.411 / 0.388 |
+| client mean | 0.283 / 0.270 | 0.268 / 0.561 | 0.378 / 0.507 | 0.545 / 0.755 | 0.339 / 0.335 | 0.446 / 0.419 |
+| client CPU (the driver's thread) | 0.162 / 0.147 | 0.158 / 0.190 | 0.183 / 0.216 | 0.177 / 0.214 | 0.165 / 0.163 | 0.182 / 0.170 |
+| send / wait / read | 0.042, 0.234, 0.006 / 0.040, 0.224, 0.006 | 0.050, 0.212, 0.006 / 0.058, 0.496, 0.007 | 0.058, 0.313, 0.007 / 0.071, 0.428, 0.008 | 0.053, 0.484, 0.008 / 0.065, 0.680, 0.011 | 0.052, 0.281, 0.006 / 0.053, 0.277, 0.006 | 0.058, 0.381, 0.008 / 0.054, 0.358, 0.007 |
+| outside the server's window | 0.028 / 0.033 | 0.015 / 0.044 | 0.030 / 0.052 | 0.043 / 0.086 | 0.022 / 0.025 | 0.047 / 0.032 |
+| server response (Response-Time) | 0.093 / 0.090 | 0.095 / 0.327 | 0.165 / 0.239 | 0.324 / 0.455 | 0.153 / 0.147 | 0.217 / 0.216 |
+| of it, operation (Operation-Time) | - | 0.050 / 0.275 | 0.124 / 0.186 | 0.257 / 0.378 | 0.109 / 0.101 | 0.172 / 0.160 |
+| server CPU per request (whole process) | 0.141 / 0.145 | 0.129 / 0.393 | 0.214 / 0.314 | 0.373 / 0.552 | 0.192 / 0.193 | 0.272 / 0.270 |
+
+- latclient's own CPU is 0.015-0.023 ms a request against the driver's 0.158-0.183: the C client removes 0.14-0.17 ms
+  of client CPU from every request, in both arms. A missing-id GET (the floor) costs 0.128 ms at latclient on either
+  server, of which 0.081 is the server's window.
+- At latclient S's whole client time on and/count is below X's (p50 0.179 / 0.193, 1.08x faster; mean 1.30x faster);
+  its Operation-Time is 0.104 against X's 0.138 and its server CPU 0.171 against 0.229.
+- phrase is where S spends time X does not: S's Operation-Time exceeds X's by 0.025 ms on phrase/count (0.116 / 0.091)
+  and 0.034 on phrase/search (0.178 / 0.144), and its server CPU by 0.021 and 0.044. In the driver's passes the same
+  excess reads 0.008 and 0.012 ms, so the engine's phrase cost moves between passes by as much as it exceeds X;
+  routing, resolve and serialize equal X's on both phrase classes (0.024 / 0.024, 0.037 / 0.034).
+- The two passes disagree on one arm's class mean by up to 25% at latclient (S phrase/search 0.282 in pass a, 0.351
+  in b) and 55% at the driver (X and/count 0.616 and 0.398).
 
 ### A3 before and after with the C client
 
-Pending: strict rounds (C-wiki: master, head, aa; C-logs) and the exclusive finals.
+Five strict rounds per corpus (C-wiki jobs ending 69a8c6, 3c18ba, b8789f, e17860, 2cb311; C-logs master and head
+03b8a5, f158d5, 3272fe, 547749, e8bbae, the A/A 233188, 66c0a0, 60511e, b50f45, 952cd7), all exit 0, no CPU
+speed-limit note. Per class: the median over the five rounds of each arm's p50 and p99, and of the geometric mean of
+each query's fastest run (the harness's mean measure); X pools its 15 runs (one beside each S run). Ratios are the
+median of the per-round ratios (S over the X run beside it), the five rounds' range in brackets. The A/A is `aa`
+(the head again) over the head, for S and for X: how far identical arms move between runs. Read with
+`abread.py` and the quest's `.scratch/xapiand/query-floor-wiki/r5read.py` (`wiki`, `logs`, `stage`); the finals with
+speed-floor's `closing_floor.py report` (Xapiand:37f4fec42).
+
+C-wiki, p50 (ms; ratios):
+
+| Class | master | head | X | head/X | head/master | A/A S | A/A X |
+|---|---|---|---|---|---|---|---|
+| term/count | 0.146 | 0.137 | 0.447 | 0.33 (0.28-0.52) | 0.92 (0.84-1.95) | 0.89 (0.72-1.31) | 1.01 (0.95-1.16) |
+| term/search | 0.457 | 0.434 | 0.895 | 0.55 (0.48-0.76) | 0.95 (0.90-1.53) | 0.89 (0.83-1.23) | 1.05 (1.00-1.15) |
+| and/count | 0.203 | 0.210 | 0.218 | 0.91 (0.74-1.35) | 1.02 (0.70-1.53) | 0.94 (0.79-1.50) | 1.11 (0.92-1.40) |
+| and/search | 0.390 | 0.400 | 0.449 | 0.92 (0.73-1.27) | 1.03 (0.71-1.28) | 0.96 (0.94-1.49) | 1.16 (1.02-1.37) |
+| phrase/count | 0.201 | 0.198 | 0.205 | 0.91 (0.68-1.51) | 0.94 (0.84-1.43) | 1.10 (0.77-1.51) | 0.87 (0.72-1.28) |
+| phrase/search | 0.251 | 0.251 | 0.259 | 0.90 (0.60-1.40) | 0.97 (0.77-1.29) | 1.01 (0.81-1.63) | 0.89 (0.70-1.22) |
+| or/count | 0.227 | 0.231 | 0.635 | 0.32 (0.29-0.48) | 1.04 (0.76-1.48) | 1.04 (0.91-1.62) | 1.02 (0.86-1.30) |
+| or/search | 0.607 | 0.653 | 1.413 | 0.42 (0.35-0.55) | 1.08 (0.78-1.33) | 0.95 (0.92-1.52) | 0.97 (0.88-1.47) |
+
+C-wiki, the mean measure (geometric mean of each query's fastest run, ms; ratios):
+
+| Class | master | head | X | head/X | head/master | A/A S | A/A X |
+|---|---|---|---|---|---|---|---|
+| term/count | 0.138 | 0.129 | 0.384 | 0.37 (0.32-0.60) | 0.92 (0.85-1.92) | 0.89 (0.71-1.29) | 1.06 (0.97-1.24) |
+| term/search | 0.423 | 0.404 | 0.839 | 0.53 (0.46-0.74) | 0.96 (0.90-1.60) | 0.88 (0.83-1.26) | 1.05 (0.96-1.18) |
+| and/count | 0.189 | 0.196 | 0.222 | 0.90 (0.71-1.30) | 1.04 (0.70-1.52) | 0.94 (0.78-1.51) | 1.12 (0.93-1.48) |
+| and/search | 0.343 | 0.367 | 0.388 | 0.94 (0.74-1.25) | 1.07 (0.75-1.39) | 0.95 (0.87-1.46) | 1.10 (0.99-1.39) |
+| phrase/count | 0.194 | 0.188 | 0.195 | 0.91 (0.68-1.45) | 0.97 (0.79-1.33) | 1.07 (0.81-1.57) | 0.93 (0.69-1.26) |
+| phrase/search | 0.252 | 0.246 | 0.257 | 0.91 (0.67-1.38) | 0.97 (0.80-1.24) | 1.05 (0.85-1.55) | 0.94 (0.72-1.27) |
+| or/count | 0.212 | 0.220 | 0.715 | 0.28 (0.24-0.42) | 1.04 (0.74-1.51) | 1.02 (0.88-1.64) | 0.98 (0.93-1.32) |
+| or/search | 0.587 | 0.614 | 1.706 | 0.33 (0.28-0.43) | 1.05 (0.79-1.31) | 0.96 (0.95-1.51) | 0.98 (0.91-1.41) |
+
+C-wiki, p99 (ms; ratios):
+
+| Class | master | head | X | head/X | head/master | A/A S | A/A X |
+|---|---|---|---|---|---|---|---|
+| term/count | 0.209 | 0.239 | 0.853 | 0.29 (0.13-0.38) | 1.03 (0.80-1.70) | 1.16 (0.81-2.89) | 0.99 (0.65-1.55) |
+| term/search | 0.654 | 0.642 | 2.427 | 0.31 (0.20-0.41) | 1.07 (0.70-1.59) | 1.20 (0.90-2.03) | 0.99 (0.77-1.24) |
+| and/count | 0.424 | 0.400 | 1.394 | 0.30 (0.25-0.39) | 0.83 (0.68-1.51) | 1.09 (0.77-1.50) | 1.04 (0.93-1.20) |
+| and/search | 1.379 | 1.317 | 2.275 | 0.56 (0.51-0.73) | 0.96 (0.78-1.17) | 1.02 (0.93-1.45) | 1.02 (0.86-1.24) |
+| phrase/count | 0.383 | 0.307 | 0.388 | 0.77 (0.63-1.47) | 0.90 (0.63-1.87) | 1.36 (0.67-2.88) | 0.88 (0.67-1.22) |
+| phrase/search | 0.560 | 0.547 | 0.727 | 0.74 (0.59-1.74) | 0.98 (0.91-2.28) | 1.01 (0.47-1.22) | 0.83 (0.70-1.16) |
+
+C-logs, the agg cells (ms; ratios):
+
+| Cell | master | head | X | head/X | head/master | A/A S | A/A X |
+|---|---|---|---|---|---|---|---|
+| agg_histogram/search p50 | 73.9 | 74.0 | 141.0 | 0.53 (0.50-0.58) | 1.00 (0.96-1.05) | 1.00 (0.87-1.12) | 1.05 (0.91-1.15) |
+| agg_histogram/search mean | 75.2 | 74.3 | 139.9 | 0.55 (0.53-0.57) | 1.01 (0.93-1.07) | 1.00 (0.86-1.11) | 1.04 (0.97-1.12) |
+| agg_stats/search p50 | 64.3 | 63.3 | 94.2 | 0.67 (0.65-0.77) | 0.97 (0.95-1.06) | 1.01 (0.90-1.03) | 0.98 (0.89-1.11) |
+| agg_stats/search mean | 64.4 | 62.8 | 91.5 | 0.67 (0.64-0.72) | 0.96 (0.91-1.05) | 1.01 (0.91-1.05) | 0.98 (0.92-1.14) |
+| agg_stats/search p99 | 77.5 | 71.3 | 100.6 | 0.69 (0.62-0.72) | 0.95 (0.85-1.06) | 1.00 (0.81-1.11) | 1.01 (1.00-1.20) |
+
+Every other C-logs cell meets 0.8 at the head's strict median (range_size p99 count 0.67 and search 0.71, one round at
+0.81 on count); `abread.py logs` has them all.
+
+The exclusive finals (jobs ending 696471 C-wiki, e7a2fd C-logs; one round, `closing_floor.py report`), head/X with
+master/X beside it:
+
+| Cell | head S / X (ms) | head/X | master/X |
+|---|---|---|---|
+| and/count p50 | 0.171 / 0.217 | 0.788, meets | 0.946 |
+| and/search p50 | 0.349 / 0.436 | 0.8005, misses by 0.06% | 1.091 |
+| phrase/count p50 | 0.170 / 0.192 | 0.885, misses | 0.938 |
+| phrase/search p50 | 0.206 / 0.252 | 0.817, misses | 0.908 |
+| phrase/count p99 | 0.403 / 0.349 | 1.155, misses | 0.853 |
+| phrase/search p99 | 0.482 / 0.722 | 0.668, meets | 1.529 |
+| term and or p50 and p99, and p99 | - | 0.11-0.54, meet | 0.09-0.64 |
+| C-logs agg cells | histogram p50 72.4 / 138.9, stats p50 61.4 / 79.7, stats p99 64.5 / 95.0 | 0.52, 0.77, 0.68, meet | 0.53, 0.67, 0.57 |
+
+C-logs' final at the head meets every cell; master's final missed range_size/count and /search p99 (1.06, 1.13),
+which the head's strict rounds and final meet (0.67-0.79).
+
+### A3's result with the C client
+
+A3 is not met. Its bar is S at least 1.25x faster than X (0.8x X's time) on every C-wiki class and the C-logs agg
+cells, at p50 and p99.
+
+- Met, with margin: term (p50 count 3.0x faster than X, search 1.8x; p99 3.4x and 3.2x), or (p50 3.1x and 2.4x), and
+  at p99 (count 3.3x, search 1.8x), every C-logs agg cell (histogram p50 1.9x, stats p50 1.5x, stats p99 1.45x).
+- Missed: and and phrase at p50. At the strict median S is 1.10x faster than X on and/count, 1.09x on and/search,
+  1.10x on phrase/count and 1.11x on phrase/search, short of 1.25x; the exclusive final gives 1.27x (meets), 1.25x
+  (0.8005, misses by 0.06%), 1.13x and 1.22x.
+- Open at p99 phrase: the strict median meets (phrase/count 1.30x faster, phrase/search 1.35x) and the final misses on
+  phrase/count, 15% slower than X, while phrase/search meets at 1.50x. phrase/count p99's A/A spans 0.67-2.88 a
+  round: neither reading decides it.
+- The head is not faster than master on any class: head/master medians 0.83-1.08, inside the A/A's own medians
+  (0.88-1.36) and ranges (0.47-2.89). The head's `src/` is master's plus the resolver's node walk, so none was
+  expected; A3's after arm is master at this instrument.
+- The C client moved the and/phrase ratios toward S: at the driver (ab/e's head medians) S was 6% slower than X on
+  and/count and 9% slower on phrase/count; at latclient it is 1.10x faster on both. Removing the driver's 0.14-0.17 ms
+  of client CPU from both arms did not bring them to 0.8.
+- The instrument at latclient resolves about 10% at the five-round median (A/A medians 0.87-1.16 on the and/phrase
+  classes, both servers) and 0.7-1.6 per round. The remaining cut, from 0.90-0.92 to 0.8, is 11-13%: and/count 0.025
+  ms of the head's 0.210, phrase/count 0.024 of 0.198, phrase/search 0.028 of 0.251, and/search 0.052 of 0.400; 0.8x
+  X on and/count (0.174 ms) and phrase/count (0.164) is 0.02-0.03 ms above latclient's floor, a missing-id GET
+  (0.145 ms at the rounds' median on S, 0.151 on X).
+- Where it could come from: on phrase S's Operation-Time exceeds X's by 0.008-0.034 ms (the per-stage table), the
+  same size as the cut and as the passes' own movement. On and/count S is below X in every stage (window 0.125 /
+  0.164, outside 0.047 / 0.061, server CPU 0.171 / 0.229): its gap to 0.8 at p50 is the distribution's shape (p50
+  1.08x faster, mean 1.30x) and the rounds' spread, not a stage S spends more on than X.
