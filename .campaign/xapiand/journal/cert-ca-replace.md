@@ -14,6 +14,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Round 6 (lead's architecture ruling, fb5395db7): merged master (root-pin-index) at 48eb7fce8; the node-side narrowing timer drafted and discarded uncommitted (.scratch/.../f4/narrow.patch kept as scratch); the driver's clause, unit `driver` rows, mutant `settle-on-reports` (0b747b4f0), switch XAPIAND_CLUSTER_CA_DRAINED_MS, the design and mechanisms notes at 514dbff43; per_member 1.1 ms at ca7ccb027; msg-8's off-curve row at the bundle commit; rotate-stall gated on `unverified` and run clean three times (Evidence).
 ## Next
+- Lead, 2026-12-24: unit `cut` still fails under load after round 6's fix: job 261224-095710-5cb19c at f7562a3d2, test_ca_replace.cc:694 `CHECK(h.renewal->state() == State::backoff)`, 1 of 62 checks (node 2's renewal: no member to ask). Root-cause it on the fake clock before the --for jobs; 20 of 20 quiet runs do not prove it.
 
 1. **F4 cause 2, the lead's.** rotate-stall fails on it alone (Open findings). Waits on the lead: split to consensus (a draining link carries a started stream to its end) or a ruling. When it moves: rerun rotate-stall and refill docs/perf/ca-replace-rotation-stall.md.
 2. At ready for review: unit `driver` `--for A1` and `--fails-without` at `settle-on-reports` (0b747b4f0); unit `bundle` `--fails-without` at `key-check-head` (eafe4ab1b); rotate-stall `--for A1` and `--fails-without` at `settle-on-reports` (that mutant's rotate-stall failure must show `unverified` above 0).
