@@ -84,3 +84,25 @@ fields from the name (src/engine/strata/shard.cc's `fill`, `t.fields.push_back({
 `field_declaration::name`) and the values plugin copies from the bytes (src/engine/strata/values.h, `{slot, bytes}`
 into `slot_value::bytes`), neither in S3's file set. As `std::pmr::string`s they go into the region like every other
 container: C-logs would count about 64.1 / 65.2, under the bound.
+
+## S3: the regions' peak, the charge's identity, the count cell and the move
+
+Local runs at Xapiand:de12a2285 (tests/test_indexing_restructure_region.cc; the table is the Debug+ASan run, 14 chores
+per round on this host's pool). Each run streams about 100 × P bytes of documents, every 10th failing its prepare
+with a 10 B to 100 KiB message, an update of an earlier id after every 25th (the inline path):
+
+| Run | P | R | Peak | Bound 2 × (P + R + width × B) + Q | Q (apply growth) | Swaps | Identity |
+|---|---|---|---|---|---|---|---|
+| fixed round (4 per chore) | 32 KiB | 896 KiB | 1.38 MiB | 3.56 MiB | 0 | 60 | holds at every swap |
+| one per chore | 32 KiB | 576 KiB | 1.13 MiB | 2.94 MiB | 0 | 107 | holds at every swap |
+| a schema change every round | 8 KiB | 896 KiB | 1.75 MiB | 3.52 MiB | 0 | 282 | holds at every swap |
+
+R and the peak vary by run with the pool's timing (Release saw 448 KiB / 576 KiB at the first run). A failed
+object's `error_bytes` runs from 585 to 307,766 bytes: a located exception holds its message three times (message,
+context, `runtime_error`'s copy). Q, the D3.3 interim's growth after the swap, measured 0 in every run at block
+granularity: the apply's copies fit the blocks the region already held.
+
+The count cell (P = 1 MiB): updates of 120 distinct ids, each document holding 138,176 to 138,184 bytes (P / 8 to
+P / 7), keep at most 7 pending. The move: D3.1's move assignment of every prepared document (20,000 C-logs, 5,000
+C-wiki) allocates nothing and keeps the region's resource; the counted bounds hold (prepare 70.04 / 54.33, take
+71.17 / 55.53).

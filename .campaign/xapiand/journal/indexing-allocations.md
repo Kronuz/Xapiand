@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261224-120254-ff0d55 261224-120300-8a27c8 261224-120304-0065d8 261224-120308-6978d5 261224-120314-c07542 261224-120321-bc67d7 261224-120324-7e4665 261224-120331-6b3062 261224-120238-0007e8
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -11,52 +11,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- Re-check 4 CHANGES (B8, N17-N19); lead's ruling 2026-12-24 (fix (a), no allowance). Revision 4: D3.3's rule "the
-  apply never writes to a pended document; every change is an argument of `serialize_into`", carried by the
-  `PreparedWrite` (+`record`, `id_slot`; pre-prepare changes via `WriteArgs`), with a site table: the reviewer's 12
-  plus 4 from the sweep (handler.cc:2199, :2220 serial path; shard.cc:1234; stamp_version from strata :873, :930).
-  Sweep: grep every engine::Document/StrataDocument mutator in src/database/, src/engine/ at cefb15630, trace each to
-  `apply_range`'s slice writes (shard.cc:1557/:1570/:1692) or the serial `apply` (handler.cc:3148). `DB_SLOT_SHARDS`
-  becomes a placement argument. Group-less write applies from its log form on the heap (shard_group.cc:375's path).
-  N17 measured `error_bytes` via one `Admitted::fail`; N18 move assignment adopts the source's resource; N19 Debug
-  key assert in `pend`. S3 seal runs: new id (1 and 2 shards), 2-shard keys, stored blob, slice replace, group-less;
-  mutant at :3324.
-
-- S2 (strong, high), design accepted at Xapiand:7d4eb2b6c; master merged (Xapiand:6c49dc4dd). Counted test:
-  tests/test_indexing_restructure_counted.cc (libmalloc's logger hook, every malloc/calloc/realloc as count_interpose
-  counts; prepare cell = `prepare_plain` on this thread, take cell = `DocIndexer::index` with every write pending, all
-  threads; a scripted-prepare cell for L2). `prepare_plain` moved out of handler.cc's anonymous namespace (handler.h) so
-  the cell counts the real prepare. msg-1405, msg-1407 to the lead: the file set names src/database/schema/schema.h
-  (map_values is in src/database/schema.h) and S2 needs src/multivalue/generate_terms.h (doc_field).
-- Parent counts (Xapiand:750694f19, local run under quiet light): prepare 130.62 / 103.91, take 132.85 / 107.16 per
-  C-logs document / C-wiki article. Bounds per the rule: prepare 103.32 / 85.31, take 103.55 / 86.56. Scripted cell:
-  50 of 50 scripts ran, 49 resumed on another thread (sync_wait resumes on its own thread, so the cell spawns on a
-  two-thread ping-pong scheduler). Job 261224-070349-c3eca3 queued at Xapiand:750694f19 (`--fails-without --force`:
-  the lead asked for it at the first commit; the tool holds `--for` jobs until State is ready for review).
-
-- Finding (build-test 261224-074434-2dc1e3 at Xapiand:d5764bedb, ASSERTS=ON): test_indexing_restructure_counted aborts
-  at src/lua/processor.cc:931 `assert(owner == std::this_thread::get_id())` (its "scripted:" line is lost with the
-  abort's stdout buffer; the log shows only the assert). Root cause: the test's driver, not production (question 2).
-  - The hop: Processor::operator() passes :890, then a light scope moves to the heavy lane at :896
-    (`schedule_on{task::current().with_heavy(true)}`); PingPong (the test's scheduler) has no `post_heavy`, so the
-    hop falls back to `post`, which queues on the other thread; `run` then completes there and :931 fires. The
-    owner rule is master's (src/lua/processor.cc:865/:890/:931, Xapiand:ad3f375b9 and 309df5cf1, 2026-11-16; src/lua
-    unchanged on this branch), and the cache is thread_local (processor.cc:567).
-  - Production never resumes a prepare elsewhere: a Reactor is one io_context on one thread (reactor's
-    docs/mechanisms/sessions-and-schedulers.md, "Scheduler ownership"); sessions spawn on `reactor.scheduler()`;
-    a heavy hop posts to the same asio_scheduler's demoted queue (.deps/task-src/task_asio.hh:86-88); reads hop to
-    the group owner and back `home` (shard_group.cc:870/:888, shard_group.h:300/:306); Debug's `counted()` returns to
-    the loop (host_asio.h:221/:233). In `take`, scripted objects take `prepare_inline` on the loop (handler.cc:3090,
-    :3693, :3740); chores run only `prepare_plain` (handler.cc:2994-3004, `sync_wait`, no script, no suspension).
-    The PingPong pattern is new on this branch (Xapiand:750694f19), so no master job applies.
-  - Fix (test only, Xapiand: tests/test_indexing_restructure_counted.cc): `test_scripted_prepares_interleave_on_one_loop`
-    runs 50 scripted prepares on one io_context + asio_scheduler + AsioHost (bound like a reactor), each with its own
-    DatabaseHandler as a request has; checks all ran their script, all started and ended on the loop's thread, and
-    more than one was in flight (they suspended and interleaved, the case L2's guards catch). The design's S2 row now
-    names that test. Endpoints resolve off the loop (`endpoints_of` sync_waits; the blocking guard fired on the
-    loop). Local, ASSERTS=ON RelWithDebInfo build-asserts under quiet light: "scripted: 50 of 50 prepares ran their
-    script, 50 on the loop's thread throughout, 50 in flight at most", OK 8 checks (Xapiand:fad1a76b1).
 
 - S3 (strong, high), at Xapiand:dd0311d16. Built in S3's set (document.{h,cc}, strata/document.{h,cc}, S2's):
   D3.1 (`engine::Document` and `StrataDocument` over a `std::pmr` resource: allocator-aware `Field`, `NativePtr` with
@@ -84,16 +38,43 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   heap-use-after-free; s3-mutant-n12 (`_region` after `_pending`) heap-use-after-free in `~Admitted` at the
   indexer's destruction.
 
+- S3 round 2 (design check CHANGES at Xapiand:c2479a501; the lead's amended ruling, Decisions), at Xapiand:de12a2285:
+  B2: apply_pending takes `region` before `objs`. N17: `Admitted::fail` sets `error` and measures `error_bytes`
+  (ERROR_OBJECT 512 with a `static_assert` on `Exception`, the message and context made at once, `runtime_error`'s
+  `what()` copy); its six sites and two resets go through it; `pend` charges it. Seams: `fail_on_field` (a prepare
+  fails with the field's string as its message), `at_swap` (before the rotation); stats `largest_round` (R),
+  `widest_round` (`width`), `largest_apply_growth` (Q, the D3.3 interim's growth after the swap); a test view
+  (`for_each_pending`, `region_taken`, `region_resource`, `admitted_size`). Tests in the region file (IR_REGION_ONLY
+  selects tests): B2's unwind (a Chores whose flush throws before `fn`, 300 writes pending, `commit`), the peak with
+  the charge's identity at each swap in three runs, the count cell; the move's count in the counted test. Fixed
+  tests/test_engine_document.cc:199 (the flat values against the model's map), the build-test 0007e8 failure (lead's
+  message). Local (quiet light): Release and Debug+ASan region test OK 76 checks; identity holds at all 60 / 107 /
+  282 swaps; peak 1.38 / 1.13 / 1.75 MiB under 3.56 / 2.94 / 3.52 MiB; Q 0; count cell at most 7 pending at
+  138 KB per document; move 0 allocations for 20,000 / 5,000 documents; counted bounds hold (70.04 / 71.17, 54.33 /
+  55.53); s3-mutant-b2 under ASan heap-use-after-free in a pmr string (exit 134). Numbers in
+  docs/perf/indexing-allocations.md, "S3: the regions' peak, ...". Mutants (refs/scratch/indexing-allocations/):
+  s3-mutant-b2 (old order), s3-mutant-held-all (`pend` charges `held_bytes()` for every document),
+  s3-mutant-inline-uncharged (no `held_bytes()` on the inline path), s3-mutant-error-uncharged (no `error_bytes`).
+
 ## Next
 
-1. S3: the round's jobs (State); then review.
-2. S3's design-column rows not built this round, for the lead: the peak test (2 × (P + R + width × B), three runs),
-   the charge's identity at each swap, the count cell, N17's `Admitted::fail` (`error_bytes`; failed objects pay
-   `outside` without it today), and the move's no-allocation count (D3.1's move assignment is in).
+1. S3: this round's jobs (State); then the lead's review of S3.
+2. Lead: the S3 mutant jobs of the last round (8a27c8, c07542, bc67d7, 6b3062) ran mutants of Xapiand:c359e8ba6;
+   if the tool no longer counts them at the head, rebase those four refs onto it and resubmit.
 
 ## Blocked on
 
 Nothing.
+
+## Decisions
+
+- Lead, 2026-12-24 (design check c2479a501): S3 is not closed and none of its rows moves to a later stage. Finish
+  it: B2 (take `region` before `objs`, with a fails-without ASan test of a Chores seam that throws before running
+  `fn` with writes pending, at a mutant keeping the old order and at the fix); the regions' peak test, its bound
+  counting the D3.3 interim's uncharged record copies from `finalise_write` and `place_stored` (N24), stated in the
+  design's interim paragraph too; the charge's identity at each swap and the count cell (the round-3 ruling's own
+  test); N17's `Admitted::fail` charging `error_bytes`; the move's no-allocation count. S5's Steps row takes the
+  strata DocField/DocValue 6.0, A3's C-logs margin depending on it (N22).
 
 ## Evidence
 
@@ -110,17 +91,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | S3 (step, at Xapiand:c359e8ba6) | 261224-120254-ff0d55 (counted test at 71.0 / 72.2 and 55.09 / 56.41), 261224-120300-8a27c8 (the same `--fails-without` at refs/scratch/indexing-allocations/s3-mutant-heap-document: the walk builds on the heap), 261224-120304-0065d8 (identity harness, both corpora), 261224-120308-6978d5 (counted and region tests, ASSERTS=ON), 261224-120314-c07542 / 261224-120321-bc67d7 (region test, ASSERTS=ON, `--fails-without` at s3-mutant-stragglers / s3-mutant-overlap), 261224-120324-7e4665 (region test under ASan: N12, L1), 261224-120331-6b3062 (`--fails-without` under ASan at s3-mutant-n12), 261224-120238-0007e8 (build-test, `campaign verify`); all pending |
 Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
-Other jobs: 261224-074434-2dc1e3 (build-test at Xapiand:d5764bedb) failed only in the scripted cell's test-driver
-assert (finding under Doing), fixed at Xapiand:fad1a76b1. 261224-103356-b9a1cb (rerun of a3cc1f at the head) runs the old cell under Debug and will
-abort the same way; it needs a rerun at the head (not cancelled: the lead's rule). 261224-074422-f350c0 (fails-without submitted at the head, so it ran S2's code and passed: proves
-nothing; replaced by 33a0c8 at the mutant, lead's msg). 261224-074124-66af43 (server count at S2) failed before
-counting: submitted without `--ref CH=...`, so counts_all.sh:14 stopped on `JOB_REF_CH: unbound variable`;
-resubmitted with it as 261224-075321-832763. 261224-070349-c3eca3 (counted test at the design-row bound failed at its parent, as it must; superseded
-by the ruled bound), 261224-074133-940a1b (build-test at Xapiand:f7c1f3c81, superseded). Probes:
-261224-071315-38c367 (server count at the parent: 250.53 / 394.97, done), 261224-075321-832763 (server count at S2,
-pending). ASan+UBSan and TSan (Debug, asserts on, ctest): CI on the pushed head.
-Local
-iteration (not evidence): harness check OK 109 checks at S2; counted S2 107.32 / 90.08 prepare, 108.47 / 91.29 take.
+Other jobs: S2's (2dc1e3, f350c0, 66af43, c3eca3, 940a1b, b9a1cb) are explained in
+indexing-allocations-history.md; 261224-120238-0007e8 (build-test at Xapiand:c359e8ba6) failed to compile
+tests/test_engine_document.cc:199, fixed at Xapiand:de12a2285. Probes: 261224-071315-38c367 (server count at the
+parent: 250.53 / 394.97), 261224-075321-832763 (server count at S2). ASan+UBSan and TSan: CI on the pushed head.
 
 ## Result
 
@@ -131,6 +105,12 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- S3 round 2: tests/test_engine_document.cc is outside the file set; fixed at the lead's message (build-test 0007e8).
+- S3 round 2: the identity test measures a pending document by `held_bytes()` (the sum the design's `for_each_held`
+  would visit); no per-container visitor is added. Its run with a schema change per document uses P = 8 KiB, so the
+  100 × P stream (about 1,100 documents, one schema write each) stays short.
+- S3 round 2: `error_bytes` counts a located exception's type inside ERROR_OBJECT (the string is protected and short).
+- S3 round 2: the region test selects tests by IR_REGION_ONLY, so each mutant's job runs only the test it must fail.
 - Lead's rulings on S3 (2026-12-24, message during the round): (b) S3's C-logs bound is the measured count plus one,
   71.0 prepare / 72.2 take (local count at Xapiand:f26cd00ee: 70.04 / 71.18; job 261224-115641-14e836 counts it at
   that commit); S5 takes the 6.0 of `DocField::name`, `DocValue::bytes` and `fill`'s copy (strata/shard.cc is quest

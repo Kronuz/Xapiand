@@ -34,3 +34,63 @@ Doing entries trimmed from the journal, oldest first.
   the identity (4 mutants), the seal, the count cell. Step counts unchanged (wrapper sites already in S3's row).
 
 
+- Re-check 4 CHANGES (B8, N17-N19); lead's ruling 2026-12-24 (fix (a), no allowance). Revision 4: D3.3's rule "the
+  apply never writes to a pended document; every change is an argument of `serialize_into`", carried by the
+  `PreparedWrite` (+`record`, `id_slot`; pre-prepare changes via `WriteArgs`), with a site table: the reviewer's 12
+  plus 4 from the sweep (handler.cc:2199, :2220 serial path; shard.cc:1234; stamp_version from strata :873, :930).
+  Sweep: grep every engine::Document/StrataDocument mutator in src/database/, src/engine/ at cefb15630, trace each to
+  `apply_range`'s slice writes (shard.cc:1557/:1570/:1692) or the serial `apply` (handler.cc:3148). `DB_SLOT_SHARDS`
+  becomes a placement argument. Group-less write applies from its log form on the heap (shard_group.cc:375's path).
+  N17 measured `error_bytes` via one `Admitted::fail`; N18 move assignment adopts the source's resource; N19 Debug
+  key assert in `pend`. S3 seal runs: new id (1 and 2 shards), 2-shard keys, stored blob, slice replace, group-less;
+  mutant at :3324.
+
+
+- S2 (strong, high), design accepted at Xapiand:7d4eb2b6c; master merged (Xapiand:6c49dc4dd). Counted test:
+  tests/test_indexing_restructure_counted.cc (libmalloc's logger hook, every malloc/calloc/realloc as count_interpose
+  counts; prepare cell = `prepare_plain` on this thread, take cell = `DocIndexer::index` with every write pending, all
+  threads; a scripted-prepare cell for L2). `prepare_plain` moved out of handler.cc's anonymous namespace (handler.h) so
+  the cell counts the real prepare. msg-1405, msg-1407 to the lead: the file set names src/database/schema/schema.h
+  (map_values is in src/database/schema.h) and S2 needs src/multivalue/generate_terms.h (doc_field).
+
+- Parent counts (Xapiand:750694f19, local run under quiet light): prepare 130.62 / 103.91, take 132.85 / 107.16 per
+  C-logs document / C-wiki article. Bounds per the rule: prepare 103.32 / 85.31, take 103.55 / 86.56. Scripted cell:
+  50 of 50 scripts ran, 49 resumed on another thread (sync_wait resumes on its own thread, so the cell spawns on a
+  two-thread ping-pong scheduler). Job 261224-070349-c3eca3 queued at Xapiand:750694f19 (`--fails-without --force`:
+  the lead asked for it at the first commit; the tool holds `--for` jobs until State is ready for review).
+
+
+- Finding (build-test 261224-074434-2dc1e3 at Xapiand:d5764bedb, ASSERTS=ON): test_indexing_restructure_counted aborts
+  at src/lua/processor.cc:931 `assert(owner == std::this_thread::get_id())` (its "scripted:" line is lost with the
+  abort's stdout buffer; the log shows only the assert). Root cause: the test's driver, not production (question 2).
+  - The hop: Processor::operator() passes :890, then a light scope moves to the heavy lane at :896
+    (`schedule_on{task::current().with_heavy(true)}`); PingPong (the test's scheduler) has no `post_heavy`, so the
+    hop falls back to `post`, which queues on the other thread; `run` then completes there and :931 fires. The
+    owner rule is master's (src/lua/processor.cc:865/:890/:931, Xapiand:ad3f375b9 and 309df5cf1, 2026-11-16; src/lua
+    unchanged on this branch), and the cache is thread_local (processor.cc:567).
+  - Production never resumes a prepare elsewhere: a Reactor is one io_context on one thread (reactor's
+    docs/mechanisms/sessions-and-schedulers.md, "Scheduler ownership"); sessions spawn on `reactor.scheduler()`;
+    a heavy hop posts to the same asio_scheduler's demoted queue (.deps/task-src/task_asio.hh:86-88); reads hop to
+    the group owner and back `home` (shard_group.cc:870/:888, shard_group.h:300/:306); Debug's `counted()` returns to
+    the loop (host_asio.h:221/:233). In `take`, scripted objects take `prepare_inline` on the loop (handler.cc:3090,
+    :3693, :3740); chores run only `prepare_plain` (handler.cc:2994-3004, `sync_wait`, no script, no suspension).
+    The PingPong pattern is new on this branch (Xapiand:750694f19), so no master job applies.
+  - Fix (test only, Xapiand: tests/test_indexing_restructure_counted.cc): `test_scripted_prepares_interleave_on_one_loop`
+    runs 50 scripted prepares on one io_context + asio_scheduler + AsioHost (bound like a reactor), each with its own
+    DatabaseHandler as a request has; checks all ran their script, all started and ended on the loop's thread, and
+    more than one was in flight (they suspended and interleaved, the case L2's guards catch). The design's S2 row now
+    names that test. Endpoints resolve off the loop (`endpoints_of` sync_waits; the blocking guard fired on the
+    loop). Local, ASSERTS=ON RelWithDebInfo build-asserts under quiet light: "scripted: 50 of 50 prepares ran their
+    script, 50 on the loop's thread throughout, 50 in flight at most", OK 8 checks (Xapiand:fad1a76b1).
+
+
+
+- S2's other jobs (moved from Evidence, 2026-12-24): 261224-074434-2dc1e3 (build-test at Xapiand:d5764bedb) failed
+  only in the scripted cell's test-driver assert, fixed at Xapiand:fad1a76b1. 261224-103356-b9a1cb (rerun of a3cc1f)
+  runs the old cell under Debug and aborts the same way; it needs a rerun at the head. 261224-074422-f350c0
+  (fails-without submitted at the head, so it ran S2's code and passed: proves nothing; replaced by 33a0c8 at the
+  mutant). 261224-074124-66af43 (server count at S2) failed before counting: submitted without `--ref CH=...`
+  (counts_all.sh:14, `JOB_REF_CH: unbound variable`); resubmitted as 261224-075321-832763. 261224-070349-c3eca3
+  (counted test at the design-row bound failed at its parent, as it must; superseded by the ruled bound),
+  261224-074133-940a1b (build-test at Xapiand:f7c1f3c81, superseded). Local iteration at S2 (not evidence): harness
+  check OK 109 checks; counted 107.32 / 90.08 prepare, 108.47 / 91.29 take.
