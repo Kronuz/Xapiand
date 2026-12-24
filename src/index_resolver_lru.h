@@ -80,11 +80,6 @@ struct IndexSettings {
 };
 
 
-// The settings a writable resolve makes of an index's `current` ones for a request (its body: `_settings`, `_strict`),
-// or the refusal it raises; writes nothing. A create runs it before its place.
-IndexSettings requested_settings(IndexSettings current, const MsgPack* request);
-
-
 class IndexResolverLRU {
 
 public:
