@@ -17983,6 +17983,21 @@
         ]
       },
       "text": "query-floor-wiki landed: unlocks query-floor-table; speed-floor (until query-floor-wiki, memory-floor-wiki met: `campaign set speed-floor status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T16:12:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T16:12:31",
+      "by": "campaign",
+      "closed": "S1 replan under D227 launched (design contributor); S4/S6 are doc-views-strata and doc-views-prospect; S5 after log-full-turn",
+      "id": "msg-1431",
+      "settles": {
+        "todo": "c2ca5b42"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 2 h: S3 done (r2 jobs at code de12a2285 passed, mutants failed: counted 8fc0dc, identity 271e7c, region 9ab01c, asserts 9feab8, ASan 65dff9, build-test 12550b; mutants 8b42aa, 5cbe16, 457731, c84b78); next S4 and S6 (prospect and strata quests), S5 after log-full-turn and S4, S1 per D227; new): `campaign status indexing-allocations`, or park it with a reason"
     }
   ],
   "pins": [
