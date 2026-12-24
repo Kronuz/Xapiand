@@ -25589,9 +25589,9 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "A Control link closed gracefully (rotation's close_notify) is not a node gone; SSL I/O starts with a clear error queue",
-      "updated": "2026-12-24T05:27:30",
+      "updated": "2026-12-24T05:27:52",
       "worktree": "../consensus-wt/xapiand/consensus-graceful-close"
     },
     "consensus-group-last": {
