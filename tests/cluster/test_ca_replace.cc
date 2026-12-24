@@ -444,15 +444,15 @@ void test_trust() {
 	std::filesystem::remove_all(dir);
 }
 
-// A Renewal on loops this thread polls, its wall clock frozen at `now`; reloads counted, each applied at once.
+// A Renewal on loops this thread polls, its wall clock frozen at `now`; reloads counted, each applied at once. Its
+// timers re-read that clock every 1 ms (recheck): a due time fires once the test moves `now`, never as real time passes.
 struct Harness {
 	asio::io_context home, writer;
 	task::asio_scheduler scheduler{home.get_executor()};
 	std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
 	int reloads = 0, rotated = 0, warnings = 0;
 	std::unique_ptr<cluster::Renewal> renewal;
-	Harness(const std::filesystem::path& dir, const cluster::Identity& cluster, std::optional<ct::Fingerprint> token_pin = std::nullopt,
-			std::chrono::milliseconds floor = std::chrono::minutes(10)) {
+	Harness(const std::filesystem::path& dir, const cluster::Identity& cluster, std::optional<ct::Fingerprint> token_pin = std::nullopt) {
 		cluster::Renewal::Options o;
 		o.state = dir;
 		o.node = 2;
@@ -461,8 +461,9 @@ struct Harness {
 		o.now = [this] { return now; };
 		o.bundle = cluster::read_bundle(dir);
 		o.token_pin = token_pin;
-		o.floor = floor;
-		o.per_member = floor < std::chrono::minutes(10) ? std::chrono::microseconds(0) : std::chrono::seconds(1);
+		o.floor = std::chrono::minutes(10);
+		o.per_member = std::chrono::seconds(1);
+		o.recheck = std::chrono::milliseconds(1);
 		auto id = cluster::load_identity(dir);
 		renewal = std::make_unique<cluster::Renewal>(home.get_executor(), task::scheduler_ref::of(scheduler), writer.get_executor(), o, id->tls,
 													 [] { return std::vector<cluster::PeerAddress>{}; },
@@ -490,15 +491,29 @@ struct Harness {
 			home.poll();
 		}
 	}
-	// Both loops in real time for `ms`, the frozen clock unmoved: due timers fire, rounds end.
-	void run(std::chrono::milliseconds ms) {
-		const auto end = std::chrono::steady_clock::now() + ms;
-		while (std::chrono::steady_clock::now() < end) {
+	// Both loops until `done`, the frozen clock unmoved: what a round finds does not depend on the host's load; the
+	// bound only stops a hang.
+	template <class Done> bool run_until(Done done) {
+		const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		while (!done()) {
+			if (std::chrono::steady_clock::now() >= end)
+				return false;
 			writer.restart();
 			writer.poll();
 			home.restart();
 			home.run_for(std::chrono::milliseconds(1));
 		}
+		return true;
+	}
+	// A round to its end: it starts (due), then leaves due and saving.
+	bool round() {
+		using State = cluster::Renewal::State;
+		bool began = false;
+		return run_until([&] {
+			const auto s = renewal->state();
+			began = began || s == State::due || s == State::saving;
+			return began && s != State::due && s != State::saving;
+		});
 	}
 	// The current wait's end, as an offset from `from`.
 	std::chrono::milliseconds after(std::chrono::system_clock::time_point from) const {
@@ -689,22 +704,21 @@ void test_cut() {
 		h.renewal->unheard(true);
 		CHECK(h.renewal->state() == State::armed && h.after(h.now) < w);
 		h.renewal->trust(ca_at({f.b.certificate}, 2, CaStep::settled), 4);
-		h.run(milliseconds(200));
+		CHECK(h.round());
 		CHECK_EQ(read(dir / "ca.pem"), f.b.certificate);
 		CHECK(h.renewal->state() == State::backoff);
 	}
-	const milliseconds small(20);  // W0 = W
 	{
 		// N17, N21: the cut round fails twice, its mark kept through the backoff; Heard: armed at R (mutant cut-kept).
-		setup(f.a.certificate, f.under_a);  // [A] at start: no start round racing the real-time timer
-		Harness h(dir, f.cluster, std::nullopt, small);
+		setup(f.a.certificate, f.under_a);  // [A] at start: armed at R
+		Harness h(dir, f.cluster);
 		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 		h.poll();
 		const auto r = h.renewal->until();
 		h.renewal->unheard(true);
 		for (int i = 0; i != 2; ++i) {
 			h.now = h.renewal->until() + milliseconds(1);
-			h.run(milliseconds(200));
+			CHECK(h.round());
 			CHECK(h.renewal->state() == State::backoff);
 		}
 		CHECK(h.renewal->until() < r);
@@ -714,8 +728,7 @@ void test_cut() {
 	}
 	{
 		// quorum-loss-trusting, every node: Unheard at once spreads the cut rounds over [0, W), one draw per
-		// node (W small: the round's timer runs on real time); each fails (no leader) and backs off; Heard:
-		// every node armed at R, none renewed (mutant cut-kept).
+		// node; each fails (no leader) and backs off; Heard: every node armed at R, none renewed (mutant cut-kept).
 		std::vector<std::unique_ptr<Harness>> nodes;
 		std::vector<std::chrono::system_clock::time_point> rs;
 		std::set<std::int64_t> dues;
@@ -723,19 +736,19 @@ void test_cut() {
 			const auto d = dir / ("node" + std::to_string(i));
 			write(d / "node.key", f.under_a.key);
 			write(d / "node.pem", f.under_a.certificate);
-			write(d / "ca.pem", f.a.certificate);  // [A] at start: armed at R, no start round racing the real-time timer
-			auto& h = *nodes.emplace_back(std::make_unique<Harness>(d, f.cluster, std::nullopt, small));
+			write(d / "ca.pem", f.a.certificate);  // [A] at start: armed at R
+			auto& h = *nodes.emplace_back(std::make_unique<Harness>(d, f.cluster));
 			h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 			h.poll();
 			rs.push_back(h.renewal->until());
 			h.renewal->unheard(true);
-			CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < small);
+			CHECK(h.after(h.now) >= milliseconds(0) && h.after(h.now) < w);
 			dues.insert(h.after(h.now).count());
 		}
 		CHECK(dues.size() > 1);
 		for (auto& h : nodes) {
 			h->now = h->renewal->until() + milliseconds(1);
-			h->run(milliseconds(200));
+			CHECK(h->round());
 			CHECK(h->renewal->state() == State::backoff);
 		}
 		for (std::size_t i = 0; i != nodes.size(); ++i) {
@@ -747,21 +760,17 @@ void test_cut() {
 	}
 	{
 		// Heard while the cut round is in flight: it runs to its end; failing, it re-arms at R, no backoff.
-		setup(f.a.certificate, f.under_a);  // [A] at start: no start round racing the real-time timer
-		Harness h(dir, f.cluster, std::nullopt, small);
+		setup(f.a.certificate, f.under_a);  // [A] at start: armed at R
+		Harness h(dir, f.cluster);
 		h.renewal->trust(ca_at(both, 2, CaStep::trusting), 4);  // written: [B, A] loaded
 		h.poll();
 		const auto r = h.renewal->until();
 		h.renewal->unheard(true);
 		h.now = h.renewal->until() + milliseconds(1);
-		for (int i = 0; i != 200 && h.renewal->state() != State::due; ++i) {
-			h.home.restart();
-			h.home.run_for(milliseconds(1));
-		}
-		CHECK(h.renewal->state() == State::due);
+		CHECK(h.run_until([&] { return h.renewal->state() == State::due; }));
 		h.renewal->unheard(false);
 		CHECK(h.renewal->state() == State::due);
-		h.run(milliseconds(200));
+		CHECK(h.run_until([&] { return h.renewal->state() != State::due; }));
 		CHECK(h.renewal->state() == State::armed);
 		CHECK(h.renewal->until() == r);
 	}

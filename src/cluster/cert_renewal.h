@@ -151,6 +151,7 @@ class Renewal {
 	Reload reload_;
 	std::shared_ptr<asio::ssl::context> tls_;  // the context armed from, until start()
 	asio::steady_timer timer_;
+	std::uint64_t waits_ = 0;  // the current wait's: an expiry already queued when a later wait began is stale
 	std::mt19937_64 random_;
 	std::optional<RenewalTimes> times_;  // the current certificate's
 	std::chrono::milliseconds pause_{1000};

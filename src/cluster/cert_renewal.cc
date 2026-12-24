@@ -346,6 +346,7 @@ void Renewal::arm(const std::shared_ptr<asio::ssl::context>& tls) {
 
 void Renewal::wait(std::chrono::system_clock::time_point until) {
 	until_ = until;
+	const auto armed = ++waits_;
 	const auto now = options_.now();
 	if (until <= now) {
 		round();
@@ -353,8 +354,8 @@ void Renewal::wait(std::chrono::system_clock::time_point until) {
 	}
 	const auto delay = std::min<std::chrono::system_clock::duration>(until - now, options_.recheck);
 	timer_.expires_after(std::chrono::duration_cast<std::chrono::steady_clock::duration>(delay));
-	timer_.async_wait([this, alive = alive_, until](const asio::error_code& e) {
-		if (!e && *alive)
+	timer_.async_wait([this, alive = alive_, until, armed](const asio::error_code& e) {
+		if (!e && *alive && armed == waits_)
 			wait(until);  // the wall clock re-read: a step moves R within `recheck`
 	});
 }
