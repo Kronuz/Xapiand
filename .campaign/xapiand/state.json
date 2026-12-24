@@ -17487,6 +17487,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1402"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T05:47:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T05:47:48",
+      "by": "campaign",
+      "closed": "group-commit-flush re-parked until indexing-table (model rerun at master); query-floor-wiki parked on the owner's permission for its journal commit; indexing-allocations' B6 re-check launched",
+      "id": "msg-1403",
+      "settles": {
+        "todo": "05862532"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-wiki (nothing moved it for 6 h: ready for review; new): `campaign status query-floor-wiki`, or park it with a reason\ntodo: resume indexing-allocations (State 'ready for review' was set before the head 03517404c0f6: set State at 03517404c0f6; new): `campaign status indexing-allocations`, or park it with a reason\ntodo: unpark group-commit-flush (until indexing-throughput met; new): `campaign set group-commit-flush status=active`, or park it again with a reason"
     }
   ],
   "pins": [
