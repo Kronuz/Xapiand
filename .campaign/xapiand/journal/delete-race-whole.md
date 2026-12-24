@@ -1,6 +1,6 @@
 # delete-race-whole: journal
 
-State: waiting on jobs 261223-234223-aa44dd 261223-234232-b96078 261223-234235-d1e45c 261223-234237-ef1fa4 261223-234240-045767
+State: ready for review (fix round 1 passed: aa44dd, b96078, 045767; mutants d1e45c, ef1fa4; master merged at f20132089 after query-floor-wiki landed; reruns at the head queued by the lead)
 Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
@@ -11,7 +11,7 @@ Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Next
 
-1. Wait on fix round 1's jobs; fold their results into Evidence.
+1. Lead: reruns at the master merge, then accept correctness with F1 confirmed by the refusal test, then land. F2 (no test for the follow_record move in a one-node cluster) stays non-blocking; F3 and F4 are hunt rows.
 
 ## Blocked on
 
