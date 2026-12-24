@@ -53269,6 +53269,38 @@
       "updated": "2026-12-22T13:41:51",
       "worktree": ""
     },
+    "root-pin-aliases": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 90,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/placement/records.hh",
+        "include/strata/placement/root.hh",
+        "test/placement/root_corpus/**",
+        "test/placement/root_records_test.cc",
+        "docs/mechanisms/placement-root.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata's root holds an application's aliases (a key naming a node), so Xapiand indexes pins and names",
+      "updated": "2026-12-23T23:24:38"
+    },
     "root-pin-index": {
       "accepted": {},
       "after": [],
