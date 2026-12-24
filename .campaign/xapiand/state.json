@@ -17481,6 +17481,12 @@
         "todo": "75a3c42f"
       },
       "text": "to do, critical path first:\ntodo: land consensus-snapshot-progress (nothing keeps it from landing; new): `campaign land consensus-snapshot-progress`"
+    },
+    {
+      "at": "2026-12-24T05:47:47",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1402"
     }
   ],
   "pins": [
@@ -51560,12 +51566,18 @@
       "needs": [
         "query-floor"
       ],
+      "parked": "2026-12-24T05:49:04",
       "provides": [],
+      "question": "allow the contributor's denied journal commit in query-floor-wiki's worktree (the uncommitted edit records r6 change 5's revert and its five A/B rounds)?",
+      "reason": "a permission denial: only the owner can authorize it; it blocks delete-race-whole",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost",
-      "updated": "2026-12-23T23:17:19",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-24T05:49:04",
       "worktree": "../Xapiand-wt/xapiand/query-floor-wiki"
     },
     "queryparser-restructure": {
