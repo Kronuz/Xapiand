@@ -17859,6 +17859,21 @@
         "todo": "47c975ae"
       },
       "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says waiting on jobs 261224-120254-ff0d55 261224-120300-8a27c8 261224-120304-0065d8 261224-120308-6978d5 261224-120314-c07542 261224-120321-bc67d7 261224-120324-7e4665 261224-120331-6b3062 261224-120238-0007e8; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T12:47:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T12:47:31",
+      "by": "campaign",
+      "closed": "stop-registry-task waits on its seed-rejoin attribution (72-round probes 95030b, 99b217); then mutants at the head, the suite and CI in one round",
+      "id": "msg-1425",
+      "settles": {
+        "todo": "0516470f"
+      },
+      "text": "to do, critical path first:\ntodo: finish stop-registry-task (nothing moved it for 67 min: ready for review (converge ruling 2026-12-24, design check APPROVE at 22ad6cdda; evidence reruns at this head); to land: criteria without evidence at c079563824ec: A1-A4 (A1: 261223-210020-b44608: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec, 261224-071321-1ef543: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec; A2: 261223-210015-b44931 ran other code, 261224-040433-046262 ran other code, 261223-205456-c7c2b9 cancelled, 261223-210020-b44608: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec, 261224-040437-14a9ec cancelled, 261224-040540-03f783: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec, 261224-054231-019840: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec, 261224-054234-11cfd6: the code its mutation reverts, or its test, changed (tests/test_stop_quorum.py): submit a mutant of the code at c079563824ec; A3: 261224-114034-4ccb47 failed, 261224-114034-4ccb47 failed (exit 8) at the code of c079563824ec: a commit that changes that code clears it, or the lead's `land --waive 261224-114034-4ccb47 --reason R`; A4: CI at c079563824ec: failed: CI (failure); `campaign status stop-registry-task` lists them); new): `campaign status stop-registry-task`"
     }
   ],
   "pins": [
