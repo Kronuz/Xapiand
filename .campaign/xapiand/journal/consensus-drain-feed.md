@@ -1,6 +1,6 @@
 # consensus-drain-feed: journal
 
-State: waiting on CI: consensus:8448965 (run 51623083747), then blocked on: cert-ca-replace attribution (H1/H2)
+State: waiting on CI: consensus:2a594ac (run 51634902345)
 Quest: .campaign/xapiand/quests/consensus-drain-feed.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,20 +17,35 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. CI run 51623083747 on consensus:8448965 (pushed on quest/xapiand/consensus-drain-feed); the
-   lead lands that tests-only commit with `--upto`.
-2. Then blocked on: cert-ca-replace attribution (H1/H2). A cert-ca-replace contributor dumps, at
-   the stall, the node2-node3 Bulk link's `lane_stats`/`stats(k)`, the leader's `StreamedBody`
-   paused/queued state and the sender's `Sender` queued_/sendable.
-3. If H2 is confirmed, this quest resumes with the contract change (a call placed during a drain
-   still starts on the old link while that link is up). Its design goes to review before any
-   code is written.
+1. CI run 51634902345 on consensus:2a594ac (pushed); green, the lead lands the two tests-only
+   commits (8448965, 2a594ac) and drops the rest of the quest, per the ruling below.
 
 ## Blocked on
 
-cert-ca-replace attribution (H1/H2), per the lead's ruling below.
+Nothing.
+
+## CI fix (round 2)
+
+CI run 51623083747 at consensus:8448965: every job green but macos-x86_64 and macos-arm64, where
+only the paced pair failed ("ended 4 after 10001 ms: request 11730944 of 16777216, rotate_aborted
+1"). The unpaced cases took 0.96 s there, so the transport was fast: the 12 ms sleeps stretched
+to ~50 ms and the writer moved ~1.2 MiB/s against drain_by 10 s.
+
+consensus:2a594ac paces by rounds, not a rate: the rest of the request in 28 rounds of 512 KiB,
+each written once host 2 read the last (the call idles mid-stream between rounds while the lane
+drains), and a check counts the rounds. Unpaced cases unchanged. Locally (quiet light, Ninja,
+RelWithDebInfo): paced-caller 576 ms, paced-server 564 ms, unpaced ~450 ms; every rotate case
+passes (17; graceful_rotate is another target, not built).
+
+Mutant (local, quiet light, reverted): host_transport.h:1205 `calls->drained()` ->
+`calls->draining()`, which closes a draining lane under its started call. All five stream cases
+fail: "the call ended 4 after 0-1 ms: request 2097152 of 16777216, answer 0".
 
 ## Lead ruling
+
+Lead, 2026-12-24 (later): the premise is refuted (cert-ca-replace's stall is Xapiand's
+log-full-turn). The five stream cases land early as drain-contract coverage; the rest of the
+quest is dropped. Fix the paced cases' host-speed dependence in the test, not the transport.
 
 Lead, 2026-12-24: options 1 and 3. The refutation stands. The five stream cases land early as
 drain-contract regression coverage. The tests-only commit is consensus:8448965 (CI run
@@ -78,7 +93,7 @@ Hypotheses for the real stall, unproven (each needs option 1's data):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | refuted at the base: the five stream cases pass at consensus:8448965 (base plus tests; log above); probe job 261224-101715-9232a9 (every rotate_test case, no --for) |
+| A1 | refuted at the base: the five stream cases pass at consensus:8448965 (base plus tests; log above); probe job 261224-101715-9232a9 (every rotate_test case, no --for); paced pair made host-speed independent at consensus:2a594ac, CI run 51634902345 pending |
 | A2 | not started (blocked) |
 | A3 | not started (blocked) |
 | A4 | not started |
@@ -95,5 +110,7 @@ under `quiet light`.
 
 ## Rulings I made
 
+- Paced by a round count (28 x 512 KiB, each after host 2 read the last), not a sized drain_by:
+  it keeps drain_by fixed at 10 s and bounds the phase by scheduling hops, not bytes per second.
 - I ran the five stream cases once directly under `ctest -V`, outside `quiet light`, to read their
   timings (about 15 s, two processes).
