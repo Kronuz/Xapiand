@@ -1,6 +1,6 @@
 # indexing-throughput: journal
 
-State: ready for review (fix round 1: C1, C3, C5, C6 at Xapiand:d3ba2eb3a)
+State: waiting on jobs (fix round 1, at Xapiand:6e874cb67) 29ed59 b4cac7 62a55f 427521 079d39 3cdc57 da0a6f 581c98 19b6d7 1e871d 7b3f9e f985b0 ac0c65 8e57d5 4572cc 8359e4
 Quest: .campaign/xapiand/quests/indexing-throughput.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -55,9 +55,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A4 | 261223-152426-6d9ff3 (turn tests), 261223-152426-649cc2 (TSan), 261223-152205-0bfcc8 (suite): reruns queued at Xapiand:9ff44cdd4 (the crash test changed); fails without: 261223-124224-d4fb19 (F1's mutant, holds). At Xapiand:89e543902 9746d6, 2b85f0, 07a710 passed |
-| A5 | 261223-152158-9ded3f (crash test, shards arm), 261223-152200-0e8a1c (TSan), 261223-152205-0bfcc8 (suite); fails without: 261223-152203-9c37f4 (one child): queued at Xapiand:5f37f5c1a |
-| A6 | queued at Xapiand:f86ba3cdb: macOS 261223-180317-00f6b4, 261223-180320-69c646, 261223-180323-09f2bf, 261223-180327-c2245b, 261223-180332-7e5eac, 261223-180335-a48981; Linux VM builds 261223-180059-dfdc66, 261223-180105-8e8737, measure 261223-180453-afe0a5, 261223-180456-9a6f3b, 261223-180459-f5bcfb, 261223-180502-206ae9, 261223-180505-2eb7b0, 261223-180508-23fd25, 261223-180511-e4b372, 261223-180515-642b15, 261223-180518-a1986c, 261223-180522-a21ed2 (after the dry-run probe 261223-180449-89d0db) |
+| A4 | queued at Xapiand:6e874cb67 (fix round 1): turn tests 261223-181832-b4cac7, TSan (turn, crash, loop_yield) 261223-181835-62a55f, suite 261223-181917-079d39; fails without: C1 compare 261223-181828-29ed59 (`moved`), F1 261223-181904-3cdc57, T3 261223-181904-da0a6f, 261223-181905-581c98, 261223-181905-19b6d7, T4 261223-181906-1e871d, 261223-181906-7b3f9e |
+| A5 | queued at Xapiand:6e874cb67: crash test 261223-181838-427521, TSan 261223-181835-62a55f, suite 261223-181917-079d39; fails without: one child 261223-181907-f985b0 |
+| A6 | the lead's to resubmit (its f86ba3cdb jobs were cancelled when the head moved). Step mutants refreshed at Xapiand:6e874cb67: T2 261223-181907-ac0c65, M-replay 261223-181907-8e57d5, M-close 261223-181907-4572cc |
+
+C2 probe (the reviewer's TSan soak, resubmitted at this head with 0e824c's build and command; untagged: `--for` takes
+criteria only): 261223-181927-8359e4. Cancelled by the head move: 0e824c and A6's queued jobs. Suite 0bfcc8 failed
+only cluster_parity_delete_writers (main's, per the review).
 
 F1 measurements (measured, at Xapiand:89e543902, in the perf doc): 261223-124242-6f6203, 261223-124243-3df372,
 261223-124244-a7edd9, 261223-124246-194913, 261223-124247-02325a.
