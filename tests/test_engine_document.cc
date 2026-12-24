@@ -196,7 +196,12 @@ static void test_matches_model() {
 					CHECK_TRUE((std::set<engine::termpos>(positions.begin(), positions.end()) == term.positions));
 				}
 			}
-			CHECK_TRUE(native.values() == values);
+			std::map<engine::valueno, std::string> held;   // the flat values, sorted by slot, as the model's map
+			for (const auto& value : native.values()) {
+				held.emplace(value.slot, value.bytes);
+			}
+			CHECK_EQ(held.size(), native.values().size());
+			CHECK_TRUE(held == values);
 			CHECK_EQ(d.get_data(), data);
 		};
 		check(doc);

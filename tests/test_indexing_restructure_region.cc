@@ -34,8 +34,13 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
+#include <stdexcept>
 #include <optional>
+#include <cstdlib>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <thread>
 #include <vector>
 
@@ -49,6 +54,7 @@
 #include "engine/sync.h"
 #include "manager.h"
 #include "msgpack.h"
+#include "reserved/schema.h"     // for RESERVED_OP_TYPE
 #include "opts.h"
 #include "task.hh"
 #include "traceback.h"
@@ -125,6 +131,7 @@ RunningNode& node() {
 }
 
 constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT;
+constexpr std::size_t TEXT_BYTES = 60 * 1024;   // the count cell's update text: its document holds P / 8 to P / 7
 
 Endpoints endpoints_of(const std::string& index) {
 	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
@@ -162,12 +169,26 @@ struct Seams {
 	}
 };
 
+// Runs chores where they are awaited; armed, a flush chore throws before it runs its function.
+class ThrowingChores final : public engine::Chores {
+public:
+	bool armed = false;
+
+	task::task<void> run(engine::ChoreClass cls, std::function<void()> fn) override {
+		if (armed && cls == engine::ChoreClass::flush) {
+			throw std::runtime_error("the flush chore failed before it ran");
+		}
+		fn();
+		co_return;
+	}
+};
+
 // Indexes `docs` into a new index in batches of `batch` on a loop bound like a reactor's, its prepares in chores of
 // the pool's workers (in parallel, so a round's chores race past a schema change), commits, and checks every object
 // was written.
-void index_all(const std::string& index, std::vector<MsgPack> docs, std::size_t batch) {
+void index_all(const std::string& index, std::vector<MsgPack> docs, std::size_t batch, std::optional<std::size_t> expected = std::nullopt) {
 	const auto endpoints = endpoints_of(index);   // resolved off the loop: it blocks
-	const auto n = docs.size();
+	const auto n = expected.value_or(docs.size());
 	std::size_t indexed = 0;
 	std::size_t pending = 0;
 	unsigned status = 0;
@@ -256,4 +277,237 @@ void test_rounds_overlap_the_apply_in_the_new_region() {
 }
 
 
-TEST_MAIN(test_indexer_destroyed_with_writes_pending, test_stragglers_go_with_their_region, test_rounds_overlap_the_apply_in_the_new_region)
+// B2: an apply whose flush chore throws before it runs unwinds its frame with the region and its documents live;
+// the documents go first (ASan sees the order).
+void test_unwind_frees_documents_before_their_region() {
+	CHECK_TRUE(node().ready());
+	Seams seams(std::size_t{1} << 40, 0);
+	const auto before = Region::live_bytes.load();
+	ThrowingChores chores;
+	{
+		query_field_t query_field;
+		DocIndexer indexer(endpoints_of("region_unwind"), cluster::unrequested, DB_FLAGS, false, false, query_field, chores);
+		auto docs = documents(300, 0);
+		engine::sync_wait(indexer.index(docs));
+		CHECK_EQ(indexer.pending(), std::size_t{300});
+		CHECK_GT(Region::live_bytes.load(), before);
+		chores.armed = true;
+		bool threw = false;
+		try {
+			engine::sync_wait(indexer.commit());
+		} catch (const std::exception&) {
+			threw = true;
+		}
+		chores.armed = false;
+		CHECK_TRUE(threw);
+		CHECK_EQ(indexer.pending(), std::size_t{0});
+	}
+	CHECK_EQ(Region::live_bytes.load(), before);
+}
+
+
+namespace {
+
+// The charge's identity at a swap: the account equals the region's bytes plus, per pending object, what `pend`'s rule
+// charges outside it (Limits), the document's bytes when its resource is not the region.
+struct Identity {
+	std::size_t swaps = 0;
+	std::size_t mismatches = 0;
+	std::size_t failed = 0;          // failed objects seen pending
+	std::size_t heap_documents = 0;  // documents seen pending outside the region (the inline path)
+	std::size_t largest_error = 0;
+	std::size_t smallest_error = SIZE_MAX;
+
+	void check(const DocIndexer& indexer) {
+		auto expected = indexer.region_taken();
+		indexer.for_each_pending([&](const DocIndexer::PendingView& one) {
+			expected += DocIndexer::admitted_size() + engine::Document::heap_bytes(one.term) + MSGPACK_ZONE_CHUNK_SIZE * ((one.body ? 1 : 0) + (one.changed ? 1 : 0)) + one.error_bytes;
+			if (one.doc == nullptr) {
+				++failed;
+				largest_error = std::max(largest_error, one.error_bytes);
+				smallest_error = std::min(smallest_error, one.error_bytes);
+			} else if (one.doc->resource() != indexer.region_resource()) {
+				++heap_documents;
+				expected += one.doc->held_bytes();
+			}
+		});
+		++swaps;
+		if (indexer.pending_held_bytes() != expected) {
+			if (++mismatches <= 3) {
+				std::fprintf(stderr, "  identity: account %zu, held %zu at swap %zu\n", indexer.pending_held_bytes(), expected, swaps);
+			}
+		}
+	}
+};
+
+struct SwapCheck {
+	explicit SwapCheck(Identity& identity) {
+		DocIndexer::seams.at_swap = [&identity](const DocIndexer& indexer) { identity.check(indexer); };
+	}
+	~SwapCheck() { DocIndexer::seams.at_swap = nullptr; }
+};
+
+constexpr const char* FAIL_FIELD = "fail_with";
+
+// About 100 x `p` bytes of plain documents; every `change`-th adds a field, every 10th fails its prepare with a message
+// of 10 B to 100 KiB, and every 25th from the 50th is followed by an update of an earlier written id (the inline path).
+// Returns the stream and how many objects it writes.
+std::pair<std::vector<MsgPack>, std::size_t> stream(std::size_t p, std::size_t change) {
+	std::vector<MsgPack> docs;
+	std::size_t bytes = 0;
+	std::size_t writes = 0;
+	static constexpr std::size_t messages[] = {10, 100, 1000, 10000, 100 * 1024};
+	for (std::size_t k = 0; bytes < 100 * p; ++k) {
+		auto obj = MsgPack::MAP();
+		obj["_id"] = "doc" + std::to_string(k);
+		obj["n"] = static_cast<std::uint64_t>(k);
+		obj["text"] = "a document of the region peak test, number " + std::to_string(k) + std::string(400, 'x');
+		if (change != 0 && k % change == change - 1) {
+			obj["field" + std::to_string(k)] = static_cast<std::uint64_t>(k);
+		}
+		if (k % 10 == 9) {
+			obj[FAIL_FIELD] = std::string(messages[(k / 10) % 5], 'm');
+		} else {
+			++writes;
+		}
+		bytes += obj.serialize().size();
+		docs.push_back(std::move(obj));
+		if (k >= 50 && k % 25 == 0) {
+			const auto j = k - 50;   // written before: not a failing one (j % 10 == 0)
+			auto update = MsgPack::MAP();
+			update["_id"] = "doc" + std::to_string(j);
+			update[RESERVED_OP_TYPE] = "update";
+			update["text"] = "updated, number " + std::to_string(j);
+			bytes += update.serialize().size();
+			docs.push_back(std::move(update));
+			++writes;
+		}
+	}
+	return {std::move(docs), writes};
+}
+
+// One run of the peak test: the stream at bound `p`, `per_prepare` objects per chore (0: the time slice).
+void peak_run(const std::string& index, std::size_t p, std::size_t per_prepare, std::size_t change) {
+	Seams seams(p, per_prepare);
+	DocIndexer::seams.fail_on_field = FAIL_FIELD;
+	Identity identity;
+	auto [docs, writes] = stream(p, change);
+	DocIndexer::stats.reset();
+	Region::peak_bytes = Region::live_bytes.load();
+	{
+		SwapCheck check(identity);
+		index_all(index, std::move(docs), 100, writes);
+	}
+	DocIndexer::seams.fail_on_field.clear();
+	const auto R = DocIndexer::stats.largest_round.load();
+	const auto width = DocIndexer::stats.widest_round.load();
+	const auto Q = DocIndexer::stats.largest_apply_growth.load();
+	const auto generation = p + R + width * Region::BLOCK;
+	const auto peak = Region::peak_bytes.load();
+	std::printf("%s: P %zu, R %zu, width %zu, apply growth %zu, peak %zu against 2 x %zu + %zu; %zu swaps, %zu failed (error bytes %zu to %zu), %zu inline\n",
+		index.c_str(), p, R, width, Q, peak, generation, Q, identity.swaps, identity.failed, identity.smallest_error, identity.largest_error, identity.heap_documents);
+	CHECK_GT(identity.swaps, std::size_t{10});
+	CHECK_EQ(identity.mismatches, std::size_t{0});
+	CHECK_GT(identity.failed, std::size_t{0});
+	CHECK_GT(identity.heap_documents, std::size_t{0});
+	CHECK_GE(identity.smallest_error, std::size_t{512 + 10});
+	CHECK_GE(identity.largest_error, std::size_t{100 * 1024});
+	// The D3.3 interim: the apply copies its documents' records into their region, at most the region's own bytes.
+	CHECK_LE(Q, generation);
+	CHECK_LE(peak, 2 * generation + Q);
+	CHECK_EQ(Region::live_bytes.load(), std::size_t{0});
+}
+
+}  // namespace
+
+
+// The regions' peak and the charge's identity at each swap, in three runs: a fixed round, one object per chore, and
+// a schema change in every round.
+void test_peak_and_identity_fixed_round() {
+	CHECK_TRUE(node().ready());
+	peak_run("region_peak_fixed", 32 * 1024, 4, 0);
+}
+
+void test_peak_and_identity_one_per_prepare() {
+	CHECK_TRUE(node().ready());
+	peak_run("region_peak_one", 32 * 1024, 1, 0);
+}
+
+void test_peak_and_identity_schema_change_every_round() {
+	CHECK_TRUE(node().ready());
+	peak_run("region_peak_changes", 8 * 1024, 0, 1);
+}
+
+
+// The count cell: updates of distinct ids (the inline path) whose documents each hold P / 8 to P / 7 flush by the
+// ninth, since `pend` charges their bytes.
+void test_count_cell() {
+	CHECK_TRUE(node().ready());
+	constexpr std::size_t P = 1024 * 1024;
+	constexpr std::size_t IDS = 120;
+	{
+		Seams seams(std::size_t{1} << 40, 0);
+		index_all("region_count_cell", documents(IDS, 0), IDS);
+	}
+	Seams seams(P, 0);
+	std::optional<DocIndexer> indexer;
+	open_indexer(indexer, "region_count_cell");
+	std::size_t most = 0;
+	std::size_t held_min = SIZE_MAX;
+	std::size_t held_max = 0;
+	std::size_t outside = 0;
+	for (std::size_t k = 0; k < IDS; ++k) {
+		std::string text;
+		for (std::size_t w = 0; text.size() < TEXT_BYTES; ++w) {
+			text += "word" + std::to_string(w % 64) + " ";
+		}
+		std::vector<MsgPack> batch(1, MsgPack::MAP());
+		batch[0]["_id"] = "doc" + std::to_string(k);
+		batch[0][RESERVED_OP_TYPE] = "update";
+		batch[0]["text"] = std::move(text);
+		engine::sync_wait(indexer->index(batch));
+		most = std::max(most, indexer->pending());
+		indexer->for_each_pending([&](const DocIndexer::PendingView& one) {
+			if (one.doc != nullptr) {
+				held_min = std::min(held_min, one.doc->held_bytes());
+				held_max = std::max(held_max, one.doc->held_bytes());
+				outside += one.doc->resource() != indexer->region_resource() ? 1 : 0;
+			}
+		});
+	}
+	engine::sync_wait(indexer->commit());
+	std::printf("count cell: at most %zu pending, documents hold %zu to %zu (P / 8 = %zu, P / 7 = %zu)\n", most, held_min, held_max, P / 8, P / 7);
+	CHECK_GT(outside, std::size_t{0});
+	CHECK_GE(held_min, P / 8);
+	CHECK_LE(held_max, P / 7);
+	CHECK_GE(most, std::size_t{2});
+	CHECK_LE(most, std::size_t{9});
+	CHECK_EQ(indexer->indexed(), IDS);
+}
+
+
+// IR_REGION_ONLY names the tests to run (a comma list of their names; all without it): a mutant's job runs its one.
+int main() {
+	const std::pair<std::string_view, void (*)()> tests[] = {
+		{"test_indexer_destroyed_with_writes_pending", test_indexer_destroyed_with_writes_pending},
+		{"test_stragglers_go_with_their_region", test_stragglers_go_with_their_region},
+		{"test_rounds_overlap_the_apply_in_the_new_region", test_rounds_overlap_the_apply_in_the_new_region},
+		{"test_unwind_frees_documents_before_their_region", test_unwind_frees_documents_before_their_region},
+		{"test_peak_and_identity_fixed_round", test_peak_and_identity_fixed_round},
+		{"test_peak_and_identity_one_per_prepare", test_peak_and_identity_one_per_prepare},
+		{"test_peak_and_identity_schema_change_every_round", test_peak_and_identity_schema_change_every_round},
+		{"test_count_cell", test_count_cell},
+	};
+	const std::string only = std::getenv("IR_REGION_ONLY") != nullptr ? std::getenv("IR_REGION_ONLY") : "";
+	for (const auto& [name, test] : tests) {
+		if (only.empty() || ("," + only + ",").find("," + std::string(name) + ",") != std::string::npos) {
+			test();
+		}
+	}
+	if (testh::failures != 0) {
+		std::fprintf(stderr, "%d of %d checks FAILED\n", testh::failures, testh::checks);
+		return 1;
+	}
+	std::printf("OK: %d checks passed\n", testh::checks);
+	return 0;
+}

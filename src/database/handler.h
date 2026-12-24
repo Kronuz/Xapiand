@@ -490,6 +490,9 @@ struct DocIndexerStats {
 	std::atomic<std::size_t> children{0};   // the cap of the latest parallel run
 	std::atomic<std::size_t> freed_in_rounds{0};   // parsed bodies a run's prepare chores freed before its end
 	std::atomic<std::size_t> stragglers{0};   // documents prepared past a round's schema change, dropped (L1.3)
+	std::atomic<std::size_t> largest_round{0};   // the most region bytes one charge counted (Limits' R)
+	std::atomic<std::size_t> widest_round{0};   // the most chores one round ran (Limits' `width`)
+	std::atomic<std::size_t> largest_apply_growth{0};   // the most a region grew after its swap (the D3.3 interim)
 
 	void reset() noexcept {
 		largest_range = 0;
@@ -500,6 +503,9 @@ struct DocIndexerStats {
 		children = 0;
 		freed_in_rounds = 0;
 		stragglers = 0;
+		largest_round = 0;
+		widest_round = 0;
+		largest_apply_growth = 0;
 	}
 };
 
@@ -619,6 +625,8 @@ private:
 };
 
 
+class DocIndexer;
+
 struct DocIndexerSeams {
 	std::atomic<std::size_t> objects_per_prepare{0};
 	std::atomic<std::size_t> writes_per_slice{0};
@@ -629,6 +637,8 @@ struct DocIndexerSeams {
 	std::atomic<bool> serial{false};
 	std::atomic<std::size_t> busy_placement_shard{0};
 	std::atomic<std::size_t> pending_bytes{0};
+	std::string fail_on_field;   // an object whose field so named is a string fails its prepare with that message
+	std::function<void(const DocIndexer&)> at_swap;   // called at each swap, before the rotation
 };
 
 
@@ -732,6 +742,18 @@ public:
 	// object (tests: none does).
 	size_t pending() const noexcept;
 	size_t pending_held_bytes() const noexcept;
+	// What each pending write holds, as `pend` sees it, and the current region: the charge's identity test.
+	struct PendingView {
+		const std::string& term;
+		const engine::Document* doc;   // null for a failed prepare
+		bool body;
+		bool changed;
+		std::size_t error_bytes;
+	};
+	void for_each_pending(const std::function<void(const PendingView&)>& fn) const;
+	std::size_t region_taken() const noexcept { return _region->taken(); }
+	const std::pmr::memory_resource* region_resource() const noexcept { return _region.get(); }
+	static std::size_t admitted_size() noexcept;
 	size_t pending_bodies() const noexcept;
 };
 

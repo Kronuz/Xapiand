@@ -491,6 +491,21 @@ double count_prepare(const Corpus& corpus, const std::vector<MsgPack>& docs) {
 		print_sites(corpus.name, bodies.size());
 	}
 #endif
+	// The move: a pended document moves into its slice write (handler.cc's `write.doc = std::move(...)`) by D3.1's
+	// move assignment, which adopts the source's resource and allocates nothing.
+	std::vector<engine::Document> writes(kept.size());
+	const auto moves = count_allocations(false, [&] {
+		for (std::size_t i = 0; i < kept.size(); ++i) {
+			writes[i] = std::move(std::get<1>(kept[i]));
+		}
+	});
+	std::size_t adopted = 0;
+	for (std::size_t i = 0; i < kept.size(); ++i) {
+		adopted += std::get<1>(kept[i]).moved_from() && writes[i].resource() == &region ? 1 : 0;
+	}
+	std::printf("%s move: %llu allocations for %zu documents moved, %zu in the region\n", corpus.name, static_cast<unsigned long long>(moves), kept.size(), adopted);
+	CHECK_EQ(moves, std::uint64_t{0});
+	CHECK_EQ(adopted, kept.size());
 	return static_cast<double>(total) / static_cast<double>(bodies.size());
 }
 

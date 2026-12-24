@@ -29,6 +29,7 @@
 #include <cassert>                          // for assert
 #include <cctype>                           // for tolower
 #include <cmath>                            // for std::llround
+#include <cstring>                          // for std::strlen
 #include <chrono>                           // for std::chrono::steady_clock
 #include <exception>                        // for std::exception
 #include <limits>                           // for std::numeric_limits
@@ -2835,6 +2836,35 @@ struct DocIndexer::Admitted {
 	std::shared_ptr<const MsgPack> changed;        // the schema its prepare left, when it changed the schema
 	int offers = 0;                                // its schema changes refused so far
 	std::uint64_t id_floor = 0;                    // a new numeric id's: the largest explicit numeric id after it
+	std::size_t error_bytes = 0;                   // what `error` holds, measured by `fail` (Limits)
+
+	// Sets the object's failure (none with null) and measures what it holds.
+	void fail(std::exception_ptr e) noexcept {
+		error = std::move(e);
+		error_bytes = error ? held_by(error) : 0;
+	}
+
+	// The thrown object (ERROR_OBJECT, its header and a located exception's short type included) and its strings: a
+	// located exception's message and context, made now so the measure holds when its result is recorded, and
+	// `runtime_error`'s copy of `what()`.
+	static constexpr std::size_t ERROR_OBJECT = 512;
+	static_assert(sizeof(Exception) + 128 <= ERROR_OBJECT, "the runtime's exception header is under 128 bytes");
+	static std::size_t string_bytes(std::size_t length) noexcept {
+		return length > std::string().capacity() ? length + 1 : 0;
+	}
+	static std::size_t held_by(const std::exception_ptr& e) noexcept {
+		try {
+			std::rethrow_exception(e);
+		} catch (const Exception& exc) {
+			return ERROR_OBJECT + string_bytes(std::strlen(exc.get_message())) + string_bytes(std::strlen(exc.get_context())) + std::strlen(exc.what()) + 1;
+		} catch (const BaseException& exc) {
+			return ERROR_OBJECT + string_bytes(std::strlen(exc.get_message())) + string_bytes(std::strlen(exc.get_context()));
+		} catch (const std::exception& exc) {
+			return ERROR_OBJECT + std::strlen(exc.what()) + 1;
+		} catch (...) {
+			return ERROR_OBJECT;
+		}
+	}
 
 	// The prepared document's key: empty with no prepare (none yet, or a failed one) or one that left nothing.
 	const std::string& term() const noexcept {
@@ -2991,11 +3021,26 @@ constexpr std::size_t PENDING_BYTES = 8 * COMMAND_ENTRY_BYTES;
 }  // namespace
 
 
+// The seam's failing prepare: an object whose `seams.fail_on_field` is a string fails with it as its message.
+static void
+fail_as_seamed(const MsgPack& body)
+{
+	const auto& field = DocIndexer::seams.fail_on_field;
+	if (field.empty() || !body.is_map()) {
+		return;
+	}
+	if (auto it = body.find(field); it != body.end() && it.value().is_string()) {
+		THROW(ClientError, "{}", it.value().str_view());
+	}
+}
+
+
 // The prepare of a plain `index` object against `schema`, in a chore: DatabaseHandler::prepare once its schema is
 // fetched. `Schema::index` is CPU only here: no script (no call_script), and `seq` is never 0 (no lock_shard).
 std::tuple<std::string, engine::Document, MsgPack>
 prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq, std::pmr::memory_resource* resource)
 {
+	fail_as_seamed(body);
 	const auto document_id = document_id_of(body);
 	take_op_type(body);
 	Data data;
@@ -3191,12 +3236,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 
 	// Prepares an object on the loop, reading the stored document as its prepare needs.
 	const auto prepare_inline = [this](Admitted& one) -> task::task<void> {
-		one.error = nullptr;   // a chore's failure in an earlier round is not this prepare's
+		one.fail(nullptr);   // a chore's failure in an earlier round is not this prepare's
 		one.prepared.reset();
 		try {
+			fail_as_seamed(*one.obj);
 			one.prepared.emplace(co_await db_handler.prepare_document(*one.obj, one.idx + 1));
 		} catch (...) {
-			one.error = std::current_exception();
+			one.fail(std::current_exception());
 		}
 	};
 
@@ -3593,8 +3639,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			assert(!one.prepared || std::get<1>(*one.prepared).moved_from() || std::get<1>(*one.prepared).resource() != _region.get());
 		}
 #endif
-		auto objs = std::exchange(_pending, {});
+		if (seams.at_swap) {
+			seams.at_swap(*this);
+		}
+		// The region is taken first, so it outlives its documents on every exit, an unwind included (N12).
 		auto region = std::exchange(_region, std::make_unique<Region>());
+		auto objs = std::exchange(_pending, {});
+		const auto swapped = region->taken();
 		_region_charged = 0;
 		_pending_terms.clear();
 		_pending_bytes = 0;
@@ -3606,8 +3657,10 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		} catch (...) {
 			failed = std::current_exception();
 		}
-		co_await chores.run(engine::ChoreClass::flush, [&objs, &region] {
+		co_await chores.run(engine::ChoreClass::flush, [&objs, &region, swapped] {
 			objs.clear();
+			const auto grown = region->taken() - swapped;   // the apply's writes into its documents, until S5 (D3.3)
+			for (auto seen = stats.largest_apply_growth.load(std::memory_order_relaxed); grown > seen && !stats.largest_apply_growth.compare_exchange_weak(seen, grown, std::memory_order_relaxed);) { }
 			region.reset();
 		});
 		if (failed) {
@@ -3622,7 +3675,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	const auto pending_bound = bound_seam != 0 ? bound_seam : PENDING_BYTES * std::max<std::size_t>(1, children);
 	const auto pend = [this, pending_bound](Admitted& one) {
 		const auto& term = one.term();
-		_pending_bytes += sizeof(Admitted) + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * ((one.prepared ? 1 : 0) + (one.changed ? 1 : 0));
+		_pending_bytes += sizeof(Admitted) + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * ((one.prepared ? 1 : 0) + (one.changed ? 1 : 0)) + one.error_bytes;
 		if (one.prepared) {
 			// L1.5: a document is the current region's or the heap's.
 			assert(std::get<1>(*one.prepared).resource() == _region.get() || std::get<1>(*one.prepared).resource() == std::pmr::get_default_resource());
@@ -3637,7 +3690,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			assert(key == term || term == NEW_NUMERIC_KEY);
 			_pending_terms.insert(term == NEW_NUMERIC_KEY ? NEW_NUMERIC_KEY : key);
 		}
-		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers});
+		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers, 0, one.error_bytes});
 		return _pending_bytes >= pending_bound;
 	};
 
@@ -3708,12 +3761,12 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 					return;
 				}
 				auto& one = run[j];
-				one.error = nullptr;
+				one.fail(nullptr);
 				one.prepared.reset();
 				try {
 					one.prepared.emplace(prepare_plain(own, placement, *one.obj, one.idx + 1, region));
 				} catch (...) {
-					one.error = std::current_exception();
+					one.fail(std::current_exception());
 				}
 				one.changed = own.get_modified_schema();
 				if (one.changed) {
@@ -3727,6 +3780,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			}
 		};
 		std::vector<task::task<void>> pulls;
+		if (width > stats.widest_round.load(std::memory_order_relaxed)) {
+			stats.widest_round.store(width, std::memory_order_relaxed);
+		}
 		pulls.reserve(width);
 		for (std::size_t w = 0; w < width; ++w) {
 			pulls.push_back(chores.run(engine::ChoreClass::flush, pull));
@@ -3747,7 +3803,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			try {
 				offered = co_await offer_schema(&db_handler, round.snapshot, one.changed);
 			} catch (...) {
-				one.error = std::current_exception();   // the schema's write failure is this object's result
+				one.fail(std::current_exception());   // the schema's write failure is this object's result
 				offered = true;
 			}
 			if (!offered) {
@@ -3757,7 +3813,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 					try {
 						THROW(Error, "Cannot update schema while preparing: Too many retries");
 					} catch (...) {
-						one.error = std::current_exception();
+						one.fail(std::current_exception());
 					}
 				}
 			}
@@ -3770,6 +3826,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	const auto apply_run = [&]() -> task::task<void> {
 		const auto pend_range = [&](std::size_t from, std::size_t to) {
 			const auto taken = _region->taken();   // the region's growth since its last charge (Limits)
+			if (taken - _region_charged > stats.largest_round.load(std::memory_order_relaxed)) {
+				stats.largest_round.store(taken - _region_charged, std::memory_order_relaxed);
+			}
 			_pending_bytes += taken - _region_charged;
 			_region_charged = taken;
 			bool full = _pending_bytes >= pending_bound;
@@ -3926,6 +3985,22 @@ size_t
 DocIndexer::pending_held_bytes() const noexcept
 {
 	return _pending_bytes;
+}
+
+
+void
+DocIndexer::for_each_pending(const std::function<void(const PendingView&)>& fn) const
+{
+	for (const auto& one : _pending) {
+		fn(PendingView{one.term(), one.prepared ? &std::get<1>(*one.prepared) : nullptr, one.prepared.has_value(), one.changed != nullptr, one.error_bytes});
+	}
+}
+
+
+size_t
+DocIndexer::admitted_size() noexcept
+{
+	return sizeof(Admitted);
 }
 
 
