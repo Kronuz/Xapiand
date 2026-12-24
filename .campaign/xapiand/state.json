@@ -54251,7 +54251,58 @@
       "worktree": ""
     },
     "root-pin-index": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T09:10:37",
+          "base": "51f27b0aa8f0dcd7025d493f30dad16e183a446b",
+          "blobs": {
+            "CMakeLists.txt": "100644:ab5951e3beddf8dd524513dc723e89968642dd3e",
+            "docs/mechanisms/root-pin-index.md": "100644:0f95a7daa9e2f9a742e0d01849f5c1fafa83f650",
+            "docs/perf/root-admit-rate.md": "100644:ee55e998825caaf5b40ea57e9811070a400929a8",
+            "src/cluster/membership_root.cc": "100644:e31c636227b8c0b7deb8023e543fc834d8dcd816",
+            "src/cluster/membership_root.h": "100644:4241a871f4760aff79b661fde74fbd3c9aa60754",
+            "tests/cluster/CMakeLists.txt": "100644:43fd2b71dff222874403a64ecef6e06f29b7347e",
+            "tests/cluster/test_root_admit_rate.cc": "100644:f542d421314764a79514ef42a259f12d889cef7c",
+            "tests/cluster/test_root_pin_index.cc": "100644:d954b0fbb52f1203d47f1712ab38e5ea31bdaeb9"
+          },
+          "by": "review",
+          "commit": "a1b68e086b226f1312b9bc3aadf6c0cb04256dfc",
+          "criteria": "0db24970b72ec6b7",
+          "diffs": {
+            "CMakeLists.txt": "9b6eae088e551b13",
+            "docs/mechanisms/root-pin-index.md": "e779e97f33f7ee15",
+            "docs/perf/root-admit-rate.md": "1289ff3fb380001f",
+            "src/cluster/membership_root.cc": "7116e21e338f42aa",
+            "src/cluster/membership_root.h": "e7f3209493456092",
+            "tests/cluster/CMakeLists.txt": "930c5e3ac33d4f00",
+            "tests/cluster/test_root_admit_rate.cc": "340e8aa1ad95238c",
+            "tests/cluster/test_root_pin_index.cc": "40752d63ee3530e0"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_root_pin_index build/rpi_renewals renewals'",
+                  "commit": "a8167c800ea5def4a82294cee74015626caebfef",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-072107-27183b",
+                  "level": "light",
+                  "seconds": 5.5,
+                  "state": "done",
+                  "what": "A1 renewals scan nothing (F1) at 4713dacfb at a8167c800ea5"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "f2eab68de099706554209f93754b42e529eeafc3",
+          "reviewed": "a05d5aae2fcb1faab174378cd5a0b013958eca65",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "root-pin-aliases"
       ],
@@ -54285,7 +54336,7 @@
       "risk": "high",
       "status": "review",
       "title": "The root finds a node by its key's pin and by its name in O(log N): renewals and joins stop scanning every node record",
-      "updated": "2026-12-24T09:00:27",
+      "updated": "2026-12-24T09:10:37",
       "worktree": "../Xapiand-wt/xapiand/root-pin-index"
     },
     "root-write-not-leader": {
