@@ -20,7 +20,6 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 
 - A3 Allocation churn: allocations per document fall by at least 5x (counted, not sampled) with identical output. A Kronuz/msgpack change is its own quest in that repository, named here.
 
-
 ## Contracts
 
 <What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
@@ -41,6 +40,8 @@ quest depending on it can start before it lands.>
   Q3 (a): merges count toward A3 (background work is not free); A3 is measured after
   indexing-throughput lands. Q4: the msgpack, strata and prospect quests start once the revision's
   re-check approves, and S4 lands with S5's pin bump (N8). A3's proof adds peak-memory rows (B1).
+
+Lead, 2026-12-24 (converge): ruling: No fix loop: the six evidence rounds are the design's build order (docs/design/indexing-allocations.md, Build order), each stage a new mechanism with its own counted bound: S2 (counted harness, take path; be824e, 49d2ec, b8d65d, 33a0c8, 832763, b9a1cb) and S3 (pmr documents from a per-thread builder, flat sorted values, the batch Region; f26cd00ee, jobs ff0d55..0007e8). The class that ends it is the design's allocation budget per stage; the S3 rulings (C-logs bound at 71.0/72.2 with S5 taking the strata DocField/DocValue 6.0, since src/engine/strata/shard.cc is held by drop-open-verify; D3.3, L1.5's seal, N20 and N21 to S5 after log-full-turn) are in the design's Build order. Remaining stages S4, S5, S1 (S1 waits on the owner's msgpack decision). One review at the end, per the quest.; the count resets after a design-lens APPROVE reviewed after it.
 
 ## May land early
 

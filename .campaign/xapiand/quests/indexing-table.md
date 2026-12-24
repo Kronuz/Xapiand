@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
+- A6 [artifact] Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 
 ## Contracts

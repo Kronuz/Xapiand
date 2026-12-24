@@ -52,6 +52,13 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
   consensus reads via caught_up/read_applied (W1), shared settings loads and save_shards joined with each
   requester's token (W2, D208's shape), wide_search Pins::take (W3), pool take_turn at min(turn_timeout,
   bound) with a token at every caller (W4). Each with a fails-without test.
+- A9 A streamed body's transfer is the client's time: a request's deadline for the work after its
+  body starts when the body is complete, so a 40 MiB stream that takes 8 s to arrive is not answered
+  503 "The root's record of ... is not available" (today `stamped` asks the root with
+  remaining_ms=-3 after `ShardMap::changed` erased the cached record mid-body, shard_map.cc:143-146,
+  search_views.cc:158-166, schemas_lru.cc:398-400); test: log-full-turn's two-copy stream case
+  without its re-cache write (tests/cluster/test_replica_checkpoint.py) passes; probe
+  261224-131934-416027 at master answers 503 without the fix.
 - A7 [ci] CI green at the landed commit.
 
 ## Contracts
@@ -61,6 +68,8 @@ no wire format: a forwarded deadline travels as remaining milliseconds in the ex
 field if one exists, else a design note first.
 
 ## Decisions
+
+- Lead, 2026-12-24: A9 from log-full-turn's attribution (journal, Xapiand:4e7957e92): the deadline covers the server's work, not the client's upload.
 
 - D204 (lead): split from cluster; U1 and S1 deferred here from cluster's eleventh re-check.
 - N-f (a slow body upload spends the deadline before the view runs) is the owner's call: default,
