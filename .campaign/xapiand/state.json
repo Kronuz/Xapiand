@@ -17911,6 +17911,21 @@
         ]
       },
       "text": "indexing-throughput landed: unlocks indexing-table; group-commit-flush (until indexing-throughput met: `campaign set group-commit-flush status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T14:48:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T14:48:35",
+      "by": "campaign",
+      "closed": "landed indexing-table (Xapiand:ffac17e44)",
+      "id": "msg-1428",
+      "settles": {
+        "todo": "79dd62cb"
+      },
+      "text": "to do, critical path first:\ntodo: land indexing-table (nothing keeps it from landing; new): `campaign land indexing-table`"
     }
   ],
   "pins": [
