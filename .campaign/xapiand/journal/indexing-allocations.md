@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -81,7 +81,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
     runs 50 scripted prepares on one io_context + asio_scheduler + AsioHost (bound like a reactor), each with its own
     DatabaseHandler as a request has; checks all ran their script, all started and ended on the loop's thread, and
     more than one was in flight (they suspended and interleaved, the case L2's guards catch). The design's S2 row now
-    names that test.
+    names that test. Endpoints resolve off the loop (`endpoints_of` sync_waits; the blocking guard fired on the
+    loop). Local, ASSERTS=ON RelWithDebInfo build-asserts under quiet light: "scripted: 50 of 50 prepares ran their
+    script, 50 on the loop's thread throughout, 50 in flight at most", OK 8 checks (Xapiand:fad1a76b1).
 
 ## Next
 
