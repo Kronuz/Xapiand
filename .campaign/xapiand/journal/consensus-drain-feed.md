@@ -1,6 +1,6 @@
 # consensus-drain-feed: journal
 
-State: blocked on lead: A1 refutes the candidate cause; the stall is not in consensus's drain as reproduced (see Attribution); probe job 261224-101715-9232a9 queued
+State: waiting on CI: consensus:8448965 (run 51623083747), then blocked on: cert-ca-replace attribution (H1/H2)
 Quest: .campaign/xapiand/quests/consensus-drain-feed.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,22 +17,25 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Lead rules on Blocked on; nothing runs until then.
+1. CI run 51623083747 on consensus:8448965 (pushed on quest/xapiand/consensus-drain-feed); the
+   lead lands that tests-only commit with `--upto`.
+2. Then blocked on: cert-ca-replace attribution (H1/H2). A cert-ca-replace contributor dumps, at
+   the stall, the node2-node3 Bulk link's `lane_stats`/`stats(k)`, the leader's `StreamedBody`
+   paused/queued state and the sender's `Sender` queued_/sendable.
+3. If H2 is confirmed, this quest resumes with the contract change (a call placed during a drain
+   still starts on the old link while that link is up). Its design goes to review before any
+   code is written.
 
 ## Blocked on
 
-Lead: the candidate cause is refuted, and no consensus test reached a stall. Options:
+cert-ca-replace attribution (H1/H2), per the lead's ruling below.
 
-1. Attribute in Xapiand first (recommended): cert-ca-replace's rotate-stall dumps, per node at
-   the stall, the node2-node3 Bulk link's `lane_stats`/`stats(k)` (frames_out, bytes_out,
-   rotated, drains), the leader's `StreamedBody` paused/queued state (Xapiand
-   src/cluster/write_route.cc:377-396: the sink pauses, holding the sender's credit, while the
-   view is behind) and the sender's `Sender` queued_/sendable. This quest then resumes with a
-   consensus test of the shape found, or closes as not a consensus bug.
-2. Re-scope this quest to hypothesis H2 below without attribution: not recommended, it would fix
-   an unproven cause.
-3. Land the five stream cases now as regression coverage of the drain contract (the quest's
-   "May land early": tests only) alongside option 1.
+## Lead ruling
+
+Lead, 2026-12-24: options 1 and 3. The refutation stands. The five stream cases land early as
+drain-contract regression coverage. The tests-only commit is consensus:8448965 (CI run
+51623083747), which the lead lands with `--upto`. Attribution in Xapiand goes to a cert-ca-replace
+contributor, using the dump list above.
 
 ## Attribution (A1)
 
