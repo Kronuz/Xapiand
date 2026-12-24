@@ -54799,6 +54799,41 @@
       "title": "Publish and reclaim guarded reader views",
       "updated": "2026-11-08T15:39:29"
     },
+    "shutdown-applies-race": {
+      "accepted": {},
+      "after": [
+        "stop-registry-task"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/pool.cc",
+        "src/database/pool.h",
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "tests/test_shutdown_applies*",
+        "docs/mechanisms/pool-shutdown.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "The pool's shutdown catches grouped applies up before its close chore runs",
+      "updated": "2026-12-24T04:34:19"
+    },
     "single-flight-budget": {
       "accepted": {
         "correctness": {
