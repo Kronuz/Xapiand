@@ -43823,12 +43823,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-24T22:32:01",
       "provides": [],
+      "question": "Add -j 4 to freebsd.yml's .pkg job ninja calls (lines 137-138)? Its dispatch runs out of memory three times on membership_root.cc; the test job's --parallel 4 builds fine. Default: yes.",
+      "reason": "owner",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T20:58:06",
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-24T22:32:01",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
