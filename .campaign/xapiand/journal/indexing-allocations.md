@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: blocked on lead: S5's files are outside the file set (CMakeLists.txt, src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, src/engine/strata/values.h)
+State: ready for review at 1c0fcfde9a945ed63086b06137a57513e3e8bb73
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,21 +28,31 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. S5 once the file set holds its files (Blocked on): the strata :752 / prospect :758 pin bump in one commit
-   (strata:159c2ff6, prospect:0113374), then D4's Xapiand half, D3.3, L1.5's seal and its test, N20, N21,
-   `DocField::name` / `DocValue::bytes` / `fill`'s copy as `std::pmr::string`.
-2. One correctness review of the whole quest at the end, then land.
+1. After shutdown-applies-race lands (shard_group.{h,cc} are its), the rest of S5, in this order:
+   a. The pin bump, one commit: strata 159c2ff682084e07862da23d76687b3fdeadff10 (:752), prospect
+      0113374648961df1ff42a0c0fbbf9d68b2c1e27c (:758). It needs, in the same commit, D4's Xapiand half in
+      `ShardApplication::transaction` (shard_group.h:131, .cc:339-430: `bool transaction(const state&, const entry&,
+      prospect::transaction& out)`, the log form decoded into member arrays viewing `resolved_.command`, positions in
+      one reserved `uint32_t` vector, the restamp patching a member scratch copy), `fill` (strata/shard.cc:696-750) and
+      values.h's `put` writing spans from `t.storage`, and the tests that build at the old hook:
+      tests/test_group_chunk_group.cc (its App), tests/test_journal_replay.cc:165, tests/test_shard_group.cc,
+      tests/cluster/test_root_admit_rate.cc:103, tests/cluster/test_root_pin_index.cc:116. Breakage list from a build
+      at those pins: docs/perf/indexing-allocations.md, "S5". The file set needs those six test paths too.
+   b. D3.3 (the apply never writes a pended document): needs src/database/shard.cc (:295, :330, :489-493, :1088,
+      :1139, :1189, :1234, the group-less write :1100-1105), src/engine/shard.h (`PreparedWrite::record`, `id_slot`,
+      `finalise`'s result) and shard_group.cc:126 (`serialize_into` into the command), besides strata/shard.cc :873,
+      :930, :961, :963 and handler.cc :2199, :2220, :3324, :3328; then L1.5's seal and its test, N20 (shard.cc:1742),
+      N21 (:1189's serial route). None can be built without shard_group.cc:126 and src/database/shard.cc.
+   c. The counted shard_group apply of N entries at the bound; a document whose positions outgrow the first capacity
+      under ASan; the turn tests and index digests unchanged.
+2. One correctness review of the whole quest at the end, then land (after shutdown-applies-race).
 
 ## Blocked on
 
-- Lead, 2026-12-25: S5's design row (docs/design/indexing-allocations.md, Steps S5 and Build order 2) needs
-  CMakeLists.txt (the pins), src/database/shard_group.{h,cc} (D4's apply), src/engine/strata/shard.{h,cc} (`fill`
-  on views, D3.3's strata sites :961/:963) and src/engine/strata/values.h (views); none is in the file set
-  (`campaign get indexing-allocations files`), and the decision of 2026-12-24 says S5 widens the set when it
-  starts. Options: (a) widen the set by those six paths (recommended: they are the design row's list, log-full-turn
-  has landed); (b) split the pin bump to its own quest, which breaks the bridge until S5 (Landing order 2), so no.
-  Done meanwhile: origin/master (072dd4b2d) merged at Xapiand:9eac3feb9, no conflicts; the merge touched no file
-  of the set (CMakeLists.txt, pool.cc, shard_group.{h,cc} from log-full-turn). Not pushed: no code round yet.
+- Lead: S5's rest (Next 1) waits on shutdown-applies-race's landing, and on the file set gaining
+  src/database/shard_group.{h,cc}, src/database/shard.cc, src/engine/shard.h and the five tests in Next 1a. Every
+  piece left needs shard_group: the pin bump does not compile without its hook (shard_group.h:269), and D3.3's
+  rule is written at shard_group.cc:126.
 
 ## Decisions
 
