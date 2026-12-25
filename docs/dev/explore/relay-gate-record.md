@@ -27,10 +27,11 @@ reaches the same state with no race, which is what the probe exercises.
 
 - Probe, tests/cluster/test_cluster_parity_parts.cc `stale_relays_create_nothing`: a relay naming group 4242 at an
   index no record holds now also checks `GET /.xapiand/indexes/pr` answers 404. At the probe commit
-  (explore/xapiand/relay-gate-record:a3e46e68c, master's code): job 261225-100150-e7ed85, expected FAIL.
-- Fix, explore/xapiand/relay-gate-record:140f58902: job 261225-100151-83ed7f, the parity_parts binary and the
-  multi-node parity cases `views`, `delete`, `delete_writers`, `delete_twice` (relays from live coordinators still
-  served).
+  (explore/xapiand/relay-gate-record:a3e46e68c, master's code): job 261225-100150-e7ed85 failed as expected: `FAIL test_cluster_parity_parts.cc:241: CHECK(call("GET",
+  "/.xapiand/indexes/pr") == 404)`, once per relayed path (2 of 67 checks).
+- Fix, explore/xapiand/relay-gate-record:140f58902: job 261225-100151-83ed7f passed: the parity_parts binary (67
+  checks) and the multi-node parity cases `views`, `delete`, `delete_writers`, `delete_twice` (relays from live
+  coordinators still served).
 
 ## The change
 
