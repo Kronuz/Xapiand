@@ -32392,16 +32392,49 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T10:26:13",
+          "ci": {
+            "commit": "c47611736e9c009f494abbbd9d278935c9ee8ee2",
+            "runs": [
+              51804456179
+            ]
+          },
+          "commit": "2bd904cdacaa9eb66f7d20aaac7129470f2f5844",
+          "criteria": {
+            "A1": "[artifact] `docs/perf/engine-stage-split.md` \"Split\" on a clean load: S's parts within 1.1% of its p50 and 0.3% of the median query in every class; X's within 1.5% but and/search at the p50 (-3.9%, its band mean below a sparse p50; median query -0.1%); A/A (s/sa, spe/sq, halves, the r2 repeat) and the probe's cost by stage. Jobs at Xapiand:411535b40, all exit 0: builds 261225-084934-31a3a2 (S, SP), 261225-084935-a45e89 (XP); load 261225-084936-f6d1c0 (loadstate clean, before and after); strict 261225-084938-5f5670 (passes a, b), 261225-084939-1cf642 (c, d)",
+            "A2": "[artifact] `docs/perf/engine-stage-split.md` \"Quests\": changes A-C with predicted cuts, the clean-load residuals (four estimates) against the recomputed and F7's, the quests' first criteria in the three sets, the hunt row's per-thread split (clean: S 0.65-1.01x X's CPU, no worker; dirty: one worker 0.13-0.51 ms per request). Jobs at Xapiand:411535b40, all exit 0: qfw load 261225-084937-5956da; profile 261225-084941-9cf780; CPU probe 261225-084942-1f2ea9"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "c47611736e9c009f494abbbd9d278935c9ee8ee2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-092318-b5ec43",
+              "level": "light",
+              "seconds": 839.4,
+              "state": "done",
+              "what": "engine-stage-split check build-test at c47611736e9c"
+            }
+          ],
+          "final": true,
+          "from": "05555e2b51165ea35a232ed7d2ac43295bd1f108",
+          "reason": "",
+          "tested": "c47611736e9c009f494abbbd9d278935c9ee8ee2"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-25T09:08:07",
+      "updated": "2026-12-25T10:26:34",
       "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
