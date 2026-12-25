@@ -1890,7 +1890,14 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	if (writable && !recorded.empty()) {
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
 	}
-	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	// A read of a cached index takes its endpoints with no frame of the resolver's.
+	auto cached = writable ? std::nullopt : index_settings_resolver->cached_endpoints(endpoint, settings);
+	Endpoints endpoints;
+	if (cached) {
+		endpoints = std::move(*cached);
+	} else {
+		endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+	}
 	if (!recorded.empty()) {
 		endpoints = recorded_endpoints(endpoint, index, recorded.size());
 	}

@@ -466,7 +466,7 @@ IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, c
 	if (epoch_.load(std::memory_order_acquire) != epoch) {
 		return;   // read before an invalidation: maybe of a deleted index
 	}
-	resolve_index_lru[unsharded_normalized_path] = IndexSettings(
+	resolve_index_lru[unsharded_normalized_path] = std::make_shared<const IndexSettings>(
 		index_settings.version,
 		index_settings.loaded,
 		index_settings.saved,
@@ -480,7 +480,7 @@ IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, c
 		auto shard_normalized_path = strings::format("{}/.__{}", unsharded_normalized_path, ++shard_num);
 		std::vector<IndexSettingsShard> shard_shards;
 		shard_shards.push_back(shard);
-		resolve_index_lru[shard_normalized_path] = IndexSettings(
+		resolve_index_lru[shard_normalized_path] = std::make_shared<const IndexSettings>(
 			shard.version,
 			index_settings.loaded,
 			index_settings.saved,
@@ -517,8 +517,8 @@ IndexResolverLRU::cached_settings(const std::string& unsharded_normalized_path)
 {
 	std::lock_guard<std::mutex> lk(resolve_index_lru_mtx);
 	auto it = resolve_index_lru.find(unsharded_normalized_path);
-	if (it != resolve_index_lru.end() && !it->second.shards.empty()) {
-		return it->second;
+	if (it != resolve_index_lru.end() && !it->second->shards.empty()) {
+		return *it->second;
 	}
 	return std::nullopt;
 }
@@ -667,7 +667,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 	if (!settings && !reload && !rebuild && !clear) {
 		it = resolve_index_lru.find(std::string(normalized_path));
 		if (it != it_e) {
-			index_settings = it->second;
+			index_settings = *it->second;
 			if (!writable || index_settings.saved) {
 				co_return index_settings;
 			}
@@ -688,7 +688,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 			resolve_index_lru.erase(it);
 			co_return IndexSettings{};
 		}
-		index_settings = it->second;
+		index_settings = *it->second;
 		lk.unlock();
 		L_SHARDS("Node settings for {} loaded from LRU", unsharded_normalized_path);
 	} else {
@@ -761,6 +761,73 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 }
 
 
+// The endpoints of `index_settings`' shards for `endpoint` (one shard when `sharded`, its path a shard's): each shard's
+// first active node; a write's inactive first node asks to rebuild when `retry`, a read's falls to the next.
+static void
+endpoints_of(Endpoints& endpoints, const IndexSettings& index_settings, const Endpoint& endpoint, const std::string& unsharded_normalized_path, bool sharded, bool writable, bool retry, bool& rebuild)
+{
+	const auto n_shards = index_settings.shards.size();
+	size_t shard_num = 0;
+	for (const auto& shard : index_settings.shards) {
+		auto path = n_shards == 1 ? unsharded_normalized_path : strings::format("{}/.__{}", unsharded_normalized_path, ++shard_num);
+		if (!sharded || path == endpoint.path) {
+			Endpoint node_endpoint;
+			for (const auto& name : shard.nodes) {
+				const auto node = Node::get_node(name);
+				node_endpoint = Endpoint(path, node);
+				if (writable) {
+					if (Node::is_active(node)) {
+						L_SHARDS("Active writable node used (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
+						break;
+					}
+					rebuild = retry;
+					break;
+				} else {
+					if (Node::is_active(node)) {
+						L_SHARDS("Active node used (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
+						break;
+					}
+					L_SHARDS("Inactive node ignored (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
+				}
+			}
+			endpoints.add(node_endpoint);
+			if (rebuild || sharded) {
+				break;
+			}
+		}
+	}
+}
+
+
+std::optional<Endpoints>
+IndexResolverLRU::cached_endpoints(const Endpoint& endpoint, const MsgPack* settings)
+{
+	auto strict = opts.strict;
+	if (request_settings(settings, strict) != nullptr) {
+		return std::nullopt;   // the request's settings apply: resolve_index_settings reads them
+	}
+	const auto unsharded = unsharded_path(endpoint.path);
+	if (strings::startswith(unsharded.first, ".xapiand/")) {
+		return std::nullopt;   // never cached: resolve_index_settings makes them
+	}
+	const std::string unsharded_normalized_path(unsharded.first);
+	std::shared_ptr<const IndexSettings> index_settings;
+	{
+		std::lock_guard<std::mutex> lk(resolve_index_lru_mtx);
+		const auto it = resolve_index_lru.find(unsharded_normalized_path);
+		if (it == resolve_index_lru.end()) {
+			return std::nullopt;
+		}
+		index_settings = it->second;
+	}
+	read_hits_.fetch_add(1, std::memory_order_relaxed);
+	Endpoints endpoints;
+	bool rebuild = false;
+	endpoints_of(endpoints, *index_settings, endpoint, unsharded_normalized_path, unsharded.second, false, false, rebuild);
+	return endpoints;
+}
+
+
 task::task<Endpoints>
 IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings)
 {
@@ -783,36 +850,7 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 			bool retry = !rebuild;
 			rebuild = false;
 
-			const auto n_shards = index_settings.shards.size();
-			size_t shard_num = 0;
-			for (const auto& shard : index_settings.shards) {
-				auto path = n_shards == 1 ? unsharded_normalized_path : strings::format("{}/.__{}", unsharded_normalized_path, ++shard_num);
-				if (!unsharded.second || path == endpoint.path) {
-					Endpoint node_endpoint;
-					for (const auto& name : shard.nodes) {
-						const auto node = Node::get_node(name);
-						node_endpoint = Endpoint(path, node);
-						if (writable) {
-							if (Node::is_active(node)) {
-								L_SHARDS("Active writable node used (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
-								break;
-							}
-							rebuild = retry;
-							break;
-						} else {
-							if (Node::is_active(node)) {
-								L_SHARDS("Active node used (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
-								break;
-							}
-							L_SHARDS("Inactive node ignored (of {} nodes) {}", Node::total_nodes(), node ? node->__repr__() : "null");
-						}
-					}
-					endpoints.add(node_endpoint);
-					if (rebuild || unsharded.second) {
-						break;
-					}
-				}
-			}
+			endpoints_of(endpoints, index_settings, endpoint, unsharded_normalized_path, unsharded.second, writable, retry, rebuild);
 
 			if (!rebuild) {
 				co_return endpoints;
@@ -837,9 +875,9 @@ IndexResolverLRU::invalidate_settings(const std::string& uri)
 	auto it_e = resolve_index_lru.end();
 	auto it = resolve_index_lru.find(unsharded_normalized_path);
 	if (it != it_e) {
-		auto index_settings = it->second;
-		if (index_settings.num_shards > 1) {
-			for (size_t i = 1; i <= index_settings.num_shards; ++i) {
+		const auto num_shards = it->second->num_shards;
+		if (num_shards > 1) {
+			for (size_t i = 1; i <= num_shards; ++i) {
 				resolve_index_lru.erase(strings::format("{}/.__{}", unsharded_normalized_path, i));
 			}
 		}

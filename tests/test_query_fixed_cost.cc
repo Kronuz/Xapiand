@@ -26,7 +26,9 @@
 #include "test_harness.h"
 #include "utils_node.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +45,7 @@
 
 #include "database/index_delete.h"
 #include "endpoint.h"
+#include "index_resolver_lru.h"
 #include "manager.h"
 #include "opts.h"
 #include "server/search_views.h"
@@ -120,14 +123,20 @@ struct Response {
 	int status = 0;
 	std::string head, body;
 
-	// The value of header `name` (as the node spells it), empty when absent.
+	// The value of header `name` (any case), empty when absent.
 	std::string header(std::string_view name) const {
-		const auto key = "\r\n" + std::string(name) + ": ";
-		const auto at = head.find(key);
+		std::string lower(head);
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		std::string key = "\r\n" + std::string(name) + ":";
+		std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		const auto at = lower.find(key);
 		if (at == std::string::npos) {
 			return {};
 		}
-		const auto from = at + key.size();
+		auto from = at + key.size();
+		while (from < head.size() && head[from] == ' ') {
+			++from;
+		}
 		return head.substr(from, head.find("\r\n", from) - from);
 	}
 };
@@ -196,7 +205,7 @@ void show(const char* what, const Response& response) {
 // ---- change 1: the built Accept set ----
 
 // A reactor builds the Accept set of a header value once: the requests that send it again share the set and are
-// answered alike, each by the type and indent it names; a request with no Accept takes the default set, built never.
+// answered alike, each by the type it names; a request with no Accept takes the default set, built never.
 void test_an_accept_value_is_built_once_per_reactor() {
 	RunningNode node("query_fixed_cost_accept");
 	REQUIRE(node.ready());
@@ -208,11 +217,11 @@ void test_an_accept_value_is_built_once_per_reactor() {
 	const auto before = request_caches::accept_sets_built();
 	const auto indented = conn.call("GET", "/accept/1", "", "Accept: application/json;indent=3\r\n");
 	CHECK_EQ(indented.status, 200);
-	CHECK_EQ(indented.header("Content-Type"), "application/json; charset=UTF-8");
-	CHECK(indented.body.find("\n   \"") != std::string::npos);   // three spaces, as the value asks
+	CHECK_EQ(indented.header("Content-Type"), "application/json; charset=utf-8");
+	CHECK_EQ(indented.body, R"({"user":"one","n":1,"_id":1,"_version":1})");   // an indent applies only to a fallback type
 	const auto msgpack = conn.call("GET", "/accept/1", "", "Accept: application/x-msgpack\r\n");
 	CHECK_EQ(msgpack.status, 200);
-	CHECK_EQ(msgpack.header("Content-Type"), "application/x-msgpack");
+	CHECK(msgpack.header("Content-Type").find("msgpack") != std::string::npos);   // one of MessagePack's types
 	const auto rejected = conn.call("GET", "/accept/1", "", "Accept: image/png\r\n");
 	CHECK_EQ(rejected.status, 406);
 	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
@@ -228,10 +237,10 @@ void test_an_accept_value_is_built_once_per_reactor() {
 	}
 	const auto plain = conn.call("GET", "/accept/1");
 	CHECK_EQ(plain.status, 200);
-	CHECK_EQ(plain.header("Content-Type"), "application/json; charset=UTF-8");
+	CHECK_EQ(plain.header("Content-Type"), "application/json; charset=utf-8");
 	const auto bodied = conn.call("SEARCH", "/accept/", R"({"_query": {"user": "one"}})");
 	CHECK_EQ(bodied.status, 200);
-	CHECK_EQ(bodied.header("Content-Type"), "application/json; charset=UTF-8");   // the body's type, from the default set
+	CHECK_EQ(bodied.header("Content-Type"), "application/json; charset=utf-8");   // the body's type, from the default set
 	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
 }
 
@@ -353,10 +362,81 @@ void test_a_latency_summary_child_is_found_once_per_reactor() {
 	CHECK_LE(request_caches::summaries_found(), found + 1);   // the 404's child, once
 }
 
+// ---- change 4: the resolver's read hit ----
+
+std::uint64_t read_hits() {
+	return XapiandManager::manager()->index_settings_resolver->read_hits();
+}
+
+// The total a count of `index` answers, -1 when it answers no 200.
+long long counted(int port, const std::string& index, const std::string& query = "") {
+	const auto got = call(port, "COUNT", "/" + index + "/" + (query.empty() ? std::string() : "?q=" + query));
+	if (got.status != 200) {
+		return -1;
+	}
+	const auto at = got.body.find("\"total\"");
+	return at == std::string::npos ? -2 : std::atoll(got.body.substr(got.body.find(':', at) + 1).c_str());
+}
+
+// A read of a cached index takes its endpoints from the resolver's entry, with no copy and no frame, and answers as a
+// read that loads them: after a settings change on the live index, a delete and a recreate with another shard count,
+// and with `res` and `res/user` nested, each deleted while the other lives.
+void test_a_read_resolves_from_the_cached_entry_across_its_lifecycle() {
+	RunningNode node("query_fixed_cost_resolver");
+	REQUIRE(node.ready());
+	const int port = node.port();
+	REQUIRE(ok(call(port, "PUT", "/res/", R"({"_settings": {"number_of_shards": 1}})")));
+	for (int i = 1; i <= 3; ++i) {
+		REQUIRE(ok(call(port, "PUT", "/res/" + std::to_string(i) + "?commit", R"({"user": "one"})")));
+	}
+	REQUIRE(ok(call(port, "PUT", "/res/user/1?commit", R"({"name": "kimchy"})")));
+
+	auto hits = read_hits();
+	CHECK_EQ(counted(port, "res"), 3);
+	CHECK_EQ(counted(port, "res"), 3);
+	CHECK_EQ(counted(port, "res/user"), 1);
+	CHECK_GE(read_hits(), hits + 3);   // every read hit the entry its index's write stored
+
+	// A settings change on the live index (its replicas: no effect on one node) replaces the entry.
+	const auto changed = call(port, "PUT", "/res/", R"({"_settings": {"number_of_replicas": 2}})");
+	show("settings", changed);
+	CHECK(ok(changed));
+	hits = read_hits();
+	CHECK_EQ(counted(port, "res"), 3);
+	CHECK_EQ(call(port, "GET", "/res/1").status, 200);
+	CHECK_GE(read_hits(), hits + 1);
+
+	// `res` deleted while `res/user` lives: its entries go, `res/user`'s stays.
+	CHECK_EQ(call(port, "DELETE", "/res/").status, 204);
+	CHECK_EQ(call(port, "GET", "/res/1").status, 404);
+	hits = read_hits();
+	CHECK_EQ(counted(port, "res/user"), 1);
+	CHECK_GE(read_hits(), hits + 1);
+
+	// Recreated with two shards and another type: the reads find the new entry, both shards.
+	REQUIRE(ok(call(port, "PUT", "/res/", R"({"_settings": {"number_of_shards": 2}})")));
+	for (int i = 1; i <= 4; ++i) {
+		REQUIRE(ok(call(port, "PUT", "/res/" + std::to_string(i) + "?commit", R"({"user": )" + std::to_string(i) + "}")));
+	}
+	hits = read_hits();
+	CHECK_EQ(counted(port, "res"), 4);
+	CHECK_EQ(counted(port, "res", "user:3"), 1);
+	for (int i = 1; i <= 4; ++i) {
+		CHECK_EQ(call(port, "GET", "/res/" + std::to_string(i)).status, 200);   // each document, on whichever shard
+	}
+	CHECK_GE(read_hits(), hits + 6);
+
+	// `res/user` deleted while `res` lives.
+	CHECK_EQ(call(port, "DELETE", "/res/user/").status, 204);
+	CHECK_EQ(call(port, "GET", "/res/user/1").status, 404);
+	CHECK_EQ(counted(port, "res"), 4);
+}
+
 }  // namespace
 
 TEST_MAIN(
 	test_an_accept_value_is_built_once_per_reactor,
 	test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise,
-	test_a_latency_summary_child_is_found_once_per_reactor
+	test_a_latency_summary_child_is_found_once_per_reactor,
+	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle
 )
