@@ -1,6 +1,6 @@
 # prospect-merge-positions: journal
 
-State: ready for review at prospect:00012a9 (docs-only commit over de44b66; A1 mutant job pending)
+State: waiting on jobs 261225-143635-ff919e (ready for review at prospect:00012a9)
 Quest: .campaign/xapiand/quests/prospect-merge-positions.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -51,10 +51,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-140404-f7880a (head, Release: `terms` +48 for 55,729 input terms, `counted`); fails without at the parent: 261225-140401-0896d7 (proof aa7fe5d = 0113374 + this test: `terms` +51,616) |
+| A1 | 261225-140404-f7880a (head, Release: `terms` +48 for 55,729 input terms, `counted`); fails without: 261225-143635-ff919e (mutant reader-per-term on 00012a9; pending); the parent measurement 261225-140401-0896d7 (proof aa7fe5d: +51,616) |
 | A2 | 261225-140404-f7880a (head: `digest` and `reuse`); 261225-140407-aa384a (the parent, proof aa7fe5d: the same two digests) |
 | A3 | 261225-140410-b357c9 (ASan+UBSan: merge_positions, merge, background_merge, multi_phrase, phrase_expansion, postings, segment); fails without: 261225-140413-235399 (past-count b99922e), 261225-140417-eb0523 (stale-block 536bdaa) |
-| A4 | 261225-140423-755e2a (build-test, `campaign verify`: 64 of 64); [ci] CI run 51840645826 at prospect:de44b66 (in progress at hand-off) |
+| A4 | 261225-140423-755e2a (build-test, `campaign verify`: 64 of 64; holds at 00012a9, docs-only); [ci] CI at prospect:00012a9 |
 | A5 | [artifact] docs/mechanisms/merge-positions.md (prospect:de44b66) |
 
 ## Result
