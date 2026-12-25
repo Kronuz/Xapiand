@@ -30118,9 +30118,9 @@
       ],
       "repo": "../prospect",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "prospect's terms, fields and slot values are views borrowed until apply returns; merges reuse one positions buffer (indexing-allocations S4 and S6, prospect half)",
-      "updated": "2026-12-24T22:37:02",
+      "updated": "2026-12-24T23:36:22",
       "worktree": "../prospect-wt/xapiand/doc-views-prospect"
     },
     "doc-views-strata": {
