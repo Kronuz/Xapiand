@@ -3,7 +3,7 @@
 
   median.py OUT [OUT...]
 
-For each OUT (stamp.sh's or stamp2.sh's passes, `<arm>-<pass>.json`):
+For each OUT (stamp.sh's or stamp2.sh's passes, `<arm>-<pass>.json`; OUT1+OUT2 reads two runs as one):
 1. Per class and arm, the client wall p50, Response-Time p50 and Operation-Time p50 (median over passes, range of the
    pass values): s against sp against sp0 places the probe's overhead (inside Operation-Time or outside it).
 2. Per class, the stage split over the requests whose wall sits in the p40-p60 band of their class, arm and pass
@@ -66,10 +66,12 @@ def med_range(v: list[float]) -> str:
     return f"{statistics.median(v):.1f} [{min(v):.0f}-{max(v):.0f}]" if v else "-"
 
 
-def load(out: Path) -> dict[str, list[dict[str, Any]]]:
+def load(out: str) -> dict[str, list[dict[str, Any]]]:
+    """OUT's passes; OUT1+OUT2 reads both (one side's arms in each)."""
     docs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for f in sorted(out.glob("*-?.json")):
-        docs[f.stem.rsplit("-", 1)[0]].append(json.loads(f.read_text()))
+    for part in out.split("+"):
+        for f in sorted(Path(part).glob("*-?.json")):
+            docs[f.stem.rsplit("-", 1)[0]].append(json.loads(f.read_text()))
     return docs
 
 
@@ -225,7 +227,7 @@ def per_query(docs: dict[str, list[dict[str, Any]]], classes: list[str]) -> None
 
 def main() -> None:
     for o in sys.argv[1:]:
-        out = Path(o)
+        out = o
         docs = load(out)
         first = next(iter(docs.values()))
         classes = list(dict.fromkeys(r["cls"] for d in first for r in d["requests"]))
