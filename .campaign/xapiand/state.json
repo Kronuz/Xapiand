@@ -39318,12 +39318,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "fix round passed (all 8 jobs); A3 recount at msgpack c3a7b36: logs 47.72 per document (6.19x, bar 59.0, met), wiki 94.44 (4.82x, bar 91.1, short by 3.3; merge positions_reader::tail_value 11.10 of it); S6 (prospect de44b66) removes the per-term reader, so the prospect pin bump and recount follow its landing",
       "repo": ".",
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T15:47:04",
+      "updated": "2026-12-25T15:53:17",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
