@@ -144,21 +144,27 @@
       }
     },
     "indexing-allocations": {
-      "at": 1798135502.354995,
+      "at": 1798237540.996981,
       "base": {
-        "correctness": 0,
-        "design": 6
+        "correctness": 1,
+        "design": 8
       },
       "decisions": [
         {
           "at": "2026-12-24T12:05:04",
           "was": "converge indexing-allocations: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: No fix loop: the six evidence rounds are the design's build order (docs/design/indexing-allocations.md, Build order), each stage a new mechanism with its own counted bound: S2 (counted harness, take path; be824e, 49d2ec, b8d65d, 33a0c8, 832763, b9a1cb) and S3 (pmr documents from a per-thread builder, flat sorted values, the batch Region; f26cd00ee, jobs ff0d55..0007e8). The class that ends it is the design's allocation budget per stage; the S3 rulings (C-logs bound at 71.0/72.2 with S5 taking the strata DocField/DocValue 6.0, since src/engine/strata/shard.cc is held by drop-open-verify; D3.3, L1.5's seal, N20 and N21 to S5 after log-full-turn) are in the design's Build order. Remaining stages S4, S5, S1 (S1 waits on the owner's msgpack decision). One review at the end, per the quest.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "f2c06c1a1c8ad4664d50fe387580c883663e6b3c",
+          "at": "2026-12-25T16:25:44",
+          "was": "converge indexing-allocations: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per reviews/indexing-allocations-architecture.md (Xapiand:f2c06c1a1): not a loop; rule, no split. Land the S6 head when (1) S6's jobs pass; (2) the design's Proof of A3 runs as a pass/fail job tagged --for A3 (three counted loads per corpus, median at most 59.0 / 91.1, merges and request path as rows, peak RSS beside master's), failing at Xapiand:59d2f6a69; counts_all.sh stops being A3's evidence; (3) D3.3 gets a Debug-only seal on each pended document, set at the swap beside region->seal() and asserted by every mutator of engine::Document and StrataDocument, killing mutant b9ed5cc08 and the original B2 placed-record write; (4) CI green: harness/async_allowlist.tsv classifies the Region's four lock sections (handler.cc:3067, 3119, 3130, 3145) and lowers the lock_shard count to 24, the file joining the quest's set; (5) correctness accepted (B1 by the A3 job, B2 by the region runs). S7 and its 55 / 83 trigger leave the quest as hunt rows. A3 stays at 5x (D223); it splits into its own quest only if the wiki median misses 91.1.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6,
+      "evidence": 12,
       "ruling": {
-        "text": "No fix loop: the six evidence rounds are the design's build order (docs/design/indexing-allocations.md, Build order), each stage a new mechanism with its own counted bound: S2 (counted harness, take path; be824e, 49d2ec, b8d65d, 33a0c8, 832763, b9a1cb) and S3 (pmr documents from a per-thread builder, flat sorted values, the batch Region; f26cd00ee, jobs ff0d55..0007e8). The class that ends it is the design's allocation budget per stage; the S3 rulings (C-logs bound at 71.0/72.2 with S5 taking the strata DocField/DocValue 6.0, since src/engine/strata/shard.cc is held by drop-open-verify; D3.3, L1.5's seal, N20 and N21 to S5 after log-full-turn) are in the design's Build order. Remaining stages S4, S5, S1 (S1 waits on the owner's msgpack decision). One review at the end, per the quest."
+        "text": "Per reviews/indexing-allocations-architecture.md (Xapiand:f2c06c1a1): not a loop; rule, no split. Land the S6 head when (1) S6's jobs pass; (2) the design's Proof of A3 runs as a pass/fail job tagged --for A3 (three counted loads per corpus, median at most 59.0 / 91.1, merges and request path as rows, peak RSS beside master's), failing at Xapiand:59d2f6a69; counts_all.sh stops being A3's evidence; (3) D3.3 gets a Debug-only seal on each pended document, set at the swap beside region->seal() and asserted by every mutator of engine::Document and StrataDocument, killing mutant b9ed5cc08 and the original B2 placed-record write; (4) CI green: harness/async_allowlist.tsv classifies the Region's four lock sections (handler.cc:3067, 3119, 3130, 3145) and lowers the lock_shard count to 24, the file joining the quest's set; (5) correctness accepted (B1 by the A3 job, B2 by the region runs). S7 and its 55 / 83 trigger leave the quest as hunt rows. A3 stays at 5x (D223); it splits into its own quest only if the wiki median misses 91.1."
       }
     },
     "indexing-restructure": {
@@ -18676,6 +18682,21 @@
         "todo": "4789a6cd"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-allocations (its journal waits on jobs 261225-135216-eb299e, 261225-135425-be1e6c, 261225-135430-24eace, 261225-135455-34f2bf, 261225-135457-8a8fa7, 261225-135500-6a1b2c, 261225-135502-561b50 and 261225-135511-e77bbc, which passed 1 min ago; new): `campaign status indexing-allocations`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T16:00:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T16:00:42",
+      "by": "campaign",
+      "closed": "architecture review launched (reviews/indexing-allocations-architecture.md, Opus max); the converge ruling follows it and cites its commit",
+      "id": "msg-1478",
+      "settles": {
+        "todo": "8f2f96f5"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-allocations (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-allocations --ruling TEXT`"
     }
   ],
   "pins": [
@@ -39294,7 +39315,8 @@
         "src/database/pool.h",
         "src/database/shard.h",
         "tests/test_group_prepare.cc",
-        "tests/test_engine_strata.cc"
+        "tests/test_engine_strata.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -39322,7 +39344,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T15:53:17",
+      "updated": "2026-12-25T16:26:56",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
