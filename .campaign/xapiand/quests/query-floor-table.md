@@ -20,7 +20,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A3 Before and after per class, speed-floor's driver under `strict`, five rounds, one `exclusive` run for the final table, in `docs/perf/query-floor-wiki.md`, losses stated: every C-wiki class and the C-logs agg cells at most 0.8x X at p50 and p99 on macOS; results identical (an identity test per change).
+- A3 [artifact] `docs/perf/query-floor-wiki.md`: "Final table on master". The arms are named commits, not the branch's code, so its jobs are cited in the doc. Before and after per class, speed-floor's driver under `strict`, five rounds, one `exclusive` run for the final table, in `docs/perf/query-floor-wiki.md`, losses stated, each C-wiki class and C-logs agg cell named as meeting or missing 0.8x X at p50 and p99 on macOS (the target itself moved to query-fixed-cost, D230); results identical (an identity test per change).
 
 
 ## Contracts
