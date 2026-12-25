@@ -45,11 +45,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261224-221009-a1fb74 (resolver); identity (wiki, logs) change 1 261224-221019-7b170d, 261224-221022-3f6d9c;
   change 3 261224-221024-9080d1, 261224-221027-700a3c; change 2 261224-221029-8443e3, 261224-221032-d87f0c; change 4
   261224-221034-5519a8, 261224-221036-c5eea8; strict stage deltas 261224-221107-36efdb, wall 261224-221108-5fc4d6;
-  TSan 261224-221134-54a972; suite 261224-221142-b7a5d3.
+  TSan 261224-221134-54a972; suite 261224-221142-b7a5d3. Test 261224-220956-4fb73b passed (exit 0). The dev build
+  (build/, RelWithDebInfo with tests) is kept for review fixes.
 
 ## Next
 
-1. Read the r3 jobs: stage deltas and wall into docs/perf/query-fixed-cost.md (with the A/A), N11's sub-steps into
+1. (Fresh agent) `campaign wait` the r3 jobs still queued (the quest's slot runs them one at a time; test
+   261224-220956-4fb73b passed). If 261224-220943-66e39a passes 30 minutes, split the chain (at=55d7c63b2
+   at=b19a26307 | at=70dab7cec at=f1f598b32 at=e002c3c99) and resubmit the jobs after it. Read the r3 jobs: stage deltas and wall into docs/perf/query-fixed-cost.md (with the A/A), N11's sub-steps into
    the design's ranking (does QueryDSL/prepare outrank change 5?), the Evidence rows; then the review.
 
 ## Blocked on
