@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review (round 7: D9 D10 D12, design re-check needed before evidence)
+State: in progress (round 8: D14 D15, local runs)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -46,6 +46,38 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
   - Mutant refs over cd0958407 (code 8906de8e5; refs/heads/mutant/log-full-turn/*, from r7/mutants.sh): no-owe-r7
     0932968fb, no-d1-r7 1e4526e8f, no-d9-r7 630cbe2db, no-d12-r7 8744b9673, no-c1-r7 f2e6d0bd6, base-r7 8f6d83f65.
     Local binaries built by r7/build_mutants.sh (swap, build, restore).
+
+- Round 8 (design re-check CHANGES at 8906de8e5: D14 blocking, D15, D16, N9; the lead's ruling Xapiand:9041d152e).
+  Code and tests bdced24be.
+  - D14: class "no call leaves the listing while `measures_mtx_` is held, and no owe schedules once the stop began".
+    Calls under the lock, swept (pool.cc): `measure_open` (map find/emplace), `measure_closed` (find/erase),
+    `settled_unpinned` (find + `LogMeasure::settle()`, atomics only; it answers "owes again" and calls no hook). The
+    autocommit (A1, A2) schedules that after unlocking with its own endpoint (`owe_autocommit(pool, endpoint, false)`).
+    Owe sites, swept (shard.cc): `owe(false)` (A5, A6 via `settled(true)`): the debounce's `touch`, refused -> nothing
+    (the committer_commit fallback is gone); `owe(true)` (an apply past half, A4, O4, O5): posts `fire_autocommit`
+    (committer_commit on the control loop) through `post_detached`, refused once the control is cleared -> nothing,
+    never inline on the applying chore (the same chain reached sync_wait there before); the unpinned re-arm: `touch`,
+    as owe(false). Other `committer_commit`/`schedule_autocommit` callers (a write's autocommit shard.cc
+    `schedule_autocommit`, `commit_blocking`, `app.freed`, `autocommit_and_rearm`) are not the owed checkpoint's and
+    hold no lock. Table: new section "The stop" (S1 Stop 2's debounce stop, S2 its drains, S3 set_control(nullptr),
+    S4 Stop 3's closes) x (owe(false), owe(true), unpinned end); A1/A2 rows name `settle()` and the unlocked
+    schedule; A6 says no failure re-arms at once after S1. Value test: test_log_full_turn
+    `test_the_listing_calls_nothing_under_its_lock` (a listed measure whose owe re-enters `settled_unpinned` and
+    `measure_closed`, settled on a thread joined with a 10 s timeout; `_Exit(1)` on a deadlock).
+  - D15: test switch `XAPIAND_SKIPPED_FLIGHT_HOLD_MS` (shard.cc `commit`): a flight whose turn skipped the barrier
+    waits that long, published, before its checkpoint. The moved case sets 5000 and sends a second FLUSH once A notes
+    the hold: it must not join (the refusal note appears after it). Mutant no-d15-r8 drops shard.cc's
+    `(use == TurnUse::chore || !commit_flight_->skipped)`.
+  - D16: the moved case gives None when `reached` comes before the FLUSH's `refused`, and looks for `done` only
+    before `refused`.
+  - Results (.scratch/xapiand/log-full-turn/r8/<run>/out.txt; binaries xapiand.{head,no-d15-r8,no-d9-r8,no-d12-r8,
+    no-d1-r8}; mutant refs from r8/mutants.sh, built by r8/build_mutants.sh):
+    | Run | Result |
+    |---|---|
+    | unit test_log_full_turn, test_shard_group (head) | OK 24, OK 156 |
+    | unpinned, head | OK: stream 204 0.1 s after its body; follower node1 closes 1,049,387 B (peak 15,729,198, as r7) |
+    | unit test_log_full_turn, no-d14-r8 (8906de8e5's settled_unpinned body) | FAIL: 5 checks of the first case, then `settled_unpinned deadlocked` (the 10 s join timeout, exit 1): a self-deadlock on macOS, not EDEADLK |
+    | moved, head | OK attempt 1: FLUSH 500 refused; reached; holds the flight; second FLUSH 500, refused in its own turn; owed checkpoint completes, barrier skipped; closes 0 B |
 
 ## Next
 
