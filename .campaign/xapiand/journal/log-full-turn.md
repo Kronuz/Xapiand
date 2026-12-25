@@ -1,72 +1,63 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261224-185433-f69812; blocked on lead: converge (6 evidence rounds), no-d1-r6's `--fails-without` refused until it rules
+State: ready for review (round 7: D9 D10 D12, design re-check needed before evidence)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 6 (the lead's question: no-d1-r5's 23e119 PASSED the moved case). Cause: the lead-move write at a copy
-  that still names A its leader is forwarded to A (shard rpc); its frame stays in A's socket while A is stopped
-  and A serves it at its SIGCONT, in a turn (TurnUse::any) whose ack=none barrier passes at the new leader, so
-  `unapplied_` is false when the owed checkpoint's turn comes and D1's skip is never needed. Trace (diag build:
-  mutant + L_INFO in take_turn, r6/diag2/replica_checkpoint_moved.4gtzzkol/node2.log:63-65): `DIAG take_turn
-  'xapiand://node2/moved' use=0 unapplied=true` at 182012.81, right after A's resume, then `DIAG barrier passed`
-  at 182013.78; the root node1 answered that write `504 shard rpc: timed_out` (node1.log:87). It is a race in the
-  test, not round 5's code: with A at node1 (round 4's failing run, r4/moved-nod1) the forward ends `aborted` and
-  A serves nothing; locally no-d1 passed 5 of 5 with A at node2 and failed 2 of 2 with A at node1 (r6/nod1,
-  r6/diag, r6/diag2). D1 is still needed: when the path is reached, no-d1's barrier is refused
-  (`consensus call rejected`, r6/nod1x5/.../node2.log:37-40, A at node2).
-  - Fix (6ad023e76): the owed notice says `its ack=none barrier skipped` when `unapplied_` is still set under its
-    turn (shard.cc commit_group); the case checks it; the lead-move write waits for A's `suspect -> down` at the
-    others; an attempt whose notice lacks it (a turn cleared `unapplied_`) proves nothing and runs again in a new
-    cluster, MOVED_ATTEMPTS = 5. Locally at the head: 10 attempts with the down-wait, 7 reach the path (every A at
-    node1; 3 of 4 with A elsewhere do not), every round passes (r6/head5b: 5 of 5); at no-d1: FAIL `completes its
-    owed checkpoint` (r6/nod1x5b, A at node2).
-  - Mutants: .scratch/xapiand/log-full-turn/r6/mutants.sh (no-d1-r6 f12bd9a62 over 6ad023e76).
-
-- Round 5 (correctness review CHANGES at dbdfaa30f: C1 blocking, C2, N1; M1 is master's, a hunt row).
-  - C1/C2 fix: `owed` is cleared only at the owed autocommit's end (`LogMeasure::settled(failed)`, called once at
-    every end of shard.cc `autocommit` that pinned the index, and at the open's end); while `owes()` holds it owes
-    again, on the debounce (`schedule_autocommit`) after a failure (before the checkpoint, in it, or busy), at once
-    otherwise. `checkpoint()` no longer touches `owed`. Class (one line): owes() implies owed implies an autocommit
-    scheduled or running. Sites: failure before the checkpoint (C1), in it (C2), busy, published past half,
-    published under half, covered by another commit, not pinned / stopping (moot: the reopen settles), the open's
-    replay, a failed in-turn pressure / full-log / COMMIT checkpoint (owed stands). Value test:
-    test_shard_group `test_an_owed_checkpoint_stays_scheduled` (the measure as `LogMeasure`, ShardGroup's base).
-  - C1 test: `test_replica_checkpoint.py BINARY failed`: A2's cases, stream first (no merges to rescue it), under
-    XAPIAND_OWED_CHECKPOINT_FAILS_ONCE (shard.cc `commit`, after its turn: the first owed checkpoint per process
-    throws a non-busy std::runtime_error, the reviewer's probe's shape moved into the file set); also checks the
-    stream follower logged the injected failure. Mutant no-c1-r5: the autocommit's settle removed, checkpoint()
-    settling at once (round 4's mechanism).
-  - N1: closes_notice removed; close_group logs the measure's atomics (no loop hop); the test no longer reads
-    consensus's retained entries (it only printed them).
-  - Scratch: .scratch/xapiand/log-full-turn/r5/ (mutants.sh, build and run logs).
+- Round 7 (converge check CHANGES at 873cb982a: D9 blocking, D10, D11, D12; D13 is the ruling's sentence, the lead's).
+  Master merged first (eb7490f20: stop-registry-task, pool.{h,cc} into the set). Code 8906de8e5, test fix after it.
+  - D9: class "every end of the autocommit and of the open settles the owed checkpoint's attempt". The empty-pin end
+    could not reach the group, so the pool lists each open group's measure by key (`measure_open` at the open's end,
+    before its `settled`; `measure_closed` first in `close_group`, in `refuse_opened_group`, in `~ShardEndpoint`, only
+    when it is the one listed) and `settled_unpinned(key)` settles a failed attempt on it under the lock unlisting
+    takes. Sites, each a row of the doc's new table (12 rows: A1-A6 autocommit, O1-O6 open): A1 the delay switch's
+    stop end, A2 empty pin (closing, not open, open failed, the switch), A3 no group, A4 success, A5 busy, A6 failure
+    before/in the checkpoint or merges' settle; O1 before the group, O2 fenced, O3 failure before listing, O4 not
+    leading, O5 leader, O6 refused opened group. No row says moot. Value tests: test_log_full_turn (listing: unlisted,
+    listed past half -> debounce, listed under half -> clears, replaced by a reopen, unlisted after close; 16 checks),
+    test_shard_group's settled rows (A4-A6), cluster `unpinned` (A2) and `failed` (A6). A1 and O1-O3/O6 are not run
+    by a test: A1 is the test switch's own end; O-ends make no measure or settle on none (by reading).
+  - D12: `TurnUse::checkpoint` became `TurnUse::chore`, passed only by the autocommit (`commit(..., chore)`,
+    `settle_merges`); `checkpoint_in_turn` and every request's commit (COMMIT, FLUSH) are `any` and take the barrier.
+    Class "only the autocommit's turn skips": sites commit's own turn, a joined flight (`CommitFlight::skipped`: an
+    `any` commit never joins a flight that skipped), settle_merges, checkpoint_in_turn. Value test: the moved case's
+    FLUSH at A (a COMMIT is relayed to the leader, search_views.cc commit_database_view, so a FLUSH is the request
+    that commits at a non-leader; nodes run --admin-commands). The joined-flight site has no test (timing).
+  - D10: take_turn notes `takes its autocommit's turn with an ack=none write unapplied, at a replica that does not
+    lead` before the skip (the no-d1 mutant keeps it), and `could not apply an ack=none write before its turn` on a
+    refused barrier. The case waits for the precondition note, then requires the owed checkpoint's completion.
+  - D11: `mark` is taken right after A owes, before A's stop, so no owed checkpoint ends unseen.
+  - Local results (.scratch/xapiand/log-full-turn/r7/<run>/out.txt and its node logs; binaries
+    xapiand.{head,no-d9-r7,no-d12-r7,no-d1-r7}; each `CLUSTER_PROCESS_KEEP=1 quiet light NAME 30 ... -- python3
+    tests/cluster/test_replica_checkpoint.py r7/xapiand.X [unpinned|moved|failed]`):
+    | Run | Result |
+    |---|---|
+    | unit test_log_full_turn, test_shard_group | OK 16, OK 156 |
+    | unpinned, head | OK: stream 204 0.5 s after its body; follower node1 notes the empty pin, closes 1,049,387 B |
+    | unpinned, no-d9-r7 | FAIL: stream 0 (timeout) at 36,241,408 B sent; next write timed out; follower node2 closes with 15,729,198 B owed |
+    | moved, head (after the test's log-wait fix) | OK attempt 1: FLUSH 500 `consensus call rejected`, A node2 notes the precondition, completes `... its ack=none barrier skipped`, closes 0 B |
+    | moved, no-d12-r7 | FAIL only on the FLUSH check: FLUSH 200 and it checkpointed past the barrier |
+    | moved, no-d1-r7 | FAIL only on `completes its owed checkpoint`: FLUSH refused (ok), precondition noted (ok); node1.log:106-108 `takes its autocommit's turn ...`, `could not apply ... consensus call rejected`, `Autocommit ... failed`, retried on the debounce (:110-111) |
+    | A2 default, head | OK: docs 160 in 7.2 s, stream 204 0.1 s after body, every close under 12,582,912 |
+    | failed, head | OK: follower notes the injected failure; closes 1,049,387 B |
+    The first moved run at head failed the FLUSH check only because the test read A's log before the logger wrote the
+    refusal (node3.log:36 had it); the case now waits 5 s for it.
+  - Mutant refs over cd0958407 (code 8906de8e5; refs/heads/mutant/log-full-turn/*, from r7/mutants.sh): no-owe-r7
+    0932968fb, no-d1-r7 1e4526e8f, no-d9-r7 630cbe2db, no-d12-r7 8744b9673, no-c1-r7 f2e6d0bd6, base-r7 8f6d83f65.
+    Local binaries built by r7/build_mutants.sh (swap, build, restore).
 
 ## Next
 
-1. Local (before the jobs): test_shard_group 156 checks pass; `failed` at the head passes (r5/failed-head.out:
-   stream 204 0.1 s after its body, follower peak 15.7 MB, closes at 1.0 MB; docs 160 in 13.6 s); at no-c1-r5 it
-   fails (r5/failed-noc1.out: the stream stalls at 36 MB sent, the follower node3 closes with 15,729,198 bytes owed;
-   docs passes there: merges pay the owed checkpoint, as the reviewer predicted, hence stream first).
-2. Round 5's jobs at b1fb6ad01 (code 0667b05d5 + master): 8b6ab7 C1 `failed` at the head; c6405a its
-   `--fails-without` at mutant/log-full-turn/no-c1-r5 (0866ae705); dfaef1 A2 at the head; cc34c3 at no-owe-r5
-   (d519673e7); c5cf8d D1 `moved` at the head; 23e119 at no-d1-r5 (f5ad9f199); a9e051 A1 at base-r5 (64857b4c9);
-   b5d113 TSan (test_shard_group, test_pool, A2's test); 853feb TSan (`failed`, `moved`); 6ea1a5 build-test.
-   Mutants: .scratch/xapiand/log-full-turn/r5/mutants.sh. Reviewer's probe 261224-154359-84e4d5 (old head) still
-   queued: read it with `campaign job show` when it ends. Then `campaign accept log-full-turn correctness`.
+1. Design-lens re-check of round 7 (the converge ruling's gate); then the lead queues the evidence: `unpinned` at the
+   head and its `--fails-without` at no-d9-r7; `moved` at the head and at no-d1-r7 and no-d12-r7; A1 at base-r7; A2,
+   `failed` (and no-c1-r7, no-owe-r7); A4 (TSan: test_log_full_turn, test_shard_group, test_pool, the cluster cases;
+   build-test). Mutant commits from r7/mutants.sh at the pushed head.
 
 ## Blocked on
 
-1. Converge (round 6): `campaign job submit` refused no-d1-r6's job with "converge log-full-turn: 6 evidence rounds
-   since its last decision". The class here is not the product's: the case must prove its precondition (an
-   unapplied ack=none write at A at the owed checkpoint's turn), and now does by the notice. Ready to queue once the
-   lead rules: `campaign job submit --quest log-full-turn --for A2 --fails-without --commit f12bd9a626d1
-   --level light --minutes 30 --cpus 4 --build '<the head job's>' -- sh -c 'python3
-   tests/cluster/test_replica_checkpoint.py build/bin/xapiand moved'`. Round 6 changed the test file and shard.cc,
-   so per `campaign status` A1 (base), A2 (dfaef1, no-owe, C1 failed/no-c1) and A4 (TSan, build-test) need
-   resubmitting at f10bbf86b+ (mutants base-r6 528d05964, no-owe-r6 30f267fa8, no-c1-r6 0f0a7caad already built).
-1. File set: D1's site is pool.cc:390-397 (`take_turn`), unchanged this round; per the lead's ruling the quest lands
-   after stop-registry-task and takes pool.{h,cc} then.
+1. Evidence budget: `campaign job submit --for` refuses until a design-lens APPROVE after the converge ruling; no
+   tagged job queued this round (the lead's instruction).
 
 ## Messages
 
@@ -113,16 +104,13 @@ missing piece is Xapiand's follower checkpoint.
 |---|---|
 | A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
 | A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: round 6: 261224-185433-f69812 (moved at the head, reaching D1's path); its `--fails-without` at no-d1-r6 not queued (converge); round 5's 23e119 PASSED at no-d1-r5 (cause in Doing); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 5: rows for every end of the owed autocommit (C1, C2, busy, published, not pinned) and the failed case in its Proof section, at 0667b05d5 |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+ |
 | A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
 
-## Review findings (correctness, dbdfaa30f)
+## Review findings
 
-- C1 (blocking), fixed at 0667b05d5: class "owes() implies owed implies an autocommit scheduled or running"; sites
-  and value test in Doing; test 8b6ab7 / c6405a.
-- C2, fixed by the same change: a failed end re-arms on the debounce (unit test's `settled(true)` row).
-- N1, done: no blocking hop at close; the notice logs atomics from close_group.
-- M1: master's (hunt row), not touched.
+- Correctness (dbdfaa30f) C1, C2, N1 fixed, M1 master's: history. Design converge check (873cb982a): D9, D10,
+  D11, D12 in round 7 (Doing); D13 is the ruling's text, the lead's.
 
 ## Result
 
@@ -134,6 +122,18 @@ missing piece is Xapiand's follower checkpoint.
 
 ## Rulings I made
 
+- Round 7, D9: option (b) in Xapiand, no strata change: the pool lists open groups' measures by key (a map node per
+  open group) rather than a catalog lookup (strata's resident pin and try_pin both answer empty on `closing`, and
+  `snapshot()` is O(slots) per call). Settling under the listing's lock is safe: unlisting precedes every close and
+  the entry's destruction, and the owe hook only logs, sets two atomics and touches the debounce.
+- Round 7, D9: the stop end of the delay switch settles too (A1), so every end of autocommit goes through a settle.
+- Round 7, D12: the request in the check is a FLUSH (`--admin-commands` on the moved case's nodes): a COMMIT at a
+  replica that does not lead is relayed to the leader and never takes this replica's turn. A refused barrier is
+  noted at L_WARNING (the failure path only); the precondition note is L_INFO and only on the autocommit's turn, so
+  the leader's turns read no leadership they did not read before.
+- Round 7, D10: the precondition note repeats for each autocommit turn while `unapplied_` stays (its commit and its
+  settle_merges each take one), once per autocommit at most twice.
+
 - Round 5: `owed` is cleared only at the autocommit's end, not by `checkpoint()`: a checkpoint in the turn
   (pressure, full log, COMMIT) that fails leaves the owed autocommit, which is scheduled or running, to settle it, so
   one owner decides every retry. The busy end re-arms twice (settled and autocommit_and_rearm); the debounce
@@ -142,17 +142,6 @@ missing piece is Xapiand's follower checkpoint.
   `take_turn`, pool.cc, outside the file set): the same exit for the owed autocommit, the first one per process.
 - Round 5: master merged (5d4772fea: index_resolver_lru, test_node; no conflict) so the round's evidence runs at
   what lands.
-- Round 4: the switch delays every autocommit, not only the owed one: the debounced autocommit of the RESTORE fires at
-  A's SIGCONT, and its turn (barrier passing while a leader is up) would clear `unapplied_` and pay the owed checkpoint
-  before the others stop, so the mutant would pass. It lives in shard.cc's `autocommit`, in the file set.
-- Round 4: D1's test uses three copies, so the lead moves (two can elect) and the ex-leader is then alone; "the other
-  copy stopped" is every other copy.
-- Round 4: two L_INFO notices, `owes a checkpoint` (shard.cc owe hook) and `checkpointed what it owed` (commit_group,
-  when the owed flag was set), once per half bound each: L_DEBUG compiles out (LOGGER_DEBUG unset), and the test needs
-  both. An in-turn pressure payment is not noted.
-- Round 3: the stream's 503 is fixed in the test (the record cached before the body), not in the product: the
-  defect is request-deadline's A9 (the lead's ruling).
-
 - The threshold counts what a replica applied, not what it received: a checkpoint cuts only what applied
   (consensus core.h:1035), and every entry kind reaches `advance` (strata group.hh:1114-1145).
 - The test runs both cases in one cluster on two indexes (independent groups), so it runs once under 30 minutes;
