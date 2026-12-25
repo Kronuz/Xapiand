@@ -55,6 +55,7 @@
 #include "completion/posix.h"     // for kronuz::journal::PosixIO
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/error.h"         // for engine::Error, engine::errc
+#include "engine/host.h"          // for engine::Host, engine::BlockingScheduler
 #include "engine/host_asio.h"     // for engine::AsioHost
 #include "engine/strata/shard.h"  // for engine::strata::index_options, engine::strata::new_uuid
 #include "engine/sync.h"          // for engine::check_may_block, engine::sync_wait
@@ -66,6 +67,7 @@
 #include "xapiand_strings.hh"      // for strings::format
 #include "strata/core/counted_io.hh"          // for strata::counted_io
 #include "strata/core/work_pool_executor.hh"  // for strata::work_pool_executor
+#include "task.hh"                // for task::current
 #include "work_pool.hh"           // for WorkPool, WorkGroup, WorkItem
 #include "xapiand_exception.h"    // for THROW, Error, MSG_Error, Exception, DocNot...
 
@@ -170,7 +172,19 @@ struct ChoreAwaiter final : WorkItem {
 
 namespace {
 
-// Destroys a WorkGroup on a worker: ~WorkGroup joins the group, which a loop thread must not do.
+// Whether this thread must not block on database work: it runs a reactor loop, or a task on a scheduler that
+// engine::sync_wait does not drive (the stop's drain resumes the control's tasks on the join thread). The rule
+// engine::check_may_block enforces, asked without reporting: every site that chooses where to wait reads it here.
+bool must_not_block() noexcept
+{
+	if (reactor::inside_run()) {
+		return true;
+	}
+	return task::current() && dynamic_cast<engine::BlockingScheduler*>(engine::Host::current()) == nullptr;
+}
+
+
+// Destroys a WorkGroup on a worker: ~WorkGroup joins the group, which a thread that must_not_block() must not do.
 struct Reap final : WorkItem {
 	std::unique_ptr<WorkGroup> group;
 
@@ -275,8 +289,8 @@ IndexChores::~IndexChores()
 	at_end::assert_none("IndexChores", awaited_.load(std::memory_order_acquire) == 0 ? std::string() : "a chore is queued or running");
 
 	// Every chore has resumed its awaiter, though a worker may still be leaving the last one: joining the
-	// group waits for that. Off a loop it is done here, on a loop a worker does it.
-	if (group_ && reactor::inside_run()) {
+	// group waits for that. Where this thread may block it is done here, elsewhere a worker does it.
+	if (group_ && must_not_block()) {
 		auto* reap = new Reap(std::move(group_));
 		pool_.post(*reap);
 	}
@@ -1209,7 +1223,7 @@ DatabasePool::Placed
 DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool adopt)
 {
 	const auto at = std::hash<std::string>{}(comparable_path(path, false).string()) % placing_mtx_.size();
-	assert(!reactor::inside_run());   // the founder lock is held across I/O: never on a reactor thread
+	assert(!must_not_block());   // the founder lock is held across I/O: never on a loop or a task's thread
 	std::lock_guard<std::mutex> placing(placing_mtx_[at]);
 	auto held = held_marker(path);
 	if (held.torn && held.listed) {

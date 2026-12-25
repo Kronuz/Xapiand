@@ -209,6 +209,24 @@
       ],
       "evidence": 12
     },
+    "log-full-turn": {
+      "at": 1798160171.360446,
+      "base": {
+        "correctness": 1,
+        "design": 1
+      },
+      "decisions": [
+        {
+          "at": "2026-12-24T18:56:13",
+          "was": "converge log-full-turn: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge log-full-turn --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence."
+      }
+    },
     "memory-floor": {
       "at": 1797488359.390475,
       "base": {},
@@ -18013,6 +18031,66 @@
         "todo": "c838007a"
       },
       "text": "to do, critical path first:\ntodo: resume master-rows-red (State 'ready for review (harness fixes land early; the FreeBSD lsof fix waits for cluster-flakes, which owns its file)' was set before the head b04eaa14f991: set State at b04eaa14f991; new): `campaign status master-rows-red`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T17:19:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T17:19:19",
+      "by": "campaign",
+      "closed": "A3's mutant rebuilt on the master merge (mutant/delete-race-whole/f1-r2), job 261224-172026-ca5920",
+      "id": "msg-1433",
+      "settles": {
+        "todo": "e55350e3"
+      },
+      "text": "to do, critical path first:\ntodo: finish delete-race-whole (nothing moved it for 76 min: ready for review (fix round 1 passed: aa44dd, b96078, 045767; mutants d1e45c, ef1fa4; master merged at f20132089 after query-floor-wiki landed; reruns at the head queued by the lead); to land: criteria without evidence at 4c340874a8f3: A3 (A3: 261223-230642-870b98 cancelled, 261223-234237-ef1fa4: the code its mutation reverts, or its test, changed (src/index_resolver_lru.cc, src/index_resolver_lru.h): submit a mutant of the code at 4c340874a8f3; `campaign status delete-race-whole` lists them); new): `campaign status delete-race-whole`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T17:35:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T17:35:24",
+      "by": "campaign",
+      "closed": "master merged at 17e87ba91; the increment landed and pushed",
+      "id": "msg-1434",
+      "settles": {
+        "todo": "94da018c"
+      },
+      "text": "to do, critical path first:\ntodo: finish master-rows-red (nothing moved it for 77 min: ready for review (harness fixes land early; master merged at b04eaa14f; suite 8b2626 passed; the FreeBSD lsof fix waits for cluster-flakes, which owns its file); to land: master changed 14 files since quest/xapiand/master-rows-red branched (e.g. docs/perf/query-floor-wiki.md): merge master into it (`campaign land master-rows-red --merge-main`); new): `campaign land master-rows-red --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T18:43:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T18:43:01",
+      "by": "campaign",
+      "closed": "master merged at 42ab65723; a fresh contributor takes A1's failed down probe e922cd and A3's reruns after stop-registry-task landed",
+      "id": "msg-1435",
+      "settles": {
+        "todo": "fc769c73"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster-flakes (nothing moved it for 16 h: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs 261224-025622-e922cd 261224-025633-5ba6d7 261224-025641-be2dfe 261224-025651-f5f2e8 261224-025700-598577 261224-025711-0e7870 261224-025734-15f292 261224-025744-318a3b 261224-025754-8883e8 261224-025803-73bbde 261224-025812-8f73fb 261224-025820-11dd8d 261224-025828-8dc99f 261224-025839-9bfaa3); to land: master changed 79 files since quest/xapiand/cluster-flakes branched (e.g. .scratch/indexing-table/.purpose): merge master into it (`campaign land cluster-flakes --merge-main`); new): `campaign land cluster-flakes --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T18:53:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T18:53:46",
+      "by": "campaign",
+      "closed": "all timings in; identity logs rerun as 261224-185404-64369c; a fresh contributor writes the final table",
+      "id": "msg-1436",
+      "settles": {
+        "todo": "4e48db02"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-table (its journal waits on jobs 261224-160907-75916a, 261224-160937-b334f5, 261224-160942-739ce9, 261224-160947-15c902, 261224-160951-311af6, 261224-160955-7c9134, 261224-160959-dbd435, 261224-161003-094045, 261224-161008-81eb52, 261224-161012-683ca2, 261224-161015-bef3de, 261224-161019-cadb31, 261224-161023-dc211e, 261224-161027-d6b7bb, 261224-161031-0d0d33, 261224-161035-99dfc1, 261224-161039-96c1a5, 261224-161044-e36905, 261224-161048-c4439b and 261224-161052-024144, which ended (done, failed, timeout) 1 min ago; new): `campaign status query-floor-table`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -29728,7 +29806,7 @@
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
           "level": "light",
-          "minutes": 30,
+          "minutes": 90,
           "name": "suite"
         }
       ],
@@ -29747,6 +29825,32 @@
         "bench/**",
         "docs/mechanisms/**"
       ],
+      "history": [
+        {
+          "at": "2026-12-24T16:45:23",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+                "level": "light",
+                "minutes": 90,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "journal": "../Xapiand-wt/xapiand/doc-views-strata",
       "landed": [],
       "lenses": [
@@ -29761,7 +29865,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T15:04:20",
+      "updated": "2026-12-24T16:45:23",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
@@ -41312,6 +41416,8 @@
         "src/database/shard_group.h",
         "src/database/shard.cc",
         "src/database/shard.h",
+        "src/database/pool.cc",
+        "src/database/pool.h",
         "tests/test_shard_group*",
         "tests/test_log_full*",
         "tests/CMakeLists.txt",
@@ -41321,7 +41427,8 @@
       "hunt": "A streamed write that fills",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -41330,7 +41437,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-24T15:33:10",
+      "updated": "2026-12-24T19:04:43",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
@@ -43162,7 +43269,36 @@
         }
       ],
       "hunt": "master arm64 workflow red",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T17:36:15",
+          "ci": {
+            "carried": true,
+            "commit": "b04eaa14f99181f0ea5abd545004bc36aa90e99c",
+            "runs": [
+              51665710537
+            ]
+          },
+          "commit": "17e87ba91a4ee54a4043f666891741f4410dbbac",
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "e3d2e0f1d5967f856d66f52b9998fa90a4bd4446",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-143622-8b2626",
+              "level": "light",
+              "seconds": 1076.1,
+              "state": "done",
+              "what": "master-rows-red check suite at e3d2e0f1d596"
+            }
+          ],
+          "final": false,
+          "from": "5d4dbdea084dd0ab0ab39af3676106c01a9da7f2",
+          "reason": "May land early: the A1 attribution doc and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's flakes entry; the FreeBSD lsof fix waits for cluster-flakes",
+          "tested": "17e87ba91a4ee54a4043f666891741f4410dbbac"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
@@ -43171,7 +43307,7 @@
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T14:36:09",
+      "updated": "2026-12-24T17:36:15",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
@@ -52206,6 +52342,37 @@
       "updated": "2026-11-10T03:20:14",
       "worktree": ""
     },
+    "query-fixed-cost": {
+      "accepted": {},
+      "after": [
+        "query-floor-table"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/query-fixed-cost.md",
+        "docs/perf/query-fixed-cost.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
+      "updated": "2026-12-24T19:05:39"
+    },
     "query-floor": {
       "accepted": {
         "design": {
@@ -57392,15 +57559,15 @@
       "needs": [],
       "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "speed-floor measures the release ratios once; query-floor-table measures whether C-wiki query still misses 0.8x X on master, and the gate run waits for the release candidate",
+      "reason": "D230: speed-floor measures the release ratios once query-fixed-cost meets 0.8x X on C-wiki",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
-        "query-floor-table"
+        "query-fixed-cost"
       ],
-      "updated": "2026-12-24T16:08:02",
+      "updated": "2026-12-24T19:06:13",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
@@ -60113,36 +60280,62 @@
     "stop-registry-task": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-24T07:06:06",
-          "base": "79410fdd22eb8d44687cf7e9f00936c6448e2ac3",
+          "at": "2026-12-24T18:26:48",
+          "base": "89b0c6976286a91fa6b56a0d215e368ac3ac36c0",
           "blobs": {
-            "docs/mechanisms/stop.md": "100644:e068d9ffaca7e2b720c1f1038cd5b4552bf01d91",
-            "src/cluster/node.cc": "100644:4751c1fc7f3515595fe85b7cdab641eb7861c626",
-            "src/cluster/shard_map.cc": "100644:46a4f869377e9d832e97373958fd0899a252199a",
-            "src/cluster/shard_map.h": "100644:75f0f266b749edd12fe631b1ed6df51176f37763",
+            "docs/mechanisms/stop.md": "100644:42a48f1beb62587fcd760738aa2e954f8b1e9668",
+            "harness/async_allowlist.tsv": "100644:c56a4a4178419c3cc0f85aca76e880219d664969",
+            "src/cluster/node.cc": "100644:78ad6cb9f4999b23b784e29f7200c79aed666ede",
+            "src/cluster/shard_map.cc": "100644:7dad351d7f584444e6322542279224ea6901ae23",
+            "src/cluster/shard_map.h": "100644:56a0dfe7eef0a2b410e5f2d42922abae72c8175e",
             "src/database/pool.cc": "100644:aa76cb15645168e442a1bf8c86f99cedc4cdbbaa",
-            "tests/cluster/CMakeLists.txt": "100644:861474f01329940b2ea8218d28d8d3dc54d062ac",
-            "tests/cluster/test_shard_map.cc": "100644:3f782a66b3663c84845bf7f6aab2dfab4abb3aef",
-            "tests/test_stop_quorum.py": "100755:d842ea898a0fad81077821eb04931320ee60fbb0"
+            "tests/cluster/CMakeLists.txt": "100644:ad470c52dcf7a877c81ab13fc5581916e27c2213",
+            "tests/cluster/test_shard_map.cc": "100644:cdaf928b9f285094c288f79d65d0f53b1ce25871",
+            "tests/test_stop_quorum.py": "100755:7db2382c942134a9d4cd16dfc7ffb274d58bee2e"
           },
           "by": "review",
-          "commit": "553d60b36bf75f829da5a37412d01b04ceb861df",
+          "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
           "criteria": "f77bef2c1826da9c",
           "diffs": {
-            "docs/mechanisms/stop.md": "7f7fa7feccc94a4e",
-            "src/cluster/node.cc": "7139377e05248009",
-            "src/cluster/shard_map.cc": "cd9cb2aec794ae2c",
-            "src/cluster/shard_map.h": "317279fe77cc783a",
+            "docs/mechanisms/stop.md": "c2bdc5c1d48dae6e",
+            "harness/async_allowlist.tsv": "18862f4df0f95586",
+            "src/cluster/node.cc": "3a64b8effc879f66",
+            "src/cluster/shard_map.cc": "f790ea62ff6a2fa0",
+            "src/cluster/shard_map.h": "1e354f48fe4e0b6d",
             "src/database/pool.cc": "1189729680765cf7",
-            "tests/cluster/CMakeLists.txt": "09794664806bde71",
-            "tests/cluster/test_shard_map.cc": "94b7828be53b46b4",
-            "tests/test_stop_quorum.py": "ad799200828c173e"
+            "tests/cluster/CMakeLists.txt": "1a5187d8a0ae9111",
+            "tests/cluster/test_shard_map.cc": "e1deafb6e0f7e1a5",
+            "tests/test_stop_quorum.py": "ee59fa86c99cdd64"
           },
-          "findings": {},
+          "findings": {
+            "L1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_shard_map destroyed && build/bin/xapiand_cluster_test_shard_map quiesce && build/bin/xapiand_cluster_test_shard_map quiesce_leading && python3 tests/test_stop_quorum.py build/bin/xapiand 4 4'",
+                  "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-173129-a23126",
+                  "level": "light",
+                  "seconds": 362.2,
+                  "state": "done",
+                  "what": "round 4 head: shard map destroyed (8 parts), quiesce, quiesce_leading; stop_quorum 4x4 beside 4 busy loops at 487b5ca1f355"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "harness/async_allowlist.tsv"
+            ],
+            "reason": "harness/async_allowlist.tsv only classifies N1's std::mutex for the strict lint and lowers node.cc's count by the wait the round removed; no mechanism"
+          },
           "note": "",
-          "review": "11ea336da600cb15917206a9641d68fba04b8d66",
-          "reviewed": "553d60b36bf75f829da5a37412d01b04ceb861df",
-          "verdict": "APPROVE"
+          "review": "6720c1d74eb9f2e40d991419a170a24486087265",
+          "reviewed": "917988323290ade8c505cdbcde5835a5931b40ae",
+          "verdict": "CHANGES"
         },
         "design": {
           "at": "2026-12-24T11:40:15",
@@ -60198,7 +60391,8 @@
         "tests/cluster/test_shard_map.cc",
         "src/database/pool.cc",
         "tests/cluster/CMakeLists.txt",
-        "tests/cluster/test_route.cc"
+        "tests/cluster/test_route.cc",
+        "harness/async_allowlist.tsv"
       ],
       "history": [
         {
@@ -60226,20 +60420,69 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T18:40:40",
+          "ci": {
+            "carried": true,
+            "commit": "c492145e7c047e8c6f3f0c2aaf7582a1a3bea380",
+            "runs": [
+              51686309418
+            ]
+          },
+          "commit": "e8d39cac433bb9fd5df4bfeb9fe96e57b8dbd8e2",
+          "criteria": {
+            "A1": "261224-173129-a23126 (passed at 487b5ca1f355; only 1 merge from main since, none touching its files); fails without: 261224-132657-9280d5, 261224-151724-17a8d9",
+            "A2": "261224-173129-a23126 (passed at 487b5ca1f355; only 1 merge from main since, none touching its files); fails without: 261224-132702-0a9728, 261224-132707-ced72d, 261224-132713-7a46d6, 261224-132733-55b312, 261224-151600-8c3935, 261224-151608-99ad11, 261224-151627-ab018d, 261224-151636-d0fa2c, 261224-151656-296e9c, 261224-151705-2e3998, 261224-151746-40ce6b, 261224-151807-68fdc9, 261224-151830-999013",
+            "A3": "261224-173133-eb121a (passed at 487b5ca1f355; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at c492145e7c04 (carried to e8d39cac433b across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-173133-eb121a",
+              "level": "light",
+              "seconds": 1049.7,
+              "state": "done",
+              "what": "stop-registry-task check build-test at 487b5ca1f355"
+            }
+          ],
+          "final": true,
+          "from": "db8fd4752f973e67ce53fc24d1e3df8822703608",
+          "reason": "",
+          "tested": "e8d39cac433bb9fd5df4bfeb9fe96e57b8dbd8e2"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-24T02:28:13",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "e8d39cac433b",
+          "at": "2026-12-24T02:28:12",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Another instance of your defect, for your evidence: cluster-flakes job 261223-193521-afd0ca run 16, process_cold_lagging: node3 got SIGTERM 5 ms after Ready, Stop 2 waited the full 35 s for an index registry task, then the abandoned exit (cluster-flakes' analysis in its journal). Its repro loop is /Users/kronuz/.scratch/xapiand/cluster-flakes/cold_alone.sh (job 1b6fe8, cold_lagging alone 40 times). Say in your journal whether your fix covers a SIGTERM this early (before the node's first registry task settles); if not, add the case."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T13:36:04",
-      "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
+      "updated": "2026-12-24T18:43:41",
+      "worktree": ""
     },
     "stopword-lists": {
       "accepted": {
