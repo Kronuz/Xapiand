@@ -18386,6 +18386,21 @@
         "todo": "ab9e538d"
       },
       "text": "to do, critical path first:\ntodo: resume query-fixed-cost (nothing moved it for 2 h: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261225-005146-ede92c passed at 82ab8870e (test_query_fixed_cost and test_index_delete; the delete seam is now locked and keeps its callable alive, after 261225-000526-ae60fb caught a reset racing a delete's steps); new): `campaign status query-fixed-cost`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T03:03:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T03:03:24",
+      "by": "campaign",
+      "closed": "held: round 2 (the ruled D60c amendment, moved assertions, docs) is in progress; one durability review at its head",
+      "id": "msg-1457",
+      "settles": {
+        "todo": "e6df85a4"
+      },
+      "text": "to do, critical path first:\ntodo: review merges-settle-at-stop (its journal says waiting on jobs 261225-025425-efc1b8 261225-025427-be861f 261225-025430-3478eb 261225-025433-8c59f0 261225-025435-cb17ff (ready for review at 2190d29ebf6f544e921d778b1b477a13bc026da2; blocked on lead: the open's sync contract); then launch its correctness review; new): `campaign set merges-settle-at-stop status=review`"
     }
   ],
   "pins": [
