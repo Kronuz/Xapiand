@@ -5,6 +5,12 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
 
 ## Doing
 
+- 2026-12-25 T1 session 2, A1's window: the first test shape passed at the mutant. Probes (timestamps at the hold and
+  each delayed apply) showed why: one RESTORE's B is one entry, placed before its log sync, so the shutdown's chore scope
+  ran before B applied, with nothing uncommitted (no hold), and the power cut kept B from committing at all. Now B is two
+  RESTOREs (B1 applied and uncommitted, B2 placed), and the test waits until B2's apply has begun
+  (ShardApplication::delayed_writes, shard_group.h) before the power cut and the shutdown. At the mutant (local TSan,
+  .scratch/.../run/mut3.log) both ack=none arms FAIL with signal 6; quorum arms pass (nothing left to apply).
 - 2026-12-25 T1 session 2: merged origin/master (faultlab list, Xapiand:a12fec57c). Wrote the lifecycle table and
   the deadlock check (docs/mechanisms/pool-shutdown.md). Then the fix (pool.cc, pool.h, shard.cc), the test switches
   and the A1/A2 tests.
@@ -16,9 +22,14 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
 
 ## Next
 
-1. Code: per-partition closer threads in begin_shutdown, ShardEndpoint::close_for_shutdown, close_group once,
-   commit_blocking on a closed group, turns refused after the close.
-2. tests/test_shutdown_applies.cc (single node, old crash shape) and the follower case; TSan build; mutant.
+1. Code written (uncommitted until it compiles): pool.cc `close_groups` (a closer thread per partition) and the
+   turn's refusal once the group closed; shard.cc `close_for_shutdown` (the rule), `close_group` once,
+   `commit_blocking` on a closed group; test switches XAPIAND_CLOSE_COMMIT_HOLD_MS (pool.cc h.commit) and
+   XAPIAND_GROUP_APPLY_DELAY_US (shard_group.cc, per write).
+2. Tests: tests/test_shutdown_applies.cc (single node, old crash shape, arms cut/clean x none/quorum, each in a child
+   process: the abort is the parent's FAIL line); tests/test_shutdown_applies_follower.py (3 nodes, the follower
+   stopped under the leader's ack=none RESTOREs until 1.5 s past its Stop 3).
+3. TSan build (build-tsan, -G Ninja), run both, then the mutant (.scratch/.../make_mutant.sh), then jobs.
 
 ## Blocked on
 

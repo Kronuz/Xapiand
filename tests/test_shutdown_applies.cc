@@ -21,8 +21,9 @@
  */
 
 // The pool's shutdown closes each group before the catalog's close chore runs (docs/mechanisms/pool-shutdown.md).
-// A RESTORE's slice A is checkpointed; its slice B is acknowledged with no checkpoint. Then the shard, still
-// pinned, sees the power go or not. Its Shard goes, then the node shuts down while B's applies are still running.
+// A RESTORE's slice A is checkpointed; its slice B is acknowledged with no checkpoint, in two RESTOREs (B1 applied,
+// B2 placed). Once B2's apply runs, the shard, still pinned, sees the power go or not. Its Shard goes, then the
+// node shuts down in the middle of B2's apply.
 // Every write is slowed on the group's chore (XAPIAND_GROUP_APPLY_DELAY_US), and the close chore holds its chore bit
 // for a while (XAPIAND_CLOSE_COMMIT_HOLD_MS). Without the early close, an apply's lease-less read (`find_key`) meets
 // the chore's check-in, and strata's owner check aborts (write_lease::check_read). Each arm runs in a child process
@@ -38,9 +39,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -51,6 +54,7 @@
 #include "database/flags.h"
 #include "database/pool.h"
 #include "database/shard.h"
+#include "database/shard_group.h"     // for ShardApplication::delayed_writes
 #include "engine/chores.h"
 #include "engine/document.h"
 #include "engine/strata/io_options.h"   // for engine::strata::posix_io_options
@@ -70,6 +74,8 @@ extern "C" const char* __tsan_default_options() { return "handle_abort=1"; }
 
 extern char** environ;
 
+using namespace std::chrono_literals;
+
 namespace {
 
 namespace fl = kronuz::faultlab;
@@ -77,8 +83,10 @@ namespace fl = kronuz::faultlab;
 constexpr std::size_t CHECKPOINTED = 200;   // slice A: written, then checkpointed
 constexpr std::size_t REPLACED = 50;        // slice B: A's first 50 again, at version 2
 constexpr std::size_t ADDED = 200;          // slice B: new keys
-constexpr const char* APPLY_DELAY_US = "2000";   // per write on the group's chore: B's 250 apply over 0.5 s
-constexpr const char* CLOSE_HOLD_MS = "300";     // the close chore's hold of its chore bit, inside B's applies
+constexpr std::size_t B1 = 100;             // slice B's first RESTORE; the rest is the second
+constexpr std::size_t STARTED = 10;         // B2's writes applied when the shutdown begins
+constexpr const char* APPLY_DELAY_US = "2000";   // per write on the group's chore: B2's 150 apply over 0.3 s
+constexpr const char* CLOSE_HOLD_MS = "300";     // the close chore's hold of its chore bit, inside B2's apply
 
 const char* const ARMS[] = {"cut_none", "cut_quorum", "clean_none", "clean_quorum"};
 
@@ -168,7 +176,19 @@ int run_arm(const std::string& arm) {
 			b[j].doc = make(b[j].term, "b " + std::to_string(i));
 			b_keys.push_back(i);
 		}
-		restore(shard, b);   // acknowledged: placed (ack=none) or applied (ack=quorum), never checkpointed
+		// Two RESTOREs: the second's turn waits for the first's apply (ack=none's barrier), so B1 is applied and
+		// uncommitted, which makes the close chore commit (and hold), and B2 is placed, its apply still to run.
+		std::vector<SliceWrite> b2(std::make_move_iterator(b.begin() + B1), std::make_move_iterator(b.end()));
+		b.resize(B1);
+		for (std::size_t j = 0; j < b2.size(); ++j) {
+			b2[j].idx = j;
+		}
+		restore(shard, b);
+		restore(shard, b2);   // acknowledged: placed (ack=none) or applied (ack=quorum), never checkpointed
+		// The shutdown begins with B2's apply running: its first writes applied (at ack=quorum, all of them).
+		while (ShardApplication::delayed_writes.load() < CHECKPOINTED + B1 + STARTED) {
+			std::this_thread::sleep_for(1ms);
+		}
 		if (cut) {
 			fs->power_off_after(0);   // the power goes: the close's checkpoints and syncs fail
 		}

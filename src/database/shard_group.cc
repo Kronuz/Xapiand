@@ -357,6 +357,7 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 	std::map<std::string, engine::rev, std::less<>> written;   // a key's version after this command's writes so far
 	for (std::size_t w = 0; w < command.writes.size(); ++w) {
 		if (delay.count() != 0) {
+			delayed_writes.fetch_add(1, std::memory_order_relaxed);
 			std::this_thread::sleep_for(delay);
 		}
 		const auto& write = command.writes[w];
