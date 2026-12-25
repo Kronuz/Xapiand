@@ -18646,6 +18646,36 @@
       "closed": "ruled (a): consensus stays at bc89f1a in indexing-allocations; cert-ca-replace keeps its consensus bump with identity.cc and takes CMakeLists.txt back after indexing-allocations lands; recorded in both quest files",
       "id": "msg-1474",
       "text": "indexing-allocations S5a: consensus 2aa14c6 does not build here: src/cluster/identity.cc:372 (no conversion from JoinToken to Identity; consensus c9620a7 changed ct::join), which cert-ca-replace's own identity.cc commits (e9fc2c49b..0ccef3eec) adapt, outside this file set. I put consensus back at bc89f1a (Xapiand:661c87eb5) so the strata/prospect bump verifies; strata b0d2321f builds over it as 153f0d02 did. Options: (a) recommended: cert-ca-replace keeps its consensus bump with its identity.cc changes and lands it after this quest; (b) add src/cluster/identity.* to this file set and I port only the join call. Tell me if you rule (b)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T14:58:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T14:58:22",
+      "by": "campaign",
+      "closed": "both reviews already accepted (design at ed94b96, correctness at 9093b49 with C1 confirmed by 261225-135538-a799fd); status set to review; it waits only on the macOS x86_64 CI rerun (runner lost communication)",
+      "id": "msg-1476",
+      "settles": {
+        "todo": "ad3b07eb"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-make-before-break (its journal says waiting on jobs 261225-135538-a799fd 261225-135541-ae348b 261225-135545-4cb5de (ready for review at consensus:9093b49, C1 fixed by D8; CI running at it); then launch its correctness and design review; required probes, the last round's Not run: correctness: No local or TSan build of my own (CI's TSan passed at this head). macOS, ASan/UBSan and gcc CI were still running when this was written. C2 was read, not run. The probe checks one shutdown shape (host 1's `drain()` with no call in flight). It does not check a rotation racing a peer's `drain()`, or a peer that `drain()`s and then `stop()`s, where calls should end `not_connected` or `timed_out`. N5's 30 s was read, not run.; new): `campaign set consensus-make-before-break status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T15:45:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T15:45:05",
+      "by": "campaign",
+      "closed": "read: all 8 fix-round jobs passed; A3 met on logs (47.72), short on wiki (94.44 vs 91.1); parked until prospect-merge-positions lands for the prospect bump and recount",
+      "id": "msg-1477",
+      "settles": {
+        "todo": "4789a6cd"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-allocations (its journal waits on jobs 261225-135216-eb299e, 261225-135425-be1e6c, 261225-135430-24eace, 261225-135455-34f2bf, 261225-135457-8a8fa7, 261225-135500-6a1b2c, 261225-135502-561b50 and 261225-135511-e77bbc, which passed 1 min ago; new): `campaign status indexing-allocations`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -27392,6 +27422,66 @@
     },
     "consensus-make-before-break": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:00:05",
+          "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "blobs": {
+            "CMakeLists.txt": "100644:01ff7cd7d7108563cbf56f252a86baa69fcaee26",
+            "docs/mechanisms/host-connection.md": "100644:80545c73749f9514983b837596845d0503d1fe61",
+            "docs/mechanisms/host-transport.md": "100644:818d1404a55cf9b74af84992571852b3b5da54e5",
+            "docs/mechanisms/rpc-lane.md": "100644:4395137ddd9840ef26ab5b5242591a082a888581",
+            "include/consensus/transport/host_transport.h": "100644:31cfb7ff63461e392336af75c89b4c281fb64f6b",
+            "include/consensus/transport/links.h": "100644:c5e90afc7478d1dfca030ccb0d591523f5ee0356",
+            "include/consensus/transport/rpc.h": "100644:cb9de2d99bead6b15951fc04a9d60c92685707a2",
+            "test/transport/groups_test.cc": "100644:6839ff743508d842437fb77790aa85e8ebf8b72a",
+            "test/transport/mutant_commit.py": "100755:0bff03f72e404818b2c41103534129e37742e04c",
+            "test/transport/rotate_test.cc": "100644:0fc957cffbc717dda9274e29e5dfb156a63f836e",
+            "test/transport/rpc_host_test.cc": "100644:df6b26cc65101773fdbcda3a3d298f68717eba17",
+            "test/transport/rpc_mutants.py": "100644:6346b55ad5aa1eb1fd200b3a904361b21fc738d4",
+            "test/transport/rpc_test.cc": "100644:e489e1f49d5850b705da2c309cc70aed525f41a4"
+          },
+          "by": "review",
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": "a7172240e2e83777",
+          "diffs": {
+            "CMakeLists.txt": "77a876541879f849",
+            "docs/mechanisms/host-connection.md": "d50580e59fa70299",
+            "docs/mechanisms/host-transport.md": "e85719220c3459ab",
+            "docs/mechanisms/rpc-lane.md": "b7ad3e8753e1aa70",
+            "include/consensus/transport/host_transport.h": "14e8b40dfdaa3457",
+            "include/consensus/transport/links.h": "ba89ceee9976f07d",
+            "include/consensus/transport/rpc.h": "f09bb85e589e6589",
+            "test/transport/groups_test.cc": "a81784482d91c77d",
+            "test/transport/mutant_commit.py": "e68fa4c40d4ccf89",
+            "test/transport/rotate_test.cc": "5027340be7ffe9c6",
+            "test/transport/rpc_host_test.cc": "a7a6019db28b10b9",
+            "test/transport/rpc_mutants.py": "625d870abe2ad7ba",
+            "test/transport/rpc_test.cc": "318edc1f0e7c4cad"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build -R 'consensus_transport_(rpc|rpc_host_(fetch|shutdown|peer-shutdown)|rotate_(calls|peer-calls|drain-by|held-caller|held-server|stream-both))$' --output-on-failure",
+                  "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-135538-a799fd",
+                  "level": "light",
+                  "seconds": 18.4,
+                  "state": "done",
+                  "what": "A1 A2 C1: rpc, rpc_host fetch/shutdown/peer-shutdown, rotate calls/peer-calls/drain-by/held-*/stream-both"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "8a97ef2b0ee489d714c33daee328c206f4c1c25a",
+          "reviewed": "ed94b96174b911cb5fa179129de59b59c92a1dac",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-25T13:27:17",
           "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
@@ -27480,9 +27570,9 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T13:27:17",
+      "updated": "2026-12-25T14:58:29",
       "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
     },
     "consensus-recover-gate": {
@@ -39232,7 +39322,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T13:41:35",
+      "updated": "2026-12-25T15:53:17",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
@@ -53176,7 +53266,34 @@
       "updated": "2026-11-08T15:41:07"
     },
     "prospect-merge-positions": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:49:00",
+          "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "blobs": {
+            "docs/mechanisms/document-views.md": "100644:f18a087b1b32523faa5ca672e8028b13e507fc9c",
+            "docs/mechanisms/merge-positions.md": "100644:c638755ba42e85c4fe2acc3925e0f0f47f8abb26",
+            "include/prospect/merge.hh": "100644:87139ce8bb1c42ad23836574baae84f1392b3eb3",
+            "include/prospect/reader.hh": "100644:c99dcb6abb45fe50137ec16416798affecfd9857",
+            "test/merge_positions_test.cc": "100644:8e6c2ac8eba83e4418cb251b10f1c079e2078d2d"
+          },
+          "by": "review",
+          "commit": "00012a95c23da2c7667c80b2c1754cffbc93d4a8",
+          "criteria": "bfe8f32209bd2e03",
+          "diffs": {
+            "docs/mechanisms/document-views.md": "a975efdb091cf059",
+            "docs/mechanisms/merge-positions.md": "0b85a4069cc72c2a",
+            "include/prospect/merge.hh": "fb1e578fffb6d909",
+            "include/prospect/reader.hh": "3b007f2f95b01f75",
+            "test/merge_positions_test.cc": "3511fcd18326246c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "678f4bdab96b60d8818fa10a3209a9fcaafb9017",
+          "reviewed": "de44b6611e06900397ea9f93739e370f1550ab64",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
       "branch": "quest/xapiand/prospect-merge-positions",
@@ -53196,23 +53313,62 @@
         "test/merge_positions_test.cc",
         "test/background_merge_test.cc",
         "test/CMakeLists.txt",
-        "docs/mechanisms/merge-positions.md"
+        "docs/mechanisms/merge-positions.md",
+        "docs/mechanisms/document-views.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/prospect-merge-positions",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T15:52:23",
+          "ci": {
+            "commit": "de44b6611e06900397ea9f93739e370f1550ab64",
+            "runs": [
+              51840645826
+            ]
+          },
+          "commit": "00012a95c23da2c7667c80b2c1754cffbc93d4a8",
+          "criteria": {
+            "A1": "261225-140404-f7880a (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md); fails without: 261225-143635-ff919e",
+            "A2": "261225-140404-f7880a (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md)",
+            "A3": "261225-140410-b357c9 (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md); fails without: 261225-140413-235399, 261225-140417-eb0523",
+            "A4": "261225-140423-755e2a (build-test, `campaign verify`: 64 of 64; holds at 00012a9, docs-only); [ci] CI run 51840645826 at de44b66: 8 of 9 green (both sanitizers, FreeBSD, Linux, macOS x86_64); macos-arm64 \"not acquired by Runner\" (infrastructure, no test ran): rerun for the lead; no run for the docs-only 00012a9",
+            "A5": "[artifact] docs/mechanisms/merge-positions.md (prospect:de44b66)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+              "commit": "de44b6611e06900397ea9f93739e370f1550ab64",
+              "docs": [
+                "docs/mechanisms/document-views.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-140423-755e2a",
+              "level": "light",
+              "seconds": 710.8,
+              "state": "done",
+              "what": "prospect-merge-positions check build-test at de44b6611e06"
+            }
+          ],
+          "final": true,
+          "from": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "reason": "",
+          "tested": "00012a95c23da2c7667c80b2c1754cffbc93d4a8"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: phase4-gate is blocked and holds all of include/** and test/** as a placeholder; this quest touches two headers and three merge tests and lands before phase4-gate starts",
       "repo": "../prospect",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
-      "updated": "2026-12-25T13:41:52",
-      "worktree": "../prospect-wt/xapiand/prospect-merge-positions"
+      "updated": "2026-12-25T15:52:28",
+      "worktree": ""
     },
     "prospect-min-should-match": {
       "accepted": {
