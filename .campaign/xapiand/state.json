@@ -58491,19 +58491,69 @@
         "src/database/shard.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T11:48:23",
+          "ci": {
+            "carried": true,
+            "commit": "a5c7fb7f90ada500375c99fbe3adaa4cea588474",
+            "runs": [
+              51800627721
+            ]
+          },
+          "commit": "bb7117dbb46284c97a221d0faf2160121ff864c3",
+          "criteria": {
+            "A1": "261225-095442-ea0329 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095447-594eae (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095427-72cd88 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-053114-8bebe6, 261225-053117-2d6be0, 261225-053119-8df28a",
+            "A2": "261225-095442-ea0329 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095447-594eae (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095436-1975e2 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files)",
+            "A3": "261225-095457-2ff3f0 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-053117-2d6be0, 261225-053119-8df28a",
+            "A4": "[artifact] docs/mechanisms/pool-shutdown.md",
+            "A5": "261225-105242-49fdb7 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095422-febe1d (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095452-fe0f2b (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-064711-c55edd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "f7a6f7af4962d2dfeebcb59412ad30fafd3ce141",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-105242-49fdb7",
+              "level": "light",
+              "seconds": 1470.8,
+              "state": "done",
+              "what": "shutdown-applies-race check build-test at f7a6f7af4962"
+            }
+          ],
+          "final": true,
+          "from": "84533b901e3c54bb35b77889eaa43438867b1c9d",
+          "reason": "",
+          "tested": "bb7117dbb46284c97a221d0faf2160121ff864c3"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-25T03:51:03",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "bb7117dbb462",
+          "at": "2026-12-25T03:51:03",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead ruling (quest file Decision 2026-12-25): option B; src/database/shard.cc added to the file set; faultlab link on master at a12fec57c. A fresh contributor is building it."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T11:46:32",
-      "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
+      "updated": "2026-12-25T11:48:49",
+      "worktree": ""
     },
     "single-flight-budget": {
       "accepted": {
