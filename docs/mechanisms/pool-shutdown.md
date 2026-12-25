@@ -74,3 +74,15 @@ waits: an open in flight, a turn holder, and the group's loop and chore.
 4. A turn holder waits on its own group, peers or chores, never on a closer.
 
 The open lock's holders wait only on loops, and no loop waits on a closer, so no cycle forms.
+
+## Tests
+
+- `tests/test_shutdown_applies.cc`: one node in the old crash test's shape. Slice A is checkpointed, then B goes in
+  two RESTOREs (B1 applied, B2 placed). The Shard is still pinned when B2's apply begins
+  (`ShardApplication::delayed_writes`), and then the power goes or not. The shutdown follows, and every acknowledged
+  write reads back after the restart. Each arm runs in a child process, so an owner-check abort is the parent's FAIL
+  line.
+- `tests/test_shutdown_applies_follower.py`: three nodes. A follower stops while its leader's ack=none RESTOREs keep
+  arriving, until 1.5 s past its Stop 3. It exits 0 with no failed assert and no sanitizer report.
+- Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc), and
+  `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`).
