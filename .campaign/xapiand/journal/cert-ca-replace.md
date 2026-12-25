@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on landings: log-full-turn (F4 cause 2: the lead ruling 2026-12-24, a database fix quest; rotate-stall reruns after it); waiting on jobs 261224-105751-c519de 261224-105752-614386
+State: waiting on jobs 261225-100508-03b6db 261225-100509-606c5e (stall-control and rotate-stall x2 at the merged head d5dc0c700: the converge ruling's decider)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,24 +12,17 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Round 6 (lead's architecture ruling, fb5395db7): merged master (root-pin-index) at 48eb7fce8; the node-side narrowing timer drafted and discarded uncommitted (.scratch/.../f4/narrow.patch kept as scratch); the driver's clause, unit `driver` rows, mutant `settle-on-reports` (0b747b4f0), switch XAPIAND_CLUSTER_CA_DRAINED_MS, the design and mechanisms notes at 514dbff43; per_member 1.1 ms at ca7ccb027; msg-8's off-curve row at the bundle commit; rotate-stall gated on `unverified` and run clean three times (Evidence).
 - Round 7 (lead's resume, attribution first): F4 cause 2 attributed with diagnostic builds and a no-rotation control (Blocked on); unit `cut` root-caused on the fake clock and fixed in Renewal (211152cb9), mutant `stale-expiry` df779ac64.
+- Round 8 (lead's converge ruling 2026-12-25): merged origin/master at 322e33ee5 (log-full-turn; one conflict in tests/cluster/CMakeLists.txt, both sides kept: this quest's process cases and master's stop_quorum); the consensus pin edit in CMakeLists.txt stays until indexing-allocations lands. d5dc0c700: the no-rotation control as case `stall-control` (the review's section 3), rotate-stall's setup shared, and a write at both ends before each stream (A9 re-cache, master's).
 ## Next
-- Lead, 2026-12-24 (unit `cut` under load): done at 211152cb9, see Doing and Evidence.
-
-1. **F4 cause 2, the lead's ruling** (Blocked on): the fix is outside this quest's file set (src/database/shard.cc, shard_group.cc) and consensus-drain-feed's premise is refuted. Once fixed: rerun rotate-stall and the no-rotation control, refill docs/perf/ca-replace-rotation-stall.md.
+1. **The converge ruling's decider** (lead, 2026-12-25): jobs 261225-100508-03b6db (stall-control) and 261225-100509-606c5e (rotate-stall twice) at d5dc0c700. Both pass: refill docs/perf/ca-replace-rotation-stall.md (in-window p99 for N16's trigger), rewrite docs/mechanisms/ca-replace.md's Control-close row from the not_leader count, then steps 2-4 and `campaign verify`. rotate-stall fails: to the design review with the control's result, no instance fix.
 2. At ready for review: unit `driver` `--for A1` and `--fails-without` at `settle-on-reports` (0b747b4f0); unit `bundle` `--fails-without` at `key-check-head` (eafe4ab1b); rotate-stall `--for A1` and `--fails-without` at `settle-on-reports` (that mutant's rotate-stall failure must show `unverified` above 0).
 3. Mutants not built yet: the driver's (trusting counts up members only; settle without `signed`; deadline from the step's start). Built, with their jobs once `--for` is allowed: `cut-edge-only` 1d4bda28e, `cut-kept` 2ae4992aa, `cut-no-leaf-check` e5d773b4d (unit `cut`, A2); `cut-ignored` 8c05358ac (partition-through-settle, A3); `qlt-cut-kept` eeb9bf525 (quorum-loss-trusting, A3); `late-save-arm-at-r`, `cold-all-ca-first`, `stall-drain-5s` (after item 1), `issuer-errors` 09536e7cf, step 2's fd7e85c50, 6cc5e2dfa, 9c01f86de.
 4. At ready for review: A1 `live`, `live-file`, `rotate-stall`; A2 `blip`, `down-during`, `down-before`, `late-save`; A3 `crash-K1`..`K6`, `crash-save`, `partition-K3/K5`, `partition-through-settle`, `quorum-loss-trusting`, `cold-trusting/-resigning` with `--for`, and each mutant `--fails-without` (`--build "<the probe's cmake line> && cmake --build build -j4 --target xapiand xapiand_cluster_test_ca_replace"`, `--cpus 4`).
 
 ## Blocked on
 
-**F4 cause 2 (attributed, the lead's to rule: outside this quest's file set).** Neither H1's rotation nor H2. It is Xapiand only and needs no rotation: a 64 MiB paced stream into /stall/'s leader with no CA replacement fails the same way (control `nostall.py`, two runs: 504 `timed_out` after 72 s, then the second stream 503 "The index is busy: its turn did not come in time"). Chain, from node logs with diagnostic lines (.scratch/xapiand/cert-ca-replace/f4c2/, patches kept there, reverted in the tree):
-1. The leader's upload proposes 1 MiB chunk entries (handler.cc propose_upload); after 4-18 MiB the group refuses `LogFull` (`XDIAG propose group=4 LogFull`), so propose_entry runs `checkpoint_in_turn()` (shard_group.cc:1042).
-2. `checkpoint_in_turn` takes the shard's turn (shard.cc:908, `turn took ... shard.cc:913` in the diag build), and `group.checkpoint()` completes in 70 ms (shard_group.cc:876, `group.checkpoint done group=4`), but `co_await group.read_applied([&] { on_checkpoint(); })` (shard_group.cc:881; on_checkpoint is `eng->checkpointed()`, shard.cc:593) never returns: no `turn released` for that index after it, the propose never resumes.
-3. The view stops reading: StreamedBody pauses at 4 MiB queued (write_route.cc:386-390, `XDIAG body pause queued=4194304`, no resume), so the leader grants no credit (lane dump: S's `in{lim=25165904 rcv=25165904 cons=22347856}` frozen from 316 s to the abort).
-4. A rotation at either end then drains a link that holds S, a started call that can never end, until `drain_by` (30 s): 504 `aborted`, `rotate_aborted` 1 at the rotating end. Calls placed meanwhile wait in `pending` (keepalive, ping, forward_write) and the root judges the sender down (load 503/expired). With no rotation the same S ends `timed_out` at its own deadline.
-Gen 2's 503 `not_leader: 1` in the first run is the same stall seen earlier: node1's lane to node2 retired at once at the drain (no live call), so S had already ended at the leader, not on a draining link. Not yet known: why read_applied waits while the turn is held (an apply that needs the turn, or the open chunked upload). Smallest fix candidates, unbuilt: (a) run on_checkpoint's read_applied after the turn is released in checkpoint_in_turn; (b) make propose_entry's LogFull path not wait under the turn. Needs src/database/ in a quest's file set and one probe (which side read_applied waits on) before code. Options for this quest: (1) the lead opens a database fix quest and this quest's rotate-stall waits on it; (2) rotate-stall streams below the log bound (16 MiB) meanwhile. Recommendation (1); consensus-drain-feed closes refuted.
+**F4 cause 2**: master's, closed by log-full-turn (Xapiand:48b4bec4e), merged at 322e33ee5 (the lead's converge ruling 2026-12-25; architecture review Xapiand:df3abb825). The round-7 attribution chain is this journal's Blocked on at da623a20e and the f4c2 scratch logs; its two fix candidates were unproven and are dropped.
 
 **root-pin-index's rate**: landed; per_member set (Rulings).
 
@@ -39,7 +32,7 @@ Edits outside the file set, built ahead as assigned (the lead widens the set whe
 
 ## Open findings
 
-**F4 (rotate-stall's stream does not survive a rotation).** Cause 1 closed by the driver's clause (settle waits drain_by + one handshake, 35 s, after the last progress): `unverified` 0 at every node before each generation and across each settle, in all three clean runs. Cause 2 attributed (Blocked on): a streamed upload's LogFull checkpoint never releases the shard's turn (shard_group.cc:881 under shard.cc:908); no rotation needed.
+**F4 (rotate-stall's stream does not survive a rotation).** Cause 1 closed by the driver's clause (settle waits drain_by + one handshake, 35 s, after the last progress): `unverified` 0 at every node before each generation and across each settle, in all three clean runs. Cause 2 master's, closed by log-full-turn (merged at 322e33ee5); the merged head's rotate-stall and stall-control decide F4 (Next 1).
 
 ## Evidence
 
@@ -81,20 +74,14 @@ F2 jobs (queued at 84867f733, no `--for`): 261223-213602-349216, the probe of ev
 
 ## Messages
 
+- Lead's resume (2026-12-25, converge ruling, no id): merged (Doing, round 8); rotate-stall and the control queued as jobs at the merged head; A9 re-cached in the test, not fixed; evidence round after their result.
+
 - Lead's message (2026-12-24, architecture ruling, no id): done in order. 1. The node-side narrow was never committed; the worktree draft is reverted (scratch patch only). 2. docs/design/ca-replace.md's settle sentence corrected, plus its two other settle-timing claims (the step table row and "Keep the old"); the mechanisms note's F4 section is the clause with its failure row (a member judged down). 3. The clause, unit `driver` rows, mutant `settle-on-reports`, switch XAPIAND_CLUSTER_CA_DRAINED_MS (5 s for every case but live, live-file, rotate-stall). 4. rotate-stall with no settle hold and the gates: fails on cause 2, which is a group leader's rotation with a call in flight at generation 2 (and the sender's at 3): stopped and Blocked on. `--for` jobs wait for the lead's ruling.
 - msg-8 (key-check mutant survived): the state_files damage (one base64 character) fails d2i_X509 before the key check, so the check went unexercised. Unit `bundle` gains a CA whose point is moved off the curve (it parses, its key does not decode): refused naming ca.pem; at the mutant it fails (:316). Mutant re-cut at head as key-check-head (eafe4ab1b); its `--fails-without` job waits for ready for review.
 
 - msg-9 (rotate-stall's stream 504 aborted at both rotations, a not_leader write: cause 2 or new?): reproduced at consensus 2aa14c6. The load's not_leader refusals are gone (0 of 2280), so cause 2 is closed for the load. The stream still fails, from a new cause: F4 cause 1 (the settle's trust write aborts the draining link, `unverified` 0 -> 1 at the abort). Cause 2, a not_leader at a rotation, is still open. Open findings has F4; cause 1 is ruled (a) by the lead, and cause 2 is Next 1.
 - msg-7 (crash-K5's pair check failed at 6605e33cf): crash-K5 passed at 4ad153c22 (consensus 2aa14c6) locally, pair check 11 samples, one run; probe 261224-090753-089e16 repeats it. Not attributed: one pass does not prove the cause was cause 2.
 - msg-8 (key-check mutant survived): not done this session (assigned the pin step only); Next 1 carries it.
-
-- msg-6 (pin index to root-pin-index, membership_root.* and the bench moved there; merge main after it lands, set per_member then; keep quorum-loss-trusting and the design note going): membership_root.* not touched this round. Built quorum-loss-trusting (unit block, process case, mutant `qlt-cut-kept`), filled the perf table and the design note's result with the ruling; Next 2 holds the merge, the bench's removal and per_member; Blocked on names it.
-
-- msg-5 (F2 re-check CHANGES, D9 blocking; take the reviewer's fix; fold N17-N21, N19 a row; build with unit `cut`, its pending-round variant, mutant `cut-edge-only`): table updated (docs/mechanisms/ca-replace.md "The cut cell": the condition checked at Unheard, each load and each invariant run while down, once per episode; the mark through the episode's backoffs; rows for D9, N18, N19; N20's and N21's tests; N22's rate sentence). Built in `Renewal::cut`/`unheard`/`rearm`, `evaluate` = invariant then cut; unit `cut` covers D9 and its variant; mutant jobs per Next 2.
-- msg-4 (node.* and tests/cluster/CMakeLists.txt to stop-registry-task until it lands): this round edits both, built ahead on this branch: node.cc's `on_standing` calls `renewal_->unheard` (2 lines); tests/cluster/CMakeLists.txt adds the `cut` case and the renewal-rate bench target. Master merged when it lands.
-- msg-3 (F2 ruled (a): the lifecycle table first, then a design check, then the code with partition-through-settle and its mutant): the table is committed in docs/mechanisms/ca-replace.md "The cut cell" (every state, Unheard/Heard and the round's events, races incl. resume mid-settle, a leader heard during the round, two CAs in steady state, a whole-cluster partition, the duplicate-boot clock; a test per row). State is blocked on the design check; no code until it passes.
-- msg-1 (duplicate-boot-clock edits tests/cluster/test_membership.cc): this quest has not edited test_membership.cc and does not need to; nothing changed.
-- msg-2 (F1 cause 2 to consensus-graceful-close; continue the other items; state_files :1859): State set to working. The state_files failure at test_cluster_node.cc:1859 (jobs 261223-170018-8dab4a, 261223-173519-a0174a) was fixed in the F1 round (Doing, "Lead's message": the undecodable CA key refused by name; mutant job 261223-195313-0b9c31 queued). Round 4 ran K3, K4, K6 (OK) and built late-save, crash-save, partition-K3/K5, cold, rotate-stall (Evidence); the renewal-rate measurement is not started (Next 3).
 
 ## Result
 
