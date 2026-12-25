@@ -52,13 +52,18 @@ is mutant/shutdown-applies-race/skip-early-close, Xapiand:4a39a6d5dc13 (pushed),
 |---|---|
 | A1 | 261225-043530-648430 and 261225-043533-b88c4d (test_shutdown_applies, runs 1-25 and 26-50); 261225-043535-aba2b1 (follower case, 5 rounds); fails-without at the mutant: 261225-043548-f790d1 (test_shutdown_applies), 261225-043551-09720a (follower case) |
 | A2 | 261225-043530-648430, 261225-043533-b88c4d (every arm reads back all 250 acknowledged writes at ack=none and ack=quorum, after a power cut and after a clean stop); 261225-043538-fed101 (test_indexing_restructure_crash) |
-| A3 | the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment (one place; the doc links it); the mutant's fails-without jobs above |
+| A3 | 261225-043548-f790d1, 261225-043551-09720a (the mutant that skips the early close, and with it the catch-up, killed by both A1 tests); the rule named once at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment, linked from the doc |
 | A4 | [artifact] docs/mechanisms/pool-shutdown.md |
 | A5 | 261225-043557-591404 (campaign verify: build-test); [ci] CI at the pushed head |
 
 ## Result
 
 None yet.
+
+## Messages
+
+- msg-1 (lead: option B ruled, shard.cc in the file set, faultlab link at Xapiand:a12fec57c): done. Merged origin/master,
+  built option B in this session (see Doing and Evidence).
 
 ## Rulings I made
 
