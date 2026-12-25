@@ -2409,12 +2409,7 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		entry = IndexPin();
 	}
 	if (!entry) {
-		if (pool.settled_unpinned(endpoint.path)) {
-			// A close that is refused keeps the group: it owes again on the debounce. Unmarked, the next attempt's
-			// pinned end marks it if it still owes (shard-checkpoint.md, A2).
-			L_DEBUG("Autocommit of {} finds no pin: its open group owes its checkpoint again", repr(endpoint.to_string()));
-			owe_autocommit(pool, endpoint, false);
-		}
+		// MUTANT: no D9, the empty-pin end settles nothing
 		co_return false;
 	}
 	const auto start = std::chrono::steady_clock::now();
