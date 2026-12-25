@@ -1,6 +1,6 @@
 # merges-settle-at-stop: journal
 
-State: waiting on jobs 261225-031102-9e093d 261225-031105-9d877e 261225-031107-ae8407 261225-031110-1fc35a 261225-031112-86f456 261225-031125-fc0a03 261225-031127-666e7f (ready for review at b0d2321f3dc5347ebfedc64b4fe65547766ede58)
+State: waiting on jobs 261225-031102-9e093d 261225-031105-9d877e 261225-031107-ae8407 261225-031110-1fc35a 261225-031112-86f456 261225-031125-fc0a03 261225-031127-666e7f 261225-031456-45c64c (ready for review at b0d2321f3dc5347ebfedc64b4fe65547766ede58)
 Quest: .campaign/xapiand/quests/merges-settle-at-stop.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,7 +52,7 @@ Nothing.
 | A1 | 261225-031105-9d877e (all cases); fails-without 261225-031107-ae8407 (mutant shutdown-settles-r2, shutdown_publishes), 261225-031110-1fc35a (mutant close-removes-output-r2, close_removes_output) |
 | A2 | 261225-031105-9d877e (open_reclaims, named_files_survive); fails-without 261225-031112-86f456 (mutant open-reclaims-r2, open_reclaims) |
 | A3 | 261225-031105-9d877e (shutdown_cancels_running, shutdown_threaded) |
-| A4 | 261225-031105-9d877e (shutdown_crash, open_crash); TSan 261225-031125-fc0a03 (merges_settle, background_merge, catalog_teardown, defer_io), 261225-031127-666e7f (index_test) |
+| A4 | 261225-031105-9d877e (shutdown_crash, open_crash); TSan 261225-031125-fc0a03 (merges_settle, background_merge, catalog_teardown, defer_io), 261225-031127-666e7f (index_test), 261225-031456-45c64c (round 1 TSan rerun at the head) |
 | suite | 261225-031102-9e093d (`campaign verify`, incl. index and defer_io with the moved assertions) |
 | A5 | docs/mechanisms/merges-settle-at-stop.md (strata:b0d2321f) |
 
