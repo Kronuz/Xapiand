@@ -43661,7 +43661,8 @@
         "docs/dev/platform-rows-red.md",
         "docs/dev/flakes.md",
         "harness/stored_stream.sh",
-        "harness/gate7c_rows.sh"
+        "harness/gate7c_rows.sh",
+        "tests/cluster/test_cluster_process.py"
       ],
       "history": [
         {
@@ -43724,12 +43725,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, cluster-flakes' file",
       "repo": ".",
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T19:44:54",
+      "updated": "2026-12-24T20:58:06",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
