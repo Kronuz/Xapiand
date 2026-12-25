@@ -31607,6 +31607,35 @@
       "title": "Engine reads, search, and error kinds",
       "updated": "2026-11-08T13:25:14"
     },
+    "engine-stage-split": {
+      "accepted": {},
+      "after": [
+        "query-fixed-cost"
+      ],
+      "checks": [
+        {
+          "cmd": "campaign-build-test",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/engine-stage-split.md",
+        ".scratch/xapiand/engine-stage-split/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
+      "updated": "2026-12-24T20:36:52"
+    },
     "evidence-by-inputs": {
       "accepted": {},
       "after": [],
