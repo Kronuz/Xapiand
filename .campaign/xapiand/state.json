@@ -44258,6 +44258,8 @@
     "msgpack-map-pool": {
       "accepted": {},
       "after": [],
+      "base": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+      "branch": "quest/xapiand/msgpack-map-pool",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -44278,6 +44280,7 @@
         "CHANGELOG.md",
         "CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/msgpack-map-pool",
       "landed": [],
       "lenses": [
         "correctness"
@@ -44289,9 +44292,10 @@
       ],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
-      "updated": "2026-12-24T19:57:39"
+      "updated": "2026-12-24T19:58:13",
+      "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
