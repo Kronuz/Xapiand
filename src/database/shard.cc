@@ -773,14 +773,25 @@ ShardEndpoint::close_group()
 // The rule of the pool's shutdown (docs/mechanisms/pool-shutdown.md): a group closes under its index's turn before
 // the catalog's close chore takes the chore bit. Its close catches up to the commit index with no peer and idles the
 // group's chore, so no apply reads off the lease (strata index.hh, check_in) while the close's chores run. The turn
-// skips the ack=none barrier, which at a leader of several copies waits for a quorum.
+// skips the ack=none barrier, which at a leader of several copies waits for a quorum. A turn that does not come in
+// time is asked for again: the catalog's close waits on its holder's pin anyway.
 task::task<void>
 ShardEndpoint::close_for_shutdown()
 {
 	if (!group_) {
 		co_return;
 	}
-	auto turn = co_await take_turn(DB_WRITABLE, {}, TurnUse::shutdown);
+	Turn turn;
+	while (!turn) {
+		try {
+			turn = co_await take_turn(DB_WRITABLE, {}, TurnUse::shutdown);
+		} catch (const engine::Error& exc) {
+			if (exc.kind != engine::errc::busy) {
+				throw;
+			}
+			L_WARNING("The shutdown still waits for the turn of {} to close its group", repr(to_string()));
+		}
+	}
 	close_group();   // blocks the closer's thread, a sync_wait's, on the group's loop and chore
 }
 

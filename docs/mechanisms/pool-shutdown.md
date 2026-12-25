@@ -27,6 +27,19 @@ leader of several copies it waits for a quorum that may be stopping too. The clo
 without a peer. What they do not cover stays in the log, and the next open replays it. That includes an
 uncommitted suffix, a checkpoint refused Busy, and a close whose syncs fail.
 
+## No open after the snapshot
+
+Each closer walks one snapshot of its partition, but the catalog takes pins and opens until its own shutdown begins,
+after the walk. So no index opens once `begin_shutdown` ran: the pool's `resolve`, the first step of every open (a
+new key, a failed key's retry, a reopen after a close), refuses it with `not_available`. That covers each late
+opener in one place: a group's frame's wake (`wake_index`), a drop's last open (`end_drop`), and a pin that read
+`finished_` just before `finish()` set it.
+
+The check reads `shutdown_` under `shutdown_mtx_`, which `begin_shutdown` holds while it sets it and starts the
+closers. The catalog registers a key's slot (state `opening`) before its open runs `resolve`. So an open that passed
+the check has its slot in the snapshot, and the closer's resident pin waits for that open's end and then closes its
+group: the walk drains the opens in flight without a step of its own.
+
 ## Who runs it
 
 `begin_shutdown`'s first call starts one closer thread per catalog partition and returns. `join` and the destructor
@@ -36,10 +49,10 @@ Then it starts its partition's `catalog.shutdown()`. The closers are threads of 
 which run on the transition pool, and on checkpoints, whose seal builds run on the work pool. On either pool it
 could starve the work it waits for.
 
-A closer whose turn does not come within the turn's timeout (`DB_TIMEOUT`), or whose close throws, logs it and goes
-on to the next key. A key whose close threw is reported with the failed commits ("its journal replays it at the
-next open"). A key whose turn timed out keeps its group open. Its holder's pin keeps the catalog's close from it
-until the holder lets go, and that close then runs as it did before this mechanism.
+A closer whose turn does not come within the turn's timeout (`DB_TIMEOUT`) logs it and asks again, until it comes.
+The catalog's close waits on the holder's pin anyway. A closer whose close throws, whatever it throws, logs it and
+goes on to the next key. Such a key is reported with the failed commits ("its journal replays it at the next open"),
+once even when the catalog's close reports it uncommitted too.
 
 ## Lifecycle
 
@@ -51,7 +64,9 @@ The states of one open grouped index: **open** (the group applies), **turned** (
 | The early `close_group` while other pins are live (`group_chores_off`'s swap) | turned | the closer: its chore pin and the turn | the group's loop and chore (close: checkpoints, `close_row`, `leave`, the chore idle) | the close task's end (`run_blocking`) | `group_closed_` set; the engine's chores swap to the device chores and `group_chores_` goes. Safe: every user of the engine's chores holds the turn (writes, `fresh`'s refresh, `check`, `set_metadata`, `settle_merges`, a RESTORE slice's `InlineEngine`), or holds no pin (`commit_blocking`). The other pins' reads (views, `get`, `find_key`, `written_key`, `written_count`, `stats`, `metadata`) take no chores → closed |
 | `begin_shutdown`, first call | - | the joiner (`join`, `~DatabasePool`) | nothing | - | closer threads start; `join` waits on `Shutdown::cv` |
 | The closer's `pin_chore` | open | the closer: nothing | an open in flight (a transition worker) | the open's end | a resident pin, or none for a closed key |
-| The closer's `take_turn(TurnUse::shutdown)` | open | the closer: its pin | the turn's holder, at most `DB_TIMEOUT` | the holder's release | → turned; on timeout, open, left to the catalog |
+| An open in flight at the closer's snapshot | opening | a transition worker | - | - | it passed `resolve`'s check, so its slot is in the snapshot; the closer's pin below waits for it |
+| An open that begins after the closer's snapshot (a wake, `end_drop`, a late pin, a failed key's retry) | free, failed, closing | a transition worker (`resolve`) | - | - | refused `not_available`: the slot fails, its pins get the error, no group opens |
+| The closer's `take_turn(TurnUse::shutdown)` | open | the closer: its pin | the turn's holder, `DB_TIMEOUT` a try | the holder's release | → turned; on a timeout it asks again |
 | A local placement (ack=none) applying | open, turned | the group's chore | - | - | applied, then covered by the close's checkpoints; if a checkpoint fails, kept in the log |
 | A remote leader's append arrives | open, turned | the group's loop | - | - | applied as above |
 | A remote leader's append arrives | closed, closing | the transport | - | - | dropped: the row is closed; its frame calls the wake hook, which `finish()` and the destructor cut (`stop_wakes`) |
@@ -71,7 +86,9 @@ waits: an open in flight, a turn holder, and the group's loop and chore.
    co_await under a shard's turn"). The close's seal builds run on the work pool, which no closer occupies.
 3. The closer holds one index's pin and turn at a time. An open of another index needs neither. An open of this
    index cannot start while it is pinned open.
-4. A turn holder waits on its own group, peers or chores, never on a closer.
+4. A turn holder waits on its own group, peers or chores, never on a closer. It needs no open either: one it asks
+   for once the shutdown began is refused, not waited on. So the closer's repeated turn wait ends when the holder
+   lets go, which the catalog's close waits for too.
 
 The open lock's holders wait only on loops, and no loop waits on a closer, so no cycle forms.
 
@@ -81,7 +98,8 @@ The open lock's holders wait only on loops, and no loop waits on a closer, so no
   two RESTOREs (B1 applied, B2 placed). The Shard is still pinned when B2's apply begins
   (`ShardApplication::delayed_writes`), and then the power goes or not. The shutdown follows, and every acknowledged
   write reads back after the restart. Each arm runs in a child process, so an owner-check abort is the parent's FAIL
-  line.
+  line. Its late_open arm holds the closer past its snapshot (the pool's `close_step` seam) and opens a key first then.
+  The open is refused. Without the refusal the key's group applies B2 while its close chore holds the chore bit.
 - `tests/test_shutdown_applies_follower.py`: three nodes. A follower stops while its leader's ack=none RESTOREs keep
   arriving, until 1.5 s past its Stop 3. It exits 0 with no failed assert and no sanitizer report.
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc), and

@@ -553,6 +553,9 @@ class DatabasePool {
 	// Starts the shutdown once (docs/mechanisms/pool-shutdown.md): a closer thread per partition closes its open groups,
 	// then starts the catalog's shutdown, which ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
+	// Whether begin_shutdown ran: no index opens from then on (h.resolve), so every open the closers' snapshot
+	// misses is refused. Read under shutdown_mtx_, which orders it with the closers' start.
+	bool shutdown_began();
 	void close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state);
 
 	// The indexes a drop closed and whose next open deletes them, by key, with their groups (docs/mechanisms/index-delete.md).
@@ -826,6 +829,9 @@ public:
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;
+
+	// Test seam: called by each shutdown closer once it took its partition's snapshot, before it closes a group.
+	std::function<void()> close_step;
 
 	// The dropped indexes' files, moved out of their paths before anything of them is deleted, and the intents of the
 	// deletes in progress: `<journal>.deleted`.

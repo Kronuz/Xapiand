@@ -31,16 +31,21 @@
 // After the restart, every acknowledged write reads back at its version, at ack=none and at ack=quorum. The journal
 // and the index are on faultlab's faultfs in its durable mode (F_FULLFSYNC), so the log keeps what the close did
 // not checkpoint.
+// The late_open arm opens a key first after the closers took their snapshot (held there by the pool's close_step),
+// as a group's frame's wake or a pin that read finished_ just before it was set does. The open is refused; without the
+// refusal its group applies B2 while its close chore holds the chore bit, and the owner check aborts.
 //
-//   xapiand_test_shutdown_applies [arm]     cut_none, cut_quorum, clean_none, clean_quorum (all by default)
+//   xapiand_test_shutdown_applies [arm]     cut_none, cut_quorum, clean_none, clean_quorum, late_open (all by default)
 
 #include "test_harness.h"
 
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -88,7 +93,7 @@ constexpr std::size_t STARTED = 10;         // B2's writes applied when the shut
 constexpr const char* APPLY_DELAY_US = "2000";   // per write on the group's chore: B2's 150 apply over 0.3 s
 constexpr const char* CLOSE_HOLD_MS = "300";     // the close chore's hold of its chore bit, inside B2's apply
 
-const char* const ARMS[] = {"cut_none", "cut_quorum", "clean_none", "clean_quorum"};
+const char* const ARMS[] = {"cut_none", "cut_quorum", "clean_none", "clean_quorum", "late_open"};
 
 std::string key_of(std::size_t i) { return "Ks" + std::to_string(i); }
 
@@ -140,6 +145,86 @@ void restore(Shard& shard, std::vector<SliceWrite>& writes) {
 		CHECK_FALSE(w.error);
 		CHECK_FALSE(w.missed);
 	}
+}
+
+// The writes of one RESTORE with `n` new keys from `first`, at version 1.
+std::vector<SliceWrite> slice(std::size_t first, std::size_t n) {
+	std::vector<SliceWrite> writes(n);
+	for (std::size_t j = 0; j < n; ++j) {
+		writes[j].idx = j;
+		writes[j].term = key_of(first + j);
+		writes[j].doc = make(writes[j].term, "b " + std::to_string(first + j));
+	}
+	return writes;
+}
+
+// The late_open arm, in the child: the shutdown begins with an empty catalog and its closer held past its snapshot.
+// A key's first open then is refused. Were it to open, B1 (applied, uncommitted) and B2 (placed) go in at ack=none,
+// and the closer lets go once B2's apply runs: the key is in no snapshot, so its close chore meets that apply.
+int run_late_open() {
+	const std::string path = "shutdown_applies_late_open.db";
+	const std::string journal = path + ".journal";
+	std::filesystem::remove_all(path);
+	std::filesystem::remove_all(path + ".replicas");
+	std::filesystem::remove_all(journal);
+	auto fs = device();
+	const int flags = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | DB_ACK_NONE;
+	{
+		Node node(*fs, journal);
+		struct Seam {
+			std::mutex mtx;
+			std::condition_variable cv;
+			bool held = false;
+			bool released = false;
+			void release() {
+				std::lock_guard<std::mutex> lk(mtx);
+				released = true;
+				cv.notify_all();
+			}
+		} seam;
+		node.pool.close_step = [&seam] {
+			std::unique_lock<std::mutex> lk(seam.mtx);
+			seam.held = true;
+			seam.cv.notify_all();
+			seam.cv.wait(lk, [&] { return seam.released; });
+		};
+		std::thread joiner([&node] { (void)node.pool.join(); });   // the shutdown, before finish()
+		struct Releases {
+			Seam& seam;
+			std::thread& joiner;
+			~Releases() {
+				seam.release();
+				joiner.join();
+			}
+		} releases{seam, joiner};
+		{
+			std::unique_lock<std::mutex> lk(seam.mtx);
+			seam.cv.wait(lk, [&] { return seam.held; });
+		}
+		std::optional<Shard> shard;
+		try {
+			shard.emplace(pin_index(node.pool, path, flags), flags);
+		} catch (const engine::Error& exc) {
+			CHECK_EQ(static_cast<int>(exc.kind), static_cast<int>(engine::errc::not_available));
+			std::fprintf(stderr, "  late_open: refused: %s\n", exc.description().c_str());
+		}
+		CHECK_FALSE(shard.has_value());   // a key opened after the closers' snapshot: it races its close chore below
+		if (shard) {
+			engine::sync_wait(shard->ready());
+			auto b1 = slice(0, B1);
+			auto b2 = slice(B1, REPLACED + ADDED - B1);
+			restore(*shard, b1);
+			restore(*shard, b2);
+			while (ShardApplication::delayed_writes.load() < B1 + STARTED) {
+				std::this_thread::sleep_for(1ms);
+			}
+			shard.reset();
+		}
+	}
+	std::filesystem::remove_all(path);
+	std::filesystem::remove_all(path + ".replicas");
+	std::filesystem::remove_all(journal);
+	return testh::failures == 0 ? 0 : 1;
 }
 
 // One arm, in the child: A, checkpointed; B, acknowledged; the power cut or not with the Shard still held; the
@@ -258,7 +343,7 @@ bool spawn_arm(const char* self, const char* arm) {
 
 int main(int argc, char** argv) {
 	if (argc > 2 && std::string(argv[1]) == "child") {
-		return run_arm(argv[2]);
+		return std::string(argv[2]) == "late_open" ? run_late_open() : run_arm(argv[2]);
 	}
 	const std::string filter = argc > 1 ? argv[1] : "";
 	int failed = 0;

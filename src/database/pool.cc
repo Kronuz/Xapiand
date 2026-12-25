@@ -813,6 +813,11 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 	h.resolve = [this](const IndexCatalog::opening& op) -> std::unique_ptr<kronuz::journal::IO> {
 		namespace fs = std::filesystem;
 		const std::string path(op.key);
+		// No index opens once the shutdown began (docs/mechanisms/pool-shutdown.md, "No open after the snapshot"): its
+		// group would apply past the closers' snapshot. An open that passed this check is in that snapshot.
+		if (shutdown_began()) {
+			throw engine::Error(engine::errc::not_available, "The index " + repr(path) + " does not open: the pool is shutting down");
+		}
 		// The journal's directory holds the journal's files only: an index there would break its next scan.
 		if (!journal_.empty() && inside(path, journal_)) {
 			throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " is inside the journal's directory " + repr(journal_) + ", a reserved name");
@@ -1976,12 +1981,25 @@ DatabasePool::begin_shutdown()
 }
 
 
+bool
+DatabasePool::shutdown_began()
+{
+	std::lock_guard<std::mutex> lk(shutdown_mtx_);
+	return shutdown_ != nullptr;
+}
+
+
 // One partition's shutdown, on a thread of its own (docs/mechanisms/pool-shutdown.md, "Who runs it"): each open group
 // closes under its index's turn, then the catalog's shutdown runs its close chores.
 void
 DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state)
 {
-	for (const auto& slot : catalog.snapshot()) {
+	const auto slots = catalog.snapshot();
+	if (close_step) {
+		close_step();
+	}
+	for (const auto& slot : slots) {
+		std::optional<std::string> failure;
 		try {
 			engine::sync_wait([](DatabasePool& pool, std::string key) -> task::task<void> {
 				auto pinned = co_await pool.pin_chore(Endpoint(key));
@@ -1990,15 +2008,14 @@ DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> stat
 				}
 			}(*this, slot.key));
 		} catch (const engine::Error& exc) {
-			if (exc.kind == engine::errc::busy) {
-				L_WARNING("The shutdown did not get the turn of {} in time: its group closes with the index, once its holders let go", repr(slot.key));
-				continue;
-			}
-			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), exc.description());
-			std::lock_guard<std::mutex> lk(state->mtx);
-			state->failed.push_back(slot.key);
+			failure = exc.description();
 		} catch (const std::exception& exc) {
-			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), exc.what());
+			failure = exc.what();
+		} catch (...) {   // nothing leaves a closer's thread
+			failure = "an unknown exception";
+		}
+		if (failure) {
+			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), *failure);
 			std::lock_guard<std::mutex> lk(state->mtx);
 			state->failed.push_back(slot.key);
 		}
@@ -2311,6 +2328,9 @@ DatabasePool::join(std::chrono::steady_clock::time_point wakeup)
 		return false;
 	}
 	if (!std::exchange(state.reported, true)) {
+		// A key whose early close threw can be uncommitted at the catalog's close too: reported once.
+		std::sort(state.failed.begin(), state.failed.end());
+		state.failed.erase(std::unique(state.failed.begin(), state.failed.end()), state.failed.end());
 		for (const auto& key : state.failed) {
 			L_WARNING("The last commit of {} failed: its journal replays it at the next open", repr(key));
 		}
