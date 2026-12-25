@@ -18058,6 +18058,21 @@
         "todo": "fc769c73"
       },
       "text": "to do, critical path first:\ntodo: finish cluster-flakes (nothing moved it for 16 h: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs 261224-025622-e922cd 261224-025633-5ba6d7 261224-025641-be2dfe 261224-025651-f5f2e8 261224-025700-598577 261224-025711-0e7870 261224-025734-15f292 261224-025744-318a3b 261224-025754-8883e8 261224-025803-73bbde 261224-025812-8f73fb 261224-025820-11dd8d 261224-025828-8dc99f 261224-025839-9bfaa3); to land: master changed 79 files since quest/xapiand/cluster-flakes branched (e.g. .scratch/indexing-table/.purpose): merge master into it (`campaign land cluster-flakes --merge-main`); new): `campaign land cluster-flakes --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T18:53:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T18:53:46",
+      "by": "campaign",
+      "closed": "all timings in; identity logs rerun as 261224-185404-64369c; a fresh contributor writes the final table",
+      "id": "msg-1436",
+      "settles": {
+        "todo": "4e48db02"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-floor-table (its journal waits on jobs 261224-160907-75916a, 261224-160937-b334f5, 261224-160942-739ce9, 261224-160947-15c902, 261224-160951-311af6, 261224-160955-7c9134, 261224-160959-dbd435, 261224-161003-094045, 261224-161008-81eb52, 261224-161012-683ca2, 261224-161015-bef3de, 261224-161019-cadb31, 261224-161023-dc211e, 261224-161027-d6b7bb, 261224-161031-0d0d33, 261224-161035-99dfc1, 261224-161039-96c1a5, 261224-161044-e36905, 261224-161048-c4439b and 261224-161052-024144, which ended (done, failed, timeout) 1 min ago; new): `campaign status query-floor-table`, read them, or park it with a reason"
     }
   ],
   "pins": [
