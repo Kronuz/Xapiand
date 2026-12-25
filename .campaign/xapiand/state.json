@@ -31610,6 +31610,8 @@
     "engine-stage-split": {
       "accepted": {},
       "after": [],
+      "base": "f7f464340b05071aec10721807d3dba8ecf1aeba",
+      "branch": "quest/xapiand/engine-stage-split",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -31658,9 +31660,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-24T20:38:03"
+      "updated": "2026-12-24T20:38:19",
+      "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
       "accepted": {},
