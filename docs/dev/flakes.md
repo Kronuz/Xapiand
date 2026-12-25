@@ -252,6 +252,16 @@ fresh index's group still electing answers a write 503 with Retry-After (R-P1), 
 creates above. Fix: `put_blob` sends the PUT again after each 503 for up to 30 s, 1 s apart (the node's Retry-After),
 and the check names how many 503s it met.
 
+## The T10 flood row's p99, once over its derived limit (arm64 t10_lua)
+
+arm64 run 51197208722 at Xapiand:19bb39afc failed `t10_lua` on one check: the light GET p99 beside 16 flooding
+clients was 35.1 ms (n=546, p50 8.18 ms, max 300 ms), against a limit of 33.5 ms. The limit is three times the median
+of nine flood calls timed alone (11.2 ms; `harness/lua_bounds.py:551-556`, `docs/dev/t10-flood-limit.md`). The row's
+other checks passed. The row passed in the next six master runs that reached it, 51216585271, 51247084592,
+51298894851, 51358162826, 51577923898 and 51612011836, at the same product code. The cause is runner noise at a
+1.6 ms margin. A slower heavy lane would exceed the limit in every run. Recorded, with no harness change
+(docs/dev/platform-rows-red.md).
+
 ## Routed elsewhere
 
 - test_index_delete_http's foreign-schema writers racing a DELETE (hunt row of 2026-12-16): one-delete's D10,
