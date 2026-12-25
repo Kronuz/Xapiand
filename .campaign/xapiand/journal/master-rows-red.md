@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: waiting on jobs 261224-210154-e680a7 (A2), 261224-210203-4a32b2 (suite) and dispatched runs freebsd 51713803149, arm64 51713809267 at dd713e0c5 (A3; lead polls CI)
+State: blocked on the owner's yes for freebsd.yml's .pkg job parallelism (A3's dispatch runs out of memory); A2 jobs passed (e680a7, 4a32b2) (lead)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,6 +27,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 3. Then A3: the landing's master runs of arm64 and FreeBSD.
 
 ## Blocked on
+- Lead, 2026-12-24: A3's FreeBSD dispatch (run 51713803149) fails three times out of memory in the .pkg job: the compiler is killed (code 137) on src/cluster/membership_root.cc, because that job runs `ninja -C build` at ninja's default parallelism (freebsd.yml:137) while the test job's `--parallel 4` builds the same tree fine (master run 51713171756 at b2c81b478: the three lsof rows pass, 290 of 291, the one failure the known seed-rejoin flake). The fix is `-j 4` on that job's ninja: a workflow change, waiting on the owner's yes.
 
 The cluster-flakes landing (test_cluster_process.py); the owner (ALLOW, a D217-class gate change).
 
