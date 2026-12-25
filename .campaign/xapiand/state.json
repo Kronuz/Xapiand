@@ -18421,6 +18421,21 @@
         ]
       },
       "text": "log-full-turn landed: unlocks frees src/database/pool.cc, src/database/pool.h, src/database/shard_group.cc, src/database/shard_group.h for shutdown-applies-race"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T03:29:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T03:29:40",
+      "by": "campaign",
+      "closed": "started; contributor launching",
+      "id": "msg-1459",
+      "settles": {
+        "todo": "a5f48e00"
+      },
+      "text": "to do, critical path first:\ntodo: start shutdown-applies-race (launchable; new): `campaign start shutdown-applies-race`, or park it with a reason"
     }
   ],
   "pins": [
