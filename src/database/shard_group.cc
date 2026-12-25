@@ -948,11 +948,18 @@ LogMeasure::cut(std::size_t bytes, std::size_t entries) noexcept
 }
 
 
+bool
+LogMeasure::settle() noexcept
+{
+	owed.store(false);
+	return owes() && !owed.exchange(true);
+}
+
+
 void
 LogMeasure::settled(bool failed)
 {
-	owed.store(false);
-	if (owes() && !owed.exchange(true) && owe) {
+	if (settle() && owe) {
 		owe(!failed);   // no further apply may come to owe it (a full log, a replica alone)
 	}
 }

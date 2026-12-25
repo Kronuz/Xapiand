@@ -1056,13 +1056,12 @@ DatabasePool::measure_closed(std::string_view key, const LogMeasure& measure) no
 }
 
 
-void
+bool
 DatabasePool::settled_unpinned(std::string_view key)
 {
 	std::lock_guard<std::mutex> lk(measures_mtx_);
-	if (const auto it = measures_.find(key); it != measures_.end()) {
-		it->second->settled(true);   // the group is open, its close not begun: re-armed on the debounce while it owes
-	}
+	const auto it = measures_.find(key);
+	return it != measures_.end() && it->second->settle();   // decided here, scheduled by the caller once unlocked
 }
 
 

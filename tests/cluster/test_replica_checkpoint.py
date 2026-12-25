@@ -30,6 +30,8 @@ moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at t
            (a request's commit, design check D12) keeps the barrier: refused, it checkpoints nothing. A's autocommit
            notes its turn's precondition (the write unapplied, not leading: D1's path, design check D10), then
            completes its owed checkpoint past the barrier it skips, and A closes with its log under half the bound.
+           That checkpoint's flight is held SKIPPED_HOLD_MS (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): a second FLUSH meanwhile
+           does not join the skipped flight, and its own turn's barrier refuses it (design check D15).
            An attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH, reaches no D1 path:
            it runs again in a new cluster, MOVED_ATTEMPTS at most. Without D1 the autocommit's turn awaits a leader
            that never comes (refused: no leader), and the owed checkpoint never completes.
@@ -87,6 +89,9 @@ RETAINED = LOG_BYTES // 2 + WINDOW  # a copy's log after the run: owed at half, 
 PEAK = LOG_BYTES - WINDOW  # the follower's most applied past a cut past which it may refuse an append for capacity
 DEADLINE = 20 * 60  # the whole run, in seconds, under the job's 30 minutes
 AUTOCOMMIT_DELAY_MS = 45000  # moved: past A's stop, the new lead, A's resume and the others' stop
+SKIPPED_HOLD_MS = (
+    5000  # moved: a skipped commit flight's hold (XAPIAND_SKIPPED_FLIGHT_HOLD_MS), the second FLUSH's window
+)
 FOLLOW_SECONDS = 6.0  # moved: A, resumed, hears the new leader before the others stop
 MOVED_ATTEMPTS = 5  # moved: runs until one reaches D1's path
 # moved: the RESTORE's documents, one entry each of about 800 KB (the text's terms add half): all but the last
@@ -468,11 +473,20 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
             st, text = 0, f"{type(e).__name__}: {e}"
         t.until(lambda: bool(refused.search(a.text()[before:])), 5.0, 0.1)  # the log is written behind the answer
         during = a.text()[before:]
-        if reached.search(a.text()[mark:before]) or done.search(a.text()[mark:before]):
-            print(f"  {index}: {a.name}'s autocommit took its turn before the FLUSH: this attempt reaches no D12 path")
+        no = refused.search(during)
+        early = reached.search(during)
+        if (
+            reached.search(a.text()[mark:before])
+            or done.search(a.text()[mark:before])
+            or (early and (not no or early.start() < no.start()))
+        ):
+            # Design check D16: an autocommit whose delay ends during the FLUSH's barrier wait is not the FLUSH's.
+            print(
+                f"  {index}: {a.name}'s autocommit took its turn before the FLUSH's refusal: this attempt reaches no D12 path"
+            )
             return None
         t.check(
-            bool(refused.search(during)) and not done.search(during),
+            bool(no) and not done.search(during[: no.start()]),
             f"{index}: a FLUSH at {a.name}, which does not lead, keeps the ack=none barrier: refused, it checkpoints "
             f"nothing ({st} {text[:120]})",
         )
@@ -486,6 +500,30 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
             print(f"  {index}: {a.name}'s autocommit found nothing unapplied: this attempt reaches no D1 path")
             return None
         t.check(True, f"{index}: {a.name}'s autocommit takes its turn with the ack=none write unapplied, not leading")
+        # D15: a FLUSH issued while that autocommit's flight, its barrier skipped, is held (SKIPPED_HOLD_MS) does not join
+        # it: it takes its own turn once the flight ends, and the barrier refuses it there.
+        held = re.compile(rf"The index \S*{index}\S* holds its skipped commit flight")
+        if not t.check(
+            t.until(lambda: bool(held.search(a.text()[mark:])), 10.0, 0.1),
+            f"{index}: {a.name} holds the skipped flight",
+        ):
+            return False
+        again = len(a.text())
+        if done.search(a.text()[mark:again]):
+            print(
+                f"  {index}: {a.name}'s skipped flight ended before the second FLUSH: this attempt reaches no D15 path"
+            )
+            return None
+        try:
+            st, _, text = t.http_put(a.http, "/?databases", "", FLUSH_SECONDS + SKIPPED_HOLD_MS / 1000, method="FLUSH")
+        except OSError as e:
+            st, text = 0, f"{type(e).__name__}: {e}"
+        t.until(lambda: bool(refused.search(a.text()[again:])), 5.0, 0.1)
+        t.check(
+            bool(refused.search(a.text()[again:])),
+            f"{index}: a FLUSH during {a.name}'s skipped flight does not join it: its own turn's barrier refuses it "
+            f"({st} {text[:120]})",
+        )
         if not t.check(
             t.until(lambda: bool(done.search(a.text()[mark:])), REACHED_SECONDS, 0.25),
             f"{index}: {a.name}, the ex-leader alone, completes its owed checkpoint with {[p.name for p in others]} stopped",
@@ -520,6 +558,7 @@ def test_moved(binary: str, root: Path) -> None:
     signal.signal(signal.SIGALRM, expired)
     signal.alarm(DEADLINE)
     os.environ["XAPIAND_AUTOCOMMIT_DELAY_MS"] = str(AUTOCOMMIT_DELAY_MS)  # every node's, from its start
+    os.environ["XAPIAND_SKIPPED_FLIGHT_HOLD_MS"] = str(SKIPPED_HOLD_MS)
     try:
         for attempt in range(1, MOVED_ATTEMPTS + 1):
             where = root / f"attempt{attempt}"
@@ -532,6 +571,7 @@ def test_moved(binary: str, root: Path) -> None:
     finally:
         signal.alarm(0)
         os.environ.pop("XAPIAND_AUTOCOMMIT_DELAY_MS", None)
+        os.environ.pop("XAPIAND_SKIPPED_FLIGHT_HOLD_MS", None)
 
 
 def main() -> int:

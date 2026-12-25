@@ -533,7 +533,31 @@ holds_state(kronuz::journal::IO& directory, prospect::index& index)
 	return index.applied().index != 0 || has_bundle_files(directory);
 }
 
+
+// The debounce's own call (committer_commit), run on the control loop that posted it.
+task::task<void>
+fire_autocommit(Endpoint endpoint)
+{
+	committer_commit(std::move(endpoint));
+	co_return;
+}
+
 }  // namespace
+
+
+// Schedules the owed checkpoint's autocommit (docs/mechanisms/shard-checkpoint.md), never on the caller's thread:
+// `now` posted to the control loop, else on the debounce. A refusal means the stop began (the control cleared, the
+// debounce stopped): it schedules nothing, and the close checkpoints what applied.
+static void
+owe_autocommit(DatabasePool& pool, const Endpoint& endpoint, bool now)
+{
+	if (!now) {
+		(void)XapiandManager::schedule_autocommit(endpoint);
+		return;
+	}
+	auto fire = fire_autocommit(endpoint);
+	(void)pool.post_detached(fire);
+}
 
 
 // The open's work (open_payload, x-pool D6), in the catalog's open chore with the slot `opening`: nobody else is on
@@ -605,10 +629,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				group_->log_bytes(), group_->log_entries());
 			applied_.fetch_add(1);
 			modified.store(true);
-			if (!now && XapiandManager::schedule_autocommit(*this)) {
-				return;
-			}
-			committer_commit(*this);
+			owe_autocommit(database_pool, *this, now);
 		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
@@ -855,6 +876,19 @@ owed_checkpoint_fails()
 }
 
 
+// A test's switch (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): how long a commit flight whose turn skipped its ack=none barrier
+// waits, published, before its checkpoint, so a request's commit issued meanwhile meets it in flight.
+static std::chrono::milliseconds
+skipped_flight_hold()
+{
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_SKIPPED_FLIGHT_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	return hold;
+}
+
+
 task::task<bool>
 ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 {
@@ -900,6 +934,11 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 	std::exception_ptr error;
 	bool changed = false;
 	try {
+		if (const auto hold = skipped_flight_hold(); flight->skipped && hold.count() != 0) {
+			L_INFO("The index {} holds its skipped commit flight for {} ms (XAPIAND_SKIPPED_FLIGHT_HOLD_MS)", repr(to_string()),
+				hold.count());
+			(void)co_await task::sleep_for(hold, task::cancel_token{});
+		}
 		changed = group_ ? co_await commit_group() : co_await do_commit(*engine_);
 		committed_ = flight->covers;
 	} catch (const engine::Error& exc) {
@@ -2325,7 +2364,8 @@ Shard::__repr__() const
 // The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled. A busy
 // index's merges are published and synced here, since no write's turn may come. Every end settles the owed
 // checkpoint's attempt (docs/mechanisms/shard-checkpoint.md): pinned, on the pinned group; with no pin (the index not
-// open, a slot closing, the server stopping), as a failure on the group the pool still lists open, if any.
+// open, a slot closing, the server stopping), as a failure on the group the pool still lists open, if any, which this
+// autocommit's endpoint schedules again once the listing unlocks.
 // A test's switch (XAPIAND_AUTOCOMMIT_DELAY_MS): how long every autocommit waits before it pins its index.
 static std::chrono::milliseconds
 autocommit_delay()
@@ -2356,7 +2396,9 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		auto* manager = XapiandManager::manager(true).get();
 		auto* server = manager != nullptr ? manager->cluster_server.get() : nullptr;
 		if (!co_await task::sleep_for(delay, server != nullptr ? server->stopping() : task::cancel_token{})) {
-			pool.settled_unpinned(endpoint.path);   // the server stops: its close commits what is pending
+			if (pool.settled_unpinned(endpoint.path)) {
+				owe_autocommit(pool, endpoint, false);   // the server stops: on the debounce until it stops, then the close
+			}
 			co_return false;
 		}
 	}
@@ -2366,7 +2408,12 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		entry = IndexPin();
 	}
 	if (!entry) {
-		pool.settled_unpinned(endpoint.path);   // a close that is refused keeps the group: it owes again on the debounce
+		if (pool.settled_unpinned(endpoint.path)) {
+			// A close that is refused keeps the group: it owes again on the debounce. Unmarked, the next attempt's
+			// pinned end marks it if it still owes (shard-checkpoint.md, A2).
+			L_DEBUG("Autocommit of {} finds no pin: its open group owes its checkpoint again", repr(endpoint.to_string()));
+			owe_autocommit(pool, endpoint, false);
+		}
 		co_return false;
 	}
 	const auto start = std::chrono::steady_clock::now();

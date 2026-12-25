@@ -242,7 +242,9 @@ struct LogMeasure {
 	std::atomic<std::size_t> applied_bytes{0}, applied_entries{0}, cut_bytes{0}, cut_entries{0};
 	std::atomic<std::size_t> peak_bytes{0};   // the most `log_bytes()` reached since the open
 	std::atomic<bool> owed{false};
-	// Schedules the owed checkpoint (the shard's autocommit): `now` at once, else on the autocommit's debounce.
+	// Marks and schedules the owed checkpoint (the shard's autocommit): `now` posted at once, else on the autocommit's
+	// debounce; nothing once the stop began (the debounce stopped, or the control loop cleared), since the close
+	// checkpoints what applied. It never runs the autocommit on its caller's thread.
 	std::function<void(bool now)> owe;
 
 	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return applied_bytes.load() - cut; }
@@ -257,6 +259,9 @@ struct LogMeasure {
 	// At the end of an autocommit, and of the open: clears `owed`; while owes() holds, owes again, on the debounce
 	// after a failure (`failed`), else at once (what applied meanwhile, or the replay, is past half already).
 	void settled(bool failed);
+	// settled()'s decision alone, atomics only, for a caller under a lock: clears `owed`, and true when it owes again
+	// (`owed` set again), which the caller schedules once it unlocks.
+	bool settle() noexcept;
 };
 
 // A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.

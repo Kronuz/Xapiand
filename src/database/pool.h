@@ -542,9 +542,6 @@ class DatabasePool {
 
 	IndexCatalog::host make_host(std::size_t soft_open, const IndexSweep& sweep);
 
-	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
-	bool post_detached(task::task<void>& t);
-
 	// Starts the catalog's shutdown once; what it awaits ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
 
@@ -715,10 +712,11 @@ public:
 	// The open groups' measures (docs/mechanisms/shard-checkpoint.md), for an autocommit that holds no pin: a resident
 	// pin answers empty for a slot `closing`, whose close may be refused and keep the group. measure_open lists the
 	// key's measure at the open's end, measure_closed unlists it (when it is still the one listed) before the group
-	// closes, and settled_unpinned settles a failed attempt on the measure listed, under the lock that unlisting takes.
+	// closes, and settled_unpinned settles a failed attempt on the measure listed, under the lock that unlisting takes:
+	// true when it owes again, which the caller schedules. No call leaves the listing while its lock is held.
 	void measure_open(std::string_view key, LogMeasure& measure);
 	void measure_closed(std::string_view key, const LogMeasure& measure) noexcept;
-	void settled_unpinned(std::string_view key);
+	bool settled_unpinned(std::string_view key);
 
 	// A group's record its close kept, taken by its next open in this process; nullopt erases it.
 	std::optional<std::string> take_closed(std::uint64_t group);
@@ -779,6 +777,8 @@ public:
 	// Runs a task that no request awaits (a timer's commit): on the control loop when there is one, else to its
 	// end on this thread.
 	void run_detached(task::task<void> t);
+	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
+	bool post_detached(task::task<void>& t);
 
 	// The tasks run_detached posted to the control loop that have not ended. A shutdown runs the loop until this is
 	// zero or its bound passes, then clears the control with set_control(nullptr) as the loop's scheduler closes.

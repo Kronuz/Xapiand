@@ -18,9 +18,11 @@ what applied can be cut. All counters only grow.
 
 One scheduler: the autocommit. `owed` is one flag: the owed checkpoint's autocommit is scheduled or running. The
 invariant is `owes()` implies `owed`, and `owed` implies an autocommit that has not ended: the apply that passes half sets
-`owed` and fires the autocommit at once (`committer_commit`, the debounce's own call); only an end of the autocommit or
-of the open clears it (`settled`), and that end owes it again while `owes()` holds: on the debounce
-(`schedule_autocommit`) after a failed attempt, at once otherwise. A checkpoint itself does not touch `owed`. The
+`owed` and fires the autocommit at once (`owe_autocommit`: the debounce's own call, `committer_commit`, posted to the
+control loop); only an end of the autocommit or of the open clears it (`settled`), and that end owes it again while
+`owes()` holds: on the debounce (`schedule_autocommit`) after a failed attempt, at once otherwise. `owe` never runs the
+autocommit on its caller's thread, and once the stop began it schedules nothing (The stop, below). A checkpoint itself
+does not touch `owed`. The
 leader's in-turn pressure check is not a second scheduler: a writer that holds the turn and leaves a checkpoint owed pays
 it before the turn passes on (L1, journal-durability.md "The log's bound"), on the same measure; the autocommit it fired
 then finds little fresh to publish.
@@ -32,22 +34,46 @@ the lock that unlisting takes, so a group is never settled once its close began,
 (strata's resident pin answers empty on a slot `closing`, catalog_pin.hh:268, and `close_refused` returns the slot with
 its group, catalog_transitions.hh:677-683) owes again on the debounce. The listing costs a map node per open group.
 
+No call leaves the listing while `measures_mtx_` is held (design check D14). Under it run only the map's find, emplace
+and erase (`measure_open`, `measure_closed`) and `LogMeasure::settle()`, `settled`'s decision on atomics alone
+(`settled_unpinned`). It answers whether the measure owes again, and the autocommit, unlocked, schedules that on the
+debounce with its own endpoint (the group may be gone by then; a refused `touch` schedules nothing). That re-arm does
+not mark the index modified: the next attempt's pinned end, A4 when its `commit` finds nothing modified, marks it with
+`owe` if it still owes.
+
 ### Every end of the autocommit and of the open
 
 | # | End (src/database/shard.cc) | `settled` call | What schedules the next attempt |
 |---|---|---|---|
-| A1 | `autocommit`: the test switch's delay (`XAPIAND_AUTOCOMMIT_DELAY_MS`) ends with the server stopping, before any pin | `settled_unpinned(path)`: on the listed measure, `settled(true)` | listed and `owes()`: the debounce. Not listed (the close began): the close's checkpoints cover what applied (group-close.md), and the next open's replay recounts the log and settles at O4 or O5 |
+| A1 | `autocommit`: the test switch's delay (`XAPIAND_AUTOCOMMIT_DELAY_MS`) ends with the server stopping, before any pin | `settled_unpinned(path)`: on the listed measure, `settle()` under the lock | listed and `owes()`: the debounce, scheduled once unlocked (`owe_autocommit`, the autocommit's endpoint). Not listed (the close began): the close's checkpoints cover what applied (group-close.md), and the next open's replay recounts the log and settles at O4 or O5 |
 | A2 | `autocommit`: `pin_chore` answers empty: the index not open, its slot `closing`, its open failed (C25), or the test switch `XAPIAND_OWED_PIN_EMPTY_ONCE` | `settled_unpinned(path)`, as A1 | listed (a slot `closing` whose close is refused keeps its group listed): the debounce, and the next pin finds it open. Not listed: as A1 |
 | A3 | `autocommit`: pinned, the pool has no journal (`group()` null) | none: no group, no measure, nothing owed | the debounce's own, on the next write |
 | A4 | `autocommit`: pinned, `commit` and `settle_merges` end with no error: a checkpoint published, or `commit` returned early (nothing modified, a commit in flight joined or one since covered it) | `group->settled(false)` | `owes()` still (applies during it): the autocommit at once, since a full log brings no further apply |
 | A5 | `autocommit`: pinned, the turn did not come (`busy`) | `group->settled(true)` | the debounce; `autocommit_and_rearm` also re-arms a busy index, and the debounce coalesces both by endpoint |
-| A6 | `autocommit`: pinned, a non-busy error before the checkpoint (its turn's ack=none barrier refused, review C1; the test switch `XAPIAND_OWED_CHECKPOINT_FAILS_ONCE`) or in it, or in the merges' settle (review C2) | `group->settled(true)` | the debounce: a failure that persists retries once a debounce, never in a spin |
+| A6 | `autocommit`: pinned, a non-busy error before the checkpoint (its turn's ack=none barrier refused, review C1; the test switch `XAPIAND_OWED_CHECKPOINT_FAILS_ONCE`) or in it, or in the merges' settle (review C2) | `group->settled(true)` | the debounce: a failure that persists retries once a debounce period. Once the debounce stopped (S1) nothing: `owe(false)` falls back to no commit, so no failure re-arms at once |
 | O1 | the open throws before its group is made (the marker not live, state without a marker, no journal for the group, the found's or the group's construction failing) | none: no measure was made | nothing is owed; the next open makes the measure |
 | O2 | the open's group fences itself (`group_fenced`): strata tore the group down before its recovery | none: the group is reset unlisted, with nothing applied | nothing is owed; every open refuses the same way |
 | O3 | the open throws after the group's recovery and before its listing (the replay, `stored`, the replica list's `listed_live`) | none on this measure: `~ShardEndpoint` finds it unlisted | an autocommit the replay owed waits on `opening`, gets the open's error and ends at A2, not listed; the next open's replay recounts |
 | O4 | the open ends at a replica that does not lead (`catch_up`'s `NotLeader` return) | `group_->settled(false)` after `measure_open` | `owes()` (a replay past half): the autocommit at once, on the listed index |
 | O5 | the open ends at the leader, its ready point run | `group_->settled(false)`, as O4 | as O4 |
 | O6 | the open refuses its opened group (damaged, a catch-up that throws: `refuse_opened_group`) | the settle at O4's place ran; `measure_closed` unlists before the group closes | the autocommit that settle fired ends at A2, not listed; the next open recounts |
+
+### The stop
+
+`owe(false)` is the re-arm of A5, A6 (`settled(true)`); `owe(true)` that of an apply past half, A4, O4 and O5; the
+unpinned re-arm is A1's and A2's. The close checkpoints what applied (group-close.md), so a refusal ends each
+(Debounce's contract, control_plane.h:223-224).
+
+| # | Event (manager.cc `join`) | `owe(false)` | `owe(true)` | unpinned end (A1, A2) |
+|---|---|---|---|---|
+| S1 | Stop 2 stops the debounce (`autocommits->stop()`): its waiting calls end unfired, later `touch`es answer false | `touch` refused: nothing | posted to the control loop, which S2's drain runs; its end re-arms at once only while applies outrun its checkpoint | `settle()` under the lock, then the refused `touch`: nothing |
+| S2 | Stop 2's drains run the control loop until no detached or autocommit task runs, or the deadline | as S1 | as S1; a task left at the deadline leaves the loop abandoned (manager.cc:1610) | as S1 |
+| S3 | `set_control(nullptr)`: no control loop; the loop's scheduler closes and destroys what did not run | as S1 | `post_detached` refused: nothing, never run inline on the applying chore | as S1 |
+| S4 | Stop 3 closes every index (`finish`): `close_group` unlists first, then the close's checkpoints | as S1 | as S3: an apply past half during a close owes nothing | not listed: nothing |
+
+An autocommit destroyed unrun at S3 leaves `owed` set on a group that closes: nothing reads it again.
+test_log_full_turn's `test_the_listing_calls_nothing_under_its_lock` lists a measure whose `owe` re-enters the listing
+and settles it on a thread joined with a timeout.
 
 test_shard_group's `test_an_owed_checkpoint_stays_scheduled` checks each `settled` value: owed once at half, again on
 the debounce after a failure, at once after an end past half, nothing under half. The cluster test's `failed` case is
@@ -57,7 +83,7 @@ A6's end and its `unpinned` case A2's (Proof).
 
 | Event | Where | Bumps | Watches, then | `owes()` after |
 |---|---|---|---|---|
-| an entry applies (`ShardApplication::advance`), any kind, the open's replay included | the group's chore, any replica, no turn | `applied_bytes` by its payload, `applied_entries` by 1, `peak_bytes` | past half of either bound and `owed` clear: sets `owed`; `owe` sets `modified`, `applied_` and fires the autocommit; never awaits | true |
+| an entry applies (`ShardApplication::advance`), any kind, the open's replay included | the group's chore, any replica, no turn | `applied_bytes` by its payload, `applied_entries` by 1, `peak_bytes` | past half of either bound and `owed` clear: sets `owed`; `owe` sets `modified`, `applied_` and posts the autocommit; never awaits | true |
 | a writer in the turn proposes (the leader) | the loop, then the caller | nothing | `owes()` after its answer: the checkpoint in its turn (L1) | false after it, unless applies past half came during it |
 | the owed autocommit runs | a pinned chore task (`pin_chore`) | nothing | `commit(..., TurnUse::chore)`: takes the turn (`turn_timeout`; at a replica that does not lead, no ack=none barrier: D1), `commit_group` checkpoints; its end is A4-A6 | true |
 | a checkpoint captures | the chore (strata capture_work, group.hh:1331) | reads `applied_*` before the capture | | unchanged |
@@ -164,7 +190,7 @@ progress, which needs that peer's own turn at most (its owed checkpoint), never 
 | shard.cc:1147, 1256, 1355, 1529, 1540, 1550, 1659 `ensure_ready()` | the ready point, once per term | as shard.cc:428 and 440 |
 | shard.cc:1210, 1241, 1297, 1321, 1341, 2210-2282 `do_*`, `write_document` | the rows above | composed of them |
 | shard.cc:1801 `task::when_all(encodes)` | a RESTORE slice's encodes | the group's chores, as above |
-| pool.cc:414 `caught_up()` in `take_turn`, after an ack=none write (`unapplied_`) | a linearizable read | at the leader as shard_group.cc:1075. The autocommit's turn (`TurnUse::chore`: its `commit` and `settle_merges`) at a replica that does not lead skips it (D1), noting the precondition first (`takes its autocommit's turn with an ack=none write unapplied`): `unapplied_` outlives a lost lead, and there the read is forwarded (core.h:1267), refused `NotLeader` with no leader (core.h:1440), or needs the new leader's quorum probe, which needs this replica's log room, which only this checkpoint gives. The autocommit serves no read, prepares nothing and answers no request; `unapplied_` stays for the next holder. Every other turn takes it at every role (D12): a request's COMMIT or FLUSH, a pinned proposer's `checkpoint_in_turn`; a request's commit joins no flight whose turn skipped it (`CommitFlight::skipped`). A refusal is noted (`could not apply an ack=none write before its turn`) and fails the holder |
+| pool.cc:414 `caught_up()` in `take_turn`, after an ack=none write (`unapplied_`) | a linearizable read | at the leader as shard_group.cc:1075. The autocommit's turn (`TurnUse::chore`: its `commit` and `settle_merges`) at a replica that does not lead skips it (D1), noting the precondition first (`takes its autocommit's turn with an ack=none write unapplied`): `unapplied_` outlives a lost lead, and there the read is forwarded (core.h:1267), refused `NotLeader` with no leader (core.h:1440), or needs the new leader's quorum probe, which needs this replica's log room, which only this checkpoint gives. The autocommit serves no read, prepares nothing and answers no request; `unapplied_` stays for the next holder. Every other turn takes it at every role (D12): a request's COMMIT or FLUSH, a pinned proposer's `checkpoint_in_turn`; a request's commit joins no flight whose turn skipped it (`CommitFlight::skipped`, shard.cc `commit`; the moved case's second FLUSH, during a flight held by `XAPIAND_SKIPPED_FLIGHT_HOLD_MS`, design check D15). A refusal is noted (`could not apply an ack=none write before its turn`) and fails the holder |
 | pool.cc:408 `leadership()` in `take_turn`, the autocommit's turn after an ack=none write | a read on the loop | the loop |
 | pool.cc:443 the refresh in `fresh` | an engine refresh | an engine chore |
 
@@ -193,13 +219,15 @@ at a replica that does not lead) keeps the barrier: it is refused (`could not ap
 turn`) and checkpoints nothing. Then A's autocommit notes its turn's precondition (`takes its autocommit's turn with
 an ack=none write unapplied, at a replica that does not lead`), present with and without D1, and its owed checkpoint
 completes alone, its notice naming the skipped barrier (`checkpointed what it owed: ... its ack=none barrier
-skipped`); its close notes its log cut. Without D1 the turn's barrier is refused with no leader (`consensus call
+skipped`); its close notes its log cut. That checkpoint's flight is held 5 s first (`XAPIAND_SKIPPED_FLIGHT_HOLD_MS`,
+shard.cc `commit`), and a second FLUSH sent meanwhile does not join it: it waits for its own turn, whose barrier
+refuses it (design check D15). Without D1 the turn's barrier is refused with no leader (`consensus call
 rejected`): the case fails on the owed checkpoint's completion. Nothing may take a turn at A while a leader is up, or
 its barrier clears `unapplied_` and D1's path is not reached: the test switch `XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc
 `autocommit`) delays every autocommit, and the write that moves the lead waits until the others note A down, since
 one forwarded to A before (its shard rpc `timed_out`) stays in A's socket and is served at A's resume. A later forward
-can still reach A, so an attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH, proves
-nothing and runs again in a new cluster, five at most, and five such fail the case. The case reads A's log from before
+can still reach A, so an attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH's refusal
+(design check D16), proves nothing and runs again in a new cluster, five at most, and five such fail the case. The case reads A's log from before
 A's stop, so no owed checkpoint can end unseen.
 
 Its `failed` case is review C1's: A2's cases, the stream first (it makes no merges, whose commit would pay an owed
