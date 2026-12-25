@@ -30321,11 +30321,47 @@
         "tools/**",
         "docs/mechanisms/**"
       ],
-      "journal": "../Xapiand-wt/xapiand/doc-views-prospect",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T02:04:22",
+          "ci": {
+            "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+            "runs": [
+              51736398977
+            ]
+          },
+          "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "criteria": {
+            "A1": "261225-020055-1c893b, 261225-000222-9022cf, 261225-000225-9e4dc7; fails without: 261225-020043-234723, 261225-020046-c4ca09",
+            "A2": "261225-000228-24e167; fails without: 261225-020049-965acd",
+            "A3": "261225-000230-80abb0; fails without: 261225-020052-ed7365",
+            "A4": "261225-000533-0c983d, 261225-000233-b095bf, 261225-000235-2b8c9f, 261225-000238-1905e2",
+            "A5": "[artifact] docs/mechanisms/document-views.md (prospect:0113374)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=ignore -j4",
+              "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-000533-0c983d",
+              "level": "light",
+              "seconds": 639.5,
+              "state": "done",
+              "what": "doc-views-prospect check suite at 011337464896"
+            }
+          ],
+          "final": true,
+          "from": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194",
+          "reason": "",
+          "tested": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -30333,10 +30369,10 @@
       ],
       "repo": "../prospect",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "prospect's terms, fields and slot values are views borrowed until apply returns; merges reuse one positions buffer (indexing-allocations S4 and S6, prospect half)",
-      "updated": "2026-12-25T01:57:11",
-      "worktree": "../prospect-wt/xapiand/doc-views-prospect"
+      "updated": "2026-12-25T02:04:43",
+      "worktree": ""
     },
     "doc-views-strata": {
       "accepted": {
