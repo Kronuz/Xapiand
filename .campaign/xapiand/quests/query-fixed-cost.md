@@ -1,18 +1,16 @@
-# query-fixed-cost: C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost
+# query-fixed-cost: the per-request fixed cost, measured by stage and removed by mechanism
 
 Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
 (status, branch, checks, reviews) is in `state.json`: `campaign status query-fixed-cost`.
 
 ## Outcome
 
-Every C-wiki class and the C-logs agg cells run at most 0.8x X's (v1.0.0-alpha.11) time at p50 and
-p99 on macOS, under speed-floor's driver with the C client (D224), as D198 asks. query-floor-table's
-"Final table on master" (docs/perf/query-floor-wiki.md, Xapiand:6547f23e0) leaves C-wiki and/count,
-and/search, phrase/count and phrase/search at p50 5-14% slower than X (24-30% cuts needed), phrase/count
-p99 40% slower, and the C-logs agg_terms p50 and agg_stats p99 at 0.80-0.82x within their spread. The
-profiles there (r4, r5's stage split, r6 p8, the reverted change 5) and latclient's missing-id GET
-(54-67% of S's time on and/count and phrase/count) put the remainder in the per-request fixed cost,
-not the query's own work. This quest finds that cost's parts and removes them by mechanism.
+The per-request fixed cost of a query (routing, gates, resolve, DSL, prepare, headers, write,
+teardown) is split by stage at S and X and cut by mechanism, each change identity-proved, and the
+C-logs agg_terms and agg_stats cells meet 0.8x X. The design check (Xapiand:8908f7b79) showed the
+C-wiki misses sit in the engine stage at the median (and/count 1.63x X, phrase/count 2.02x), not in
+fixed cost, so C-wiki's 0.8x moves to the engine quests and speed-floor (D231); this quest's table
+states how much of each C-wiki class's gap it closes.
 
 ## Acceptance criteria
 
@@ -20,11 +18,14 @@ not the query's own work. This quest finds that cost's parts and removes them by
   routing, lookup, open or pin, serialize, write, teardown) for a missing-id GET and an and/count at S
   and X, measured under `strict` at master, each stage at file:line, with the change per stage and its
   predicted cut; reviewed (lens design) before code.
-- A2 Per change, an identity test (every response equal before and after, speed-floor's idcheck) and
-  a before/after under `strict`, A/A beside it, in `docs/perf/query-fixed-cost.md`.
-- A3 The final table under `exclusive` on master's candidate: every C-wiki class and the C-logs agg
-  cells at most 0.8x X at p50 and p99 on macOS, losses stated; Linux VM rows beside them
-  (cross-platform rule), not gating.
+- A2 Per change, an identity test across builds: every response's status, headers and body equal
+  between the before and after binaries, with a check that fails on one changed byte (a mutant); a
+  cached value also reads correctly after a settings change, a delete and recreate, and with nested
+  `twitter` and `twitter/user`. A before/after under `strict`, A/A beside it, at the median and p99,
+  in `docs/perf/query-fixed-cost.md`.
+- A3 The final table under `exclusive` on master's candidate: the C-logs agg cells at most 0.8x X at
+  p50 and p99; every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per
+  class (median, not mean); losses stated; Linux VM rows beside them (cross-platform rule), not gating.
 - A4 The suite passes at the landed code; TSan on the changed request path when a change touches
   threads or loops.
 
@@ -34,6 +35,13 @@ Consumes the HTTP request path and the shard map lookup; changes no wire or disk
 response byte (A2's identity).
 
 ## Decisions
+
+- Lead, 2026-12-24 (D231, design check Xapiand:8908f7b79): F1, F2 and F6 restate the split at the
+  median, place S's probe overhead (12-22 us) by stage, and include the C-logs agg cells. F3: change
+  5 (a resolved-route cache) is dropped; a read fast path in pass_gates when no delete is pending,
+  plus a cheaper IndexResolverLRU hit, replaces it (one resolver cache, never two). F4 is A2's
+  cross-build identity. F5: A3 is scoped to the fixed-cost cut and the C-logs agg cells; C-wiki's
+  0.8x moves to engine-stage-split and the prospect quests it names, and speed-floor gates it.
 
 - Lead, 2026-12-24 (D230): D198's floor stands; query-floor-table lands its table as the record and
   this quest carries the misses. Design first (A1), since the remaining cost is spread across stages.

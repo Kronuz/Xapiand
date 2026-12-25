@@ -108,3 +108,62 @@ Answers to the lead's questions:
   - The race's `lost` check reads back the writer's own index, which the DELETE never touches. A re-created
     fs's schema content is not checked.
   - Session title not checked: I ran as a subagent.
+
+## Re-check: F1's fix
+
+Commit: 48353c8aa
+Verdict: APPROVE
+Date: 2026-12-24
+
+Scope: the fix `983bccb48..9943f56e1` (src/manager.cc, src/index_resolver_lru.{cc,h}, tests/test_index_delete_node.cc)
+and the merges since. The fix's files are the same at 4c340874a, where its evidence ran, and at 48353c8aa. The one merge
+after 4c340874a brings master's shard-map lifecycle change (stop-registry-task: `hold(*life)` in `ShardMap::place`,
+src/cluster/shard_map.cc:788-793). It changes no placement outcome. The lead's planned rerun at the merge head covers it.
+I ran no probe: the jobs below and the code settle all three questions.
+
+1. **F1 is closed on every refusal path.** One function, `apply_settings` (src/index_resolver_lru.cc:550), makes every
+   settings refusal. `request_settings` makes the `_strict` one. Each clustered writable resolve runs them through
+   `checked_settings` (src/manager.cc:1820, 1854) before `place_index` (1868) and before `follow_record_impl` (1891).
+   The check runs with `writable=true` (`requested_settings`, index_resolver_lru.cc:614), so the strict refusals now run
+   before the place. The check writes nothing. Its only side effect is a non-writable resolve with `nullptr` that may
+   cache a missing index's unsaved defaults (N3). After a place that found another create's record, the same check runs
+   against that record before the follow (manager.cc:1886).
+   - The writable resolve after the place refuses nothing new. A recorded index was checked as loaded at the record's
+     count, which the follow then saves. An unrecorded index was checked against the same local settings.
+   - A tombstone answers `deleted` at the place and throws `not_available` before any write (manager.cc:1876-1878).
+     The existing test `test_a_create_the_tombstone_refuses_writes_nothing` covers it.
+   - Settings refusals are covered by b52b7d (passed at 4c340874a). rs1-rs7 answer PUT 412, 412, 412, 400, 400, 400,
+     400, then settings 404 and DELETE 404, in both the closed and the open variant. rs8 refuses a changed count and
+     keeps 2. rs1's corrected create stores 3, so the refused request's defaults no longer fix the count.
+   - A failure after the place that is not a settings refusal can still leave a record and settings: a failed save, or
+     the schema's strict refusal (N5). The record names them, and it is authoritative.
+2. **No new race, and no change for a create that is not refused.**
+   - Every create caller is writable (src/server/search_views.cc:3032 `writable = query_field.writable || creates`,
+     src/database/schemas_lru.cc:185, src/database/handler.cc:1149). So `writable || creates` means "clustered and
+     writable".
+   - A relay (`creates=false`) now gets the check before its follow. The check raises only what the writable resolve
+     raised after the follow.
+   - For an accepted create the place takes `requested` (current settings with the request's settings applied). That
+     is the count and replicas the round-1 pre-place resolve computed.
+   - The new LRU state is the defaults entry that a read of a missing index already leaves. A leave's
+     `invalidate_settings` bumps the epoch, and `store_settings` refuses a store from a read that began before the bump
+     (index_resolver_lru.cc:463-468). A check that interleaves with a delete therefore caches nothing stale, as before.
+   - The refactor keeps the resolver's semantics. The count-change refusal now keys on `loaded` alone (:591), not on
+     `loaded` with shards. Resolver settings are `loaded` only when they carry shards: `load_settings` sets it after
+     reading them, `save_settings` after saving them.
+3. **The test is the discriminating one, and it checks values.** ca5920 at the F1 revert (a836dfa12) fails at
+   test_index_delete_node.cc:462 (`deleted.status == 404`) for rs1-rs3 in the closed variant (PUT 412, settings 404,
+   DELETE 204). In the open variant it also fails at :460 and :461 (PUT 204, settings 200, DELETE 204). The test checks
+   each status code, the kept `"number_of_shards":2` and the corrected `"number_of_shards":3`, not only "no error".
+
+| ID | Blocking | Kind | Where | Finding | Evidence |
+|---|---|---|---|---|---|
+| F1 | no (closed) | defect | src/manager.cc:1820-1891; src/index_resolver_lru.cc:550-620 | Every settings refusal, strict included, now runs before the place and the follow. A refused create leaves no root record and no saved settings. | b52b7d (rs1-rs7: 412/400, settings 404, DELETE 404, closed and open); ca5920 (revert: FAIL :462, DELETE 204) |
+| N1 | no | gap | src/manager.cc:1885-1887 | The recheck after the place (another create's record of a different count) has no test that reaches its refusal. Without it, the follow saves the record's own counts and the writable resolve then refuses. Nothing of the refused request is saved either way, so it is defensive. | code reading |
+| N2 | no | note | F2's premise | ca5920's open rows show `follow_record_impl` runs in the (open) one-node variant. At the revert, rs1 answers PUT 204 with settings 200, which needs settings loaded by the follow before the strict check. F2 ("never runs in the node test") and the journal's "site 8 is multi-node only" may be testable in the (open) variant. rs8 (open) already checks a changed count against the record. | ca5920 log lines 6488-6504 |
+| N3 | no | note | src/manager.cc:1824; index_resolver_lru.cc:498-511 | A refused create can leave an LRU entry of unsaved defaults (`loaded=false`, `saved=false`). A read of a missing index leaves the same entry. It is not written, is guarded by the epoch, and does not fix a later create's count. | b52b7d `rs1 corrected` stores 3 |
+| N4 | no | note | index_resolver_lru.cc:591 | The count-change refusal keys on `loaded` without the old `!shards.empty()` guard. This is equivalent in the resolver (loaded settings carry shards) and intended for the record check. | code reading |
+| N5 | no | gap | search_views.cc:1255 (resolve before the schema) | A strict schema refusal (an untyped field, 412) after the resolve leaves the record and the settings. This is pre-existing on main, and the journal names it a hunt candidate (`.scratch/delete-race-whole/schema_probe.py`). It needs a hunt row, outside F1's settings class. | journal "Found while sweeping" |
+
+Not run: anything with several nodes, and the suite at 48353c8aa (the lead's planned rerun). Session title not checked:
+I ran as a subagent.
