@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,15 +14,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Round 1 (prospect:7b0b2fc): library done (reader.hh views + hooks' thread scratch + inverted codec,
   values.hh views + codec, merge.hh flat positions, positions_reader::append, inverter.hh keep_values
-  span), strata pinned at 159c2ff6, test/owned_document.hh (owning builder, `view(storage)`, `kept()`),
-  index_test migrated and passing (Debug). Now: migrating the other ~35 builders (test/, fuzz/, bench/,
-  tools/), then A1/A2/A3 tests and mutants.
+  span), strata pinned at 159c2ff6, test/owned_document.hh (owning builder, `view(storage)`, `kept()`).
+- Round 1 (prospect:8ea3f97, 89fa94c): every builder in test/, fuzz/ (phrase_expansion_fixture.hh),
+  tools/ (prospect_engine.cc, parity_terms.cc) builds views; bench/ needed none (segment_writer only).
+  Tests document_views_test (A1), counted_apply_test (A2), merge_positions_test (A3), count_new.hh;
+  docs/mechanisms/document-views.md (A5). Goldens re-pinned for strata's segment format 0x8000000E
+  (bytes 8-15 only, checked per fixture with cmp). Debug suite locally: 59/64 before the re-pin, the
+  5 failures all goldens; after it fixtures, format13, reorder, docids, segment pass.
+  Local runs: counted apply (Release) +1,051 allocations for 44,800 more terms inverting, +360 whole
+  (decode-copies-terms mutant: +45,174); merge +1,962 for +135,044 postings (base and the
+  per-posting-positions mutant: +113,252). Mutants fail locally: hooks-in-place (caller's encoding
+  changed), key-view (digest key invariant), decode-copies-terms, per-posting-positions.
 
 ## Next
 
-1. Migrate the remaining document builders; build all targets in build/ (Debug).
-2. A1 test (poisoned documents, both flush paths, ASan), A2 counted apply, A3 counted merge + base digest.
-3. Mutants on mutant/doc-views-prospect/<name>; docs/mechanisms/document-views.md; queue evidence.
+1. Jobs in Evidence; then the correctness review (lead).
 
 ## Blocked on
 
@@ -51,4 +57,26 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Hooks' scratch: strata 159c2ff6 lends no scratch to `resolve`/`buffered`, so the first hook on a
+  part copies its field headers into a thread-local vector (`inverted_plugin::headers`) and both
+  rewrite there; strata encodes the part (keep_whole) before the next document's hooks run
+  (index_apply.hh:311-322), so nothing kept points into it. Goes when strata lends one.
+- Whole-record codec (encode_part/decode_part, in memory and logged commands only, not a segment
+  format): layout in docs/mechanisms/document-views.md; decode validates ref kind, flags, counts.
+- Test builders: test/owned_document.hh (owning document, `view(storage)`, `kept()` process arena
+  for documents that outlive their builder); tools build into the transaction's storage, cleared
+  after each apply.
+- Thresholds: A2 under one allocation per 10 extra terms (16 vs 128 terms, same documents: a
+  debug build's repeat check grows one vector per document); A3 under one per 20 extra postings
+  (same documents, 4x postings: per-block impacts and strata's per-document key map cancel or stay
+  under it). Mutants sit at ~1 per term / posting.
+- A3 digest: FNV-1a of the merged bytes past strata's 16-byte prefix (bytes 8-15 carry strata's
+  format version, bumped 0x8000000D to 0x8000000E by the pin); full files equal past byte 16
+  (cmp at base and head). Base proof: branch proof/doc-views-prospect/base-digest (prospect:dac374e,
+  base + the test).
+- Goldens: re-pinned (PROSPECT_WRITE_FIXTURES); fixtures_test's C17 accepts a files-family change
+  with a segments bump (the manifest log embeds the segments' version: bytes 162, 167 0x8D->0x8E);
+  reorder T7 hashes past the prefix, equal at base (08bd84ce840e6fe7).
+- Mutants (merged up to the head, one file each): hooks-in-place (reader.hh, A1), key-view
+  (tuple_buffer.hh, A1, the lead's inverter key decision), decode-copies-terms (reader.hh, A2),
+  per-posting-positions (merge.hh = base's, A3).
