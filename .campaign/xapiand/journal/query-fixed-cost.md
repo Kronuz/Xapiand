@@ -57,6 +57,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
+- Lead, 2026-12-24: a C-wiki load's end state varies with one binary (182 MB clean, or 224 MB with merged-away segments left, where W14 adds 0.07-0.22 ms CPU per request; quest retired-segments-linger). Read r3's stamp and wall jobs (36efdb, 5fc4d6) only after checking the load's size and `wiki/strata` segment files; a dirty load voids the round.
+
 - cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
   cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
   the synchronous "cached, no tombstone" answer needs a Server method beside the view's bit (shard_map.cc:206). Built
