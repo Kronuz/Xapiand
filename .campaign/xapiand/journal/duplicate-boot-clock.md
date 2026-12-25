@@ -1,6 +1,6 @@
 # duplicate-boot-clock: journal
 
-State: ready for review at ad3d3f2beb335fe4e7e613fbd3fafe129d2c8c07 (lead 2026-12-25: master merged; the suite reruns after delete-race-whole landed)
+State: ready for review at 3f7761d5771b25471f061cdf815bf56445263cbf (lead 2026-12-25: master merged again; cluster_process_single's token DELETE 503 is a loaded-suite flake, hunt row; the suite reruns here)
 Quest: .campaign/xapiand/quests/duplicate-boot-clock.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
