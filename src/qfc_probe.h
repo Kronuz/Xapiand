@@ -59,11 +59,16 @@ enum Point : std::uint16_t {
 	M_PIN,          // search_batch: the shards pinned
 	M_ENG,          // search_batch: engine_for_read done
 	M_SRCH,         // search_batch: engine::search returned
+	M_STOP,         // get_mset: the other indexes' stop words checked (N11's split)
+	M_QDSL,         // get_mset: QueryDSL made, the body's sorter built
+	M_MKQ,          // get_mset: the query object taken (the body's) or made (make_dsl_query)
+	M_MLT,          // get_mset: mlt::resolve done (get_query follows, then M_DSL)
 	D_SCHEMA = 70,  // get_prefixed_term_id: get_schema done
 	D_TERM,         // get_prefixed_term_id: the term built
 	D_PIN,          // find_docid_term: the shard pinned
 	D_FIND,         // find_docid_term: find_key returned
 	D_THROW,        // find_docid_term: about to throw doc_not_found
+	M_CALL = 80,    // get_mset: offset, limit, sorter, collapse set; the inner get_mset called
 };
 
 struct Rec {
