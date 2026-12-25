@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working (S5a: strata/prospect bump, probe 261225-121445-d2f3d1)
+State: ready for review at 661c87eb5 (S5a: strata/prospect bump, D4's Xapiand half, the refill test; S5b waits on msg-1473)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
