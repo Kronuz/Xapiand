@@ -9,8 +9,8 @@ Two failures share the test and nothing else:
 1. The check at `tests/cluster/test_cert_renewal.cc:393` (the dialing context's notAfter differs
    from `node.pem`'s): a test defect, a race with the next renewal.
 2. FreeBSD run 51713171756's abort ("uncaught exception of type std::runtime_error" after 24 s):
-   `Node::unbind`'s drain bound thrown out of `~Node`, a product defect whose drain hang is not
-   root-caused here.
+   `Node::unbind`'s drain bound thrown out of `~Node`, a product defect. A holder of the drain is
+   found (a root close drops a join's answer) and fixed on this branch with its test.
 
 ## 1. The check races the next renewal (test defect)
 
@@ -58,56 +58,106 @@ margin; renewals 6 s apart cannot keep the reads apart for it.
 
 ### Evidence
 
-PENDING (jobs below).
+1. Master, 50 runs: 0 failures (261225-100029-a80bdd). The 1-in-50 rate is not reproduced here.
+2. The 500 ms save-to-reload mutant with master's test, 30 runs: 0 failures (261225-100209-4001ba).
+   The widened window did not make master's comparison fail.
+3. The mutant with the fixed test, 50 runs: 0 failures; the first read disagreed in 6 of them and
+   the reads agreed after 102 to 188 rereads, about the 500 ms window (261225-100200-23f576).
+4. The fixed test at master's product code, 50 runs: 0 failures; the first read disagreed once,
+   agreeing after 16 rereads (261225-100201-f135fe).
+
+What this proves: the save-to-reload window exists at master's product code (seen once in 50 by
+the fixed test's first read), and the fixed test survives it and a window 10 times wider. What it
+does not: that this window is the cause of the hunt row's 1-in-50 failure. Master's read order
+(context, then file) opens a window at least as wide as the fixed test's first read (file, then
+context), so the mutant should have failed master's test about as often as it raced the fixed
+one (6 in 50); 0 in 30 has a chance of about 2% under that rate. One job settles it:
+261225-111838-e7eebe runs master's test at the mutant 55 times; under the hypothesis about 6.6 fail
+(P(0) about 0.1%). Zero failures rule the window out as the row's cause, and the 1-in-50 failure
+needs its own output (a failing run's full log) before another hypothesis.
 
 ## 2. The abort: `Node::unbind` throws out of `~Node` (product defect)
 
 FreeBSD run 51713171756 at Xapiand:b2c81b478: the test started at 03:38:07.97, logged one renewal
 (until 03:38:26, so issued about 03:38:15), printed no FAIL line, and aborted at 03:38:32.15
-(24.18 s). The test's checks all passed, so the abort is in the teardown: `two.reset()` runs about
-03:38:21 (the first notAfter, about 03:38:19-20, plus 1 s), and 03:38:32 is 10 s later.
+(24.18 s). Its checks all passed, so the abort is in the teardown: `two.reset()` runs about
+03:38:21, and 03:38:32 is 10 s later, the drain bound of `Node::unbind` (`src/cluster/node.cc`
+at master: 2000 rounds of 5 ms, then `throw std::runtime_error("cluster node: the transport did
+not drain")`). `~Node` calls `stop()` with no catch, so the throw is `std::terminate`. The seeds'
+bound in `Node::quiesce` is the other such throw.
 
-The only plain `std::runtime_error` with a 10 s bound on that path is `Node::unbind`'s drain loop,
-`src/cluster/node.cc:627-639`: 2000 rounds of a 5 ms sleep waiting for `HostTransport::drained(k)`,
-then `throw std::runtime_error("cluster node: the transport did not drain")`. `~Node` calls
-`stop()` (quiesce, unbind) with no catch; a destructor is noexcept, so the throw is
-`std::terminate`. The multicast seeds' bound (`node.cc:601-605`) is the other such throw, but this
-test runs no multicast, so `seeds_` is null. (libcxxrt prints the dynamic type, so it is a plain
-runtime_error, not consensus's `std::system_error`.)
+### What holds the drain: a root close drops a join's answer
 
-Why one of node 2's (or node 1's) transport loops kept a Links task or an incoming connection for
-10 s is not found here: `Links::drained()` is `!tasks_ && !incoming_`, and neither the renewal's
-exchange (its own socket) nor the test's seed dial (a Connection the coroutine owns) is a Links
-task. The second renewal is due at the same moment as the teardown, so a reload's link abort or a
-dial racing `transport_->stop()` are the first suspects. It was seen once (FreeBSD); none of the
-local loops below aborted.
+`Links::drained()` is `!tasks_ && !incoming_`; `Links::stop()` aborts every connection, handshake
+and race, so the transport's own I/O ends. One Links task waits on something stop() does not end,
+the join service's hook:
 
-### Production paths
+1. `Links::accept` holds a Task across `co_await joins->serve(...)` (consensus bc89f1a,
+   `include/consensus/transport/links.h:264,283`).
+2. `JoinService::serve` awaits `hook_` (`admission_join.h:624`); its stop token closes the stream,
+   not the hook.
+3. The hook is `Joins::request` (`src/cluster/joins.cc:67`), awaiting `done` from the home loop;
+   `Joins::issue` asks the root (`cluster_record`, then the issuer's `admit`), each through
+   `RootRecords::run`.
+4. `RootRecords::run`'s completion posted `done` to the home loop under `if (*alive)`
+   (`src/cluster/membership_root.cc:1478-1495` at master), and `close()`'s home step sets
+   `*alive_ = false` before it waits for the group's work. A call in the group when the root
+   closes is never answered; `RootRecords::record` (`:1455-1475`) had the same guard.
 
-1. `XapiandManager::join` calls `cluster_server->unbind()` (`src/manager.cc:1653`) with no catch;
-   `ManagerScope` (`src/main.cc:827-833`) catches and logs "The manager's join failed", then
-   `XapiandManager::reset()` destroys the manager. `Server::~Server` catches its own `stop()`.
-   Then `~Node`'s `stop()` finds `running_` and `quiesced_` false (unbind cleared `quiesced_` before
-   it threw) and takes the "start that failed" branch: `groups_.unbind()`, `root_.reset()`, return.
-   So the throw does not escape uncaught, but the node's members, the transport among them, are
-   then destroyed with a Links task live: `Links::~Links` asserts `!tasks_` with ASSERTS on, and
-   without them a loop later runs a task over a destroyed Links. Not reproduced; read from the code.
-2. The multicast bound (`node.cc:603`) is thrown from `quiesce` before `running_` is cleared, so
-   the second `stop()` in `~Node` waits and throws again, out of the destructor: `std::terminate`
-   in production, on a node whose multicast seeds do not drain in 10 s twice.
+`Node::quiesce` closes the root (`node.cc:607` at master) before `unbind` stops the transport, so
+any join or renewal whose admission is in the root at that moment leaves the hook suspended for
+good: `await_asio` resumes only when its handler runs, and the dropped handler never does. The
+drain then waits forever, and the bound throws.
 
-The class: a bounded wait in a teardown path that throws when the bound passes, reached from a
-destructor. Its sites are `Node::quiesce`'s seeds wait and `Node::unbind`'s transport wait (and
-the test `Host::stop`, which its destructor catches). The fix belongs to whoever owns the
-shutdown order: `~Node` must not throw (log and leave the node abandoned, as the manager's
-`abandoned_` path does), and the drain hang itself needs a probe that names what the loop still
-holds (the Links stats at the bound) before a fix.
+Production paths: `XapiandManager::join` calls `unbind()` with no catch (`src/manager.cc:1653`);
+`ManagerScope` (`src/main.cc:827-833`) catches it and destroys the manager, and `~Node`'s second
+`stop()` takes the "start that failed" branch: the transport is destroyed with the Links task
+live (`Links::~Links` asserts `!tasks_`). The seeds' throw, from `quiesce`, leaves `running_`
+true, so `~Node`'s `stop()` throws again: `std::terminate`.
+
+Whether this is the FreeBSD instance's holder is not proven: node 2's renewals go through node 1,
+and node 1 stops after node 2, so it needs a renewal still in node 1's root at node 1's close. The
+class is proven; the instance's holder is the likeliest one found.
+
+### The reproduction
+
+`close-join` (`tests/cluster/test_cert_renewal.cc`, Xapiand:305d0e5d1): node 1's root chore waits
+on a gate (`Groups::chore().post_call`), a joiner's request reaches the hook (`verified() >= 1`),
+node 1's `stop()` runs, and the gate opens 1 s later, after the close's home step. The admission
+then completes into a closed root. The test catches what `stop()` throws and checks it ends in
+8 s; at master it throws after 10 s, and `~Node` then destroys the transport under the live task.
+
+### The fix (Xapiand:0c0eea2bf)
+
+1. The cause: each call in the root registers its fallback answer on the home loop
+   (`RootRecords::pending_`); the completion answers and removes it, and close's home step answers
+   what is left (unavailable for a join, which the joiner retries). `record()` runs through
+   `run()`, one path. The class: a RootRecords call whose `done` is guarded by `alive_`; its sites
+   were `run` and `record`, the only two with a caller's `done`.
+2. The teardown: `Node::quiesce(deadline)` and `Node::unbind(deadline)` wait for the seeds' and
+   the transport's drains until the deadline and answer false past it, nothing more torn down and
+   a later call waiting on (`stopping_`, `draining_`). Neither throws; `~Node`'s `stop()` passes
+   no deadline, so it waits for the tasks and never destroys the transport under one. The manager
+   passes `unbind` 10 s, the old bound, and past it exits through its abandoned path (`_Exit`),
+   as for a root close left at quiesce. `Server::unbind` forwards the deadline.
+
+Rulings I made: the seeds' wait now uses `quiesce`'s deadline instead of its own 10 s (the manager
+passes at least 250 ms): one bound per call. `~Node` waits without a bound rather than abort: a
+holder that never ends shows as a test timeout, not a crash under live tasks.
+
+Not done: a value test of `unbind(deadline)` answering false. With the root's answers fixed, no
+holder found here outlives a deadline; a seam for one (a non-leader's 10 s join relay with the
+leader's loops frozen) is the candidate.
 
 ## Jobs
 
 | Job | Commit | What | Result |
 |---|---|---|---|
-| 261225-100029-a80bdd | master df3abb825 | seed-rejoin x50, full output of failures | PENDING |
-| 261225-100209-4001ba | Xapiand:7b494a997 | x30, a 500 ms sleep between the save and the reload, master's test | PENDING |
-| 261225-100200-23f576 | Xapiand:202a45581 | x50, the same mutant, the fixed test | PENDING |
-| 261225-100201-f135fe | Xapiand:1d4d4aeb3 | x50, the fixed test at master's product code | PENDING |
+| 261225-100029-a80bdd | master df3abb825 | seed-rejoin x50, full output of failures | 0 of 50 failed |
+| 261225-100209-4001ba | Xapiand:7b494a997 | x30, a 500 ms sleep between the save and the reload, master's test | 0 of 30 failed |
+| 261225-100200-23f576 | Xapiand:202a45581 | x50, the same mutant, the fixed test | 0 of 50 failed; raced 6 |
+| 261225-100201-f135fe | Xapiand:1d4d4aeb3 | x50, the fixed test at master's product code | 0 of 50 failed; raced 1 |
+| 261225-111527-85750f | Xapiand:305d0e5d1 | close-join, the test alone (expected FAIL: the stop throws) | PENDING |
+| 261225-111809-06501a | Xapiand:0c0eea2bf | close-join; cert_renewal, root_close, server, stop_quorum suites | PENDING |
+| 261225-111811-47e50b | Xapiand:0c0eea2bf | cluster_process_* suite | PENDING |
+| 261225-111838-e7eebe | Xapiand:7b494a997 | x55, the mutant, master's test (settles Part 1) | PENDING |
