@@ -134,3 +134,25 @@ shard_group.h:269 and :275 (and every file including it), tests/test_group_chunk
 tests/test_journal_replay.cc:165, tests/cluster/test_root_admit_rate.cc:103 and test_root_pin_index.cc:116
 (`placement::root::transaction`'s third argument). Inside them: src/engine/strata/shard.cc's `fill` (:706-745) and
 values.h's `put` (:50-55).
+
+## S5: the pin bump (strata b0d2321f, prospect 0113374) and the apply over the log form
+
+The group's hook reads each command's log form in place (`read_log_form`, src/engine/strata/document.cc) into views
+taken from the group's one transaction's `view_storage`, and `fill` builds the leader's parts the same way. A
+refilled transaction allocates nothing after its first entry: 12 allocations at the first of 64 entries of 8
+documents, 0 over the 63 after (tests/test_indexing_restructure_apply.cc, job 261225-123659-fe4341; at a mutant that
+also decodes each document on the heap, 15.6 per document, 261225-123703-6d3260).
+
+Server allocations per document by layer (`counts_all.sh`, Release, macOS x86_64, 4 × 1000-document requests), at
+Xapiand:e50349d85 before the bump (job 261225-044832-8d1ff0) and Xapiand:661c87eb5 after it (261225-123724-0d4eba):
+
+| Corpus | Before | After | Change |
+|---|---|---|---|
+| logs, 200,000 documents | 174.25 | 95.83 | 45% fewer |
+| wiki, 50,000 documents | 336.63 | 124.95 | 63% fewer |
+
+The logs rows that move: "apply: transaction build" 37.64 to 0.00, "apply: StrataDocument decode" 23.05 to 0.97,
+"StrataDocument build" 15.31 to 10.01, "merge (background)" 14.10 to 3.59 (strata's merges settle at the stop,
+b0d2321f). Bytes allocated per document, logs: 165,536 to 158,307. The count run's throughput is not a timing: the
+interposer runs under load.
+
