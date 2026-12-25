@@ -66,15 +66,16 @@ margin; renewals 6 s apart cannot keep the reads apart for it.
 4. The fixed test at master's product code, 50 runs: 0 failures; the first read disagreed once,
    agreeing after 16 rereads (261225-100201-f135fe).
 
+5. The mutant with master's test, 55 more runs: 8 failures, every one at the hunt row's check,
+   `test_cert_renewal.cc:393` (261225-111838-e7eebe). With item 2, 8 of 85: the 0 of 30 was a
+   low draw (about 2% at this rate).
+
 What this proves: the save-to-reload window exists at master's product code (seen once in 50 by
-the fixed test's first read), and the fixed test survives it and a window 10 times wider. What it
-does not: that this window is the cause of the hunt row's 1-in-50 failure. Master's read order
-(context, then file) opens a window at least as wide as the fixed test's first read (file, then
-context), so the mutant should have failed master's test about as often as it raced the fixed
-one (6 in 50); 0 in 30 has a chance of about 2% under that rate. One job settles it:
-261225-111838-e7eebe runs master's test at the mutant 55 times; under the hypothesis about 6.6 fail
-(P(0) about 0.1%). Zero failures rule the window out as the row's cause, and the 1-in-50 failure
-needs its own output (a failing run's full log) before another hypothesis.
+the fixed test's first read); widening it makes master's test fail at exactly the hunt row's
+check (8 of 55), and the fixed test passes it every time (50 of 50, 6 raced). So the row's
+failure is this race, a test defect, and Xapiand:202a45581's test change is its fix. What it does
+not prove: that every 1-in-50 failure at master was this window, since master itself did not fail
+in 50 here; no other cause of that check's failure is known.
 
 ## 2. The abort: `Node::unbind` throws out of `~Node` (product defect)
 
@@ -132,6 +133,11 @@ throws "cluster node: the transport did not drain" after 13.5 s (`FAIL test_cert
 
 ### The fix (Xapiand:0c0eea2bf)
 
+With it, close-join passes and the teardown suites pass: cert_renewal (unit and process), server,
+stop_quorum and root_close, 53 of 53 (261225-111809-06501a), and cluster_process, 29 of 29
+(261225-111811-47e50b).
+
+
 1. The cause: each call in the root registers its fallback answer on the home loop
    (`RootRecords::pending_`); the completion answers and removes it, and close's home step answers
    what is left (unavailable for a join, which the joiner retries). `record()` runs through
@@ -161,6 +167,6 @@ leader's loops frozen) is the candidate.
 | 261225-100200-23f576 | Xapiand:202a45581 | x50, the same mutant, the fixed test | 0 of 50 failed; raced 6 |
 | 261225-100201-f135fe | Xapiand:1d4d4aeb3 | x50, the fixed test at master's product code | 0 of 50 failed; raced 1 |
 | 261225-111527-85750f | Xapiand:305d0e5d1 | close-join, the test alone (expected FAIL: the stop throws) | FAIL: "the stop took 13473 ms, threw: cluster node: the transport did not drain", then `~Links` asserts "Links destroyed with tasks running"; abort, exit 134 |
-| 261225-111809-06501a | Xapiand:0c0eea2bf | close-join; cert_renewal, root_close, server, stop_quorum suites | PENDING |
-| 261225-111811-47e50b | Xapiand:0c0eea2bf | cluster_process_* suite | PENDING |
-| 261225-111838-e7eebe | Xapiand:7b494a997 | x55, the mutant, master's test (settles Part 1) | PENDING |
+| 261225-111809-06501a | Xapiand:0c0eea2bf | close-join; cert_renewal, root_close, server, stop_quorum suites | 53 of 53 passed, close-join 8.4 s |
+| 261225-111811-47e50b | Xapiand:0c0eea2bf | cluster_process_* suite | 29 of 29 passed |
+| 261225-111838-e7eebe | Xapiand:7b494a997 | x55, the mutant, master's test (settles Part 1) | 8 of 55 failed, all at :393 |
