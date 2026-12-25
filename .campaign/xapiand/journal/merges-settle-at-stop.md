@@ -1,6 +1,6 @@
 # merges-settle-at-stop: journal
 
-State: ready for review at 2190d29ebf6f544e921d778b1b477a13bc026da2
+State: waiting on jobs 261225-025425-efc1b8 261225-025427-be861f 261225-025430-3478eb 261225-025433-8c59f0 261225-025435-cb17ff (ready for review at 2190d29ebf6f544e921d778b1b477a13bc026da2; blocked on lead: the open's sync contract)
 Quest: .campaign/xapiand/quests/merges-settle-at-stop.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,11 +12,14 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 - Round 1 code at strata:2190d29e (quest/xapiand/merges-settle-at-stop, pushed). Mutants pushed:
   mutant/merges-settle-at-stop/shutdown-settles (strata:cffb6594), close-removes-output
   (strata:710a28e8), open-reclaims (strata:39aefb94), each one commit on 2190d29e. Local TSan run of
-  merges_settle_test in .scratch/xapiand/merges-settle-at-stop/build-tsan before queuing jobs.
+  merges_settle_test in .scratch/xapiand/merges-settle-at-stop/build-tsan: eight cases ok, no report.
+  Round 1 evidence queued (Evidence).
 
 ## Next
 
-1. Queue round 1 evidence (Evidence below), then wait for the lead's ruling under Blocked on.
+1. When the jobs end, paste `campaign brief`'s table; on the lead's ruling (Blocked on), update the
+   listed tests and docs and queue `campaign verify merges-settle-at-stop` (held until then: index
+   and defer_io fail by design at 2190d29e).
 
 ## Blocked on
 
@@ -50,10 +53,10 @@ Options:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <queued below> |
-| A2 | <queued below> |
-| A3 | <queued below> |
-| A4 | <queued below> |
+| A1 | 261225-025425-efc1b8 (all cases); fails-without 261225-025427-be861f (mutant shutdown-settles, shutdown_publishes), 261225-025430-3478eb (mutant close-removes-output, close_removes_output) |
+| A2 | 261225-025425-efc1b8 (open_reclaims, named_files_survive); fails-without 261225-025433-8c59f0 (mutant open-reclaims, open_reclaims) |
+| A3 | 261225-025425-efc1b8 (shutdown_cancels_running, shutdown_threaded) |
+| A4 | 261225-025425-efc1b8 (shutdown_crash, open_crash); TSan 261225-025435-cb17ff (merges_settle, background_merge, catalog_teardown) |
 | A5 | docs/mechanisms/merges-settle-at-stop.md (strata:2190d29e) |
 
 Local, not evidence (strata:2190d29e, i9 macOS, quiet light): merges_settle_test's eight cases ok
