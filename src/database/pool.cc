@@ -581,7 +581,8 @@ struct DatabasePool::Shutdown {
 	bool reported = false;
 	std::vector<std::string> failed;  // the keys whose commit failed: their journal replays them at the next open
 	std::multiset<std::string, std::less<>> held;  // the keys a closer pins, which busy() does not count as holders
-	std::vector<std::thread> closers;  // one per partition (close_groups), joined by the destructor
+	// The closers whose thread has not ended. They run detached: a stop abandoned at its bound exits past them.
+	std::size_t closing = 0;
 };
 
 
@@ -1957,10 +1958,8 @@ DatabasePool::~DatabasePool()
 		lk.lock();
 		state.cv.wait(lk, [&] { return state.done; });
 	}
+	state.cv.wait(lk, [&] { return state.closing == 0; });   // a closer touches the catalog until it ends
 	lk.unlock();
-	for (auto& closer : state.closers) {
-		closer.join();
-	}
 	timer_->close();
 	catalogs_.clear();
 	if (replica_work_) {
@@ -1978,8 +1977,14 @@ DatabasePool::begin_shutdown()
 	if (!shutdown_) {
 		shutdown_ = std::make_shared<Shutdown>();
 		shutdown_->pending = catalogs_.size();
+		shutdown_->closing = catalogs_.size();
 		for (auto& catalog : catalogs_) {
-			shutdown_->closers.emplace_back([this, &catalog = *catalog, state = shutdown_] { close_groups(catalog, state); });
+			std::thread([this, &catalog = *catalog, state = shutdown_] {
+				close_groups(catalog, state);
+				std::lock_guard<std::mutex> lk(state->mtx);
+				--state->closing;
+				state->cv.notify_all();
+			}).detach();
 		}
 	}
 	return *shutdown_;

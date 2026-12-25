@@ -42,8 +42,9 @@ group: the walk drains the opens in flight without a step of its own.
 
 ## Who runs it
 
-`begin_shutdown`'s first call starts one closer thread per catalog partition and returns. `join` and the destructor
-wait on the `Shutdown` state as before. Each closer, on a thread of its own:
+`begin_shutdown`'s first call starts one closer thread per catalog partition, detached, and returns. `join` and the
+destructor wait on the `Shutdown` state as before, and the destructor also waits for every closer's end
+(`Shutdown::closing` at 0) before the catalogs go. Each closer, on a thread of its own:
 
 1. Takes its partition's snapshot and pins every key of it resident (`pin_chore`; a closed key gives an empty pin
    and is skipped).
@@ -56,6 +57,12 @@ wait on the `Shutdown` state as before. Each closer, on a thread of its own:
 
 The closers are threads of their own. A closer waits on opens, which run on the transition pool, and on
 checkpoints, whose seal builds run on the work pool. On either pool it could starve the work it waits for.
+
+The closers are detached because a stop can end while one runs. When the bound passes or a second signal comes,
+`join` returns false and the manager exits 75 (`_Exit`) without destroying the pool, as `shutdown_wait` leaves its
+stop thread. A joinable closer that ended by then would be a leaked thread (ThreadSanitizer aborts on it), and a
+joinable closer destroyed unjoined is `std::terminate`. A detached one owes nobody a join: what it uses outlives it,
+because the process exits or the destructor waits for its end.
 
 A close that throws, whatever it throws, is logged, and the closer goes on to the next key. Such a key is reported
 with the failed commits ("its journal replays it at the next open"), once even when the catalog's close reports it
@@ -70,7 +77,7 @@ The states of one open grouped index: **open** (the group applies), **turned** (
 | Event | In state | Who, holding what | Waits on | Woken by | Effect |
 |---|---|---|---|---|---|
 | The early `close_group` while other pins are live (`group_chores_off`'s swap) | turned | the closer: its chore pin and the turn | the group's loop and chore (close: checkpoints, `close_row`, `leave`, the chore idle) | the close task's end (`run_blocking`) | `group_closed_` set; the engine's chores swap to the device chores and `group_chores_` goes. Safe: every user of the engine's chores holds the turn (writes, `fresh`'s refresh, `check`, `set_metadata`, `settle_merges`, a RESTORE slice's `InlineEngine`), or holds no pin (`commit_blocking`). The other pins' reads (views, `get`, `find_key`, `written_key`, `written_count`, `stats`, `metadata`) take no chores → closed |
-| `begin_shutdown`, first call | - | the joiner (`join`, `~DatabasePool`) | nothing | - | closer threads start; `join` waits on `Shutdown::cv` |
+| `begin_shutdown`, first call | - | the joiner (`join`, `~DatabasePool`) | nothing | - | detached closer threads start, `Shutdown::closing` set to their count; `join` waits on `Shutdown::cv` |
 | The closer's `pin_chore` | open | the closer: nothing | an open in flight (a transition worker) | the open's end | a resident pin, or none for a closed key |
 | An open in flight at the closer's snapshot | opening | a transition worker | - | - | it passed `resolve`'s check, so its slot is in the snapshot; the closer's pin below waits for it |
 | An open that begins after the closer's snapshot (a wake, `end_drop`, a late pin, a failed key's retry) | free, failed, closing | a transition worker (`resolve`) | - | - | refused `not_available`: the slot fails, its pins get the error, no group opens |
@@ -82,6 +89,9 @@ The states of one open grouped index: **open** (the group applies), **turned** (
 | The closer releases the turn and the pin | closed | the closer | - | - | `Turn::release` checks the index in, with no apply left to race it |
 | The catalog's `run_close(shutdown)` | closed → closing | a transition worker: the chore bit | - | - | `uncommitted()`, `commit_blocking` (a closed group: returns), `close_payload` (no-op), the index's close; no group thread runs |
 | `close_payload` (sweep, bound, replace) | open, no pins | a transition worker | the group's loop and chore | the close's end | the group closes as before, `group_closed_` set |
+| A close throws, whatever it throws | turned, closed | the closer: its pin | - | - | logged, the key recorded failed, its pin released; the closer goes on to the next key |
+| A closer's thread ends | - | the closer: nothing | - | - | `Shutdown::closing` drops under `Shutdown::mtx`, `cv` notified; `~DatabasePool` waits for 0 after `done`, before the catalogs go |
+| The bound passes or a second signal comes (`join` false, manager.cc's abandon) | any | the joiner | - | - | `_Exit(75)` with the pool alive: a closer waiting for a turn and one that ended are both left, detached; nothing joins or destroys them |
 
 ## Deadlock check against the journal host's open lock
 
