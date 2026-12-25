@@ -56120,14 +56120,15 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [
-        "cluster-flakes"
+        "cluster-flakes",
+        "master-rows-red"
       ],
       "provides": [],
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-24T05:41:39"
+      "updated": "2026-12-24T20:58:18"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
