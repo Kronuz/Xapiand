@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on landings: msgpack-map-pool (S1), doc-views-strata and doc-views-prospect (S4, S6), log-full-turn; then S5 here (lead)
+State: blocked on lead: S5's files are outside the file set (CMakeLists.txt, src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, src/engine/strata/values.h)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,13 +28,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Filed: S4 and S6 are doc-views-strata (in review) and doc-views-prospect (started 2026-12-24); S1 is msgpack-map-pool.
-2. S5 on this branch after log-full-turn lands and S4 is ready (its pin bump), then S1 per D227.
-3. One correctness review of the whole quest at the end, then land.
+1. S5 once the file set holds its files (Blocked on): the strata :752 / prospect :758 pin bump in one commit
+   (strata:159c2ff6, prospect:0113374), then D4's Xapiand half, D3.3, L1.5's seal and its test, N20, N21,
+   `DocField::name` / `DocValue::bytes` / `fill`'s copy as `std::pmr::string`.
+2. One correctness review of the whole quest at the end, then land.
 
 ## Blocked on
 
-Nothing.
+- Lead, 2026-12-25: S5's design row (docs/design/indexing-allocations.md, Steps S5 and Build order 2) needs
+  CMakeLists.txt (the pins), src/database/shard_group.{h,cc} (D4's apply), src/engine/strata/shard.{h,cc} (`fill`
+  on views, D3.3's strata sites :961/:963) and src/engine/strata/values.h (views); none is in the file set
+  (`campaign get indexing-allocations files`), and the decision of 2026-12-24 says S5 widens the set when it
+  starts. Options: (a) widen the set by those six paths (recommended: they are the design row's list, log-full-turn
+  has landed); (b) split the pin bump to its own quest, which breaks the bridge until S5 (Landing order 2), so no.
+  Done meanwhile: origin/master (072dd4b2d) merged at Xapiand:9eac3feb9, no conflicts; the merge touched no file
+  of the set (CMakeLists.txt, pool.cc, shard_group.{h,cc} from log-full-turn). Not pushed: no code round yet.
 
 ## Decisions
 
