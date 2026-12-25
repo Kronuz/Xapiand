@@ -18351,6 +18351,26 @@
         "todo": "bde45fe9"
       },
       "text": "to do, critical path first:\ntodo: resume doc-views-prospect (its jobs ended: waiting on jobs 0c983d 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f 1905e2 8cfd3d at prospect:0113374; passed: 0c983d 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f, mutants d782e5 d9cfb7 4b730d 57b6b8 failing as required; CI 51736398977 green; new): `campaign status doc-views-prospect`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T02:19:06",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T02:19:06",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1455",
+      "items": {
+        "merges-settle-at-stop": "frees include/strata/core/catalog_transitions.hh, include/strata/core/index_open.hh, include/strata/core/index_merge.hh, include/strata/core/index_storage.hh, test/catalog_teardown_test.cc, test/background_merge_test.cc, test/merges_settle_test.cc, test/CMakeLists.txt, CMakeLists.txt, docs/mechanisms/merges-settle-at-stop.md for merges-settle-at-stop"
+      },
+      "settles": {
+        "start": [
+          "merges-settle-at-stop"
+        ]
+      },
+      "text": "set merges-settle-at-stop: unlocks frees include/strata/core/catalog_transitions.hh, include/strata/core/index_open.hh, include/strata/core/index_merge.hh, include/strata/core/index_storage.hh, test/catalog_teardown_test.cc, test/background_merge_test.cc, test/merges_settle_test.cc, test/CMakeLists.txt, CMakeLists.txt, docs/mechanisms/merges-settle-at-stop.md for merges-settle-at-stop"
     }
   ],
   "pins": [
@@ -44661,6 +44681,8 @@
     "merges-settle-at-stop": {
       "accepted": {},
       "after": [],
+      "base": "159c2ff682084e07862da23d76687b3fdeadff10",
+      "branch": "quest/xapiand/merges-settle-at-stop",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -44682,6 +44704,7 @@
         "CMakeLists.txt",
         "docs/mechanisms/merges-settle-at-stop.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/merges-settle-at-stop",
       "landed": [],
       "lenses": [
         "correctness"
@@ -44691,9 +44714,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T02:19:06"
+      "updated": "2026-12-25T02:19:10",
+      "worktree": "../strata-wt/xapiand/merges-settle-at-stop"
     },
     "metrics-fd-count": {
       "accepted": {},
