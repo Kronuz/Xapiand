@@ -37927,10 +37927,10 @@
     "indexing-allocations": {
       "accepted": {
         "design": {
-          "at": "2026-12-24T14:30:55",
+          "at": "2026-12-24T19:57:14",
           "base": "98fc5a3eb912a0d9bf9245021b80009a572d1899",
           "blobs": {
-            "docs/design/indexing-allocations.md": "100644:384960a54c67cbde766454a0aaab1f4df1a2ee00",
+            "docs/design/indexing-allocations.md": "100644:edf58f5b418564c8cff48c735101376c818ed67e",
             "docs/perf/indexing-allocations.md": "100644:2c235847481ab0135a86b223f90382354d64ef21",
             "src/database/data.cc": "100644:c032b993f216a48a2ac4506c0809a6a5548e478e",
             "src/database/data.h": "100644:25af0e32d44bb0fdf3415a6a46d9e8f73a97a282",
@@ -37945,14 +37945,14 @@
             "src/engine/strata/document.h": "100644:855eaa0c2a42dbcb1bfa0e395ac528fe8174ed12",
             "src/multivalue/generate_terms.h": "100644:8188373445da284d98cb045a3982ca35f0e6d2ac",
             "tests/test_engine_document.cc": "100644:d361ca4f3a8fd1811fa1b47bd5bb2c0d95e6f68c",
-            "tests/test_indexing_restructure_counted.cc": "100644:adc14e4d61c54dde6fcbec08f31a7cc5cc3c9091",
+            "tests/test_indexing_restructure_counted.cc": "100644:c239e03d1d293a20c4c8760120140dd48ca491a7",
             "tests/test_indexing_restructure_region.cc": "100644:5511d3689bdfb451105bba5d2850dc1574ffe21e"
           },
           "by": "review",
-          "commit": "47fce104f5d450aed2b1d85c58927af5adb42b1e",
+          "commit": "a73d39d181c79bc2568bbf35d6c0d2fb357a68de",
           "criteria": "cf0c35e395af9452",
           "diffs": {
-            "docs/design/indexing-allocations.md": "2fe8c2cbd3ec2293",
+            "docs/design/indexing-allocations.md": "76ec067dfc48a247",
             "docs/perf/indexing-allocations.md": "c44487e9c75a690a",
             "src/database/data.cc": "37ee29069a6d085b",
             "src/database/data.h": "0b1b45514c19a592",
@@ -37967,14 +37967,32 @@
             "src/engine/strata/document.h": "637ef69a9b945ff8",
             "src/multivalue/generate_terms.h": "be7cf3bdd8204e70",
             "tests/test_engine_document.cc": "60f9a2af47e5e382",
-            "tests/test_indexing_restructure_counted.cc": "4a5b4c892d8ece06",
+            "tests/test_indexing_restructure_counted.cc": "fa5ce20b8250f0b1",
             "tests/test_indexing_restructure_region.cc": "7a2cac20132c5938"
           },
-          "findings": {},
+          "findings": {
+            "B1": {
+              "jobs": [
+                {
+                  "cmd": "sh /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/indexing-allocations/counts_all.sh build-ninja/bin/xapiand /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/indexing-allocations/.scratch/xapiand/indexing-allocations/srv-pool-up 19074",
+                  "commit": "e770708095c931094c8e3ab1e6ec56a1073c74ec",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-194344-8604d6",
+                  "level": "light",
+                  "seconds": 65.6,
+                  "state": "done",
+                  "what": "S1 B1 confirm: server count at msgpack grow-only 4da816d"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
           "note": "",
-          "review": "a26dda30f89ba70ac05a4bc60caa1ed9871e4c0d",
+          "review": "a62420e12336a3a0d782c27592a20c5104ff4e81",
           "reviewed": "",
-          "verdict": "APPROVE"
+          "verdict": "CHANGES"
         }
       },
       "after": [
@@ -38026,7 +38044,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T14:33:23",
+      "updated": "2026-12-24T19:57:14",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
