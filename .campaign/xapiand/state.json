@@ -23719,17 +23719,66 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T20:54:14",
+          "ci": {
+            "carried": true,
+            "commit": "8b8abc0f5e05af67869fcb4628111137bea4a574",
+            "runs": [
+              51697450110
+            ]
+          },
+          "commit": "9b99678aea91595ba0a220ab92dc819b050bdb94",
+          "criteria": {
+            "A1": "261224-185201-a5459f (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185203-ac44bd (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185205-3d9e10 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185208-d74b26 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185134-90b609 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185141-b1e087 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185145-dc2c50 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185309-34c112 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files); fails without: 261224-185138-2207a7, 261224-185143-bcab56, 261224-185148-1d1b26",
+            "A2": "261224-185210-6033cc (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185219-8ce7ca (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files); fails without: 261224-185212-0f220c, 261224-185215-d93968, 261224-185306-21f4b7",
+            "A3": "261224-185205-3d9e10 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at 8b8abc0f5e05 (carried to 9b99678aea91 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "b7165f90b2f7ea618f198d2b651c689d530c98b9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-185309-34c112",
+              "level": "light",
+              "seconds": 1047.9,
+              "state": "done",
+              "what": "cluster-flakes check build-test at b7165f90b2f7"
+            }
+          ],
+          "final": true,
+          "from": "2ad007cc1cbf75d05469234992998602fd342f72",
+          "reason": "",
+          "tested": "9b99678aea91595ba0a220ab92dc819b050bdb94"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-24T01:31:00",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "9b99678aea91",
+          "at": "2026-12-24T01:31:00",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Job 261223-193521-afd0ca (A1 fix, cold_lagging 20 runs): 19/20; run 16 failed 'node3 stops: node1 runs alone' because node3 did not exit 35 s after SIGTERM. Its sample (in the job log, after 'threads of node3'): main in XapiandManager::join() manager.cc:1661 -> Logging::finish(int) logger.cc:1514, a timed wait on a future (28 of 29 samples); the LOG thread (LogWorker::operator() logger.cc:1288) parked in its own timed wait; workers parked. So the exit hangs in the logger's finish, not in the cluster: find which wait never ends (the future finish waits on vs the worker's condition) in the logger version the slot built, and whether the 5 s exit cap applies there. This is a candidate for the A3 SIGTERM defect too (exit 78 run in 6c260d)."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-24T02:28:29",
-      "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
+      "updated": "2026-12-24T20:54:27",
+      "worktree": ""
     },
     "cluster-gate": {
       "accepted": {},
