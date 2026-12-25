@@ -101,4 +101,7 @@ src/server/search_views.cc, tests/cluster/test_cluster_parity_parts.cc, docs/mec
 
 ## Jobs at the fix
 
-Pending.
+- Without the fix, at the revert explore/xapiand/relay-gate-record:f8705784c: job 261225-114035-895d46, the parity_parts
+  binary; expected to fail with the FAIL line at test_cluster_parity_parts.cc:241.
+- The full suite at explore/xapiand/relay-gate-record:787917ad2 (the fix and this note): job 261225-114037-ae0548. It
+  carries cluster_parity_parts (the fix's pass) and the six tests the first fix failed. Pending.
