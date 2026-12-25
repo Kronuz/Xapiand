@@ -29,7 +29,9 @@
 #include <cerrno>                 // for errno, EXDEV, ENOTEMPTY
 #include <charconv>               // for std::from_chars
 #include <limits>                 // for std::numeric_limits
+#include <chrono>                 // for std::chrono::milliseconds
 #include <condition_variable>     // for std::condition_variable
+#include <cstdlib>                // for std::getenv, std::strtoull
 #include <coroutine>              // for std::suspend_never
 #include <filesystem>             // for std::filesystem
 #include <functional>             // for std::hash
@@ -401,7 +403,10 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 		++*held;
 	}
 	Turn taken(std::move(guard), held, index_);
-	if (unapplied_) {
+	if (group_closed_) {
+		throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is closing: its group closed");
+	}
+	if (unapplied_ && use != TurnUse::shutdown) {
 		// The autocommit's checkpoint at a replica that does not lead skips the barrier: there it would await the
 		// leader, and the checkpoint, which cuts what applied, may be what the leader's next append needs room for.
 		bool skips = false;
@@ -571,10 +576,25 @@ struct DatabasePool::Shutdown {
 	bool done = false;
 	bool reported = false;
 	std::vector<std::string> failed;  // the keys whose commit failed: their journal replays them at the next open
+	std::vector<std::thread> closers;  // one per partition (close_groups), joined by the destructor
 };
 
 
 namespace {
+
+// A test's switch (XAPIAND_CLOSE_COMMIT_HOLD_MS): the catalog's close commit waits this long inside its chore scope
+// first, so a test's shutdown holds the chore bit while a group could still apply.
+void
+close_commit_hold()
+{
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_CLOSE_COMMIT_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	if (hold.count() != 0) {
+		std::this_thread::sleep_for(hold);
+	}
+}
 
 // A coroutine nobody awaits: it runs until its first suspension when called, and its frame goes when it ends.
 struct Detached {
@@ -880,6 +900,7 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		entry.close_group();
 	};
 	h.commit = [](ShardEndpoint& entry, prospect::index&) {
+		close_commit_hold();
 		entry.commit_blocking();
 	};
 	h.soft_open = soft_open;
@@ -1927,6 +1948,9 @@ DatabasePool::~DatabasePool()
 		state.cv.wait(lk, [&] { return state.done; });
 	}
 	lk.unlock();
+	for (auto& closer : state.closers) {
+		closer.join();
+	}
 	timer_->close();
 	catalogs_.clear();
 	if (replica_work_) {
@@ -1944,18 +1968,49 @@ DatabasePool::begin_shutdown()
 	if (!shutdown_) {
 		shutdown_ = std::make_shared<Shutdown>();
 		shutdown_->pending = catalogs_.size();
-		// Each resumed inline by whoever releases its last pin or ends its last chore (no scheduler is current here).
 		for (auto& catalog : catalogs_) {
-			[](IndexCatalog& catalog, std::shared_ptr<Shutdown> state) -> Detached {
-				auto result = co_await catalog.shutdown();
-				std::lock_guard<std::mutex> lk(state->mtx);
-				state->failed.insert(state->failed.end(), result.uncommitted.begin(), result.uncommitted.end());
-				state->done = --state->pending == 0;
-				state->cv.notify_all();
-			}(*catalog, shutdown_);
+			shutdown_->closers.emplace_back([this, &catalog = *catalog, state = shutdown_] { close_groups(catalog, state); });
 		}
 	}
 	return *shutdown_;
+}
+
+
+// One partition's shutdown, on a thread of its own (docs/mechanisms/pool-shutdown.md, "Who runs it"): each open group
+// closes under its index's turn, then the catalog's shutdown runs its close chores.
+void
+DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state)
+{
+	for (const auto& slot : catalog.snapshot()) {
+		try {
+			engine::sync_wait([](DatabasePool& pool, std::string key) -> task::task<void> {
+				auto pinned = co_await pool.pin_chore(Endpoint(key));
+				if (pinned) {
+					co_await pinned->close_for_shutdown();
+				}
+			}(*this, slot.key));
+		} catch (const engine::Error& exc) {
+			if (exc.kind == engine::errc::busy) {
+				L_WARNING("The shutdown did not get the turn of {} in time: its group closes with the index, once its holders let go", repr(slot.key));
+				continue;
+			}
+			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), exc.description());
+			std::lock_guard<std::mutex> lk(state->mtx);
+			state->failed.push_back(slot.key);
+		} catch (const std::exception& exc) {
+			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), exc.what());
+			std::lock_guard<std::mutex> lk(state->mtx);
+			state->failed.push_back(slot.key);
+		}
+	}
+	// Resumed inline by whoever releases the partition's last pin or ends its last chore.
+	[](IndexCatalog& catalog, std::shared_ptr<Shutdown> state) -> Detached {
+		auto result = co_await catalog.shutdown();
+		std::lock_guard<std::mutex> lk(state->mtx);
+		state->failed.insert(state->failed.end(), result.uncommitted.begin(), result.uncommitted.end());
+		state->done = --state->pending == 0;
+		state->cv.notify_all();
+	}(catalog, std::move(state));
 }
 
 

@@ -25,6 +25,7 @@
 #include <algorithm>               // for std::max, std::find
 #include <chrono>                  // for std::chrono
 #include <condition_variable>      // for std::condition_variable
+#include <cstdlib>                 // for std::getenv, std::strtoull
 #include <cstring>                 // for std::memcpy
 #include <filesystem>              // for std::filesystem::create_directories
 #include <format>                  // for std::format
@@ -32,6 +33,7 @@
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error, std::invalid_argument
 #include <system_error>            // for std::system_error
+#include <thread>                  // for std::this_thread
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
 
@@ -339,6 +341,12 @@ ShardApplication::resolved(const state&, const strata::group::entry& e) const
 std::optional<prospect::transaction>
 ShardApplication::transaction(const state& s, const strata::group::entry& e) const
 {
+	// A test's switch (XAPIAND_GROUP_APPLY_DELAY_US): each write's apply waits this long first, on the group's chore,
+	// so a test's shutdown begins while ack=none writes still apply.
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_GROUP_APPLY_DELAY_US");
+		return std::chrono::microseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
 	const auto& r = resolved(s, e);
 	if (!r.command) {
 		return std::nullopt;
@@ -348,6 +356,9 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 	prospect::transaction t;
 	std::map<std::string, engine::rev, std::less<>> written;   // a key's version after this command's writes so far
 	for (std::size_t w = 0; w < command.writes.size(); ++w) {
+		if (delay.count() != 0) {
+			std::this_thread::sleep_for(delay);
+		}
 		const auto& write = command.writes[w];
 		if (write.document.staged) {
 			throw engine::Error(engine::errc::corrupt, "A command's document is in an upload stream");

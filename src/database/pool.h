@@ -253,9 +253,15 @@ class ShardEndpoint : public Endpoint
 	void note_failure(const engine::Error& error) noexcept;
 
 	// The index's replication group, a lone voter (cluster-release D2) over the slot's directory and index (D169);
-	// none while the pool has no journal. The open opens it last; the catalog's close_payload closes it.
+	// none while the pool has no journal. The open opens it last; close_group closes it.
 	std::unique_ptr<ShardGroup> group_;
+	// Set by the group's close, which runs once: early, by the pool's shutdown under the turn (close_for_shutdown),
+	// or by the catalog's close_payload with no pin held. Read under the turn, which it refuses from then on.
+	bool group_closed_ = false;
 	void close_group();
+	// The pool's shutdown, before the catalog's close chore (docs/mechanisms/pool-shutdown.md): under the index's turn,
+	// the group's close catches its applies up and stops them, so no apply reads off the lease the chore holds.
+	task::task<void> close_for_shutdown();
 
 	// A request's commit with a group: the group's checkpoint (D16), awaited from the request, under the turn.
 	task::task<bool> commit_group();
@@ -314,13 +320,15 @@ public:
 	std::string outstanding();
 
 	// What a turn is taken for: `chore`, the autocommit's checkpoint (its commit, its merges' settle), serves no read,
-	// prepares nothing and answers no request; `any` is every other holder's, a request's COMMIT and FLUSH included.
-	enum class TurnUse { any, chore };
+	// prepares nothing and answers no request; `shutdown`, the pool's shutdown closing the group, whose close catches
+	// up with no peer; `any` is every other holder's, a request's COMMIT and FLUSH included.
+	enum class TurnUse { any, chore, shutdown };
 
 	// The index's turn, under the caller's pin: awaits the turn with a deadline of DB_TIMEOUT and answers
 	// engine::errc::busy when it does not come, or task::cancelled when `cancel` (the request's token) is requested first.
 	// A write left unapplied by the last holder (ack=none) applies before the turn is answered, except for the
-	// autocommit's checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md).
+	// autocommit's checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md),
+	// and the shutdown's. Once the group closed, the turn answers engine::errc::not_available.
 	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// Awaits until the index's group applied everything committed before the call (cluster-release D4: a
@@ -542,8 +550,10 @@ class DatabasePool {
 
 	IndexCatalog::host make_host(std::size_t soft_open, const IndexSweep& sweep);
 
-	// Starts the catalog's shutdown once; what it awaits ends on the thread that releases the last pin or chore.
+	// Starts the shutdown once (docs/mechanisms/pool-shutdown.md): a closer thread per partition closes its open groups,
+	// then starts the catalog's shutdown, which ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
+	void close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state);
 
 	// The indexes a drop closed and whose next open deletes them, by key, with their groups (docs/mechanisms/index-delete.md).
 	std::mutex drops_mtx_;
