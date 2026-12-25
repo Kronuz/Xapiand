@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: ready for review at consensus:ed94b96 (design ready)
+State: waiting on jobs 261225-131225-7f1431 261225-131228-440d7d 261225-131231-b5e2ec 261225-131235-20a9a4 261225-131238-3a32e4 261225-131241-8976c7 261225-131244-499766 261225-131247-beb2bb (design ready at consensus:ed94b96; CI running at it)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -97,11 +97,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-122111-68db6a (rpc, rotate calls, peer-calls, drain-by, held-caller, held-server); fails-without queue-behind-drain consensus:6791562 261225-122125-515fef, uncalled-requeued consensus:8ce1066 261225-122136-162c80, raced-requeued consensus:370b242 261225-122140-ab77f4 |
-| A2 | 261225-122111-68db6a; fails-without close-old-at-new consensus:4a5a16b 261225-122129-041740 |
-| A3 | 261225-122114-8f2008 (rotate groups-sender, groups-receiver, groups_test rotate-*); fails-without groups-follow-new consensus:7d752c7 261225-122133-8763fd |
-| A4 | [artifact] docs/mechanisms/rpc-lane.md "Rotation: make-before-break" (lifecycle, failure rows, checks), host-transport.md "A lane's links", host-connection.md rule 2, at consensus:3ed15e4 |
-| A5 | [ci] GitHub CI at consensus:3ed15e4 (macos-arm64, linux-asan-ubsan, linux-tsan), running |
+| A1 | 261225-131225-7f1431 (rpc, rpc_host fetch, rotate calls, peer-calls, drain-by, held-caller, held-server); fails-without queue-behind-drain consensus:6791562 261225-122125-515fef, raced-streamed-requeued 261225-131231-b5e2ec, closed-requeued 261225-131235-20a9a4, uncalled-requeued 261225-131238-3a32e4, raced-requeued 261225-131241-8976c7 |
+| A2 | 261225-131225-7f1431; fails-without close-old-at-new consensus:4a5a16b 261225-122129-041740 |
+| A3 | 261225-131228-440d7d (rotate groups-sender, -receiver, -window, groups_test rotate-* x3); fails-without arriving-kept 261225-131244-499766, groups-follow-new (groups-*, rotate-held) 261225-131247-beb2bb |
+| A4 | [artifact] docs/mechanisms/rpc-lane.md "Rotation: make-before-break" (lifecycle, "A call at each event", failure rows, checks), host-transport.md "A lane's links", host-connection.md rule 2, at consensus:ed94b96 |
+| A5 | [ci] GitHub CI at consensus:ed94b96 (macos-arm64, linux-asan-ubsan, linux-tsan), running |
+
+Examined, at consensus:3ed15e4: 261225-122114-8f2008 (A3) failed, rotate-held 3 of 5 (F8, fixed
+at consensus:47a3f3a); the reviewer's 261225-123506-c0ab2f (rotate-held x4) failed 2 of 4, the
+same cause. Superseded fails-without at 3ed15e4 whose code changed: 162c80, ab77f4.
 
 Local, under quiet light, before the jobs: 44 transport tests pass (rotate, rpc, links,
 groups rotate-*, rpc_host, graceful, bulk loops); each of the five mutants fails its case.
