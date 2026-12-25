@@ -507,16 +507,14 @@ Build order, by the lead's rulings on S3 (2026-12-24):
    `std::string` in S3: src/engine/strata/shard.cc's `fill` and src/engine/strata/values.h build `std::string`s from
    them. S5 takes the 6.0 per C-logs document (2.1 per article): both become `std::pmr::string`s in the document's
    resource when `fill` and values.h move to views.
-2. D3.3 (the apply never writes a pended document), L1.5's seal and the seal test, N20 and N21 move to S5, after
-   quest log-full-turn, whose files they touch. Until S5 the apply's writes into a pended document (the shards slot,
-   finalise's record, the issued key and id slot, the version stamp) allocate a few small strings per document in the
-   rotated region, through its lock, uncharged. These are whole records, not a few small strings:
-   `finalise_write`'s `set_data` (shard.cc:330) and `place_stored` (:1088) copy each document's record again into
-   its region, and the region's `do_deallocate` frees nothing, so during the apply a region grows by up to its
-   generation's record bytes (at most the bytes it held at its swap). The region is released after `objs.clear()`,
-   so this is memory-safe and bounded, and S5 owns the fix. Until then S3's peak test bounds the live regions at
-   2 × (P + R + `width` × B) + Q, Q the largest such growth (`stats.largest_apply_growth`), checked at most
-   P + R + `width` × B. L1.5's Debug check that `pend` sees a document of the current region or the heap is S3's.
+2. D3.3 (the apply never writes a pended document), L1.5's seal and the seal test, N20 and N21 are S5's, after
+   quest log-full-turn, whose files they touch. Prepare leaves the document as the pipeline built it: the caller's
+   record and id slot (`issue_id`, `stage_blobs`) go in `WriteArgs`, finalise returns its record, and prepare moves
+   them into the `PreparedWrite`; the handler's id placement is an `IdPlacement` argument of the write, never a
+   slot. `Document::serialize_into` writes the log form with them in one pass at its exact size; the group-less
+   write and `Shard::write` apply `Document::logged`, that log form on the heap. The swap seals the region it
+   rotates out (`Region::seal`, a Debug assert in `do_allocate`), and the peak test bounds the live regions at
+   2 × (P + R + `width` × B) with no growth after a swap (`stats.largest_apply_growth` is 0).
 3. S3 keeps the rest of its row: the peak test (under the interim above), the charge's identity at each swap, the
    count cell, `Admitted::fail`'s `error_bytes` and the move's no-allocation count, in
    tests/test_indexing_restructure_region.cc and tests/test_indexing_restructure_counted.cc. The identity test

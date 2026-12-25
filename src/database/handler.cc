@@ -2194,10 +2194,9 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 	size_t n_shards = endpoints.size();
 
 	size_t shard_num = 0;
+	IdPlacement placement;   // a new numeric id's, an argument of the write (D3.3)
 	if (n_shards == 1) {
-		if (term == NEW_NUMERIC_KEY && id_floor != 0) {
-			doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(id_floor));
-		}
+		placement.floor = id_floor;
 	} else {
 		std::uint64_t floor = 0;
 		if (term == NEW_NUMERIC_KEY) {
@@ -2217,14 +2216,14 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 			// A new one goes to the shard its id's bucket names.
 			shard_num = id_shard(term, n_shards);
 		}
-		doc.add_value(DB_SLOT_SHARDS, serialize_length(shard_num) + serialize_length(n_shards) + serialize_length(floor));
+		placement = {shard_num, n_shards, floor};
 	}
 
 	auto* chunked = uploaded_into(upload, shard_num);
 	auto& endpoint = endpoints[shard_num];
 	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
-	auto info = co_await lk_shard->replace_document_term(term, std::move(doc), commit, version, chunked);
+	auto info = co_await lk_shard->replace_document_term(term, std::move(doc), commit, version, chunked, placement);
 	if (info.did != 0) {   // none before an ack=none write applies
 		info.did = (info.did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
 	}
@@ -3101,6 +3100,7 @@ Region::take(std::size_t bytes)
 void*
 Region::do_allocate(std::size_t bytes, std::size_t align)
 {
+	assert(!sealed_.load(std::memory_order_relaxed));   // nothing allocates in a region after its swap (L1.5)
 	const auto bump = [bytes, align](std::pair<char*, char*>& span) -> void* {
 		if (span.first == nullptr) {
 			return nullptr;
@@ -3470,11 +3470,11 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			} else {
 				write.doc = std::move(std::get<1>(*one.prepared));
 				if (term == NEW_NUMERIC_KEY) {   // of an index of one shard: the others' take the serial path
-					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(one.id_floor));
+					write.placement = {0, 1, one.id_floor};
 				} else if (n_shards > 1) {
 					// A new one goes to the shard its id's bucket names.
 					shard = id_shard(term, n_shards);
-					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(shard) + serialize_length(n_shards));
+					write.placement = {shard, n_shards, 0};
 				}
 			}
 			if (!seen[shard].insert(term).second) {
@@ -3646,6 +3646,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		auto region = std::exchange(_region, std::make_unique<Region>());
 		auto objs = std::exchange(_pending, {});
 		const auto swapped = region->taken();
+		region->seal();
 		_region_charged = 0;
 		_pending_terms.clear();
 		_pending_bytes = 0;
@@ -3659,7 +3660,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		}
 		co_await chores.run(engine::ChoreClass::flush, [&objs, &region, swapped] {
 			objs.clear();
-			const auto grown = region->taken() - swapped;   // the apply's writes into its documents, until S5 (D3.3)
+			const auto grown = region->taken() - swapped;   // none: the apply never writes its documents (D3.3, L1.5)
 			for (auto seen = stats.largest_apply_growth.load(std::memory_order_relaxed); grown > seen && !stats.largest_apply_growth.compare_exchange_weak(seen, grown, std::memory_order_relaxed);) { }
 			region.reset();
 		});

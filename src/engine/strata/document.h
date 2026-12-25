@@ -110,8 +110,9 @@ public:
 	void add_value(valueno slot, std::string_view value) override;
 	std::string get_value(valueno slot) const override;
 	void set_data(std::string_view data) override;
-	std::string get_data() const override;
+	std::string_view get_data() const override;
 	std::string serialize() const override;
+	void serialize_into(std::string& out, const PreparedWrite& prepared) const override;
 	void terms(const TermSink& sink) const override;
 	std::size_t held_bytes() const noexcept override;
 	Document::NativePtr clone_into(std::pmr::memory_resource* resource) const override;
@@ -169,6 +170,9 @@ private:
 	std::size_t field_of(const Field& field);
 	DocTerm& intern(std::size_t field, std::string_view bytes);
 	void rebuild(std::size_t slots);
+	// Writes the log form into `out` (any sink with push_back and append): serialize's, with the given changes.
+	template <typename Out>
+	void write_log_form(Out& out, rev version, std::string_view key, std::string_view data, std::span<const DocValue* const> values) const;
 	void push_position(DocTerm& term, termpos position);
 
 	std::pmr::vector<DocField> fields_;

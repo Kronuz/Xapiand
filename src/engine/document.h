@@ -59,6 +59,8 @@ enum class FieldKind : std::uint8_t {
 // A field of one document: a name the host gives it (any bytes, matched exactly) and the widest
 // kind the document asked for.
 // Its name lives in the document's resource (allocator-aware, so a document's copy into a resource moves it there).
+struct PreparedWrite;
+
 struct Field {
 	using allocator_type = std::pmr::polymorphic_allocator<>;
 
@@ -121,8 +123,10 @@ public:
 		virtual void add_value(valueno slot, std::string_view value) = 0;
 		virtual std::string get_value(valueno slot) const = 0;
 		virtual void set_data(std::string_view data) = 0;
-		virtual std::string get_data() const = 0;
+		virtual std::string_view get_data() const = 0;
 		virtual std::string serialize() const = 0;
+		// The log form as `prepared` writes it (D3.3), into `out`: Document::serialize_into.
+		virtual void serialize_into(std::string& out, const PreparedWrite& prepared) const = 0;
 		// Calls the sink for each term, in the order the terms first arrived.
 		virtual void terms(const TermSink& sink) const = 0;
 		// The heap bytes the document holds, itself included (a Document owns it through a pointer): its storage's
@@ -219,7 +223,8 @@ public:
 		native_->set_data(data);
 	}
 
-	std::string get_data() const {
+	// The stored record, a view valid until the document changes.
+	std::string_view get_data() const {
 		return native_->get_data();
 	}
 
@@ -251,7 +256,17 @@ public:
 	std::string serialize() const {
 		return native_->serialize();
 	}
+
+	// The log form a write stores (D3.3): this document with `prepared`'s changes (its key for a replace by key,
+	// its version in the document and in the version slot, an issued id's slot, its record), written once into
+	// `out` at its exact size. The document itself stays as it is.
+	void serialize_into(std::string& out, const PreparedWrite& prepared) const {
+		native_->serialize_into(out, prepared);
+	}
 	static Document unserialize(std::string_view serialized);
+
+	// The document a write's log form carries, on the heap: what an apply with no group reads (D3.3).
+	Document logged(const PreparedWrite& prepared) const;
 
 private:
 	// The field a ref names; a ref from another document, or a default one on an empty document, is

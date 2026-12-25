@@ -98,6 +98,14 @@ class ChunkedUpload;
 struct CommandWrite;
 struct DeferredWrite;
 
+// Where the handler placed a new numeric id (D3.3, an argument, never a document's slot): the shard among `shards`
+// whose bucket it takes, above `floor`, the other shards' counters.
+struct IdPlacement {
+	std::size_t shard = 0;
+	std::size_t shards = 1;
+	std::uint64_t floor = 0;
+};
+
 class WorkPool;
 class WorkGroup;
 namespace engine {
@@ -416,7 +424,7 @@ private:
 	// `at_placement` is write_document's (ack=none).
 	task::task<engine::WriteResult> do_add(engine::Shard& eng, engine::Document&& doc, bool version_, bool at_placement = false);
 	task::task<engine::WriteResult> do_replace(engine::Shard& eng, engine::docid shard_did, engine::Document&& doc, bool version_, bool must_exist = false, ChunkedUpload* upload = nullptr, bool at_placement = false);
-	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false, IdPlacement placement = {});
 	task::task<void> do_delete(engine::Shard& eng, engine::docid shard_did, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_delete_term(engine::Shard& eng, const std::string& term, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_set_metadata(engine::Shard& eng, const std::string& key, const std::string& value);

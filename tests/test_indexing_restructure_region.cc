@@ -38,6 +38,7 @@
 #include <stdexcept>
 #include <optional>
 #include <cstdlib>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,11 +51,14 @@
 #include "endpoint.h"
 #include "database/pool.h"
 #include "engine/chores.h"
+#include "engine/error.h"
 #include "engine/host_asio.h"
 #include "engine/sync.h"
 #include "manager.h"
 #include "msgpack.h"
+#include "reserved/fields.h"     // for ID_FIELD_NAME
 #include "reserved/schema.h"     // for RESERVED_OP_TYPE
+#include "serialize.h"           // for Serialize::version, Serialize::positive
 #include "opts.h"
 #include "task.hh"
 #include "traceback.h"
@@ -133,8 +137,8 @@ RunningNode& node() {
 constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT;
 constexpr std::size_t TEXT_BYTES = 60 * 1024;   // the count cell's update text: its document holds P / 8 to P / 7
 
-Endpoints endpoints_of(const std::string& index) {
-	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+Endpoints endpoints_of(const std::string& index, const MsgPack* settings = nullptr) {
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true, settings, settings != nullptr));
 }
 
 void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) {
@@ -186,8 +190,8 @@ public:
 // Indexes `docs` into a new index in batches of `batch` on a loop bound like a reactor's, its prepares in chores of
 // the pool's workers (in parallel, so a round's chores race past a schema change), commits, and checks every object
 // was written.
-void index_all(const std::string& index, std::vector<MsgPack> docs, std::size_t batch, std::optional<std::size_t> expected = std::nullopt) {
-	const auto endpoints = endpoints_of(index);   // resolved off the loop: it blocks
+void index_all(const std::string& index, std::vector<MsgPack> docs, std::size_t batch, std::optional<std::size_t> expected = std::nullopt, const MsgPack* settings = nullptr) {
+	const auto endpoints = endpoints_of(index, settings);   // resolved off the loop: it blocks
 	const auto n = expected.value_or(docs.size());
 	std::size_t indexed = 0;
 	std::size_t pending = 0;
@@ -412,9 +416,9 @@ void peak_run(const std::string& index, std::size_t p, std::size_t per_prepare, 
 	CHECK_GT(identity.heap_documents, std::size_t{0});
 	CHECK_GE(identity.smallest_error, std::size_t{512 + 10});
 	CHECK_GE(identity.largest_error, std::size_t{100 * 1024});
-	// The D3.3 interim: the apply copies its documents' records into their region, at most the region's own bytes.
-	CHECK_LE(Q, generation);
-	CHECK_LE(peak, 2 * generation + Q);
+	// The seal (L1.5): the apply never writes its documents (D3.3), so no region grows after its swap.
+	CHECK_EQ(Q, std::size_t{0});
+	CHECK_LE(peak, 2 * generation);
 	CHECK_EQ(Region::live_bytes.load(), std::size_t{0});
 }
 
@@ -436,6 +440,106 @@ void test_peak_and_identity_one_per_prepare() {
 void test_peak_and_identity_schema_change_every_round() {
 	CHECK_TRUE(node().ready());
 	peak_run("region_peak_changes", 8 * 1024, 0, 1);
+}
+
+
+// The seal (L1.5) in runs that reach D3.3's write sites: at each release a region holds the bytes it held at its swap
+// (`largest_apply_growth`; in Debug an allocation from a sealed region asserts), and each stored document carries
+// what the write gave it as arguments: its key, version and id slot, its record's `_id`, and no shards slot.
+struct Stored {
+	std::string id;           // the document's id, or empty for a new numeric one
+	engine::rev version = 1;
+};
+
+void check_stored(const std::string& index, const std::vector<Stored>& expected, std::size_t numeric) {
+	DatabaseHandler handler(endpoints_of(index), cluster::unrequested, DB_OPEN);
+	for (const auto& one : expected) {
+		auto doc = engine::sync_wait(handler.get_document(one.id));
+		CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_VERSION)), Serialize::version(one.version));
+		CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_SHARDS)), std::string());
+		const auto obj = engine::sync_wait(doc.get_obj());
+		CHECK_TRUE(obj.find(ID_FIELD_NAME) != obj.end());
+	}
+	// The issued ids: each document's id slot is its `_id`, and its key is the one a PUT of that id names.
+	std::set<std::string> names;
+	for (const auto& one : expected) {
+		names.insert(one.id);
+	}
+	std::size_t issued = 0;
+	for (std::uint64_t id = 1; id < 20000 && issued < numeric; ++id) {
+		if (names.contains(std::to_string(id))) {
+			continue;
+		}
+		try {
+			auto doc = engine::sync_wait(handler.get_document(std::to_string(id)));
+			const auto obj = engine::sync_wait(doc.get_obj());
+			CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_ID)), Serialize::positive(id));
+			CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_VERSION)), Serialize::version(1));
+			CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_SHARDS)), std::string());
+			CHECK_EQ(obj.at(ID_FIELD_NAME).as_u64(), id);
+			++issued;
+		} catch (const engine::Error& error) {
+			CHECK_TRUE(error.kind == engine::errc::doc_not_found);
+		}
+	}
+	CHECK_EQ(issued, numeric);
+}
+
+// Objects with and without ids: `numeric` new numeric ones (no `_id`), the others named, some numbered past them (the
+// id floor), each `replace`-th named one written again in a later object (a replace of an existing id).
+std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, std::size_t numeric_every, std::size_t replace) {
+	std::vector<MsgPack> docs;
+	std::vector<Stored> named;
+	for (std::size_t k = 0; k < n; ++k) {
+		auto obj = MsgPack::MAP();
+		if (numeric_every == 0 || k % numeric_every != 0) {
+			const auto id = k % 7 == 3 ? std::to_string(1000 + k) : "seal" + std::to_string(k);
+			obj["_id"] = id;
+			named.push_back({id, 1});
+		}
+		obj["n"] = static_cast<std::uint64_t>(k);
+		obj["text"] = "a document of the seal test, number " + std::to_string(k) + std::string(200, 'x');
+		docs.push_back(std::move(obj));
+		if (replace != 0 && k >= 20 && k % replace == 0 && !named.empty()) {
+			auto& earlier = named[named.size() / 2];
+			auto again = MsgPack::MAP();
+			again["_id"] = earlier.id;
+			again["text"] = "written again, " + earlier.id;
+			docs.push_back(std::move(again));
+			++earlier.version;
+		}
+	}
+	return {std::move(docs), std::move(named)};
+}
+
+void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_every, std::size_t replace) {
+	Seams seams(16 * 1024, 4);
+	auto [docs, named] = seal_stream(600, numeric_every, replace);
+	const auto numeric = numeric_every == 0 ? 0 : (600 + numeric_every - 1) / numeric_every;
+	const auto writes = docs.size();
+	auto settings = MsgPack::MAP();
+	settings["number_of_shards"] = shards;
+	settings["number_of_replicas"] = 0;
+	DocIndexer::stats.reset();
+	index_all(index, std::move(docs), 50, writes, &settings);
+	const auto Q = DocIndexer::stats.largest_apply_growth.load();
+	std::printf("%s: %zu shards, %zu writes, %zu issued ids, apply growth %zu\n", index.c_str(), shards, writes, numeric, Q);
+	CHECK_EQ(Q, std::size_t{0});
+	CHECK_EQ(Region::live_bytes.load(), std::size_t{0});
+	check_stored(index, named, numeric);
+}
+
+// A one-shard index's new numeric ids under an id floor (the handler's placement, handler.cc's one-shard row) and
+// replaces of existing ids (the slice's serial replace).
+void test_seal_one_shard() {
+	CHECK_TRUE(node().ready());
+	seal_run("region_seal_one", 1, 5, 9);
+}
+
+// A 2-shard index's new keys (each to its id's shard) and new numeric ids (the serial path, `issue_id`).
+void test_seal_two_shards() {
+	CHECK_TRUE(node().ready());
+	seal_run("region_seal_two", 2, 5, 9);
 }
 
 
@@ -497,6 +601,8 @@ int main() {
 		{"test_peak_and_identity_one_per_prepare", test_peak_and_identity_one_per_prepare},
 		{"test_peak_and_identity_schema_change_every_round", test_peak_and_identity_schema_change_every_round},
 		{"test_count_cell", test_count_cell},
+		{"test_seal_one_shard", test_seal_one_shard},
+		{"test_seal_two_shards", test_seal_two_shards},
 	};
 	const std::string only = std::getenv("IR_REGION_ONLY") != nullptr ? std::getenv("IR_REGION_ONLY") : "";
 	for (const auto& [name, test] : tests) {

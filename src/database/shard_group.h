@@ -90,9 +90,9 @@ struct BlobPlacement {
 // past VOLUME_BYTES; a record staged in an upload stream stays in its upload's volume.
 BlobPlacement place_blobs(const ShardGroupState& state, const Command& command, std::uint64_t id = 0);
 
-// A prepared write as its command's (D3): the target, the leader's expectation and the document's bytes as prepare
-// left them (null `doc` for an erase). ShardApplication::transaction reads it in place on every voter.
-CommandWrite command_write(const engine::PreparedWrite& prepared, engine::Document* doc);
+// A prepared write as its command's (D3): the target, the leader's expectation and the document's log form with the
+// write's changes (D3.3; null `doc` for an erase). ShardApplication::transaction reads it in place on every voter.
+CommandWrite command_write(const engine::PreparedWrite& prepared, const engine::Document* doc);
 
 std::string volume_name(std::uint64_t volume);
 std::string staging_name(std::uint64_t id);

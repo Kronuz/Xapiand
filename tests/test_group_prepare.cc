@@ -61,18 +61,25 @@ struct Logged {
 	std::string document;   // empty for an erase
 };
 
-// Prepares on the leader, applies there, and keeps what a command would carry.
-Logged write(engine::Shard& leader, engine::WriteOp op, const std::string& key, engine::Document* doc, engine::WriteArgs args = {}) {
-	Logged out;
-	out.prepared = engine::sync_wait(leader.prepare(op, 0, key, doc, std::move(args)));
+// A prepared write as its command carries it: the document's log form with the write's changes (D3.3).
+Logged logged(engine::PreparedWrite prepared, const engine::Document* doc) {
+	Logged out{std::move(prepared), {}};
 	if (doc) {
-		out.document = doc->serialize();
+		doc->serialize_into(out.document, out.prepared);
 	}
-	engine::sync_wait(leader.apply(out.prepared, doc));
 	return out;
 }
 
-// Applies on a voter from the command's bytes alone.
+// Applies from the command's bytes alone, as every replica does.
+engine::WriteResult replay(engine::Shard& voter, const Logged& logged);
+
+// Prepares on the leader, applies there from the log form, and keeps what a command would carry.
+Logged write(engine::Shard& leader, engine::WriteOp op, const std::string& key, engine::Document* doc, engine::WriteArgs args = {}) {
+	auto out = logged(engine::sync_wait(leader.prepare(op, 0, key, doc, std::move(args))), doc);
+	replay(leader, out);
+	return out;
+}
+
 engine::WriteResult replay(engine::Shard& voter, const Logged& logged) {
 	if (logged.document.empty()) {
 		return engine::sync_wait(voter.apply(logged.prepared, nullptr));
@@ -158,11 +165,11 @@ void test_stale_expectation_refused_at_apply() {
 
 	auto one = make("Ka", {"f"}, "one");
 	auto two = make("Ka", {"f"}, "two");
-	Logged p1{engine::sync_wait(l.prepare(engine::WriteOp::replace_key, 0, "Ka", &one, {})), one.serialize()};
-	Logged p2{engine::sync_wait(l.prepare(engine::WriteOp::replace_key, 0, "Ka", &two, {})), two.serialize()};
+	const auto p1 = logged(engine::sync_wait(l.prepare(engine::WriteOp::replace_key, 0, "Ka", &one, {})), &one);
+	const auto p2 = logged(engine::sync_wait(l.prepare(engine::WriteOp::replace_key, 0, "Ka", &two, {})), &two);
 	CHECK(p1.prepared.expected == p2.prepared.expected);
-	engine::sync_wait(l.apply(p1.prepared, &one));
-	CHECK(raises(engine::errc::version_conflict, [&] { engine::sync_wait(l.apply(p2.prepared, &two)); }));
+	replay(l, p1);
+	CHECK(raises(engine::errc::version_conflict, [&] { replay(l, p2); }));
 	replay(v, p1);
 	CHECK(raises(engine::errc::version_conflict, [&] { replay(v, p2); }));
 	engine::sync_wait(l.commit(engine::Transaction::none));
@@ -171,7 +178,7 @@ void test_stale_expectation_refused_at_apply() {
 	CHECK_EQ(engine::sync_wait(v.get(1))->version(), 2u);
 
 	// A conditional erase prepared before a replace of its key is refused too.
-	Logged erase{engine::sync_wait(l.prepare(engine::WriteOp::erase_key, 0, "Ka", nullptr, {})), {}};
+	const auto erase = logged(engine::sync_wait(l.prepare(engine::WriteOp::erase_key, 0, "Ka", nullptr, {})), nullptr);
 	auto three = make("Ka", {"f"}, "three");
 	replay(v, write(l, engine::WriteOp::replace_key, "Ka", &three));
 	CHECK(raises(engine::errc::version_conflict, [&] { engine::sync_wait(l.apply(erase.prepared, nullptr)); }));

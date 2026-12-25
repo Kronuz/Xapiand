@@ -25,7 +25,10 @@
 #include <cstdint>                 // for std::uint8_t, std::uint64_t
 #include <cstring>                 // for std::memcpy
 
+#include "database/utils.h"        // for DB_SLOT_VERSION, DB_SLOT_ID
 #include "engine/error.h"          // for Error, errc
+#include "engine/shard.h"          // for PreparedWrite
+#include "serialize.h"             // for Serialize::version
 
 
 namespace engine::strata {
@@ -509,10 +512,10 @@ StrataDocument::set_data(std::string_view data)
 }
 
 
-std::string
+std::string_view
 StrataDocument::get_data() const
 {
-	return std::string(data_);
+	return data_;
 }
 
 
@@ -532,45 +535,137 @@ StrataDocument::held_bytes() const noexcept
 }
 
 
+namespace {
+
+// Counts the bytes a log form takes, as a sink of write_log_form.
+struct SizeSink {
+	std::size_t size = 0;
+	void push_back(char) noexcept { ++size; }
+	void append(std::string_view bytes) noexcept { size += bytes.size(); }
+};
+
+void
+put(SizeSink& out, std::uint64_t value) noexcept
+{
+	do {
+		++out.size;
+		value >>= 7;
+	} while (value != 0);
+}
+
+void
+put(SizeSink& out, std::string_view bytes) noexcept
+{
+	put(out, bytes.size());
+	out.size += bytes.size();
+}
+
+// The thread's scratch for a log form's positions and groups, its capacity kept across documents.
+struct LogScratch {
+	std::vector<termpos> positions;
+	StrataDocument::Grouped grouped;
+	std::vector<const DocValue*> values;
+	std::vector<DocValue> changed;
+};
+
+LogScratch&
+log_scratch()
+{
+	thread_local LogScratch scratch;
+	return scratch;
+}
+
+}  // namespace
+
+
 // format, written version, key, key frequency, data, values (slot, bytes), fields (name, kind, terms (term, wdf,
 // positions as increasing deltas)).
-std::string
-StrataDocument::serialize() const
+template <typename Out>
+void
+StrataDocument::write_log_form(Out& out, rev version, std::string_view key, std::string_view data, std::span<const DocValue* const> values) const
 {
-	std::string out;
+	auto& scratch = log_scratch();
 	out.push_back(static_cast<char>(serial_version));
-	put(out, version_);
-	put(out, key_);
+	put(out, version);
+	put(out, key);
 	put(out, key_wdf_);
-	put(out, data_);
-	put(out, values_.size());
-	for (const auto& [slot, value] : values_) {
-		put(out, slot);
-		put(out, value);
+	put(out, data);
+	put(out, values.size());
+	for (const auto* value : values) {
+		put(out, value->slot);
+		put(out, std::string_view(value->bytes));
 	}
 	put(out, fields_.size());
-	std::vector<termpos> scratch;
-	Grouped grouped;
-	group(grouped);
 	for (std::size_t f = 0; f < fields_.size(); ++f) {
 		const auto& field = fields_[f];
-		put(out, field.name);
+		put(out, std::string_view(field.name));
 		out.push_back(static_cast<char>(field.kind));
 		put(out, field.term_count);
-		for (auto at = grouped.starts[f]; at < grouped.starts[f + 1]; ++at) {
-			const auto& info = terms_[grouped.order[at]];
+		for (auto at = scratch.grouped.starts[f]; at < scratch.grouped.starts[f + 1]; ++at) {
+			const auto& info = terms_[scratch.grouped.order[at]];
 			put(out, term_bytes(info));
 			put(out, info.wdf);
-			positions_into(info, scratch);
-			put(out, scratch.size());
+			positions_into(info, scratch.positions);
+			put(out, scratch.positions.size());
 			termpos previous = 0;
-			for (auto position : scratch) {
+			for (auto position : scratch.positions) {
 				put(out, position - previous);
 				previous = position;
 			}
 		}
 	}
+}
+
+
+std::string
+StrataDocument::serialize() const
+{
+	auto& scratch = log_scratch();
+	group(scratch.grouped);
+	scratch.values.clear();
+	for (const auto& value : values_) {
+		scratch.values.push_back(&value);
+	}
+	std::string out;
+	write_log_form(out, version_, key_, data_, scratch.values);
 	return out;
+}
+
+
+void
+StrataDocument::serialize_into(std::string& out, const PreparedWrite& prepared) const
+{
+	auto& scratch = log_scratch();
+	group(scratch.grouped);
+	// The values with the write's: the version slot always (its stamp), an issued id's slot when it has one.
+	scratch.changed.clear();
+	scratch.changed.emplace_back(DB_SLOT_VERSION, Serialize::version(prepared.result.version));
+	if (!prepared.id_slot.empty()) {
+		scratch.changed.emplace_back(DB_SLOT_ID, prepared.id_slot);
+	}
+	std::sort(scratch.changed.begin(), scratch.changed.end(), [](const auto& a, const auto& b) { return a.slot < b.slot; });
+	scratch.values.clear();
+	auto change = scratch.changed.begin();
+	for (const auto& value : values_) {
+		for (; change != scratch.changed.end() && change->slot < value.slot; ++change) {
+			scratch.values.push_back(&*change);
+		}
+		if (change != scratch.changed.end() && change->slot == value.slot) {
+			scratch.values.push_back(&*change++);
+		} else {
+			scratch.values.push_back(&value);
+		}
+	}
+	for (; change != scratch.changed.end(); ++change) {
+		scratch.values.push_back(&*change);
+	}
+	const std::string_view key = prepared.op == WriteOp::replace_key ? std::string_view(prepared.key) : std::string_view(key_);
+	const std::string_view data = prepared.record ? std::string_view(*prepared.record) : std::string_view(data_);
+	SizeSink size;
+	write_log_form(size, prepared.result.version, key, data, scratch.values);
+	out.clear();
+	out.reserve(size.size);
+	write_log_form(out, prepared.result.version, key, data, scratch.values);
 }
 
 

@@ -24,6 +24,7 @@
 
 #include <algorithm>               // for std::max
 #include <functional>              // for std::hash
+#include <string>                  // for std::string
 
 #include "engine/error.h"          // for Error, errc
 #include "engine/strata/document.h"  // for engine::strata::new_native, unserialize_document
@@ -122,4 +123,13 @@ engine::Document
 engine::Document::unserialize(std::string_view serialized)
 {
 	return strata::unserialize_document(serialized);
+}
+
+
+engine::Document
+engine::Document::logged(const PreparedWrite& prepared) const
+{
+	thread_local std::string scratch;
+	serialize_into(scratch, prepared);
+	return unserialize(scratch);
 }

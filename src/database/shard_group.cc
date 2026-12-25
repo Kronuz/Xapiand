@@ -112,7 +112,7 @@ upload_volume(const ShardGroupState& s, std::uint64_t id)
 
 
 CommandWrite
-command_write(const engine::PreparedWrite& prepared, engine::Document* doc)
+command_write(const engine::PreparedWrite& prepared, const engine::Document* doc)
 {
 	CommandWrite w;
 	switch (prepared.op) {
@@ -127,7 +127,7 @@ command_write(const engine::PreparedWrite& prepared, engine::Document* doc)
 	w.key = prepared.key;
 	w.expected = prepared.expected;
 	if (doc != nullptr) {
-		w.document.bytes = doc->serialize();
+		doc->serialize_into(w.document.bytes, prepared);   // the write's changes, never written into the document
 	}
 	return w;
 }

@@ -492,7 +492,7 @@ struct DocIndexerStats {
 	std::atomic<std::size_t> stragglers{0};   // documents prepared past a round's schema change, dropped (L1.3)
 	std::atomic<std::size_t> largest_round{0};   // the most region bytes one charge counted (Limits' R)
 	std::atomic<std::size_t> widest_round{0};   // the most chores one round ran (Limits' `width`)
-	std::atomic<std::size_t> largest_apply_growth{0};   // the most a region grew after its swap (the D3.3 interim)
+	std::atomic<std::size_t> largest_apply_growth{0};   // the most a region grew after its swap: none, it is sealed (L1.5)
 
 	void reset() noexcept {
 		largest_range = 0;
@@ -587,6 +587,9 @@ public:
 	// Frees every block; nothing may point into them.
 	void release() noexcept;
 
+	// Closes the region to allocations at its swap (L1.5): nothing grows it after, and in Debug an allocation asserts.
+	void seal() noexcept { sealed_.store(true, std::memory_order_relaxed); }
+
 	// This thread's block of the region for one synchronous section (a chore's prepares).
 	class Lease {
 	public:
@@ -621,6 +624,7 @@ private:
 	std::vector<std::pair<char*, char*>> tails_;
 	std::pair<char*, char*> shared_{nullptr, nullptr};   // the allocations with no lease
 	std::atomic<std::size_t> taken_{0};
+	std::atomic<bool> sealed_{false};
 	static thread_local Lease* lease_;
 };
 

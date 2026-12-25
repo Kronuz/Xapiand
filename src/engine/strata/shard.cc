@@ -48,9 +48,7 @@
 #include "prospect/searcher.hh"    // for prospect::snapshot_statistics, prospect::snapshot_term_statistics
 
 #include "log.h"                   // for L_ERR
-#include "serialize.h"             // for Serialize::version
 
-#include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/census.h"         // for ENGINE_CENSUS_*
 #include "engine/error.h"          // for Error, errc
 #include "engine/host.h"           // for engine::sleep_for
@@ -643,13 +641,19 @@ check_version(const std::optional<rev>& expected, const std::optional<rev>& stor
 	}
 }
 
-// Stamps the version a write lands at: on the document, and in the version slot the host reads back to
-// check a later write, so the slot is never the version the caller expected.
+// Completes a prepared write's changes (D3.3): the caller's record and id slot, then finalise's record, read from the
+// record so far. The document is never written: serialize_into writes the changes, the version (its stamp, in the
+// version slot the host reads back to check a later write) and the key among them.
 void
-stamp_version(StrataDocument& native, rev version)
+finish(PreparedWrite& p, const Document& doc, WriteArgs& args)
 {
-	native.stamp(version);
-	native.add_value(DB_SLOT_VERSION, Serialize::version(version));
+	p.record = std::move(args.record);
+	p.id_slot = std::move(args.id_slot);
+	if (args.finalise) {
+		if (auto record = args.finalise(doc, p.record ? std::string_view(*p.record) : doc.get_data(), p.result)) {
+			p.record = std::move(record);
+		}
+	}
 }
 
 [[noreturn]] void
@@ -911,11 +915,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			check_version(args.expected_version, std::nullopt);
 			p.result.did = next_docid(core);
 			p.result.version = 1;
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			stamp_version(native_of(*doc), p.result.version);
 			p.did = p.result.did;
 			return p;
 		}
@@ -968,11 +969,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			if (!p.replayed) {
 				p.expected = stored.value_or(0);
 			}
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			stamp_version(native, p.result.version);
 			return p;
 		}
 		case WriteOp::replace_key: {
@@ -998,14 +996,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			if (!p.replayed) {
 				p.expected = stored.value_or(0);
 			}
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			if (native.key() != key) {
-				native.set_key(key);
-			}
-			stamp_version(native, p.result.version);
 			return p;
 		}
 		case WriteOp::erase: {
