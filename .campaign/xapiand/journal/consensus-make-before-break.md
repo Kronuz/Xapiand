@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: design ready at consensus:ed94b96
+State: ready for review at consensus:ed94b96 (design ready)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
