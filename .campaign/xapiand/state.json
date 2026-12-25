@@ -57910,15 +57910,16 @@
       "needs": [],
       "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "D230: speed-floor measures the release ratios once query-fixed-cost meets 0.8x X on C-wiki",
+      "reason": "D231: C-wiki's 0.8x waits for the fixed-cost cut and the engine quests engine-stage-split names",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
-        "query-fixed-cost"
+        "query-fixed-cost",
+        "engine-stage-split"
       ],
-      "updated": "2026-12-24T19:06:13",
+      "updated": "2026-12-24T20:38:07",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
