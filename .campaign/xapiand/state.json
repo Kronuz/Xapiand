@@ -32083,19 +32083,55 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T12:31:02",
+          "ci": {
+            "carried": true,
+            "commit": "b5b4aa14a150a7aa99e3143f734966a03a102d8f",
+            "runs": [
+              51486836809
+            ]
+          },
+          "commit": "28b8c83157fcf62dff0d8221f76d725f1e81a11a",
+          "criteria": {
+            "A1": "261223-195514-4b566e (passed at b5b4aa14a150; only 2 merges from main since, none touching its files); fails without: 261223-195522-d008a7",
+            "A2": "261223-195514-4b566e (passed at b5b4aa14a150; only 2 merges from main since, none touching its files); fails without: 261223-195527-91aed0",
+            "A3": "261223-195536-6ba547 (passed at b5b4aa14a150; only 2 merges from main since, none touching its files)",
+            "A4": "CI green at b5b4aa14a150 (carried to 6d7bae45258c across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "6d7bae45258c080e5a6ee9038832ec42e936c026",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-115442-cce158",
+              "level": "light",
+              "seconds": 1247.2,
+              "state": "done",
+              "what": "duplicate-boot-clock check build-test at 6d7bae45258c"
+            }
+          ],
+          "final": true,
+          "from": "a31045f383239b248b9ed5ec2a9e9afb39361a81",
+          "reason": "",
+          "tested": "6d7bae45258c080e5a6ee9038832ec42e936c026"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
-      "updated": "2026-12-24T02:41:03",
-      "worktree": "../Xapiand-wt/xapiand/duplicate-boot-clock"
+      "updated": "2026-12-25T12:32:35",
+      "worktree": ""
     },
     "e2e-harness": {
       "accepted": {},
