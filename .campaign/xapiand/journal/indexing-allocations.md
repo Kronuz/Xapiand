@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review at 1c0fcfde9a945ed63086b06137a57513e3e8bb73
+State: working (S5a: the pin bump at Xapiand:4c8410f50, probe 261225-120506-745130)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,10 +49,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead: S5's rest (Next 1) waits on shutdown-applies-race's landing, and on the file set gaining
-  src/database/shard_group.{h,cc}, src/database/shard.cc, src/engine/shard.h and the five tests in Next 1a. Every
-  piece left needs shard_group: the pin bump does not compile without its hook (shard_group.h:269), and D3.3's
-  rule is written at shard_group.cc:126.
+- Lead (msg-1472): tests/test_group_chunk.cc:98 and tests/test_restore_batch.cc:85 call the old hook and do not
+  build at the pin bump; their 4-line fixes wait uncommitted in the worktree for the file set.
 
 ## Decisions
 
@@ -93,6 +91,12 @@ article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
 
+- S5a (2026-12-25): merged origin/master (Xapiand:4e2bd4d86's shutdown-applies-race) clean at Xapiand:17ce08d80.
+  Pins: strata b0d2321f (strata main's head, holds 159c2ff6 and b0d2321f), prospect 0113374 (main's head),
+  consensus 2aa14c6 (the lead's). D4's arrays come from the transaction's `view_storage`, not a member vector: it is
+  strata's one storage for views, kept across a run's refills and freed when the group idles, so an open group holds
+  none of it (design D4 edited). The restamp keeps its `Data` decode (rare: a key's version moved since prepare).
+  The pin bump is two commits, not one: two tests outside the file set (msg-1472) follow in the next.
 - S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
   The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
   (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
