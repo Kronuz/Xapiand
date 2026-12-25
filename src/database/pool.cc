@@ -1060,8 +1060,10 @@ bool
 DatabasePool::settled_unpinned(std::string_view key)
 {
 	std::lock_guard<std::mutex> lk(measures_mtx_);
-	const auto it = measures_.find(key);
-	return it != measures_.end() && it->second->settle();   // decided here, scheduled by the caller once unlocked
+	if (const auto it = measures_.find(key); it != measures_.end()) {
+		it->second->settled(true);   // MUTANT: no D14, the owe hook runs under the listing's lock (8906de8e5)
+	}
+	return false;
 }
 
 
