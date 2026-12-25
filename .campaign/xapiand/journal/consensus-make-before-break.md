@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: waiting on jobs 261225-131225-7f1431 261225-131228-440d7d 261225-131231-b5e2ec 261225-131235-20a9a4 261225-131238-3a32e4 261225-131241-8976c7 261225-131244-499766 261225-131247-beb2bb (design ready at consensus:ed94b96; CI running at it)
+State: ready for review at consensus:9093b49 (C1 fixed by D8)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,10 +42,33 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   a fetch's `again`, closing N1; ended_under's `closing` branch removed). F8 consensus:47a3f3a,
   F3 consensus:e2f9c1c (groups-window), docs consensus:ed94b96.
 
+- 2026-12-25 correctness review CHANGES (C1 blocking; C2-C6 not). C1 fixed at consensus:9093b49
+  (rule D8, rpc-lane.md): a call's second hand-back by a peer's Drain that read none of this end's
+  Calls (Drain id 0) ends not_processed. rpc::Lane marks such a hand-back (`Requeued::unread`),
+  `Placed::unread` remembers the first. Test rpc_host_test peer-shutdown: not_processed in 8-9 ms,
+  2 links, requeued 1 (3/3 local). Mutant peer-drain-unbounded consensus:35c4293: timed_out at
+  3000 ms, 713 links, FAILED (local). Targeted local run: 34 tests pass (rpc, rpc_host
+  calls/hold/idle-race/shutdown/peer-shutdown/fetch/stop-drain/bulk-loops, rotate_*, groups
+  rotate-*, graceful).
+
 ## Next
 
-1. Read the jobs and CI at consensus:ed94b96; fill Evidence from `campaign brief`.
-2. The lead launches the design re-check.
+1. Read the round-5 jobs at consensus:9093b49; fill Evidence from `campaign brief`.
+2. The lead re-checks C1 (`campaign accept ... --confirm C1=<suite job>`).
+
+## Review findings (correctness, round 5)
+
+- C1 fixed (above). Class "a hand-back is placed again only where it can run"; sites: the peer's
+  Drain (bounded by D8, peer-shutdown), this end's drain (does not repeat: this end never drains
+  its own replacement except by a second rotation, D6; rotate held-*/calls), a link's end (each
+  redial spaced by `redial` after a failed or lost dial; closed-requeued, fetch-waiting).
+- C4 second half taken: a hand-back with no Placed entry ends not_processed instead of dropping
+  its done (unreachable by reading; no test can reach it).
+- Follow-up, not taken: C2 (dial in requeued's pending branch: pump inside a Lane callback would
+  re-enter feed; needs a posted pump and a race test), C3 (name or charge `retained`'s bound),
+  C4 first half (key the lookup by table and handle), C5 (carry `extended` across a hand-back:
+  Requeued, Pending and Lane::call change), C6 (await_superseded's own handshake period), N5
+  (fetch table first row).
 
 ## Round 3 findings
 
@@ -132,5 +155,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   the transport places it again); a fetch's uncalled call is placed again, not asked again, so
   fetch-waiting counts asked again 1, requeued 1. Its mutant fetch-waiting-not-asked-again is
   replaced by closed-requeued (rpc_mutants.py).
+- R9 (C1): the bound counts only a peer's Drain naming no Call (id 0), not every peer hand-back,
+  so stream-both's crossed old link then moved replacement still re-places; two links at most at
+  a draining peer (the first empty Drain cannot be told from a moved replacement's without a wire
+  change).
 - R8: F8's hold is bounded at 2 s, under the 3 s snapshot_timeout, and keyed to connections
   handshaken before the arming, not to a hello.
