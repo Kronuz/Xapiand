@@ -34,7 +34,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
    p1/prof.md` in .scratch/xapiand/engine-stage-split/ (reads only; esp_stamp.sh's own espread call fails by design,
    its argument list changed). Check: sp's parts sum to its engine p50 within 2% per class; spe/sq/sp engine p50s place
    the probe overhead (F2); s/sa is the A/A; p1/s-*.json and qfw-*.json give the thread split at master and at
-   query-floor-wiki's S-83c4af6df (`espread.py 10 p1` prints the thread tables for any arms it finds; it knows s, sa,
+   query-floor-wiki's S-83c4af6df (`espread.py 10 p1` prints the thread tables for any arms it finds; it knows s, sa, qfw,
    spo, spe, sq, sp, x, xp, so add qfw to ARMS).
 2. If parts need a finer cut (a part over 30% of the engine stage with no profile answer), one more probe round.
 3. docs/perf/engine-stage-split.md: "Split" (A1) and "Quests" (A2), then State ready for review.
