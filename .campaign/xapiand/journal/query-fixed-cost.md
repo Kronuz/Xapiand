@@ -58,6 +58,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Blocked on
 
 - Lead, 2026-12-24: a C-wiki load's end state varies with one binary (182 MB clean, or 224 MB with merged-away segments left, where W14 adds 0.07-0.22 ms CPU per request; quest retired-segments-linger). Read r3's stamp and wall jobs (36efdb, 5fc4d6) only after checking the load's size and `wiki/strata` segment files; a dirty load voids the round.
+- Lead, 2026-12-24: wall 261224-221108-5fc4d6 reads and/count p50 219.5-239.5 us (sa, sb, sb2), the 224 MB state's range (clean: 136-140 us), and its A/A (sb2 - sb: -23.5 to +6.0 us) is as wide as every delta (sa - sb: -20.0 to -2.5 us); its load was removed after the run. Void: rerun r3's wall and stamps once retired-segments-linger's loadstate.sh can reject a dirty load.
 
 - cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
   cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
