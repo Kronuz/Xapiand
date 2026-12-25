@@ -5,32 +5,35 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+C-wiki's engine stage (S's `engine::search` span in query-fixed-cost's stamps) is split into
+Xapiand's adapter, prospect's matcher and strata's postings and document reads, per class (and/count,
+and/search, phrase/count, phrase/search) at the median query and p99, S against X, so each repository's
+share of the gap to 0.8x X is a measured number with a file:line. It names, per part, the change and
+its predicted cut, and sets the first criterion of the quests D231 names: prospect-phrase-cost,
+prospect-and-cost, and, only if still missing, and-search-hits and phrase-p99-tail.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/perf/engine-stage-split.md` "Split": the parts sum to the engine stage within
+  2% per class under `strict` (median, not mean), each part at file:line with its repository named,
+  S's probe overhead placed by stage (query-fixed-cost's design check F2), A/A beside it.
+- A2 [artifact] `docs/perf/engine-stage-split.md` "Quests": per part, the change, its predicted cut
+  and the quest's first measurable criterion; the per-thread CPU split behind the hunt row on S's
+  doubled server CPU per request (2x X's on C-wiki).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: a measurement; probe builds stay on local branches.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24 (D231): the engine stage carries C-wiki's misses at the median (query-fixed-cost
+  design check Xapiand:8908f7b79, F1); this quest measures before any engine quest starts.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The note and its scripts.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The split and the note (performance, strong tier, high effort).
