@@ -1,8 +1,10 @@
 // retired-segments-linger: what one strata index directory's newest manifest log names, against
 // the files on disk, decoded by strata's own reader (files::read_log). Prints the head (its
 // generation, pins, segments), with -v each generation the log replays, then every file the
-// head does not name: a segment or scratch file (seg-N.sx/.spill/.fwd/.rec) or an older log.
-// Exit 0 when none, 1 when some, 3 when the log does not read. Usage: manifest_dump [-v] DIR
+// head does not name (a segment or scratch file seg-N.sx/.spill/.fwd/.rec, or an older log) and
+// every segment id the log allocated after its snapshot and above a live one that no generation
+// named: a merge that never committed, whose sources the head still names. Exit 0 when none, 1 when
+// some, 3 when the log does not read. Usage: manifest_dump [-v] DIR
 #include "strata/core/manifest_log.hh"
 
 #include <cstdio>
@@ -32,6 +34,7 @@ int main(int argc, char** argv) {
 	}
 	const fs::path dir = argv[argc - 1];
 	std::set<std::string> files, named;
+	std::set<std::uint64_t> lost;  // ids allocated after the snapshot that no generation named
 	std::optional<std::uint64_t> head;
 	for (const auto& e : fs::directory_iterator(dir)) {
 		const std::string n = e.path().filename().string();
@@ -64,11 +67,23 @@ int main(int argc, char** argv) {
 			for (auto p : s.pins) { std::printf(" %llu", (unsigned long long)p); }
 			std::printf("\n");
 		}
-		for (std::uint64_t to = *head; verbose && to <= s.generation; ++to) {
+		std::set<std::uint64_t> ever;
+		std::uint64_t first = 0;  // the newest id the snapshot names: what came before it is not in this log
+		for (std::uint64_t to = *head; to <= s.generation; ++to) {
 			const auto at = strata::files::read_log(bytes, *head, {}, to);
-			std::printf("  generation %llu:", (unsigned long long)to);
-			for (const auto& [id, seg] : at.state.segments) { std::printf(" %llu", (unsigned long long)id); }
-			std::printf("\n");
+			if (to == *head && !at.state.segments.empty()) { first = at.state.segments.rbegin()->first; }
+			if (verbose) { std::printf("  generation %llu:", (unsigned long long)to); }
+			for (const auto& [id, seg] : at.state.segments) {
+				ever.insert(id);
+				if (verbose) { std::printf(" %llu", (unsigned long long)id); }
+			}
+			if (verbose) { std::printf("\n"); }
+		}
+		// A merge's id is taken after its sources': one the head still has a lower id beside is a merge
+		// that never committed. One below every live id was a build or merge between two commits.
+		const std::uint64_t lowest = s.segments.empty() ? 0 : s.segments.begin()->first;
+		for (std::uint64_t id = std::max(first, lowest) + 1; id < s.next_segment; ++id) {
+			if (!ever.count(id)) { lost.insert(id); }
 		}
 	} catch (const std::exception& e) {
 		std::printf("%s: %s does not read: %s\n", dir.c_str(), log.c_str(), e.what());
@@ -82,6 +97,10 @@ int main(int argc, char** argv) {
 		std::error_code ec;
 		size = fs::file_size(dir / n, ec);
 		std::printf("  leftover: %s (%ju bytes)\n", n.c_str(), size);
+		any = true;
+	}
+	for (const auto id : lost) {
+		std::printf("  never committed: seg-%llu (an id above live ones no generation named: a merge that never committed)\n", (unsigned long long)id);
 		any = true;
 	}
 	return any ? 1 : 0;

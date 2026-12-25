@@ -1,39 +1,42 @@
 #!/bin/sh
-# retired-segments-linger: what a leftover file costs per request. From one load's data directory SRC it makes two
-# arms that differ only in the files no head names: `dirty` keeps those named in DIRTY_KEEP (default seg-10.sx, the
-# load's own leftover) and drops the rest, `clean` drops them all. Each pass runs esprun.py (engine-stage-split's
-# runner: per-class blocks, server CPU per request by thread) once per arm on a fresh APFS clone, passes rotated
-# (PASSES, default ab: dirty,clean then clean,dirty). SAMPLE_S > 0 also takes a macOS `sample` of the server for that
-# many seconds, SAMPLE_AT seconds after it listens (a probe; 0 for measurements). loadstate.sh runs on each clone
-# before and after. Needs JOB_REF_SF, JOB_REF_CH, LOADSTATE_DEPS, and harness/latency in the checkout.
-# Usage: w14.sh S SRC OUT RUNS [PORT]
+# retired-segments-linger: what a load's state costs per request. Each ARM is NAME=SRC, a load's work directory
+# (reproduce.sh keeps one per delay), or NAME=SRC:strip, the same with every file loadstate.sh lists as a leftover
+# removed. Each pass runs esprun.py (engine-stage-split's runner: per-class blocks, server CPU per request by thread)
+# once per arm on a fresh APFS clone, the order reversed on odd passes (PASSES, default 2). SAMPLE_S > 0 also takes a
+# macOS `sample` of the server for that many seconds, SAMPLE_AT seconds after it listens (a probe; 0 for measurements).
+# loadstate.sh runs on each clone before and after. Needs JOB_REF_SF, JOB_REF_CH, LOADSTATE_DEPS, and harness/latency
+# in the checkout. Usage: w14.sh S OUT RUNS ARM...
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 lat=$(pwd)/harness/latency
-S=$1; SRC=$2; OUT=$3; RUNS=$4; PORT=${5:-18962}
+S=$1; OUT=$2; RUNS=$3; shift 3
+PORT=${PORT:-18962}
 QS=${QS:-/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/speed-floor/data/queries/wiki.kept.jsonl}
-KEEPS=${DIRTY_KEEP:-seg-10.sx}
 rm -rf "$OUT"; mkdir -p "$OUT"
 client=$OUT/latstamp
 ${CC:-cc} -std=c11 -O2 -Wall -Wextra -Werror -o "$client" "$here/latstamp.c"
-# The arms, from the leftovers loadstate lists in SRC.
-"$here/loadstate.sh" "$SRC" > "$OUT/src.state" 2>&1 || true
-cat "$OUT/src.state"
-cp -cR "$SRC" "$OUT/dirty"
-cp -cR "$SRC" "$OUT/clean"
-# loadstate prints each directory's line before its leftovers: pair them.
-awk '/: manifest-[0-9]+ / {dir=$1; sub(/:$/, "", dir)} /leftover:/ {print dir "/" $2}' "$OUT/src.state" | while read -r f; do
-	rel=${f#"$SRC"/}
-	rm -f "$OUT/clean/$rel"
-	case " $(echo "$KEEPS" | tr , ' ') " in *" $(basename "$rel") "*) ;; *) rm -f "$OUT/dirty/$rel" ;; esac
+names=
+for spec in "$@"; do
+	name=${spec%%=*}; src=${spec#*=}; strip=
+	case $src in *:strip) src=${src%:strip}; strip=1 ;; esac
+	cp -cR "$src" "$OUT/$name"
+	"$here/loadstate.sh" "$OUT/$name" > "$OUT/$name.state" 2>&1 || true
+	if [ -n "$strip" ]; then
+		# loadstate prints each index directory's line before its leftovers
+		awk '/: manifest-[0-9]+ / {dir=$1; sub(/:$/, "", dir)} /leftover:/ {print dir "/" $2}' "$OUT/$name.state" | while read -r f; do rm -f "$f"; done
+		"$here/loadstate.sh" "$OUT/$name" > "$OUT/$name.state" 2>&1 || true
+	fi
+	echo "== arm $name ($spec): $(du -sk "$OUT/$name" | cut -f1) KiB"; grep -E 'wiki/strata|leftover|loadstate:' "$OUT/$name.state" | sed "s|$OUT/||"
+	names="$names $name"
 done
-for pass in a:dirty,clean b:clean,dirty; do
-	p=${pass%%:*}
-	case ${PASSES:-ab} in *$p*) ;; *) continue ;; esac
-	for arm in $(echo "${pass#*:}" | tr , ' '); do
+rev=
+for n in $names; do rev="$n $rev"; done
+p=0
+while [ "$p" -lt "${PASSES:-2}" ]; do
+	order=$names; [ $((p % 2)) -eq 1 ] && order=$rev
+	for arm in $order; do
 		run=$OUT/run-$arm-$p
 		rm -rf "$run"; cp -cR "$OUT/$arm" "$run"
-		"$here/loadstate.sh" "$run" > "$run.before" 2>&1 || true
 		python3 "$here/esprun.py" "$JOB_REF_CH/harness" "$JOB_REF_SF" "$lat" "$client" "$S" "$run" "$PORT" wiki "$QS" "$RUNS" \
 			"$OUT/$arm-$p.json" &
 		er=$!
@@ -41,21 +44,21 @@ for pass in a:dirty,clean b:clean,dirty; do
 			pid=
 			for _ in $(seq 1 600); do
 				pid=$(lsof -ti "tcp:$PORT" -sTCP:LISTEN 2>/dev/null | head -1) && [ -n "$pid" ] && break
-				sleep 0.2
+				sleep 0.1
 			done
 			if [ -n "$pid" ]; then
-				sleep "${SAMPLE_AT:-4}"
-				sample "$pid" "$SAMPLE_S" -mayDie -file "$OUT/$arm-$p.sample.txt" > /dev/null 2>&1 || true
-				python3 "$here/threadcpu.py" "$pid" > "$OUT/$arm-$p.threads.txt" 2>&1 || true
+				sleep "${SAMPLE_AT:-1}"
+				sample "$pid" "$SAMPLE_S" -mayDie -file "$OUT/$arm-$p.sample.txt" > /dev/null 2>&1 || echo "sample of $pid failed"
 			fi
 		fi
 		wait $er
 		"$here/loadstate.sh" "$run" > "$run.after" 2>&1 || true
-		echo "== $arm-$p: before"; grep -E 'head names|leftover' "$run.before" || true
-		echo "== $arm-$p: after"; grep -E 'head names|leftover' "$run.after" || true
-		tail -5 "$run/node.log" > "$OUT/$arm-$p.log" 2>/dev/null || true
+		echo "== $arm pass $p, after: $(grep -E 'leftover|loadstate:' "$run.after" | tr '\n' ' ')"
+		tail -3 "$run/node.log" > "$OUT/$arm-$p.log" 2>/dev/null || true
 		rm -rf "$run"
 	done
+	p=$((p + 1))
 done
-rm -rf "$OUT/dirty" "$OUT/clean"
-python3 "$here/w14read.py" "$OUT" | tee "$OUT/table.md"
+for n in $names; do rm -rf "${OUT:?}/$n"; done
+# shellcheck disable=SC2086 # one argument per arm
+python3 "$here/w14read.py" "$OUT" $names | tee "$OUT/table.md"

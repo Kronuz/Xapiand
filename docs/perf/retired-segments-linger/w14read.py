@@ -2,7 +2,7 @@
 """retired-segments-linger: w14.sh's table. Per class and arm: client wall p50 (us), server CPU per request (ms), and
 the CPU per request of the threads that take at least 0.005 ms, means over the passes (each pass's value listed).
 
-  w14read.py OUT
+  w14read.py OUT [ARM...]   (the arms' order; default every arm found)
 """
 
 from __future__ import annotations
@@ -17,15 +17,13 @@ from typing import Any
 def main() -> None:
     out = Path(sys.argv[1])
     runs: dict[str, list[dict[str, Any]]] = {}
-    for f in sorted(out.glob("*-?.json")):
+    for f in sorted(out.glob("*-[0-9].json")):
         arm = f.stem.rsplit("-", 1)[0]
         runs.setdefault(arm, []).append(json.loads(f.read_text()))
     if not runs:
         raise SystemExit(f"no runs in {out}")
     classes = list(next(iter(runs.values()))[0]["blocks"])
-    arms = [a for a in ("dirty", "clean") if a in runs] + [
-        a for a in runs if a not in ("dirty", "clean")
-    ]
+    arms = [a for a in sys.argv[2:] if a in runs] or sorted(runs)
     print(
         "| class | "
         + " | ".join(f"{a}: wall p50 us / CPU ms per request" for a in arms)

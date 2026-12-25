@@ -2,7 +2,9 @@
 # retired-segments-linger: the load-state guard. Checks every strata index directory (one holding a manifest-<g>)
 # under DIR (a node's data directory, or any directory above one) against its newest manifest log, decoded by strata's own reader:
 #   exit 0  clean: every seg-* and manifest-* file is one the head names
-#   exit 1  leftovers, listed (a merge output no commit named, a scratch file, an older log)
+#   exit 1  leftovers, listed: a file the head does not name (a merge output no commit named, a scratch file, an
+#           older log), or a segment id the log allocated that no commit named (a merge that never committed: its
+#           sources are still the head, whether or not its output file is left)
 #   exit 2  usage or no strata directory under DIR;  3  a log that does not read
 # The reader (manifest_dump.cc) is compiled once per strata checkout against a FetchContent base: LOADSTATE_DEPS
 # (a directory of <name>-src trees; default the repository's .deps), cached in LOADSTATE_CACHE
@@ -40,7 +42,7 @@ done
 [ $n -gt 0 ] || { echo "loadstate: no strata index directory under $1" >&2; exit 2; }
 case $rc in
 0) echo "loadstate: clean ($n strata index directories)" ;;
-1) echo "loadstate: LEFTOVERS: files no head names (above)" ;;
+1) echo "loadstate: LEFTOVERS: an uncommitted merge or files no head names (above)" ;;
 *) echo "loadstate: a manifest log does not read" ;;
 esac
 exit $rc
