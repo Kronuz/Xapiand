@@ -18249,6 +18249,21 @@
         "todo": "e37c2edb"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 62 min: waiting on landings: msgpack-map-pool (S1), doc-views-strata and doc-views-prospect (S4, S6), log-full-turn; then S5 here (lead); new): `campaign status indexing-allocations`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T22:36:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T22:36:28",
+      "by": "campaign",
+      "closed": "landed at msgpack:c3a7b36",
+      "id": "msg-1449",
+      "settles": {
+        "todo": "44c02f8c"
+      },
+      "text": "to do, critical path first:\ntodo: land msgpack-map-pool (nothing keeps it from landing; new): `campaign land msgpack-map-pool`"
     }
   ],
   "pins": [
