@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on jobs 261225-170035-15e08b 261225-170037-501c4f 261225-165821-32450e (the decider at d40379329 under the lead's resend rule: rotate-stall x2 with reports, stall-control; 32450e the same at 8fe3d75e1 before the rule)
+State: ready for review
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
