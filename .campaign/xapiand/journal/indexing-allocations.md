@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: S1 B1 fixed; design check confirm jobs 261224-194342-a548d2 261224-194344-8604d6 261224-194345-453015 261224-194346-bec0e6
+State: waiting on landings: msgpack-map-pool (S1), doc-views-strata and doc-views-prospect (S4, S6), log-full-turn; then S5 here (lead)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,7 +28,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: file S4 (prospect and strata, library half of D4) and S6 (prospect, D5) as their own quests, ordered before S5.
+1. Filed: S4 and S6 are doc-views-strata (in review) and doc-views-prospect (started 2026-12-24); S1 is msgpack-map-pool.
 2. S5 on this branch after log-full-turn lands and S4 is ready (its pin bump), then S1 per D227.
 3. One correctness review of the whole quest at the end, then land.
 
