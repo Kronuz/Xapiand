@@ -52950,7 +52950,17 @@
       "consumes": [],
       "files": [
         "docs/design/query-fixed-cost.md",
-        "docs/perf/query-fixed-cost.md"
+        "docs/perf/query-fixed-cost.md",
+        ".scratch/xapiand/query-fixed-cost/**",
+        "src/server/search_views.cc",
+        "src/server/search_views.h",
+        "src/index_resolver_lru.cc",
+        "src/index_resolver_lru.h",
+        "src/database/index_delete.h",
+        "src/database/index_delete.cc",
+        "src/database/schemas_lru.cc",
+        "src/database/schemas_lru.h",
+        "tests/test_query_fixed_cost*"
       ],
       "landed": [],
       "lenses": [
@@ -52964,7 +52974,7 @@
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-24T21:35:30",
+      "updated": "2026-12-24T21:36:34",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
