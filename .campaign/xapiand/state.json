@@ -18592,6 +18592,21 @@
         "todo": "c73132a5"
       },
       "text": "to do, critical path first:\ntodo: land engine-stage-split (nothing keeps it from landing; new): `campaign land engine-stage-split`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T11:39:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T11:39:57",
+      "by": "campaign",
+      "closed": "duplicate-boot-clock held by the lead: cluster_process_single failed with the same DELETE tokens 503 in 2 of its 4 suites; A/B at its head (5b1cfc, 0 of 20) and on master (975f9c, pending) decides attribution before any merge or land",
+      "id": "msg-1470",
+      "settles": {
+        "todo": "bc9bfbe8"
+      },
+      "text": "to do, critical path first:\ntodo: finish duplicate-boot-clock (nothing moved it for 2 h: ready for review at ad3d3f2beb335fe4e7e613fbd3fafe129d2c8c07 (lead 2026-12-25: master merged; the suite reruns after delete-race-whole landed); to land: master changed 18 files since quest/xapiand/duplicate-boot-clock branched (e.g. docs/perf/engine-stage-split.md): merge master into it (`campaign land duplicate-boot-clock --merge-main`); new): `campaign land duplicate-boot-clock --merge-main`"
     }
   ],
   "pins": [
