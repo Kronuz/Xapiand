@@ -37,6 +37,7 @@
 #include <functional>             // for std::hash
 #include <iterator>               // for std::make_move_iterator
 #include <optional>               // for std::optional
+#include <set>                    // for std::multiset
 #include <system_error>           // for std::system_error
 #include <thread>                 // for std::this_thread
 #include <unordered_map>          // for std::unordered_map
@@ -569,6 +570,9 @@ struct DatabasePool::Timer : std::enable_shared_from_this<Timer> {
 
 
 // What join() and the destructor await: the catalog's shutdown, set by the task that awaits it.
+// How long a closer waits for one index's turn before it tries the other keys' (pool-shutdown.md, "Who runs it").
+constexpr auto CLOSE_TURN_TRY = std::chrono::milliseconds(100);
+
 struct DatabasePool::Shutdown {
 	std::mutex mtx;
 	std::condition_variable cv;
@@ -576,6 +580,7 @@ struct DatabasePool::Shutdown {
 	bool done = false;
 	bool reported = false;
 	std::vector<std::string> failed;  // the keys whose commit failed: their journal replays them at the next open
+	std::multiset<std::string, std::less<>> held;  // the keys a closer pins, which busy() does not count as holders
 	std::vector<std::thread> closers;  // one per partition (close_groups), joined by the destructor
 };
 
@@ -1989,8 +1994,9 @@ DatabasePool::shutdown_began()
 }
 
 
-// One partition's shutdown, on a thread of its own (docs/mechanisms/pool-shutdown.md, "Who runs it"): each open group
-// closes under its index's turn, then the catalog's shutdown runs its close chores.
+// One partition's shutdown, on a thread of its own (docs/mechanisms/pool-shutdown.md, "Who runs it"): the closer pins
+// each key of its snapshot, starts the catalog's shutdown, which closes a key once the closer lets go of it, and
+// closes each pinned key's group under its turn. A turn held past a try is asked for again after the other keys'.
 void
 DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state)
 {
@@ -1998,26 +2004,17 @@ DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> stat
 	if (close_step) {
 		close_step();
 	}
+	std::vector<std::pair<std::string, IndexPin>> pending;
 	for (const auto& slot : slots) {
-		std::optional<std::string> failure;
 		try {
-			engine::sync_wait([](DatabasePool& pool, std::string key) -> task::task<void> {
-				auto pinned = co_await pool.pin_chore(Endpoint(key));
-				if (pinned) {
-					co_await pinned->close_for_shutdown();
-				}
-			}(*this, slot.key));
-		} catch (const engine::Error& exc) {
-			failure = exc.description();
-		} catch (const std::exception& exc) {
-			failure = exc.what();
-		} catch (...) {   // nothing leaves a closer's thread
-			failure = "an unknown exception";
-		}
-		if (failure) {
-			L_WARNING("The shutdown's close of the group of {} failed: {}", repr(slot.key), *failure);
-			std::lock_guard<std::mutex> lk(state->mtx);
-			state->failed.push_back(slot.key);
+			auto pin = engine::sync_wait(pin_chore(Endpoint(slot.key)));
+			if (pin) {
+				std::lock_guard<std::mutex> lk(state->mtx);
+				state->held.insert(slot.key);
+				pending.emplace_back(slot.key, std::move(pin));
+			}
+		} catch (...) {   // pin_chore answers an empty pin for an open that failed: nothing is expected here
+			L_WARNING("The shutdown did not pin {}: its group closes with the index", repr(slot.key));
 		}
 	}
 	// Resumed inline by whoever releases the partition's last pin or ends its last chore.
@@ -2027,7 +2024,44 @@ DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> stat
 		state->failed.insert(state->failed.end(), result.uncommitted.begin(), result.uncommitted.end());
 		state->done = --state->pending == 0;
 		state->cv.notify_all();
-	}(catalog, std::move(state));
+	}(catalog, state);
+	for (bool first = true; !pending.empty(); first = false) {
+		std::vector<std::pair<std::string, IndexPin>> held;
+		for (auto& [key, pin] : pending) {
+			std::optional<std::string> failure;
+			try {
+				const bool closed = engine::sync_wait([](ShardEndpoint& entry) -> task::task<bool> {
+					task::deadline<engine::Host> expiry(*engine::Host::current(), std::chrono::steady_clock::now() + CLOSE_TURN_TRY, {});
+					co_return co_await entry.close_for_shutdown(expiry.token());
+				}(pin.entry()));
+				if (!closed) {
+					if (first) {
+						L_WARNING("The shutdown waits for the turn of {} to close its group", repr(key));
+					}
+					held.emplace_back(std::move(key), std::move(pin));
+					continue;
+				}
+			} catch (const engine::Error& exc) {
+				failure = exc.description();
+			} catch (const std::exception& exc) {
+				failure = exc.what();
+			} catch (...) {   // nothing leaves a closer's thread
+				failure = "an unknown exception";
+			}
+			if (failure) {
+				L_WARNING("The shutdown's close of the group of {} failed: {}", repr(key), *failure);
+			}
+			{
+				std::lock_guard<std::mutex> lk(state->mtx);
+				if (failure) {
+					state->failed.push_back(key);
+				}
+				state->held.erase(state->held.find(key));
+			}
+			pin = IndexPin();   // the catalog's shutdown closes the key once its other holders let go
+		}
+		pending = std::move(held);
+	}
 }
 
 
@@ -2259,17 +2293,37 @@ hold_name(strata::shutdown_hold why) noexcept
 std::vector<std::string>
 DatabasePool::busy()
 {
+	// The shutdown's closers pin keys of their own: the report names the other holders.
+	std::multiset<std::string, std::less<>> held;
+	{
+		std::shared_ptr<Shutdown> state;
+		{
+			std::lock_guard<std::mutex> lk(shutdown_mtx_);
+			state = shutdown_;
+		}
+		if (state) {
+			std::lock_guard<std::mutex> lk(state->mtx);
+			held = state->held;
+		}
+	}
+	const auto others = [&held](const std::string& key, std::uint64_t pins) -> std::uint64_t {
+		const auto mine = static_cast<std::uint64_t>(held.count(key));
+		return pins > mine ? pins - mine : 0;
+	};
 	std::vector<std::string> lines;
 	for (auto& catalog : catalogs_) {
 		if (catalog->shutting_down()) {
 			for (const auto& holder : catalog->shutdown_report()) {
-				lines.push_back(strings::format("{} ({}, {} pin{}, {})", repr(holder.key), state_name(static_cast<strata::slot_state>(holder.state)), holder.pins, holder.pins == 1 ? "" : "s", hold_name(holder.why)));
+				const auto pins = others(holder.key, holder.pins);
+				const char* why = holder.why == strata::shutdown_hold::pinned && pins == 0 ? "its group is closing" : hold_name(holder.why);
+				lines.push_back(strings::format("{} ({}, {} pin{}, {})", repr(holder.key), state_name(static_cast<strata::slot_state>(holder.state)), pins, pins == 1 ? "" : "s", why));
 			}
 			continue;
 		}
 		for (const auto& slot : catalog->snapshot()) {
-			if (slot.pins != 0 || (slot.state != strata::slot_state::open && slot.state != strata::slot_state::owed && slot.state != strata::slot_state::failed)) {
-				lines.push_back(strings::format("{} ({}, {} pin{})", repr(slot.key), state_name(slot.state), slot.pins, slot.pins == 1 ? "" : "s"));
+			const auto pins = others(slot.key, slot.pins);
+			if (pins != 0 || (slot.state != strata::slot_state::open && slot.state != strata::slot_state::owed && slot.state != strata::slot_state::failed)) {
+				lines.push_back(strings::format("{} ({}, {} pin{})", repr(slot.key), state_name(slot.state), pins, pins == 1 ? "" : "s"));
 			}
 		}
 	}

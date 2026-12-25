@@ -260,8 +260,9 @@ class ShardEndpoint : public Endpoint
 	bool group_closed_ = false;
 	void close_group();
 	// The pool's shutdown, before the catalog's close chore (docs/mechanisms/pool-shutdown.md): under the index's turn,
-	// the group's close catches its applies up and stops them, so no apply reads off the lease the chore holds.
-	task::task<void> close_for_shutdown();
+	// the group's close catches its applies up and stops them, so no apply reads off the lease the chore holds. False
+	// when the turn did not come before `cancel` (the closer asks again later); true once the group is closed.
+	task::task<bool> close_for_shutdown(task::cancel_token cancel);
 
 	// A request's commit with a group: the group's checkpoint (D16), awaited from the request, under the turn.
 	task::task<bool> commit_group();
