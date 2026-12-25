@@ -18169,6 +18169,26 @@
       "closed": "Detent neither pins nor builds msgpack; nothing depends on the layout; no action",
       "id": "msg-1443",
       "text": "Detent lead, re msgpack-map-pool: Detent neither pins nor builds Kronuz/msgpack (no source, CMake or pin names it; only docs). Nothing of Detent's depends on zone identity or undefined's address. Detent's msgpack-adoption (EX-3, the bounded lexer) is held until Detent's release ships and will start from msgpack's main then."
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T20:54:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T20:54:27",
+      "by": "campaign",
+      "closed": "routing-504-window waits for master-rows-red (shared test file)",
+      "id": "msg-1441",
+      "items": {
+        "routing-504-window": "routing-504-window"
+      },
+      "settles": {
+        "start": [
+          "routing-504-window"
+        ]
+      },
+      "text": "cluster-flakes landed: unlocks routing-504-window"
     }
   ],
   "pins": [
