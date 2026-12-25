@@ -56791,6 +56791,46 @@
       "title": "RocksDB fairness audit and mechanism spec",
       "updated": "2026-11-08T15:39:20"
     },
+    "root-close-answers-pending": {
+      "accepted": {},
+      "after": [
+        "cert-ca-replace"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.h",
+        "src/cluster/membership_root.cc",
+        "src/cluster/node.h",
+        "src/cluster/node.cc",
+        "src/cluster/server.h",
+        "src/cluster/server.cc",
+        "src/cluster/joins.cc",
+        "src/manager.cc",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_cert_renewal.cc",
+        "docs/mechanisms/node-teardown.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A closing root answers every call still in progress, and a node's teardown never throws",
+      "updated": "2026-12-25T12:38:02"
+    },
     "root-close-deadline": {
       "accepted": {
         "correctness": {
