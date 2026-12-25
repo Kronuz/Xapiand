@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: waiting on jobs 261225-135538-a799fd 261225-135541-ae348b 261225-135545-4cb5de (ready for review at consensus:9093b49, C1 fixed by D8; CI running at it)
+State: ready for review at 9093b493aa01aa1711da33f27f4e79b75975088a (lead 2026-12-25: design and correctness accepted; jobs a799fd, ae348b, 4cb5de passed; waits only on CI run 51839690765, its macOS x86_64 job rerun after the runner lost communication)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
