@@ -98,3 +98,112 @@ No new measurement: every number above re-reads r1's strict passes. I did not lo
 XP's overhead over X (N7), did not split the schema or engine stages, did not run the C-logs agg classes (F6), and did
 not check the per-change line estimates. The next round's required probes: F1's restated tables, F2's location of the
 phrase overhead, and F6's agg cells.
+
+## Re-check: design revision (D231)
+
+Commit: 9287980cd
+Verdict: CHANGES
+Date: 2026-12-24
+
+Scope: `git diff 89e1a60a6..9287980cd -- docs/ .scratch/` on quest/xapiand/query-fixed-cost (the index-delete.md hunk
+is master's delete-race-whole, merged at 78ffdecb2; no src/ change), the journal, and the jobs below. Read against
+the quest's Outcome, A2 and A3 as D231 rescoped them.
+
+### Evidence I relied on
+
+- r2 strict 261224-205457-8abc11 (s, sp, sp0 on C-wiki), 261224-205458-4210d3 and 261224-205459-7816df (C-logs agg,
+  S's arms then X's), all done exit 0; their median reads 261224-204943-106a59 (r1) and 261224-210822-d00c1e (logs),
+  done exit 0, and `r2/wiki/median.md`. median.py's band (median.py:120-151) is per class, arm and pass, p40-p60 of
+  the wall; its per-query grouping (median.py:189-212) reproduces my round-1 perquery.py (1.63, 27 of 40).
+- idproof light 261224-210820-5b1c3a (done exit 0) and the failed 261224-205404-11cdfa: its 146 differences were all
+  MessagePack `\xa4took\xcb<8 bytes>`, in the A/A as well as S against SP (its log), so the failure was the mask, and
+  the fix (idcross.py:40, float64 or float32 after the `took` key only) masks nothing else.
+- query-floor-table's journal (Result): "the final meets every cell" on C-logs, which the design cites.
+
+### What I checked myself
+
+- Probe 261224-212635-bf659b (light, done exit 0), `.scratch/xapiand/query-fixed-cost/review2/mutstatus.py` on the
+  quest worktree (`.purpose` kept): idcross.py's mutation sequence against S on an empty data directory, each status
+  and body head. The recreate takes effect: `PUT /twitter/ {"number_of_shards": 2}` and `{"user": 7}` both answer 204,
+  then `GET /twitter/` shows `number_of_shards: 2` and `user` integer. The four 400s are the text query `user:"kimchy"`
+  against the new integer field (`expects a value of type integer`), which is correct. SEARCH and COUNT on a deleted
+  index answer 200 with nothing found, so the sequence yields 10 404s, not 16. `twitter/user` reads 200 throughout
+  `twitter`'s delete, and `twitter` reads 200 after `twitter/user`'s.
+- Code read for Q2: `IndexGates::remove`, `claim`, `pass` and `release` (index_delete.cc:160-232); `pass_gates` and
+  `resolve_index_endpoints` (search_views.cc:2961-3077); `Server::shards` and `record` (cluster/server.cc:802-835);
+  `ShardMap::stamped`, `fill`, `forget` and the RootChange erase (shard_map.cc:160-206, 585-597); the resolver's
+  `store_settings`, `cached_settings`, `resolve_index_settings`, `resolve_index_endpoints` and `invalidate_settings`
+  (index_resolver_lru.cc:463-530, 626-848); `resolve_index_endpoints_impl` (manager.cc:1835-1892); index-delete.md's
+  gate, nested-index and cache-epoch sections.
+
+### Answers
+
+1. **The band.** A band does not read the median query. It averages whichever requests sit at each arm's p40-p60, and
+   that mix differs between S and X. phrase/search shows it most: S's band engine is 153.7 us (r1) and 126.2 (r2),
+   against an all-request mean of 128.4 and 113.2 and a median query of 114.8. The band is the right reading for what
+   makes up each arm's p50 wall, which is what the targets name. The per-query medians are the like-for-like engine
+   comparison. The design gives both, so F1 is closed. Its "the rest" column uses band differences (and/count +28.6,
+   phrase/search +78.4), where the per-query medians give +22.0 and +51.3; see N9. **F2** is answered as far as this
+   host allows. In r2, sp is below s on every class, on wall, Response-Time and Operation-Time (phrase/count OT -11.5),
+   and sp0 sits between them. In r1, sp was above s. The sign flips between runs, and each arm's pass p50s span 30-90
+   us, so no probe overhead stands above the noise. "The 35 stamps cost about 1 us" is an estimate, not a
+   measurement. The engine stage carries no stamp inside it, and its run-to-run swing (97.5 against 109.6) sets the
+   35-47 us range the design states. **F6** is closed: the engine is 99.5-99.6% of the band wall, S's engine is
+   0.66-0.70x X's on all 20 kept queries, and the fixed cost is 142-146 us of 60-80 ms. Fixed cost has no role in
+   either cell; their misses are round spread (0.71-0.83 and 0.60-1.32), and query-floor-table's exclusive final met
+   both.
+2. **The pass_gates fast path is correct as specified.**
+   (a) `quiet()` is the same acquire load `pass` already makes (index_delete.cc:200). `remove` and `claim` raise
+   `removes_` under the gates' mutex before they hold or wait (165-167, 189-192). Loads and RMWs of one atomic are
+   totally ordered. A load that reads 0 therefore precedes the delete's increment, which is the lifecycle row
+   "delete of p begins after the read's load". Today's `pass` has the same window after it returns. Nothing at the
+   gate closes that window. The open closes it: the drop hands back its pin, new pins wait, and the slot that opens
+   answers `index_not_created` (DB_OPEN never creates; index-delete.md "One shard's drop"). The read gets either the
+   old data or not found, exactly as today.
+   (b) Nested indexes: the gates and `invalidate_settings` key on the exact unsharded path. The erase covers `p` and
+   `p/.__1..N` only (index_resolver_lru.cc:838-846). So a delete of `twitter` sends a `twitter/user` read down the
+   slow path, where `pass` finds no entry and passes; the reverse case is symmetric. The probe shows both live.
+   (c) A node going inactive: no gate reads the node table, and today's hit and change 4's hit both read
+   `Node::is_active` per call (index_resolver_lru.cc:784-800).
+   (d) Tombstones: the view keeps present records only. `fill` erases on absent (shard_map.cc:193-196), a namespace
+   change erases its paths (170), and `replace_attributes` empties its path. A tombstoned or unseen path therefore
+   misses and takes today's path, `index_delete::met` included. The bit can sit on `Kept` at the view's one insert
+   (shard_map.cc:206).
+   (e) Change 4's `shared_ptr<const IndexSettings>`: entries change only by whole-value assignment or erase (469,
+   483, 688, 843-846), never in place. The pointer is stored and copied under `resolve_index_lru_mtx`, which
+   publishes the object. An erase or eviction only drops a reference, so the lifetime is safe. Building the endpoints
+   outside the mutex reads what today's copy reads. `_impl`'s synchronous skip is the `Root::State::own` test that
+   `Server::shards` makes first (server.cc:803-804), so it is equivalent.
+3. **F4 is closed.** idcross.py compares two binaries on clones of one load, in one order, over one keep-alive
+   connection. It compares status, every header in order (less Response-Time, Operation-Time and Date, and Server's
+   build ids), Content-Length against the body, and the body with `took` masked (idcross.py:137-177). The self-test
+   flips one Content-Type byte and one body byte; both are caught (5b1c3a's log). The binary mutant fails with 1,042
+   differences, exit 1. S against SP passes, so a second build with the same responses passes. The sequence exercises
+   delete, recreate with two shards and another type, and both nested directions (my probe).
+4. **The ranked changes and their cuts stand.** Each cut is the S stage less what remains: Accept 3-4 of 4.8-7.5;
+   gates 2.5-4 of 2.8-4.5; summary 2-2.5 of 2.8-3.5; resolve 1.5-2.5 of 3.5-5.1; schema 1-2 on count. They sum to
+   10-15 us, as stated. The Reachability's closing sentence does not stand (F7). One further change is worth naming
+   (N11).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Where | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|---|
+| F1 | no | closed | this branch | design "S against X at the median", perf "Stage split at the band" | Tables are restated at the band, with per-query medians and means beside them. | median.py:120-212; jobs 106a59, 8abc11 | | stage split at the target's percentile | |
+| F2 | no | closed | this branch | perf "Where SP's overhead sits" | The probe's effect is below run noise (the sign flips between r1 and r2). The phrase/count engine gap is a 35-47 us range. "about 1 us" is an estimate; N8. | `r2/wiki/median.md` probe-overhead lines | | probe overhead located | |
+| F3 | no | closed | this branch | design "The read fast path and the cheaper resolver hit" | The route cache is dropped. The fast path reuses `pass`'s load and the shard map's view, adds no state and makes no suspension between them. Correct for a delete after the load, nested deletes both ways, an inactive node and tombstones (Answer 2). The resolver hit is safe in lifetime and publication. | index_delete.cc:160-232; shard_map.cc:160-206; index_resolver_lru.cc:463-848; server.cc:802-835 | | no second cache over the resolver | |
+| F4 | no | closed | this branch | `.scratch/.../idcross.py`, idproof.sh | The cross-build check compares status, headers and body. Its self-test and the binary mutant both fail as required. The mutation sequence does what it says. | jobs 5b1c3a, 11cdfa; probe bf659b | | identity proved across builds | |
+| F5 | no | closed | | quest Decisions D231 | Ruled by the lead: A3 is scoped to the fixed-cost cut and the agg cells. | quest file | | criteria the quest can meet | |
+| F6 | no | closed | this branch | perf "The C-logs agg cells" | Split done. Fixed cost decides neither cell; the spread does. See N10. | jobs 4210d3, 7816df, d00c1e | | criteria the quest can meet | |
+| F7 | yes | defect | this branch | design "Reachability", last sentence | "With every fixed-cost change and the engine at X's cost, and/count and phrase/count meet" is contradicted by the table above it. and/count: gap 47 us, minus 10-15 fixed and 28.6 engine (band), leaves 3.4-8.4 us short. phrase/count: gap 65, minus 10-15 and 35-47, leaves 3-20 short. Per-query engine gaps (22.0, 42.4) leave them 10-15 and 7.6-12.6 short. Engine parity, read against XP, meets neither class. The sentence would set engine-stage-split's and the prospect quests' targets at X's engine when they need to go below it. | design Reachability table; perf "The engine per kept query" | State each class's residual at engine parity (and/count 3-15 us, phrase/count 3-20) and the engine cut below X's that meeting needs. Say that XP's inflation (N7) could only shrink it, unmeasured. | reachability from the split | |
+| N8 | no | gap | this branch | perf "Where SP's overhead sits" | Plain S moved 206.5 to 250.5 us on phrase/count between r1 and r2 (journal). Pass p50s span 30-90 us, and sp sits 6-42 us from s with a sign that flips. A wall before/after under strict cannot resolve a 10-15 us cut on this host. The design already says the implementation round stamps each change's sub-steps before and after. Make those stage deltas A2's proof of each cut, with the wall before/after and its A/A as the no-regression check. | journal "Rulings"; `r2/wiki/median.md` | | | |
+| N9 | no | nit | this branch | design Reachability "the rest" | The engine residuals are band differences between different query mixes (phrase/search +78.4 at the band, +51.3 by per-query median). Give the per-query figure beside it, as the engine quests will target per query. | perf tables | | | |
+| N10 | no | gap | this branch | quest A3 | The agg cells pass or miss A3 on round spread alone (strict median 0.819 and 0.801; exclusive final and r2 meet). The journal's option (a), more rounds under exclusive with the verdict stated as the spread decides, is the lead's call. No change here moves them. | journal "Rulings"; query-floor-table journal Result | | | |
+| N11 | no | gap | this branch | perf stage split, "QueryDSL, prepare" | The largest server fixed-cost stage is unranked: QueryDSL and prepare, 10.6-14.2 us at the band (X pays alike, 9.7-13.6). A3's target is 0.8x X, so cutting below X counts. A sub-step split (handler.cc:1362-1504) in the implementation round would show whether it holds a cut like change 1's. | perf band table | | | |
+| N12 | no | gap | this branch | design "Tests" (change 2) | The fast path's fails-without test must go through `pass_gates` (a read request while p's delete is held), not `IndexGates` alone. A fast path that skips `quiet()` still answers 200 or 404 in test_index_delete_http.py's readers, because the open meets the drop. The wait is visible only as all-or-nothing over a multi-shard delete, or as the read's completion after the release. Also handle `server == nullptr` (search_views.cc:2988) as "no record due". | search_views.cc:2985-3013; index-delete.md gate section | | | |
+| N13 | no | gap | this branch | idcross.py `mutations()` | The sequence changes settings only by create and recreate. It never sends a live `_settings` PUT, such as `number_of_replicas` on an existing index, followed by `GET /twitter/`, the row change 4's lifecycle table names "settings change of p". Add it before change 4 lands. The JSON `took` mask (idcross.py:39) also matches a document field named `took`; key it to the top-level object. | idcross.py:39, 52-86; probe bf659b | | | |
+
+### Not run
+
+No new timing. I did not measure a stamp's cost or XP's overhead over plain X. I did not split QueryDSL and prepare,
+and I did not check the line estimates.

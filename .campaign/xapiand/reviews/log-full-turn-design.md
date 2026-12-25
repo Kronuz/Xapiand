@@ -203,3 +203,75 @@ job. Each fact has its file:line.
 No probe. The evidence budget refuses tagged jobs, and reading settles D14's chain at each file:line. I did not run
 it: the test D14 asks for is that run. Not checked: CI, TSan at this head, and jobs at this head (the journal lists
 only local runs).
+
+## Re-check: round 8 (D14, D15)
+
+Commit: Xapiand:c712c167f (code; head bc7c5f6d7, journal only past it)
+Verdict: APPROVE
+Date: 2026-12-24
+
+Scope: `git diff 8906de8e5..bc7c5f6d7 -- src/ tests/ docs/mechanisms/shard-checkpoint.md`, the stop table
+(shard-checkpoint.md:61-76), the mutant refs no-d14-r8 1eb3089e9 and no-d15-r8 8e91349cb (diffed against c712c167f),
+the journal's round 8 local runs (r8/c7-head-moved and r8/c7-nod15-moved read), and the stop path in manager.cc,
+control_plane.h, pool.cc and task/coroutine.hh. Reading settled every question: no probe job.
+
+### Answers
+
+1. **D14.** `measures_mtx_` is a leaf lock. Only three functions take it (pool.cc:1040, 1052, 1062). Under it run only
+   the map's find, emplace and erase, and `LogMeasure::settle()`, which is two atomic ops plus `owes()`'s loads
+   (shard_group.cc:951-956). No call made under it posts, runs a task, waits or takes a lock. The scheduling moved out
+   to the autocommit (shard.cc:2400-2401, 2412-2416), which uses its own `Endpoint` copy and no group pointer, so the
+   group may be gone by then. Every `owe` site now ends in `owe_autocommit` (shard.cc:552-560). `owe(false)` touches
+   the debounce, which refuses only after `stop()` (control_plane.h:199-205), and a refusal does nothing.
+   `owe(true)` posts through `post_detached` (pool.cc:1997-2008), and `task::spawn` queues, never runs on the caller
+   (task/coroutine.hh:244-257). Nothing runs inline. The control is set in the manager's constructor before any group
+   exists (manager.cc:545), so a refused post happens only after Stop 2's `set_control(nullptr)` (manager.cc:1618).
+   After Stop 2, nothing that applied is left without a checkpoint and lost. Every refusal is after the stop began,
+   and Stop 3's `finish` closes each group through `close_group`, which unlists and then checkpoints
+   (shard.cc:748-766). A close refused during shutdown is retried (catalog_transitions.hh:561-578). A close that throws
+   or is abandoned (manager.cc:1637-1640) leaves its log standing, the replay recounts it, and the log, not the
+   checkpoint, is what keeps the data. No path is left that needs the removed fallback.
+2. **The stop rows.** S1-S4 hold for a stop that is not abandoned. S1 and S2: the touch is refused, and the post
+   counts toward `detached()`, so the drain runs it (manager.cc:1473). S3: the post is refused, and what was queued is
+   destroyed unrun. S4: the group is unlisted first. A6's "never in a spin" holds before and after
+   `set_control(nullptr)`. A5 and A6 re-arm only through `touch`, on the debounce or not at all. Only A4's
+   `owe(true)` re-arms at once, and only while applies outrun the checkpoint (the `modified` mark, shard.cc:630-632,
+   ensures the next commit checkpoints). One omission: the abandoned stop has no row (D18). It still never spins.
+3. **The new tests.** no-d14-r8 restores 8906de8e5's body: `settled(true)` runs under the lock. The test's hook then
+   re-enters `settled_unpinned` on the same `std::mutex`, which deadlocks (the 10 s join and `_Exit(1)`) or throws
+   EDEADLK (answer -1, so `CHECK_EQ(answer, 1)` fails). Either way it fails, and the journal shows the deadlock on
+   macOS. no-d15-r8 is exactly the joined-flight condition dropped (shard.cc:909). It fails only on D15: the second
+   FLUSH answers 200 (r8/c7-nod15-moved/out.txt:20), and at the head it is refused with 500
+   (r8/c7-head-moved/out.txt:20). The hold switch is limited to the test, and only to the autocommit's skipped flight
+   (shard.cc:938). Its log line is what the D15 step waits on. The D16 rule is the one I asked for
+   (test_replica_checkpoint.py:475-497). The new None branch, a FLUSH that found nothing unapplied, cannot hide no-d12:
+   there the FLUSH's checkpoint names the skipped barrier and fails the check, and five Nones fail the case anyway.
+4. **Nothing reopens.** D9: A1 and A2 still settle the listed measure, and their re-arm now runs unlocked on the
+   endpoint copy. The lifetime argument from round 7 no longer depends on the lock. D12: production is unchanged,
+   because the hold defaults to 0. D1: no-d1-r8 still fails on the owed checkpoint's completion. The class: `owed`
+   latches only after a refusal, and a refusal comes only after the stop began (point 1). The A2 re-arm is unmarked,
+   but the next pinned end marks it through `owe` (shard.cc:630-632), so nothing goes unscheduled.
+5. **The shape.** Inside Xapiand, "one flag, one scheduler, every end settles" is right, and eight rounds found
+   defects only at its two seams: the unpinned end, and the stop. Both come from one gap, which is that Xapiand
+   cannot see a closing slot's payload. The shape I would use moves that knowledge to the owner. strata's catalog
+   would call a payload hook when a close is refused (`close_refused`, catalog_transitions.hh:677). The group, still
+   alive and pinned by that close, then settles itself. An unpinned end would settle nothing. The listing, its mutex
+   and the A1 and A2 settles would all go (N11).
+
+### Findings
+
+| ID | Blocking | Kind | Class | Regression | Where | Finding | Evidence |
+|---|---|---|---|---|---|---|---|
+| D14 | no | defect | a re-arm that starts a commit at once once the stop began | no | pool.cc:1059-1065; shard.cc:552-560, 2400-2416; shard_group.cc:951-965 | Resolved. The listing is a leaf lock that calls nothing out. A refused `touch` or post schedules nothing, and nothing runs inline. | no-d14-r8 1eb3089e9 FAIL (deadlocked), head OK 24 (journal round 8); file:line |
+| D15 | no | gap | D12's sites | no | shard.cc:909, 938; test_replica_checkpoint.py:510-537 | Resolved. The joined-flight condition has a test that fails without it. | r8/c7-nod15-moved/out.txt:20 FAIL (200); r8/c7-head-moved/out.txt:20 ok (500) |
+| D16 | no | gap | proof (D11's) | no | test_replica_checkpoint.py:475-497 | Resolved as proposed. | file:line |
+| D17 | no | gap | D14's | no | shard.cc:552-560 | Two of the fix's owe-site changes are proved only by reading: a refused `touch` does nothing, and `owe(true)` posts and never runs inline. A mutant that restores either fallback passes every case. Inline after S3, `owe(true)` would sync_wait on the applying chore, which hangs Stop 3 once an apply passes half during the close. A unit test cannot see it, because `committer_commit` returns with no manager. Options: a test switch that notes an inline fallback, plus a stop under a full log; or accept the reading. This is the lead's call. | file:line |
+| D18 | no | gap | doc | no | shard-checkpoint.md:61-76; manager.cc:1597, 1609-1619 | The stop table has no row for an abandoned stop. After an abandoned Stop 1, Stop 2 is skipped, and the debounce and control stay. After an abandoned Stop 2, the control stays. In both cases Stop 3's `run_control(0ms)` (manager.cc:1632) runs what `owe(true)` posts, so S3's and S4's "owes nothing" does not hold. It still never spins: A5 and A6 re-arm only on the debounce. Add one row. | file:line |
+| N10 | no | note | | no | shard.cc:2033-2039; control_plane.h:197 | The module keeps one fallback on a refused `touch`: the write's own autocommit (`schedule_autocommit(const Shard&)`, "commit now"), which runs inline after S3. It predates this quest, is not the owed checkpoint, and runs under no lock. Debounce's comment "the caller then runs it now" now describes only that caller. | file:line |
+| N11 | no | note | | no | pool.h:526-528; catalog_transitions.hh:677-684 | The shape point 5 names: a strata payload hook on `close_refused` would let the group re-owe itself and remove the listing. This supersedes N8's "unpinned peek". | file:line |
+
+### Not run
+
+No probe. Reading settled D14's sweep, the stop rows and the mutants' diffs. I relied on the journal for the
+no-d14-r8 unit result and read the moved runs' outputs myself. Not checked: CI, TSan at c712c167f (the journal's TSan
+run is at bdced24be), and jobs at this head. Those are the evidence this APPROVE lets run.
