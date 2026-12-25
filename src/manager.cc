@@ -1849,6 +1849,10 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	}
 	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
 	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
+	if (writable && !creates && clustered && cluster_server && recorded.empty()) {
+		// A write that does not create its index (a relay: its sender placed it) follows the record or writes nothing.
+		throw engine::Error(engine::errc::busy, strings::format("Index {} has no record here: a write that does not create it writes nothing", repr(index)));
+	}
 	IndexSettings requested;
 	if ((writable || creates) && clustered) {
 		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);
