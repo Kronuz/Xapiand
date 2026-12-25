@@ -261,3 +261,10 @@ missing piece is Xapiand's follower checkpoint.
 - A2 at the base: the base has no measure, so its checks fail there by absence (no close notice); the value-checking
   failure is the mutant's (refs/heads/mutant/log-full-turn/no-owe, d77160c32: no `owe` hook, so no replica that does
   not lead checkpoints; the leader keeps its in-turn and full-log checkpoints).
+
+## Moved from the journal (round 9, CI fix)
+
+- Round 8 evidence at 78282c1cb (master a4d24ceb6 merged), design re-check APPROVE at c712c167f (Xapiand:b03002611,
+  accepted at bc7c5f6d7). Mutant refs (pushed, parent 78282c1cb, from r8/mutants.sh): no-owe-r8 7ad537f59, no-d1-r8
+  abe14bf09, no-d9-r8 6bd191668, no-d12-r8 522c9930f, no-c1-r8 2bf5a9bd5, no-d14-r8 a87aea45a, no-d15-r8 254d138c3,
+  base-r8 7cabb9a79; the c712c167f-based ones are kept locally as mutant/log-full-turn/*-r8-c712.

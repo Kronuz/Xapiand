@@ -1,20 +1,68 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261224-210249-bf71fb 066d96 cbc0b3 cc4c7f 80def5 a63b41 2ef462 4a6b26 028b24 f0b1fc 5e6c2c 45c3b2 f6ffbf e130d5 59e5cd 0af736 e64839 e75366 (round 8 evidence at 78282c1cb, master merged at 2fdb8f5e9)
+State: fix committed at c5d168cba, evidence being queued (CI fix round 9)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 8 evidence at the merged head (master a4d24ceb6 merged): design re-check APPROVE at c712c167f
-  (Xapiand:b03002611, accepted at bc7c5f6d7). Round 8's local runs and the attribution are in
-  log-full-turn-history.md ("Moved from the journal").
+- Round 9, CI fix (CI run 51714119940 at 589f863d9 red). Root cause of the ASan e2e hang: a lock-order deadlock between
+  the group loop and the journal host's open lock, introduced at Xapiand:17efe9ad1 (on_checkpoint off `read_applied`).
+  `checkpoint()` (src/database/shard_group.cc:884, at a959ae100) hops to `shard_group.chore()` on the group's loop JL;
+  `ShardGroup::chore()` called `Groups::chore(id)` (src/cluster/groups.cc:232), which locks `open_mutex_`.
+  `Groups::holds` (groups.cc:199-208) and `delete_group` (groups.cc:574-) hold `open_mutex_` across `on_loop`
+  (groups.cc:105-113), a synchronous wait for a lambda on that same loop. An index's open or drop (pool.cc:1281, 1294,
+  1302, 1694; shard.cc:695) calls them on a WorkPool worker while an autocommit's or COMMIT's checkpoint runs on JL:
+  JL waits for the lock, the lock's holder waits for JL. A node has one JL (manager.cc:549), so every group stops,
+  the root's included: the e2e's requests hang (newman 30 s each), and the stop's `Groups::stop` (groups.cc:420) would
+  wait on the same lock. Proof: tests/test_log_full_turn.cc `test_a_checkpoint_takes_no_host_lock_on_the_loop` (40
+  checkpoints while a thread asks `holds()` without pause): at the base 3 of 3 runs FAIL
+  (`FAIL: a checkpoint deadlocked with Groups::holds`), sample .scratch/xapiand/log-full-turn/ci-hang/fix/base-sample.txt:
+  `Xapiand:JL` in `checkpoint(ShardGroup&) shard_group.cc:884 -> cluster::Groups::chore groups.cc:232 ->
+  std::mutex::lock`, the asker in `cluster::Groups::holds groups.cc:207` (on_loop); at the fix 3 of 3 pass.
+- Fix (c5d168cba): `ShardGroup` reads its chore once at the open (`chore_scheduler`, passed to strata's group too);
+  `chore()` returns it, lock-free, from any thread. docs/mechanisms/shard-checkpoint.md ("Why on_checkpoint's refresh
+  stays under the turn") states the rule.
+- async_check (CI item 1): harness/async_allowlist.tsv gains `pool.cc mutex measures_mtx_ 3` (O(log n) sections, atomics
+  only, no I/O, await or call out; open/close chores and the unpinned autocommit on the control loop) and
+  `shard.cc sleep co_await task::sleep_for 2` (the two test switches' coroutine timers, which CI also listed
+  unclassified). Local `harness/async_check.sh --strict --extern strata=.deps/strata-src` exits 0. The
+  `handler.cc [pool] /lock_shard/ covers 24 of 25` warning is not this branch's: handler.cc is unchanged from the
+  merge base a4d24ceb6 (`git diff master...HEAD` names no handler.cc), so master shows it too; left to the lead.
+- test_index_delete_http (CI item 3): its symptom (a setup PUT unanswered for 60 s, tests/test_index_delete_http.py:53,
+  165) is a stopped loop, not the hunt rows' half-whole index or 503 (hunt.md near 733, 779); the race's DELETE takes
+  `delete_group` under `open_mutex_` (pool.cc:1694) while its writers' `?commit` checkpoints hop on JL: the same
+  deadlock. A probe job runs it at the head five times.
+- Local repro notes: the plain macOS e2e passed twice at a959ae100 (one run with a 43 s GET and a 503 open deadline,
+  F_FULLFSYNC-bound, the other clean); the deadlock needs the lock's holder to meet the checkpoint's hop, which ASan's
+  timing on the 4-CPU runner made likely. Logs in .scratch/xapiand/log-full-turn/ci-hang/.
 
-## Next
+### Lifecycle of the hung path (owner rule V5)
 
-1. The lead waits on the jobs (State). Mutant refs (pushed, parent 78282c1cb, from r8/mutants.sh):
-   no-owe-r8 7ad537f59, no-d1-r8 abe14bf09, no-d9-r8 6bd191668, no-d12-r8 522c9930f, no-c1-r8 2bf5a9bd5,
-   no-d14-r8 a87aea45a, no-d15-r8 254d138c3, base-r8 7cabb9a79. The c712c167f-based ones the design re-check read
-   are kept locally as mutant/log-full-turn/*-r8-c712.
+| Who (thread) | Holds | Waits on | Woken by |
+|---|---|---|---|
+| An index's open or drop (WorkPool worker: pool.cc:1281/1294/1302 `holds`, pool.cc:1694 `delete_group`, shard.cc:695) | `Groups::open_mutex_` | its lambda on JL (`on_loop`, a promise) | JL running the lambda |
+| JL, a checkpoint's continuation after `group.checkpoint()` (shard_group.cc:884, before the fix) | the shard's turn (its caller's: autocommit, COMMIT, pressure, FLUSH) | `open_mutex_` in `Groups::chore(id)` | the opener releasing it: never |
+| Every other group on JL (all shards, the root) | | JL | never |
+| Requests | pins, turns | a placement, a barrier or a turn on those groups | never (newman's 30 s, the request's own deadlines where they exist) |
+| The stop (Stop 4, `Groups::stop`) | | `open_mutex_` | never |
+
+At the fix the checkpoint's hop reads a scheduler kept since the open: JL takes no lock any thread holds across a wait on
+JL, and the opener's lambda runs at JL's next turn.
+
+### Sweep (class: nothing on a group loop or chore takes a lock that a thread holds across a synchronous wait on that loop or chore)
+
+| Site (this branch's loop/chore code, and the Groups lock's readers) | Runs on | Takes | Result |
+|---|---|---|---|
+| `checkpoint()` hop, `ShardGroup::chore()` (shard_group.cc:884) | JL | was `open_mutex_` | the bug; fixed (cached), test above |
+| `checkpoint()` `cut()`, `checkpointed.store` | JL | atomics | clear |
+| `leadership()` / `leadership_here` (shard_group.cc:1128, 771) in `take_turn` | JL | `driver().state()` (consensus driver.h:312, loop-confined map) | clear |
+| `LogMeasure::counted` from `ShardApplication::advance` | chore | atomics; `owe(true)` -> L_INFO, `post_detached` (control->spawn, a post) | clear |
+| `settled()` / `owe(false)` -> `schedule_autocommit` -> Debounce::touch (control_plane.h:198) | control loop, open chore | the debounce's `mtx_`, O(1), no wait under it | clear |
+| `settled_unpinned` under `measures_mtx_`; `measure_open`, `measure_closed` | control loop; open/close chores, ~ShardEndpoint | `measures_mtx_`, O(log n), atomics, no call out (D14) | clear |
+| `Shard::checkpointed` (on_checkpoint) | chore | engine core refresh, as the engine's other chores | clear |
+| ShardGroup ctor `loop_of`, `chore(id)`; `group_chores_on` (shard.cc:782) | the open's WorkPool worker | `open_mutex_` | off-loop, allowed (groups.h:215) |
+| membership_root.cc:614-615 `loop_of`, `chore()` | the root's construction, off-loop | `open_mutex_` | off-loop, not this branch's |
+| `Groups::bind`, `unbind`, `stop`, `open` | node start, stop | `open_mutex_` across `on_loop` | holders, not loop readers; no loop code reaches them |
 
 ## Blocked on
 
