@@ -29457,8 +29457,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-24T19:43:49",
-      "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
+      "updated": "2026-12-24T19:44:51",
+      "worktree": ""
     },
     "dir-shared-lock": {
       "accepted": {
