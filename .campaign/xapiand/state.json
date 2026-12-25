@@ -29351,7 +29351,42 @@
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "delete-race-whole": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T19:40:24",
+          "base": "d0b1d608d524136afb0eae4b76009bb75d2fd0eb",
+          "blobs": {
+            ".scratch/delete-race-whole/mutant-settings-first.patch": "100644:84ea19e8f47a76535023ae2490743bd8187039ad",
+            ".scratch/delete-race-whole/race20.sh": "100644:2e43886132e950174bf103437dadd700f8be155c",
+            ".scratch/delete-race-whole/schema_probe.py": "100644:d7073409fb562d50c3ec8449b2e1f31ef664c2f2",
+            "docs/mechanisms/index-delete.md": "100644:93411fbf91452ec3d4f993ee34704b81ff47bb3e",
+            "src/index_resolver_lru.cc": "100644:7cce3bcf78c5b613bc27e6bfc964abf93c84f074",
+            "src/index_resolver_lru.h": "100644:de5cda13027a52e5b877898e56bb8b0abf505f33",
+            "src/manager.cc": "100644:e0c0143f6098f98f13fe643b1f5a33fd5a08c910",
+            "tests/test_index_delete_http.py": "100644:91e1c84ab66974337208e3a4db98772763e59c10",
+            "tests/test_index_delete_node.cc": "100644:3348c588f47ad1cd959ae7429bfdafc3943ebce9"
+          },
+          "by": "review",
+          "commit": "48353c8aae756a5304825d28b1bc7777772e1730",
+          "criteria": "4d42b52bc715d8c1",
+          "diffs": {
+            ".scratch/delete-race-whole/mutant-settings-first.patch": "1462a9f495fa5349",
+            ".scratch/delete-race-whole/race20.sh": "5411fa781e1e4d77",
+            ".scratch/delete-race-whole/schema_probe.py": "0036eec44eb1be5c",
+            "docs/mechanisms/index-delete.md": "8c289b680c774303",
+            "src/index_resolver_lru.cc": "cbf9037a6f5b7114",
+            "src/index_resolver_lru.h": "52a3be4dcf20165a",
+            "src/manager.cc": "adb81f77be7240ea",
+            "tests/test_index_delete_http.py": "b0db48c94608bc18",
+            "tests/test_index_delete_node.cc": "3f0875dccf3d97ba"
+          },
+          "findings": {},
+          "note": "",
+          "review": "e04b6e82a949d5bc811a6c1edead47ad0eaba9d7",
+          "reviewed": "48353c8aae756a5304825d28b1bc7777772e1730",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "query-floor-wiki"
       ],
@@ -29386,7 +29421,7 @@
       "risk": "high",
       "status": "review",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-24T16:02:20",
+      "updated": "2026-12-24T19:40:24",
       "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
