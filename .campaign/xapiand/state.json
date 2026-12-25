@@ -44656,9 +44656,9 @@
       ],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
-      "updated": "2026-12-24T20:58:54",
+      "updated": "2026-12-24T22:16:51",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
