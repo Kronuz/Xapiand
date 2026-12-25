@@ -1,6 +1,6 @@
 # prospect-merge-positions: journal
 
-State: ready for review at prospect:de44b66 (every job passed; CI run 51840645826 in progress)
+State: ready for review at prospect:00012a9 (docs-only commit over de44b66; A1 mutant job pending)
 Quest: .campaign/xapiand/quests/prospect-merge-positions.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -38,9 +38,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing. For the lead (outside the file set): docs/mechanisms/document-views.md:54-62 ("The merge's
-positions") still says a merge allocates "per term at most (each input's readers)"; it should point
-to docs/mechanisms/merge-positions.md. Add it to the file set and I replace the section with a link.
+Nothing. document-views.md was added to the file set; its merge section links to merge-positions.md at prospect:00012a9.
 
 ## Evidence
 
@@ -79,7 +77,7 @@ removes the design's `positions_reader::read` row (0.6 / 22.0 per C-logs documen
 indexing-allocations D5); the 22.1 / 67.1 vector row went with 7b0b2fc. Neither is measured in
 Xapiand yet: that needs indexing-allocations' prospect pin at or past de44b66 and its counting job.
 Bytes unchanged: `digest` (4e676ab's pin) and `reuse` (0113374's) at both commits (f7880a, aa384a).
-Mechanism note: docs/mechanisms/merge-positions.md. Open: document-views.md's merge section (Blocked on).
+Mechanism note: docs/mechanisms/merge-positions.md. prospect:00012a9 replaces document-views.md's merge section with a link (msg from the lead).
 
 ## Rulings I made
 
