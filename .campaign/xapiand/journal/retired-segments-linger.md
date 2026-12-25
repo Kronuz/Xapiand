@@ -1,6 +1,6 @@
 # retired-segments-linger: journal
 
-State: ready for review
+State: waiting on jobs 261224-234912-08b3cb 261224-234913-cea605 261224-234859-722b2a
 Quest: .campaign/xapiand/quests/retired-segments-linger.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -41,8 +41,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Evidence once: reproduce.sh --for A1 (light, OUT .scratch/.../a1); w14.sh dirty/stripped/merged on a1's kept
-   loads --for A2 (strict, no sample, after A1's job); loadstate/manifest_dump compile is inside A1's job.
+1. When 261224-234912-08b3cb (A1/A4) and 261224-234913-cea605 (A2, strict, after it) end: put their numbers in the
+   note's Cause table and W14 section (the probe numbers there now), check build-test 261224-234859-722b2a.
 
 ## Blocked on
 
@@ -59,14 +59,27 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); reproducer docs/perf/retired-segments-linger/reproduce.sh, run 261224-234912-08b3cb (pending; probe 261224-233847-f64ab6: delay 0 10/10, delay 10 s 0/10) |
+| A2 | docs/perf/retired-segments-linger.md "W14": sample 261224-234741-07a12f (stack), thread CPU both states strict 261224-234913-cea605 (pending; probe 261224-234245-604efb) |
+| A3 | docs/perf/retired-segments-linger.md "Fix": quest merges-settle-at-stop, criteria, open reclaims old directories (yes) |
+| A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exercised on every load of 261224-234912-08b3cb |
+
+Other jobs examined: probe 261224-233846-a06044 (first w14 run: stripped arm costs as dirty; its sample missed).
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+docs/perf/retired-segments-linger.md. The 224 MB state is a merge (seg-1,2,4..9 -> seg-10) that finished after the
+last commit and before the harness's immediate SIGTERM: the stop drops the autocommit that would commit it
+(src/manager.cc:1596-1601), the shutdown close commits only applied writes (strata catalog_transitions.hh:505-517)
+and close()'s end_merges drops the finished job without reclaiming its file (index_merge.hh:410-417). The head keeps
+the eleven sources. W14 is that merge rerun after each reopen (never committed by a read-only run), not per-request
+work and not the leftover file's. Fix: quest merges-settle-at-stop (strata close/open, harness settle).
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The guard also flags a segment id above a live one that no generation named (a merge that never committed), so a
+  merge cancelled at the stop (no file left, same slow head) is not read as clean; ids below every live one are
+  builds/merges between commits and are not flagged.
+- loadstate decodes with strata's own reader (compiled per strata checkout), not a second decoder of the format.
+- A2's clean arm is the same binary's delay-10 s load (the merge committed), plus a stripped arm (the dirty load
+  without its leftover) to separate the file from the head.
