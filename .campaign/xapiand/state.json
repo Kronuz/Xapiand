@@ -27340,6 +27340,8 @@
     "consensus-make-before-break": {
       "accepted": {},
       "after": [],
+      "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+      "branch": "quest/xapiand/consensus-make-before-break",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -27369,6 +27371,7 @@
         "CMakeLists.txt",
         "test/CMakeLists.txt"
       ],
+      "journal": "../Xapiand-wt/xapiand/consensus-make-before-break",
       "landed": [],
       "lenses": [
         "correctness"
@@ -27380,9 +27383,10 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T11:00:35"
+      "updated": "2026-12-25T11:01:45",
+      "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
     },
     "consensus-recover-gate": {
       "accepted": {
