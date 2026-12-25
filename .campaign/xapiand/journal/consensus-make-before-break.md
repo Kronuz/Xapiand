@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: ready for review at consensus:9093b49 (C1 fixed by D8)
+State: waiting on jobs 261225-135538-a799fd 261225-135541-ae348b 261225-135545-4cb5de (ready for review at consensus:9093b49, C1 fixed by D8; CI running at it)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,7 +53,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read the round-5 jobs at consensus:9093b49; fill Evidence from `campaign brief`.
+1. Read the round-5 jobs at consensus:9093b49 (A1 A2 a799fd, A3 ae348b, mutant peer-drain-unbounded
+   4cb5de, prefix 261225-1355) and GitHub CI; fill Evidence from `campaign brief`.
 2. The lead re-checks C1 (`campaign accept ... --confirm C1=<suite job>`).
 
 ## Review findings (correctness, round 5)
