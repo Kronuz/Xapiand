@@ -632,3 +632,121 @@ start, against about 9 for run 1. The run failed 1 check:
   with or without a CA (a hunt candidate).
 - The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
   design`.
+
+## Re-check (the converge ruling of 2026-12-25 and the resend rule, Xapiand:0cb089d42)
+
+Commit: 0cb089d42
+Verdict: CHANGES
+Date: 2026-12-25
+
+### Evidence I relied on
+
+- Consensus pinned at 9093b49 (Xapiand:8fe3d75e1): make-before-break Bulk rotation. Old links are
+  aborted at `drain_by` (host_transport.h:1857 arms it, :2164-2177 aborts and counts
+  `rotate_aborted`). Each pending or retired call still ends at its own deadline (:2160-2166).
+- rotate-stall passed 2 of 2 in each of 261225-170035-15e08b (d40379329), 261225-165821-32450e and
+  261225-163731-9769f7 (8fe3d75e1), and 1 of 1 in 261225-171545-9f47e3 (dc515c86b, the A1 job).
+  Across the 8 reported rotations: in-window p99 0.036-0.244 s, 0 load calls refused, `rotate_aborted`
+  0, `unverified` 0, `stream_resends` 0. stall-control passed in 501c4f and 32450e.
+- The fails-without for D14 (break-before-make) is 261225-100509-606c5e and 261225-104247-87c8cf at
+  consensus 2aa14c6, with in-window p99 4.0-8.0 s and 5 refused writes.
+- The unit `driver` passed at the head (66105c). At mutant `settle-on-reports-at-head` it failed
+  (de8106), and at `key-check-head` the unit `bundle` failed (75ef37). That is the settle clause's
+  unit proof (cause 1). 15d350 (rotate-stall at the mutant) is still queued and is not needed for
+  this lens.
+
+### What I checked myself
+
+Scripts are under `.scratch/xapiand/review-cert-ca-replace-design/`:
+
+- `rotate-stall-logs.sh`, job 261225-172243-af12ee at 0cb089d42. It passed, and the node logs are in
+  its out dir. The root leader was node1 through both generations, so it never moved. No node was
+  judged down in either window: there was one 0.2 s `up -> suspect -> up` at node3 at 17:38:28.6,
+  inside generation 2's window. The `down` lines at 17:39:46-47 are the cluster's stop. In-window
+  p99 was 0.36 s and 0.20 s at load 4.9. The job's ctest.log (`--output-on-failure`, a pass) is
+  286 bytes, with no generation line and no resend count.
+- `slow-stream-abort.sh`, job 261225-172219-7a1a70 at 0cb089d42. It runs the same cases with the
+  stream paced over 40 s (0.625 s/MiB), and rotate-stall's generation 2 only. The stream's own
+  forward deadline is 8 s plus 1 s/MiB, so 72 s (`request_budget`, deadline.h:42;
+  write_route.cc:540):
+  - With no rotation (stall-control), both streams answered 204 (41.1 s and 40.1 s) and read back by
+    value, with 0 of 888 load calls refused.
+  - Across node3's rotation (the receiver), the stream answered 504 `shard rpc: aborted`. node3 had
+    `rotate_aborted` 1 and the blob was 404. The load had 0 of 1612 refused, and in-window p99 was
+    0.146 s.
+
+  The job "failed" as designed: those are the 3 FAIL lines.
+
+### Answers to the four risks
+
+1. **F4 is closed, and nothing but `drain_by` itself stalls a call past `drain_by`.**
+   - Cause 1 is closed by the settle clause, shown by `unverified` 0 across every settle in 9 runs,
+     plus the unit `driver` and its mutant.
+   - Cause 2 is closed by log-full-turn: stall-control passes, and the 2aa14c6-era 504s are gone.
+   - Under make-before-break, calls placed during a rotation wait only for the replacement's hellos,
+     bounded by their own deadlines (consensus rpc-lane.md "Rotation: make-before-break", the
+     `pending` row).
+   - The liveness class of my last round (D14, D15) does not reproduce at 9093b49 (af12ee): the root
+     leader stayed put and no node was judged down.
+   - The one remaining path is a started call still running `drain_by` (30 s) after the rotation.
+     It is aborted there whatever its own deadline. That is risk 3.
+2. **Yes, the resend rule can mask a rotation defect, and it is not visible where A1 is proven
+   (D16).**
+   - The 503 is the record read's answer for any root non-answer: `unknown` means "the root did not
+     answer" (schemas_lru.h:59, schemas_lru.cc:396). A 503 from a rotation and one from A9 carry the
+     same text.
+   - The CA replacement writes no namespace key: the cluster record is not a `path_of` key (strata
+     records.hh:134). So a rotation can cause the cache erase that A9 needs only through a whole-view
+     drop (an install's decode, or the epoch floor). `xapiand_cluster_cache_drops_total` counts
+     those drops (shard_map.cc:174), so the two cases can be told apart.
+   - On a resend, the test takes the window, its load set and its bound from the second answer
+     (test_ca_replace.py:1401, :1403, :1409). That stretches the window past the rotation by the
+     Retry-After plus a second 12 s body, and dilutes the in-window p99 that N16 gates with calls
+     placed after the rotation ended. The resent stream crossed no rotation, but it still passes the
+     check "lands across the rotation" (:1372-1373). A resent generation therefore proves neither
+     F4's claim nor N16's number.
+   - The resend is counted and printed, but only under `-V` or `CA_STALL_REPORT`. The A1 job
+     (9f47e3, `--output-on-failure`) records nothing on a pass.
+3. **Leaving the behavior to the owner is right, but the boundary is misstated, and A1 has a gap
+   until the owner rules (D17).**
+   - The ruling's "a stream slower than 1 s/MiB" and the row at mechanisms ca-replace.md:281 ("none
+     in normal load; the caller's deadline") both say the abort only takes calls that would miss
+     their own deadline anyway. Probe 7a1a70 shows otherwise: a 64 MiB upload at 0.625 s/MiB lands
+     without a rotation and is aborted across one.
+   - The real set is every call with more than 30 s left at the rotation. For an S MiB stream that
+     arrives in T s, the call is aborted when T is above 30 s and lands otherwise when T is below
+     8 + S s. That covers every stream over 22 MiB slower than 30/S s/MiB, which is 0.47 s/MiB at
+     64 MiB.
+   - A1's text, "writes ... never refused during it", is broken by that run. Only an owner's
+     recorded Decision can narrow it.
+4. **The docs match the code with two exceptions.**
+   - D17's row is wrong.
+   - The consensus line citations at mechanisms ca-replace.md:81-83 are stale (N29).
+   - The perf note's table matches the jobs' reports value for value (15e08b, 32450e, 606c5e), as do
+     its load totals (5538, 5384, 3191, 3856) and its trigger text.
+   - The Link rotation paragraph (:61-67) and the Control-close row (:282) match 9093b49 and the
+     runs.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D14 | no | defect | this branch | Closed: make-before-break at 9093b49. | fails-without 606c5e, 87c8cf (2aa14c6); passes 15e08b, 32450e, 9769f7, 9f47e3, af12ee | none | break-before-make's queued calls | |
+| D15 | no | gap | this branch | Closed. The root leader moves no more across a rotation, so it was D14's class. | af12ee node logs: node1 leads throughout, no `down` in either window | none | root leadership across a rotation | |
+| D16 | yes | defect | this branch | rotate-stall's resend voids the generation it rescues and hides itself. (a) The window, its load set and its bound come from the resent answer (test_ca_replace.py:1401, :1403, :1409), which dilutes N16's in-window p99 with post-rotation calls. (b) A stream that crossed no rotation passes "lands across the rotation" (:1372). (c) The 503 is any root non-answer (schemas_lru.h:59), not A9's alone. (d) The A1 job's log shows no resend count. | test_ca_replace.py:1166-1183, :1368-1411; job 9f47e3's log and af12ee's ctest.log (286 bytes) | 1. Take the window, the in-window set and the bound from the first answer; report the resent stream's latency apart. 2. A resent generation does not count: run one more replacement with the same end rotating (fail if it resends too), or fail the case. The lead picks; the lead's rule allows the resend, not the counting. 3. Optionally allow the resend only when the sender's `xapiand_cluster_cache_drops_total` did not rise during the first send. 4. The A1 job keeps `CA_STALL_REPORT` in `$JOB_OUT`, and the journal's A1 row quotes `stream_resends` per generation. Test: the helper's fake-server check, committed: 503 then 204 gives a window ending at the first answer and a rerun generation. It fails at the current code. | a resend counted as the rotation's proof | round 9 (d40379329) |
+| D17 | yes | gap | this branch | The `drain_by` abort takes calls inside their own deadline. A 64 MiB stream paced over 40 s (deadline 72 s) lands with no rotation and is aborted (504 `shard rpc: aborted`, `rotate_aborted` 1, blob 404) across the receiver's rotation. The ruling's "slower than 1 s/MiB" and row :281's "the caller's deadline" are wrong, and A1's "never refused" fails for such a write. | job 261225-172219-7a1a70 (`slow-stream-abort.sh`); cert_renewal.h:76 (30 s); consensus host_transport.h:2168-2177; deadline.h:42; write_route.cc:540 | Text, at once: row :281 and the perf note's last paragraph state the boundary (more than 30 s left at the rotation; a 64 MiB upload slower than 0.47 s/MiB) and cite 7a1a70. Behavior is the owner's call, never blocking. Options: (1) keep it and record an owner Decision narrowing A1 to it; (2) Xapiand's `drain_by` at least the longest started call's own deadline (consensus already ends each call at its deadline), with settle's 35 s bound growing to match; (3) bound a stream's body so 8 s + 1 s/MiB stays within 30 s. Until a Decision or a fix, A1 has this gap. | calls outliving `drain_by` | |
+| N29 | no | nit | this branch | mechanisms ca-replace.md:81-83 cites host_transport.h:1671, :1908-1910 and :1949-1953. At 9093b49 those lines are a limits report and fetch retries. | `git show 9093b49:include/consensus/transport/host_transport.h` | :1857 (`start_drain` arms `drain_by`), :2126 (the sweep wakes), :2168-2177 (abort, `rotate_aborted`). | | |
+| N30 | no | nit | this branch | docs/design/ca-replace.md:532 and :644 still state break-before-make as the decision. | design :532, :644 | One line each: superseded by consensus 9093b49 (N16's follow-up). | | |
+| N27 | no | nit | this branch | Unchanged: Timed's load is serial across nodes, so in-window call counts vary (184-1309). | af12ee, 32450e reports | As before. | | |
+
+### Not run
+
+- No run of D16's case: none of the 9 runs at 9093b49 resent, so the dilution is shown from the
+  code alone.
+- I did not check whether a whole-view cache drop can happen during a rotation at 9093b49. The
+  cache-drop counter was not read in any run.
+- The rotating sender's side of D17 was not run (generation 3 at a 40 s pace). The abort is the
+  same table's, at either end.
+- Linux was not run, as in the perf note.
+- The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
+  design`.
