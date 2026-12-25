@@ -5,32 +5,47 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A root that closes answers every call it still holds (a join being admitted, a record or run in
+progress) with a defined failure, so no caller waits forever on a closed root. `Node::quiesce`
+and `Node::unbind` take a deadline and return false past it instead of throwing; `~Node` never
+throws and never destroys the transport under a live task; the manager gives `unbind` a bound and
+past it leaves through its abandoned-exit path. Cause and prototype: the explore note
+docs/dev/explore/seed-rejoin-expiry.md on branch explore/xapiand/seed-rejoin-expiry
+(Xapiand:c7483bbc5; fix Xapiand:0c0eea2bf, test fix Xapiand:202a45581).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A root closed while a join's admission is in progress answers the join and the stop ends
+  within its bound: the close-join test in test_cert_renewal.cc, failing without the fix (the
+  explore run 261225-111527-85750f aborted with exit 134 at the parent), passing with it.
+- A2 Every call the root holds at close (run, record, the join hook) gets its fallback answer: a
+  test per kind, or one mutant per kind (drop that kind's fallback) killed with a FAIL line.
+- A3 `unbind(deadline)` past its deadline returns false and the process leaves through the
+  abandoned path, never `std::terminate`: a test that holds a Links task past the bound.
+- A4 The seed-rejoin test no longer races the next renewal's save-to-reload window: 100 runs
+  pass at the landed code, and the 500 ms mutant fails it on the parent.
+- A5 The suite passes at the landed code; the teardown suites (cert_renewal, server, stop_quorum,
+  root_close, cluster_process_*) 25x under TSan; [ci] CI green.
+- A6 [artifact] `docs/mechanisms/node-teardown.md`: who answers a closing root's calls, the
+  teardown order and each bound.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None outside Xapiand. `Node::quiesce`/`unbind` change signature (a deadline, bool result); every
+caller is in this file set.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-25: its own quest, after cert-ca-replace, which changes membership_root.*, node.*
+  and joins.cc heavily (304 lines). Start from the explore commits rebased onto master after
+  cert-ca-replace lands, never by merging the explore branch.
+- Lead, 2026-12-25: release-blocking: `~Node` throwing terminates the process on a stop.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 Port the explore fix and test onto master after cert-ca-replace; A1-A6 (these files;
+  implementation, opus, high).
