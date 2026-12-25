@@ -53057,8 +53057,41 @@
         ".scratch/query-floor-table/**",
         ".scratch/xapiand/query-floor-table/**"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T20:57:17",
+          "ci": {
+            "carried": true,
+            "commit": "550b62ea98c0d8a253279aaaaa48bf3cffe4dbb9",
+            "runs": [
+              51699277980
+            ]
+          },
+          "commit": "b2c81b47826cfe540aa59ba25588f324118beb32",
+          "criteria": {
+            "A3": "`docs/perf/query-floor-wiki.md`: \"Final table on master\" (the timing and identity jobs are cited there; earlier row moved below)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "550b62ea98c0d8a253279aaaaa48bf3cffe4dbb9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-190826-39054c",
+              "level": "light",
+              "seconds": 1427.8,
+              "state": "done",
+              "what": "query-floor-table check build-test at 550b62ea98c0"
+            }
+          ],
+          "final": true,
+          "from": "fd8f29914cef44e2d5d92ffbc0735bed39f1776b",
+          "reason": "",
+          "tested": "b2c81b47826cfe540aa59ba25588f324118beb32"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "query-floor-wiki"
@@ -53066,9 +53099,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost (split from query-floor-wiki)",
-      "updated": "2026-12-24T19:08:01",
+      "updated": "2026-12-24T20:57:32",
       "worktree": "../Xapiand-wt/xapiand/query-floor-table"
     },
     "query-floor-wiki": {
