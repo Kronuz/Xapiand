@@ -769,6 +769,8 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	at_home([this] {
 		*probe_alive_ = false;
 		probe_timer_->cancel();
+		if (shard_map_ && !closed_)
+			shard_map_->quiesce();  // an open node's root closes below: its lookups in flight answer unknown
 		departures_->stop();
 		membership_->stop();
 		if (renewal_)
@@ -820,15 +822,7 @@ bool Node::unbind() {
 	if (writer_.thread.joinable())
 		writer_.thread.join();
 	// The loops run on: what the stops above posted (cancelled timers, closed links) runs before
-	// anything it names is destroyed. The shard map's later timers and founds find it stopped (N26).
-	if (shard_map_) {
-		std::promise<void> p;
-		asio::post(groups_.io(0), [&p, map = shard_map_.get()] {
-			map->stop();
-			p.set_value();
-		});
-		p.get_future().get();
-	}
+	// anything it names is destroyed. The shard map's later timers and answers find it gone (N26).
 	for (int round = 0; round != 2; ++round)
 		for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k) {
 			std::promise<void> p;

@@ -1,0 +1,62 @@
+# query-fixed-cost: the per-request fixed cost, measured by stage and removed by mechanism
+
+Risk: high. The lead writes this quest; contributors read it and never edit it. Its machine state
+(status, branch, checks, reviews) is in `state.json`: `campaign status query-fixed-cost`.
+
+## Outcome
+
+The per-request fixed cost of a query (routing, gates, resolve, DSL, prepare, headers, write,
+teardown) is split by stage at S and X and cut by mechanism, each change identity-proved, and the
+C-logs agg_terms and agg_stats cells meet 0.8x X. The design check (Xapiand:8908f7b79) showed the
+C-wiki misses sit in the engine stage at the median (and/count 1.63x X, phrase/count 2.02x), not in
+fixed cost, so C-wiki's 0.8x moves to the engine quests and speed-floor (D231); this quest's table
+states how much of each C-wiki class's gap it closes.
+
+## Acceptance criteria
+
+- A1 [artifact] `docs/design/query-fixed-cost.md`: the request's fixed cost split by stage (parse,
+  routing, lookup, open or pin, serialize, write, teardown) for a missing-id GET and an and/count at S
+  and X, measured under `strict` at master, each stage at file:line, with the change per stage and its
+  predicted cut; reviewed (lens design) before code.
+- A2 Per change, an identity test across builds: every response's status, headers and body equal
+  between the before and after binaries, with a check that fails on one changed byte (a mutant); a
+  cached value also reads correctly after a settings change on a live index, a delete and recreate,
+  and with nested `twitter` and `twitter/user`. Each change's cut is proved by the per-stage stamp
+  deltas under `strict` (A/A beside them); the wall before/after, median and p99, is the
+  no-regression check, in `docs/perf/query-fixed-cost.md`.
+- A3 The final table under `exclusive` on master's candidate: the C-logs agg cells at most 0.8x X at
+  p50 and p99 over at least five rounds (the median round decides; fixed cost has no role there); every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per
+  class (median, not mean); losses stated; Linux VM rows beside them (cross-platform rule), not gating.
+- A4 The suite passes at the landed code; TSan on the changed request path when a change touches
+  threads or loops.
+
+## Contracts
+
+Consumes the HTTP request path and the shard map lookup; changes no wire or disk format and no
+response byte (A2's identity).
+
+## Decisions
+
+- Lead, 2026-12-24 (D231, design check Xapiand:8908f7b79): F1, F2 and F6 restate the split at the
+  median, place S's probe overhead (12-22 us) by stage, and include the C-logs agg cells. F3: change
+  5 (a resolved-route cache) is dropped; a read fast path in pass_gates when no delete is pending,
+  plus a cheaper IndexResolverLRU hit, replaces it (one resolver cache, never two). F4 is A2's
+  cross-build identity. F5: A3 is scoped to the fixed-cost cut and the C-logs agg cells; C-wiki's
+  0.8x moves to engine-stage-split and the prospect quests it names, and speed-floor gates it.
+
+- Lead, 2026-12-24 (D230): D198's floor stands; query-floor-table lands its table as the record and
+  this quest carries the misses. Design first (A1), since the remaining cost is spread across stages.
+
+- Lead, 2026-12-24 (design re-check, Xapiand:428967fcb): F7 fixed at Xapiand:e7c4c171e (the
+  residual per class at engine parity); N8 makes the stamp deltas A2's proof of each cut; N10, the agg
+  cells read over five exclusive rounds; N12 (the fast path's test through pass_gates, no cluster
+  server) and N13 (a settings change on a live index in idcross) are this quest's tests; N11
+  (QueryDSL and prepare, 10.6-14.2 us, unranked) is split before change 5 is ranked final.
+
+## May land early
+
+Measurement harness and docs (A1's profile scripts, the design doc).
+
+## Tasks
+
+- T1 A1's stage split and the design (docs; performance, strong tier, high effort).

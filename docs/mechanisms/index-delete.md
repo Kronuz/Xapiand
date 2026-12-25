@@ -1,6 +1,7 @@
 > Status: CURRENT (quests index-delete, one-delete). `DatabasePool::drop_local` in `src/database/pool.cc`,
 > `ShardGroups::delete_group` in `src/database/shard_group.cc`, `delete_database_view` in
-> `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`. Journal:
+> `src/server/search_views.cc`, `index_delete::run` and `IndexGates` in `src/database/index_delete.cc`, a create's
+> place in `XapiandManager::resolve_index_endpoints_impl` (`src/manager.cc`). Journal:
 > `docs/mechanisms/host-delete.md` (`Host::delete_group`).
 > Tests: `tests/test_index_delete.cc`, `tests/test_index_delete_node.cc`, `tests/test_index_delete_http.py`.
 
@@ -57,6 +58,41 @@ docs/design/one-delete.md):
    stops the node and its reachability probe). A cluster of one is its tombstones' only holder: its start leaves
    each one it finds, so a restart mid-delete completes it once.
 
+A holder's leave releases its gate before its ack, so a create that waited at the gate runs while the tombstone
+still stands, until the last ack erases the record. A create therefore places first and writes after: its resolve
+(`resolve_index_endpoints_impl`) asks the root to place the index before it stores the index's settings document or
+follows a record, and a refused place (`deleted` for a tombstone, 503) has written nothing on this node. After the
+erase the place records a new index, and the create writes it whole: settings, shards and documents. No settings
+document outlives its record (tests/test_index_delete_node.cc, `test_a_create_the_tombstone_refuses_writes_nothing`).
+
+#### Refusals before the place
+
+A request that its settings refuse is neither recorded nor saved. One step makes the refusals: `apply_settings` in
+src/index_resolver_lru.cc applies a request's `_settings` and `_strict` to an index's current settings, and writes
+nothing. The writable resolve (`resolve_index_settings`) runs it before it saves anything. A clustered writable
+resolve (`resolve_index_endpoints_impl`) runs it first, through `requested_settings`, before the place and before
+`follow_record`. That run checks against the record when the root names one, as a loaded index of the record's count,
+and against this node's settings otherwise. It runs again against a record that a concurrent create placed first.
+After that, the writable resolve refuses nothing new: the follow makes this node's settings the ones the record has.
+
+| Refusal | Answer | Where it runs (both runs: the check before the place and the writable resolve) |
+|---|---|---|
+| `_strict` not a boolean | 400 | `request_settings`, at both runs |
+| `number_of_shards` not an integer, 0 or over 9999 | 400 | `apply_settings`, at both runs |
+| `number_of_replicas` not a number, or over 9998 | 400 | `apply_settings`, at both runs |
+| strict, `number_of_shards` missing, index not loaded | 412 | `apply_settings`, writable: at the check before the place |
+| strict, `number_of_replicas` missing, index not loaded | 412 | `apply_settings`, writable: at the check before the place |
+| strict, no `_settings`, index not loaded | 412 | `apply_settings`, writable: at the check before the place |
+| a `number_of_shards` other than the loaded or recorded index's | 400 | `apply_settings`, at the check before the place (a recorded index: against the record) |
+| settings for a `.xapiand/...` index | 400 | `resolve_index_settings`; a node-local index is never placed |
+
+Failures that are not settings refusals come after the place: a settings save that fails, and a refusal of the
+request's schema (a strict index's untyped field answers 412). Each leaves the record and this node's settings,
+and the next writable resolve follows them.
+
+tests/test_index_delete_node.cc, `test_a_refused_create_is_neither_recorded_nor_saved`, sends one create per
+refusal and reads back 404 for both its DELETE and its settings document.
+
 A second DELETE that finds the tombstone asks its holders again and answers `404`. The node's own indexes
 (`.`-paths, `.xapiand/...` among them) and a pool with no cluster server have no record: their delete runs whole on
 this node under its gate, as below, with the same `leave.` intent a holder writes.
@@ -70,7 +106,7 @@ this node under its gate, as below, with the same `leave.` intent a holder write
 | DELETE whose drop fails past its first replica | `204`, the leave logged; the tombstone keeps the path fenced | `500`, the intent kept, the gate released |
 | DELETE, the root does not answer | `503`, nothing touched | (no root read) |
 | a write (PUT, POST, PATCH, document DELETE, COMMIT) while a leave is pending | `503` with Retry-After until the tombstone is gone (`pass_gates`) | waits at the gate |
-| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`) | waits at the gate (a save); `--restore` takes no gate |
+| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`), before the create writes anything here | waits at the gate (a save); `--restore` takes no gate |
 
 ### The root read's states
 

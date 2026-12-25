@@ -80,6 +80,11 @@ struct IndexSettings {
 };
 
 
+// The settings a writable resolve makes of an index's `current` ones for a request (its body: `_settings`, `_strict`),
+// or the refusal it raises; writes nothing. A create runs it before its place.
+IndexSettings requested_settings(IndexSettings current, const MsgPack* request);
+
+
 class IndexResolverLRU {
 
 public:
@@ -94,8 +99,6 @@ public:
 	task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings);
 
 	void invalidate_settings(const std::string& uri);
-
-	static std::vector<std::vector<std::shared_ptr<const Node>>> resolve_nodes(const IndexSettings& index_settings);
 
 	// Reads of an index's settings started, calls that awaited a read in flight, and the ones awaiting one now.
 	std::uint64_t loads() const noexcept { return settings_loads.loads(); }
