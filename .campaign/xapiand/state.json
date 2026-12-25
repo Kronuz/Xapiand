@@ -18646,6 +18646,21 @@
       "closed": "ruled (a): consensus stays at bc89f1a in indexing-allocations; cert-ca-replace keeps its consensus bump with identity.cc and takes CMakeLists.txt back after indexing-allocations lands; recorded in both quest files",
       "id": "msg-1474",
       "text": "indexing-allocations S5a: consensus 2aa14c6 does not build here: src/cluster/identity.cc:372 (no conversion from JoinToken to Identity; consensus c9620a7 changed ct::join), which cert-ca-replace's own identity.cc commits (e9fc2c49b..0ccef3eec) adapt, outside this file set. I put consensus back at bc89f1a (Xapiand:661c87eb5) so the strata/prospect bump verifies; strata b0d2321f builds over it as 153f0d02 did. Options: (a) recommended: cert-ca-replace keeps its consensus bump with its identity.cc changes and lands it after this quest; (b) add src/cluster/identity.* to this file set and I port only the join call. Tell me if you rule (b)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T14:58:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T14:58:22",
+      "by": "campaign",
+      "closed": "both reviews already accepted (design at ed94b96, correctness at 9093b49 with C1 confirmed by 261225-135538-a799fd); status set to review; it waits only on the macOS x86_64 CI rerun (runner lost communication)",
+      "id": "msg-1476",
+      "settles": {
+        "todo": "ad3b07eb"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-make-before-break (its journal says waiting on jobs 261225-135538-a799fd 261225-135541-ae348b 261225-135545-4cb5de (ready for review at consensus:9093b49, C1 fixed by D8; CI running at it); then launch its correctness and design review; required probes, the last round's Not run: correctness: No local or TSan build of my own (CI's TSan passed at this head). macOS, ASan/UBSan and gcc CI were still running when this was written. C2 was read, not run. The probe checks one shutdown shape (host 1's `drain()` with no call in flight). It does not check a rotation racing a peer's `drain()`, or a peer that `drain()`s and then `stop()`s, where calls should end `not_connected` or `timed_out`. N5's 30 s was read, not run.; new): `campaign set consensus-make-before-break status=review`"
     }
   ],
   "pins": [
