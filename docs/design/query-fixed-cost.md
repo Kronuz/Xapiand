@@ -1,111 +1,201 @@
 # Query fixed cost
 
-Status: first draft (T1), for the design lens. Measurements: [docs/perf/query-fixed-cost.md](../perf/query-fixed-cost.md).
+Status: second draft (T1 r2, D231), for the design lens. Measurements: [docs/perf/query-fixed-cost.md](../perf/query-fixed-cost.md).
 
 ## Question
 
-D198 asks S (master) for 0.8x X's (v1.0.0-alpha.11) p50 and p99 on every C-wiki class. query-floor-table left five
-misses: and/count, and/search, phrase/count and phrase/search p50 need 24-30% cuts, phrase/count p99 needs 43%. D230
-moved them here on the theory that the per-request fixed cost (the missing-id GET's floor is 54-67% of S's count
-time) is where they live. This draft splits the fixed cost by stage in S and X, ranks the changes that cut it, and
-says whether they reach the targets.
+D198 asks S (master) for 0.8x X's (v1.0.0-alpha.11) p50 and p99 per class. D231 scopes this quest to the per-request
+fixed cost (routing, gates, resolve, DSL, prepare, headers, write, teardown) and the C-logs agg_terms p50 and
+agg_stats p99 cells; C-wiki's 0.8x moved to engine-stage-split. This draft splits the fixed cost by stage at the
+median, ranks the changes that cut it, and states how much of each class's gap they close.
 
 ## Answer
 
-They do not. S's server fixed cost is 61-79 us per query, and the changes below cut 21-30 us of it: 10-15% on
-and/count and phrase/count, 5-8% on and/search, 7-11% on phrase/search. The rest of the targets sit in two stages that
-are not fixed cost:
+At the median the C-wiki misses sit in the engine stage, not in the fixed cost. S's engine stage is 1.63x X's on the
+median `and` query and 2.02x on the median phrase query. S's server fixed cost is 57-78 us per query, and the changes
+below cut 10-15 us of it: 21-32% of and/count's gap, 15-23% of phrase/count's, 11-16% of and/search's, 14-22% of
+phrase/search's.
 
-1. The phrase engine. S's `engine::search` stage takes 120-128 us on phrase against X's 64-66 us. That 56-63 us gap is
-   all of phrase's miss and more. With the engine at X's cost and the fixed-cost changes, phrase/count p50 falls to
-   about 0.125 ms (target 0.149) and phrase/search to about 0.195 ms (target 0.189, borderline).
-2. The `and` engine and the hits. S's `and` engine stage (102 us on count) is already 15% faster than X's. and/count
-   still misses by 11-20 us after the fixed-cost changes, and and/search by 42-51 us. Its other levers are the
-   hits stage (126 us: ten documents read and built) and their serialization (27 us).
+The C-logs agg cells take 60-80 ms per query in S, of which the fixed cost is 142-146 us (0.2%); S's engine there is
+0.66-0.70x X's on every kept query. The changes move them by 0.02%: agg_stats p99 (0.801 of X's time, 96 us short per
+round) gets 10-16% of its gap, agg_terms p50 (0.819, 1.8 ms short) under 1%. Both misses sit inside their rounds'
+spread, and query-floor-table's exclusive final meets both (perf note, "The C-logs agg cells").
 
-The phrase/count p99 miss (43%) is a tail of the phrase engine, not fixed cost.
+## Where a request's time goes at the median (S, us per request)
 
-## Where a request's time goes (S, us per request, mean)
+The p40-p60 wall band of each class and pass, from SP's stamps: r1 (job 261224-193625-6f1c97, read by median.py in
+job 261224-204943-106a59) and r2 (job 261224-205457-8abc11). Server fixed cost is the band wall less the wire (in,
+write, out), the engine, and the results with their serialization.
 
-| class | wall | wire (kernel, client) | server fixed | engine | results, serialize |
+| class | band wall | wire | engine | results, serialize | server fixed (r1; r2) |
 |---|---|---|---|---|---|
-| floor (missing-id GET) | 135.9 | 42.1 | 36.0 | 1.4 | 56.4 (the throw, the error object) |
-| and/count | 216.2 | 46.2 | 61.4 | 102.3 | 6.3 |
-| phrase/count | 242.9 | 53.1 | 63.0 | 120.5 | 6.3 |
-| and/search | 439.7 | 80.8 | 79.0 | 126.9 | 153.0 |
-| phrase/search | 316.3 | 59.8 | 68.7 | 128.4 | 59.4 |
+| floor (missing-id GET) | 130.0 | 39.4 | 1.4 | 54.7 (the throw, the error object) | 34.5; 34.1 |
+| and/count | 203.4 | 46.3 | 90.1 | 6.2 | 60.9; 57.1 |
+| phrase/count | 230.5 | 53.1 | 109.6 | 6.5 | 61.3; 58.8 |
+| and/search | 410.3 | 75.0 | 111.9 | 146.5 | 76.9; 77.7 |
+| phrase/search | 301.6 | 58.3 | 153.7 | 23.1 | 66.5; 63.7 |
 
-The floor misleads as a fixed-cost proxy. 56 of its 136 us are the not-found exception and the error response, which
-no query pays. The wire (19-34 us in, 23-50 us write and out) is the client's write, loopback and wake, so most of it
-is not the server's to cut.
+The floor is no fixed-cost proxy: 55 of its 130 us are the not-found throw and the error response, which no query pays.
 
-## Stage by stage: S against X
+## S against X at the median
 
-The stage table with sites is in the perf note. The stages where S and X differ:
+The engine, per kept query (median of its 40 draws), S over X: and/count 1.63 (S slower on 27 of 40), and/search 1.84
+(30 of 40), phrase/count 2.02 (25 of 26), phrase/search 2.08 (25 of 26). At the band the engine is 90.1 against 61.5
+us on and/count and 109.6 against 62.6 on phrase/count. The draft's means hid it: X's mean carries X's tail (and/count
+X engine mean 120.9 us, band 61.5). S's and/search hits stage is already below X's (124.5 against 147.9 at the band).
 
-**S pays, X does not:**
+SP's probe does not inflate S's engine. r1 read sp 12-22 us above s on phrase; r2 (s, sp and sp0, SP with its stamps
+off) reads sp 40-42 us below s on phrase and sp0 between them, every arm's pass range 40-80 us wide. The 35 stamps
+cost about 1 us; the arms differ by the run, not the probe. The phrase/count engine gap is 35-47 us at the band (S 97.5
+in r2, 109.6 in r1, X 62.6).
+
+Fixed-cost stages where S pays more than X at the band (us, r1 and r2; perf note has every row):
 
 | stage | S | X | site |
 |---|---|---|---|
-| shard lookup: names, gates and records, resolver | 8.0-11.5 | 4.0-6.1 | search_views.cc:3027-3076 (resolve_index_endpoints), 2962 (pass_gates), 3083 (expand_paths) |
-| header replay | 3.8-6.3 | 1.4-2.0 | search_views.cc:4176-4178 replays every header through process_header (473): Accept is lowered, looked up in AcceptCache and rebuilt into a set per request |
-| schema | 4.2-6.5 | 2.8-6.6 | handler.cc:374-386: `make_shared<Schema>` and `check_stop_words` per call |
-| phrase engine (not fixed cost) | 120-128 | 64-66 | handler.cc:1654 `engine::search` |
+| header replay | 4.8-7.5 | 1.7-2.1 | search_views.cc:4176-4178 replays every header through process_header (473); Accept becomes a set per request (497-519) |
+| gates and records | 2.8-4.5 | (none) | pass_gates, search_views.cc:2962: the path list, the root record read, `IndexGates::pass` |
+| resolve | 3.5-5.1 | 3.7-5.2 (names and resolve, one call) | wide_search.cc:108, manager.cc:1835, index_resolver_lru.cc:625, 765 |
+| schema | 4.0-4.4 on count | 2.6-3.0 | handler.cc:374-386; on search S equals X (5.4-6.4 against 6.3-6.7) |
+| latency summary | 2.8-3.5 | 2.6-3.3 | search_views.cc:367-373, `Family::Add` per request |
 
-**X pays, S does not.** X runs the handler on another thread than the connection's read. That costs 5-10 us to hand
-the request over and 10-20 us to hand the reply back and write it. S runs inline on the reactor and pays neither, so
-S has nothing to take from X here. X's probe build is 16-45 us slower than plain X, for a cause not found (perf note),
-so X's handoff rows are upper bounds.
-
-**Both pay alike:** Request construction and its per-request 10 s watchdog (3-5 us, search_views.cc:3594-3629,
-L_TIMED_VAR at 3626), url_resolve and the route table (3-5), the body's decode (4-7, 3655), QueryDSL and prepare
-(10-14, handler.cc:1362-1504), pin (4.5-5), the latency summary (3-4, search_views.cc:367-373), headers and writer
-end (2-3), and the not-found throw and error response on the floor (35-39 plus 14-17).
-
-S's server CPU per request is twice X's, about one more core busy while it serves (perf note). That is cost, not
-latency. It is listed here as a finding for its own quest.
+X pays what S does not: the handoffs to and from its handler thread (its parse, handle-returns and write rows: 33-45 us
+more than S at the band). The engine stage, the results and their serialization are not fixed cost: they stay with
+engine-stage-split.
 
 ## Changes, ranked by predicted cut per line
 
-Each change keeps responses byte-identical. Identity is proved by speed-floor's idcheck over the kept C-wiki and
-C-logs queries (every response's bytes before and after), plus each change's own test. Predicted cuts are per query
-from the stage means. Lines are estimates.
+Each change keeps every response byte (A2, "Identity" below). Cuts are at the band, per query. Lines are estimates.
 
-| # | change | stage, site | cut (us) | lines | us/line | identity also by |
-|---|---|---|---|---|---|---|
-| 1 | Not-found by value: `find_docid_term` returns no docid instead of throwing; retrieve_document_view writes the 404 | floor only: handler.cc:2054, search_views.cc:4232 | 40-45 (floor) | 30 | 1.4 | the 404 body and headers compared byte for byte |
-| 2 | Latency summary child per (method, status), resolved once; Observe only | search_views.cc:367-373 | 2.5-3.5 | 15 | 0.2 | /metrics output after the same requests |
-| 3 | Schema shared per index and schema version; `check_stop_words` once per version | handler.cc:374-386 | 4-6 | 25 | 0.2 | schema-change tests (a new version is seen at once) |
-| 4 | Accept cached as the built `accept_set` (keyed by the raw value); the replay skips headers http_lib already applied | search_views.cc:473-520, 4176 | 3.5-4 | 20 | 0.2 | negotiation tests (Accept, ;indent, method override) |
-| 5 | Resolved route per (path, gate and cluster generation) on the reactor: names, gates' pass and the resolver's shard list, rechecked against both generations | search_views.cc:2962-3142 | 5-8 | 60 | 0.1 | gates and nested-index tests; a lifecycle table first (a new mechanism) |
-| 6 | One in-flight scan per reactor replaces the per-request L_TIMED_VAR watchdog | search_views.cc:3621-3651 | 2-3 | 40 | 0.06 | the watchdog's log on a request held over 10 s; lifecycle table first |
-| 7 | Body decoded straight from JSON into the QueryDSL's input, without the intermediate MsgPack | search_views.cc:3655, handler.cc:1362 | 3-5 | 200 | 0.02 | QueryDSL tests |
-
-Changes 2-7 sum to 21-30 us per query. Change 1 sits outside the target classes: it cuts the floor, not the misses.
-Change 5 is the largest gap to X, and changes 5 and 6 add mechanisms, so each starts with its lifecycle table
-(states x events) under the design lens.
-
-## Reachability, class by class (p50, ms)
-
-| class | target | S now | after 2-7 | gap left | where it is |
+| # | change | stage, site | cut (us) | lines | identity also by |
 |---|---|---|---|---|---|
-| and/count | 0.162 | 0.203 | 0.173-0.182 | 0.011-0.020 | engine (102 us) |
-| and/search | 0.326 | 0.398 | 0.368-0.377 | 0.042-0.051 | hits (126 us), their serialize (27 us), engine |
-| phrase/count | 0.149 | 0.207 | 0.177-0.186 | 0.028-0.037 | phrase engine (+56 us over X) |
-| phrase/search | 0.189 | 0.283 | 0.253-0.262 | 0.064-0.073 | phrase engine (+63 us over X) |
-| phrase/count p99 | 0.278 | 0.446 | - | most of it | the phrase engine's tail |
+| 1 | Accept kept as the built `accept_set`, keyed by the raw value; the replay skips headers http_lib applied | header replay, search_views.cc:473-520, 4176 | 3-4 | 20 | the four Accept values of idcross.py, `;indent`, method override |
+| 2 | Read fast path in pass_gates (below) | gates and records, search_views.cc:2962-3022 | 2.5-4 | 40 | a read waits out a pending delete; the nested delete |
+| 3 | Latency summary child per (method, status) resolved once; Observe only | search_views.cc:367-373 | 2-2.5 | 15 | /metrics after the same requests |
+| 4 | Cheaper IndexResolverLRU hit (below) | resolve, index_resolver_lru.cc:625-830 | 1.5-2.5 | 50 | settings change, delete and recreate, shard count change |
+| 5 | Schema shared on SchemasLRU's entry for reads (`forget` and a schema update drop it), built once per version | schema, handler.cc:374-386 | 1-2 on count, 0-1 on search | 25 | a schema change read at once; recreate with another type |
+| 6 | Not-found by value: `find_docid_term` returns no docid instead of throwing; every caller (GET, HEAD, DELETE, update) writes its 404 | floor only, handler.cc:2054 | 35-40 on the floor | 30 | each caller's 404 bytes |
 
-"S now" is this run's plain s arm (median of four passes). The final table's arms agree within 4%.
+Changes 1-5 sum to 10-15 us per query (9-14 on search). Change 6 cuts the floor only, outside every missed class. The
+cuts of 2, 4 and 5 are read from the stage less what remains (a load, a lookup); the implementation round stamps
+their sub-steps before and after.
 
-So the quest's 24-30% needs, besides changes 2-7:
+Not ranked:
 
-1. A phrase engine at X's cost, a strata-side quest. It closes phrase/count and nearly phrase/search.
-2. 10-20% off the `and` engine stage, or the same from the hits stage on search: stored-document reads batched per
-   shard, and MsgPack written straight to JSON for hits.
-3. A tail study of phrase/count p99, after item 1.
+- The per-request watchdog (L_TIMED_VAR, search_views.cc:3621-3651): X pays the same stage (4.7-4.9 against S's
+  3.8-4.9), and a per-reactor scan would be a second timer beside stash's. Owner's call: keep L_TIMED_VAR and cheapen
+  its arm and cancel (measured), or the scan with its lifecycle table. 1-2 us either way.
+- The draft's direct JSON-to-QueryDSL decode is dropped: S's body decode equals X's (3.8-4.3 against 3.5-4.6 at the
+  band), and it would open a second input path into QueryDSL.
+- The draft's resolved-route cache is dropped (D231): a gate pass is a wait, not a value, and a route cache would be a
+  second cache over the resolver. Changes 2 and 4 replace it.
+
+## The read fast path and the cheaper resolver hit
+
+### What a read pays today
+
+pass_gates (search_views.cc:2962) builds the sorted path list, then per path: `cluster::Server::record` (a coroutine
+over `ShardMap::stamped`, whose cache hit copies the whole `namespace_record`), `tombstone_holders` over its
+attributes, and `IndexGates::pass` (a coroutine whose first step is `removes_.load(acquire)`, index_delete.cc:198-212).
+Every node runs its cluster server, a one-node node being its own root, so a solo read pays the record read too. The
+resolve (wide_search.cc:108) nests four coroutines per path: `XapiandManager::resolve_index_endpoints`, its `_impl`
+(whose `Server::shards` answers `closed` at once on a node that is its own root), and the resolver's
+`resolve_index_endpoints` and `resolve_index_settings`, whose hit copies `IndexSettings` (its shards and their node
+name strings) under the resolver's mutex. Each coroutine is a frame allocation.
+
+### Change 2: the read fast path
+
+A read (`!writes`) passes at once, before the path list, when both hold:
+
+1. No delete holds or awaits any gate: `IndexGates::quiet()`, the acquire load of `removes_` that `pass` makes first.
+   `remove` and `claim` raise it under the gates' mutex before they hold or wait; `release` lowers it.
+2. No record read is due beyond a cache hit: per name, its unsharded path is internal or node-local, or
+   `cluster::Server::cached_tombstone(path)` answers synchronously from the shard map's view that its cached record
+   carries no tombstone. The view's entry keeps that bit beside the record, computed at its fill, so the hit copies
+   nothing.
+
+Anything else (a delete pending anywhere, a view miss, a tombstone) takes today's path unchanged. The fast path adds
+no state: it reads the counter and the cache today's path reads, with no suspension between the two.
+
+Against a delete that starts mid-read: a read holds nothing (docs/mechanisms/index-delete.md, "The index gate"). Today
+a read passes at its `pass` load; a delete claimed after it is not waited for, and the read meets it at its open: a
+shard pinned before the delete's drain serves the old data, a dropped one answers not found (DB_OPEN never creates).
+The fast path moves that load before the path list, with nothing suspending after it, so the same holds. A delete
+claimed before the load is seen, and the read waits for it as today.
+
+### Change 4: the cheaper resolver hit
+
+The resolver keeps its one cache, `IndexResolverLRU::resolve_index_lru`, with its epoch (D231: never a second). Its
+value becomes `std::shared_ptr<const IndexSettings>`: every path already builds a local copy and stores a whole entry,
+and nothing mutates an entry in place. A read hit (`!writable`, no settings, no reload) copies the pointer under the
+mutex and builds the endpoints outside it in a plain function, `Node::is_active` per node at that moment: no frame,
+no copy of the node names. `_impl` skips `Server::shards` by a synchronous check when the node is its own root, where
+it answers `closed` today. A miss takes today's coroutines.
+
+### Lifecycle (states x events)
+
+A read's path p is **quiet** (no delete pending anywhere, and p's record cached without a tombstone or p node-local),
+**pending** (a delete holds or awaits some gate), **tombstoned** (p's cached record names holders) or **unseen** (p's
+record not cached). p's resolver entry is **cached**, at the epoch it was stored under, or **none**.
+
+| event | what it bumps | the read's gate path | the resolver hit |
+|---|---|---|---|
+| read of p, quiet | nothing | fast: passes at the load | p's entry; endpoints from the node table now |
+| delete of p begins (`remove`, `claim`) | `removes_`, before it holds or waits | slow: `pass(p)` waits until it ends | reached after the wait |
+| a delete of another path q runs | `removes_` | slow: `pass(p)` finds no entry for p and passes | p's entry |
+| delete of p begins after the read's load | `removes_`, after the load | the read does not wait (as today) | p's old entry: the open meets the drop (old data or not found) |
+| delete of p ends (`forget_caches`, then `release`) | `epoch_`, then the erase of p and `p/.__1..N`; SchemasLRU's epoch and entries; `removes_` down | quiet again | none: a miss loads; a load begun before the bump stores nothing (`store_settings`) |
+| recreate p (a write after the delete) | p's entry stored at the current epoch | quiet | the new entry: its settings, its shard count |
+| settings change of p (a writable resolve with `_settings`, under p's write gate) | p's entry replaced under the mutex | quiet | the replaced entry |
+| shard map change (cluster: the root's record of p) | the view drops p's record (RootChange) | unseen: slow path, the record read | recorded endpoints replace the resolver's (manager.cc:1893-1896) |
+| cluster delete of p committed | p's record attributes (the tombstone) | tombstoned: slow path; the read answers not found | not reached |
+| node becomes inactive | the node table | unchanged | `Node::is_active` per hit: the next active node |
+| delete of `twitter` with `twitter/user` live | `removes_` on `twitter`'s gate; the erase of `twitter` and `twitter/.__N` only | `twitter/user` reads take the slow path while it runs and pass (no entry for it) | `twitter/user`'s entry stays |
+
+### Tests
+
+- IndexGates (tests/test_index_delete_node.cc): `quiet()` is false from `remove`'s entry and from `claim` until the
+  release, true after; a read of p while p's delete is held completes only after the release; a read of q completes
+  while p's delete is held.
+- Against a mid-read delete: test_index_delete_http.py's readers during a DELETE (200 or 404, never a server error)
+  and its nested index (`live/nested` stays), at the change.
+- The resolver: idcross.py's mutation sequence (settings, delete and recreate with two shards and another type,
+  nested `twitter` and `twitter/user`), before against after.
+
+## Identity (A2)
+
+`.scratch/xapiand/query-fixed-cost/idcross.py`: the before and after binaries each serve a clone of one load and answer
+the same requests on one keep-alive connection. Reads: every kept query as search and count at the range draws, the
+floor's missing-id GETs, and each kept query under four Accept values. Mutations: a sequence over `twitter` and
+`twitter/user` (create both, read; a new field, read; delete `twitter`, read both; recreate `twitter` with two shards
+and `user` an integer, read; delete `twitter/user`, read both), each read twice so the second is a cache's hit.
+Status, headers and body bytes must be equal. Excluded by name: Response-Time, Operation-Time, Date (timing) and
+Server's `(rev:...)` and `(git:...)` (the build); the body's `took` value is masked. Proof (`idproof.sh`, job
+261224-210820-5b1c3a): S against a copy of S passes, and its self-test catches one flipped header byte and one body
+byte; S against SP (another build, the same responses) passes; S against a one-byte mutant of S (`aggregations` ->
+`aggregationz`) fails on that byte, 1,042 responses differing. Each change runs it on C-wiki and C-logs, before against after, beside its own
+test above.
+
+## Reachability, class by class
+
+S now is query-floor-table's strict median on master (five rounds; docs/perf/query-floor-wiki.md, "Final table on
+master"); the target is 0.8x X's p50 or p99 there. The share is changes 1-5's predicted cut over the gap.
+
+| class | target (ms) | S now (ms) | gap (us) | fixed-cost cut (us) | share of the gap | the rest |
+|---|---|---|---|---|---|---|
+| and/count p50 | 0.162 | 0.209 | 47 | 10-15 | 21-32% | engine (+28.6 us over X at the band) |
+| and/search p50 | 0.326 | 0.411 | 85 | 9-14 | 11-16% | engine (+44.6) |
+| phrase/count p50 | 0.149 | 0.214 | 65 | 10-15 | 15-23% | engine (+35-47) |
+| phrase/search p50 | 0.189 | 0.253 | 64 | 9-14 | 14-22% | engine (+78.4 at r1's band) |
+| phrase/count p99 | 0.278 | 0.446 | 168 | 10-15 | 6-9% | the phrase engine's tail |
+| C-logs agg_terms/search p50 | 84.2 | 78.6 (0.819 of X per round) | 1,800 per round | 10-15 | under 1% | the spread: the engine is 99.6% of the band wall, 0.70x X's per query |
+| C-logs agg_stats/search p99 | 79.5 | 76.9 (0.801 of X per round) | 96 per round | 10-15 | 10-16% | the spread: rounds 0.60-1.32 of X; the engine is 99.5% of the band wall, 0.66x X's per query |
+
+With every fixed-cost change and the engine at X's cost, and/count and phrase/count meet; and/search and phrase/search
+need the engine below X's.
 
 ## Open
 
-- XP's 16-45 us overhead over plain X has no named cause. A rebuilt plain X from the same tree as XP would separate
-  the build from the probe. It does not change S's split.
-- S's doubled CPU per request needs a per-thread split (which thread burns the extra core).
+- XP's 16-45 us over plain X: no named cause; S's split stands on SP, and X's handoff rows are upper bounds.
+- S's server CPU per request is twice X's (0.423 against 0.205 ms on and/count): engine-stage-split's hunt row.
+- The watchdog's option (above): owner's call.

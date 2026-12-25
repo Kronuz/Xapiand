@@ -1,48 +1,146 @@
 # Query fixed cost: the stage split (S at master, X at v1.0.0-alpha.11)
 
 Measurements behind [docs/design/query-fixed-cost.md](../design/query-fixed-cost.md). Host: Intel i9-9980HK, macOS
-15.8.1, loopback, one keep-alive connection, C-wiki 50k documents, one shard, `--solo`.
+15.8.1, loopback, one keep-alive connection, one shard, `--solo`; C-wiki 50k documents, C-logs 200k.
 
 ## Instrument
 
 A stage probe stamps `CLOCK_MONOTONIC` at each stage boundary of the reply's path into a mapped array (on only when
 `XAPIAND_QFC_STAMPS` names its file); the client (`latstamp`, harness/latency's `latclient` plus each request's start
 on the same clock) gives each request's wall. Each server stamp carries the request id set at the idle read's wake
-(`H_READ`) and the thread. Consecutive stamps on the reply's path give its gaps; the gaps add up to the client's wall
-exactly, so the stage table accounts for every microsecond. macOS's monotonic clock ticks in 1 us; the tables are
-means over 1040-1600 requests per class, so sub-microsecond means are meaningful, single gaps are not.
+(`H_READ`) and the thread. Consecutive stamps on the reply's path give its gaps, which add up to the client's wall by
+construction: the tables bucket every microsecond, they do not prove that nothing is missed. macOS's monotonic clock
+ticks in 1 us, so single gaps are coarse; the tables average 120-335 requests per cell.
 
 - S's points: branch `probe/query-fixed-cost-stamps`, Xapiand:992171d02 (src/qfc_probe.h, search_views.cc,
-  handler.cc), plus `http_lib-S.patch` (http_lib's connection loop).
+  handler.cc), plus `http_lib-S.patch` (http_lib's connection loop): S's base plus the stamps only.
 - X's points: `x-probe.patch` over v1.0.0-alpha.11 (Xapiand:cfc2a5b80) and its http_lib, the same names.
-- Scripts: `.scratch/xapiand/query-fixed-cost/` (`qfc_build.sh`, `stamp.sh`, `stamprun.py`, `stampread.py`,
-  `latstamp.c`), committed on the quest branch.
+- Scripts in `.scratch/xapiand/query-fixed-cost/`: `qfc_build.sh`, `stamp.sh` (r1), `stamp2.sh` (named arms),
+  `stamprun.py`, `stampread.py` (all-request means, every gap), `median.py` (the band split below), `latstamp.c`.
 
-Run: job 261224-193625-6f1c97 (strict, 89 s), builds 261224-193614-609c6b (S at Xapiand:639b81c20, whose src is
-master's), 261224-193624-3bf0e1 (SP), 261224-193615-fb99ff (XP). Four arms, four passes in rotated order (s, sp, x,
-xp; then reversed and shifted). Classes: the floor (a missing-id GET, 300 per pass), and the 40 `and` and 26 phrase
-kept queries as count and search, 10 range draws each. Full table with every gap:
-`.scratch/xapiand/query-fixed-cost/r1/table.md`.
+Arms: s (S plain: Xapiand:639b81c20, master's src at the quest's start), sp (S with stamps), sp0 (the SP binary with
+its stamps off), x (X plain: query-floor-wiki's `xapiand-X`), xp (X with stamps). Builds 261224-193614-609c6b (S),
+261224-193624-3bf0e1 (SP), 261224-193615-fb99ff (XP). Each run rotates its arms over four passes (as named, reversed,
+shifted, shifted and reversed). Queries: the kept sets at their range draws (seed 7).
+
+| run | job | corpus, classes | arms | draws |
+|---|---|---|---|---|
+| r1 | 261224-193625-6f1c97 (strict) | C-wiki: floor (300 per pass), 40 `and` and 26 phrase queries as count and search | s, sp, x, xp | 10 |
+| r2 wiki | 261224-205457-8abc11 (strict) | as r1 | s, sp, sp0 | 10 |
+| r2 logs | 261224-205458-4210d3, 261224-205459-7816df (strict: S's arms, then X's) | C-logs: 10 agg_terms and 10 agg_stats queries, search | s, sp; x, xp | 15 |
+
+median.py read r1 in job 261224-204943-106a59 and r2 logs in job 261224-210822-d00c1e; r2 wiki's reading is in its
+own log (`r2/wiki/median.md`).
+
+## The reading: the p40-p60 band
+
+The targets are p50 and p99, so the split is read at the median: per class, arm and pass, the requests whose wall
+sits between that pass's p40 and p60, their gaps averaged per stage. The all-request means of the first draft
+(`r1/table.md`) carry each arm's tail: X's and/count engine mean is 120.9 us, its band 61.5.
 
 ## Client wall, us (p50, median of four passes; range of the pass p50s)
 
-| class | s | sp | x | xp |
+| class | s (r1) | sp (r1) | x (r1) | xp (r1) | s (r2) | sp0 (r2) | sp (r2) |
+|---|---|---|---|---|---|---|---|
+| floor | 131.5 [116-136] | 132.0 [116-142] | 122.5 [117-129] | 158.5 [149-165] | 137.5 [133-173] | 137.5 [117-142] | 127.5 [119-140] |
+| and/count | 203.0 [185-225] | 205.0 [186-221] | 167.0 [156-183] | 212.0 [188-236] | 206.0 [193-262] | 207.5 [181-228] | 200.0 [191-205] |
+| and/search | 398.0 [375-404] | 408.0 [393-449] | 382.0 [339-394] | 398.0 [355-458] | 437.0 [372-484] | 442.0 [424-449] | 406.0 [369-443] |
+| phrase/count | 206.5 [184-224] | 228.0 [217-247] | 149.0 [144-187] | 189.0 [153-195] | 250.5 [211-295] | 232.0 [219-261] | 210.5 [205-215] |
+| phrase/search | 283.0 [247-297] | 295.0 [287-328] | 204.0 [190-235] | 221.0 [196-262] | 303.5 [230-355] | 292.0 [275-295] | 262.0 [255-284] |
+
+### Where SP's overhead sits (F2)
+
+It is not the probe. r1 read sp 12-22 us above s on phrase (+21.5 on phrase/count, +6.9 of it inside
+Operation-Time). r2 runs the SP binary with its stamps off beside both: sp reads 6-42 us below s (phrase/count -40.0,
+phrase/search -41.5) and sp0 between them (-18.5, -11.5), while each arm's pass p50s span 30-90 us. The 35 stamps cost
+about 1 us. What moved r1's sp is the run, not the stamps or the build, so S's split stands on SP. The phrase/count
+engine gap is the range of the two runs at the band: S 97.5 (r2) to 109.6 (r1) against X's 62.6, 35-47 us.
+
+XP is 16-45 us slower than plain X in r1, far more than its stamps cost; its cause is not found. XP's handoff, return
+and write rows (about 59 us on and/count) are where that excess can sit, so they are upper bounds, and S's engine gap,
+read against XP, is a lower bound.
+
+## Stage split at the band, us per request (r1: sp for S, xp for X)
+
+| stage | site (S) | floor S | floor X | and/count S | and/count X | phrase/count S | phrase/count X | and/search S | and/search X | phrase/search S | phrase/search X |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| wire in: client write, loopback, wake | kernel | 18.5 | 22.2 | 22.7 | 32.2 | 24.9 | 23.9 | 34.3 | 32.7 | 26.3 | 23.7 |
+| parse: request line, headers, extension, Request(), watchdog | http_lib, search_views.cc:3594-3629 | 4.9 | 9.3 | 7.5 | 8.1 | 7.1 | 7.0 | 8.6 | 7.8 | 6.7 | 6.5 |
+| parse: body, access log, handoff (X) | http_lib, http_log | 0.4 | 4.5 | 1.1 | 9.7 | 1.4 | 7.4 | 1.4 | 11.2 | 1.1 | 7.3 |
+| parse: header replay | search_views.cc:4176-4178, 473 | 3.5 | 1.4 | 5.1 | 2.1 | 5.5 | 1.8 | 6.1 | 2.0 | 5.1 | 1.7 |
+| routing: url_resolve, route table, view | search_views.cc:2867, 773 | 2.8 | 3.4 | 4.4 | 5.1 | 4.5 | 4.4 | 3.5 | 4.1 | 3.0 | 2.8 |
+| shard lookup | search_views.cc:2962-3142 | 7.6 | 4.0 | 9.0 | 5.2 | 9.5 | 4.5 | 11.3 | 6.4 | 10.1 | 4.9 |
+| of it, names (S) | expand_paths | 0.5 | | 0.5 | | 0.7 | | 0.8 | | 0.6 | |
+| of it, gates and records (S) | pass_gates | 2.9 | | 3.6 | | 4.0 | | 4.5 | | 3.7 | |
+| of it, resolve (S); names and resolve (X) | wide_search.cc:108 | 3.6 | 3.7 | 4.3 | 4.5 | 4.3 | 4.0 | 5.1 | 5.2 | 4.8 | 4.0 |
+| query setup: body decode | search_views.cc:3655, 3739 | - | - | 4.3 | 4.6 | 4.0 | 3.5 | 6.7 | 5.7 | 4.8 | 3.8 |
+| query setup: schema | handler.cc:374-386 | 4.0 | 3.1 | 4.3 | 3.0 | 4.4 | 2.6 | 6.4 | 6.7 | 5.9 | 6.3 |
+| query setup: QueryDSL, prepare (floor: the id's term) | handler.cc:1362, 1504 | 1.7 | 1.9 | 11.5 | 12.2 | 10.6 | 9.7 | 14.2 | 13.6 | 12.2 | 10.9 |
+| open or pin | handler.cc:1611-1629 | 2.4 | 6.9 | 4.4 | 7.2 | 4.8 | 6.3 | 5.0 | 6.9 | 5.0 | 6.3 |
+| engine: search (floor: find_key) | handler.cc:1654 | 1.4 | 8.5 | 90.1 | 61.5 | 109.6 | 62.6 | 111.9 | 67.3 | 153.7 | 75.3 |
+| results: hits read and built | search_view | 0.3 | 0.7 | 4.6 | 4.4 | 4.5 | 3.2 | 124.5 | 147.9 | 20.4 | 24.2 |
+| the not-found throw and unwind | handler.cc:2054 | 37.5 | 35.0 | - | - | - | - | - | - | - | - |
+| serialize (floor: error mapping, object) | search_views.cc:3554, 4232 | 16.9 | 13.8 | 1.6 | 2.4 | 2.0 | 2.0 | 22.0 | 26.4 | 2.6 | 2.7 |
+| serialize: latency summary | search_views.cc:367-373 | 2.8 | 2.8 | 3.0 | 3.1 | 3.2 | 2.6 | 3.3 | 3.3 | 3.5 | 2.8 |
+| serialize: headers, writer end | search_views.cc:379-417 | 1.5 | 1.5 | 1.9 | 2.0 | 2.0 | 1.7 | 2.6 | 2.8 | 2.2 | 1.8 |
+| handle returns (census, access log) | search_views.cc:4131-4223 | 2.8 | 11.2 | 4.5 | 15.4 | 4.3 | 11.7 | 7.9 | 19.1 | 7.0 | 15.0 |
+| write: head, send | http_lib | 9.5 | 28.9 | 10.3 | 34.2 | 11.7 | 27.8 | 15.2 | 39.2 | 13.3 | 29.0 |
+| wire out: loopback, client read | kernel | 11.4 | -1.2 | 13.3 | -0.6 | 16.5 | -1.3 | 25.5 | 4.8 | 18.7 | -0.7 |
+| **band wall** | | **130.0** | **157.7** | **203.4** | **211.8** | **230.5** | **181.6** | **410.3** | **407.9** | **301.6** | **224.5** |
+| all-request mean wall | | 135.9 | 163.9 | 216.2 | 266.6 | 242.9 | 192.8 | 439.7 | 485.7 | 316.3 | 253.0 |
+| all-request mean engine | | 1.4 | 8.7 | 102.3 | 120.9 | 120.5 | 64.5 | 126.9 | 127.0 | 128.4 | 65.7 |
+
+The engine runs on S's reactor thread, inline (M_ENG and M_SRCH on the H_READ thread in every request); X runs its
+handler on another thread than the connection's read (two threads in every request), so X pays the handoffs S does
+not. X stamps the send after its write completes and its coroutine resumes, so X's wire out reads about zero and its
+write row holds both. r2's sp band agrees with r1's within 1-2 us on every fixed-cost row (`r2/wiki/median.md`).
+
+### The engine per kept query (r1, median of each query's 40 draws), S over X
+
+| class | queries | S/X p50 [p25-p75] | S slower on | median query engine S / X (us) |
 |---|---|---|---|---|
-| floor | 131.5 [116-136] | 132.0 [116-142] | 122.5 [117-129] | 158.5 [149-165] |
-| and/count | 203.0 [185-225] | 205.0 [186-221] | 167.0 [156-183] | 212.0 [188-236] |
-| and/search | 398.0 [375-404] | 408.0 [393-449] | 382.0 [339-394] | 398.0 [355-458] |
-| phrase/count | 206.5 [184-224] | 228.0 [217-247] | 149.0 [144-187] | 189.0 [153-195] |
-| phrase/search | 283.0 [247-297] | 295.0 [287-328] | 204.0 [190-235] | 221.0 [196-262] |
+| and/count | 40 | 1.63 [0.79-2.16] | 27 | 84.8 / 62.8 |
+| and/search | 40 | 1.84 [1.01-2.48] | 30 | 102.5 / 62.8 |
+| phrase/count | 26 | 2.02 [1.46-2.62] | 25 | 104.2 / 61.8 |
+| phrase/search | 26 | 2.08 [1.50-2.71] | 25 | 114.8 / 63.5 |
 
-The plain arms agree with query-floor-table's final table (S and/count 0.209 ms, X 0.203 by ab.sh; phrase/count 0.214
-and 0.186): the same shape, S's phrase well behind X.
+## S's per-request fixed cost at the band, us
 
-Probe overhead. In S it is 0.5-2 us on the floor and `and` (s against sp) and 12-22 us on phrase. In X it is 16-45 us
-(x against xp), far more than ~35 stamps cost, and the configure caches of the X and XP builds match. Its cause is
-not found. So XP's stages are an upper bound: the stages that differ most from SP (the handoffs in and out of the
-handler thread, write) are the suspect ones. S's split stands on SP.
+Server fixed cost is the band wall less the wire (in, write, out), the engine, and the results with their serialization.
 
-## Server CPU per request, ms (process user+sys over each block / requests; median of passes)
+| class | band wall | wire | engine | results + serialize | server fixed (r1) | server fixed (r2) |
+|---|---|---|---|---|---|---|
+| floor | 130.0 | 39.4 | 1.4 | 54.7 (throw, error object) | 34.5 | 34.1 |
+| and/count | 203.4 | 46.3 | 90.1 | 6.2 | 60.9 | 57.1 |
+| phrase/count | 230.5 | 53.1 | 109.6 | 6.5 | 61.3 | 58.8 |
+| and/search | 410.3 | 75.0 | 111.9 | 146.5 | 76.9 | 77.7 |
+| phrase/search | 301.6 | 58.3 | 153.7 | 23.1 | 66.5 | 63.7 |
+| C-logs agg_terms/search (r2) | 77,489 | 122 | 77,158 | 64 | | 146 |
+| C-logs agg_stats/search (r2) | 61,949 | 116 | 61,640 | 51 | | 142 |
+
+## The C-logs agg cells (F6)
+
+At the band (us; sp, xp) the engine stage is 77,158 against 110,014 on agg_terms and 61,640 against 93,081 on
+agg_stats: 99.5-99.6% of the wall. Per kept query S's engine is 0.70x X's on agg_terms and 0.66x on agg_stats, S
+faster on all 10 of each. Every other stage sums to about 330 us in S and 343 in X. S's fixed-cost rows read about
+twice their C-wiki values (shard lookup 22-24, schema 24-25, parse 15-16), and X's grow alike (lookup 10, schema 18,
+parse 15): each request follows 60-80 ms of aggregation.
+
+Client wall in these runs (ms; S's and X's arms ran in two jobs, so the ratio crosses a few minutes of host state):
+
+| cell | s | x | s/x |
+|---|---|---|---|
+| agg_terms/search p50 | 75.8 [72.1-79.7] | 112.2 [102.1-113.7] | 0.675 |
+| agg_terms/search p99 | 100.8 [92.6-168.0] | 167.2 [141.1-197.3] | 0.603 |
+| agg_stats/search p50 | 58.6 [55.5-61.2] | 92.3 [84.4-96.4] | 0.635 |
+| agg_stats/search p99 | 75.6 [65.8-112.5] | 113.1 [103.4-113.9] | 0.668 |
+
+Both cells meet 0.8 here. query-floor-table's strict median misses them by 0.019 (agg_terms p50, 0.819 of X's time)
+and 0.001 (agg_stats p99, 0.801), inside rounds of 0.71-0.83 and 0.60-1.32. A fixed-cost cut of 10-15 us is 0.02% of
+these queries and cannot decide either cell. These runs are a split, not A3's table (15 draws per query, S and X
+apart).
+
+## Server CPU per request, ms (r1; process user+sys over each block / requests; median of passes)
 
 | class | s | x |
 |---|---|---|
@@ -52,49 +150,19 @@ handler thread, write) are the suspect ones. S's split stands on SP.
 | phrase/count | 0.431 | 0.144 |
 | phrase/search | 0.577 | 0.218 |
 
-S burns about twice X's CPU at close to X's wall: (0.261 - 0.124) ms extra per 0.138 ms request is about one more
-core busy while it serves. That is cost (power), not latency. This run does not split it by thread.
+S burns about twice X's CPU at close to X's wall: about one more core busy while it serves. That is cost (power), not
+latency. query-floor-wiki's A2 read S at 0.206 against X's 0.239 three days earlier (engine-stage-split's hunt row).
 
-## Stage split, us per request (mean; SP for S, XP for X)
+## The identity check (A2, F4)
 
-The engine runs on S's reactor thread, inline (M_ENG and M_SRCH on the H_READ thread in every request). X runs the
-handler on another thread than the connection's read (every request), so X pays two handoffs that S does not.
+`idcross.py` (the design's "Identity"), proved by `idproof.sh` on C-wiki: 1,945 responses per arm, 1,852 reads (the
+latency plan at 3 draws, the floor, the 146 kept queries under four Accept values) and 93 in the mutation sequence over
+`twitter` and `twitter/user` (204 x9, 200 x70, 404 x10, 400 x4).
 
-| stage | site (S) | floor S | floor X | and/count S | and/count X | phrase/count S | phrase/count X | and/search S | phrase/search S |
-|---|---|---|---|---|---|---|---|---|---|
-| wire in: client write, loopback, wake | kernel | 19.6 | 25.4 | 22.4 | 30.2 | 25.0 | 27.0 | 34.4 | 25.8 |
-| parse: request line, headers | http_lib | 2.2 | 2.5 | 2.9 | 3.1 | 3.2 | 2.7 | 3.7 | 2.8 |
-| parse: extension, Request(), watchdog | search_views.cc:3594-3629 | 3.0 | 7.2 | 3.8 | 4.7 | 3.9 | 4.9 | 4.9 | 3.7 |
-| parse: body, access log, handoff (X) | http_lib, http_log | 0.4 | 4.8 | 1.1 | 9.2 | 1.1 | 7.9 | 1.4 | 1.1 |
-| parse: header replay | search_views.cc:4176-4178, 473 | 3.8 | 1.4 | 5.2 | 2.0 | 5.4 | 2.0 | 6.3 | 5.2 |
-| routing: url_resolve, route table, view | search_views.cc:2867, 773 | 3.0 | 3.5 | 4.1 | 5.2 | 4.4 | 4.7 | 3.5 | 3.0 |
-| shard lookup: names, gates, resolver | search_views.cc:3027-3076, 2962 | 8.0 | 4.0 | 9.0 | 5.2 | 9.7 | 4.7 | 11.5 | 10.1 |
-| query setup: body decode | search_views.cc:3655, 3739 | - | - | 4.7 | 4.7 | 4.2 | 3.8 | 7.2 | 5.3 |
-| query setup: schema | handler.cc:374-386 | 4.2 | 3.2 | 4.3 | 3.0 | 4.6 | 2.8 | 6.5 | 5.9 |
-| query setup: QueryDSL, prepare (floor: the id's term) | handler.cc:1362, 1504 | 1.7 | 2.0 | 12.1 | 12.1 | 11.3 | 10.3 | 14.4 | 12.1 |
-| open or pin | handler.cc:1611-1629 | 2.6 | 6.7 | 4.5 | 7.0 | 4.9 | 6.3 | 4.9 | 5.0 |
-| engine: search (floor: find_key) | handler.cc:1654 | 1.4 | 8.7 | 102.3 | 120.9 | 120.5 | 64.5 | 126.9 | 128.4 |
-| results: hits read and built | search_view | 0.3 | 0.7 | 4.7 | 4.4 | 4.5 | 3.4 | 126.4 | 49.8 |
-| the not-found throw and unwind | handler.cc:2054 | 39.3 | 35.4 | - | - | - | - | - | - |
-| serialize (floor: error mapping, object) | search_views.cc:3554, 4232 | 17.1 | 14.3 | 1.6 | 2.4 | 1.8 | 2.0 | 26.6 | 9.6 |
-| serialize: latency summary | search_views.cc:367-373 | 2.8 | 3.0 | 3.0 | 3.1 | 3.8 | 3.3 | 3.3 | 4.1 |
-| serialize: headers, writer end | search_views.cc:379-417 | 1.5 | 1.5 | 1.9 | 1.9 | 2.0 | 1.7 | 3.2 | 2.3 |
-| handle returns (census, access log) | search_views.cc:4131-4223 | 2.6 | 11.6 | 4.8 | 14.8 | 4.4 | 12.3 | 8.4 | 8.1 |
-| write: head, send | http_lib | 9.7 | 29.5 | 10.3 | 33.0 | 11.9 | 29.5 | 15.7 | 14.3 |
-| wire out: loopback, client read | kernel | 12.8 | -1.5 | 13.5 | -0.5 | 16.2 | -0.8 | 30.7 | 19.7 |
-| **sum = mean wall** | | **135.9** | **163.9** | **216.2** | **266.6** | **242.9** | **192.8** | **439.7** | **316.3** |
-
-X stamps the send after its write completes and its coroutine resumes, so X's wire out reads about zero and its write
-row holds both. Teardown (send to the next idle read) is 2.2 us in S and never overlaps the next request.
-
-## S's per-request fixed cost by class, us
-
-Server fixed cost is the wall less the wire (in, write, out), the engine, the results and their serialization.
-
-| class | wall | wire | engine | results + their serialize | server fixed |
-|---|---|---|---|---|---|
-| floor | 135.9 | 42.1 | 1.4 | 56.4 (throw, error object) | 36.0 |
-| and/count | 216.2 | 46.2 | 102.3 | 6.3 | 61.4 |
-| phrase/count | 242.9 | 53.1 | 120.5 | 6.3 | 63.0 |
-| and/search | 439.7 | 80.8 | 126.9 | 153.0 | 79.0 |
-| phrase/search | 316.3 | 59.8 | 128.4 | 59.4 | 68.7 |
+- Job 261224-210820-5b1c3a (light, exit 0): S against a copy of S, 0 differ, and its self-test catches a flipped
+  header byte (Content-Type `utf-8` -> `utf-9`) and a flipped body byte; S against SP (sha256 8c1af07d... against
+  63dcd72d..., another build with the same responses), 0 differ; S against the one-byte mutant (`aggregations` ->
+  `aggregationz`, byte 14340118), 1,042 differ (each search's body; the 20 the report lists are all at that key), exit
+  1 as required.
+- Job 261224-205404-11cdfa (failed, superseded): the A/A and S against SP differed on the 146 MessagePack answers only,
+  by their `took` float; the mask now covers MessagePack's `took`.
