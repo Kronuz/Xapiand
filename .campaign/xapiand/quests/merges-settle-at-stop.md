@@ -40,6 +40,15 @@ strata's on-disk directory: which files a close or an open may delete. No format
   holds an orphan (seg-10 in the C-wiki load, seg-18 and seg-26 in older ones), and reads alone
   never free it. Xapiand needs no code change once A1 holds; its pin bump follows the landing.
 
+- Lead, 2026-12-25 (D60c, D6.6 amended): an open that finds a file its head does not name pays one
+  ordering point (sync_inherited, the D4 rule) and reclaims it; an open whose head names the whole
+  directory still issues no sync and reads no log, so per-open cost stays flat for the many-indexes
+  workload. Rejected: reclaiming only never-named files (needs the log reader to list every id, misses
+  files only an older log names) and moving the sync to the stop (same cost, later). The assertions
+  that encode the old rule (test/index_test.cc, test/defer_io_test.cc) move to the open, and
+  docs/mechanisms/index-on-the-log.md, docs/design/sync-at-first-commit.md and
+  docs/mechanisms/group-close.md state the new one.
+
 ## May land early
 
 Tests that pass before the change (the named-file survival test).
