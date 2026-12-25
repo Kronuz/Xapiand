@@ -58339,7 +58339,8 @@
         "src/database/shard_group.h",
         "tests/test_shutdown_applies*",
         "docs/mechanisms/pool-shutdown.md",
-        "src/database/shard.cc"
+        "src/database/shard.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -58352,7 +58353,7 @@
       "risk": "high",
       "status": "active",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T07:26:34",
+      "updated": "2026-12-25T08:33:58",
       "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
     },
     "single-flight-budget": {
