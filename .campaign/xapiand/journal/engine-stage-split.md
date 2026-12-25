@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: ready for review
+State: waiting on jobs 261225-084934-31a3a2 261225-084935-a45e89 261225-084936-f6d1c0 261225-084937-5956da 261225-084938-5f5670 261225-084939-1cf642 261225-084941-9cf780 261225-084942-1f2ea9
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -55,6 +55,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   exit 0. The qfw load failed its guard 3 of 3: S-83c4af6df's meta index (`.xapiand/indexes/strata`) leaves seg-2.sx
   and an uncommitted seg-5 at every load, its wiki index clean (seg-4, 10-15); p2 skipped. Scoped the comparison
   binary's guard to `data/wiki` (the full state printed); resubmit the qfw load and p2.
+- Round 3 at Xapiand:411535b40, every job with `--inputs` (the scripts, retired-segments-linger's, harness/latency;
+  the builds also src, CMake), so the note's commit keeps them: builds 261225-084934-31a3a2 (s, sp),
+  261225-084935-a45e89 (xp); clean loads 261225-084936-f6d1c0 (r3load), 261225-084937-5956da (r3qfwload); strict
+  r3ab 261225-084938-5f5670, r3cd 261225-084939-1cf642, p3 261225-084941-9cf780, c3 261225-084942-1f2ea9.
 
 ## Next
 
@@ -79,8 +83,8 @@ Nothing for this quest. For the lead to rule (outside this quest's scope):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split", clean load (round 2). Jobs: builds 261225-080941-d6d377 (S, SP), 261225-080942-9627ec (XP); clean load 261225-080955-6fdf06; strict 261225-080957-d6939d (passes a, b), 261225-080958-a4cccf (c, d) |
-| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests", clean loads (round 2). Jobs: CPU probe 261225-081001-4049ef; profile and qfw load to be resubmitted (261225-080956-5d1d22 failed its guard on S-83c4af6df's meta index, so 261225-081000-8d0041 skipped) |
+| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split", clean load (round 3, pending). Jobs: builds 261225-084934-31a3a2 (S, SP), 261225-084935-a45e89 (XP); clean load 261225-084936-f6d1c0; strict 261225-084938-5f5670 (passes a, b), 261225-084939-1cf642 (c, d) |
+| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests", clean loads (round 3, pending). Jobs: qfw load 261225-084937-5956da; profile 261225-084941-9cf780; CPU probe 261225-084942-1f2ea9 |
 
 Other jobs: 261224-205333-52ec7a and 261224-205334-255b4f, cancelled before running (superseded passes). No
 messages listed.
