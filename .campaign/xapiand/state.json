@@ -24804,14 +24804,14 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "",
+      "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
       "status": "planned",
       "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
-      "updated": "2026-12-25T17:07:49"
+      "updated": "2026-12-25T17:08:14"
     },
     "cluster-vm-tier": {
       "accepted": {
