@@ -42131,7 +42131,7 @@
         "tests/CMakeLists.txt",
         "docs/mechanisms/shard-checkpoint.md",
         "tests/cluster/test_replica_checkpoint.py",
-        "tests/harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv"
       ],
       "hunt": "A streamed write that fills",
       "landed": [],
@@ -42146,7 +42146,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-25T01:39:51",
+      "updated": "2026-12-25T01:40:47",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
