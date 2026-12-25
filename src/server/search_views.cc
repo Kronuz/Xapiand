@@ -37,6 +37,7 @@
 #include <signal.h>                         // for SIGTERM
 #include <sysexits.h>                       // for EX_SOFTWARE
 #include <syslog.h>                         // for LOG_WARNING, LOG_ERR, LOG...
+#include <unordered_map>                    // for std::unordered_map
 #include <utility>                          // for std::move
 
 #ifdef XAPIAND_LUA
@@ -65,7 +66,7 @@
 #include "hashes.hh"                        // for hhl
 #include "http_utils.h"                     // for catch_http_errors
 #include "index_path.h"                     // for index_path::reserved
-#include "http_accept.h"                    // for http::AcceptCache (content negotiation)
+#include "http_accept.h"                    // for http::Accept (content negotiation)
 #include "http_asio.h"                      // for http::HttpAsioService (the reactors' admission gates)
 #include "http_handler.h"                   // for http::ResponseWriter (Leg 2 stage 3c)
 #include "http_router.h"                    // for http::MethodRouter (Leg 2 stage 3c-6)
@@ -463,6 +464,85 @@ emit_response(Request& request, enum http_status status, int mode, const std::st
 
 
 
+// The Accept sets a reactor built lately, keyed by the raw header value: a request whose Accept was seen shares the
+// built set (http::Accept parses the value; Xapiand reads ct_type_t and the ";indent" hint off its items).
+static constexpr std::size_t ACCEPT_SETS_CAP = 64;   // distinct Accept values a reactor keeps; a client sends a few
+
+struct transparent_string_hash {
+	using is_transparent = void;
+	std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
+};
+
+static std::atomic<std::size_t> accept_set_builds{0};
+
+std::size_t
+request_caches::accept_sets_built() noexcept
+{
+	return accept_set_builds.load(std::memory_order_relaxed);
+}
+
+static std::shared_ptr<const accept_set_t>
+build_accept_set(std::string_view header_value)
+{
+	accept_set_builds.fetch_add(1, std::memory_order_relaxed);
+	const http::Accept parsed(strings::lower(header_value));
+	auto set = std::make_shared<accept_set_t>();
+	for (const auto& item : parsed.items()) {
+		// A content-type range is always "type/subtype": a token-only item (a bare "*", malformed for Accept) is
+		// skipped, as get_accepted's wildcard handling expects "*/*".
+		if (item.subtype.empty()) { continue; }
+		int indent = -1;
+		auto iv = item.param("indent");
+		if (!iv.empty()) {
+			int n = 0;
+			auto res = std::from_chars(iv.data(), iv.data() + iv.size(), n);
+			if (res.ec == std::errc()) { indent = n < 0 ? 0 : (n > 16 ? 16 : n); }
+		}
+		set->emplace(item.order, item.q, ct_type_t(item.type, item.subtype), indent);
+	}
+	return set;
+}
+
+static std::shared_ptr<const accept_set_t>
+accept_set_of(std::string_view header_value)
+{
+	thread_local std::unordered_map<std::string, std::shared_ptr<const accept_set_t>, transparent_string_hash, std::equal_to<>> sets;
+	if (const auto it = sets.find(header_value); it != sets.end()) {
+		return it->second;
+	}
+	if (sets.size() >= ACCEPT_SETS_CAP) {
+		sets.clear();
+	}
+	return sets.emplace(std::string(header_value), build_accept_set(header_value)).first->second;
+}
+
+
+// The Accept set of a request that sent none: its body's type, if any, then anything.
+static std::shared_ptr<const accept_set_t>
+default_accept_set(const ct_type_t& ct_type)
+{
+	if (ct_type.empty()) {
+		static const auto any = std::make_shared<const accept_set_t>(accept_set_t{Accept(1, 1.0, any_type, 0)});
+		return any;
+	}
+	thread_local ct_type_t last_type;
+	thread_local std::shared_ptr<const accept_set_t> last;
+	if (!last || last_type != ct_type) {
+		last = std::make_shared<const accept_set_t>(accept_set_t{Accept(0, 1.0, ct_type, 0), Accept(1, 1.0, any_type, 0)});
+		last_type = ct_type;
+	}
+	return last;
+}
+
+
+const accept_set_t&
+Request::accepts() const noexcept
+{
+	static const accept_set_t none;
+	return accept_set ? *accept_set : none;
+}
+
+
 // The per-header processing lifted out of on_header_value (Leg 2 stage 3c): fills
 // request state (accept / accept-encoding via the LRU caches, content-type, the
 // Expect flag, and the method-override verbs) from one header name/value. A free
@@ -492,33 +572,9 @@ process_header(Request& request, std::string_view header_name, std::string_view 
 				request.ct_type = ct_type_t(header_value);
 				break;
 
-			case _.fhhl("accept"): {
-				// Parse + cache the Accept header with the framework negotiator
-				// (http::AcceptCache does the generic RFC 7231 parsing + LRU caching we
-				// used to hand-roll). Build Xapiand's ct_type_t accept_set from the parsed
-				// items, reading the custom ";indent" rendering hint off each item's
-				// parameters. Only the ct_type_t + indent mapping is Xapiand's now.
-				static http::AcceptCache accept_cache;
-				auto parsed = accept_cache.get(strings::lower(header_value));
-				accept_set_t set;
-				for (const auto& item : parsed->items()) {
-					// Content-type ranges are always "type/subtype"; skip a token-only
-					// item (e.g. a bare "*", which is malformed for Accept) so the set
-					// matches what the old type/subtype parser produced. get_accepted's
-					// wildcard handling expects "*/*", not a lone "*".
-					if (item.subtype.empty()) { continue; }
-					int indent = -1;
-					auto iv = item.param("indent");
-					if (!iv.empty()) {
-						int n = 0;
-						auto res = std::from_chars(iv.data(), iv.data() + iv.size(), n);
-						if (res.ec == std::errc()) { indent = n < 0 ? 0 : (n > 16 ? 16 : n); }
-					}
-					set.emplace(item.order, item.q, ct_type_t(item.type, item.subtype), indent);
-				}
-				request.accept_set = std::move(set);
+			case _.fhhl("accept"):
+				request.accept_set = accept_set_of(header_value);
 				break;
-			}
 
 			case _.fhhl("x-http-method-override"):
 			case _.fhhl("http-method-override"): {
@@ -703,11 +759,8 @@ dispatch_request(Request& request)
 	// (http_should_keep_alive), so it is the single source for whether to close.
 	request.closing = !request.keep_alive;
 
-	if (request.accept_set.empty()) {
-		if (!request.ct_type.empty()) {
-			request.accept_set.emplace(0, 1.0, request.ct_type, 0);
-		}
-		request.accept_set.emplace(1, 1.0, any_type, 0);
+	if (request.accepts().empty()) {
+		request.accept_set = default_accept_set(request.ct_type);
 	}
 
 	url_resolve(request);
@@ -2489,7 +2542,7 @@ retrieve_document_view(Request& request)
 	auto document_data = co_await document.get_data();
 	const Data data(document_data.empty() ? std::string(DATABASE_DATA_MAP) : std::move(document_data));
 	auto selector_mime_type = mime_type(selector);
-	auto accepted = data.get_accepted(request.accept_set, selector_mime_type);
+	auto accepted = data.get_accepted(request.accepts(), selector_mime_type);
 	if (accepted.first == nullptr) {
 		// No content type could be resolved, return NOT ACCEPTABLE.
 		write_status_response(request, HTTP_STATUS_NOT_ACCEPTABLE, "Response type not accepted by the Accept header");
@@ -3484,15 +3537,16 @@ get_acceptable_type(Request& request, const T& ct)
 {
 	L_CALL("get_acceptable_type()");
 
-	if (request.accept_set.empty()) {
+	const auto& accepts = request.accepts();
+	if (accepts.empty()) {
 		return no_type;
 	}
-	for (const auto& accept : request.accept_set) {
+	for (const auto& accept : accepts) {
 		if (is_acceptable_type(accept.ct_type, ct)) {
 			return accept.ct_type;
 		}
 	}
-	const auto& accept = *request.accept_set.begin();
+	const auto& accept = *accepts.begin();
 	auto indent = accept.indent;
 	if (indent != -1) {
 		request.indented = indent;

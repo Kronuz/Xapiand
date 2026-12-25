@@ -126,7 +126,9 @@ public:
 
 	std::string _header_name;
 
-	accept_set_t accept_set;
+	// The Accept set the request negotiates by, shared by the requests that sent the same value; null until set.
+	std::shared_ptr<const accept_set_t> accept_set;
+	const accept_set_t& accepts() const noexcept;   // the set, or an empty one while null
 
 	enum http_method method;
 	std::string path;
@@ -260,3 +262,8 @@ bool needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field
 
 // What GET / answers: the node, its options and its state, reduced by the selector.
 MsgPack node_info(std::string_view selector);
+
+// What the request path built where it found nothing kept, for tests (tests/test_query_fixed_cost.cc).
+namespace request_caches {
+std::size_t accept_sets_built() noexcept;   // Accept sets parsed and built from a header value
+}  // namespace request_caches

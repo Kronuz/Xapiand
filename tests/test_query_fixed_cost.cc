@@ -1,0 +1,240 @@
+/*
+ * Copyright © 2026 Germán Méndez Bravo (Kronuz)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+// The request path's per-request fixed cost, cut by mechanism (docs/design/query-fixed-cost.md): what a request
+// finds kept instead of building it again, through a node's HTTP port, and that every answer stays the same.
+
+#include "test_harness.h"
+#include "utils_node.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include "endpoint.h"
+#include "manager.h"
+#include "opts.h"
+#include "server/search_views.h"
+#include "traceback.h"
+#include "xapiand_exception.h"
+
+using namespace std::chrono_literals;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// The node of this process, in `name` under the working directory, its HTTP port reserved while it lives.
+class RunningNode {
+public:
+	explicit RunningNode(const std::string& name) {
+		::signal(SIGPIPE, SIG_IGN);
+		struct sigaction sa;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_flags = SA_RESTART | SA_SIGINFO;
+		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+		::sigaction(SIGUSR2, &sa, nullptr);
+
+		const auto root = fs::current_path() / name;
+		fs::remove_all(root);
+		fs::create_directories(root / ".xapiand");
+		fs::current_path(root);
+		Endpoint::cwd = root.string() + "/";
+
+		std::vector<std::string> args = {"xapiand", "--port", std::to_string(port_.port()), "--name", "fixedcost", "-D", root.string(), "--shards", "1", "--processors", "1", "--no-multicast"};
+		std::vector<char*> argv;
+		for (auto& arg : args) {
+			argv.push_back(arg.data());
+		}
+		opts = parseOptions(static_cast<int>(argv.size()), argv.data());
+		XapiandManager::make();
+		thread_ = std::thread([this] {
+			try {
+				XapiandManager::manager()->run();
+			} catch (const SystemExit&) {
+			}
+			exited_ = true;
+		});
+		const auto end = std::chrono::steady_clock::now() + 30s;
+		while (!exited_.load() && XapiandManager::get_state() != XapiandManager::State::READY && std::chrono::steady_clock::now() < end) {
+			std::this_thread::sleep_for(5ms);
+		}
+		ready_ = !exited_.load() && XapiandManager::get_state() == XapiandManager::State::READY;
+	}
+
+	~RunningNode() {
+		if (auto manager = XapiandManager::manager()) {
+			const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+			manager->shutdown(now, now);
+		}
+		if (thread_.joinable()) {
+			thread_.join();
+		}
+		fs::current_path(fs::current_path().parent_path());
+		XapiandManager::reset();
+	}
+
+	bool ready() const { return ready_; }
+	int port() const { return port_.port(); }
+
+private:
+	test_utils::ReservedPort port_;
+	std::thread thread_;
+	bool ready_ = false;
+	std::atomic<bool> exited_{false};
+};
+
+struct Response {
+	int status = 0;
+	std::string head, body;
+
+	// The value of header `name` (as the node spells it), empty when absent.
+	std::string header(std::string_view name) const {
+		const auto key = "\r\n" + std::string(name) + ": ";
+		const auto at = head.find(key);
+		if (at == std::string::npos) {
+			return {};
+		}
+		const auto from = at + key.size();
+		return head.substr(from, head.find("\r\n", from) - from);
+	}
+};
+
+// One keep-alive connection: its requests are served by one reactor, in order.
+class Connection {
+public:
+	explicit Connection(int port) : fd_(test_utils::connect_to(port)) {
+		timeval timeout{30, 0};
+		::setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+	}
+	~Connection() {
+		if (fd_ >= 0) {
+			::close(fd_);
+		}
+	}
+	Connection(const Connection&) = delete;
+	Connection& operator=(const Connection&) = delete;
+
+	Response call(const std::string& method, const std::string& path, const std::string& body = "", const std::string& headers = "") {
+		const auto request = method + " " + path + " HTTP/1.1\r\nHost: x\r\n" + headers + (body.empty() ? std::string() : "Content-Type: application/json\r\n") + "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+		::send(fd_, request.data(), request.size(), 0);
+		Response out;
+		std::size_t end;
+		while ((end = buffer_.find("\r\n\r\n")) == std::string::npos && fill()) { }
+		if (end == std::string::npos) {
+			return out;
+		}
+		out.head = buffer_.substr(0, end);
+		buffer_.erase(0, end + 4);
+		out.status = out.head.size() > 12 ? std::atoi(out.head.substr(9, 3).c_str()) : 0;
+		const auto length = static_cast<std::size_t>(std::atoll(out.header("Content-Length").c_str()));
+		while (method != "HEAD" && buffer_.size() < length && fill()) { }
+		if (method != "HEAD") {
+			out.body = buffer_.substr(0, length);
+			buffer_.erase(0, std::min(length, buffer_.size()));
+		}
+		return out;
+	}
+
+private:
+	bool fill() {
+		char buf[8192];
+		const auto n = ::recv(fd_, buf, sizeof(buf), 0);
+		if (n <= 0) {
+			return false;
+		}
+		buffer_.append(buf, static_cast<std::size_t>(n));
+		return true;
+	}
+
+	int fd_;
+	std::string buffer_;
+};
+
+bool ok(const Response& response) {
+	return response.status >= 200 && response.status < 300;
+}
+
+void show(const char* what, const Response& response) {
+	if (!ok(response)) {
+		std::fprintf(stderr, "  %s: %d %s\n", what, response.status, response.body.substr(0, 300).c_str());
+	}
+}
+
+// ---- change 1: the built Accept set ----
+
+// A reactor builds the Accept set of a header value once: the requests that send it again share the set and are
+// answered alike, each by the type and indent it names; a request with no Accept takes the default set, built never.
+void test_an_accept_value_is_built_once_per_reactor() {
+	RunningNode node("query_fixed_cost_accept");
+	REQUIRE(node.ready());
+	Connection conn(node.port());
+	const auto put = conn.call("PUT", "/accept/1?commit", R"({"user": "one", "n": 1})");
+	show("put", put);
+	REQUIRE(ok(put));
+
+	const auto before = request_caches::accept_sets_built();
+	const auto indented = conn.call("GET", "/accept/1", "", "Accept: application/json;indent=3\r\n");
+	CHECK_EQ(indented.status, 200);
+	CHECK_EQ(indented.header("Content-Type"), "application/json; charset=UTF-8");
+	CHECK(indented.body.find("\n   \"") != std::string::npos);   // three spaces, as the value asks
+	const auto msgpack = conn.call("GET", "/accept/1", "", "Accept: application/x-msgpack\r\n");
+	CHECK_EQ(msgpack.status, 200);
+	CHECK_EQ(msgpack.header("Content-Type"), "application/x-msgpack");
+	const auto rejected = conn.call("GET", "/accept/1", "", "Accept: image/png\r\n");
+	CHECK_EQ(rejected.status, 406);
+	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
+
+	for (int i = 0; i < 5; ++i) {
+		const auto again = conn.call("GET", "/accept/1", "", "Accept: application/json;indent=3\r\n");
+		CHECK_EQ(again.status, 200);
+		CHECK_EQ(again.header("Content-Type"), indented.header("Content-Type"));
+		CHECK_EQ(again.body, indented.body);
+		const auto packed = conn.call("GET", "/accept/1", "", "Accept: application/x-msgpack\r\n");
+		CHECK_EQ(packed.body, msgpack.body);
+		CHECK_EQ(conn.call("GET", "/accept/1", "", "Accept: image/png\r\n").body, rejected.body);
+	}
+	const auto plain = conn.call("GET", "/accept/1");
+	CHECK_EQ(plain.status, 200);
+	CHECK_EQ(plain.header("Content-Type"), "application/json; charset=UTF-8");
+	const auto bodied = conn.call("SEARCH", "/accept/", R"({"_query": {"user": "one"}})");
+	CHECK_EQ(bodied.status, 200);
+	CHECK_EQ(bodied.header("Content-Type"), "application/json; charset=UTF-8");   // the body's type, from the default set
+	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
+}
+
+}  // namespace
+
+TEST_MAIN(
+	test_an_accept_value_is_built_once_per_reactor
+)
