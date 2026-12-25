@@ -906,7 +906,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 	std::shared_ptr<CommitFlight> joined;
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
-		if (commit_flight_ && commit_flight_->covers >= mine && (use == TurnUse::chore || !commit_flight_->skipped)) {
+		if (commit_flight_ && commit_flight_->covers >= mine) {   // MUTANT: no D15, any commit joins a skipped flight
 			joined = commit_flight_;
 		}
 	}
