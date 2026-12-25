@@ -5,32 +5,40 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A prospect merge copies a term's postings' positions into one flat buffer per merge, (offset, count)
+per posting, cleared per term, instead of a `std::vector` per posting (merge.hh:73); and
+`positions_reader::read` decodes into a buffer its caller owns instead of allocating per call. The
+merged segment's bytes are unchanged. This is S6 (D5) of Xapiand's indexing-allocations design
+(Xapiand docs/design/indexing-allocations.md, "D5. Merges reuse their positions"): merges' positions
+cost 22.7 allocations per C-logs document and 89.1 per C-wiki article in its count.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A counted merge of two segments allocates nothing per posting for positions: a counted test
+  (prospect's allocation counting hooks, prospect:0113374) whose bound is a constant per term, failing
+  at the parent.
+- A2 The merged segment's bytes equal today's: a digest test of merges over a positions-heavy corpus
+  (phrases, repeated terms, many segments), the same digest at the parent and the head.
+- A3 The reader into a caller's buffer is safe across growth and reuse: ASan run of the merge and
+  phrase-query tests; a mutant that reads past a posting's (offset, count) fails a test.
+- A4 The suite passes at the landed code; [ci] CI green (ASan/UBSan, TSan included).
+- A5 [artifact] `docs/mechanisms/merge-positions.md` (or the existing merge mechanism note): the buffer,
+  its lifetime, and the reader's contract.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides prospect:merge-positions. No type Xapiand reads changes (design S6 note 3); Xapiand's
+indexing-allocations bumps its prospect pin to the landed commit.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-25: opened from indexing-allocations' correctness review (B1): A3's 5x needs S6 and
+  the msgpack pin; this is S6. No format change: same bytes on disk.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The buffer, the reader's caller buffer, A1-A5 (these files; performance, opus, high).
