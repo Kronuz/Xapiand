@@ -12,15 +12,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Manifest of the 224 MB copy (manifest_dump, strata's own read_log at the pin 153f0d02): the head (generation 12)
+  names seg-1..9, 11, 12, all eleven flushed segments; seg-10.sx (41 MB, the merge of 1..9) and seg-13.sx (39 MB,
+  written 23:19 by a later query run on that directory) are named by no generation. The leftovers are merge OUTPUTS
+  never committed, not merged-away inputs. Same pattern in query-fixed-cost's work-qfc load (seg-10) and in
+  memory-floor-wiki's head loads (seg-26, seg-18).
+- Path read: harness settle_merges returns at once for xapiand (segments() is None), then os.sync and SIGTERM; a merge
+  scheduled at seg-9's flush either (a) is still running at the stop: run_merge's cancel removes its file (182 MB),
+  or (b) finished after the last commit: publish_merges never ran again, close() -> end_merges() drops the done job
+  and its file (224 MB). Open reclaims orphans only at retain(), owed until a commit/reclaim/drain.
+- Tools: docs/perf/retired-segments-linger/{manifest_dump.cc, loadstate.sh, reproduce.sh, stopdelay.py, w14.sh,
+  w14read.py} (+ esprun.py, threadcpu.py, latstamp.c copied from engine-stage-split). Pinned sources and a deps dir
+  of symlinks in .scratch/xapiand/retired-segments-linger/{src,deps}.
 
 ## Next
 
-1. <step>
+1. Probe jobs: w14.sh with sample on the 224 MB copy (dirty = seg-10 kept, clean = none); reproduce.sh delays 0,10.
+2. Read the cause at file:line; write docs/perf/retired-segments-linger.md; queue evidence once.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
