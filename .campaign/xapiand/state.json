@@ -18234,6 +18234,21 @@
         "todo": "4b100415"
       },
       "text": "to do, critical path first:\ntodo: review msgpack-map-pool (its journal says waiting on jobs 261224-205304-50ed30 261224-205307-a02b97 261224-205309-233030 261224-205311-310d3e 261224-205314-21cd2a 261224-205317-d40194 261224-205319-52b847; then launch its correctness review; new): `campaign set msgpack-map-pool status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T22:30:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T22:30:56",
+      "by": "campaign",
+      "closed": "parked: until=msgpack-map-pool,doc-views-strata,doc-views-prospect,log-full-turn",
+      "id": "msg-1448",
+      "settles": {
+        "todo": "e37c2edb"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 62 min: waiting on landings: msgpack-map-pool (S1), doc-views-strata and doc-views-prospect (S4, S6), log-full-turn; then S5 here (lead); new): `campaign status indexing-allocations`, or park it with a reason"
     }
   ],
   "pins": [
