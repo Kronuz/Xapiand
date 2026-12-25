@@ -27578,12 +27578,55 @@
         "CMakeLists.txt",
         "test/CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-make-before-break",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T16:31:13",
+          "ci": {
+            "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+            "runs": [
+              51839690765
+            ]
+          },
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": {
+            "A1": "261225-135538-a799fd; fails without: 261225-122125-515fef, 261225-131231-b5e2ec, 261225-131235-20a9a4, 261225-131238-3a32e4, 261225-131241-8976c7, 261225-135545-4cb5de",
+            "A2": "261225-135538-a799fd; fails without: 261225-122129-041740",
+            "A3": "261225-135541-ae348b; fails without: 261225-122133-8763fd, 261225-131244-499766, 261225-131247-beb2bb",
+            "A4": "[artifact] docs/mechanisms/rpc-lane.md \"Rotation: make-before-break\" (lifecycle, \"A call at each event\", failure rows, checks), host-transport.md \"A lane's links\", host-connection.md rule 2, at consensus:ed94b96",
+            "A5": "CI green at 9093b493aa01"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "reason": "",
+          "tested": "9093b493aa01aa1711da33f27f4e79b75975088a"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -27591,10 +27634,10 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T14:58:29",
-      "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
+      "updated": "2026-12-25T16:31:24",
+      "worktree": ""
     },
     "consensus-recover-gate": {
       "accepted": {
