@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: in correctness review at prospect:89fa94c; all r1 jobs passed (fcfec5, d7d8ee, f3f006, 690127, 1fb78d, 5040ad, ce0838; mutants 63f7db, 53a192, 782add, 2a3269) (lead)
+State: ready for review at prospect:0113374 (fix round 1: F1, F2, F3)
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,6 +26,24 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   per-posting-positions mutant: +113,252). Mutants fail locally: hooks-in-place (caller's encoding
   changed), key-view (digest key invariant), decode-copies-terms, per-posting-positions.
 
+- Fix round 1 (prospect:a207ae4, 0113374), review doc-views-prospect-correctness at 89fa94c:
+  F1 a207ae4: tuple_buffer.hh copies a term's bytes only when it has some (an empty term's view has
+  null data); document_views_test's titles carry the empty term now and then. macOS UBSan does not
+  flag it (Apple's memcpy has no nonnull; local probe of the unguarded copy passed fields and
+  document_views), so the fails-without is Linux: CI 51726547320 linux-asan-ubsan `fields` at 89fa94c.
+  F2+F3 0113374, class "allocation counting under sanitizers": a plain build replaces every form of
+  new/delete (nothrow added); under ASan/TSan count_new.hh replaces nothing and counts through
+  `__sanitizer_install_malloc_and_free_hooks` (pthread_self + atomics: a thread_local's first touch
+  inside malloc allocates on macOS, which overflowed the stack in a first try). Sites: each new form
+  (plain, aligned, nothrow) x each build (Release replaces, ASan hooks, TSan hooks); the value check
+  per site is `count_news_counts()` (exactly 3 for a plain, an aligned and a nothrow new), run first
+  by both counted tests in each build's job. Local: Debug, ASan (alloc_dealloc_mismatch=1) and TSan
+  give the same counts (A2 +2,251/+360 for 44,800 terms; A3 +1,962 for +135,044 postings).
+  Mutants merged up to 0113374 (plumbing, no checkout): hooks-in-place 2f606f5, key-view c4e02d5,
+  decode-copies-terms b614818, per-posting-positions e397eb3; new count-new-plain 6bbe824 (89fa94c's
+  harness at the head: the nothrow new goes uncounted, count_news_counts fails).
+
+## Next
 ## Next
 
 1. Jobs in Evidence; then the correctness review (lead).
