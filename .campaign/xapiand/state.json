@@ -60338,19 +60338,68 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T18:40:40",
+          "ci": {
+            "carried": true,
+            "commit": "c492145e7c047e8c6f3f0c2aaf7582a1a3bea380",
+            "runs": [
+              51686309418
+            ]
+          },
+          "commit": "e8d39cac433bb9fd5df4bfeb9fe96e57b8dbd8e2",
+          "criteria": {
+            "A1": "261224-173129-a23126 (passed at 487b5ca1f355; only 1 merge from main since, none touching its files); fails without: 261224-132657-9280d5, 261224-151724-17a8d9",
+            "A2": "261224-173129-a23126 (passed at 487b5ca1f355; only 1 merge from main since, none touching its files); fails without: 261224-132702-0a9728, 261224-132707-ced72d, 261224-132713-7a46d6, 261224-132733-55b312, 261224-151600-8c3935, 261224-151608-99ad11, 261224-151627-ab018d, 261224-151636-d0fa2c, 261224-151656-296e9c, 261224-151705-2e3998, 261224-151746-40ce6b, 261224-151807-68fdc9, 261224-151830-999013",
+            "A3": "261224-173133-eb121a (passed at 487b5ca1f355; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at c492145e7c04 (carried to e8d39cac433b across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-173133-eb121a",
+              "level": "light",
+              "seconds": 1049.7,
+              "state": "done",
+              "what": "stop-registry-task check build-test at 487b5ca1f355"
+            }
+          ],
+          "final": true,
+          "from": "db8fd4752f973e67ce53fc24d1e3df8822703608",
+          "reason": "",
+          "tested": "e8d39cac433bb9fd5df4bfeb9fe96e57b8dbd8e2"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-24T02:28:13",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "e8d39cac433b",
+          "at": "2026-12-24T02:28:12",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Another instance of your defect, for your evidence: cluster-flakes job 261223-193521-afd0ca run 16, process_cold_lagging: node3 got SIGTERM 5 ms after Ready, Stop 2 waited the full 35 s for an index registry task, then the abandoned exit (cluster-flakes' analysis in its journal). Its repro loop is /Users/kronuz/.scratch/xapiand/cluster-flakes/cold_alone.sh (job 1b6fe8, cold_lagging alone 40 times). Say in your journal whether your fix covers a SIGTERM this early (before the node's first registry task settles); if not, add the case."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T18:26:48",
+      "updated": "2026-12-24T18:40:54",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
