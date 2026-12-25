@@ -930,7 +930,9 @@ ShardEndpoint::commit_group()
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
 	}
 	if (owed) {
-		L_INFO("The index {} checkpointed what it owed: {} bytes applied past it", repr(to_string()), group_->log_bytes());
+		// `unapplied_` still set under the turn: take_turn skipped its ack=none barrier (D1).
+		L_INFO("The index {} checkpointed what it owed: {} bytes applied past it{}", repr(to_string()), group_->log_bytes(),
+			unapplied_ ? ", its ack=none barrier skipped" : "");
 	}
 	freed_covered_ = freed;
 	modified.store(applied_.load() != covers);   // a file freed meanwhile (app.freed) owes the next checkpoint

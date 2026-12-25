@@ -26,8 +26,10 @@ the bound plus consensus's window (RETAINED); the follower's peak is printed bes
 moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at three copies: a RESTORE at
            ack=none past half the bound at the leader A, every autocommit delayed by AUTOCOMMIT_DELAY_MS
            (XAPIAND_AUTOCOMMIT_DELAY_MS) so no turn at A clears what it left unapplied; A stopped until the others
-           elect and a write lands there, resumed to follow, then the others stopped; A, alone and not leading,
-           completes its owed checkpoint and closes with its log under half the bound. Without D1 the checkpoint's
+           note it down, elect and a write lands there, resumed to follow, then the others stopped; A, alone and not
+           leading, completes its owed checkpoint past the barrier it skips and closes with its log under half the
+           bound. An attempt whose checkpoint finds nothing unapplied reaches no D1 path: it runs again in a new
+           cluster, MOVED_ATTEMPTS at most. Without D1 the checkpoint's
            turn awaits a leader that never comes (refused: no leader).
 
 failed     (correctness review C1) A2's cases, the stream first, with the first owed checkpoint's turn at each node
@@ -79,6 +81,7 @@ PEAK = LOG_BYTES - WINDOW  # the follower's most applied past a cut past which i
 DEADLINE = 20 * 60  # the whole run, in seconds, under the job's 30 minutes
 AUTOCOMMIT_DELAY_MS = 45000  # moved: past A's stop, the new lead, A's resume and the others' stop
 FOLLOW_SECONDS = 6.0  # moved: A, resumed, hears the new leader before the others stop
+MOVED_ATTEMPTS = 5  # moved: runs until one reaches D1's path
 # moved: the RESTORE's documents, one entry each of about 800 KB (the text's terms add half): all but the last
 # entry stay under half the bound, so no proposal in the turn sees it owed, and the last entry's apply passes half.
 RESTORE_DOC_BYTES = 400 << 10
@@ -363,22 +366,18 @@ def test_failed(binary: str, root: Path) -> None:
     )
 
 
-def test_moved(binary: str, root: Path) -> None:
-    """Design check D1: after an ack=none RESTORE the lead moves, and the ex-leader completes an owed checkpoint with
-    the other copies stopped. Three copies: two alone elect, and the ex-leader then learns it no longer leads."""
-    signal.signal(signal.SIGALRM, expired)
-    signal.alarm(DEADLINE)
-    os.environ["XAPIAND_AUTOCOMMIT_DELAY_MS"] = str(AUTOCOMMIT_DELAY_MS)  # every node's, from its start
+def moved_attempt(binary: str, root: Path) -> bool | None:
+    """One run of the moved case in its own cluster under `root`: whether it passed its checks, or None when A's owed
+    checkpoint found nothing unapplied (a turn at A cleared it while a leader was up), which reaches no D1 path."""
     nodes: list[t.Process] = []
     stopped: list[t.Process] = []
     index = "moved"
-    a: t.Process | None = None
     try:
         if not start(binary, root, nodes):
-            return
+            return False
         copies, a = create(nodes, index, 3)
         if a is None:
-            return
+            return False
         others = [p for p in copies if p is not a]
         count = RESTORE_DOCS
         docs = [
@@ -388,14 +387,24 @@ def test_moved(binary: str, root: Path) -> None:
         if not t.check(
             200 <= st < 300, f"{index}: a RESTORE at ack=none of {count} documents at {a.name} ({st} {text[:160]})"
         ):
-            return
+            return False
         owes = re.compile(rf"The index \S*{index}\S* owes a checkpoint")
         if not t.check(t.until(lambda: bool(owes.search(a.text())), 10.0, 0.1), f"{index}: {a.name} owes a checkpoint"):
-            return
+            return False
         term = t.led_terms(nodes, index).get(a.name, 0)
         # A stopped: the others elect once its node is gone (the transport's dead_after, 5 s) and a write lands there.
+        # The write waits for A's down: one forwarded to A before stays in A's socket, and A serves it at its resume in
+        # a turn whose barrier passes at the new leader, clearing what D1 needs. Not always: a later one may reach it.
+        aid = re.search(r"cluster: node (\d+) of cluster", a.text())
+        down = re.compile(rf"cluster: node {aid.group(1) if aid else '-'} suspect -> down")
+        marks = {p.name: len(p.text()) for p in others}
         a.process.send_signal(signal.SIGSTOP)
         stopped.append(a)
+        if not t.check(
+            t.until(lambda: any(down.search(p.text()[marks[p.name] :]) for p in others), 30.0, 0.1),
+            f"{index}: the others note {a.name} down before the write that moves the lead",
+        ):
+            return False
         st, body = t.landed(lambda: t.http_put(others[0].http, f"/{index}/moved", '{"x": 3}', timeout=10.0), 30.0)
         terms = t.led_terms(nodes, index)
         lead = max((p for p in others), key=lambda p: terms.get(p.name, 0))
@@ -403,7 +412,7 @@ def test_moved(binary: str, root: Path) -> None:
             200 <= st < 300 and terms.get(lead.name, 0) > term,
             f"{index}: the lead moves from {a.name} (a write {st} {body[:120]}; terms {terms}, {a.name} led {term})",
         ):
-            return
+            return False
         # A resumed hears the new leader's term and follows it; then the others stop, and A is alone.
         a.process.send_signal(signal.SIGCONT)
         stopped.remove(a)
@@ -412,30 +421,54 @@ def test_moved(binary: str, root: Path) -> None:
             p.process.send_signal(signal.SIGSTOP)
             stopped.append(p)
         mark = len(a.text())
-        done = re.compile(rf"The index \S*{index}\S* checkpointed what it owed")
-        t.check(
+        done = re.compile(rf"The index \S*{index}\S* checkpointed what it owed: \d+ bytes applied past it(.*)")
+        if not t.check(
             t.until(lambda: bool(done.search(a.text()[mark:])), AUTOCOMMIT_DELAY_MS / 1000 + 20.0, 0.25),
             f"{index}: {a.name}, the ex-leader alone, completes its owed checkpoint with {[p.name for p in others]} stopped",
-        )
+        ):
+            return False
+        # D1's path: the ack=none write still unapplied at the checkpoint's turn, whose barrier it skipped.
+        if "its ack=none barrier skipped" not in done.search(a.text()[mark:]).group(1):
+            print(f"  {index}: {a.name}'s owed checkpoint found nothing unapplied: this attempt reaches no D1 path")
+            return None
+        t.check(True, f"{index}: {a.name}'s owed checkpoint skips the ack=none barrier, its write unapplied")
         a.stop()  # with the others stopped: its close notes the log the checkpoint left
         closes = re.compile(CLOSES.pattern.format(index=re.escape(index)))
         found = [tuple(int(x) for x in m) for m in closes.findall(a.text())]
-        if t.check(bool(found), f"{index}: {a.name} notes the log its group closes with"):
-            retained, entries, peak = found[-1]
-            t.check(
-                retained < LOG_BYTES // 2,
-                f"{index}: {a.name} closes with {retained} bytes ({entries} entries; peak {peak}) applied past its last "
-                f"checkpoint, under half the bound ({LOG_BYTES // 2})",
-            )
+        if not t.check(bool(found), f"{index}: {a.name} notes the log its group closes with"):
+            return False
+        retained, entries, peak = found[-1]
+        return t.check(
+            retained < LOG_BYTES // 2,
+            f"{index}: {a.name} closes with {retained} bytes ({entries} entries; peak {peak}) applied past its last "
+            f"checkpoint, under half the bound ({LOG_BYTES // 2})",
+        )
+    finally:
+        for p in stopped:
+            p.process.send_signal(signal.SIGCONT)
+        for p in nodes:
+            p.stop()
+
+
+def test_moved(binary: str, root: Path) -> None:
+    """Design check D1: after an ack=none RESTORE the lead moves, and the ex-leader completes an owed checkpoint with
+    the other copies stopped. Three copies: two alone elect, and the ex-leader then learns it no longer leads. An
+    attempt that reaches no D1 path runs again in a new cluster, MOVED_ATTEMPTS at most."""
+    signal.signal(signal.SIGALRM, expired)
+    signal.alarm(DEADLINE)
+    os.environ["XAPIAND_AUTOCOMMIT_DELAY_MS"] = str(AUTOCOMMIT_DELAY_MS)  # every node's, from its start
+    try:
+        for attempt in range(1, MOVED_ATTEMPTS + 1):
+            where = root / f"attempt{attempt}"
+            where.mkdir()
+            if moved_attempt(binary, where) is not None:
+                return
+        t.check(False, f"moved: none of {MOVED_ATTEMPTS} attempts reaches D1's path (an unapplied write at A)")
     except Deadline as e:
         t.check(False, str(e))
     finally:
         signal.alarm(0)
         os.environ.pop("XAPIAND_AUTOCOMMIT_DELAY_MS", None)
-        for p in stopped:
-            p.process.send_signal(signal.SIGCONT)
-        for p in nodes:
-            p.stop()
 
 
 def main() -> int:

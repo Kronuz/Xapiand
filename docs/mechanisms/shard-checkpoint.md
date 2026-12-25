@@ -164,13 +164,20 @@ outside it.
 Its `moved` case is D1's: one shard at three copies; a RESTORE at ack=none whose last entry's apply passes half the
 bound at the leader A, so no proposal in the turn pays it and the owed checkpoint is left to the autocommit; A stopped
 until the others elect and a write lands there; A resumed, following the new leader, then the others stopped. A's
-owed checkpoint completes alone (`checkpointed what it owed`) and its close notes its log cut.
+owed checkpoint completes alone, its notice naming the skipped barrier (`checkpointed what it owed: ... its ack=none
+barrier skipped`), and its close notes its log cut. Without D1 the turn's barrier is refused with no leader
+(`consensus call rejected`) and A closes with the log owed. Nothing may take a turn at A while a leader is up, or its
+barrier clears `unapplied_` and D1's path is not reached: the test switch `XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc
+`autocommit`) delays every autocommit, and the write that moves the lead waits until the others note A down, since
+one forwarded to A before (its shard rpc `timed_out`) stays in A's socket and is served at A's resume. A later
+forward can still reach A (locally 3 attempts in 10, each with A not the root's leader), so an attempt whose notice
+lacks the skipped barrier proves nothing and runs again in a new cluster, five at most, and five such fail the case.
+Without D1 the case fails either way: an attempt that reaches D1's path has its barrier refused.
 
 Its `failed` case is review C1's: A2's cases, the stream first (it makes no merges, whose commit would pay an owed
 checkpoint anyway), with the test switch `XAPIAND_OWED_CHECKPOINT_FAILS_ONCE` (shard.cc `commit`): the first owed
 checkpoint's turn at each node fails once with a non-busy error, as a barrier refused on a lost lead does. The
 follower's failed end owes the checkpoint again on the debounce, and every A2 check holds; without that, its
-`owed` stays set with nothing scheduled and its log fills (A1's stall). Without D1 the turn's
-barrier is refused with no leader (`consensus call rejected`) and A closes with the log owed. The test switch
-`XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc `autocommit`) delays every autocommit, so no turn at A clears `unapplied_`
-while a leader is up. A replica notes each owed checkpoint (`owes a checkpoint`) and the autocommit that pays it.
+`owed` stays set with nothing scheduled and its log fills (A1's stall).
+
+A replica notes each owed checkpoint (`owes a checkpoint`) and the autocommit that pays it.
