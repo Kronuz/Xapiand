@@ -15,7 +15,7 @@ other's writes) and answer the same requests in the same order on one keep-alive
 
 Per response, status, headers and body bytes must be equal. Excluded, by name: Response-Time, Operation-Time and Date
 (timing); Server's `(rev:...)` and `(git:...)` (the build's identity). Masked in the body: the value of "took"
-(timing). Content-Length is checked against the body read (a HEAD's is compared as is), then compared with the
+(timing), in JSON and in MessagePack. Content-Length is checked against the body read (a HEAD's is compared as is), then compared with the
 masked body. Exit 1 on any
 difference, 2 when nothing compared; OUT gets the counts and the first differences. --self-test also flips one header
 byte and one body byte of the compared responses and requires the comparison to fail on each (exit 3 if not).
@@ -37,6 +37,7 @@ PORT = 18993
 EXCLUDED = {"response-time", "operation-time", "date"}
 BUILD_ID = re.compile(rb" ?\((?:rev|git):[^)]*\)")
 TOOK = re.compile(rb'("took"\s*:\s*)("[^"]*"|-?[0-9][0-9.eE+-]*)')
+TOOK_MSGPACK = re.compile(rb"(\xa4took)(\xcb[\s\S]{8}|\xca[\s\S]{4})")   # "took": a float64 or float32
 ACCEPTS = ("application/json", "application/x-msgpack", "application/json; indent=4", "text/html")
 
 Response = tuple[int, list[tuple[str, bytes]], bytes]
@@ -148,7 +149,7 @@ def normal(resp: Response, head: bool = False) -> tuple[int, list[tuple[str, byt
                 problems.append(f"Content-Length {v!r} but {len(body)} body bytes")
             v = b"(the body's)"
         kept.append((lk, v))
-    return status, kept, TOOK.sub(rb"\1<took>", body), problems
+    return status, kept, TOOK_MSGPACK.sub(rb"\1<took>", TOOK.sub(rb"\1<took>", body)), problems
 
 
 def first_diff(a: bytes, b: bytes) -> str:
