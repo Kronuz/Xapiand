@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review
+State: working (design revision per D231; r2 jobs 261224-205457-8abc11 261224-205458-4210d3 261224-205459-7816df 261224-205404-11cdfa)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,10 +22,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - r1 jobs: builds 261224-193614-609c6b (S at 639b81c20), 261224-193615-fb99ff (XP), 261224-193624-3bf0e1 (SP);
   strict stage probe 261224-193625-6f1c97 -> `.scratch/xapiand/query-fixed-cost/r1/table.md`.
 - r1 read: the stage split and the design's first draft written (docs/perf, docs/design).
+- r2 (2026-12-24, design revision per D231, review Xapiand:8908f7b79 F1-F6): master merged (Xapiand:78ffdecb2).
+  `median.py` (r1 at the p40-p60 band, light 261224-204943-106a59 done); `stamp2.sh` (named arms; sp0 = SP, stamps
+  off); `idcross.py`, `mutant.py`, `idproof.sh` (A2's cross-build identity). Strict: F2 s/sp/sp0 C-wiki
+  261224-205457-8abc11; F6 agg cells S side 261224-205458-4210d3, X side 261224-205459-7816df. Light: F4 proof
+  261224-205404-11cdfa. First submissions 261224-205018-4b5613, -205019-6724ac, -205021-3d2643 failed (exit 1:
+  zsh passed the four binaries as one word); resubmitted.
 
 ## Next
 
-1. Design-lens review of docs/design/query-fixed-cost.md (A1); the lead rules on the reachability verdict.
+1. Read r2's jobs into docs/perf and docs/design; State "ready for review (design revision per D231)"; push.
 
 ## Blocked on
 
