@@ -5,7 +5,8 @@
 #   spe    SP, only M_ENG and M_SRCH (64-65)             sq   SP, query-fixed-cost's points only (1-79)
 #   sp     SP, every point                        x, xp  X plain, X with stamps (every point)
 # S's arms share S's data, X's share X's. PASSES picks passes of a-d (a strict job lasts 10 minutes: two per job).
-# PASSES "load" only loads CORPUS into WORK (a light job), "loadS" S's only; the passes read WORK and write OUT.
+# PASSES "load" only loads CORPUS into WORK (a light job), "loadS" S's only; S's load is a clean one (esp_guard.sh's
+# load_clean), and every S arm runs only on a load loadstate.sh passes. The passes read WORK and write OUT.
 # Usage: esp_stamp.sh DATA WORK OUT CORPUS QUERIES RUNS S SP X XP PASSES
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,14 +14,16 @@ lat=$(pwd)/harness/latency
 D=$1; WORK=$2; OUT=$3; corpus=$4; QS=$5; RUNS=$6; S=$7; SP=$8; X=$9; XP=${10}; PASSES=${11}
 case $corpus in wiki) limit=50000 ;; logs) limit=200000 ;; esac
 file "$S" "$SP" "$X" "$XP"
+. "$here/esp_guard.sh"
 if [ "$PASSES" = load ] || [ "$PASSES" = loadS ]; then
 	rm -rf "$WORK"; mkdir -p "$WORK"
 	arms="S X"; [ "$PASSES" = loadS ] && arms=S
-	for arm in $arms; do
+	load_clean "$S" "$WORK/S"
+	if [ "$arms" != S ]; then
 		python3 "$JOB_REF_SF/harness/closing_floor.py" run --harness "$JOB_REF_CH/harness" --data "$D" --s "$S" \
-			--x "$X" --out "$WORK/$arm" --corpus $corpus --limit $limit --arms $arm --queries "$QS" --port 18997 \
+			--x "$X" --out "$WORK/X" --corpus $corpus --limit $limit --arms X --queries "$QS" --port 18997 \
 			--rounds 91 --runs 0
-	done
+	fi
 	du -sh "$WORK"/*/work/*
 	exit 0
 fi
@@ -44,8 +47,11 @@ for pass in a:s,spo,sq,x,sa,spe,sp,xp b:xp,sp,spe,sa,x,sq,spo,s c:sa,spe,sp,xp,s
 		x) run=$OUT/x.sh; data=$WORK/X/work/$corpus-X ;;
 		xp) run=$OUT/xp.sh; data=$WORK/X/work/$corpus-X; st=$OUT/$arm-$p.stamps ;;
 		esac
+		case $arm in s*) guard "$data" ;; esac
 		python3 "$here/esprun.py" "$JOB_REF_CH/harness" "$JOB_REF_SF" "$lat" "$client" "$run" "$data" 18997 \
 			$corpus "$QS" "$RUNS" "$OUT/$arm-$p.json" $st $pts
 	done
 done
-python3 "$here/espread.py" "$OUT" > "$OUT/table.md" && cat "$OUT/table.md" || echo "espread failed (the passes are in $OUT)"
+"$rsl/loadstate.sh" "$WORK/S/work/$corpus-S" > "$OUT/loadstate-after.txt" 2>&1 || true
+cat "$OUT/loadstate-after.txt"
+python3 "$here/espread.py" "$RUNS" "$OUT" > "$OUT/table.md" && cat "$OUT/table.md" || echo "espread failed (the passes are in $OUT)"

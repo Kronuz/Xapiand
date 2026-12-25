@@ -9,7 +9,7 @@
 set -eu
 SCR=/Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/engine-stage-split/.scratch/xapiand/engine-stage-split
 here=$(cd "$(dirname "$0")" && pwd)
-PROBE=${ESP_PROBE:-d9e287304}
+PROBE=${ESP_PROBE:-a98229c01}
 XREF=cfc2a5b80
 XDEPS=/Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/speed-floor/deps-X
 mkdir -p "$SCR/bin"

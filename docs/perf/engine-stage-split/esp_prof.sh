@@ -1,11 +1,14 @@
 #!/bin/sh
 # engine-stage-split: sampled profiles per class (esp_prof.py) on SP with the probe off and on X, over esp_stamp.sh's
 # loaded data, then the per-thread CPU split of S (master) against query-floor-wiki's S (QFW, its own load in WQFW)
-# in two rotated esprun.py passes. Usage: esp_prof.sh WORK WQFW OUT CORPUS QUERIES SP X S QFW
+# in two rotated esprun.py passes; both S loads must pass loadstate.sh (esp_guard.sh). Usage: esp_prof.sh WORK WQFW OUT CORPUS QUERIES SP X S QFW
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 lat=$(pwd)/harness/latency
 WORK=$1; WQFW=$2; OUT=$3; corpus=$4; QS=$5; SP=$6; X=$7; S=$8; QFW=$9
+. "$here/esp_guard.sh"
+guard "$WORK/S/work/$corpus-S"
+guard "$WQFW/S/work/$corpus-S"
 rm -rf "$OUT"; mkdir -p "$OUT"
 client="$OUT/latstamp"
 ${CC:-cc} -std=c11 -O2 -Wall -Wextra -Werror -o "$client" "$here/latstamp.c"
