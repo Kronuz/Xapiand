@@ -52347,6 +52347,8 @@
       "after": [
         "query-floor-table"
       ],
+      "base": "bdeda53374c45567d299a54a967e53a41902d782",
+      "branch": "quest/xapiand/query-fixed-cost",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -52369,9 +52371,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-24T19:05:39"
+      "updated": "2026-12-24T19:12:56",
+      "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
       "accepted": {
