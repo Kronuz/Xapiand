@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: ready for review
+State: ready for review at a302108a2d97; evidence reruns at the head queued by the lead (scripts restored to their .scratch paths) (lead)
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
