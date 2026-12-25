@@ -18091,6 +18091,12 @@
         "todo": "4e48db02"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-table (its journal waits on jobs 261224-160907-75916a, 261224-160937-b334f5, 261224-160942-739ce9, 261224-160947-15c902, 261224-160951-311af6, 261224-160955-7c9134, 261224-160959-dbd435, 261224-161003-094045, 261224-161008-81eb52, 261224-161012-683ca2, 261224-161015-bef3de, 261224-161019-cadb31, 261224-161023-dc211e, 261224-161027-d6b7bb, 261224-161031-0d0d33, 261224-161035-99dfc1, 261224-161039-96c1a5, 261224-161044-e36905, 261224-161048-c4439b and 261224-161052-024144, which ended (done, failed, timeout) 1 min ago; new): `campaign status query-floor-table`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-24T19:10:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1437"
     }
   ],
   "pins": [
@@ -29863,9 +29869,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T16:45:23",
+      "updated": "2026-12-24T19:36:33",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
