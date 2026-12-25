@@ -44717,7 +44717,12 @@
         "test/merges_settle_test.cc",
         "test/CMakeLists.txt",
         "CMakeLists.txt",
-        "docs/mechanisms/merges-settle-at-stop.md"
+        "docs/mechanisms/merges-settle-at-stop.md",
+        "test/index_test.cc",
+        "test/defer_io_test.cc",
+        "docs/mechanisms/index-on-the-log.md",
+        "docs/design/sync-at-first-commit.md",
+        "docs/mechanisms/group-close.md"
       ],
       "journal": "../Xapiand-wt/xapiand/merges-settle-at-stop",
       "landed": [],
@@ -44731,7 +44736,7 @@
       "risk": "high",
       "status": "active",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T02:19:10",
+      "updated": "2026-12-25T02:55:19",
       "worktree": "../strata-wt/xapiand/merges-settle-at-stop"
     },
     "metrics-fd-count": {
