@@ -56319,16 +56319,54 @@
         "docs/perf/retired-segments-linger/**",
         ".scratch/xapiand/retired-segments-linger/**"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T08:00:11",
+          "ci": {
+            "commit": "29e85eaf9720277c2fadf3c8e45cc71628476eac",
+            "runs": [
+              51772209935
+            ]
+          },
+          "commit": "a76f40a1dbcbb6b07e740db31c393e9c60efe846",
+          "criteria": {
+            "A1": "docs/perf/retired-segments-linger.md \"Cause\" (file:line); probe-build reproducer 261225-005811-b09629 (debounce 60 s, delay 10 s: first run 261225-005042-596f92 10/10), plain S 261225-005808-f3838e (delay 0 8/10, delay 10 s 0/10; first run 261224-234912-08b3cb: delay 0 5/10, delay 10 s 0/10)",
+            "A2": "docs/perf/retired-segments-linger.md \"W14\": strict 261225-041712-bc0c56 (rerun of 261225-015826-e85d1d at the merged head) on the forced load: dirty and stripped carry one worker (0.12-0.48 ms per request, the pass's wall), merged none, stack sample 261225-015827-f6a2d6 (run_merge -> merge_layout on the worker)",
+            "A3": "docs/perf/retired-segments-linger.md \"Fix\": quest merges-settle-at-stop, criteria, open reclaims old directories (yes)",
+            "A4": "docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exit 1 on every 224 MB load and 0 on every merged one, in 261225-005808-f3838e and 261225-005811-b09629"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "42fff22cf24b08b373c53f207e1fc3651ccf229d",
+              "docs": [
+                "docs/perf/retired-segments-linger.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-005819-43c3ad",
+              "level": "light",
+              "seconds": 924.0,
+              "state": "done",
+              "what": "retired-segments-linger check build-test at 42fff22cf24b"
+            }
+          ],
+          "final": true,
+          "from": "aba0a05565bcc5732f20f259c1213c6d35191a41",
+          "reason": "",
+          "tested": "2c4af31780e585896b15ceb6642d8eb0067262d7"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Why a load sometimes leaves merged-away segment files and makes every request run worker W14",
-      "updated": "2026-12-24T23:26:57",
+      "updated": "2026-12-25T08:00:21",
       "worktree": "../Xapiand-wt/xapiand/retired-segments-linger"
     },
     "rocksdb-parity": {
