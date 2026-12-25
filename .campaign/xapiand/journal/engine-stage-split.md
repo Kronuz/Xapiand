@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: ready for review
+State: ready for review at a72f070c32edf6122ce9dad107b480058314eda2
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
