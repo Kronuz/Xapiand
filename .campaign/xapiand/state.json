@@ -18306,6 +18306,21 @@
         "todo": "8c881760"
       },
       "text": "to do, critical path first:\ntodo: review doc-views-prospect (its journal says waiting on jobs 261224-224500-fcfec5 261224-224502-d7d8ee 261224-224505-f3f006 261224-224507-690127 261224-224510-1fb78d 261224-224519-63f7db 261224-224522-53a192 261224-224526-782add 261224-224529-2a3269 261224-224533-5040ad 261224-224535-ce0838; then launch its correctness review; new): `campaign set doc-views-prospect status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T00:31:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T00:31:28",
+      "by": "campaign",
+      "closed": "parked: until=retired-segments-linger (the split reruns on a load its loadstate.sh passes)",
+      "id": "msg-1452",
+      "settles": {
+        "todo": "c6695935"
+      },
+      "text": "to do, critical path first:\ntodo: resume engine-stage-split (nothing moved it for 64 min: blocked on retired-segments-linger: its head reruns (7fff5a, ef8dea) loaded the 224 MB state with the same S binary, so the split's numbers did not reproduce; rerun on a load its loadstate.sh passes (lead); new): `campaign status engine-stage-split`, or park it with a reason"
     }
   ],
   "pins": [
