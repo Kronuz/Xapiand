@@ -3,6 +3,8 @@
 
   espprof_read.py OUT_PREFIX [TOP]
 
+  espprof_read.py OUT_PREFIX [TOP] --parts   (S's engine samples by the stamped part whose frame is innermost)
+
 A sample is in the engine stage when a frame on its stack is the engine's search (ENGINE_FRAMES). Each sample's
 self frame is named by its library (the innermost frame's namespace or image) and owned by the innermost frame of
 a repository (std::, libc++ and system frames go to the frame that called them).
@@ -27,6 +29,26 @@ XAPIAN_HINT = re.compile(r"(PostList|Glass|Honey|Matcher|Weight|BM25|Enquire|MSe
                          r"MultiMatch|TermList|Database|Query)")  # fmt: skip
 
 
+# S's parts as frames, innermost first wins: a term lookup inside build is a term lookup.
+PART_FRAMES = [
+    ("term lookups", ("prospect::term_table::column(", "prospect::term_table::add(", "prospect::find_term(")),
+    ("exact_count", ("prospect::conjunction_scorer::exact_count(", "prospect::term_scorer::exact_count(",
+                     "prospect::phrase_scorer::exact_count(")),
+    ("iteration", ("prospect::count_task(", "prospect::top_k_task(", "prospect::collect_top_k(")),
+    ("build", ("engine::strata::(anonymous namespace)::build(", "engine::strata::(anonymous namespace)::build_positional(")),
+    ("hold (views, snapshot, scopes)", ("engine::strata::(anonymous namespace)::hold(",)),
+    ("search_task (frames, seeds, merge)", ("prospect::search_task(",)),
+]  # fmt: skip
+
+
+def part_of(syms: list[str]) -> str:
+    for sym in reversed(syms):
+        for name, frames in PART_FRAMES:
+            if sym.startswith(frames):
+                return name
+    return "the rest (adapter frames, result)"
+
+
 def lib_of(sym: str, image: str | None, xbin: bool) -> str:
     if image and image not in ("xapiand",) and not image.startswith("xapiand"):
         return "system" if image.startswith(("lib", "dyld")) else image
@@ -40,7 +62,11 @@ def lib_of(sym: str, image: str | None, xbin: bool) -> str:
     return "Xapian" if XAPIAN_HINT.search(head) or not head.startswith(("engine", "Database", "Xapiand")) else "Xapiand"
 
 
+PARTS_SEEN: dict[str, Counter[str]] = defaultdict(Counter)  # part -> self frame -> samples, of the last read
+
+
 def read(path: Path, xbin: bool) -> tuple[Counter[str], Counter[str], Counter[tuple[str, str]], int, int]:
+    PARTS_SEEN.clear()
     owned: Counter[str] = Counter()
     selflib: Counter[str] = Counter()
     funcs: Counter[tuple[str, str]] = Counter()
@@ -92,12 +118,28 @@ def read(path: Path, xbin: bool) -> tuple[Counter[str], Counter[str], Counter[tu
                 break
         owned[owner] += self_n
         funcs[(re.sub(r"\s+", " ", leaf[2])[:150], owner)] += self_n
+        PARTS_SEEN[part_of(syms)][re.sub(r"\s+", " ", leaf[2])[:90]] += self_n
     return owned, selflib, funcs, busy, engine
 
 
 def main() -> None:
     prefix = sys.argv[1]
     top = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+    if "--parts" in sys.argv:
+        for cls in ("and-count", "and-search", "phrase-count", "phrase-search"):
+            f = Path(f"{prefix}/prof-spo.{cls}.txt")
+            if not f.exists():
+                continue
+            _, _, _, _, engine = read(f, False)
+            print(f"## spo {cls}: the engine stage's {engine} samples by part\n")
+            print("| part | share | top self frames (share of the engine stage) |")
+            print("|---|---|---|")
+            for part, frames in sorted(PARTS_SEEN.items(), key=lambda kv: -sum(kv[1].values())):
+                n = sum(frames.values())
+                tops = "; ".join(f"`{k}` {v / max(engine, 1):.1%}" for k, v in frames.most_common(4))
+                print(f"| {part} | {n / max(engine, 1):.1%} | {tops} |")
+            print()
+        return
     for arm in ("spo", "x"):
         for cls in ("and-count", "and-search", "phrase-count", "phrase-search"):
             f = Path(f"{prefix}/prof-{arm}.{cls}.txt")

@@ -111,9 +111,10 @@ def attach(doc: dict[str, Any]) -> list[dict[str, Any]]:
     return reqs
 
 
-def engine_of(req: dict[str, Any]) -> tuple[float, dict[str, float], int] | None:
-    """us in M_ENG>M_SRCH, its gaps, and the segments built (P_SEG0) in it."""
+def engine_of(req: dict[str, Any]) -> tuple[float, dict[str, float], int, dict[str, int]] | None:
+    """us in M_ENG>M_SRCH, its gaps, the segments built (P_SEG0) in it, and how many times each gap ran."""
     total, gaps, segs, at = 0.0, defaultdict(float), 0, None
+    count: dict[str, int] = defaultdict(int)
     prev = None
     for ns, name in req["st"]:
         if name == "M_ENG":
@@ -122,12 +123,13 @@ def engine_of(req: dict[str, Any]) -> tuple[float, dict[str, float], int] | None
         if at is None or prev is None:
             continue
         gaps[f"{prev[1]}>{name}"] += (ns - prev[0]) / 1e3
+        count[f"{prev[1]}>{name}"] += 1
         segs += name == "P_SEG0"
         prev = (ns, name)
         if name == "M_SRCH":
             total += (ns - at) / 1e3
             at = prev = None
-    return (total, dict(gaps), segs) if total > 0 else None
+    return (total, dict(gaps), segs, dict(count)) if total > 0 else None
 
 
 def load(dirs: list[Path], runs: int) -> dict[str, list[dict[str, Any]]]:
@@ -147,7 +149,7 @@ def load(dirs: list[Path], runs: int) -> dict[str, list[dict[str, Any]]]:
                 r["pass"] = p
                 e = engine_of(r)
                 if e:
-                    r["eng"], r["gaps"], r["segs"] = e
+                    r["eng"], r["gaps"], r["segs"], r["gcount"] = e
                     r["x"] = any("XE_" in g for g in r["gaps"])
             out[arm].append({"pass": p, "reqs": reqs, "blocks": doc["blocks"]})
     return out
@@ -171,6 +173,13 @@ def split(reqs: list[dict[str, Any]]) -> dict[str, Any]:
                 acc[part_of(g, r["x"])] += v
         return {k: v / len(group) for k, v in acc.items()}
 
+    def counts(group: list[dict[str, Any]]) -> dict[str, float]:
+        acc: dict[str, float] = defaultdict(float)
+        for r in group:
+            for g, v in r["gcount"].items():
+                acc[part_of(g, r["x"])] += v
+        return {k: v / len(group) for k, v in acc.items()}
+
     def gapmeans(group: list[dict[str, Any]]) -> dict[str, float]:
         acc: dict[str, float] = defaultdict(float)
         for r in group:
@@ -184,20 +193,18 @@ def split(reqs: list[dict[str, Any]]) -> dict[str, Any]:
     qmed = sorted((statistics.median(r["eng"] for r in g), q) for q, g in byq.items())
     mq = qmed[(len(qmed) - 1) // 2][1]
     mgroup = byq[mq]
-    mparts_all: dict[str, list[float]] = defaultdict(list)
-    for r in mgroup:
-        pr = defaultdict(float)
-        for g, v in r["gaps"].items():
-            pr[part_of(g, r["x"])] += v
-        for k in set(pr) | set(mparts_all):
-            mparts_all[k].append(pr.get(k, 0.0))
+    # the median query's parts: means over its own p40-p60 draws, so they add up to those draws' mean stage
+    meng = sorted(r["eng"] for r in mgroup)
+    mmid = [r for r in mgroup if pct(meng, 40) <= r["eng"] <= pct(meng, 60)]
     return {
         "n": len(rs), "p50": statistics.median(eng), "p99": tail_at, "band_n": len(band),
         "band_mean": statistics.fmean(r["eng"] for r in band), "band": parts(band), "band_gaps": gapmeans(band),
         "segs": statistics.median(r["segs"] for r in rs), "tail_n": len(tail),
         "tail_mean": statistics.fmean(r["eng"] for r in tail), "tail": parts(tail),
         "mq": mq, "mq_eng": statistics.median(r["eng"] for r in mgroup),
-        "mq_parts": {k: statistics.median(v) for k, v in mparts_all.items()},
+        "mq_parts": parts(mmid), "mq_mid_mean": statistics.fmean(r["eng"] for r in mmid), "mq_mid_n": len(mmid),
+        "band_counts": counts(band),
+        "pass_p50": sorted(statistics.median(r["eng"] for r in rs if r["pass"] == p) for p in {r["pass"] for r in rs}),
         "qmed": {q: e for e, q in qmed},
     }
 
@@ -248,7 +255,8 @@ def main() -> None:
         for a in stamped:
             sp = split([r for p in arms[a] for r in p["reqs"] if r["cls"] == cls])
             res[f"{a}/{cls}"] = sp
-            cells.append(f"{sp['p50']:.1f} / {sp['band_mean']:.1f} ({sp['band_n']}) / {sp['p99']:.1f}; {sp['segs']:.0f} seg" if sp else "-")
+            cells.append(f"{sp['p50']:.1f} / {sp['band_mean']:.1f} ({sp['band_n']}) / {sp['p99']:.1f}; {sp['segs']:.0f} seg; "
+                         f"passes {'-'.join(f'{v:.1f}' for v in (sp['pass_p50'][0], sp['pass_p50'][-1]))}" if sp else "-")
         print(f"| {cls} | " + " | ".join(cells) + " |")
 
     for a in [x for x in ("sp", "xp") if x in arms]:
@@ -257,15 +265,18 @@ def main() -> None:
             if not sp:
                 continue
             print(f"\n## {a} {cls}: the engine stage's parts, us (band p40-p60 mean; median query {sp['mq']}; p99 tail mean)\n")
-            print("| part | site | band | median query | p99 tail |")
-            print("|---|---|---|---|---|")
+            print("| part | site | band | median query | p99 tail | gaps per request (band) |")
+            print("|---|---|---|---|---|---|")
             sites = {n: s for n, s, _ in PARTS}
             keys = sorted(set(sp["band"]) | set(sp["tail"]), key=lambda k: -sp["band"].get(k, 0.0))
             for k in keys:
-                print(f"| {k} | {sites.get(k, '')} | {sp['band'].get(k, 0.0):.2f} | {sp['mq_parts'].get(k, 0.0):.2f} | {sp['tail'].get(k, 0.0):.2f} |")
+                print(f"| {k} | {sites.get(k, '')} | {sp['band'].get(k, 0.0):.2f} | {sp['mq_parts'].get(k, 0.0):.2f} | {sp['tail'].get(k, 0.0):.2f} | {sp['band_counts'].get(k, 0.0):.1f} |")
             bs, ms, ts = sum(sp["band"].values()), sum(sp["mq_parts"].values()), sum(sp["tail"].values())
-            print(f"| **sum of parts** | | **{bs:.2f}** | **{ms:.2f}** | **{ts:.2f}** |")
-            print(f"| engine stage | | band mean {sp['band_mean']:.2f}, p50 {sp['p50']:.2f} (sum/p50 {bs / sp['p50']:.3f}) | {sp['mq_eng']:.2f} | {sp['tail_mean']:.2f} (n {sp['tail_n']}) |")
+            cs = sum(sp["band_counts"].values())
+            print(f"| **sum of parts** | | **{bs:.2f}** | **{ms:.2f}** | **{ts:.2f}** | **{cs:.1f}** |")
+            print(f"| engine stage | | band mean {sp['band_mean']:.2f}, p50 {sp['p50']:.2f} (sum/p50 {bs / sp['p50']:.3f}) "
+                  f"| p40-p60 draws' mean {sp['mq_mid_mean']:.2f} (n {sp['mq_mid_n']}), median {sp['mq_eng']:.2f} (sum/median {ms / sp['mq_eng']:.3f}) "
+                  f"| {sp['tail_mean']:.2f} (n {sp['tail_n']}), p99 {sp['p99']:.2f} | |")
             if show_gaps:
                 print("\nGaps at the band, us: " + ", ".join(f"{g} {v:.2f}" for g, v in sorted(sp["band_gaps"].items(), key=lambda kv: -kv[1])))
 

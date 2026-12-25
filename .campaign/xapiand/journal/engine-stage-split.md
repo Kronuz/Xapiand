@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: waiting on jobs 261224-205239-f3ad1a 261224-205240-6854ac 261224-205331-4f52eb 261224-205414-be6e9b 261224-205415-41cda8 261224-205821-ce6520 261224-205823-2efc1c
+State: waiting on jobs 261224-221548-4c822b
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,17 +27,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Profile p1 261224-205823-2efc1c (strict, after the load, the qfw load 261224-205821-ce6520 and the S/SP build):
   `sample` 6 s per class on spo and x (p1/prof-*.txt), then thread passes s,qfw / qfw,s (p1/{s,qfw}-{a,b}.json).
 - Ended the run while the jobs queue (an exclusive queue ahead; over 40 minutes).
+- r1 and p1 read (all done exit 0). Every class's parts sum to its engine p50 within 1.6% (sp), 1.0% (xp); the
+  median query's parts (means over its own p40-p60 draws) within 1.0%. S's engine stage is at or below X's at the
+  p50 (spe 46-53 us against xp 59-65), where query-fixed-cost's r1 read S at 90-154: that run's S also burned 2x X's
+  CPU (the hunt row). master's S (0.128-0.307 ms) is below query-floor-wiki's S-83c4af6df (0.151-0.353) in p1, so
+  no regression between them. query-fixed-cost's S loads to 235 MB where both others load to 191 MB.
+- Probe c1 261224-221548-4c822b (strict, cited before any head move): esp_cpu.sh runs query-fixed-cost's S
+  (Xapiand:639b81c20) and master's S each on its own load and on the other's, per-thread CPU: binary or data.
+- Scripts moved to docs/perf/engine-stage-split/ (as-run hashes in .scratch/.../as-run.sha256). espread.py: the
+  median query's parts are means over its p40-p60 draws (additive), gaps per part, per-pass p50s; espprof_read.py
+  --parts: the sampled engine stage by part.
 
 ## Next
 
-1. When the jobs end: `python3 espread.py 10 r1ab r1cd --gaps > r1/table.md` and `python3 espprof_read.py p1 20 >
-   p1/prof.md` in .scratch/xapiand/engine-stage-split/ (reads only; esp_stamp.sh's own espread call fails by design,
-   its argument list changed). Check: sp's parts sum to its engine p50 within 2% per class; spe/sq/sp engine p50s place
-   the probe overhead (F2); s/sa is the A/A; p1/s-*.json and qfw-*.json give the thread split at master and at
-   query-floor-wiki's S-83c4af6df (`espread.py 10 p1` prints the thread tables for any arms it finds; it knows s, sa, qfw,
-   spo, spe, sq, sp, x, xp, so add qfw to ARMS).
-2. If parts need a finer cut (a part over 30% of the engine stage with no profile answer), one more probe round.
-3. docs/perf/engine-stage-split.md: "Split" (A1) and "Quests" (A2), then State ready for review.
+1. When c1 ends: `python3 docs/perf/engine-stage-split/espread.py 10 .scratch/xapiand/engine-stage-split/c1` (the job
+   prints it too); the thread table names the thread that burns the extra CPU, if one does.
+2. docs/perf/engine-stage-split.md: "Split" (A1) and "Quests" (A2), then State ready for review, push.
 
 Scripts (all in .scratch/xapiand/engine-stage-split/): esp_build.sh (s, sp, xp builds), esp_stamp.sh (load | loadS |
 passes ab/cd), esprun.py (one arm's pass, per-thread CPU), threadcpu.py, espread.py (the split), esp_prof.sh and
@@ -46,8 +51,7 @@ probe/ (prospect.patch, x-engine.patch, x-probe.patch, http_lib-S.patch, qfc_pro
 
 ## Blocked on
 
-Nothing for the measurement. For landing: the scripts live in .scratch (the file set has only the note);
-lead, widen the file set to docs/perf/engine-stage-split/** if the scripts should land beside the note.
+Nothing.
 
 ## Evidence
 
