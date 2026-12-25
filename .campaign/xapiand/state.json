@@ -18371,6 +18371,21 @@
         ]
       },
       "text": "set merges-settle-at-stop: unlocks frees include/strata/core/catalog_transitions.hh, include/strata/core/index_open.hh, include/strata/core/index_merge.hh, include/strata/core/index_storage.hh, test/catalog_teardown_test.cc, test/background_merge_test.cc, test/merges_settle_test.cc, test/CMakeLists.txt, CMakeLists.txt, docs/mechanisms/merges-settle-at-stop.md for merges-settle-at-stop"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T02:42:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T02:42:40",
+      "by": "campaign",
+      "closed": "parked until=retired-segments-linger,indexing-allocations,cert-ca-replace; code side proven",
+      "id": "msg-1456",
+      "settles": {
+        "todo": "ab9e538d"
+      },
+      "text": "to do, critical path first:\ntodo: resume query-fixed-cost (nothing moved it for 2 h: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261225-005146-ede92c passed at 82ab8870e (test_query_fixed_cost and test_index_delete; the delete seam is now locked and keeps its callable alive, after 261225-000526-ae60fb caught a reset racing a delete's steps); new): `campaign status query-fixed-cost`, or park it with a reason"
     }
   ],
   "pins": [
