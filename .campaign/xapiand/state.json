@@ -58198,7 +58198,58 @@
       "updated": "2026-11-08T15:39:29"
     },
     "shutdown-applies-race": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T07:26:34",
+          "base": "9444927984ef6673227f4dff2c58237c26d39351",
+          "blobs": {
+            "docs/mechanisms/pool-shutdown.md": "100644:267dd9e3dfa714915953aebba311ccff4ff91e44",
+            "src/database/pool.cc": "100644:93fb2360910bb40f203f99b65dc6ccc1dcf88341",
+            "src/database/pool.h": "100644:9be577e612d6caf235abfc971e559c976c395ac0",
+            "src/database/shard.cc": "100644:d3096769dcab30d103cb82a6277b4a270e26fc11",
+            "src/database/shard_group.cc": "100644:588aedb2a8750576b7cd32c1fa875f860781df7b",
+            "src/database/shard_group.h": "100644:4df429d5ab51a410c8b56ae212a4c74b75c0fc86",
+            "tests/test_shutdown_applies.cc": "100644:200659fa7f3388b3584044ffc1a9d9df315f12d8",
+            "tests/test_shutdown_applies_follower.py": "100755:f7ae6b1085f1bba594bf47ba584e9d2075f05324"
+          },
+          "by": "review",
+          "commit": "a820532f2878957dc8ebf05cdfec99d24b421331",
+          "criteria": "7c68c0b164d2527f",
+          "diffs": {
+            "docs/mechanisms/pool-shutdown.md": "1bf5e9683b591486",
+            "src/database/pool.cc": "745860523f1674ea",
+            "src/database/pool.h": "3aa2c7677fd62670",
+            "src/database/shard.cc": "3f6cb3398a541647",
+            "src/database/shard_group.cc": "65f1e5cf51e51840",
+            "src/database/shard_group.h": "d1631deda913283f",
+            "tests/test_shutdown_applies.cc": "e885851e3d55be2b",
+            "tests/test_shutdown_applies_follower.py": "bf165f43af780857"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'export TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1; mkdir -p sar-run && cd sar-run && for i in $(seq 1 25); do echo \"run $i\"; ../build-tsan/bin/xapiand_test_shutdown_applies || exit 1; done; echo '\"'\"'runs 1 25 passed'\"'\"''",
+                  "commit": "e734c3ceb765167ca070ffdb364488f6e7185534",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-064442-c45901",
+                  "level": "light",
+                  "seconds": 383.0,
+                  "state": "done",
+                  "what": "A1/A2: test_shutdown_applies runs 1 25 of 50 (TSan) at e734c3ceb765"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "e7e8c616c0fb0f25b8ba76d7d7f406ca8469b117",
+          "reviewed": "7b7c8241281d0e94a7443a0f9f32a0df29066d69",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "stop-registry-task",
         "log-full-turn"
@@ -58234,7 +58285,7 @@
       "risk": "high",
       "status": "active",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T04:51:24",
+      "updated": "2026-12-25T07:26:34",
       "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
     },
     "single-flight-budget": {
