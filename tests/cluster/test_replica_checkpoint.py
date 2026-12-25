@@ -510,27 +510,31 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
         # D15: a FLUSH issued while that autocommit's flight, its barrier skipped, is held (SKIPPED_HOLD_MS) does not join
         # it: it takes its own turn once the flight ends, and the barrier refuses it there.
         held = re.compile(rf"The index \S*{index}\S* holds its skipped commit flight")
-        if not t.check(
-            t.until(lambda: bool(held.search(a.text()[mark:])), 10.0, 0.1),
-            f"{index}: {a.name} holds the skipped flight",
-        ):
-            return False
-        again = len(a.text())
-        if done.search(a.text()[mark:again]):
-            print(
-                f"  {index}: {a.name}'s skipped flight ended before the second FLUSH: this attempt reaches no D15 path"
+        turn = reached.search(a.text()[mark:])
+        after = mark + (turn.end() if turn else 0)
+        t.until(lambda: bool(held.search(a.text()[mark:]) or refused.search(a.text()[after:])), 10.0, 0.1)
+        if not held.search(a.text()[mark:]):
+            # The turn took the barrier, refused (no D1): no flight skipped it, and D1's check below decides.
+            print(f"  {index}: {a.name}'s autocommit's turn skipped no barrier: no skipped flight to join")
+        else:
+            again = len(a.text())
+            if done.search(a.text()[mark:again]):
+                print(
+                    f"  {index}: {a.name}'s skipped flight ended before the second FLUSH: this attempt reaches no D15 path"
+                )
+                return None
+            try:
+                st, _, text = t.http_put(
+                    a.http, "/?databases", "", FLUSH_SECONDS + SKIPPED_HOLD_MS / 1000, method="FLUSH"
+                )
+            except OSError as e:
+                st, text = 0, f"{type(e).__name__}: {e}"
+            t.until(lambda: bool(refused.search(a.text()[again:])), 5.0, 0.1)
+            t.check(
+                bool(refused.search(a.text()[again:])),
+                f"{index}: a FLUSH during {a.name}'s skipped flight does not join it: its own turn's barrier refuses it "
+                f"({st} {text[:120]})",
             )
-            return None
-        try:
-            st, _, text = t.http_put(a.http, "/?databases", "", FLUSH_SECONDS + SKIPPED_HOLD_MS / 1000, method="FLUSH")
-        except OSError as e:
-            st, text = 0, f"{type(e).__name__}: {e}"
-        t.until(lambda: bool(refused.search(a.text()[again:])), 5.0, 0.1)
-        t.check(
-            bool(refused.search(a.text()[again:])),
-            f"{index}: a FLUSH during {a.name}'s skipped flight does not join it: its own turn's barrier refuses it "
-            f"({st} {text[:120]})",
-        )
         if not t.check(
             t.until(lambda: bool(done.search(a.text()[mark:])), REACHED_SECONDS, 0.25),
             f"{index}: {a.name}, the ex-leader alone, completes its owed checkpoint with {[p.name for p in others]} stopped",
