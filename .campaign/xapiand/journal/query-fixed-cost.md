@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on jobs 261224-220943-66e39a 261224-220944-d19fac 261224-220956-4fb73b 261224-220959-618c74 261224-221002-51af26 261224-221005-4fcd4a 261224-221009-a1fb74 261224-221019-7b170d 261224-221022-3f6d9c 261224-221024-9080d1 261224-221027-700a3c 261224-221029-8443e3 261224-221032-d87f0c 261224-221034-5519a8 261224-221036-c5eea8 261224-221107-36efdb 261224-221108-5fc4d6 261224-221134-54a972 261224-221142-b7a5d3
+State: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261224-235810-868941 queued after two slot races (lead)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
