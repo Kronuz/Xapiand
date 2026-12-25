@@ -18204,6 +18204,21 @@
         "todo": "2156f6c0"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 2 h: S1 B1 fixed; design check confirm jobs 261224-194342-a548d2 261224-194344-8604d6 261224-194345-453015 261224-194346-bec0e6; new): `campaign status indexing-allocations`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T22:10:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T22:10:04",
+      "by": "campaign",
+      "closed": "resumed: a fresh contributor is reading r1 and writing the note",
+      "id": "msg-1446",
+      "settles": {
+        "todo": "97f528be"
+      },
+      "text": "to do, critical path first:\ntodo: resume engine-stage-split (its journal waits on jobs 261224-205239-f3ad1a, 261224-205240-6854ac, 261224-205331-4f52eb, 261224-205414-be6e9b, 261224-205415-41cda8, 261224-205821-ce6520 and 261224-205823-2efc1c, which passed 3 min ago; new): `campaign status engine-stage-split`, read them, or park it with a reason"
     }
   ],
   "pins": [
