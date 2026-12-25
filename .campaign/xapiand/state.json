@@ -144,21 +144,27 @@
       }
     },
     "indexing-allocations": {
-      "at": 1798135502.354995,
+      "at": 1798237540.996981,
       "base": {
-        "correctness": 0,
-        "design": 6
+        "correctness": 1,
+        "design": 8
       },
       "decisions": [
         {
           "at": "2026-12-24T12:05:04",
           "was": "converge indexing-allocations: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: No fix loop: the six evidence rounds are the design's build order (docs/design/indexing-allocations.md, Build order), each stage a new mechanism with its own counted bound: S2 (counted harness, take path; be824e, 49d2ec, b8d65d, 33a0c8, 832763, b9a1cb) and S3 (pmr documents from a per-thread builder, flat sorted values, the batch Region; f26cd00ee, jobs ff0d55..0007e8). The class that ends it is the design's allocation budget per stage; the S3 rulings (C-logs bound at 71.0/72.2 with S5 taking the strata DocField/DocValue 6.0, since src/engine/strata/shard.cc is held by drop-open-verify; D3.3, L1.5's seal, N20 and N21 to S5 after log-full-turn) are in the design's Build order. Remaining stages S4, S5, S1 (S1 waits on the owner's msgpack decision). One review at the end, per the quest.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "f2c06c1a1c8ad4664d50fe387580c883663e6b3c",
+          "at": "2026-12-25T16:25:44",
+          "was": "converge indexing-allocations: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per reviews/indexing-allocations-architecture.md (Xapiand:f2c06c1a1): not a loop; rule, no split. Land the S6 head when (1) S6's jobs pass; (2) the design's Proof of A3 runs as a pass/fail job tagged --for A3 (three counted loads per corpus, median at most 59.0 / 91.1, merges and request path as rows, peak RSS beside master's), failing at Xapiand:59d2f6a69; counts_all.sh stops being A3's evidence; (3) D3.3 gets a Debug-only seal on each pended document, set at the swap beside region->seal() and asserted by every mutator of engine::Document and StrataDocument, killing mutant b9ed5cc08 and the original B2 placed-record write; (4) CI green: harness/async_allowlist.tsv classifies the Region's four lock sections (handler.cc:3067, 3119, 3130, 3145) and lowers the lock_shard count to 24, the file joining the quest's set; (5) correctness accepted (B1 by the A3 job, B2 by the region runs). S7 and its 55 / 83 trigger leave the quest as hunt rows. A3 stays at 5x (D223); it splits into its own quest only if the wiki median misses 91.1.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6,
+      "evidence": 12,
       "ruling": {
-        "text": "No fix loop: the six evidence rounds are the design's build order (docs/design/indexing-allocations.md, Build order), each stage a new mechanism with its own counted bound: S2 (counted harness, take path; be824e, 49d2ec, b8d65d, 33a0c8, 832763, b9a1cb) and S3 (pmr documents from a per-thread builder, flat sorted values, the batch Region; f26cd00ee, jobs ff0d55..0007e8). The class that ends it is the design's allocation budget per stage; the S3 rulings (C-logs bound at 71.0/72.2 with S5 taking the strata DocField/DocValue 6.0, since src/engine/strata/shard.cc is held by drop-open-verify; D3.3, L1.5's seal, N20 and N21 to S5 after log-full-turn) are in the design's Build order. Remaining stages S4, S5, S1 (S1 waits on the owner's msgpack decision). One review at the end, per the quest."
+        "text": "Per reviews/indexing-allocations-architecture.md (Xapiand:f2c06c1a1): not a loop; rule, no split. Land the S6 head when (1) S6's jobs pass; (2) the design's Proof of A3 runs as a pass/fail job tagged --for A3 (three counted loads per corpus, median at most 59.0 / 91.1, merges and request path as rows, peak RSS beside master's), failing at Xapiand:59d2f6a69; counts_all.sh stops being A3's evidence; (3) D3.3 gets a Debug-only seal on each pended document, set at the swap beside region->seal() and asserted by every mutator of engine::Document and StrataDocument, killing mutant b9ed5cc08 and the original B2 placed-record write; (4) CI green: harness/async_allowlist.tsv classifies the Region's four lock sections (handler.cc:3067, 3119, 3130, 3145) and lowers the lock_shard count to 24, the file joining the quest's set; (5) correctness accepted (B1 by the A3 job, B2 by the region runs). S7 and its 55 / 83 trigger leave the quest as hunt rows. A3 stays at 5x (D223); it splits into its own quest only if the wiki median misses 91.1."
       }
     },
     "indexing-restructure": {
@@ -18577,6 +18583,120 @@
         "todo": "b5b7e69c"
       },
       "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says waiting on jobs 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064711-c55edd 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T10:26:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T10:26:56",
+      "by": "campaign",
+      "closed": "engine-stage-split landed at merge 2bd904cdacaa, pushed",
+      "id": "msg-1469",
+      "settles": {
+        "todo": "c73132a5"
+      },
+      "text": "to do, critical path first:\ntodo: land engine-stage-split (nothing keeps it from landing; new): `campaign land engine-stage-split`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T11:39:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T11:39:57",
+      "by": "campaign",
+      "closed": "duplicate-boot-clock held by the lead: cluster_process_single failed with the same DELETE tokens 503 in 2 of its 4 suites; A/B at its head (5b1cfc, 0 of 20) and on master (975f9c, pending) decides attribution before any merge or land",
+      "id": "msg-1470",
+      "settles": {
+        "todo": "bc9bfbe8"
+      },
+      "text": "to do, critical path first:\ntodo: finish duplicate-boot-clock (nothing moved it for 2 h: ready for review at ad3d3f2beb335fe4e7e613fbd3fafe129d2c8c07 (lead 2026-12-25: master merged; the suite reruns after delete-race-whole landed); to land: master changed 18 files since quest/xapiand/duplicate-boot-clock branched (e.g. docs/perf/engine-stage-split.md): merge master into it (`campaign land duplicate-boot-clock --merge-main`); new): `campaign land duplicate-boot-clock --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T11:45:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T11:45:13",
+      "by": "campaign",
+      "closed": "shutdown-applies-race's correctness was re-accepted at f7a6f7af4962 with every evidence job rerun green there; its 'Not run' items are hunt rows (sweep and bound closes, shutdown wall time at 10k/100k); it waits only on the CI rerun of 51810347734 (runner shutdown)",
+      "id": "msg-1471",
+      "settles": {
+        "todo": "33b3d0f2"
+      },
+      "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says ready for review at b2790b649b8d753eb76d7d58b3385dd3eb6d659b (lead 2026-12-25: master merged and the async allowlist classified; the evidence reruns at this code); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T12:03:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T12:03:14",
+      "by": "indexing-allocations",
+      "closed": "added tests/test_group_chunk.cc and tests/test_restore_batch.cc to indexing-allocations' files",
+      "id": "msg-1472",
+      "text": "indexing-allocations S5a: two more tests call ShardApplication's old hook (app->transaction(state, e) returning an optional) and do not build at the pin bump: tests/test_group_chunk.cc:98 and tests/test_restore_batch.cc:85, a 4-line change each to the new bool transaction(state, e, t). Please add both to the file set; until then I commit the pin bump with the in-set files and build named targets only, and fold those two into the next commit."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T12:14:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T12:14:36",
+      "by": "indexing-allocations",
+      "closed": "ruled (a): consensus stays at bc89f1a in indexing-allocations; cert-ca-replace keeps its consensus bump with identity.cc and takes CMakeLists.txt back after indexing-allocations lands; recorded in both quest files",
+      "id": "msg-1474",
+      "text": "indexing-allocations S5a: consensus 2aa14c6 does not build here: src/cluster/identity.cc:372 (no conversion from JoinToken to Identity; consensus c9620a7 changed ct::join), which cert-ca-replace's own identity.cc commits (e9fc2c49b..0ccef3eec) adapt, outside this file set. I put consensus back at bc89f1a (Xapiand:661c87eb5) so the strata/prospect bump verifies; strata b0d2321f builds over it as 153f0d02 did. Options: (a) recommended: cert-ca-replace keeps its consensus bump with its identity.cc changes and lands it after this quest; (b) add src/cluster/identity.* to this file set and I port only the join call. Tell me if you rule (b)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T14:58:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T14:58:22",
+      "by": "campaign",
+      "closed": "both reviews already accepted (design at ed94b96, correctness at 9093b49 with C1 confirmed by 261225-135538-a799fd); status set to review; it waits only on the macOS x86_64 CI rerun (runner lost communication)",
+      "id": "msg-1476",
+      "settles": {
+        "todo": "ad3b07eb"
+      },
+      "text": "to do, critical path first:\ntodo: review consensus-make-before-break (its journal says waiting on jobs 261225-135538-a799fd 261225-135541-ae348b 261225-135545-4cb5de (ready for review at consensus:9093b49, C1 fixed by D8; CI running at it); then launch its correctness and design review; required probes, the last round's Not run: correctness: No local or TSan build of my own (CI's TSan passed at this head). macOS, ASan/UBSan and gcc CI were still running when this was written. C2 was read, not run. The probe checks one shutdown shape (host 1's `drain()` with no call in flight). It does not check a rotation racing a peer's `drain()`, or a peer that `drain()`s and then `stop()`s, where calls should end `not_connected` or `timed_out`. N5's 30 s was read, not run.; new): `campaign set consensus-make-before-break status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T15:45:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T15:45:05",
+      "by": "campaign",
+      "closed": "read: all 8 fix-round jobs passed; A3 met on logs (47.72), short on wiki (94.44 vs 91.1); parked until prospect-merge-positions lands for the prospect bump and recount",
+      "id": "msg-1477",
+      "settles": {
+        "todo": "4789a6cd"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-allocations (its journal waits on jobs 261225-135216-eb299e, 261225-135425-be1e6c, 261225-135430-24eace, 261225-135455-34f2bf, 261225-135457-8a8fa7, 261225-135500-6a1b2c, 261225-135502-561b50 and 261225-135511-e77bbc, which passed 1 min ago; new): `campaign status indexing-allocations`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T16:00:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T16:00:42",
+      "by": "campaign",
+      "closed": "architecture review launched (reviews/indexing-allocations-architecture.md, Opus max); the converge ruling follows it and cites its commit",
+      "id": "msg-1478",
+      "settles": {
+        "todo": "8f2f96f5"
+      },
+      "text": "to do, critical path first:\ntodo: converge indexing-allocations (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-allocations --ruling TEXT`"
     }
   ],
   "pins": [
@@ -20464,6 +20584,7 @@
         }
       },
       "after": [
+        "consensus-make-before-break",
         "indexing-allocations",
         "log-full-turn"
       ],
@@ -20502,8 +20623,7 @@
         "tests/cluster/test_cluster_node.cc",
         "src/cluster/membership_root.*",
         "src/cluster/node.*",
-        "tests/cluster/CMakeLists.txt",
-        "tests/cluster/test_root_pin_index.cc"
+        "tests/cluster/CMakeLists.txt"
       ],
       "history": [
         {
@@ -20536,7 +20656,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-25T10:00:12",
+      "updated": "2026-12-25T11:49:49",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -27321,6 +27441,204 @@
       "updated": "2026-11-24T06:46:14",
       "worktree": "../consensus-wt/xapiand/consensus-join-v2"
     },
+    "consensus-make-before-break": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:00:05",
+          "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "blobs": {
+            "CMakeLists.txt": "100644:01ff7cd7d7108563cbf56f252a86baa69fcaee26",
+            "docs/mechanisms/host-connection.md": "100644:80545c73749f9514983b837596845d0503d1fe61",
+            "docs/mechanisms/host-transport.md": "100644:818d1404a55cf9b74af84992571852b3b5da54e5",
+            "docs/mechanisms/rpc-lane.md": "100644:4395137ddd9840ef26ab5b5242591a082a888581",
+            "include/consensus/transport/host_transport.h": "100644:31cfb7ff63461e392336af75c89b4c281fb64f6b",
+            "include/consensus/transport/links.h": "100644:c5e90afc7478d1dfca030ccb0d591523f5ee0356",
+            "include/consensus/transport/rpc.h": "100644:cb9de2d99bead6b15951fc04a9d60c92685707a2",
+            "test/transport/groups_test.cc": "100644:6839ff743508d842437fb77790aa85e8ebf8b72a",
+            "test/transport/mutant_commit.py": "100755:0bff03f72e404818b2c41103534129e37742e04c",
+            "test/transport/rotate_test.cc": "100644:0fc957cffbc717dda9274e29e5dfb156a63f836e",
+            "test/transport/rpc_host_test.cc": "100644:df6b26cc65101773fdbcda3a3d298f68717eba17",
+            "test/transport/rpc_mutants.py": "100644:6346b55ad5aa1eb1fd200b3a904361b21fc738d4",
+            "test/transport/rpc_test.cc": "100644:e489e1f49d5850b705da2c309cc70aed525f41a4"
+          },
+          "by": "review",
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": "a7172240e2e83777",
+          "diffs": {
+            "CMakeLists.txt": "77a876541879f849",
+            "docs/mechanisms/host-connection.md": "d50580e59fa70299",
+            "docs/mechanisms/host-transport.md": "e85719220c3459ab",
+            "docs/mechanisms/rpc-lane.md": "b7ad3e8753e1aa70",
+            "include/consensus/transport/host_transport.h": "14e8b40dfdaa3457",
+            "include/consensus/transport/links.h": "ba89ceee9976f07d",
+            "include/consensus/transport/rpc.h": "f09bb85e589e6589",
+            "test/transport/groups_test.cc": "a81784482d91c77d",
+            "test/transport/mutant_commit.py": "e68fa4c40d4ccf89",
+            "test/transport/rotate_test.cc": "5027340be7ffe9c6",
+            "test/transport/rpc_host_test.cc": "a7a6019db28b10b9",
+            "test/transport/rpc_mutants.py": "625d870abe2ad7ba",
+            "test/transport/rpc_test.cc": "318edc1f0e7c4cad"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build -R 'consensus_transport_(rpc|rpc_host_(fetch|shutdown|peer-shutdown)|rotate_(calls|peer-calls|drain-by|held-caller|held-server|stream-both))$' --output-on-failure",
+                  "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-135538-a799fd",
+                  "level": "light",
+                  "seconds": 18.4,
+                  "state": "done",
+                  "what": "A1 A2 C1: rpc, rpc_host fetch/shutdown/peer-shutdown, rotate calls/peer-calls/drain-by/held-*/stream-both"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "8a97ef2b0ee489d714c33daee328c206f4c1c25a",
+          "reviewed": "ed94b96174b911cb5fa179129de59b59c92a1dac",
+          "verdict": "CHANGES"
+        },
+        "design": {
+          "at": "2026-12-25T13:27:17",
+          "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "blobs": {
+            "CMakeLists.txt": "100644:d01dd6f68fc5fdf4d68fa0c5e093f09f4e996e99",
+            "docs/mechanisms/host-connection.md": "100644:80545c73749f9514983b837596845d0503d1fe61",
+            "docs/mechanisms/host-transport.md": "100644:818d1404a55cf9b74af84992571852b3b5da54e5",
+            "docs/mechanisms/rpc-lane.md": "100644:70163538ac57891df33426281b0f9861cb8e9f56",
+            "include/consensus/transport/host_transport.h": "100644:34a1c3a907aa55afbc8d69d26963857c666a2350",
+            "include/consensus/transport/links.h": "100644:c5e90afc7478d1dfca030ccb0d591523f5ee0356",
+            "include/consensus/transport/rpc.h": "100644:d4a3e2a59811ed573175726cbfd6a29b71844d7c",
+            "test/transport/groups_test.cc": "100644:6839ff743508d842437fb77790aa85e8ebf8b72a",
+            "test/transport/mutant_commit.py": "100755:0bff03f72e404818b2c41103534129e37742e04c",
+            "test/transport/rotate_test.cc": "100644:0fc957cffbc717dda9274e29e5dfb156a63f836e",
+            "test/transport/rpc_host_test.cc": "100644:ae8efb4d7d6de3b93afae8f39e339d5b1a999501",
+            "test/transport/rpc_mutants.py": "100644:91558b2d3aff3760d9143489151e6c6c8ac6bf3a",
+            "test/transport/rpc_test.cc": "100644:e489e1f49d5850b705da2c309cc70aed525f41a4"
+          },
+          "by": "review",
+          "commit": "ed94b96174b911cb5fa179129de59b59c92a1dac",
+          "criteria": "a7172240e2e83777",
+          "diffs": {
+            "CMakeLists.txt": "4db02b9302492b9d",
+            "docs/mechanisms/host-connection.md": "d50580e59fa70299",
+            "docs/mechanisms/host-transport.md": "e85719220c3459ab",
+            "docs/mechanisms/rpc-lane.md": "560dd0ad45cddf7d",
+            "include/consensus/transport/host_transport.h": "73e62389e8b76663",
+            "include/consensus/transport/links.h": "ba89ceee9976f07d",
+            "include/consensus/transport/rpc.h": "3886345c8369c8a6",
+            "test/transport/groups_test.cc": "a81784482d91c77d",
+            "test/transport/mutant_commit.py": "e68fa4c40d4ccf89",
+            "test/transport/rotate_test.cc": "5027340be7ffe9c6",
+            "test/transport/rpc_host_test.cc": "9b1d1b11c6d3d480",
+            "test/transport/rpc_mutants.py": "3eb1d2cbbae3c3a0",
+            "test/transport/rpc_test.cc": "318edc1f0e7c4cad"
+          },
+          "findings": {},
+          "note": "",
+          "review": "8233b627e42ed450f770af3f26be6dbfef49e5cb",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [],
+      "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+      "branch": "quest/xapiand/consensus-make-before-break",
+      "checks": [
+        {
+          "cmd": "ci:macos-arm64",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        },
+        {
+          "cmd": "ci:linux-tsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "tsan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/**",
+        "src/transport/**",
+        "test/transport/**",
+        "docs/**",
+        "CMakeLists.txt",
+        "test/CMakeLists.txt"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T16:31:13",
+          "ci": {
+            "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+            "runs": [
+              51839690765
+            ]
+          },
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": {
+            "A1": "261225-135538-a799fd; fails without: 261225-122125-515fef, 261225-131231-b5e2ec, 261225-131235-20a9a4, 261225-131238-3a32e4, 261225-131241-8976c7, 261225-135545-4cb5de",
+            "A2": "261225-135538-a799fd; fails without: 261225-122129-041740",
+            "A3": "261225-135541-ae348b; fails without: 261225-122133-8763fd, 261225-131244-499766, 261225-131247-beb2bb",
+            "A4": "[artifact] docs/mechanisms/rpc-lane.md \"Rotation: make-before-break\" (lifecycle, \"A call at each event\", failure rows, checks), host-transport.md \"A lane's links\", host-connection.md rule 2, at consensus:ed94b96",
+            "A5": "CI green at 9093b493aa01"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "reason": "",
+          "tested": "9093b493aa01aa1711da33f27f4e79b75975088a"
+        }
+      ],
+      "lenses": [
+        "correctness",
+        "design"
+      ],
+      "messages": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "consensus:make-before-break"
+      ],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "landed",
+      "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
+      "updated": "2026-12-25T16:31:24",
+      "worktree": ""
+    },
     "consensus-recover-gate": {
       "accepted": {
         "durability": {
@@ -31580,7 +31898,6 @@
       ],
       "consumes": [],
       "files": [
-        "tests/test_engine_strata*.cc",
         "docs/dev/strata-fields.md"
       ],
       "history": [
@@ -31627,7 +31944,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-25T03:37:02",
+      "updated": "2026-12-25T12:47:10",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
@@ -31963,19 +32280,55 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T12:31:02",
+          "ci": {
+            "carried": true,
+            "commit": "b5b4aa14a150a7aa99e3143f734966a03a102d8f",
+            "runs": [
+              51486836809
+            ]
+          },
+          "commit": "28b8c83157fcf62dff0d8221f76d725f1e81a11a",
+          "criteria": {
+            "A1": "261223-195514-4b566e (passed at b5b4aa14a150; only 2 merges from main since, none touching its files); fails without: 261223-195522-d008a7",
+            "A2": "261223-195514-4b566e (passed at b5b4aa14a150; only 2 merges from main since, none touching its files); fails without: 261223-195527-91aed0",
+            "A3": "261223-195536-6ba547 (passed at b5b4aa14a150; only 2 merges from main since, none touching its files)",
+            "A4": "CI green at b5b4aa14a150 (carried to 6d7bae45258c across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "6d7bae45258c080e5a6ee9038832ec42e936c026",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-115442-cce158",
+              "level": "light",
+              "seconds": 1247.2,
+              "state": "done",
+              "what": "duplicate-boot-clock check build-test at 6d7bae45258c"
+            }
+          ],
+          "final": true,
+          "from": "a31045f383239b248b9ed5ec2a9e9afb39361a81",
+          "reason": "",
+          "tested": "6d7bae45258c080e5a6ee9038832ec42e936c026"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A supervisor's restart after a leader re-election is admitted: DuplicateClock restarts at the first answer naming an election",
-      "updated": "2026-12-24T02:41:03",
-      "worktree": "../Xapiand-wt/xapiand/duplicate-boot-clock"
+      "updated": "2026-12-25T12:32:35",
+      "worktree": ""
     },
     "e2e-harness": {
       "accepted": {},
@@ -32392,16 +32745,49 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T10:26:13",
+          "ci": {
+            "commit": "c47611736e9c009f494abbbd9d278935c9ee8ee2",
+            "runs": [
+              51804456179
+            ]
+          },
+          "commit": "2bd904cdacaa9eb66f7d20aaac7129470f2f5844",
+          "criteria": {
+            "A1": "[artifact] `docs/perf/engine-stage-split.md` \"Split\" on a clean load: S's parts within 1.1% of its p50 and 0.3% of the median query in every class; X's within 1.5% but and/search at the p50 (-3.9%, its band mean below a sparse p50; median query -0.1%); A/A (s/sa, spe/sq, halves, the r2 repeat) and the probe's cost by stage. Jobs at Xapiand:411535b40, all exit 0: builds 261225-084934-31a3a2 (S, SP), 261225-084935-a45e89 (XP); load 261225-084936-f6d1c0 (loadstate clean, before and after); strict 261225-084938-5f5670 (passes a, b), 261225-084939-1cf642 (c, d)",
+            "A2": "[artifact] `docs/perf/engine-stage-split.md` \"Quests\": changes A-C with predicted cuts, the clean-load residuals (four estimates) against the recomputed and F7's, the quests' first criteria in the three sets, the hunt row's per-thread split (clean: S 0.65-1.01x X's CPU, no worker; dirty: one worker 0.13-0.51 ms per request). Jobs at Xapiand:411535b40, all exit 0: qfw load 261225-084937-5956da; profile 261225-084941-9cf780; CPU probe 261225-084942-1f2ea9"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "c47611736e9c009f494abbbd9d278935c9ee8ee2",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-092318-b5ec43",
+              "level": "light",
+              "seconds": 839.4,
+              "state": "done",
+              "what": "engine-stage-split check build-test at c47611736e9c"
+            }
+          ],
+          "final": true,
+          "from": "05555e2b51165ea35a232ed7d2ac43295bd1f108",
+          "reason": "",
+          "tested": "c47611736e9c009f494abbbd9d278935c9ee8ee2"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-25T09:08:07",
+      "updated": "2026-12-25T10:26:34",
       "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
@@ -38921,7 +39307,8 @@
         "doc-views-strata",
         "doc-views-prospect",
         "msgpack-map-pool",
-        "shutdown-applies-race"
+        "shutdown-applies-race",
+        "prospect-merge-positions"
       ],
       "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
       "branch": "quest/xapiand/indexing-allocations",
@@ -38956,22 +39343,51 @@
         "CMakeLists.txt",
         "src/engine/strata/shard.h",
         "src/engine/strata/shard.cc",
-        "src/engine/strata/values.h"
+        "src/engine/strata/values.h",
+        "src/database/shard_group.h",
+        "src/database/shard_group.cc",
+        "src/database/shard.cc",
+        "src/engine/shard.h",
+        "tests/test_group_chunk_group.cc",
+        "tests/test_journal_replay.cc",
+        "tests/cluster/test_root_admit_rate.cc",
+        "tests/cluster/test_root_pin_index.cc",
+        "tests/test_shard_group.cc",
+        "tests/test_group_chunk.cc",
+        "tests/test_restore_batch.cc",
+        "src/database/pool.h",
+        "src/database/shard.h",
+        "tests/test_group_prepare.cc",
+        "tests/test_engine_strata.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
         "design",
         "correctness"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-25T12:46:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-25T12:46:21",
+          "by": "indexing-allocations contributor",
+          "closed": "added tests/test_engine_strata.cc to the file set; send the full-build list in one message",
+          "id": "msg-1",
+          "text": "D3.3 changes engine::WriteArgs::finalise to return the record (it no longer touches the document): tests/test_engine_strata.cc:100 sets a finalise that adds a term to the document, so it needs the file set (the hook becomes a record change, checked on the stored data). A full test build may name more callers of prepare's old stamping; I will list them in one message after it."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "S5 part 1 at 1c0fcfde9 (pmr names/values; 70.0->64.1 C-logs, 54.3->52.2 C-wiki); the pin bump breaks at shard_group.h:269 and needs shard_group/shard.cc, held by shutdown-applies-race; resumes with the files widened when it lands",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T04:04:52",
+      "updated": "2026-12-25T16:26:56",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
@@ -52914,6 +53330,111 @@
       "title": "prospect callers off key_prefix (F3)",
       "updated": "2026-11-08T15:41:07"
     },
+    "prospect-merge-positions": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:49:00",
+          "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "blobs": {
+            "docs/mechanisms/document-views.md": "100644:f18a087b1b32523faa5ca672e8028b13e507fc9c",
+            "docs/mechanisms/merge-positions.md": "100644:c638755ba42e85c4fe2acc3925e0f0f47f8abb26",
+            "include/prospect/merge.hh": "100644:87139ce8bb1c42ad23836574baae84f1392b3eb3",
+            "include/prospect/reader.hh": "100644:c99dcb6abb45fe50137ec16416798affecfd9857",
+            "test/merge_positions_test.cc": "100644:8e6c2ac8eba83e4418cb251b10f1c079e2078d2d"
+          },
+          "by": "review",
+          "commit": "00012a95c23da2c7667c80b2c1754cffbc93d4a8",
+          "criteria": "bfe8f32209bd2e03",
+          "diffs": {
+            "docs/mechanisms/document-views.md": "a975efdb091cf059",
+            "docs/mechanisms/merge-positions.md": "0b85a4069cc72c2a",
+            "include/prospect/merge.hh": "fb1e578fffb6d909",
+            "include/prospect/reader.hh": "3b007f2f95b01f75",
+            "test/merge_positions_test.cc": "3511fcd18326246c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "678f4bdab96b60d8818fa10a3209a9fcaafb9017",
+          "reviewed": "de44b6611e06900397ea9f93739e370f1550ab64",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [],
+      "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+      "branch": "quest/xapiand/prospect-merge-positions",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/prospect/merge.hh",
+        "include/prospect/reader.hh",
+        "test/merge_test.cc",
+        "test/merge_positions_test.cc",
+        "test/background_merge_test.cc",
+        "test/CMakeLists.txt",
+        "docs/mechanisms/merge-positions.md",
+        "docs/mechanisms/document-views.md"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T15:52:23",
+          "ci": {
+            "commit": "de44b6611e06900397ea9f93739e370f1550ab64",
+            "runs": [
+              51840645826
+            ]
+          },
+          "commit": "00012a95c23da2c7667c80b2c1754cffbc93d4a8",
+          "criteria": {
+            "A1": "261225-140404-f7880a (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md); fails without: 261225-143635-ff919e",
+            "A2": "261225-140404-f7880a (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md)",
+            "A3": "261225-140410-b357c9 (passed at de44b6611e06; ignores docs-only docs/mechanisms/document-views.md); fails without: 261225-140413-235399, 261225-140417-eb0523",
+            "A4": "261225-140423-755e2a (build-test, `campaign verify`: 64 of 64; holds at 00012a9, docs-only); [ci] CI run 51840645826 at de44b66: 8 of 9 green (both sanitizers, FreeBSD, Linux, macOS x86_64); macos-arm64 \"not acquired by Runner\" (infrastructure, no test ran): rerun for the lead; no run for the docs-only 00012a9",
+            "A5": "[artifact] docs/mechanisms/merge-positions.md (prospect:de44b66)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+              "commit": "de44b6611e06900397ea9f93739e370f1550ab64",
+              "docs": [
+                "docs/mechanisms/document-views.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-140423-755e2a",
+              "level": "light",
+              "seconds": 710.8,
+              "state": "done",
+              "what": "prospect-merge-positions check build-test at de44b6611e06"
+            }
+          ],
+          "final": true,
+          "from": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "reason": "",
+          "tested": "00012a95c23da2c7667c80b2c1754cffbc93d4a8"
+        }
+      ],
+      "lenses": [
+        "correctness"
+      ],
+      "messages": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../prospect",
+      "risk": "high",
+      "status": "landed",
+      "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
+      "updated": "2026-12-25T15:52:28",
+      "worktree": ""
+    },
     "prospect-min-should-match": {
       "accepted": {
         "correctness": {
@@ -56592,6 +57113,46 @@
       "title": "RocksDB fairness audit and mechanism spec",
       "updated": "2026-11-08T15:39:20"
     },
+    "root-close-answers-pending": {
+      "accepted": {},
+      "after": [
+        "cert-ca-replace"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.h",
+        "src/cluster/membership_root.cc",
+        "src/cluster/node.h",
+        "src/cluster/node.cc",
+        "src/cluster/server.h",
+        "src/cluster/server.cc",
+        "src/cluster/joins.cc",
+        "src/manager.cc",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_cert_renewal.cc",
+        "docs/mechanisms/node-teardown.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A closing root answers every call still in progress, and a node's teardown never throws",
+      "updated": "2026-12-25T12:38:02"
+    },
     "root-close-deadline": {
       "accepted": {
         "correctness": {
@@ -58278,10 +58839,11 @@
     "shutdown-applies-race": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-25T07:26:34",
-          "base": "9444927984ef6673227f4dff2c58237c26d39351",
+          "at": "2026-12-25T11:43:38",
+          "base": "18100397e5c0de71ec2d52231f5ae9ef77c40e24",
           "blobs": {
             "docs/mechanisms/pool-shutdown.md": "100644:267dd9e3dfa714915953aebba311ccff4ff91e44",
+            "harness/async_allowlist.tsv": "100644:bceb3e263a40746ff55dd8bf6fceb49707b15c64",
             "src/database/pool.cc": "100644:93fb2360910bb40f203f99b65dc6ccc1dcf88341",
             "src/database/pool.h": "100644:9be577e612d6caf235abfc971e559c976c395ac0",
             "src/database/shard.cc": "100644:d3096769dcab30d103cb82a6277b4a270e26fc11",
@@ -58291,10 +58853,11 @@
             "tests/test_shutdown_applies_follower.py": "100755:f7ae6b1085f1bba594bf47ba584e9d2075f05324"
           },
           "by": "review",
-          "commit": "a820532f2878957dc8ebf05cdfec99d24b421331",
+          "commit": "f7a6f7af4962d2dfeebcb59412ad30fafd3ce141",
           "criteria": "7c68c0b164d2527f",
           "diffs": {
             "docs/mechanisms/pool-shutdown.md": "1bf5e9683b591486",
+            "harness/async_allowlist.tsv": "21bc7785d7459f09",
             "src/database/pool.cc": "745860523f1674ea",
             "src/database/pool.h": "3aa2c7677fd62670",
             "src/database/shard.cc": "3f6cb3398a541647",
@@ -58308,21 +58871,27 @@
               "jobs": [
                 {
                   "cmd": "sh -c 'export TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1; mkdir -p sar-run && cd sar-run && for i in $(seq 1 25); do echo \"run $i\"; ../build-tsan/bin/xapiand_test_shutdown_applies || exit 1; done; echo '\"'\"'runs 1 25 passed'\"'\"''",
-                  "commit": "e734c3ceb765167ca070ffdb364488f6e7185534",
+                  "commit": "f7a6f7af4962d2dfeebcb59412ad30fafd3ce141",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261225-064442-c45901",
+                  "job": "261225-095442-ea0329",
                   "level": "light",
-                  "seconds": 383.0,
+                  "seconds": 436.5,
                   "state": "done",
-                  "what": "A1/A2: test_shutdown_applies runs 1 25 of 50 (TSan) at e734c3ceb765"
+                  "what": "A1/A2: test_shutdown_applies runs 1 25 of 50 (TSan) at f7a6f7af4962"
                 }
               ],
               "kind": "gap",
               "reproduced": false
             }
           },
-          "note": "",
+          "fix_scope": {
+            "paths": [
+              "harness/async_allowlist.tsv"
+            ],
+            "reason": "harness/async_allowlist.tsv only: rows classifying the closers' locks, waits and two env-gated test sleeps for the async lint; no mechanism, read by harness/async_check.py alone"
+          },
+          "note": "re-accepted at the merged head after the allowlist commit; all evidence rerun green there",
           "review": "e7e8c616c0fb0f25b8ba76d7d7f406ca8469b117",
           "reviewed": "7b7c8241281d0e94a7443a0f9f32a0df29066d69",
           "verdict": "CHANGES"
@@ -58353,19 +58922,69 @@
         "src/database/shard.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T11:48:23",
+          "ci": {
+            "carried": true,
+            "commit": "a5c7fb7f90ada500375c99fbe3adaa4cea588474",
+            "runs": [
+              51800627721
+            ]
+          },
+          "commit": "bb7117dbb46284c97a221d0faf2160121ff864c3",
+          "criteria": {
+            "A1": "261225-095442-ea0329 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095447-594eae (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095427-72cd88 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-053114-8bebe6, 261225-053117-2d6be0, 261225-053119-8df28a",
+            "A2": "261225-095442-ea0329 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095447-594eae (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095436-1975e2 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files)",
+            "A3": "261225-095457-2ff3f0 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-053117-2d6be0, 261225-053119-8df28a",
+            "A4": "[artifact] docs/mechanisms/pool-shutdown.md",
+            "A5": "261225-105242-49fdb7 (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095422-febe1d (passed at f7a6f7af4962; only 1 merge from main since, none touching its files), 261225-095452-fe0f2b (passed at f7a6f7af4962; only 1 merge from main since, none touching its files); fails without: 261225-064711-c55edd"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "f7a6f7af4962d2dfeebcb59412ad30fafd3ce141",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-105242-49fdb7",
+              "level": "light",
+              "seconds": 1470.8,
+              "state": "done",
+              "what": "shutdown-applies-race check build-test at f7a6f7af4962"
+            }
+          ],
+          "final": true,
+          "from": "84533b901e3c54bb35b77889eaa43438867b1c9d",
+          "reason": "",
+          "tested": "bb7117dbb46284c97a221d0faf2160121ff864c3"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-25T03:51:03",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "bb7117dbb462",
+          "at": "2026-12-25T03:51:03",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead ruling (quest file Decision 2026-12-25): option B; src/database/shard.cc added to the file set; faultlab link on master at a12fec57c. A fresh contributor is building it."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T08:33:58",
-      "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
+      "updated": "2026-12-25T11:48:49",
+      "worktree": ""
     },
     "single-flight-budget": {
       "accepted": {

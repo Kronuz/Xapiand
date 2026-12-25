@@ -127,6 +127,9 @@ public:
 	// `index` is the catalog slot's (D169): the transactions are built against its field table at apply.
 	explicit ShardApplication(const prospect::index& index) : index_(&index) { }
 
+	// The writes whose apply XAPIAND_GROUP_APPLY_DELAY_US slowed, every group's, counted before each waits (tests only).
+	static inline std::atomic<std::uint64_t> delayed_writes{0};
+
 	void effects(const state& s, const strata::group::entry& e, strata::group::file_set& files);
 	std::optional<prospect::transaction> transaction(const state& s, const strata::group::entry& e) const;
 	void advance(state& s, const strata::group::entry& e);

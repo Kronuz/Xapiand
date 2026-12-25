@@ -1832,7 +1832,7 @@ checked_settings(IndexResolverLRU& resolver, const std::string& index, const Msg
 
 
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound, bool relayed)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 
@@ -1849,6 +1849,10 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	}
 	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
 	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
+	if (relayed && writable && recorded.empty()) {
+		// A relayed write follows the record its sender placed by, or writes nothing: the stale relay's 503.
+		throw engine::Error(engine::errc::busy, strings::format("Index {} has no record here: the group this write was relayed to is no shard of it", repr(index)));
+	}
 	IndexSettings requested;
 	if ((writable || creates) && clustered) {
 		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);

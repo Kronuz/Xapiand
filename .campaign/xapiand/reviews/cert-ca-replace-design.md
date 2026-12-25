@@ -496,3 +496,139 @@ check that consensus 2aa14c6 aborts a draining link at `drain_by` and not later 
 check that admission and the first directory are never delivered together; if they were, D10
 would narrow only, not close. The replacing write's effect on CaDriver's `trusting` deadline
 accounting was checked only by reading ca-replace.md:186-190.
+
+## Re-check (the merged-head decider, Xapiand:c3587e0c9)
+
+Commit: c3587e0c9dc1
+Verdict: CHANGES
+Date: 2026-12-25
+
+Scope: the lead's converge ruling of 2026-12-25 (architecture review Xapiand:df3abb825), which
+said rotate-stall and the no-rotation control at the merged head decide F4. The code reviewed is
+d5dc0c700's: c3587e0c9 and be60710a7 only touch the journal. Read: the quest file, the design note
+and the mechanism note at the head, every earlier round, both architecture reviews, the journal,
+the two decider jobs' logs, consensus 2aa14c6's `host_transport.h` (the pinned source in the
+quest's slot), and the Xapiand callers on the rpc lane.
+
+### Evidence I relied on
+
+- 261225-100508-03b6db (stall-control, d5dc0c700): passed. Two 64 MiB streams land and read back
+  with no rotation, and the load sees no refusal. With the A9 re-cache in the test, master's stall
+  and master's record 503 do not show without a rotation.
+- 261225-100509-606c5e (rotate-stall, d5dc0c700, run 1): failed 3 checks. Generation 2's stream
+  answered 503 "The root's record of 'stall' is not available" after 12.56 s, and the blob read
+  back 404. Two load writes at node3 answered 503 `not_leader: 2`. In-window p99 was 7.04 s
+  (generation 2) and 7.31 s (generation 3). `rotate_aborted` and `unverified` were 0 everywhere.
+
+### What I checked myself
+
+One rerun at d5dc0c700 with every node log kept: job 261225-104247-87c8cf, from
+`.scratch/xapiand/review-cert-ca-replace-design/rotate-stall-logs.sh` (`CLUSTER_PROCESS_KEEP=1`,
+`CA_STALL_REPORT`). Its outputs are under the job's `out/`: node1-4.log, stall-report.json with
+each in-window call, and the host load before and after. The host load was 4.1 on 16 CPUs at the
+start, against about 9 for run 1. The run failed 1 check:
+
+- Both streams landed (204) and read back by value. Every settle had `unverified` 0, every node
+  loaded one CA after settle, `rotate_aborted` was 0, and both windows stayed within the bound.
+- Three load writes at node3 were refused: doc135 503 `not_leader: 2` (generation 2), doc479 503
+  `not_leader: 2` and doc483 503 `expired` (generation 3).
+- In-window p99 was 4.01 s (generation 2) and 8.01 s (generation 3). Out-of-window p99 was 0.26 s
+  and 0.31 s. Every in-window call over 1 s was at node3, and node3 is the end that reaches
+  node2's `/ca/` shard (`ca/.__3`) across the draining link:
+  - Generation 2: counts of 2.00 s, 2.06 s and 2.00 s, and a write of 4.01 s (the 503).
+  - Generation 3: writes of 4.00 s (503) and 8.01 s (503 `expired`).
+- Generation 3, clean liveness evidence. node2 led the root (node2.log 10:56:55.16, "it leads the
+  root") and rotated at 10:56:59.00 with the stream to node3 started on that link. node2 then
+  judged node 3 `up -> suspect` at 10:56:59.75 and `-> down` at 10:57:00.26, and `down -> up` at
+  10:57:11.83, just after the stream ended. node3's own standing went down from 10:57:00.07 to
+  10:57:11.89.
+- Generation 2: node1 led the root (node1.log 10:55:52.55), off the draining node2-node3 link.
+  No node was judged down, and the stream's record read did not fail.
+
+### Answers to the four risks
+
+1. **Neither F4's class nor A9.** F4's class is "a call that cannot end, held on a draining link",
+   that is, the fate of the started call. Here the started call ends: the stream landed across both
+   rotations in the rerun, and across the sender's rotation in run 1, with `rotate_aborted` 0. What
+   fails is every call queued behind it. The design names this as break-before-make's priced cost:
+   design ca-replace.md:366-370 says "a queued call whose own deadline comes first ends `timed_out`
+   unsent", and failure row :532. Its gap is which calls those are.
+   - The cluster's own traffic rides the drained rpc lane with deadlines far shorter than a stream:
+     the keepalive at 500 ms (`membership_node.cc:612`), a root ask at 2 s (`shard_map.cc:286`,
+     `:434`), and a forward's share at half the write deadline (`write_route.cc:247-258`, `:298`).
+     Raft is not on that lane: it goes on Control, which a rotation closes and redials at once
+     (consensus `host_transport.h:1276-1290`, `:1973-1981`).
+   - A9 is ruled out. The control passed at the same head with the same re-cache. In run 1, nodes
+     1 and 4 log no transitions in generation 2, while node2 judged itself down from 10:34:53.0 to
+     10:35:03.97. So node3, the rotating end, led the root (inferred), and node2's post-body record
+     ask queued on the same draining link as its own stream. It answered 503 at the stream's end.
+     In the rerun the root leader was off that link, and the record read succeeded.
+2. **A design gap, not load.** The rerun at load 4.1 shows the same shape as run 1 at load 9. Any
+   started call on a link between a node and the root leader that outlives `interval x down_after`
+   (1.5 s) makes the non-leader end go silent at the root for the rest of that call:
+   - The leader's sweep judges it at `membership_liveness.cc:42-46` (in `sweep`, :78-89).
+   - The node's own standing is judged at `membership_node.cc:508-525`.
+   - The node is alive and serving throughout. Liveness then drives routing (`pickable`,
+     `write_route.cc:213-217`), `resigning`'s up set, and the settle reload's "judged down" row
+     (mechanisms ca-replace.md:271).
+
+   The design says nothing about liveness during a rotation. Its only rows are a member down for
+   other reasons. It needs to say that, under break-before-make, a rotation can make an up node
+   look down. The fix is not "liveness excuses a draining link": that would be a second mechanism,
+   and it hides a real death for up to `drain_by`. The fix is to stop queueing that traffic behind
+   the drain (D14).
+3. **The acceptance is right; rule it as follows.** A1's parenthetical is the gate ("writes and
+   searches between nodes never refused during it"). The title's "cluster-wide outage" is the
+   motivation, not a looser gate.
+
+   A1 allows:
+   - a call that waits on the drain and then answers 2xx, whatever its latency (N16's 1 s in-window
+     p99 opens make-before-break but does not fail A1);
+   - an internal `never_ran` resend that ends 2xx;
+   - a transport `timed_out` only for a call whose own client deadline is shorter than the stall.
+     No call in rotate-stall's load qualifies: its client timeout is 30 s.
+
+   A1 forbids any client-visible non-2xx answer to a write or search during the replacement:
+   - 503 with any text (`not_leader`, `expired`, the record's "not available", `unavailable`);
+   - 504, `aborted` or a closed connection;
+   - the stream failing.
+
+   A `not_leader` 503 that the route makes from an expired forward share (`write_route.cc:313-316`,
+   `:329-334`: the follower names the leader already tried) is a refusal, even with Retry-After 1.
+   So the test's check (test_ca_replace.py:1404-1407) is right. All five refusals across the two
+   runs fail A1.
+4. **The ruling stands on F4 and fails on A1.** F4 is closed: across 4 generations in 2 runs,
+   `unverified` was 0 across every settle and `rotate_aborted` was 0. So is the settle clause:
+   every node loaded one CA after settle, and each window was inside its bound. The decider found
+   something new, and N16 decides it, as the lead ruled on 2026-12-23:
+   - In-window p99 was 7.04 s, 7.31 s, 4.01 s and 8.01 s, every one above 1 s, so the
+     make-before-break follow-up opens.
+   - Five calls were refused, so A1 fails until that follow-up lands.
+
+   Amendment: open the D7 consensus follow-up now. It needs an rpc lane per link, with the redial
+   taking the slot while old calls finish (design :372-381). Bump its pin here, and make A1
+   `rotate-stall` wait for it. The bundle, the driver, the settle and the cut are ready for their
+   evidence round. A1 `live` and `live-file`, A2, A3 and every mutant can run at the head now. None
+   of them puts a long call on a rotating link (`live` had 0 of 720 refused).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D14 | yes | defect | this branch | Break-before-make cannot meet A1. A rotation's drain queues every call to that peer behind the slowest started call on the link (consensus 2aa14c6, `host_transport.h:1276-1290`), and the cluster's own traffic has the shortest deadlines: keepalive 500 ms (`membership_node.cc:612`), root ask 2 s (`shard_map.cc:286`), a forward's half share (`write_route.cc:247-258`). With a 12 s stream on the link, writes are refused (503 `not_leader: 2`, `expired`), the root's record read fails, and the non-leader end is judged down for the stream's rest. The design's stall section (design :352-370) and row :532 price latency only. | Jobs 261225-100509-606c5e and 261225-104247-87c8cf. Rerun node2.log 10:56:59.00 rotate, 10:56:59.75 node 3 suspect, 10:57:00.26 down, 10:57:11.83 up. 5 refused writes, all at node3 across the draining link. In-window p99 4.0-8.0 s at load 4.1. | Open D7's follow-up per N16: make-before-break in consensus (an rpc lane per link, design :372-381), then bump the pin. Test: rotate-stall unchanged, plus a check that no node is judged down in a window (node logs) and that the root leader stays put (D15). It must pass at the new pin. Fails-without: these two jobs at 2aa14c6. The design note and the mechanism note state that under the current pin a rotation with a started call longer than 1.5 s on a link to the root leader makes the other end look down. | break-before-make's queued calls (D7's trade) | "" (D7, round 2, priced latency only) |
+| D15 | yes | gap | this branch | The root leader moved at the drain's end in both runs, unattributed. Run 1: node3 lost the lead at about 10:35:03.7 (node3 standing down 10:35:03.78) when the generation 2 stream ended, and node2 led at generation 3. Rerun: node1, which was off the draining link, stood down at 10:56:08.99, the stream's end (`up -> suspect -> down` in one tick, `membership_node.cc:519-525`), and node2 led at generation 3. Raft rides Control, which rotated 13 s earlier, so the drain should not touch it. | Rerun node1.log 10:56:08.99, node2.log 10:56:55.16. Run 1 node3/node2 tails. | Attribute it from the kept logs plus one diagnostic run (root group term and vote lines). If it is D14's class, D14's test closes it. If not, add a test: rotate-stall's check that the root leader is unchanged across each window. | root leadership across a rotation | "" |
+| N26 | no | nit | this branch | The mechanism note's row (mechanisms ca-replace.md:273, "a rotation's Control close deposes groups, `not_leader` for about a second") does not match the runs. Every `not_leader` here is the route's own refusal after an expired forward share, not a deposition (no shard group changed leader in the rerun's windows). | Rerun node logs, `write_route.cc:313-334`. | Rewrite the row as D14's case. | | |
+| N27 | no | nit | this branch | Timed's load is serial across nodes (test_ca_replace.py:1197-1212). One 4-8 s call stalls every node's next call, so a window holds 28-51 calls against 448-630 before, and the refused count is a lower bound. | stall-report.json in the rerun's job out | A thread per node. Report the in-window calls per node. | | |
+| N28 | no | nit | this branch | docs/perf/ca-replace-rotation-stall.md's earlier rows (in-window p99 0.007-0.12 s) were measured while F4's causes cut or stalled the drain, so the stall was never really measured. The architecture review's "N16's trigger is unmet" rests on them. | perf note :27-34 | Replace them with the four merged-head rows above. | | |
+
+### Not run
+
+- No make-before-break build exists, so D14's fix is unproven.
+- D15 is not attributed: no root group term or vote lines were captured.
+- The mutant `settle-on-reports` against rotate-stall (architecture review section 3, item 3) was
+  not run.
+- I did not check whether the route's half share for a follower that can only redirect
+  (`possible`, `write_route.cc:247-258`) is a master defect. It turns a slow leader into a 503
+  with or without a CA (a hunt candidate).
+- The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
+  design`.

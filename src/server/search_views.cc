@@ -3044,7 +3044,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		}
 	}
 	// A relay names a group its sender placed: the serving node never places again, it serves that shard or refuses.
-	if (request.http_req != nullptr && relayed_group(*request.http_req) != 0) {
+	const bool relayed = request.http_req != nullptr && relayed_group(*request.http_req) != 0;
+	if (relayed) {
 		creates = false;
 	}
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
@@ -3055,7 +3056,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, bound_of(request));
+																		   paths.size() == 1 ? recorded : nullptr, bound_of(request), relayed);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
