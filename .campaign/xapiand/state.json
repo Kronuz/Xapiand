@@ -24782,6 +24782,37 @@
       "updated": "2026-11-18T20:33:26",
       "worktree": ""
     },
+    "cluster-test-resend": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py",
+        "tests/cluster/test_cluster_parity.py",
+        "tests/test_query_dsl_date_http.py",
+        "tests/test_serialize_validation_date_http.py",
+        "tests/test_index_delete_http.py",
+        "docs/dev/flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
+      "updated": "2026-12-25T17:07:49"
+    },
     "cluster-vm-tier": {
       "accepted": {
         "correctness": {
