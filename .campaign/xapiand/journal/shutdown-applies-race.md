@@ -47,7 +47,7 @@ code (F1's refusal, the closers' close_for_shutdown call) is unchanged, so their
 |---|---|
 | A1 | 261225-064442-c45901, 261225-064442-c6f4a6 (test_shutdown_applies, 5 arms, runs 1-25 and 26-50); 261225-064442-2d7ef4 (follower case); fails-without: 261225-053114-8bebe6, 261225-053117-2d6be0, 261225-053119-8df28a |
 | A2 | 261225-064442-c45901, 261225-064442-c6f4a6; 261225-064442-bc2a05 (test_indexing_restructure_crash) |
-| A3 | 261225-053117-2d6be0, 261225-053119-8df28a; the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown` |
+| A3 | 261225-064442-c45901 (A1's test at the code), killing the mutants 261225-053117-2d6be0, 261225-053119-8df28a; the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown` |
 | A4 | [artifact] docs/mechanisms/pool-shutdown.md |
 | A5 | 261225-064454-31c016 (campaign verify: build-test); 261225-064441-78c132 (test_node's two abandon cases, S1 and S2: passed); 261225-064452-06a3f9 (S2's sweep: second signal, autocommit drain, let-finish); fails-without S2: 261225-064711-c55edd (second signal and registry cases at mutant/shutdown-applies-race/joinable-closers, Xapiand:0c39a3fdb, only pool.cc's S2 fix reverted on Xapiand:c3f294cc6), and round 1's 261225-053121-95bf6b, 261225-062756-6da828 (the abandon case at Xapiand:30656ba35); [ci] CI at the pushed head |
 
