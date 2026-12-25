@@ -18112,6 +18112,21 @@
         "todo": "c9b96917"
       },
       "text": "to do, critical path first:\ntodo: review doc-views-strata (its journal says waiting on jobs 261224-160932-679bf5 261224-160936-5831b5 261224-160942-a44485 261224-160946-7f8d4a 261224-160950-773e94 261224-160955-fc8548 261224-161007-731528 261224-161011-c91d90 261224-161014-e73b9b 261224-161018-a297c6 (round 1 at strata:159c2ff6, pushed); then launch its correctness review; new): `campaign set doc-views-strata status=review`\ntodo: resume indexing-allocations (nothing moved it for 3 h: S1 design revised under D227, for the lead's design check; new): `campaign status indexing-allocations`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T19:41:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T19:41:58",
+      "by": "campaign",
+      "closed": "delete-race-whole landed (d6d396179); doc-views-strata's jobs read, in correctness review; master-rows-red waits for cluster-flakes (its lsof fix is in that quest's file)",
+      "id": "msg-1439",
+      "settles": {
+        "todo": "dd7546a3"
+      },
+      "text": "to do, critical path first:\ntodo: resume doc-views-strata (its journal waits on jobs 261224-160932-679bf5, 261224-160936-5831b5, 261224-160942-a44485, 261224-160946-7f8d4a, 261224-160950-773e94, 261224-160955-fc8548, 261224-161007-731528, 261224-161011-c91d90, 261224-161014-e73b9b and 261224-161018-a297c6, which ended (done, failed, timeout) 80 min ago; new): `campaign status doc-views-strata`, read them, or park it with a reason\ntodo: land delete-race-whole (nothing keeps it from landing; new): `campaign land delete-race-whole`\ntodo: resume master-rows-red (nothing moved it for 65 min: blocked on cluster-flakes (the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, its file); the A1 doc and arm64 harness fixes landed as an increment at 17e87ba91; new): `campaign status master-rows-red`, or park it with a reason"
     }
   ],
   "pins": [
