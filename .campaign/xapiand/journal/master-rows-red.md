@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: waiting on jobs 261224-210154-e680a7 (A2 cluster_process single/tokens/removed), 261224-210203-4a32b2 (suite); then dispatch runs (A3)
+State: waiting on jobs 261224-210154-e680a7 (A2), 261224-210203-4a32b2 (suite) and dispatched runs freebsd 51713803149, arm64 51713809267 at dd713e0c5 (A3; lead polls CI)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,7 +36,7 @@ The cluster-flakes landing (test_cluster_process.py); the owner (ALLOW, a D217-c
 |---|---|
 | A1 | `docs/dev/platform-rows-red.md` (runs and log lines cited per row) |
 | A2 | t2_stored_asan: `harness/stored_stream.sh` makes a committed write to the leaver's id before counting; local, `quiet light`, Release binary at strata:153f0d02 (master's pin, Xapiand:c07956382's build): fixed script passes (7 volumes), master's script fails `volumes 7 -> 8, GET 200`, the CI line. t10_lua: `docs/dev/flakes.md` entry (lead msg: no harness change). lsof and ALLOW: pending (Blocked on) |
-| A3 | <no evidence yet> |
+| A3 | dispatched at dd713e0c5: FreeBSD run 51713803149 (builds only), arm64 run 51713809267; the rows' proof is the landing's master run |
 
 Also examined, out of scope: arm64 ctest single-run failures cluster_process_admission (run 51233168105,
 Xapiand:1ea51227f) and cluster_server_root_leave (run 51488494689, Xapiand:5bb1d531a); FreeBSD run 49899764934
