@@ -3099,7 +3099,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 	}
 	// A read passes every gate at once while no delete holds or awaits any: the one load each pass makes first, with
 	// nothing suspending after it, so a delete that starts later is met at the open as today.
-	if (!writes && gates.quiet()) {
+	if (!writes) {
 		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
 		co_return deleted;
 	}
