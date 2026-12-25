@@ -372,7 +372,7 @@ Turn::release() noexcept
  */
 
 task::task<Turn>
-ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
+ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
 {
 	L_CALL("ShardEndpoint::take_turn(({}))", readable_flags(flags));
 
@@ -402,22 +402,8 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 	}
 	Turn taken(std::move(guard), held, index_);
 	if (unapplied_) {
-		// The autocommit's checkpoint at a replica that does not lead skips the barrier: there it would await the
-		// leader, and the checkpoint, which cuts what applied, may be what the leader's next append needs room for.
-		bool skips = false;
-		if (use == TurnUse::chore && group_ && (co_await leadership(*group_)).term == 0) {
-			L_INFO("The index {} takes its autocommit's turn with an ack=none write unapplied, at a replica that does not lead", repr(to_string()));
-			skips = true;
-		}
-		if (!skips) {
-			try {
-				co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
-			} catch (const std::exception& exc) {
-				L_WARNING("The index {} could not apply an ack=none write before its turn: {}", repr(to_string()), exc.what());
-				throw;
-			}
-			unapplied_ = false;
-		}
+		co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
+		unapplied_ = false;
 	}
 	co_return taken;
 }
@@ -1032,37 +1018,6 @@ remove_if_empty(const std::filesystem::path& dir)
 }
 
 }  // namespace
-
-
-void
-DatabasePool::measure_open(std::string_view key, LogMeasure& measure)
-{
-	std::lock_guard<std::mutex> lk(measures_mtx_);
-	if (const auto it = measures_.find(key); it != measures_.end()) {
-		it->second = &measure;
-	} else {
-		measures_.emplace(std::string(key), &measure);
-	}
-}
-
-
-void
-DatabasePool::measure_closed(std::string_view key, const LogMeasure& measure) noexcept
-{
-	std::lock_guard<std::mutex> lk(measures_mtx_);
-	if (const auto it = measures_.find(key); it != measures_.end() && it->second == &measure) {
-		measures_.erase(it);
-	}
-}
-
-
-bool
-DatabasePool::settled_unpinned(std::string_view key)
-{
-	std::lock_guard<std::mutex> lk(measures_mtx_);
-	const auto it = measures_.find(key);
-	return it != measures_.end() && it->second->settle();   // decided here, scheduled by the caller once unlocked
-}
 
 
 std::optional<std::string>

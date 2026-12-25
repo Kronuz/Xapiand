@@ -460,9 +460,6 @@ ShardApplication::advance(state& s, const strata::group::entry& e)
 			open.upload = s.next++;
 		}
 	}
-	if (advanced) {
-		advanced(e.command.size());
-	}
 }
 
 
@@ -873,16 +870,15 @@ checkpoint(ShardGroup& shard_group)
 	co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	std::exception_ptr error;
 	try {
-		// What applied before the capture is behind the bundle once it publishes.
-		const auto bytes = shard_group.applied_bytes.load();
-		const auto entries = shard_group.applied_entries.load();
+		// What was placed before the capture is behind the bundle once it publishes.
+		const auto bytes = shard_group.placed_bytes.load();
+		const auto entries = shard_group.placed_entries.load();
 		const auto published = co_await shard_group.group.checkpoint();
 		shard_group.checkpointed.store(published.through, std::memory_order_release);
-		shard_group.cut(bytes, entries);
+		raise(shard_group.cut_bytes, bytes);
+		raise(shard_group.cut_entries, entries);
 		if (shard_group.on_checkpoint) {
-			// On the chore, between two applies, under the caller's turn: no peer is awaited (shard-checkpoint.md).
-			co_await task::schedule_on{shard_group.chore()};
-			shard_group.on_checkpoint();
+			co_await shard_group.group.read_applied([&](prospect::index&) { shard_group.on_checkpoint(); });
 		}
 	} catch (const kronuz::consensus::closed&) {
 		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
@@ -914,54 +910,13 @@ shard_config(const GroupMarker& marker, std::optional<std::string> closed, const
 
 ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std::optional<std::string> closed, kronuz::journal::IO& directory_,
 					   prospect::index& index, std::size_t log_bytes) :
-	LogMeasure(log_bytes),
 	app(index),
 	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, groups_.chore(marker_.group)),
 	groups(&groups_),
 	marker(marker_),
-	directory(&directory_)
+	directory(&directory_),
+	bound_bytes(log_bytes)
 {
-	app.advanced = [this](std::size_t bytes) { counted(bytes); };
-}
-
-
-void
-LogMeasure::counted(std::size_t bytes)
-{
-	applied_bytes.fetch_add(bytes);
-	applied_entries.fetch_add(1);
-	const auto now = log_bytes();
-	if (now > peak_bytes.load(std::memory_order_relaxed)) {
-		peak_bytes.store(now, std::memory_order_relaxed);   // only the chore writes it
-	}
-	if (owes() && !owed.exchange(true) && owe) {
-		owe(true);
-	}
-}
-
-
-void
-LogMeasure::cut(std::size_t bytes, std::size_t entries) noexcept
-{
-	raise(cut_bytes, bytes);
-	raise(cut_entries, entries);
-}
-
-
-bool
-LogMeasure::settle() noexcept
-{
-	owed.store(false);
-	return owes() && !owed.exchange(true);
-}
-
-
-void
-LogMeasure::settled(bool failed)
-{
-	if (settle() && owe) {
-		owe(!failed);   // no further apply may come to owe it (a full log, a replica alone)
-	}
 }
 
 
@@ -1052,13 +1007,19 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	std::exception_ptr error;
 	std::optional<strata::group::answer> out;
+	const auto bytes = entry.size();
+	// On the loop, at the placement: counts the entry toward the log's measure (L1).
+	auto placed = [&shard_group, bytes](cs::Placement) {
+		shard_group.placed_bytes.fetch_add(bytes);
+		shard_group.placed_entries.fetch_add(1);
+	};
 	// A proposal refused for a full log waits on a checkpoint that cuts it, run in the turn (T1) and taking the turn
 	// when it holds only a pin, then proposes again: other writers may refill what the cut freed, so it waits on as
 	// many as it meets. Each step retires a command's worth of the cut log, so the next proposal fits once one cut.
 	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(entry, level));
+			out.emplace(co_await shard_group.group.propose(entry, level, {}, placed));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
@@ -1089,9 +1050,9 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	if (error) {
 		std::rethrow_exception(error);
 	}
-	if (proposer == Proposer::in_turn && shard_group.owes()) {
-		// The pressure trigger: a holder of the turn pays the owed checkpoint before the turn passes on (L1). The
-		// write stands whatever it answers; a failed checkpoint leaves the owed autocommit to pay it (`owed`).
+	if (proposer == Proposer::in_turn && shard_group.pressed()) {
+		// The pressure trigger: the log is cut before the turn passes on. The write stands whatever it answers; a
+		// failed checkpoint leaves the next full log to checkpoint again.
 		try {
 			co_await checkpoint(shard_group);
 		} catch (const std::exception& exc) {

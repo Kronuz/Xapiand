@@ -141,9 +141,6 @@ public:
 	// earlier term): its space is freed only by the next checkpoint, which the shard then owes.
 	std::function<void()> freed;
 
-	// Called on the group's chore once each entry applied, any kind, with its payload's size (ShardGroup's measure).
-	std::function<void(std::size_t)> advanced;
-
 private:
 	// The command an entry applies, its staged bytes read by its effects (they read the file set; the
 	// transaction, which follows them at the same entry, cannot).
@@ -230,42 +227,8 @@ void write_file(kronuz::journal::IO& directory, std::string_view name, std::stri
 // snapshots on as the root's, the log's bound `log_bytes` and LOG_ENTRIES, consensus's default timing and quiescence.
 kronuz::consensus::GroupOptions shard_group_options(const GroupMarker& marker, std::size_t log_bytes);
 
-// The log a replica applied past its last cut, and the owed checkpoint it schedules, at every role
-// (docs/mechanisms/shard-checkpoint.md). `owed`: the owed checkpoint's autocommit is scheduled or running. It is set
-// once the log is past half, and cleared only at that autocommit's end, which schedules it again while owes() holds.
-struct LogMeasure {
-	explicit LogMeasure(std::size_t bound) noexcept : bound_bytes(bound) {}
-
-	const std::size_t bound_bytes;   // the log's bound in bytes it opened with
-	// What applied and the part a published checkpoint cut, counted at each apply on the chore. All four only grow: a
-	// checkpoint raises `cut_*` to what applied before it began, so checkpoints that overlap never subtract twice.
-	std::atomic<std::size_t> applied_bytes{0}, applied_entries{0}, cut_bytes{0}, cut_entries{0};
-	std::atomic<std::size_t> peak_bytes{0};   // the most `log_bytes()` reached since the open
-	std::atomic<bool> owed{false};
-	// Marks and schedules the owed checkpoint (the shard's autocommit): `now` posted at once, else on the autocommit's
-	// debounce; nothing once the stop began (the debounce stopped, or the control loop cleared), since the close
-	// checkpoints what applied. It never runs the autocommit on its caller's thread.
-	std::function<void(bool now)> owe;
-
-	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return applied_bytes.load() - cut; }
-	std::size_t log_entries() const noexcept { const auto cut = cut_entries.load(); return applied_entries.load() - cut; }
-	// What applied since the last cut is at or past half the bound in bytes or entries: a checkpoint is owed.
-	bool owes() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
-
-	// On the chore, after each apply: counts it; past half the bound with nothing owed, owes a checkpoint at once.
-	void counted(std::size_t bytes);
-	// A published checkpoint cut what applied before its capture (`bytes`, `entries`, read then).
-	void cut(std::size_t bytes, std::size_t entries) noexcept;
-	// At the end of an autocommit, and of the open: clears `owed`; while owes() holds, owes again, on the debounce
-	// after a failure (`failed`), else at once (what applied meanwhile, or the replay, is past half already).
-	void settled(bool failed);
-	// settled()'s decision alone, atomics only, for a caller under a lock: clears `owed`, and true when it owes again
-	// (`owed` set again), which the caller schedules once it unlocks.
-	bool settle() noexcept;
-};
-
 // A shard's group and its application, over the catalog slot's directory and index, on the node's one journal host.
-struct ShardGroup : LogMeasure {
+struct ShardGroup {
 	using group_type = strata::group::group<ShardApplication>;
 
 	ShardApplication app;
@@ -273,6 +236,7 @@ struct ShardGroup : LogMeasure {
 	cluster::Groups* groups;
 	GroupMarker marker;
 	kronuz::journal::IO* directory;   // the slot's, where the file set lives; blobs are read through it
+	const std::size_t bound_bytes;   // the log's bound in bytes it opened with
 	std::optional<ChunkedIds> ids;   // this leader's chunked-command ids, on the loop
 	std::atomic<std::uint64_t> checkpointed{0};   // the log index the last checkpoint() published through
 	// Run on the chore after every checkpoint() publishes, with the index as it committed it: the engine's view
@@ -281,6 +245,13 @@ struct ShardGroup : LogMeasure {
 	// Takes the shard's turn and runs checkpoint() in it (ShardEndpoint::checkpoint_in_turn): a pinned proposer's,
 	// which holds no turn (Proposer::pinned).
 	std::function<task::task<void>()> checkpoint_in_turn;
+
+	// The log placed and the part a published checkpoint cut, counted at each placement on the loop: the pressure
+	// trigger's measure (L1). All four only grow: a checkpoint raises `cut_*` to what was placed before it began, so
+	// checkpoints that overlap never subtract twice; entries placed during a checkpoint stay counted.
+	std::atomic<std::size_t> placed_bytes{0}, placed_entries{0}, cut_bytes{0}, cut_entries{0};
+	std::size_t log_bytes() const noexcept { const auto cut = cut_bytes.load(); return placed_bytes.load() - cut; }
+	std::size_t log_entries() const noexcept { const auto cut = cut_entries.load(); return placed_entries.load() - cut; }
 
 	// `closed` is the record its last close in this process kept, so the reopen resumes its term with no election.
 	ShardGroup(cluster::Groups& groups, const GroupMarker& marker, std::optional<std::string> closed, kronuz::journal::IO& directory,
@@ -291,6 +262,9 @@ struct ShardGroup : LogMeasure {
 	// stays stored closed, and a frame for it wakes it. The close runs before closing(): the transport carries its frames.
 	void stored();
 	void closing();
+
+	// A placement left the log at or past half its bound in bytes or entries: the pressure trigger (L1).
+	bool pressed() const noexcept { return log_bytes() >= bound_bytes / 2 || log_entries() >= LOG_ENTRIES / 2; }
 
 	// Blocks the calling thread (never the loop or the chore) until the group applied everything committed when
 	// it was called: a linearizable read's barrier (D4). `at`, if any, then reads the state and the index on the chore.
@@ -360,7 +334,7 @@ engine::errc refusal_kind(kronuz::consensus::RejectReason reason) noexcept;
 // closing group raises errc::not_available. A full log (LogFull) checkpoints, in the turn, and proposes again; a log
 // still full, or a refusal that passes with time (busy, not the leader, not ready), raises errc::busy naming
 // consensus's reason (a 503); any other refusal (too large, a duplicate request) is a proposer's bug, errc::internal.
-// A proposer in the turn that leaves a checkpoint owed pays it before it answers (L1).
+// A proposer in the turn whose placement left the log pressed checkpoints before it answers (L1).
 task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer);
 
 // Awaits, from any scheduler and on the caller's, until the group applied everything committed when it was called: a
@@ -387,5 +361,5 @@ task::task<std::uint64_t> next_chunked_id(ShardGroup& shard_group);
 // A checkpoint of the group (D16), started on its loop from any scheduler and answered on the caller's: the shard's
 // commit, the pressure trigger's and a full log's. It writes the index on the chore, so its caller holds the shard's
 // turn (T1). Never from a commit hook (D169): the checkpoint's chore takes the index's write lease. The group's
-// `on_checkpoint`, if any, then runs on the chore, still in the turn; it awaits no peer.
+// `on_checkpoint`, if any, then runs on the chore.
 task::task<void> checkpoint(ShardGroup& shard_group);
