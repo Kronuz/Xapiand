@@ -18142,6 +18142,21 @@
         "todo": "38357192"
       },
       "text": "to do, critical path first:\ntodo: resume cluster-flakes (its journal waits on jobs 261224-185134-90b609, 261224-185138-2207a7, 261224-185141-b1e087, 261224-185143-bcab56, 261224-185145-dc2c50, 261224-185148-1d1b26, 261224-185201-a5459f, 261224-185203-ac44bd, 261224-185205-3d9e10, 261224-185208-d74b26, 261224-185210-6033cc, 261224-185212-0f220c, 261224-185215-d93968, 261224-185219-8ce7ca, 261224-185306-21f4b7, 261224-185225-8baeb8 and 261224-185309-34c112, which passed 2 min ago; new): `campaign status cluster-flakes`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T20:56:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T20:56:16",
+      "by": "campaign",
+      "closed": "query-floor-table landed; routing-504-window started",
+      "id": "msg-1442",
+      "settles": {
+        "todo": "98fd952d"
+      },
+      "text": "to do, critical path first:\ntodo: finish query-floor-table (nothing moved it for 2 h: ready for review (final table on master in docs/perf/query-floor-wiki.md; the 0.8x misses carry to query-fixed-cost, D230; C-logs identity 261224-185404-64369c pending); to land: master changed 14 files since quest/xapiand/query-floor-table branched (e.g. .scratch/delete-race-whole/mutant-settings-first.patch): merge master into it (`campaign land query-floor-table --merge-main`); new): `campaign land query-floor-table --merge-main`\ntodo: start routing-504-window (launchable; new): `campaign start routing-504-window`, or park it with a reason"
     }
   ],
   "pins": [
