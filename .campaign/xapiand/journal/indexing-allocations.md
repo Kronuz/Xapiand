@@ -49,8 +49,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead (msg-1472): tests/test_group_chunk.cc:98 and tests/test_restore_batch.cc:85 call the old hook and do not
-  build at the pin bump; their 4-line fixes wait uncommitted in the worktree for the file set.
+- Nothing. msg-1472 (two tests outside the file set): the lead added them; their hook change is its own commit
+  after the pin bump (Xapiand:4c8410f50 then the next), since the probe was already queued at the first.
 
 ## Decisions
 
