@@ -152,10 +152,14 @@ holder's reads could overlap the refresh.
 
 It stays under the turn but leaves `read_applied`. Today it runs as `read_applied`'s function (shard_group.cc:880-882),
 a linearizable read: at the leader a quorum probe (consensus core.h:1276), at a follower a read forwarded to the leader
-(core.h:1267). That is the A1 cycle: the leader's checkpoint, in its turn, waits for a probe that a full follower
-never acknowledges (core.h:1784, a refused append acknowledges no probe). The refresh needs only the chore, between two
-items: it runs there through a hop to `ShardGroup::chore()`, the scheduler the engine's chores already run on. A
-checkpoint then waits on no peer, and a follower's checkpoint works with no leader.
+(core.h:1267). That is the A1 cycle: the leader's checkpoint, in its turn, waits for a probe that a full follower never
+acknowledges (core.h:1784, a refused append acknowledges no probe). The refresh needs only the chore, between two
+items: it runs there through a hop to `ShardGroup::chore()`, the scheduler the engine's chores already run on. The hop
+is made on the group's loop, so `ShardGroup::chore()` answers the scheduler read at the open and takes no lock:
+`Groups::chore(id)` takes the host's open lock, which `Groups::holds` and `delete_group` hold while they wait on that
+loop (an index's open or drop), and read there the loop would wait for the thread that waits for it, stopping every
+group of the node (`test_a_checkpoint_takes_no_host_lock_on_the_loop`). A checkpoint then waits on no peer, and a
+follower's checkpoint works with no leader.
 
 Leaving `read_applied` drops two things. Its read barrier (the refresh ran once this replica applied through the
 leader's commit index) is not needed: `Shard::checkpointed` clears `pending` and refreshes to what applied, on the

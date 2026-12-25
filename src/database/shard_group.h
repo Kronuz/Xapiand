@@ -269,6 +269,9 @@ struct ShardGroup : LogMeasure {
 	using group_type = strata::group::group<ShardApplication>;
 
 	ShardApplication app;
+	// The group's chore, read once at the open: Groups::chore takes the host's open lock, which a thread holds while it
+	// waits on the loop (Groups::holds, delete_group), so the loop never reads it there (chore()).
+	const task::scheduler_ref chore_scheduler;
 	group_type group;
 	cluster::Groups* groups;
 	GroupMarker marker;
@@ -301,8 +304,9 @@ struct ShardGroup : LogMeasure {
 	// ready point ends what its term's earlier proposers left open, so their files are freed.
 	void abort_open(const std::vector<std::uint64_t>& ids);
 
-	// The group's chore: the one thread that applies, installs and checkpoints the index.
-	task::scheduler_ref chore() const;
+	// The group's chore: the one thread that applies, installs and checkpoints the index. From any thread, the loop's
+	// included: it takes no lock.
+	task::scheduler_ref chore() const noexcept { return chore_scheduler; }
 };
 
 // The chores of an index whose group is open (journal-durability.md "Who writes the index"): each runs on the

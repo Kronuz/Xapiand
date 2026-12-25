@@ -27,18 +27,27 @@
 
 #include "test_harness.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <future>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
+#include "cluster/groups.h"              // for cluster::Groups
+#include "database/flags.h"              // for DB_WRITABLE, DB_CREATE_OR_OPEN, DB_DISABLE_AUTOCOMMIT
 #include "database/pool.h"
-#include "database/shard_group.h"   // for LogMeasure
-#include "pool_support.h"           // for control_loop
+#include "database/shard.h"              // for Shard
+#include "database/shard_group.h"        // for LogMeasure, ShardGroup, checkpoint
+#include "engine/document.h"             // for engine::Document
+#include "engine/strata/io_options.h"    // for engine::strata::posix_io_options
+#include "engine/sync.h"                 // for engine::sync_wait
+#include "pool_support.h"                // for control_loop, pin_index, use_index
 
 namespace {
 
@@ -131,6 +140,73 @@ void test_the_listing_calls_nothing_under_its_lock() {
 	CHECK_FALSE(pool.settled_unpinned("/k"));   // unlisted by the hook
 }
 
+// A checkpoint reads its group's chore on the group's loop (its on_checkpoint hop) and takes no lock there. The
+// journal host's open lock is held by a thread that waits on that loop (Groups::holds, delete_group, an index's open
+// or drop): read under that lock, the loop would wait for the thread that waits for it, and every group of the node
+// would stop (the e2e hang under ASan). A thread asks holds() without pause while checkpoints run, each joined with a
+// timeout.
+void test_a_checkpoint_takes_no_host_lock_on_the_loop() {
+	namespace fs = std::filesystem;
+	const std::string journal = "log_full_turn_hold_journal.db", path = "log_full_turn_hold_group.db";
+	fs::remove_all(journal);
+	fs::remove_all(path);
+	fs::remove_all(path + ".replicas");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		constexpr int flags = DB_WRITABLE | DB_CREATE_OR_OPEN | DB_DISABLE_AUTOCOMMIT;
+		auto entry = pin_index(pool, path, flags);
+		Shard shard = use_index(entry, flags);
+		auto* group = shard.group();
+		REQUIRE(group != nullptr);
+		REQUIRE(static_cast<bool>(group->on_checkpoint));   // the endpoint's refresh: the checkpoint's chore hop
+		const auto id = group->marker.group;
+
+		std::atomic<bool> stop{false};
+		std::atomic<std::size_t> asked{0};
+		std::thread asker([&] {
+			while (!stop.load()) {
+				(void)journal_host.holds(id);   // the open lock, held across a wait on the group's loop
+				asked.fetch_add(1);
+			}
+		});
+		auto rounds = std::make_shared<std::promise<int>>();
+		auto ended = rounds->get_future();
+		std::thread checkpointer([&shard, group, rounds] {
+			int done = 0;
+			try {
+				for (; done < 40; ++done) {
+					engine::Document doc;
+					doc.set_key("held" + std::to_string(done));
+					doc.add_term(doc.field("f"), "body", 2);
+					doc.set_data(std::string(1024, 'h'));
+					engine::sync_wait(shard.add_document(std::move(doc)));
+					engine::sync_wait(checkpoint(*group));
+				}
+			} catch (...) {
+				done = -1 - done;
+			}
+			rounds->set_value(done);
+		});
+		if (ended.wait_for(std::chrono::seconds(60)) != std::future_status::ready) {
+			std::fprintf(stderr, "FAIL: a checkpoint deadlocked with Groups::holds: the loop waited for the host's open lock\n");
+			std::fflush(stderr);
+			std::_Exit(1);   // the loop and the asker wait for each other forever
+		}
+		stop.store(true);
+		checkpointer.join();
+		asker.join();
+		CHECK_EQ(ended.get(), 40);
+		CHECK_GT(asked.load(), 0u);
+		CHECK_EQ(group->log_entries(), 0u);   // each checkpoint cut what applied before it
+	}
+	fs::remove_all(journal);
+	fs::remove_all(path);
+	fs::remove_all(path + ".replicas");
+}
+
 }  // namespace
 
-TEST_MAIN(test_an_unpinned_end_settles_the_listed_measure, test_the_listing_calls_nothing_under_its_lock)
+TEST_MAIN(test_an_unpinned_end_settles_the_listed_measure, test_the_listing_calls_nothing_under_its_lock,
+	test_a_checkpoint_takes_no_host_lock_on_the_loop)
