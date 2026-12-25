@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: implementing option B (lead 2026-12-25); lifecycle table committed in docs/mechanisms/pool-shutdown.md
+State: ready for review at 7b7c8241281d0e94a7443a0f9f32a0df29066d69 (Xapiand:7b7c8241281d0e94a7443a0f9f32a0df29066d69)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
@@ -22,14 +22,14 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
 
 ## Next
 
-1. Code written (uncommitted until it compiles): pool.cc `close_groups` (a closer thread per partition) and the
-   turn's refusal once the group closed; shard.cc `close_for_shutdown` (the rule), `close_group` once,
-   `commit_blocking` on a closed group; test switches XAPIAND_CLOSE_COMMIT_HOLD_MS (pool.cc h.commit) and
-   XAPIAND_GROUP_APPLY_DELAY_US (shard_group.cc, per write).
-2. Tests: tests/test_shutdown_applies.cc (single node, old crash shape, arms cut/clean x none/quorum, each in a child
-   process: the abort is the parent's FAIL line); tests/test_shutdown_applies_follower.py (3 nodes, the follower
-   stopped under the leader's ack=none RESTOREs until 1.5 s past its Stop 3).
-3. TSan build (build-tsan, -G Ninja), run both, then the mutant (.scratch/.../make_mutant.sh), then jobs.
+1. Jobs (Evidence below): A1/A2 at the fix, the fails-without jobs at the mutant, the suite (`campaign verify`).
+2. Then a correctness review (the lead's).
+
+Local iteration (TSan, build-tsan, .scratch/xapiand/shutdown-applies-race/run): A1's test 3 of 3 at the fix (about 15 s
+each); the follower case 1 of 1 at the fix (15 RESTOREs acknowledged past the follower's Stop 3, exit 0); at the
+mutant both ack=none arms FAIL (signal 6) and the follower FAILs (exit -6, owner.hh:55's assert); test_shard_group,
+test_clean_close_status, test_indexing_restructure_crash, test_log_full_turn, test_index_delete, test_cheap_reopen
+pass under TSan at the fix.
 
 ## Blocked on
 
