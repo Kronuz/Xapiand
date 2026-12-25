@@ -39166,6 +39166,20 @@
         "design",
         "correctness"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-25T12:46:21",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-25T12:46:21",
+          "by": "indexing-allocations contributor",
+          "closed": "added tests/test_engine_strata.cc to the file set; send the full-build list in one message",
+          "id": "msg-1",
+          "text": "D3.3 changes engine::WriteArgs::finalise to return the record (it no longer touches the document): tests/test_engine_strata.cc:100 sets a finalise that adds a term to the document, so it needs the file set (the hook becomes a record change, checked on the stored data). A full test build may name more callers of prepare's old stamping; I will list them in one message after it."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -39173,7 +39187,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T12:39:30",
+      "updated": "2026-12-25T12:46:50",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
