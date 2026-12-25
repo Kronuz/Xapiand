@@ -1356,6 +1356,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 			// An index that does not load (a pattern may name one that is gone) is the search's to report.
 		}
 	}
+	qfc::stamp(qfc::M_STOP);
 
 	engine::doccount first = query_field.offset;
 	engine::doccount maxitems = query_field.limit;
@@ -1370,14 +1371,17 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		auto value = qdsl->at(RESERVED_QUERYDSL_SORT);
 		sorter = query_object.get_sorter(value);
 	}
+	qfc::stamp(qfc::M_QDSL);
 
 	auto qdsl_query = (qdsl && qdsl->find(RESERVED_QUERYDSL_QUERY) != qdsl->end())
 		? qdsl->at(RESERVED_QUERYDSL_QUERY)
 		: query_object.make_dsl_query(query_field);
 	L_DEBUG("qdsl: {}", qdsl_query.to_string());
+	qfc::stamp(qfc::M_MKQ);
 
 	mlt::Resolved resolved;
 	co_await mlt::resolve(*this, qdsl_query, resolved);
+	qfc::stamp(qfc::M_MLT);
 	{
 		const mlt::Resolved::Scope scope(resolved);
 		query = query_object.get_query(qdsl_query);
@@ -1471,6 +1475,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		// whatever `check_at_least` asks (no value is larger), so they are never a sample.
 		check_at_least = engine::CHECK_ALL;
 	}
+	qfc::stamp(qfc::M_CALL);
 
 	auto mset = co_await get_mset(
 		query,
