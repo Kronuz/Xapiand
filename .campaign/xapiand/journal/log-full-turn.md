@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review (round 8 evidence at the merged head 2fdb8f5e9; code c712c167f, design re-check APPROVE)
+State: waiting on jobs 261224-210249-bf71fb 066d96 cbc0b3 cc4c7f 80def5 a63b41 2ef462 4a6b26 028b24 f0b1fc 5e6c2c 45c3b2 f6ffbf e130d5 59e5cd 0af736 e64839 e75366 (round 8 evidence at 78282c1cb, master merged at 2fdb8f5e9)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -11,8 +11,10 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Next
 
-1. Queue round 8's evidence at the merged head (mutant refs from r8/mutants.sh at this head, pushed as
-   mutant/log-full-turn/*-r8; the c712c167f-based local refs kept as *-r8-c712), then wait on the jobs.
+1. The lead waits on the jobs (State). Mutant refs (pushed, parent 78282c1cb, from r8/mutants.sh):
+   no-owe-r8 7ad537f59, no-d1-r8 abe14bf09, no-d9-r8 6bd191668, no-d12-r8 522c9930f, no-c1-r8 2bf5a9bd5,
+   no-d14-r8 a87aea45a, no-d15-r8 254d138c3, base-r8 7cabb9a79. The c712c167f-based ones the design re-check read
+   are kept locally as mutant/log-full-turn/*-r8-c712.
 
 ## Blocked on
 
@@ -26,10 +28,15 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | attribution (history file, "Attribution (A1, round 0)"; logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
-| A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: round 6: 261224-185433-f69812 (moved at the head, reaching D1's path); its `--fails-without` at no-d1-r6 not queued (converge); round 5's 23e119 PASSED at no-d1-r5 (cause in Doing); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+; round 8: the listing's no-call-under-lock rule, "The stop" (S1-S4 x owe(false), owe(true), unpinned end), A1/A2/A6 rows, D15's joined-flight proof, at c712c167f |
-| A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
+| A1 | attribution (history file, "Attribution (A1, round 0)"; logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 8: 261224-210416-e64839 (`--fails-without`, the head's test over master's src, base-r8) |
+| A2 | round 8 at 78282c1cb: 261224-210302-066d96 (the default case at the head), 261224-210409-59e5cd (`--fails-without` at no-owe-r8); C1: 261224-210308-cbc0b3 (`failed` at the head), 261224-210413-0af736 (`--fails-without` at no-c1-r8); D1/D12/D15: 261224-210314-cc4c7f (`moved` at the head), 261224-210354-f0b1fc (no-d1-r8), 261224-210357-5e6c2c (no-d12-r8), 261224-210400-45c3b2 (no-d15-r8), each `--fails-without`; D9: 261224-210348-4a6b26 (`unpinned` at the head), 261224-210403-f6ffbf (`--fails-without` at no-d9-r8); D14: 261224-210351-028b24 (test_log_full_turn and test_shard_group at the head), 261224-210406-e130d5 (`--fails-without`, test_log_full_turn at no-d14-r8) |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+; round 8: the listing's no-call-under-lock rule, "The stop" (S1-S4 x owe(false), owe(true), unpinned end), A1/A2/A6 rows, D15's joined-flight proof, at c712c167f; design re-check APPROVE (Xapiand:b03002611) |
+| A4 | round 8 at 78282c1cb: 261224-210249-bf71fb (`campaign verify`, build-test); TSan: 261224-210320-80def5 (test_shard_group, test_pool, the default and moved cases), 261224-210326-a63b41 (test_shard_group, test_pool, the default case), 261224-210331-2ef462 (the failed and moved cases), 261224-210418-e75366 (test_log_full_turn incl. D14's deadlock case, test_shard_group; build-tsan, those two targets only) |
+
+## Confirms
+
+- C1=261224-210308-cbc0b3 (the correctness review's one blocking finding: `failed` at the head, the first owed
+  checkpoint per node failing once with a non-busy error, both copies cut; its mutant no-c1-r8 is 261224-210413-0af736)
 
 ## Review findings
 
