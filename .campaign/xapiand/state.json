@@ -53236,7 +53236,34 @@
       "updated": "2026-11-08T15:41:07"
     },
     "prospect-merge-positions": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:49:00",
+          "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "blobs": {
+            "docs/mechanisms/document-views.md": "100644:f18a087b1b32523faa5ca672e8028b13e507fc9c",
+            "docs/mechanisms/merge-positions.md": "100644:c638755ba42e85c4fe2acc3925e0f0f47f8abb26",
+            "include/prospect/merge.hh": "100644:87139ce8bb1c42ad23836574baae84f1392b3eb3",
+            "include/prospect/reader.hh": "100644:c99dcb6abb45fe50137ec16416798affecfd9857",
+            "test/merge_positions_test.cc": "100644:8e6c2ac8eba83e4418cb251b10f1c079e2078d2d"
+          },
+          "by": "review",
+          "commit": "00012a95c23da2c7667c80b2c1754cffbc93d4a8",
+          "criteria": "bfe8f32209bd2e03",
+          "diffs": {
+            "docs/mechanisms/document-views.md": "a975efdb091cf059",
+            "docs/mechanisms/merge-positions.md": "0b85a4069cc72c2a",
+            "include/prospect/merge.hh": "fb1e578fffb6d909",
+            "include/prospect/reader.hh": "3b007f2f95b01f75",
+            "test/merge_positions_test.cc": "3511fcd18326246c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "678f4bdab96b60d8818fa10a3209a9fcaafb9017",
+          "reviewed": "de44b6611e06900397ea9f93739e370f1550ab64",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
       "branch": "quest/xapiand/prospect-merge-positions",
@@ -53271,7 +53298,7 @@
       "risk": "high",
       "status": "review",
       "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
-      "updated": "2026-12-25T14:33:32",
+      "updated": "2026-12-25T14:49:00",
       "worktree": "../prospect-wt/xapiand/prospect-merge-positions"
     },
     "prospect-min-should-match": {
