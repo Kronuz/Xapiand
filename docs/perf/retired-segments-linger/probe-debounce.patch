@@ -1,0 +1,14 @@
+--- a/src/opts.cc	2026-12-25 00:34:45
++++ b/src/opts.cc	2026-12-25 00:34:45
+@@ -577,6 +577,11 @@
+ 	o.committer_debounce_busy_timeout = COMMITTER_DEBOUNCE_BUSY_TIMEOUT;
+ 	o.committer_debounce_min_force_timeout = COMMITTER_DEBOUNCE_MIN_FORCE_TIMEOUT;
+ 	o.committer_debounce_max_force_timeout = COMMITTER_DEBOUNCE_MAX_FORCE_TIMEOUT;
++	// retired-segments-linger probe: XAPIAND_PROBE_DEBOUNCE_MS sets every autocommit timing, to widen the race.
++	if (const char* probe = std::getenv("XAPIAND_PROBE_DEBOUNCE_MS")) {
++		o.committer_debounce_timeout = o.committer_debounce_busy_timeout = std::strtoull(probe, nullptr, 10);
++		o.committer_debounce_min_force_timeout = o.committer_debounce_max_force_timeout = std::strtoull(probe, nullptr, 10);
++	}
+ 
+ 
+ 
