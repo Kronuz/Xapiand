@@ -44627,6 +44627,39 @@
       "title": "Remove merge budget waiting",
       "updated": "2026-11-08T15:39:22"
     },
+    "merges-settle-at-stop": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 90,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/core/catalog_transitions.hh",
+        "include/strata/core/index_open.hh",
+        "include/strata/core/index_merge.hh",
+        "include/strata/core/index*.hh",
+        "test/**",
+        "docs/mechanisms/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
+      "updated": "2026-12-25T02:17:48"
+    },
     "metrics-fd-count": {
       "accepted": {},
       "after": [
