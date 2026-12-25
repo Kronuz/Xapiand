@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review at c5d168cba (round 9, CI fix: the checkpoint's chore hop takes no host lock on the loop)
+State: waiting on jobs 261225-013445-ba960e 013448-ab1b84 013451-483a5b 013453-be0ede 013456-f7924f 013458-827fe5 013522-36e879 013524-02ce0d 013527-2d7056 013537-6d9711 013540-df0d1d 013555-4c3294 013556-01963c 013801-6e7e5b and CI (round 9 at c5d168cba, journal 00e893acf)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -66,7 +66,8 @@ JL, and the opener's lambda runs at JL's next turn.
 
 ## Blocked on
 
-- Nothing.
+- The lead: the file set names `tests/harness/async_allowlist.tsv`; the file is `harness/async_allowlist.tsv`
+  (`campaign brief` flags it outside the set). Edited there per msg item 1; please fix the glob.
 
 ## Messages
 
@@ -74,12 +75,15 @@ JL, and the opener's lambda runs at JL's next turn.
 
 ## Evidence
 
+Round 9 at 00e893acf (code c5d168cba). Round 8's rows (at 78282c1cb) are in the history file; their mutants' jobs
+still count where the code they revert did not change (the tool decides; A1's base-r8 reverts all of src).
+
 | Criterion | Evidence |
 |---|---|
-| A1 | 261224-210302-066d96 (the replica checkpoint test passes at the head); fails without: 261224-210416-e64839 (the head's test over master's src, base-r8: document 43 of 160 stalls 30 s, the next write 503s); attribution in the history file, "Attribution (A1, round 0)"; logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/ |
-| A2 | round 8 at 78282c1cb: 261224-210302-066d96 (the default case at the head), 261224-210409-59e5cd (`--fails-without` at no-owe-r8); C1: 261224-210308-cbc0b3 (`failed` at the head), 261224-210413-0af736 (`--fails-without` at no-c1-r8); D1/D12/D15: 261224-210314-cc4c7f (`moved` at the head), 261224-210354-f0b1fc (no-d1-r8), 261224-210357-5e6c2c (no-d12-r8), 261224-210400-45c3b2 (no-d15-r8), each `--fails-without`; D9: 261224-210348-4a6b26 (`unpinned` at the head), 261224-210403-f6ffbf (`--fails-without` at no-d9-r8); D14: 261224-210351-028b24 (test_log_full_turn and test_shard_group at the head), 261224-210406-e130d5 (`--fails-without`, test_log_full_turn at no-d14-r8) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+; round 8: the listing's no-call-under-lock rule, "The stop" (S1-S4 x owe(false), owe(true), unpinned end), A1/A2/A6 rows, D15's joined-flight proof, at c712c167f; design re-check APPROVE (Xapiand:b03002611) |
-| A4 | round 8 at 78282c1cb: 261224-210249-bf71fb (`campaign verify`, build-test); TSan: 261224-210320-80def5 (test_shard_group, test_pool, the default and moved cases), 261224-210326-a63b41 (test_shard_group, test_pool, the default case), 261224-210331-2ef462 (the failed and moved cases), 261224-210418-e75366 (test_log_full_turn incl. D14's deadlock case, test_shard_group; build-tsan, those two targets only) |
+| A1 | 261225-013451-483a5b (the replica checkpoint test at the head); fails without: 261224-210416-e64839 (base-r8, round 8) |
+| A2 | 261225-013445-ba960e (test_log_full_turn incl. the new deadlock case, and test_shard_group, at the head); fails without: 261225-013448-ab1b84 (`--fails-without` at mutant/log-full-turn/no-chore-cache-r9 ac45f8e4e: the fix reverted, the test kept; local runs 3 of 3 FAIL); 261225-013451-483a5b (default); 261225-013453-be0ede (failed); 261225-013456-f7924f (moved); 261225-013458-827fe5 (unpinned); round 8 mutants as in the history file |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md: round 8's rows (history file), plus round 9's rule that the checkpoint's chore hop reads a scheduler kept since the open (c5d168cba) |
+| A4 | 261225-013537-6d9711 (`campaign verify`, build-test); TSan: 261225-013522-36e879 (test_shard_group, test_pool, the default case), 261225-013524-02ce0d (failed, moved), 261225-013801-6e7e5b (rerun of 80def5: + moved), 261225-013527-2d7056 (test_log_full_turn, test_shard_group); ASan+UBSan e2e+tls (CI's step): 261225-013540-df0d1d; async_check --strict: 261225-013555-4c3294; probe, test_index_delete_http x5 at the head: 261225-013556-01963c |
 
 ## Confirms
 
@@ -104,6 +108,15 @@ JL, and the opener's lambda runs at JL's next turn.
 - src/database/shard.cc: the test switch XAPIAND_AUTOCOMMIT_DELAY_MS; the owed checkpoint's notices.
 
 ## Rulings I made
+
+- Round 9: State went to "ready for review" before the jobs, not "fix pushed", because `campaign job submit --for`
+  holds evidence until that State is at the head. The fix changes a lock-order rule the design review saw only as
+  "a hop to ShardGroup::chore()"; the lead decides whether it needs a review.
+- Round 9: 261225-013542-3b70f2 (async_check with no configure step, so .deps may be absent, and a stray clone) is
+  superseded by 261225-013555-4c3294; not cancelled (the lead's rule for this session), ignore its result.
+- Round 9: the ASan e2e job builds with its own FETCHCONTENT_BASE_DIR (.deps-asan): build and an ASan build sharing
+  .deps write the same dependency objects (.deps/*-build), seen locally (I removed the 44 ASan objects it wrote into
+  the worktree's .deps and rebuilt).
 
 - Round 8, D14: `owe(true)` posts the debounce's own call (`fire_autocommit` -> committer_commit) through
   `post_detached` rather than calling committer_commit: run_detached runs a task inline once the control is cleared,
