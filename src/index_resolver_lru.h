@@ -95,8 +95,6 @@ public:
 
 	void invalidate_settings(const std::string& uri);
 
-	static std::vector<std::vector<std::shared_ptr<const Node>>> resolve_nodes(const IndexSettings& index_settings);
-
 	// Reads of an index's settings started, calls that awaited a read in flight, and the ones awaiting one now.
 	std::uint64_t loads() const noexcept { return settings_loads.loads(); }
 	std::uint64_t joined() const noexcept { return settings_loads.joined(); }

@@ -34,8 +34,10 @@
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::shared_ptr
+#include <mutex>       // for std::mutex, std::unique_lock
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <unordered_map>  // for std::unordered_map
 #include <unordered_set>  // for std::unordered_set
 #include <utility>     // for std::pair
 #include <vector>      // for std::vector
@@ -97,9 +99,17 @@ public:
 	ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
 			 Remote remote = {}, std::size_t capacity = default_capacity);
 
+	// From any thread, never inside one of the map's handlers: a handler running `this` ends first, and none runs it
+	// after (docs/mechanisms/stop.md, "The shard map's life").
+	~ShardMap() override;
+
 	NodeId self() const override { return self_; }
-	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
-	void stop() { *alive_ = false; }
+	// From any thread: the map's handlers end here, as at its destruction; a lookup in flight is not answered.
+	void stop() { end(); }
+	// On the home loop, at an open node's quiesce, before its root closes: every lookup in flight answers unknown
+	// now, whatever it waits on (an ask, a backoff, its own root's op), and a new one answers unknown at once
+	// (docs/mechanisms/stop.md, "Root lookups at the stop").
+	void quiesce();
 	// The view's record, else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
@@ -175,6 +185,17 @@ private:
 	using Record = std::optional<strata::placement::namespace_record>;
 	using Answer = std::optional<rpc::PlacementAnswer>;
 	using Generation = membership::RecordsView::Generation;
+	// The map's life as its handlers see it: each handler that runs `this` holds `m` from its first line, and returns
+	// at once when `alive` is false; end() clears `alive` under `m`. No hold runs inside another: the root, the
+	// replies and the timers post their answers, so an end inside a handler hangs there.
+	struct Life {
+		std::mutex m;
+		bool alive = true;
+	};
+	using Held = std::unique_lock<std::mutex>;
+	// A handler's hold of `life`: owned while the map lives, released (false) once it ended.
+	static Held hold(Life& life);
+	void end() const;
 	bool leads() const;
 	// From any thread: the operation at the root leader, asked again while none is known or an ask failed in a way
 	// `again_after` allows, until `bound`'s deadline; `done` runs on the home loop, nullopt when none answered. A
@@ -182,6 +203,7 @@ private:
 	void lookup(rpc::PlacementRequest request, const WaitBound& bound, std::function<void(Answer)> done) const;
 	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const;
+	// Home loop: one try of a lookup that `inflight_` holds; asked again through `again`.
 	void lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					 std::function<void(Answer)> done) const;
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
@@ -216,7 +238,11 @@ private:
 	NodeId self_;
 	std::function<bool(NodeId)> up_;
 	asio::any_io_executor home_;
-	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // the home loop's: false once stop() ran
+	std::shared_ptr<Life> life_ = std::make_shared<Life>();  // every handler's copy; ended by end(), from any thread
+	bool quiesced_ = false;  // the home loop's: true once quiesce() ran
+	// The home loop's: each lookup's caller, from its start to its one answer; quiesce() answers those left.
+	mutable std::unordered_map<std::uint64_t, std::function<void(Answer)>> inflight_;
+	mutable std::uint64_t lookups_ = 0;
 	Remote remote_;
 	std::size_t capacity_;
 	std::shared_ptr<membership::RecordsView> view_;  // the root records', or this map's own on a node holding none

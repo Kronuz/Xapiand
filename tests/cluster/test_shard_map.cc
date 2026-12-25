@@ -32,6 +32,10 @@
 //   drop     an index's record erased as a delete erases it (its tombstone, then the last ack's empty one); a path
 //            already erased is done, a path no record can have is refused; nested records stay
 //   read     the record read at the root (R1): present, absent at a moving root index; unknown off the root
+//   quiesce  a lookup that knows no root leader, asked again to its 30 s bound, answers unknown within one
+//            backoff of the map's quiesce, and one begun after answers at once (docs/mechanisms/stop.md)
+//   destroyed a map destroyed off its home loop with a timer, a root op, a found or its answer, a post, an ask's
+//            reply or a served call pending: each finds it gone (ASan names a handler that runs it); `destroyed PART` runs one
 //   patterns the root's answer to each pattern set of master's walk fixture is the walk's (parity, nested paths)
 //   departure_size    M6's leave check: refused naming each index whose rf the active nodes left
 //                     (none down) cannot hold, and naming the root on its node; a leaving node answers its state
@@ -42,13 +46,15 @@
 //                     its key's join is refused `retired`
 //   departure_remove  a node not down is refused `up` without force; the root's node `root`; a removed
 //                     node is no member
-//   xapiand_cluster_test_shard_map [case]
+//   xapiand_cluster_test_shard_map [case [part]]
 
 #include "cluster/groups.h"
+#include "cluster/replica_calls.h"
 #include "cluster/shard_map.h"
 #include "cluster/tombstone.h"
 #include "index_pattern.h"
 #include "nested_patterns.h"
+#include "rpc_pair.h"
 #include "test_harness.h"
 
 #include <algorithm>   // for std::sort
@@ -57,6 +63,7 @@
 #include <filesystem>  // for std::filesystem
 #include <fstream>     // for std::ofstream
 #include <future>      // for std::promise
+#include <mutex>       // for std::mutex
 #include <set>         // for std::set
 #include <thread>      // for std::thread
 #include <unistd.h>    // for getpid
@@ -398,6 +405,297 @@ void test_read() {
 	// N16: the shards a search and a resolve read tell no answer from no record.
 	CHECK(root.await(away.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::unknown);
 	CHECK(root.await(map.shards("a", cluster::rpc::Clock::now() + std::chrono::seconds(6))).outcome == cluster::IndexShards::Outcome::absent);
+}
+
+// A lookup in flight at an open node's quiesce, here in a backoff, answers unknown at the quiesce, not at its own
+// bound, and one begun after answers unknown at once: the stop's drain waits on neither (docs/mechanisms/stop.md).
+void test_quiesce() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	// No root here and no leader known: every lookup is asked again to its bound. The client is never called (asks
+	// go only to a known leader); a non-null one marks a node that has a transport.
+	cluster::ShardMap::Remote remote{reinterpret_cast<cluster::rpc::Client*>(&root), [] { return NodeId(0); }};
+	cluster::ShardMap away(nullptr, 2, {}, root.io.get_executor(), remote);
+	std::promise<membership::RootRead> p;
+	auto answered = p.get_future();
+	task::spawn(task::scheduler_ref::of(root.scheduler), away.read("a", cluster::unrequested), [&p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+		e ? p.set_exception(e) : p.set_value(std::move(*v));
+	});
+	CHECK(answered.wait_for(std::chrono::milliseconds(1500)) == std::future_status::timeout);   // still asking again
+	const auto quiesced = std::chrono::steady_clock::now();
+	asio::post(root.io, [&away] { away.quiesce(); });
+	REQUIRE(answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+	const auto took = std::chrono::steady_clock::now() - quiesced;
+	CHECK(answered.get().outcome == Outcome::unknown);
+	CHECK(took < std::chrono::milliseconds(500));   // at the quiesce, not after its backoff (up to 1 s) or its 30 s bound
+	const auto began = std::chrono::steady_clock::now();
+	CHECK(root.await(away.read("a", cluster::unrequested)).outcome == Outcome::unknown);
+	CHECK_FALSE(root.await(away.tombstones(2, cluster::unrequested)).has_value());
+	CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(500));
+}
+
+// At the root leader a lookup waits on its own root's op, whose answer the root's close drops: the quiesce, which
+// comes before that close, answers it unknown. The root's group loop is held, so the read is in flight there.
+void test_quiesce_leading() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
+	CHECK(root.await(map.read("a", cluster::unrequested)).outcome == Outcome::absent);   // it leads: answered locally
+	std::promise<void> release;
+	auto held = release.get_future().share();
+	std::promise<void> holding;
+	asio::post(root.groups->io(0), [held, &holding] {
+		holding.set_value();
+		held.wait();
+	});
+	holding.get_future().wait();
+	std::promise<membership::RootRead> p;
+	auto answered = p.get_future();
+	task::spawn(task::scheduler_ref::of(root.scheduler), map.read("a", cluster::unrequested), [&p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+		e ? p.set_exception(e) : p.set_value(std::move(*v));
+	});
+	CHECK(answered.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);   // its root's op waits
+	const auto quiesced = std::chrono::steady_clock::now();
+	asio::post(root.io, [&map] { map.quiesce(); });
+	const bool ready = answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+	release.set_value();
+	REQUIRE(ready);
+	CHECK(answered.get().outcome == Outcome::unknown);
+	CHECK(std::chrono::steady_clock::now() - quiesced < std::chrono::milliseconds(500));
+	CHECK(root.await(map.read("a", cluster::unrequested)).outcome == Outcome::unknown);   // begun after: at once
+}
+
+// Holds `io`'s loop until the returned promise is set.
+std::promise<void> hold_loop(asio::io_context& io) {
+	std::promise<void> release;
+	auto holding = std::make_shared<std::promise<void>>();
+	auto entered = holding->get_future();
+	asio::post(io, [held = release.get_future().share(), holding] {
+		holding->set_value();
+		held.wait();
+	});
+	entered.wait();
+	return release;
+}
+
+// Runs what `io` holds queued, then what that queued, then returns.
+void drain_loop(asio::io_context& io) {
+	for (int round = 0; round != 3; ++round) {
+		std::promise<void> p;
+		asio::post(io, [&p] { p.set_value(); });
+		p.get_future().wait();
+	}
+}
+
+// The part of `destroyed` the command line names, or null for all.
+const char* destroyed_part = nullptr;
+
+// Whether `destroyed` runs its part `name`, printing `what` when it does.
+bool part(const char* name, const char* what) {
+	if (destroyed_part && std::strcmp(destroyed_part, name) != 0)
+		return false;
+	std::printf("  %s\n", what);
+	return true;
+}
+
+// This node's replicas, each found held until the test answers it, from the test's thread.
+struct HeldFounds final : cluster::ReplicaCalls {
+	std::mutex mutex;
+	std::vector<Done> founds;
+	void found(cluster::rpc::FoundRequest, const cluster::WaitBound&, Done done) override {
+		std::lock_guard hold(mutex);
+		founds.push_back(std::move(done));
+	}
+	void join(cluster::rpc::ReplicaJoinRequest, Done done) override { done({std::nullopt, cluster::rpc::Status::unavailable}); }
+	void leave(cluster::rpc::LeaveRequest, Done done) override { done({std::nullopt, cluster::rpc::Status::unavailable}); }
+	std::vector<Done> take() {
+		std::lock_guard hold(mutex);
+		return std::exchange(founds, {});
+	}
+	std::size_t held() {
+		std::lock_guard hold(mutex);
+		return founds.size();
+	}
+};
+
+// A map destroyed off its home loop while its handlers are pending, here after a quiesce answered their callers:
+// each one that runs after finds it gone and names nothing of it (docs/mechanisms/stop.md, "The shard map's life").
+// One part per pending handler: a backoff's timer, its own root's op, a found's retry, a found's answer, a place's
+// post, a lookup's post, an ask's reply, a served call's post and a served call's root op.
+void test_destroyed() {
+	using Outcome = membership::RootRead::Outcome;
+	Root root;
+	CHECK(root.add(1));
+	const auto read_in_flight = [&root](cluster::ShardMap& map) {
+		auto p = std::make_shared<std::promise<membership::RootRead>>();
+		auto answered = p->get_future();
+		task::spawn(task::scheduler_ref::of(root.scheduler), map.read("a", cluster::unrequested), [p](std::exception_ptr e, std::optional<membership::RootRead> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
+		});
+		return answered;
+	};
+	const auto quiesced = [&root](cluster::ShardMap& map, std::future<membership::RootRead>& answered) {
+		asio::post(root.io, [&map] { map.quiesce(); });
+		REQUIRE(answered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+		CHECK(answered.get().outcome == Outcome::unknown);
+	};
+	if (part("timer", "a backoff's timer")) {
+		cluster::ShardMap::Remote remote{reinterpret_cast<cluster::rpc::Client*>(&root), [] { return NodeId(0); }};
+		auto away = std::make_unique<cluster::ShardMap>(nullptr, 2, nullptr, root.io.get_executor(), remote);
+		auto answered = read_in_flight(*away);
+		CHECK(answered.wait_for(std::chrono::milliseconds(1500)) == std::future_status::timeout);   // in a backoff
+		quiesced(*away, answered);
+		away.reset();   // its timer still armed, up to 1 s
+		std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+		drain_loop(root.io);
+	}
+	if (part("root_op", "its own root's op")) {
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		CHECK(root.await(map->read("a", cluster::unrequested)).outcome == Outcome::absent);   // it leads
+		auto release = hold_loop(root.groups->io(0));
+		auto answered = read_in_flight(*map);
+		CHECK(answered.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);   // its root's op waits
+		quiesced(*map, answered);
+		map.reset();
+		release.set_value();   // the op answers now
+		drain_loop(root.groups->io(0));
+		drain_loop(root.io);
+	}
+	if (part("found", "a found's retry")) {
+		// No local replica calls: this node's own found fails and is called again after a backoff, to the bound.
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		map->place("f", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		std::this_thread::sleep_for(std::chrono::milliseconds(400));
+		const auto founds = root.call<std::uint64_t>([&map](auto done) { done(map->founds()); });
+		CHECK_GT(founds, std::uint64_t(1));   // retried
+		map.reset();   // a retry's timer armed
+		std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	if (part("found_answer", "a found's answer")) {
+		// This node's found waits at its replicas past the map's end, then fails there: its answer starts off the home
+		// loop and hops home.
+		HeldFounds local;
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		map->place("k", 1, 1, 1, &local, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		REQUIRE(until([&local] { return local.held() == 1; }, 5s));
+		map.reset();
+		for (auto& done : local.take())
+			done({std::nullopt, cluster::rpc::Status::unavailable});
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	if (part("place", "a place's post")) {
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		auto release = hold_loop(root.io);
+		map->place("g", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		map.reset();
+		release.set_value();
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	if (part("lookup", "a lookup's post")) {
+		// The place's post runs first and posts its record lookup behind the second hold, which the map's end passes.
+		std::atomic<int> placed{0};
+		auto map = std::make_unique<cluster::ShardMap>(nullptr, 2, nullptr, root.io.get_executor());
+		auto first = hold_loop(root.io);
+		map->place("h", 1, 1, 1, nullptr, cluster::unrequested, [&placed](cluster::Placement) { ++placed; });
+		auto second = std::make_shared<std::promise<void>>();
+		auto entered = std::make_shared<std::promise<void>>();
+		asio::post(root.io, [held = second->get_future().share(), entered] {
+			entered->set_value();
+			held.wait();
+		});
+		first.set_value();
+		entered->get_future().wait();   // the place ran: its lookup's post is queued behind this
+		map.reset();
+		second->set_value();
+		drain_loop(root.io);
+		CHECK(placed == 0);
+	}
+	const auto placement = [] {
+		cluster::rpc::PlacementRequest request;
+		request.path = "a";
+		return request.encode();
+	};
+	// The call ends at its deadline: the map that served it is gone and answers nothing.
+	const auto unanswered = [](const std::shared_ptr<::Outcome>& o) {
+		REQUIRE(o->wait(5s));
+		CHECK(o->failure && o->failure->fault == cluster::rpc::Fault::timed_out);
+	};
+	if (part("ask", "an ask's reply")) {
+		// Node 2 holds the map's ask of the root leader until the map is gone, then refuses it: the reply starts on the
+		// client's loop and hops home.
+		Pair pair;
+		std::mutex mutex;
+		std::shared_ptr<cluster::rpc::ServerCall> asked;
+		pair.service->serve(cluster::rpc::Method::placement, [&](std::shared_ptr<cluster::rpc::ServerCall> call) {
+			std::lock_guard hold(mutex);
+			asked = std::move(call);
+		});
+		pair.start();
+		cluster::ShardMap::Remote remote{pair.client.get(), [] { return NodeId(2); }};
+		auto away = std::make_unique<cluster::ShardMap>(nullptr, 1, nullptr, root.io.get_executor(), remote);
+		auto answered = read_in_flight(*away);
+		REQUIRE(until([&] {
+			std::lock_guard hold(mutex);
+			return asked != nullptr;
+		}, 5s));
+		quiesced(*away, answered);
+		away.reset();   // its ask unanswered
+		std::shared_ptr<cluster::rpc::ServerCall> call;
+		{
+			std::lock_guard hold(mutex);
+			call = std::move(asked);
+		}
+		call->post([call] { call->fail(cluster::rpc::Status::not_leader); });
+		call.reset();
+		std::this_thread::sleep_for(500ms);   // the reply crosses loopback and hops home
+		drain_loop(root.io);
+	}
+	if (part("served", "a served call's post")) {
+		// The map serves the placement method at node 2, leading no root: a call is refused while it lives; one that
+		// arrives while its home loop is held posts behind the hold, past the map's end.
+		Pair pair;
+		auto map = std::make_unique<cluster::ShardMap>(nullptr, 2, nullptr, root.io.get_executor());
+		map->serve(*pair.service);
+		pair.start();
+		auto live = pair.unary(cluster::rpc::Method::placement, placement());
+		REQUIRE(live->wait());
+		CHECK(live->failure && live->failure->status == cluster::rpc::Status::not_leader);
+		auto release = hold_loop(root.io);
+		auto o = pair.unary(cluster::rpc::Method::placement, placement(), {}, 1s);
+		std::this_thread::sleep_for(300ms);   // the call is in: its post waits behind the hold
+		map.reset();
+		release.set_value();
+		drain_loop(root.io);
+		unanswered(o);
+	}
+	if (part("served_op", "a served call's root op")) {
+		// The map leads at node 1 and serves at node 2's transport: a call is answered while it lives; one whose root
+		// op is held on the root's group loop is answered there past the map's end.
+		Pair pair;
+		auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+		map->serve(*pair.service);
+		pair.start();
+		CHECK(root.await(map->read("a", cluster::unrequested)).outcome == Outcome::absent);   // it leads
+		auto live = pair.unary(cluster::rpc::Method::placement, placement());
+		REQUIRE(live->wait());
+		CHECK(!live->failure);
+		auto release = hold_loop(root.groups->io(0));
+		auto o = pair.unary(cluster::rpc::Method::placement, placement(), {}, 1s);
+		std::this_thread::sleep_for(300ms);   // served: its root op waits behind the hold
+		map.reset();
+		release.set_value();
+		drain_loop(root.groups->io(0));
+		drain_loop(root.io);
+		unanswered(o);
+	}
 }
 
 // R-P2b's schema record: an index's attributes are replaced only at the stamp the caller read (version and first
@@ -1078,7 +1376,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
+	const Case cases[] = {{"place", test_place}, {"join", test_join}, {"leave", test_leave}, {"restart", test_restart}, {"install", test_install}, {"drop", test_drop}, {"read", test_read}, {"quiesce", test_quiesce}, {"quiesce_leading", test_quiesce_leading}, {"destroyed", test_destroyed}, {"patterns", test_patterns}, {"attributes", test_attributes}, {"placed_boundary", test_placed_boundary}, {"changes", test_changes},
 						 {"departure_size", test_departure_size}, {"departure_race", test_departure_race},
 						 {"departure_concurrent", test_departure_concurrent},
 						 {"departure_retire", test_departure_retire}, {"departure_remove", test_departure_remove},
@@ -1087,6 +1385,8 @@ int main(int argc, char** argv) {
 						 {"view_lead_loss", test_view_lead_loss}, {"view_close", test_view_close}, {"view_bound", test_view_bound},
 						 {"view_readers", test_view_readers}, {"view_install", test_view_install},
 						 {"view_damaged", test_view_damaged}};
+	if (argc > 2)
+		destroyed_part = argv[2];
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

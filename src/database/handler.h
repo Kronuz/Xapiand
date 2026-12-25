@@ -574,7 +574,8 @@ public:
 	// of the stream, stops after `limit`, prepares and applies the rest, and records a result for each.
 	task::task<void> index(std::vector<MsgPack>& batch);
 
-	// Writes what is pending and commits what was indexed (the closing commit of a restore).
+	// Writes what is pending, then checkpoints what was indexed when the autocommit is off (a restore's `?commit`);
+	// with it on, the autocommit checkpoints it.
 	task::task<void> commit();
 
 	size_t prepared() const noexcept {

@@ -435,3 +435,64 @@ and mutant named above, and it needs no further text round. I did not check the 
   `down-during` as the journal records it, at no job of this commit.
 - The node's `on_admission` stop of the Renewal on `duplicate` (server.cc:285).
 - `partition-through-settle`'s timing at a CheckQuorum longer than the test's.
+
+## Design check: narrowing trust write (Commit 6620153dc)
+
+Commit: 6620153dc
+Verdict: CHANGES
+
+Scope: the table in docs/mechanisms/ca-replace.md "The narrowing trust write (F4)" (:68-89), the
+journal's F4 entry and the lead's ruling (a), checked against consensus 2aa14c6 `Links::reload`
+(links.h:155-163: it aborts every established or offered link whose peer's chain no longer
+verifies), node.cc's wiring (:243-259), and CaDriver's table (ca-replace.md:186-190). Nothing is
+built, so no job covers it. The runtime row is sound. The narrow lands after every draining link:
+the rotation starts before the rotating node reports `signed` = G, settle commits after that
+report, and the node applies settle after the commit, so apply + `drain_by` > rotation +
+`drain_by`. Both durations are local to one clock each, so no cross-node clock is compared.
+
+The ruling's rule is right. The table breaks it in three places. Two of them are the
+contributor's own rows, and each one drops A while a link can still be draining. The third is a
+missing row. One rule closes all three: "a trust write that drops a CA of the loaded bundle is due
+`drain_by` after the apply that asks for it, or at the pending due time if one is set; the bundle
+written is the latest one held." That gives one mechanism with no start exception and no
+supersede exception.
+
+### Answers to the four questions
+
+1. **Every state has a row?** No. Present: the runtime apply, the fire, a throw, the same settled
+   directory again, Unheard/Heard/save/invariant, and stop. Missing: a node that misses settled,
+   loads [B, A], and next hears `trusting` G+1 [C, B] (D12 below). A node that rejoins after
+   settle with [A] or [B, A] and leaf A is also missing. That row is benign: peers abort its A
+   leaf anyway, and its invariant renews it at once. It still needs the row (N23). Restart with no
+   directory heard is also missing (D13).
+2. **The contributor's two rows:** both unsound (D10, D11).
+3. **A trusted past `drain_by` after settled?** Yes, after a restart: until the first directory,
+   and without bound in the cut cell (D13). **A dropped before a draining link ends?** Yes, on the
+   start row (D10) and the supersede row (D11), and on the missing missed-settled row (D12).
+4. **The fails-without test** is named: rotate-stall's stream lands with `unverified` 0 at every
+   node at every generation, and its mutant is "narrow at once". Today's code is that mutant, and
+   it fails rotate-stall (the journal's pin round, job 261224-090753-089e16). rotate-stall cannot
+   catch D10 or D11. It restarts no node, and it starts generation 2 only after generation 1's
+   stream has landed and its draining link has ended (test_ca_replace.py:1246-1286). The unit
+   `trust` rows as written hold the unsound behavior. Each fix below names its own unit row and
+   mutant.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Where | How checked | Finding | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|---|
+| D10 | yes | bug | this branch | ca-replace.md:79; node.cc:243-247, :251-259 | read: a sequence through the wiring | "No link predates the start" is true, but it does not imply that no link is draining. The host opens at admission (node.cc:246), before the first directory applies (:259). Sequence: node Y restarts mid-`resigning`, is admitted, and dials node X. X, the held node, then saves and rotates, and its link to Y drains under X's old A leaf. Settle commits. Y's first directory is settled [B], so Y writes [B] at once and aborts X's draining link: F4 again, at Y. | Drop the start exception. The narrow is due at apply + `drain_by` for every apply. This costs at most 30 s more trust in A after a restart, the same 30 s the ruling accepts at runtime. Unit `trust`: start, host open, then settled [B] applies, so the narrow is due at apply + `drain_by`. Mutant "narrow at once on a start" fails it. | a trust write drops a CA under a draining link | "" |
+| D11 | yes | bug | this branch | ca-replace.md:82; ca-replace.md:186 (`ca replace` is accepted at settled, with no wait) | read | Writing [C, B] at once drops A at once. So a `ca replace` issued within `drain_by` of settle (a script, or the CLI run twice) aborts the previous rotation's draining links, the same abort as F4. The record cannot hold three CAs (`bundle_pins` refuses past two), so the new bundle cannot keep A either. | The replacing bundle is held and written at the pending due time (apply_settled + `drain_by`). It goes straight from [B, A] to [C, B], skipping [B]. `trusts` stays G until then. CaDriver's `trusting` step waits at most 30 s more, well inside its 10 min deadline, and no node signs with C before every node reports `trusts` = G+1. Unit `trust`: a narrow is pending, then `trusting` [C, B] applies, so [C, B] is written at the original due time and `trusts` is G until then. Mutant "supersede at once" fails it. Optional process case: `ca replace` right after settle while the stream still drains. | a trust write drops a CA under a draining link | "" |
+| D12 | yes | gap | this branch | the table (no row) | read | A node that misses settled has [B, A] loaded and no narrow pending. It can be the held node itself: it saves, rotates, is cut before settle reaches it, and then hears `trusting` G+1 [C, B]. That write drops A while the node's own links drain under its A leaf. The table gives no due time for this case. | The one rule above covers it: due at apply(G+1) + `drain_by`. Add the row. Its unit is the D11 unit with no settled directory applied first. | a trust write drops a CA under a draining link | "" |
+| D13 | yes | gap | this branch | ca-replace.md:85 | read | The stop row says nothing persists. So a node that crashes inside the 30 s rereads [B, A] and trusts A until its first directory. In the cut cell (F2) that can last without bound, which is past `drain_by` after the settle it applied. The table does not state this. Question 3 asks for that bound. | Owner's/lead's choice. (a) Recommended: state the row: "restart before the narrow: trusts [B, A] until the first directory, then `drain_by`; in the cut cell, until it hears one". This fits the trusted-cluster model, since A's key is erased at `resigning`. (b) Persist the due time beside `ca.pem`: one more file and a start cell. (a) needs no test beyond D10's unit. | the trust write's timer is lost on restart | "" |
+| N23 | no | gap | this branch | the table | read | A node that rejoins after settle with leaf A and [A] or [B, A] has no row. Under the one rule its narrow is due at apply + `drain_by`. That is harmless: peers that hold [B] refuse its A leaf, and its invariant renews it at once. | Add the row with that reasoning. | Renewal answers every step | "" |
+| N24 | no | nit | this branch | ca-replace.md:72-73 | read | "By then every draining link has ended or was aborted at `drain_by`": the margin over the drain bound is only the settle latency (0.36-0.72 s in the journal). That holds while consensus aborts the drain at exactly `drain_by`. | Name the consensus line that enforces `drain_by`, so a later pin that loosens it is caught. | a trust write drops a CA under a draining link | "" |
+| N25 | no | nit | this branch | journal Next 1 | read: test_ca_replace.py:1246-1300 | rotate-stall does not read `unverified` yet. The check named as its fails-without condition has still to be written. | Read `unverified` at every node before and after each generation's settle, and gate on 0. | a trust write drops a CA under a draining link | "" |
+
+### Not run
+
+No job: the table is unbuilt, and each finding is a sequence through the cited lines. I did not
+check that consensus 2aa14c6 aborts a draining link at `drain_by` and not later (N24). I did not
+check that admission and the first directory are never delivered together; if they were, D10
+would narrow only, not close. The replacing write's effect on CaDriver's `trusting` deadline
+accounting was checked only by reading ca-replace.md:186-190.

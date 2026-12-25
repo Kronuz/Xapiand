@@ -135,6 +135,9 @@ class Groups {
 	task::scheduler_ref chore(GroupId group);
 	// The host's IO options and IO, once open: a file it opens syncs in the options' flush mode.
 	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
+	// Gives the journal host another IO (a test's faultlab faultfs) in place of a PosixIO of the directory; set
+	// before the host opens.
+	void set_journal_io(std::shared_ptr<kronuz::journal::IO> io) { journal_io_ = std::move(io); }
 
 	// On the group's loop, once it opened: the transport stores it as `incarnation` with `open`,
 	// and `serve` answers its fetches (install's serve).
@@ -196,6 +199,7 @@ class Groups {
 
 	std::filesystem::path journal_;
 	kronuz::journal::PosixIOOptions io_options_;
+	std::shared_ptr<kronuz::journal::IO> journal_io_;
 	std::uint32_t shard_chores_;
 	std::vector<std::unique_ptr<Loop>> loops_;
 	std::vector<std::unique_ptr<Loop>> bulk_;  // one: its io, scheduler, thread and bound transport alone

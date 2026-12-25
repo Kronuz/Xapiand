@@ -56,6 +56,7 @@ number of device flushes per commit changes. Xapiand picks it up with a strata p
   predicts 1.98 flushes per request and 1.000x calls/s on C-logs with the turn released; the
   bench shares nothing at K=2. Revisit when a workload keeps 4 or more commits per group in
   flight, or indexing-throughput's per-request checkpoint question keeps the checkpoint.
+- Lead, 2026-12-24: the model rerun at master's A6 rates (job 261224-144955-43b15c; cycle 141 ms C-logs, 369 ms C-wiki, 4 senders) predicts 1.000x to 1.001x calls/s and 1.97 to 1.99 flushes per call, inside the A/A spread (0.985-0.996): stays parked. Revisit only for a workload whose requests per group in flight overlap their checkpoints (think time near the checkpoint's), measured first.
 
 ## May land early
 
@@ -66,3 +67,4 @@ None.
 - T1 The design note (docs; design, strong, high).
 - T2 The mechanism, tests and measurements (after T1's design review; implementation, strong,
   high).
+- Lead, 2026-12-24: indexing-throughput landed (Xapiand:e5864abe0436) and keeps the request's checkpoint (Shard::commit counts it apart from the autocommit, Xapiand:49d498507), so the park's second condition is met. Next: rerun the design review's model (job ending 27fcc2) at master after indexing-table's table lands; unpark only if it predicts more than the A/A spread on C-logs or C-wiki.
