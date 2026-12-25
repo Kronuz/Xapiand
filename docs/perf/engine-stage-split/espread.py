@@ -197,12 +197,22 @@ def split(reqs: list[dict[str, Any]]) -> dict[str, Any]:
     meng = sorted(r["eng"] for r in mgroup)
     mmid = [r for r in mgroup if pct(meng, 40) <= r["eng"] <= pct(meng, 60)]
     return {
-        "n": len(rs), "p50": statistics.median(eng), "p99": tail_at, "band_n": len(band),
-        "band_mean": statistics.fmean(r["eng"] for r in band), "band": parts(band), "band_gaps": gapmeans(band),
-        "segs": statistics.median(r["segs"] for r in rs), "tail_n": len(tail),
-        "tail_mean": statistics.fmean(r["eng"] for r in tail), "tail": parts(tail),
-        "mq": mq, "mq_eng": statistics.median(r["eng"] for r in mgroup),
-        "mq_parts": parts(mmid), "mq_mid_mean": statistics.fmean(r["eng"] for r in mmid), "mq_mid_n": len(mmid),
+        "n": len(rs),
+        "p50": statistics.median(eng),
+        "p99": tail_at,
+        "band_n": len(band),
+        "band_mean": statistics.fmean(r["eng"] for r in band),
+        "band": parts(band),
+        "band_gaps": gapmeans(band),
+        "segs": statistics.median(r["segs"] for r in rs),
+        "tail_n": len(tail),
+        "tail_mean": statistics.fmean(r["eng"] for r in tail),
+        "tail": parts(tail),
+        "mq": mq,
+        "mq_eng": statistics.median(r["eng"] for r in mgroup),
+        "mq_parts": parts(mmid),
+        "mq_mid_mean": statistics.fmean(r["eng"] for r in mmid),
+        "mq_mid_n": len(mmid),
         "band_counts": counts(band),
         "pass_p50": sorted(statistics.median(r["eng"] for r in rs if r["pass"] == p) for p in {r["pass"] for r in rs}),
         "qmed": {q: e for e, q in qmed},
@@ -226,7 +236,9 @@ def main() -> None:
             p50s = [statistics.median(r["ns"] / 1e3 for r in p["reqs"] if r["cls"] == cls) for p in arms[a]]
             rts = [statistics.median(r["rt"] / 1e3 for r in p["reqs"] if r["cls"] == cls and r["rt"]) for p in arms[a]]
             cpu = statistics.median(p["blocks"][cls]["server_cpu_ms"] for p in arms[a])
-            cells.append(f"{statistics.median(p50s):.1f} [{min(p50s):.0f}-{max(p50s):.0f}] / {statistics.median(rts):.1f} / {cpu:.3f}")
+            cells.append(
+                f"{statistics.median(p50s):.1f} [{min(p50s):.0f}-{max(p50s):.0f}] / {statistics.median(rts):.1f} / {cpu:.3f}"
+            )
         print(f"| {cls} | " + " | ".join(cells) + " |")
 
     print("\n## Server CPU per request by thread name, ms (median over passes); threads under 0.005 ms left out\n")
@@ -235,7 +247,9 @@ def main() -> None:
         names = sorted({n for a in present for p in arms[a] for n in p["blocks"][cls].get("threads_ms", {})})
         rows = []
         for n in names:
-            vals = [statistics.median(p["blocks"][cls].get("threads_ms", {}).get(n, 0.0) for p in arms[a]) for a in present]
+            vals = [
+                statistics.median(p["blocks"][cls].get("threads_ms", {}).get(n, 0.0) for p in arms[a]) for a in present
+            ]
             if max(vals) >= 0.005:
                 rows.append((n, vals))
         print("| thread | " + " | ".join(present) + " |")
@@ -255,30 +269,71 @@ def main() -> None:
         for a in stamped:
             sp = split([r for p in arms[a] for r in p["reqs"] if r["cls"] == cls])
             res[f"{a}/{cls}"] = sp
-            cells.append(f"{sp['p50']:.1f} / {sp['band_mean']:.1f} ({sp['band_n']}) / {sp['p99']:.1f}; {sp['segs']:.0f} seg; "
-                         f"passes {'-'.join(f'{v:.1f}' for v in (sp['pass_p50'][0], sp['pass_p50'][-1]))}" if sp else "-")
+            cells.append(
+                f"{sp['p50']:.1f} / {sp['band_mean']:.1f} ({sp['band_n']}) / {sp['p99']:.1f}; {sp['segs']:.0f} seg; "
+                f"passes {'-'.join(f'{v:.1f}' for v in (sp['pass_p50'][0], sp['pass_p50'][-1]))}"
+                if sp
+                else "-"
+            )
         print(f"| {cls} | " + " | ".join(cells) + " |")
+
+    if "--note" in sys.argv:  # the note's tables: S's parts and X's, per class, band / median query / p99 tail
+        for cls in CLASSES:
+            print(f"\n#### {cls}\n")
+            print("| part | site | S band | S median query | S p99 tail |")
+            print("|---|---|---|---|---|")
+            sp = res[f"sp/{cls}"]
+            sites = {n: s for n, s, _ in PARTS}
+            for k in sorted(sp["band"], key=lambda k: -sp["band"][k]):
+                print(
+                    f"| {k} | {sites.get(k, '')} | {sp['band'][k]:.1f} | {sp['mq_parts'].get(k, 0.0):.1f} | {sp['tail'].get(k, 0.0):.1f} |"
+                )
+            bs, ms, ts = sum(sp["band"].values()), sum(sp["mq_parts"].values()), sum(sp["tail"].values())
+            print(f"| **sum of S's parts** | | **{bs:.1f}** | **{ms:.1f}** | **{ts:.1f}** |")
+            print(
+                f"| S's engine stage | | p50 {sp['p50']:.1f} ({bs / sp['p50'] - 1:+.1%}) | {sp['mq_mid_mean']:.1f}; median {sp['mq_eng']:.1f} ({ms / sp['mq_eng'] - 1:+.1%}) | mean {sp['tail_mean']:.1f} (n {sp['tail_n']}); p99 {sp['p99']:.1f} |"
+            )
+            xp = res[f"xp/{cls}"]
+            for k in sorted(xp["band"], key=lambda k: -xp["band"][k]):
+                print(
+                    f"| {k} | {sites.get(k, '')} | X {xp['band'][k]:.1f} | X {xp['mq_parts'].get(k, 0.0):.1f} | X {xp['tail'].get(k, 0.0):.1f} |"
+                )
+            bs, ms, ts = sum(xp["band"].values()), sum(xp["mq_parts"].values()), sum(xp["tail"].values())
+            print(f"| **sum of X's parts** | | **X {bs:.1f}** | **X {ms:.1f}** | **X {ts:.1f}** |")
+            print(
+                f"| X's engine stage | | p50 {xp['p50']:.1f} ({bs / xp['p50'] - 1:+.1%}) | {xp['mq_mid_mean']:.1f}; median {xp['mq_eng']:.1f} ({ms / xp['mq_eng'] - 1:+.1%}) | mean {xp['tail_mean']:.1f} (n {xp['tail_n']}); p99 {xp['p99']:.1f} |"
+            )
+        return
 
     for a in [x for x in ("sp", "xp") if x in arms]:
         for cls in CLASSES:
             sp = res[f"{a}/{cls}"]
             if not sp:
                 continue
-            print(f"\n## {a} {cls}: the engine stage's parts, us (band p40-p60 mean; median query {sp['mq']}; p99 tail mean)\n")
+            print(
+                f"\n## {a} {cls}: the engine stage's parts, us (band p40-p60 mean; median query {sp['mq']}; p99 tail mean)\n"
+            )
             print("| part | site | band | median query | p99 tail | gaps per request (band) |")
             print("|---|---|---|---|---|---|")
             sites = {n: s for n, s, _ in PARTS}
             keys = sorted(set(sp["band"]) | set(sp["tail"]), key=lambda k: -sp["band"].get(k, 0.0))
             for k in keys:
-                print(f"| {k} | {sites.get(k, '')} | {sp['band'].get(k, 0.0):.2f} | {sp['mq_parts'].get(k, 0.0):.2f} | {sp['tail'].get(k, 0.0):.2f} | {sp['band_counts'].get(k, 0.0):.1f} |")
+                print(
+                    f"| {k} | {sites.get(k, '')} | {sp['band'].get(k, 0.0):.2f} | {sp['mq_parts'].get(k, 0.0):.2f} | {sp['tail'].get(k, 0.0):.2f} | {sp['band_counts'].get(k, 0.0):.1f} |"
+                )
             bs, ms, ts = sum(sp["band"].values()), sum(sp["mq_parts"].values()), sum(sp["tail"].values())
             cs = sum(sp["band_counts"].values())
             print(f"| **sum of parts** | | **{bs:.2f}** | **{ms:.2f}** | **{ts:.2f}** | **{cs:.1f}** |")
-            print(f"| engine stage | | band mean {sp['band_mean']:.2f}, p50 {sp['p50']:.2f} (sum/p50 {bs / sp['p50']:.3f}) "
-                  f"| p40-p60 draws' mean {sp['mq_mid_mean']:.2f} (n {sp['mq_mid_n']}), median {sp['mq_eng']:.2f} (sum/median {ms / sp['mq_eng']:.3f}) "
-                  f"| {sp['tail_mean']:.2f} (n {sp['tail_n']}), p99 {sp['p99']:.2f} | |")
+            print(
+                f"| engine stage | | band mean {sp['band_mean']:.2f}, p50 {sp['p50']:.2f} (sum/p50 {bs / sp['p50']:.3f}) "
+                f"| p40-p60 draws' mean {sp['mq_mid_mean']:.2f} (n {sp['mq_mid_n']}), median {sp['mq_eng']:.2f} (sum/median {ms / sp['mq_eng']:.3f}) "
+                f"| {sp['tail_mean']:.2f} (n {sp['tail_n']}), p99 {sp['p99']:.2f} | |"
+            )
             if show_gaps:
-                print("\nGaps at the band, us: " + ", ".join(f"{g} {v:.2f}" for g, v in sorted(sp["band_gaps"].items(), key=lambda kv: -kv[1])))
+                print(
+                    "\nGaps at the band, us: "
+                    + ", ".join(f"{g} {v:.2f}" for g, v in sorted(sp["band_gaps"].items(), key=lambda kv: -kv[1]))
+                )
 
     if "sp" in arms and "xp" in arms:
         print("\n## Per query: median engine stage, S (sp) / X (xp)\n")
@@ -287,8 +342,10 @@ def main() -> None:
             qs = sorted(set(s["qmed"]) & set(x["qmed"]))
             ratios = sorted(s["qmed"][q] / x["qmed"][q] for q in qs if x["qmed"][q] > 0)
             slower = sum(1 for q in qs if s["qmed"][q] > x["qmed"][q])
-            print(f"- {cls}: {len(qs)} queries; S/X per query p25 {pct(ratios, 25):.2f} p50 {pct(ratios, 50):.2f} p75 {pct(ratios, 75):.2f}; S slower on {slower}; "
-                  f"median query S {statistics.median(s['qmed'].values()):.1f} X {statistics.median(x['qmed'].values()):.1f}")
+            print(
+                f"- {cls}: {len(qs)} queries; S/X per query p25 {pct(ratios, 25):.2f} p50 {pct(ratios, 50):.2f} p75 {pct(ratios, 75):.2f}; S slower on {slower}; "
+                f"median query S {statistics.median(s['qmed'].values()):.1f} X {statistics.median(x['qmed'].values()):.1f}"
+            )
 
 
 if __name__ == "__main__":

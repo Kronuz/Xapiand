@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: waiting on jobs 261224-221548-4c822b
+State: ready for review
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,45 +34,58 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   no regression between them. query-fixed-cost's S loads to 235 MB where both others load to 191 MB.
 - Probe c1 261224-221548-4c822b (strict, cited before any head move): esp_cpu.sh runs query-fixed-cost's S
   (Xapiand:639b81c20) and master's S each on its own load and on the other's, per-thread CPU: binary or data.
+- c1 done exit 0: the 2x is the load. On Q's load (Xapiand:639b81c20) either binary runs `Xapiand:W14` at 0.13-0.48
+  ms per request and the reactor up to 0.18 ms more; on master's load Q runs like master. Q's load has no root
+  record segment and eight merged-away segment files left. Note written: docs/perf/engine-stage-split.md.
 - Scripts moved to docs/perf/engine-stage-split/ (as-run hashes in .scratch/.../as-run.sha256). espread.py: the
   median query's parts are means over its p40-p60 draws (additive), gaps per part, per-pass p50s; espprof_read.py
   --parts: the sampled engine stage by part.
 
 ## Next
 
-1. When c1 ends: `python3 docs/perf/engine-stage-split/espread.py 10 .scratch/xapiand/engine-stage-split/c1` (the job
-   prints it too); the thread table names the thread that burns the extra CPU, if one does.
-2. docs/perf/engine-stage-split.md: "Split" (A1) and "Quests" (A2), then State ready for review, push.
-
-Scripts (all in .scratch/xapiand/engine-stage-split/): esp_build.sh (s, sp, xp builds), esp_stamp.sh (load | loadS |
-passes ab/cd), esprun.py (one arm's pass, per-thread CPU), threadcpu.py, espread.py (the split), esp_prof.sh and
-esp_prof.py (`sample` per class on spo and x; thread passes s/qfw), espprof_read.py (profile split by repository),
-probe/ (prospect.patch, x-engine.patch, x-probe.patch, http_lib-S.patch, qfc_probe.h), latstamp.c (query-fixed-cost's).
+1. Review (lead). Nothing queued; nothing running.
 
 ## Blocked on
 
-Nothing.
+Nothing for this quest. For the lead to rule (outside this quest's scope):
+1. F7's residuals came from query-fixed-cost's runs on Q's load. Recomputed from this run's walls they are 0-4 us
+   (and/count), 14-19 (and/search), 29-34 (phrase/count), 39-44 (phrase/search); the note states the quests' first
+   criteria with F7's (as ruled) and these beside them. Recommendation: rule the recomputed set, since D231's premise
+   (the engine carries the misses) does not hold on a clean load: S's engine is below X's, the phrase misses sit
+   outside it.
+2. query-fixed-cost's S arms (r1, r2) ran on Q's load, so its S stage table carries W14; a rerun of its split on a
+   clean load is that quest's call.
+3. Hunt row (S 2x CPU): not a regression; a load written in 83c4af6df..639b81c20 keeps W14 busy and master does not
+   settle it. Next probe: `sample` W14 on Q's load. Change B (Xapiand builds the query once per request) has no
+   named quest.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| A1 | `docs/perf/engine-stage-split.md` "Split" (in progress): r1 strict 261224-205414-be6e9b, 261224-205415-41cda8; builds 261224-205239-f3ad1a, 261224-205240-6854ac; load 261224-205331-4f52eb |
-| A2 | `docs/perf/engine-stage-split.md` "Quests" (in progress): profile 261224-205823-2efc1c (qfw load 261224-205821-ce6520); CPU probe c1 261224-221548-4c822b (pending) |
+| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split": parts within 1.6% of the p50 (S +0.2/+0.4/+1.3/+1.6%, X -0.5/-1.0/-0.3/+0.3%), median query within 1.3%; A/A (s/sa, spe/sq, halves) and the probe's cost by arm and stage. Jobs: strict 261224-205414-be6e9b, 261224-205415-41cda8; builds 261224-205239-f3ad1a, 261224-205240-6854ac; load 261224-205331-4f52eb; all done exit 0 |
+| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests": changes A-C with predicted cuts, the four quests' first criteria (F7), the hunt row's per-thread split. Jobs: profile 261224-205823-2efc1c (qfw load 261224-205821-ce6520), CPU probe 261224-221548-4c822b; all done exit 0 |
+
+Other jobs: 261224-205333-52ec7a and 261224-205334-255b4f, cancelled before running (superseded passes). No
+messages listed.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+docs/perf/engine-stage-split.md, scripts in docs/perf/engine-stage-split/. On a clean load S's engine stage is at or
+below X's at the p50 (spe 46.3/52.8/49.6/51.0 us against xp 58.7/63.4/65.3/65.4) and far below at the p99; 60-64%
+of it is build and term lookups, per segment (four). Changes: A prospect impacts only when pruning (9.5-10.4 us on
+counts, 0-12 on searches), B Xapiand build once per request (4.1-9.3), C one-entry `find_term` decode (1.6-3.0).
+query-fixed-cost's 2x CPU and 90-154 us engine are its load's state (c1), not master's code; master's CPU is
+0.87-0.98x query-floor-wiki's S.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The median query's parts are means over its own p40-p60 draws (they add up; medians of parts do not); the p99's
+  parts are the means of the requests at or above the p99.
+- Targets read against spe (only `M_ENG`/`M_SRCH` stamped) for S and xp for X; F7's larger residual taken.
+- Predicted cut = the stamped part times the share of its sampled frames the change removes (ranges where the
+  share depends on the query).
+- One strict round beyond r1/p1, c1, for A2's CPU split (binary against load); no extra round for the sums (all
+  within 2%).
+- esp_build.sh reads the probe patches beside it after the move; the readers were formatted (ruff) with identical
+  output.

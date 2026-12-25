@@ -20,6 +20,8 @@ from pathlib import Path
 ENGINE_FRAMES = ("engine::search(", "engine::strata::search(", "engine::strata::(anonymous namespace)::run(",
                  "engine::xapian::(anonymous namespace)::run(", "prospect::search_task(", "prospect::top_k_task(",
                  "prospect::count_task(")  # fmt: skip
+IDLE = ("__psynch_cvwait", "kevent", "__workq_kernreturn", "mach_msg", "__semwait", "__select", "semaphore_wait",
+        "__psynch_mutexwait", "__ulock_wait", "nanosleep", "__sigsuspend")  # fmt: skip
 LINE = re.compile(r"^([ +!:|]*)(\d+) (.*?)(?:  \(in ([^)]+)\)(?: \+ \d+)?)?(?:  \[0x[0-9a-f,]+\])?(?:  .*)?$")
 NS = [("prospect::", "prospect"), ("strata::", "strata"), ("termdict::", "termdict"), ("fst::", "fst"),
       ("docset::", "docset"), ("bitpack::", "bitpack"), ("varint::", "varint"), ("automata::", "automata"),
@@ -100,9 +102,7 @@ def read(path: Path, xbin: bool) -> tuple[Counter[str], Counter[str], Counter[tu
             continue
         syms = [n[2] for n in path_nodes]
         leaf = path_nodes[-1]
-        if any(s.startswith(("__psynch_cvwait", "kevent", "__workq_kernreturn", "mach_msg", "__semwait", "__select",
-                             "semaphore_wait", "__psynch_mutexwait", "__ulock_wait", "nanosleep", "__sigsuspend"))  # fmt: skip
-               for s in syms[-1:]):
+        if syms[-1].startswith(IDLE):
             continue
         busy += self_n
         if not any(s.startswith(ENGINE_FRAMES) for s in syms):
@@ -148,7 +148,9 @@ def main() -> None:
             owned, selflib, funcs, busy, engine = read(f, arm == "x")
             print(f"## {arm} {cls}: {busy} busy samples, {engine} in the engine stage ({engine / max(busy, 1):.1%})\n")
             print("Owned by: " + ", ".join(f"{k} {v / max(engine, 1):.1%}" for k, v in owned.most_common()))
-            print("Self frame in: " + ", ".join(f"{k} {v / max(engine, 1):.1%}" for k, v in selflib.most_common()) + "\n")
+            print(
+                "Self frame in: " + ", ".join(f"{k} {v / max(engine, 1):.1%}" for k, v in selflib.most_common()) + "\n"
+            )
             print("| self frame | owner | share of the engine stage |")
             print("|---|---|---|")
             for (sym, owner), v in funcs.most_common(top):
