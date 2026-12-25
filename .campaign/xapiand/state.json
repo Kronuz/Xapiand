@@ -55600,6 +55600,34 @@
       "title": "Default to zero retained predecessors",
       "updated": "2026-11-08T15:39:24"
     },
+    "retired-segments-linger": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/retired-segments-linger.md",
+        "docs/perf/retired-segments-linger/**",
+        ".scratch/xapiand/retired-segments-linger/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "Why a load sometimes leaves merged-away segment files and makes every request run worker W14",
+      "updated": "2026-12-24T23:26:22"
+    },
     "rocksdb-parity": {
       "accepted": {
         "durability": {
