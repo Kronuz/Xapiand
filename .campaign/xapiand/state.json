@@ -27540,9 +27540,9 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T14:00:05",
+      "updated": "2026-12-25T14:58:29",
       "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
     },
     "consensus-recover-gate": {
