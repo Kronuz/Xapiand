@@ -27392,6 +27392,66 @@
     },
     "consensus-make-before-break": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-25T14:00:05",
+          "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "blobs": {
+            "CMakeLists.txt": "100644:01ff7cd7d7108563cbf56f252a86baa69fcaee26",
+            "docs/mechanisms/host-connection.md": "100644:80545c73749f9514983b837596845d0503d1fe61",
+            "docs/mechanisms/host-transport.md": "100644:818d1404a55cf9b74af84992571852b3b5da54e5",
+            "docs/mechanisms/rpc-lane.md": "100644:4395137ddd9840ef26ab5b5242591a082a888581",
+            "include/consensus/transport/host_transport.h": "100644:31cfb7ff63461e392336af75c89b4c281fb64f6b",
+            "include/consensus/transport/links.h": "100644:c5e90afc7478d1dfca030ccb0d591523f5ee0356",
+            "include/consensus/transport/rpc.h": "100644:cb9de2d99bead6b15951fc04a9d60c92685707a2",
+            "test/transport/groups_test.cc": "100644:6839ff743508d842437fb77790aa85e8ebf8b72a",
+            "test/transport/mutant_commit.py": "100755:0bff03f72e404818b2c41103534129e37742e04c",
+            "test/transport/rotate_test.cc": "100644:0fc957cffbc717dda9274e29e5dfb156a63f836e",
+            "test/transport/rpc_host_test.cc": "100644:df6b26cc65101773fdbcda3a3d298f68717eba17",
+            "test/transport/rpc_mutants.py": "100644:6346b55ad5aa1eb1fd200b3a904361b21fc738d4",
+            "test/transport/rpc_test.cc": "100644:e489e1f49d5850b705da2c309cc70aed525f41a4"
+          },
+          "by": "review",
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": "a7172240e2e83777",
+          "diffs": {
+            "CMakeLists.txt": "77a876541879f849",
+            "docs/mechanisms/host-connection.md": "d50580e59fa70299",
+            "docs/mechanisms/host-transport.md": "e85719220c3459ab",
+            "docs/mechanisms/rpc-lane.md": "b7ad3e8753e1aa70",
+            "include/consensus/transport/host_transport.h": "14e8b40dfdaa3457",
+            "include/consensus/transport/links.h": "ba89ceee9976f07d",
+            "include/consensus/transport/rpc.h": "f09bb85e589e6589",
+            "test/transport/groups_test.cc": "a81784482d91c77d",
+            "test/transport/mutant_commit.py": "e68fa4c40d4ccf89",
+            "test/transport/rotate_test.cc": "5027340be7ffe9c6",
+            "test/transport/rpc_host_test.cc": "a7a6019db28b10b9",
+            "test/transport/rpc_mutants.py": "625d870abe2ad7ba",
+            "test/transport/rpc_test.cc": "318edc1f0e7c4cad"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build -R 'consensus_transport_(rpc|rpc_host_(fetch|shutdown|peer-shutdown)|rotate_(calls|peer-calls|drain-by|held-caller|held-server|stream-both))$' --output-on-failure",
+                  "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-135538-a799fd",
+                  "level": "light",
+                  "seconds": 18.4,
+                  "state": "done",
+                  "what": "A1 A2 C1: rpc, rpc_host fetch/shutdown/peer-shutdown, rotate calls/peer-calls/drain-by/held-*/stream-both"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "8a97ef2b0ee489d714c33daee328c206f4c1c25a",
+          "reviewed": "ed94b96174b911cb5fa179129de59b59c92a1dac",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-25T13:27:17",
           "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
@@ -27482,7 +27542,7 @@
       "risk": "high",
       "status": "active",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T13:27:17",
+      "updated": "2026-12-25T14:00:05",
       "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
     },
     "consensus-recover-gate": {
