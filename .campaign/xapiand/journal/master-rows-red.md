@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: blocked on cluster-flakes (the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, its file); the A1 doc and arm64 harness fixes landed as an increment at 17e87ba91
+State: ready for review (FreeBSD sockstat parsing checked at 17cb50970; docs updated; jobs next)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,8 +19,10 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 ## Next
 - Lead, 2026-12-24: D225 (owner): ALLOW admits Xapiand:T, committed by the lead in harness/gate7c_rows.sh.
 
-1. When cluster-flakes lands and the lead widens the set: `sockets()` FreeBSD branch on base `sockstat`
-   in `tests/cluster/test_cluster_process.py` (lsof row).
+1. DONE: cluster-flakes landed with the `sockets()` sockstat branch (Xapiand:8168a082f); 17cb50970 adds its
+   parsing as sockstat_rows/sockstat_ports with check_sockstat_parse (captured sample), run first by test_single.
+   Local: standalone parse check passes; cluster_process_single/_tokens/_removed ctest job (A2) + suite queued.
+   Then push, dispatch freebsd.yml and arm64 at the head, record run ids.
 2. On the owner's yes: `Xapiand:T` in `ALLOW`, `harness/gate7c_rows.sh:31` (t1_census).
 3. Then A3: the landing's master runs of arm64 and FreeBSD.
 
