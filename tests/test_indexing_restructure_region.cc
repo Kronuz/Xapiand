@@ -487,7 +487,8 @@ void check_stored(const std::string& index, const std::vector<Stored>& expected,
 }
 
 // Objects with and without ids: every `numeric_every`-th a new numeric one (no `_id`), the others named by a numeric id
-// (the first, so the id is numeric), numbered past the new ones (the id floor), and each `replace`-th named one
+// (the first, so the id is numeric), numbered past the new ones (the id floor) and apart from the ids they are issued,
+// and each `replace`-th named one
 // written again in a later object (a replace of an existing id).
 std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, std::size_t numeric_every, std::size_t replace) {
 	std::vector<MsgPack> docs;
@@ -495,8 +496,8 @@ std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, 
 	for (std::size_t k = 0; k < n; ++k) {
 		auto obj = MsgPack::MAP();
 		if (numeric_every == 0 || k % numeric_every != numeric_every - 1) {
-			obj["_id"] = static_cast<std::uint64_t>(1000 + k);
-			named.push_back({std::to_string(1000 + k), 1});
+			obj["_id"] = static_cast<std::uint64_t>(1000 + 10 * k);   // spaced, so no issued id is named again
+			named.push_back({std::to_string(1000 + 10 * k), 1});
 		}
 		obj["n"] = static_cast<std::uint64_t>(k);
 		obj["text"] = "a document of the seal test, number " + std::to_string(k) + std::string(200, 'x');
