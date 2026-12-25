@@ -359,16 +359,90 @@ void test_gate() {
 	CHECK(!c.passes(3) && c.hello(3, 0, 0) == std::nullopt);  // no boot never passes
 }
 
+// A root leader's elections, each with its own liveness table, as a boot of node 2 asks node 1.
+struct Election {
+	Clock::time_point at;
+	std::uint64_t number;
+};
+
+struct Asked {
+	bool refused = false;     // the clock ended the boot; else the leader no longer answered `duplicate`
+	Clock::time_point at;     // the answer that refused it, or the first that was not `duplicate`
+	Clock::time_point since;  // the clock's start at that answer
+};
+
+// The boot (22) asks every 100 ms from t0: its hellos are refused (no election named) up to `hellos`,
+// then nothing reaches the leader until `asks`, its first keepalive answer, which names the election.
+// The original boot keepalives every 500 ms when `live`, else it was last heard at `last`.
+std::optional<Asked> ask(const std::vector<Election>& elections, bool live, Clock::time_point last,
+						 Clock::time_point t0, Clock::time_point hellos, Clock::time_point asks) {
+	const auto retry = milliseconds(2500);
+	std::vector<LivenessTable> tables;
+	for (const auto& e : elections) {
+		tables.emplace_back(e.at);
+		tables.back().expect(2, original_boot, e.at);
+		if (!live && last >= e.at) {
+			tables.back().heard(2, original_boot, last);
+		}
+	}
+	DuplicateClock clock;
+	for (auto now = t0; now < t0 + std::chrono::seconds(10); now += milliseconds(100)) {
+		std::size_t e = 0;
+		while (e + 1 < elections.size() && elections[e + 1].at <= now) {
+			++e;
+		}
+		if (live && (now - t0) % milliseconds(500) == Clock::duration::zero()) {
+			tables[e].heard(2, original_boot, now);
+		}
+		if (now > hellos && now < asks) {
+			continue;
+		}
+		if (!tables[e].duplicate(2, original_boot, 22, now)) {
+			return Asked{false, now, clock.since.value_or(now)};
+		}
+		if (clock.ends(1, now <= hellos ? 0 : elections[e].number, now, retry)) {
+			return Asked{true, now, *clock.since};
+		}
+	}
+	return std::nullopt;
+}
+
 void test_retry() {
 	const auto t0 = Clock::time_point{} + std::chrono::hours(1);
 	const auto retry = milliseconds(2500);
 	DuplicateClock clock;
-	CHECK(!clock.ends(1, 0, t0, retry));  // a hello's refusal by the leader, node 1
+	CHECK(!clock.ends(1, 0, t0, retry));  // a hello's refusal by the leader, node 1: a provisional start
+	CHECK(clock.since == t0 && clock.window == 0);
+	CHECK(!clock.ends(1, 0, t0 + milliseconds(900), retry));
 	CHECK(clock.since == t0);
-	CHECK(!clock.ends(1, 7, t0 + milliseconds(1000), retry));  // its keepalive answer names its election
-	CHECK(!clock.ends(1, 0, t0 + milliseconds(2499), retry));
-	CHECK(clock.since == t0);  // later answers of the same window keep the first
-	CHECK(clock.ends(1, 7, t0 + milliseconds(2500), retry));
+	CHECK(!clock.ends(1, 7, t0 + milliseconds(1000), retry));  // its keepalive answer names its election: a new start
+	CHECK(clock.since == t0 + milliseconds(1000) && clock.window == 7);
+	CHECK(!clock.ends(1, 0, t0 + milliseconds(3499), retry));  // a later hello's refusal keeps the named start
+	CHECK(!clock.ends(1, 7, t0 + milliseconds(3499), retry));
+	CHECK(clock.since == t0 + milliseconds(1000));  // later answers of the same window keep the first
+	CHECK(clock.ends(1, 7, t0 + milliseconds(3500), retry));
+	const auto ms = [&](int n) { return t0 + milliseconds(n); };
+	// A supervisor's restart, the original last heard at -0.2 s by node 1 in election 7. Its hellos
+	// are refused to 0.7 s; node 1 loses the root under load and is elected again (election 8) at
+	// 2.6 s, whose window for the old boot runs to 4.6 s; its first keepalive answer comes at 2.8 s.
+	// The provisional start at 0 s ends nothing: the boot is answered an offer at 4.6 s.
+	const std::vector<Election> e7{{t0 - std::chrono::seconds(10), 7}};
+	const std::vector<Election> e78{{t0 - std::chrono::seconds(10), 7}, {ms(2600), 8}};
+	auto a = ask(e78, false, ms(-200), t0, ms(700), ms(2800));
+	CHECK(a && !a->refused && a->at == ms(4600) && a->since == ms(2800));
+	// Its answers name election 7 from 1 s, and node 1 is elected again at 1.5 s: the window to 3.5 s.
+	const std::vector<Election> e78early{{t0 - std::chrono::seconds(10), 7}, {ms(1500), 8}};
+	a = ask(e78early, false, ms(-200), t0, ms(300), ms(1000));
+	CHECK(a && !a->refused && a->at == ms(3500) && a->since == ms(1500));
+	// A hot copy of a running original is refused 2.5 s after the first answer of the election it
+	// ends in: its first keepalive answer at 0.3 s, or election 8's first at 1.5 s; a copy whose
+	// hellos only are refused, 2.5 s after the first.
+	a = ask(e7, true, t0, t0, t0, ms(300));
+	CHECK(a && a->refused && a->at == ms(2800) && a->since == ms(300));
+	a = ask(e78early, true, t0, t0, t0, ms(300));
+	CHECK(a && a->refused && a->at == ms(4000) && a->since == ms(1500));
+	a = ask(e7, true, t0, t0, ms(9000), ms(9000));
+	CHECK(a && a->refused && a->at == ms(2500) && a->since == t0);
 	// A leader elected after the clock started answers from a window of its own: node 3's at 1.9 s
 	// (whose window runs to 3.9 s), or node 1 elected again (election 8) at 1.9 s. The restart is
 	// refused only 2.5 s after that window's first answer, past its 2 s.
