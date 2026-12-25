@@ -38783,12 +38783,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "S5 waits on S1, S4, S6 and log-full-turn landing",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T22:31:05",
+      "updated": "2026-12-25T03:28:10",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
