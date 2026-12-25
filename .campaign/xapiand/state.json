@@ -31614,9 +31614,9 @@
       ],
       "checks": [
         {
-          "cmd": "campaign-build-test",
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "build-test"
         }
       ],
@@ -31624,6 +31624,34 @@
       "files": [
         "docs/perf/engine-stage-split.md",
         ".scratch/xapiand/engine-stage-split/**"
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T20:37:13",
+          "checks": [
+            [
+              {
+                "cmd": "campaign-build-test",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "replaces a placeholder command that never existed with the campaign's real build-test, before any work",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "landed": [],
       "lenses": [],
@@ -31634,7 +31662,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-24T20:36:52"
+      "updated": "2026-12-24T20:37:13"
     },
     "evidence-by-inputs": {
       "accepted": {},
