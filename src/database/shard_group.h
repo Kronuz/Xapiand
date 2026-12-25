@@ -155,6 +155,8 @@ private:
 	};
 
 	const Resolved& resolved(const state& s, const strata::group::entry& e) const;
+	// A key's docid and version, read under the index's lease (the apply holds none).
+	std::optional<std::pair<std::uint64_t, std::uint64_t>> read_key(std::string_view key) const;
 
 	const prospect::index* index_;
 	mutable Resolved resolved_;

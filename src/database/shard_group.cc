@@ -51,6 +51,7 @@
 #include "repr.hh"                 // for repr
 #include "reserved/fields.h"       // for VERSION_FIELD_NAME
 #include "serialize.h"             // for Serialize::version
+#include "strata/core/owner.hh"    // for strata::lease_scope
 #include "thread.hh"               // for set_thread_name
 #include "varint.hh"               // for varint::leb128
 
@@ -349,6 +350,18 @@ probe_apply_delay()
 }
 
 
+// The apply reads the index outside a view, on the group's chore with no lease held: it takes the lease for the read,
+// so a check-in's chores on another thread (a turn's release, a catalog worker) never run under it (strata index.hh,
+// check_in's contract). A check-in that meets the hold leaves its chores owed to the next one.
+std::optional<std::pair<std::uint64_t, std::uint64_t>>
+ShardApplication::read_key(std::string_view key) const
+{
+	const strata::lease_scope hold{index_->lease()};
+	probe_apply_delay();
+	return index_->find_key(key);
+}
+
+
 std::optional<prospect::transaction>
 ShardApplication::transaction(const state& s, const strata::group::entry& e) const
 {
@@ -396,7 +409,7 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				landing = *write.expected + 1;
 			} else if (const auto it = written.find(write.key); it != written.end()) {
 				landing = it->second + 1;
-			} else if (const auto found = (probe_apply_delay(), index_->find_key(write.key))) {
+			} else if (const auto found = read_key(write.key)) {
 				landing = static_cast<engine::rev>(found->second) + 1;
 			}
 			written[write.key] = landing;
