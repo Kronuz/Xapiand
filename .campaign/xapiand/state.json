@@ -41416,6 +41416,8 @@
         "src/database/shard_group.h",
         "src/database/shard.cc",
         "src/database/shard.h",
+        "src/database/pool.cc",
+        "src/database/pool.h",
         "tests/test_shard_group*",
         "tests/test_log_full*",
         "tests/CMakeLists.txt",
@@ -41435,7 +41437,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-24T18:56:13",
+      "updated": "2026-12-24T19:04:43",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
