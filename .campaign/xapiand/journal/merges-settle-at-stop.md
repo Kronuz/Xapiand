@@ -1,6 +1,6 @@
 # merges-settle-at-stop: journal
 
-State: waiting on jobs 261225-025425-efc1b8 261225-025427-be861f 261225-025430-3478eb 261225-025433-8c59f0 261225-025435-cb17ff (ready for review at 2190d29ebf6f544e921d778b1b477a13bc026da2; blocked on lead: the open's sync contract)
+State: ready for review at b0d2321f3dc5347ebfedc64b4fe65547766ede58
 Quest: .campaign/xapiand/quests/merges-settle-at-stop.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,70 +9,67 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-- Round 1 code at strata:2190d29e (quest/xapiand/merges-settle-at-stop, pushed). Mutants pushed:
-  mutant/merges-settle-at-stop/shutdown-settles (strata:cffb6594), close-removes-output
-  (strata:710a28e8), open-reclaims (strata:39aefb94), each one commit on 2190d29e. Local TSan run of
-  merges_settle_test in .scratch/xapiand/merges-settle-at-stop/build-tsan: eight cases ok, no report.
-  Round 1 evidence queued (Evidence).
+- Round 2 (lead's ruling, quest Decisions 2026-12-25, option 1) at strata:b0d2321f: the old-rule
+  assertions moved to the open (index_test, defer_io_test) and the three docs state the new rule.
+  Round 1 jobs all passed at strata:2190d29e (suite job 025425 ok, three mutants failed as meant,
+  TSan ok). Mutants rebuilt as single commits on b0d2321f and pushed:
+  mutant/merges-settle-at-stop/shutdown-settles-r2 (strata:ed44f2e8), close-removes-output-r2
+  (strata:8095144e), open-reclaims-r2 (strata:4aff7888).
 
 ## Next
 
-1. When the jobs end, paste `campaign brief`'s table; on the lead's ruling (Blocked on), update the
-   listed tests and docs and queue `campaign verify merges-settle-at-stop` (held until then: index
-   and defer_io fail by design at 2190d29e).
+1. When the round 2 jobs end, paste `campaign brief`'s table into Evidence; the correctness review
+   is the lead's to launch.
 
 ## Blocked on
 
-Lead (contract D60c / manifest-log D6.6): the open's reclaim (A2) changes "an open never syncs" and
-"the open runs no retention". The open now syncs (one ordering point, `sync_inherited`) when it finds
-a file the head does not name that an earlier generation may name (D4); a directory the head names
-whole still issues no sync and reads no log. Six existing assertions outside my file set encode the
-old contract and fail at strata:2190d29e (local runs; the suite job is held until the ruling):
+Nothing.
 
-- test/index_test.cc:723 and :725 (sync-at-first-commit's states 2 and 3: the open, not reclaim(),
-  now pays the D4 sync), :812-827 (the reclaim() power-cut sweep and F4's fence: the open removes
-  the dropped segment, so the cut and the fault move to the open), :2361 (the EIO armed on a pinned
-  log is consumed by the open's retention), :2536 (the queued file is removed by the open, not left
-  for the merge's drain).
-- test/defer_io_test.cc:402-422 (the media fault on the pinned log is consumed by the open's round).
-- Docs stating the old rule: docs/mechanisms/index-on-the-log.md:67, docs/design/sync-at-first-commit.md
-  D1 ("the open's retention round owed"), docs/mechanisms/group-close.md row 19.
+## What moved (round 2)
 
-Options:
-1. (Recommended) Accept: an open with something to remove pays one ordering point (F_BARRIERFSYNC,
-   no device flush, on macOS; fsync on Linux), only when the directory holds a file the head does
-   not name (after a crash, or a stop with reclaim queued; a sweep close leaves none, close_ready()
-   requires an empty queue). Extend the file set to test/index_test.cc, test/defer_io_test.cc and the
-   three docs; I move each assertion's cut, fault and sync count from the first reclaim() to the open.
-2. Keep D60c strictly: the open removes only files no generation ever named, which needs the log
-   reader (files/, not in the set) to report every segment id its replay saw, and still misses a
-   file only an older log names. Bigger, and leaves a dropped file to the first commit.
-3. Move the sync to the close of a handle that never committed: the same cost, paid at the stop.
+- index_test sync-at-first-commit A2: states 2-3 pay the D4 sync (2 faultfs syncs) in the open; the
+  reclaims after it none. States 0-1 still zero.
+- index_test D4 power-cut sweep: the cut runs across the open (which removes the segment), not
+  reclaim(); every reopen reads, and a cut point that removes it is still reached.
+- index_test F4: the sync fault is armed before the open; the open is fenced and removes nothing.
+  The failed sync drops the unsynced head that dropped Qb, so the next open reads Qa and Qb and its
+  head names every file: the gate is what kept seg-2.
+- index_test pinned-log EIO/EMFILE: armed at the pinned log's 4th open (the open's size, replay and
+  log handle come first), met by the open's round; the open succeeds, blocked == pinned, a later
+  commit reclaims.
+- index_test failed truncate/unlink: the open's removal fails first (stays queued), then the merge's
+  drain fails it again (re-armed after the open), as before.
+- defer_io_test retention_read_owed: the media fault covers two reads: the open's round (blocked,
+  open whole) and the first commit's; the deferred check-in then retries as before.
+- New: an open whose head names the whole directory issues no sync, leaves the listing unchanged and
+  opens the head's log as often with two retained predecessors as with none. Local probe: with the
+  open's guard removed (always retain), only this check fails (index_test.cc:763); restored.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-025425-efc1b8 (all cases); fails-without 261225-025427-be861f (mutant shutdown-settles, shutdown_publishes), 261225-025430-3478eb (mutant close-removes-output, close_removes_output) |
-| A2 | 261225-025425-efc1b8 (open_reclaims, named_files_survive); fails-without 261225-025433-8c59f0 (mutant open-reclaims, open_reclaims) |
-| A3 | 261225-025425-efc1b8 (shutdown_cancels_running, shutdown_threaded) |
-| A4 | 261225-025425-efc1b8 (shutdown_crash, open_crash); TSan 261225-025435-cb17ff (merges_settle, background_merge, catalog_teardown) |
-| A5 | docs/mechanisms/merges-settle-at-stop.md (strata:2190d29e) |
+| A1 | pending (round 2 ids below) |
+| A2 | pending |
+| A3 | pending |
+| A4 | pending |
+| A5 | docs/mechanisms/merges-settle-at-stop.md (strata:b0d2321f) |
 
-Local, not evidence (strata:2190d29e, i9 macOS, quiet light): merges_settle_test's eight cases ok
-(shutdown_crash 15 cut points; open_crash 7 commit cuts, 192 cut opens); each mutant fails its case
-with FAIL lines; background_merge, catalog_teardown, catalog_sweep, catalog, catalog_host,
-catalog_stress, reclaim, reclaim_bg_crash, reclaim_backlog, lifecycle, retention, warm,
-manifest_log, group_refound (23 tests), group_close_mode, group_catalog, group_repair,
-group_file_set pass; index and defer_io fail as listed under Blocked on. Probe of the crash test's
-power: with both D4 guards removed (retain's sync_inherited and order_reclaim's inherited branch),
-open_crash fails 8 times ("the head names seg-4.sx missing", commit cut 5, open cut 6); restored.
+Round 1 at strata:2190d29e, all passed: 261225-025425-efc1b8, mutants 261225-025427-be861f,
+261225-025430-3478eb, 261225-025433-8c59f0, TSan 261225-025435-cb17ff.
+
+Local, not evidence (strata:b0d2321f, quiet light): index_test, defer_io_test, merges_settle_test
+pass.
 
 ## Result
 
 <When the round's jobs pass.>
 
 ## Rulings I made
+
+- A failed D4 gate at the open fences the open (it throws index_fenced, removes nothing), as every
+  `durable()` failure fences; the next open pays the gate again. A handle that opened fenced would
+  only serve reads of a head whose durability the failed sync left unknown.
 
 - Shutdown close: `check_in()` before the chore scope (as run_demote), then the uncommitted commit,
   then `commit_merge_output` (a no-op when that commit synced the output). catalog_transitions.hh:492, 519.
