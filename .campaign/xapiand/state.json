@@ -41703,7 +41703,42 @@
       "updated": "2026-11-08T15:39:56"
     },
     "log-full-turn": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-24T20:50:38",
+          "base": "9bfcfe71bbb4b535f9f3326c2ccaecad9912b327",
+          "blobs": {
+            "docs/mechanisms/shard-checkpoint.md": "100644:afaf6a223dc7b8a4eb7d4eefbb68026b13c077e1",
+            "src/database/pool.cc": "100644:a40826e1feeb5f35fdf5a90d7f8118a7cf783e75",
+            "src/database/pool.h": "100644:e7b10601eccb3dd232513d959e617a3e61fea5d6",
+            "src/database/shard.cc": "100644:29fc502ca2e5c15276e1359578ef1c6bb5bc62b0",
+            "src/database/shard_group.cc": "100644:e06875e501e0793dea85c2a059b138dcd8fe26aa",
+            "src/database/shard_group.h": "100644:f096fd955d7211434fe2e9260a69d21dc24b4f26",
+            "tests/cluster/test_replica_checkpoint.py": "100755:4be4f8efb372ae0d677648bc90954d2348e975f2",
+            "tests/test_log_full_turn.cc": "100644:6b4ade9d294aaf9d3ae42976dda481484faccd71",
+            "tests/test_shard_group.cc": "100644:63efe055d0710da6c4302abc43125965b624349e"
+          },
+          "by": "review",
+          "commit": "bc7c5f6d79523bd663dfda1f71a485a972b904cc",
+          "criteria": "db6834867d96a39d",
+          "diffs": {
+            "docs/mechanisms/shard-checkpoint.md": "b6e1535aaffd993a",
+            "src/database/pool.cc": "907c657bb517e30f",
+            "src/database/pool.h": "2bdb10e5e3d5ba65",
+            "src/database/shard.cc": "40437a1835fd20a1",
+            "src/database/shard_group.cc": "c0c79cded4a94ce4",
+            "src/database/shard_group.h": "2b09a4df688b3818",
+            "tests/cluster/test_replica_checkpoint.py": "d9d40eef90c66426",
+            "tests/test_log_full_turn.cc": "327cdb6685963c96",
+            "tests/test_shard_group.cc": "9c1749160d12d747"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b7edaee4f7e54915c1cf388e92f3f55087cf9992",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "stop-registry-task"
       ],
@@ -41744,7 +41779,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-24T19:04:43",
+      "updated": "2026-12-24T20:50:38",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
