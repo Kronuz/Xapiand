@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: ready for review (FreeBSD sockstat parsing checked at 17cb50970; docs updated; jobs next)
+State: waiting on jobs 261224-210154-e680a7 (A2 cluster_process single/tokens/removed), 261224-210203-4a32b2 (suite); then dispatch runs (A3)
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
