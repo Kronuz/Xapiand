@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: ready for review
+State: waiting on jobs 261224-224500-fcfec5 261224-224502-d7d8ee 261224-224505-f3f006 261224-224507-690127 261224-224510-1fb78d 261224-224519-63f7db 261224-224522-53a192 261224-224526-782add 261224-224529-2a3269 261224-224533-5040ad 261224-224535-ce0838
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,7 +47,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261224-224500-fcfec5 (ASan+UBSan: document_views, counted_apply, merge_positions), 261224-224505-f3f006 (Release); fails without: 261224-224519-63f7db (hooks-in-place), 261224-224522-53a192 (key-view) |
+| A2 | 261224-224507-690127; fails without: 261224-224526-782add (decode-copies-terms) |
+| A3 | 261224-224510-1fb78d (head: counted + digest), 261224-224533-5040ad (base commit's merge, same digest, proof/doc-views-prospect/base-digest prospect:dac374e); fails without: 261224-224529-2a3269 (per-posting-positions) |
+| A4 | 261224-224535-ce0838 (suite: build all incl. fuzz replays, benches, tools), 261224-224502-d7d8ee (TSan: document_views, background_merge, merge); CI ASan suite on the pushed branch |
+| A5 | [artifact] docs/mechanisms/document-views.md (prospect:8ea3f97, thresholds 89fa94c's parent) |
+
+Messages: msg-1445 is mine to the lead (file set: inverter.hh, tools/**), unanswered.
 
 ## Result
 
