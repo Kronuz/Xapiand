@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655 (fix round 1: F1, F3-F5, S1)
+State: waiting on jobs 261225-053101-482271 261225-053101-87e7d6 261225-053101-00c44f 261225-053102-02c5d8 261225-053114-8bebe6 261225-053117-2d6be0 261225-053119-8df28a 261225-053121-95bf6b 261225-053126-9fe50e (ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655; journal at Xapiand:30656ba35)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
@@ -60,16 +60,23 @@ still applying. At a follower the remote leader's appends keep applying through 
 
 ## Evidence
 
-Jobs at Xapiand:ebafbf776be8 (code at Xapiand:7b7c8241281d), TSan -O1 with asserts, the slot's build-tsan. The mutant
-is mutant/shutdown-applies-race/skip-early-close, Xapiand:4a39a6d5dc13 (pushed), one commit on 7b7c8241281d.
+Fix round 1, jobs at Xapiand:30656ba35 (code at Xapiand:a3b894e30), TSan -O1 with asserts. Mutants, one commit each
+on a3b894e30, pushed: late-open Xapiand:2c24eebcc (F1's refusal reverted), skip-early-close-2 Xapiand:6fbd364f4.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-043530-648430 and 261225-043533-b88c4d (test_shutdown_applies, runs 1-25 and 26-50); 261225-043535-aba2b1 (follower case, 5 rounds); fails-without at the mutant: 261225-043548-f790d1 (test_shutdown_applies), 261225-043551-09720a (follower case) |
-| A2 | 261225-043530-648430, 261225-043533-b88c4d (every arm reads back all 250 acknowledged writes at ack=none and ack=quorum, after a power cut and after a clean stop); 261225-043538-fed101 (test_indexing_restructure_crash) |
-| A3 | 261225-043548-f790d1, 261225-043551-09720a (the mutant that skips the early close, and with it the catch-up, killed by both A1 tests); the rule named once at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment, linked from the doc |
+| A1 | 261225-053101-482271, 261225-053101-87e7d6 (test_shutdown_applies, 5 arms incl. late_open, runs 1-25 and 26-50); 261225-053101-00c44f (follower case, 5 rounds); fails-without: 261225-053114-8bebe6 (late_open at late-open), 261225-053117-2d6be0 (test_shutdown_applies at skip-early-close-2), 261225-053119-8df28a (follower at skip-early-close-2) |
+| A2 | 261225-053101-482271, 261225-053101-87e7d6 (every arm reads back all acknowledged writes); 261225-053102-02c5d8 (test_indexing_restructure_crash) |
+| A3 | 261225-053117-2d6be0, 261225-053119-8df28a (the mutant that skips the early close, and the catch-up, killed); the rule named once at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment, linked from the doc |
 | A4 | [artifact] docs/mechanisms/pool-shutdown.md |
-| A5 | 261225-043557-591404 (campaign verify: build-test); [ci] CI at the pushed head |
+| A5 | 261225-053126-9fe50e (campaign verify: build-test); 261225-053121-95bf6b (test_node's two abandon cases, S1); [ci] CI at the pushed head |
+
+One confirming job per finding: F1 261225-053101-482271 (late_open refused) with 261225-053114-8bebe6 (killed without
+it); F3 and S1 261225-053121-95bf6b; F4, F5 261225-053126-9fe50e (the suite; no seam throws a non-std exception or
+reports a key twice, so these two are code-read fixes).
+
+Round 0's jobs (at Xapiand:ebafbf776be8, superseded by round 1's code): 261225-043530-648430, -043533-b88c4d,
+-043535-aba2b1, -043538-fed101, -043548-f790d1, -043551-09720a, -043557-591404 (its test_node failure is S1).
 
 ## Findings (correctness review, round 0) and the lead's S1
 
@@ -104,6 +111,9 @@ None yet.
 
 ## Messages
 
+- S1 message (lead, mid-round 1: test_node's two abandon cases fail at the round-0 suite): fixed at
+  Xapiand:a3b894e30, root cause and fix under Findings S1, confirming job 261225-053121-95bf6b, suite rerun
+  261225-053126-9fe50e.
 - msg-1 (lead: option B ruled, shard.cc in the file set, faultlab link at Xapiand:a12fec57c): done. Merged origin/master,
   built option B in this session (see Doing and Evidence).
 
