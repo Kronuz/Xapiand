@@ -18336,6 +18336,21 @@
         "todo": "d7490fe6"
       },
       "text": "to do, critical path first:\ntodo: review log-full-turn (its journal says waiting on jobs 261224-210249-bf71fb 066d96 cbc0b3 cc4c7f 80def5 a63b41 2ef462 4a6b26 028b24 f0b1fc 5e6c2c 45c3b2 f6ffbf e130d5 59e5cd 0af736 e64839 e75366 (round 8 evidence at 78282c1cb, master merged at 2fdb8f5e9); then launch its correctness and design review; required probes, the last round's Not run: correctness: - Probe 261224-154359-84e4d5 had not started (queued behind the x40 handoff probes in the quest's slot); its result sizes C1's consequence and is the rerun the fix's test must match. - The x40 handoff probes 261224-142905-33a5c4 and 261224-142913-ca1f98 had not ended; question 5 does not depend on them. - No live reproduction of the lead lost during the owed autocommit's barrier (C1's natural trigger); the probe injects the same exception class at the same site instead. - C2's spin was not run; its trigger (an owed follower whose install is pending) is argued from consensus and strata. - CI at dbdfaa30f was running; platforms are CI's.; new): `campaign set log-full-turn status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T01:55:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T01:55:51",
+      "by": "campaign",
+      "closed": "lead's: 8cfd3d (count-new-nothrow mutant) still running; accept and land follow when it fails as required",
+      "id": "msg-1454",
+      "settles": {
+        "todo": "bde45fe9"
+      },
+      "text": "to do, critical path first:\ntodo: resume doc-views-prospect (its jobs ended: waiting on jobs 0c983d 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f 1905e2 8cfd3d at prospect:0113374; passed: 0c983d 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f, mutants d782e5 d9cfb7 4b730d 57b6b8 failing as required; CI 51736398977 green; new): `campaign status doc-views-prospect`, or park it with a reason"
     }
   ],
   "pins": [
