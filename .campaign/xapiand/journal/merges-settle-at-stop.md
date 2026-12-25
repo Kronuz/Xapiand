@@ -56,8 +56,7 @@ Nothing.
 | suite | 261225-031102-9e093d (`campaign verify`, incl. index and defer_io with the moved assertions) |
 | A5 | docs/mechanisms/merges-settle-at-stop.md (strata:b0d2321f) |
 
-Round 1 at strata:2190d29e, all passed: 261225-025425-efc1b8, mutants 261225-025427-be861f,
-261225-025430-3478eb, 261225-025433-8c59f0, TSan 261225-025435-cb17ff.
+Round 1 at strata:2190d29e: every job passed (ids in this journal's git history).
 
 Local, not evidence (strata:b0d2321f, quiet light): index_test, defer_io_test, merges_settle_test
 pass.
