@@ -52342,6 +52342,37 @@
       "updated": "2026-11-10T03:20:14",
       "worktree": ""
     },
+    "query-fixed-cost": {
+      "accepted": {},
+      "after": [
+        "query-floor-table"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/design/query-fixed-cost.md",
+        "docs/perf/query-fixed-cost.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
+      "updated": "2026-12-24T19:05:39"
+    },
     "query-floor": {
       "accepted": {
         "design": {
