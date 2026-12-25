@@ -44573,7 +44573,8 @@
         "docs/**",
         "ARCHITECTURE.md",
         "CHANGELOG.md",
-        "CMakeLists.txt"
+        "CMakeLists.txt",
+        "AGENTS.md"
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-map-pool",
       "landed": [],
@@ -44589,7 +44590,7 @@
       "risk": "high",
       "status": "active",
       "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
-      "updated": "2026-12-24T19:58:13",
+      "updated": "2026-12-24T20:58:54",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
