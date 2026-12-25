@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: waiting on jobs 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064711-c55edd 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879)
+State: correctness accepted at the fix (lead 2026-12-25, F1 confirmed by 261225-064442-c45901); every criterion has evidence; waiting on CI, then the lead lands it
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
