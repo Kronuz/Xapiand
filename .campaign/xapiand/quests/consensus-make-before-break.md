@@ -46,6 +46,12 @@ bump; its A1 `rotate-stall` gains a check that no node is judged down across a r
   merged head (jobs 261225-100509-606c5e, 261225-104247-87c8cf), not load and not F4.
 - Open (design): how a new call picks a link while both are up, and whether the peer must know
   (one-sided switch preferred: no hello change).
+- Lead, 2026-12-25 (design review F1, F2 at Xapiand:3a64221de): a call not yet on the wire when a
+  drain starts, at either end, is re-placed by the transport on the current link (or `pending`),
+  never ended `not_processed` to its caller: one place for the rule, no consumer re-asks. F2's
+  raced call keeps its inline request until the old link proves it unprocessed. A1's check counts
+  every `not_processed` as a failure. A lane-rule change on the wire stays the owner's and is not
+  taken.
 
 ## May land early
 
