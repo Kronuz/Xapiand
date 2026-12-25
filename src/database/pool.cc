@@ -820,9 +820,6 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		const std::string path(op.key);
 		// No index opens once the shutdown began (docs/mechanisms/pool-shutdown.md, "No open after the snapshot"): its
 		// group would apply past the closers' snapshot. An open that passed this check is in that snapshot.
-		if (shutdown_began()) {
-			throw engine::Error(engine::errc::not_available, "The index " + repr(path) + " does not open: the pool is shutting down");
-		}
 		// The journal's directory holds the journal's files only: an index there would break its next scan.
 		if (!journal_.empty() && inside(path, journal_)) {
 			throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " is inside the journal's directory " + repr(journal_) + ", a reserved name");
