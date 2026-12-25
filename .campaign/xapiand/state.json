@@ -18436,6 +18436,51 @@
         "todo": "a5f48e00"
       },
       "text": "to do, critical path first:\ntodo: start shutdown-applies-race (launchable; new): `campaign start shutdown-applies-race`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T03:40:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T03:40:29",
+      "by": "campaign",
+      "closed": "both answered: shutdown-applies-race ruled option B with shard.cc and the faultlab link on master, fresh contributor launched; indexing-allocations widened (CMakeLists, strata/shard, values), shard_group after shutdown-applies-race, contributor resumed",
+      "id": "msg-1460",
+      "settles": {
+        "todo": "dbe6d9c2"
+      },
+      "text": "to do, critical path first:\ntodo: answer shutdown-applies-race (its journal waits on the lead: blocked on lead: file set (CMakeLists.txt for A1's faultlab link; src/database/shard.cc for close_group) and the follower case (below); it asks: The race, at master (strata 153f0d02): `catalog::run_close(close_mode::shutdown)` takes the chore bit (catalog_transitions.hh:493) and inside it runs `uncommitted()`, `h_.commit` (pool.cc:883, `commit_blocking`: a grouped index only schedules its group commit, shard.cc:818-824) and the scope's chec\u2026; new): `campaign status shutdown-applies-race`, answer it (`campaign message shutdown-applies-race TEXT`), or park it with a reason\ntodo: answer indexing-allocations (its journal waits on the lead: blocked on lead: S5's files are outside the file set (CMakeLists.txt, src/database/shard_group.{h,cc}, src/engine/strata/shard.{h,cc}, src/engine/strata/values.h); it asks: - Lead, 2026-12-25: S5's design row (docs/design/indexing-allocations.md, Steps S5 and Build order 2) needs CMakeLists.txt (the pins), src/database/shard_group.{h,cc} (D4's apply), src/engine/strata/shard.{h,cc} (`fill` on views, D3.3's strata sites :961/:963) and src/engine/strata/values.h (views)\u2026; new): `campaign status indexing-allocations`, answer it (`campaign message indexing-allocations TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T03:50:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T03:50:59",
+      "by": "campaign",
+      "closed": "answered on the quest (ruling option B, files added)",
+      "id": "msg-1461",
+      "settles": {
+        "todo": "85f3cc5b"
+      },
+      "text": "to do, critical path first:\ntodo: answer shutdown-applies-race (its journal waits on the lead: blocked on lead: file set (CMakeLists.txt for A1's faultlab link; src/database/shard.cc for close_group) and the follower case (below); it asks: The race, at master (strata 153f0d02): `catalog::run_close(close_mode::shutdown)` takes the chore bit (catalog_transitions.hh:493) and inside it runs `uncommitted()`, `h_.commit` (pool.cc:883, `commit_blocking`: a grouped index only schedules its group commit, shard.cc:818-824) and the scope's chec\u2026; new): `campaign status shutdown-applies-race`, answer it (`campaign message shutdown-applies-race TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T04:32:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T04:32:31",
+      "by": "campaign",
+      "closed": "jobs all passed; strata CI's TSan row hit hunt row 136's exception_ptr false positive (catalog_stress), failed job rerun; lands when green",
+      "id": "msg-1462",
+      "settles": {
+        "todo": "7ee249b6"
+      },
+      "text": "to do, critical path first:\ntodo: resume merges-settle-at-stop (its journal waits on jobs 261225-031102-9e093d, 261225-031105-9d877e, 261225-031107-ae8407, 261225-031110-1fc35a, 261225-031112-86f456, 261225-031125-fc0a03, 261225-031127-666e7f and 261225-031456-45c64c, which passed 55 min ago; new): `campaign status merges-settle-at-stop`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -38821,11 +38866,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "S5 part 1 at 1c0fcfde9 (pmr names/values; 70.0->64.1 C-logs, 54.3->52.2 C-wiki); the pin bump breaks at shard_group.h:269 and needs shard_group/shard.cc, held by shutdown-applies-race; resumes with the files widened when it lands",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T03:37:30",
+      "updated": "2026-12-25T04:04:52",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
@@ -58090,9 +58136,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T03:42:28",
+      "updated": "2026-12-25T04:41:15",
       "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
     },
     "single-flight-budget": {
