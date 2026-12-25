@@ -44674,9 +44674,13 @@
         "include/strata/core/catalog_transitions.hh",
         "include/strata/core/index_open.hh",
         "include/strata/core/index_merge.hh",
-        "include/strata/core/index*.hh",
-        "test/**",
-        "docs/mechanisms/**"
+        "include/strata/core/index_storage.hh",
+        "test/catalog_teardown_test.cc",
+        "test/background_merge_test.cc",
+        "test/merges_settle_test.cc",
+        "test/CMakeLists.txt",
+        "CMakeLists.txt",
+        "docs/mechanisms/merges-settle-at-stop.md"
       ],
       "landed": [],
       "lenses": [
@@ -44689,7 +44693,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T02:17:48"
+      "updated": "2026-12-25T02:19:06"
     },
     "metrics-fd-count": {
       "accepted": {},
