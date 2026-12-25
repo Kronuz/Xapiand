@@ -536,9 +536,6 @@ static std::shared_ptr<const accept_set_t>
 accept_set_of(std::string_view header_value)
 {
 	thread_local std::unordered_map<std::string, std::shared_ptr<const accept_set_t>, transparent_string_hash, std::equal_to<>> sets;
-	if (const auto it = sets.find(header_value); it != sets.end()) {
-		return it->second;
-	}
 	if (sets.size() >= ACCEPT_SETS_CAP) {
 		sets.clear();
 	}
