@@ -32,6 +32,8 @@
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error, std::invalid_argument
 #include <system_error>            // for std::system_error
+#include <thread>                  // for std::this_thread (PROBE)
+#include <cstdlib>                 // for std::getenv (PROBE)
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
 
@@ -336,6 +338,17 @@ ShardApplication::resolved(const state&, const strata::group::entry& e) const
 }
 
 
+// PROBE (explore/restructure-owner-check): widens the apply's lease-less read.
+static void
+probe_apply_delay()
+{
+	static const long delay = [] { const char* t = std::getenv("XAPIAND_PROBE_APPLY_DELAY_US"); return t ? std::strtol(t, nullptr, 10) : 0L; }();
+	if (delay > 0) {
+		std::this_thread::sleep_for(std::chrono::microseconds(delay));
+	}
+}
+
+
 std::optional<prospect::transaction>
 ShardApplication::transaction(const state& s, const strata::group::entry& e) const
 {
@@ -383,7 +396,7 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				landing = *write.expected + 1;
 			} else if (const auto it = written.find(write.key); it != written.end()) {
 				landing = it->second + 1;
-			} else if (const auto found = index_->find_key(write.key)) {
+			} else if (const auto found = (probe_apply_delay(), index_->find_key(write.key))) {
 				landing = static_cast<engine::rev>(found->second) + 1;
 			}
 			written[write.key] = landing;

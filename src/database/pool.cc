@@ -28,6 +28,7 @@
 #include <cassert>                // for assert
 #include <cerrno>                 // for errno, EXDEV, ENOTEMPTY
 #include <charconv>               // for std::from_chars
+#include <cstdlib>                // for std::getenv (PROBE)
 #include <limits>                 // for std::numeric_limits
 #include <condition_variable>     // for std::condition_variable
 #include <coroutine>              // for std::suspend_never
@@ -349,6 +350,11 @@ Turn::release() noexcept
 	// The holder checks the index in while it still holds the turn: a check-in is safe only while no thread makes
 	// the owner's lease-less reads, which a writer makes under its turn (strata's checkout contract, x-pool D5).
 	if (auto* index = std::exchange(index_, nullptr); index && guard_) {
+		// PROBE (explore/restructure-owner-check): widens the window between an ack=none placement and its check-in.
+		static const long probe_delay = [] { const char* t = std::getenv("XAPIAND_PROBE_CHECKIN_DELAY_US"); return t ? std::strtol(t, nullptr, 10) : 0L; }();
+		if (probe_delay > 0) {
+			std::this_thread::sleep_for(std::chrono::microseconds(probe_delay));
+		}
 		index->check_in();
 		// Under defer_io every map is made under the lease: a turn's apply never maps (x-pool D12).
 		assert(index->unleased_maps() == 0 && "an index mapped a record outside its lease");
