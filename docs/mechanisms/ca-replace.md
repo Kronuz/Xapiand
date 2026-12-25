@@ -79,8 +79,8 @@ reports `signed` = G **and** the rotation bound has passed since the last progre
 - **The bound** is the life of a stale link: `drain_by` (30 s, `Renewal::Options::drain_by`) plus one
   handshake deadline (5 s, consensus `ConnectionOptions::handshake`, connection.h:58), so 35 s
   (`CaDriver::Options::drained`). Consensus aborts a drain at `drain_by`: `start_drain` arms
-  `peer.drain_by` (host_transport.h:1671), the sweep wakes at it (:1908-1910) and aborts the link,
-  counted in `rotate_aborted` (:1949-1953). A handshake in flight at the rotation drains from its
+  `drain_by` on the retired table (host_transport.h:1857), the sweep wakes at it (:2126) and aborts the link,
+  counted in `rotate_aborted` (:2168-2177). A handshake in flight at the rotation drains from its
   own start, hence the handshake term.
 - **Why it holds**: a report follows its rotation's start on every loop, the leader first sees it
   later still (progress), and every node applies settle after the commit. So at every apply, by any
@@ -98,12 +98,17 @@ Tests: unit `driver` (fake steady clock: every up member signed at t gives no ad
 it from its own sight; the deadline row unchanged), mutant `settle-on-reports` (the clause removed).
 Process `rotate-stall`, with no settle hold: the stream lands across either end's rotation,
 `unverified` 0 at every node before each replacement and after its settle, `rotate_aborted` 0.
-`stall-control` runs the same streams with no replacement. Both send each stream through one
-helper (`put_stream_resent`): a 503 carrying Retry-After from the record read (request-deadline's
-A9, master's, `schemas_lru.cc` `record_schema`) is sent once more after its Retry-After; the
-resend is counted and printed, its latency runs from the first send with the wait included, and
-in rotate-stall it stays in the in-window numbers. A second 503 on the same stream fails, and so
-does every other non-2xx (`rotate_aborted`, `not_connected`, any refusal) at once (N16).
+`stall-control` runs the same streams with no replacement. A 503 carrying Retry-After from the
+record read (`record_schema`, schemas_lru.cc, which answers any root non-answer; request-deadline's
+A9 under load among them) gives the measured unit one more run, through one helper (`one_retry`):
+in stall-control the unit is the stream, sent again whole; in rotate-stall it is the generation,
+voided and run again with a fresh replacement rotating the same end, its own window, load set and
+bound, so a stream that crossed no rotation never passes. The second run checks every answer, so a
+second 503 fails, and every other non-2xx (`rotate_aborted`, `not_connected`, any refusal) fails at
+once (N16). Each case prints its retry count on every run and every node's
+`xapiand_cluster_cache_drops_total` before and after each stream (a rise is a view drop, not A9's
+lost record); with `CA_STALL_REPORT=PATH` the count is also in `PATH.txt`, which the A1 job prints.
+Process `retry-rule` checks the helper against a local fake server.
 
 ## The cut cell: a node that hears no root leader (F2)
 
@@ -278,5 +283,5 @@ generation and step, commits nothing. With every node down past its leaf's notAf
 | the leader killed or deposed mid-step | the step holds until the next leader's `full_at` | none: the next leader continues from the record |
 | a mint mid-replacement | 409 `in progress` | mint once settled |
 | a member the leader judges down is not waited for | if it rotated and still reaches a peer, its draining calls abort at that peer's settle reload, counted in `unverified` | none: as a deadline's cut; it reconnects under B |
-| a call outliving `drain_by` (30 s) during a rotation | `rotate_aborted` above 0 in `--local` | none in normal load; the caller's deadline |
+| a started call with more than `drain_by` (30 s, cert_renewal.h:76) left at a rotation | aborted on the old link: the caller gets 504 `shard rpc: aborted`, `rotate_aborted` above 0 in `--local`. A streamed write's deadline is 8 s plus 1 s per MiB (`request_budget`, deadline.h:42; write_route.cc:540), so an S MiB upload over T s is aborted when T > 30 s though it lands with no rotation while T < 8 + S: a 64 MiB upload slower than 0.47 s/MiB (probe 261225-172219-7a1a70: 64 MiB over 40 s, 504 across the receiver's rotation, 204 with none) | open (D17): the owner's call, the journal's Blocked on |
 | a node's rotation closes its Control links | a graceful close and a redial, no node gone (consensus 2aa14c6); in eight rotations at 9093b49 (`rotate-stall`, the shard's leader and the sender each rotating) 0 load calls answered `not_leader` (jobs 261225-170035-15e08b, 261225-165821-32450e; docs/perf/ca-replace-rotation-stall.md) | none |

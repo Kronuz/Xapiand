@@ -3,9 +3,8 @@
 What a renewal's link rotation (make-before-break since consensus 9093b49; break-before-make
 before it, design D9) costs the calls between nodes while a large streaming write crosses the
 rotating link. Case: `test_ca_replace.py rotate-stall` (A1,
-N16). It fails on any refused, 5xx or `timed_out` call and on `rotate_aborted` above 0 (a stream answered
-the record read's 503 with Retry-After, request-deadline's A9, is sent once more and counted; a
-second 503 fails); an
+N16). It fails on any refused, 5xx or `timed_out` call and on `rotate_aborted` above 0 (a record-read 503 with
+Retry-After voids the generation, which reruns with a fresh replacement; a second 503 fails); an
 in-window p99 above 1 s, or a call `timed_out` by its own shorter deadline, opens the
 make-before-break follow-up instead (the lead's ruling, N16).
 
@@ -29,7 +28,7 @@ numbers and each in-window call (offset from the release, seconds, kind, node, s
 
 macOS arm64 (the development host, `quiet light`, load average 9 to 19), Xapiand RelWithDebInfo.
 Latencies in seconds; "In" and "Out" are the load's writes and counts, the 64 MiB stream excluded
-(a resent stream would join "In"; none was resent).
+(no stream answered a retryable 503 in these runs).
 
 | Consensus | Job, run | Generation | Rotating | Stream | Window | In: calls, p50, p99, max | Out: calls, p50, p99, max |
 |---|---|---|---|---|---|---|---|
@@ -64,8 +63,10 @@ log-full-turn.
 
 Make-before-break (consensus 9093b49) is in, and the trigger is unmet: the in-window p99 is 0.036
 to 0.244 s in all eight rotations, below 1 s (the outside p99 of the same runs is 0.010 to 0.196 s),
-and no call ended `timed_out`, refused or `rotate_aborted`. A call that outlives `drain_by` (30 s)
-on the old link is still aborted there (consensus `Table::drain_by`; the failure row in
-docs/mechanisms/ca-replace.md).
+and no call ended `timed_out`, refused or `rotate_aborted`. A started call with more than `drain_by`
+(30 s) left at the rotation is still aborted on the old link, inside its own deadline: a 64 MiB
+upload paced over 40 s (deadline 72 s) answered 504 `shard rpc: aborted` across the receiver's
+rotation and 204 with none (the design reviewer's probe 261225-172219-7a1a70); every 64 MiB upload
+slower than 0.47 s/MiB is in that set (docs/mechanisms/ca-replace.md, failure rows; D17, open).
 
 Linux is not measured yet.

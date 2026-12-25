@@ -529,7 +529,7 @@ voters (no kill) loses the lead; the two others elect and continue from the reco
 | a token older than the node's CA | rounds answer `ca`, a warning naming both pins | run with a current token |
 | the root loses quorum mid-replacement | `cluster ca` answers 503; the step holds | restore quorum or salvage (M9); the next leader continues |
 | a call outlives the rotation's `drain_by` (30 s) | `rotate_aborted` above 0, that call `aborted` | none in A1's load; a longer call is the caller's deadline |
-| calls queue behind a rotation's drain (break-before-make, D9) | latency during the rotation, up to the slowest started call plus one dial; a call whose deadline is shorter ends `timed_out` unsent | A1 `rotate-stall` reports it; make-before-break if its numbers rule it (D9) |
+| calls queue behind a rotation's drain (break-before-make, D9; superseded by make-before-break, consensus 9093b49) | latency during the rotation, up to the slowest started call plus one dial; a call whose deadline is shorter ends `timed_out` unsent | A1 `rotate-stall` reports it; make-before-break if its numbers rule it (D9) |
 | a copy-path certificate outside the node's bundle (C5) | not saved, a warning; the round backs off | none needed: the next round goes through a leader |
 | at 100k nodes, renewals past the leader's rate | join-pool refusals, backoff; `resigning` lasts longer than W | the measurement's W; the index if it rules one |
 
@@ -641,7 +641,7 @@ void reload(std::shared_ptr<asio::ssl::context> tls, Reload how = {});
 
 On each loop, after `Links::reload(tls)` (which still aborts links that no longer verify):
 
-1. **Bulk, break-before-make** (finding D7). Every peer's lane with a link gets `start_drain`
+1. **Bulk, break-before-make** (finding D7; superseded by make-before-break at consensus 9093b49, N16's follow-up). Every peer's lane with a link gets `start_drain`
    without `loop.draining`; `start_drain` takes the rotation's `drain_by` as an argument, since it
    reads `options_.rpc.drain_deadline` today (`host_transport.h:1546`), and an idle drain already
    under way keeps its own (`:1542`). Then, step by step on the pinned code:
