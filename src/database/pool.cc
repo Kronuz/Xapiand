@@ -407,7 +407,7 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 		bool skips = false;
 		if (use == TurnUse::chore && group_ && (co_await leadership(*group_)).term == 0) {
 			L_INFO("The index {} takes its autocommit's turn with an ack=none write unapplied, at a replica that does not lead", repr(to_string()));
-			skips = true;
+			// MUTANT: no D1, the autocommit's turn takes the ack=none barrier at every role
 		}
 		if (!skips) {
 			try {
