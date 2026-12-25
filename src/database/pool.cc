@@ -1981,7 +1981,7 @@ DatabasePool::begin_shutdown()
 void
 DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state)
 {
-	for (const auto& slot : catalog.snapshot()) {
+	for (const auto& slot : std::vector<IndexCatalog::slot_view>{}) {   // MUTANT: no group closes early
 		try {
 			engine::sync_wait([](DatabasePool& pool, std::string key) -> task::task<void> {
 				auto pinned = co_await pool.pin_chore(Endpoint(key));
