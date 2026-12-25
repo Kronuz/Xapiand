@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: waiting on jobs 261224-224500-fcfec5 261224-224502-d7d8ee 261224-224505-f3f006 261224-224507-690127 261224-224510-1fb78d 261224-224519-63f7db 261224-224522-53a192 261224-224526-782add 261224-224529-2a3269 261224-224533-5040ad 261224-224535-ce0838
+State: in correctness review at prospect:89fa94c; all r1 jobs passed (fcfec5, d7d8ee, f3f006, 690127, 1fb78d, 5040ad, ce0838; mutants 63f7db, 53a192, 782add, 2a3269) (lead)
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
