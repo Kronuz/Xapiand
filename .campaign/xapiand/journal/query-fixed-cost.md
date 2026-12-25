@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: working (r3: changes 1, 3, 4 in the file set; 2's fast path and 5, 6 need files outside it, Blocked on)
+State: working (r3: changes 1, 2's condition 1, 3 and 4; 2's condition 2 waits for cert-ca-replace; 5, 6 for indexing-allocations)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,31 +34,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. r3: change 1 (built Accept set), change 3 (summary child), change 4 (resolver hit, the IndexResolverLRU side), each
-   with its test in tests/test_query_fixed_cost.cc, its mutant branch, idcross and stamp deltas.
+1. r3: changes 1 (built Accept set), 2 (condition 1: `IndexGates::quiet()`), 3 (summary child), 4 (resolver hit,
+   whole: IndexResolverLRU, manager.cc's `_impl` skip, wide_search), each with its test in
+   tests/test_query_fixed_cost.cc, its mutant branch, idcross and stamp deltas; N11's QueryDSL/prepare split.
 
 ## Blocked on
 
-- Lead (r3, file set): change 2's fast path needs its condition 2 outside the set. Every node runs its cluster server
-  (manager.cc:1126 start_cluster, always), so `server == nullptr` never holds in production, and a read of a
-  non-internal path always pays `cluster::Server::record` (a coroutine over `ShardMap::stamped`, copying the record).
-  The synchronous "cached, no tombstone" answer the design names needs src/cluster/server.{h,cc} (a
-  `cached_tombstone(path)`) and src/cluster/shard_map.{h,cc} (the bit on the view's entry, shard_map.cc:206). Inside the
-  set only condition 1 fits (`IndexGates::quiet()`, skipping each path's `pass` frame), a sliver of the 2.5-4 us.
-  Options: (a) extend the set by those four files and build change 2 whole; (b) land condition 1 alone; (c) drop 2.
-  Recommend (a). Change 2 stopped until then.
-- Lead (r3, file set): change 4's `_impl` skip of `Server::shards` is manager.cc:1835 (resolve_index_endpoints_impl),
-  and two of the four coroutine frames per path are XapiandManager's (manager.cc) and wide_search.cc:108's caller. The
-  set holds the IndexResolverLRU side (the shared entry, the synchronous read hit); built as change 4a. The rest
-  (4b) needs src/manager.cc and src/database/wide_search.cc. Recommend extending the set by both.
-- Lead (r3, file set): change 5's consumer is handler.cc:374-386 (DatabaseHandler::get_schema builds a Schema per
-  request); a SchemasLRU-side schema with no reader is dead code, so 5 waits for handler.cc whole. Change 6 is
-  handler.cc:2054 and its callers: waits.
-- Lead (not this round; A3's step): the C-logs agg cells cannot be moved by fixed cost (10-15 us of 60-80 ms, 0.02%).
-  They miss at query-floor-table's strict median by 0.019 and 0.001 inside their rounds' spread and meet in its
-  exclusive final and in r2 (0.675, 0.668). Options: (a) A3 reads them over more rounds under exclusive and states
-  meets or misses as the spread decides; (b) they move with C-wiki's 0.8x to the engine quests. Recommend (a): S's
-  agg engine is already 0.66-0.70x X's on every kept query.
+- cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
+  cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
+  the synchronous "cached, no tombstone" answer needs a Server method beside the view's bit (shard_map.cc:206). Built
+  now: condition 1 alone (`IndexGates::quiet()`).
+- indexing-allocations (src/database/handler.cc): changes 5 (handler.cc:374-386) and 6 (handler.cc:2054).
 
 ## Evidence
 
@@ -88,6 +74,15 @@ Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra cor
 
 ## Rulings I made
 
+- Lead, 2026-12-24 (msg on the r3 blocks): change 2 option (a) less src/cluster/server.{h,cc} (cert-ca-replace
+  holds them); the set adds src/cluster/shard_map.{h,cc}; if the view is reachable only through cluster::Server,
+  build condition 1 now and record condition 2's Server half as blocked. Change 4b: the set adds src/manager.cc and
+  src/database/wide_search.cc; build 4 whole. Changes 5 and 6 wait for indexing-allocations (handler.cc). The agg
+  cells: option (a), already in A3 (five exclusive rounds, the median round decides).
+- r3: the test registers by CMakeLists.txt's `tests/test_*.cc` glob (CMakeLists.txt:1881), so no
+  tests/test_query_fixed_cost.cmake is needed (an include of one would be a CMakeLists.txt edit).
+- r3: idcross.py masks only the top-level object's `took` (N13), and its mutation sequence adds a live
+  `number_of_replicas` change on `twitter` with its reads (N13).
 - S's split stands on SP (probe overhead 0.5-2 us, 12-22 on phrase); XP's handoff rows are upper bounds.
 - The floor is not used as the query fixed cost: 56 of its 136 us are the not-found throw and error response.
 - r2: the split is read over each pass's p40-p60 wall band (means kept beside), not per-stage medians, so the stages

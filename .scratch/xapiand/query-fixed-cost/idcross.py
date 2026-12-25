@@ -9,13 +9,13 @@ other's writes) and answer the same requests in the same order on one keep-alive
 1. Reads: the latency phase's plan (floor_c.latency_plan: every kept query as search and count at RUNS range draws,
    the floor's missing-id GETs), then each kept query again under other Accept values.
 2. Mutations: a sequence over `twitter` and its nested `twitter/user` that every cache on the read path must follow:
-   create both, read; a schema change (a new field), read; delete `twitter`, read both; recreate `twitter` with two
+   create both, read; a schema change (a new field), read; a settings change on the live index, read; delete `twitter`, read both; recreate `twitter` with two
    shards and another type for `user`, read; delete `twitter/user`, read both. Every read runs twice (the second is
    a cache's hit).
 
 Per response, status, headers and body bytes must be equal. Excluded, by name: Response-Time, Operation-Time and Date
-(timing); Server's `(rev:...)` and `(git:...)` (the build's identity). Masked in the body: the value of "took"
-(timing), in JSON and in MessagePack. Content-Length is checked against the body read (a HEAD's is compared as is), then compared with the
+(timing); Server's `(rev:...)` and `(git:...)` (the build's identity). Masked in the body: the value of the top-level
+object's "took" (timing), in JSON and in MessagePack; a "took" nested deeper is compared. Content-Length is checked against the body read (a HEAD's is compared as is), then compared with the
 masked body. Exit 1 on any
 difference, 2 when nothing compared; OUT gets the counts and the first differences. --self-test also flips one header
 byte and one body byte of the compared responses and requires the comparison to fail on each (exit 3 if not).
@@ -36,8 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent / "h
 PORT = 18993
 EXCLUDED = {"response-time", "operation-time", "date"}
 BUILD_ID = re.compile(rb" ?\((?:rev|git):[^)]*\)")
-TOOK = re.compile(rb'("took"\s*:\s*)("[^"]*"|-?[0-9][0-9.eE+-]*)')
-TOOK_MSGPACK = re.compile(rb"(\xa4took)(\xcb[\s\S]{8}|\xca[\s\S]{4})")   # "took": a float64 or float32
+TOOK_VALUE = re.compile(rb'\s*:\s*("[^"]*"|-?[0-9][0-9.eE+-]*)')
 ACCEPTS = ("application/json", "application/x-msgpack", "application/json; indent=4", "text/html")
 
 Response = tuple[int, list[tuple[str, bytes]], bytes]
@@ -75,6 +74,8 @@ def mutations() -> list[Req]:
         *reads(),
         Req("PUT", "/twitter/2?commit", j({"user": "bob", "born": "2020-01-01"})),   # the schema changes
         *reads(Req("SEARCH", "/twitter/", j({"_query": {"born": "2020-01-01"}}))),
+        Req("PUT", "/twitter/", j({"_settings": {"number_of_replicas": 2}})),   # a live index's settings change
+        *reads(),
         Req("DELETE", "/twitter/"),
         *reads(),
         Req("PUT", "/twitter/", j({"_settings": {"number_of_shards": 2}})),   # recreated: two shards
@@ -134,6 +135,91 @@ def serve(harness: str, sf: str, binary: str, workdir: str, reqs: list[Req]) -> 
     return out
 
 
+def mask_took_json(body: bytes) -> bytes:
+    """The value of the top-level object's "took" masked; a "took" nested deeper (a document's field) is kept."""
+    depth, i, n = 0, 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == 0x22:   # a string: a key at depth 1 may be "took"
+            j = i + 1
+            while j < n and body[j] != 0x22:
+                j += 2 if body[j] == 0x5C else 1
+            if depth == 1 and body[i + 1 : j] == b"took":
+                m = TOOK_VALUE.match(body, j + 1)
+                if m:
+                    return body[: m.start(1)] + b"<took>" + body[m.end(1) :]
+            i = j + 1
+            continue
+        if c in b"{[":
+            depth += 1
+        elif c in b"}]":
+            depth -= 1
+        i += 1
+    return body
+
+
+def _mp_skip(b: bytes, i: int) -> int:
+    """The offset past the MessagePack value at `i`."""
+    c = b[i]
+    if c <= 0x7F or c >= 0xE0 or c in (0xC0, 0xC2, 0xC3):
+        return i + 1
+    if 0x80 <= c <= 0x8F:
+        return _mp_items(b, i + 1, 2 * (c & 0x0F))
+    if 0x90 <= c <= 0x9F:
+        return _mp_items(b, i + 1, c & 0x0F)
+    if 0xA0 <= c <= 0xBF:
+        return i + 1 + (c & 0x1F)
+    fixed = {0xCC: 1, 0xCD: 2, 0xCE: 4, 0xCF: 8, 0xD0: 1, 0xD1: 2, 0xD2: 4, 0xD3: 8, 0xCA: 4, 0xCB: 8,
+             0xD4: 2, 0xD5: 3, 0xD6: 5, 0xD7: 9, 0xD8: 17}  # fmt: skip
+    if c in fixed:
+        return i + 1 + fixed[c]
+    if c in (0xC4, 0xC5, 0xC6, 0xD9, 0xDA, 0xDB):   # bin and str 8/16/32
+        w = {0xC4: 1, 0xC5: 2, 0xC6: 4, 0xD9: 1, 0xDA: 2, 0xDB: 4}[c]
+        return i + 1 + w + int.from_bytes(b[i + 1 : i + 1 + w], "big")
+    if c in (0xC7, 0xC8, 0xC9):   # ext 8/16/32
+        w = {0xC7: 1, 0xC8: 2, 0xC9: 4}[c]
+        return i + 2 + w + int.from_bytes(b[i + 1 : i + 1 + w], "big")
+    if c in (0xDC, 0xDD, 0xDE, 0xDF):   # array and map 16/32
+        w = 2 if c in (0xDC, 0xDE) else 4
+        k = int.from_bytes(b[i + 1 : i + 1 + w], "big")
+        return _mp_items(b, i + 1 + w, 2 * k if c >= 0xDE else k)
+    raise ValueError(f"MessagePack byte {c:#x} at {i}")
+
+
+def _mp_items(b: bytes, i: int, k: int) -> int:
+    for _ in range(k):
+        i = _mp_skip(b, i)
+    return i
+
+
+def mask_took_msgpack(body: bytes) -> bytes:
+    """The value of the top-level map's "took" masked, kept nowhere else; a body that is no map is kept."""
+    if not body:
+        return body
+    c = body[0]
+    try:
+        if 0x80 <= c <= 0x8F:
+            k, i = c & 0x0F, 1
+        elif c in (0xDE, 0xDF):
+            w = 2 if c == 0xDE else 4
+            k, i = int.from_bytes(body[1 : 1 + w], "big"), 1 + w
+        else:
+            return body
+        for _ in range(k):
+            key_end = _mp_skip(body, i)
+            value_end = _mp_skip(body, key_end)
+            if body[i:key_end] == b"\xa4took":
+                return body[:key_end] + b"<took>" + body[value_end:]
+            i = value_end
+    except (ValueError, IndexError):
+        return body
+    return body
+
+
+def mask_took(body: bytes, content_type: bytes) -> bytes:
+    return mask_took_msgpack(body) if b"msgpack" in content_type else mask_took_json(body)
+
+
 def normal(resp: Response, head: bool = False) -> tuple[int, list[tuple[str, bytes]], bytes, list[str]]:
     status, headers, body = resp
     problems = []
@@ -149,7 +235,8 @@ def normal(resp: Response, head: bool = False) -> tuple[int, list[tuple[str, byt
                 problems.append(f"Content-Length {v!r} but {len(body)} body bytes")
             v = b"(the body's)"
         kept.append((lk, v))
-    return status, kept, TOOK_MSGPACK.sub(rb"\1<took>", TOOK.sub(rb"\1<took>", body)), problems
+    content_type = next((v for k, v in kept if k == "content-type"), b"")
+    return status, kept, mask_took(body, content_type), problems
 
 
 def first_diff(a: bytes, b: bytes) -> str:
