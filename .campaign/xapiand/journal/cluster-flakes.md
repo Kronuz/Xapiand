@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review (fix round 3: e922cd run 3, the down check; code at 543aa793a)
+State: waiting on jobs 261224-185134-90b609 261224-185138-2207a7 261224-185141-b1e087 261224-185143-bcab56 261224-185145-dc2c50 261224-185148-1d1b26 261224-185201-a5459f 261224-185203-ac44bd 261224-185205-3d9e10 261224-185208-d74b26 261224-185210-6033cc 261224-185212-0f220c 261224-185215-d93968 261224-185219-8ce7ca 261224-185306-21f4b7 261224-185225-8baeb8 261224-185309-34c112
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,29 +23,11 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
   leader-change path adds nothing: its step-down line's stamp already carries the stall. Not a
   product gap: the leader logged the down. Self-test `e922cd` replays it (fails at the base on the
   job's exact line "inf ms ... at most 5812 ms ... step-down line 2762 ms", checked locally).
-- Fix round 2 (review cluster-flakes-correctness F1, F2, N1, N2): `standing_lapse` removed; the
-  down check counts a root leader change from the old leader's step-down line (`down_bound`,
-  `check_down`); `run_case` fails on a stop's deadline lines (`deadline_lines`); self-tests
-  tests/cluster/harness_selftest.py; named-FAIL base probes tests/cluster/harness_expect.py.
+- Fix round 2 (F1 F2 N1 N2): down across a leader change, stop deadline lines, self-tests (2f7671cea).
 
-## F1: why node 2 stopped leading in 6c260d run 4 (not a product defect, as far as the logs go)
-
-- The root had 5 members (waiter joined as node 5 at 230010.32), so D5 grows its voters from 3 to
-  5 (`root_voters`, src/cluster/membership_root.cc:1100-1101): node 2 logged "root install under
-  way to node 4" at 230011.905, 47 ms before node 3's kill (~230011.952), "no root install under
-  way" at 12.156. node 4 was still a learner or just promoted, so the voters were 3 or 4: with one
-  dead, the rest are exactly a quorum.
-- The root's timing is `cs::Timing{50, 150, 250, 500}` (membership_root.cc:569): CheckQuorum steps
-  a leader down once fewer than a quorum of voters answered within election_max, 500 ms
-  (consensus bc89f1a include/consensus/core.h:1867-1870). One voter answering >500 ms late in the
-  kill's wake steps node 2 down; node 2 logged it at its next judge (12.405828: `up -> suspect ->
-  down` in one pass, membership_node.cc:506-525, its answer time from before it led at 06.4).
-  node 1 was elected (its "root install under way to node 4" at 12.998), its table started at its
-  next tick (~13.07, membership_node.cc:434-437 `lead()`), and it logged the down at 14.571756.
-- So the 2,620 ms is a leader change by design (CheckQuorum under load at a 500 ms window, on a
-  root mid-growth), not a stall and not a defect I can show. Not proven: which voter answered
-  late; the default log level names neither the voter set nor term changes. A -vvv repro of
-  `three` beside the suite (CLUSTER_PROCESS_ARGS=-vvv) would name it if the lead wants it.
+## F1 (round 2): 6c260d run 4's 2,620 ms down was a root leader change (CheckQuorum on a root
+growing from 3 to 5 voters); the analysis is in docs/dev/cluster-tests.md "A down across a root
+leader change".
 
 ## Causes, one per test (from the logs named)
 
@@ -109,6 +91,14 @@ Lead rulings (product defects outside the file set, for a split):
   (a hot copy then exits 2.5 s after its first keepalive answer, inside leader_changes' 3 s).
   Recommend (b): no wire change; test_membership's test_retry gains the re-election case
   (the repro's sequence) and loses `since == t0` after a named answer.
+- Product notes from e922cd run 3 (not blocking this quest): (1) src/cluster/membership_node.cc:517
+  says a standing passes suspect "as the leader's table does", but LivenessTable::sweep logs
+  `up -> down` in one late sweep: the comment or the table is wrong (the harness reads both). (2) A
+  root leader resuming from a 2.5 s stall judged every live member down (node3 034510.073, nodes
+  1/4/5 back up 7-27 ms later): its first sweep runs before it reads the keepalives queued while it
+  was stopped. departure.cc reads `down` from that table (departure.cc:81, 91), so a stalled leader
+  can briefly see live voters down. Recommend a hunt entry: sweep after draining the socket, or
+  skip a sweep whose own wake was later than down_after.
 - A3, cold-start SIGTERM (hunt.md:709): a node stopped right after its admission beside a root
   that loses its quorum (node3 stopping, node2 down) meets an index registry task that does not
   end; Stop 2's drain waits the whole 35 s bound and the node exits 75 abandoning it (afd0ca run
@@ -121,16 +111,13 @@ Lead rulings (product defects outside the file set, for a split):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 2, jobs at c520d8181 (code 2f7671cea). 20 runs each beside the suite (`--cpus 8`): removed 261224-025734-15f292, three 261224-025744-318a3b, cold_lagging 261224-025754-8883e8, leader_restart 261224-025803-73bbde. Stall probes, head (3 runs, `\|\| exit 1`) / base 8028ce396 (`--fails-without`, harness_expect.py: fails only on the named FAIL line, by `--ref PROBE=2f7671cea`): down (three, leader stalled 2.5 s at the kill, so an election follows) 261224-025622-e922cd / 261224-025633-5ba6d7 ("the root leader logs node"); who logs a down (removed, node1 stalled 17 s) 261224-025641-be2dfe / 261224-025651-f5f2e8 ("node1 logs node"); stop (removed, node4 stalled 31 s) 261224-025700-598577 / 261224-025711-0e7870 ("node4 stops on SIGTERM"). build-test 261224-025839-9bfaa3 (120 min) |
-| A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK; across a leader change from the old leader's step-down line + ELECTION_WITHIN (election_max + 2 rpc_timeout + a tick) + 2 more wakes; STOP_WITHIN (D16) + EXIT_TAIL + SLACK; stop deadline lines fail every case; removed reads every running node; no assertion removed. Self-tests: harness_selftest.py all 261224-025812-8f73fb (must pass); F1 vacuity, a 4 s down with no leader change and a follower cut off, 261224-025820-11dd8d (`--fails-without`, on "the root leader logs node 3 down 4000 ms"); F2 stub, a stop that logs every deadline line and exits 0, 261224-025828-8dc99f (`--fails-without`, on "stub.log: a stop met its deadline") |
-| A3 | split recommended (Blocked on): cause in Xapiand's stop, not the logger (msg-1 below); repro probe alone 261224-022103-1b6fe8 (cold_alone.sh, 40 runs); beside the suite: 261223-193521-afd0ca run 16. With F2, a node meeting it fails here (deadline line) until stop-registry-task lands |
-| A4 | CI after push; build-test 261224-025839-9bfaa3 |
+| A1 | round 3 at b7165f90b (code 543aa793a). 20 runs each beside the suite (`--cpus 8`): removed 261224-185201-a5459f, three 261224-185203-ac44bd, cold_lagging 261224-185205-3d9e10, leader_restart 261224-185208-d74b26. Stall probes, head (3 runs) / base 8028ce396 (`--fails-without`, `--ref PROBE=543aa793a`): down (three, leader stalled 2.5 s at the kill) 261224-185134-90b609 / 261224-185138-2207a7 ("the root leader logs node"); who logs a down (removed, node1 stalled 17 s) 261224-185141-b1e087 / 261224-185143-bcab56 ("node1 logs node"); stop (removed, node4 stalled 31 s) 261224-185145-dc2c50 / 261224-185148-1d1b26 ("node4 stops on SIGTERM"). build-test 261224-185309-34c112. Round 2's e922cd failed run 3: cause and fix under Doing |
+| A2 | [manual] the diff: DOWN_WITHIN + DOWN_LATE_WAKES x SLACK (+ the leader's injected stall when it logs the down itself); across a leader change from the old leader's step-down line + ELECTION_WITHIN + 2 more wakes; STOP_WITHIN (D16) + EXIT_TAIL + SLACK; stop deadline lines fail every case; removed reads every running node; down waits read `up -> down` and `suspect -> down` (down_line); no assertion removed. Self-tests: harness_selftest.py all 261224-185210-6033cc (must pass); e922cd at head 261224-185219-8ce7ca (must pass); e922cd at mutant f6c370810 (round-2 test_cluster_process.py, round-3 self-test; `--fails-without` on "the root leader logs node 2 down inf ms") 261224-185306-21f4b7; F1 vacuity 261224-185212-0f220c (`--fails-without`, "the root leader logs node 3 down 4000 ms"); F2 stub 261224-185215-d93968 (`--fails-without`, "stub.log: a stop met its deadline") |
+| A3 | split to stop-registry-task (landed, Xapiand:e8d39cac4). Reruns at b7165f90b: the repro alone 261224-185225-8baeb8 (cold_alone.sh, 40 runs; 1b6fe8's rerun); beside the suite 261224-185205-3d9e10 (cold_lagging soak, 20 runs; afd0ca's rerun, tagged A1 and A3). With F2, a node meeting the registry hang fails here on its deadline line |
+| A4 | CI after push (branch pushed at b7165f90b's successor); build-test 261224-185309-34c112 |
 
-Local checks under quiet light (slot binary, ~/.scratch/xapiand/cluster-flakes/local2): the down
-stall probe at 2f7671cea passed twice (4,988 and 4,712 ms, bound 5,849 ms: step-down line 2,799 ms
-after the kill); `three` plain passed (1,349 ms, no leader change, bound 1,750 ms); the self-test
-passed, `vacuous` and `stub` failed on their named lines. The review's own probe (lapse_vacuous.py)
-now errors (no `standing_lapse`): harness_selftest.py `vacuous` is its shape at the head.
+Local checks (round 3): harness_selftest.py all and e922cd pass at 543aa793a; e922cd through the
+round-2 test file fails on the job's exact line ("inf ms ... at most 5812 ms ... step-down line 2762 ms").
 
 Class sweeps (round 2):
 - F1, "a deadline follows only the mechanism the wait hit": the down check in `three` (fixed); the
@@ -142,8 +129,16 @@ Class sweeps (round 2):
   run_case copy (test_cluster_parity.py:614) that does not scan; for the lead (one line:
   call `t.deadline_lines` there, or reuse `t.run_case`).
 
+Superseded: round 2's jobs at c520d8181 (e922cd failed run 3; 5ba6d7, be2dfe/f5f2e8, 598577/0e7870, soaks
+15f292/318a3b/8883e8/73bbde, self-tests 8f73fb/11dd8d/8dc99f, build-test 9bfaa3); 261224-185217-a8f26f
+(cancelled by the tool: a fails-without at a branch commit; replaced by the mutant 21f4b7).
 Superseded: round 1's jobs at 7261f9853 (f1c0e5/6200df, 580637/56304e, a7d283/6fb874, the soaks
 262893/9da2ed/99c784/8325f4, build-test 858c15); 1b6fe8 (A3 repro) still counts.
+
+Class sweep (round 3), "a down is any `node N (up|suspect) -> down` line": check_down/first_down,
+test_name_recovery's member wait, test_leave's keep wait, test_removed's wait: all on down_line.
+Outside the file set: tests/cluster/test_cert_renewal.py:444 matches `suspect -> down` only (one
+line: `t.logs_down(id4, one.text())`), for the lead.
 
 ## Messages
 
@@ -193,3 +188,9 @@ Superseded: round 1's jobs at 7261f9853 (f1c0e5/6200df, 580637/56304e, a7d283/6f
   stop's work, and the exit flushes after it.
 - Stall probes run the head's harness_stall.py at the base by `--ref PROBE=<head>`: one probe, two
   test files.
+- Round 3: a stall probe's SIGSTOP is a lateness of one node's timers that SLACK's thread cannot
+  see, so the probe records it and the no-leader-change down bound adds the stalled leader's stall
+  once (not per wake: one SIGSTOP delays its pending sweep once). The leader-change path adds
+  nothing: its step-down line's stamp already carries the stall. Outside a probe it is 0.
+- Round 3: the e922cd mutant is a commit off the head (f6c370810: round 2's test_cluster_process.py,
+  round 3's self-test), not a branch commit: the tool cancels a fails-without at a branch commit.
