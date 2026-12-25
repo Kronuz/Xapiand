@@ -1,9 +1,16 @@
 # shutdown-applies-race: journal
 
-State: waiting on jobs 261225-053101-482271 261225-053101-87e7d6 261225-053101-00c44f 261225-053102-02c5d8 261225-053114-8bebe6 261225-053117-2d6be0 261225-053119-8df28a 261225-053121-95bf6b 261225-053126-9fe50e (ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655; journal at Xapiand:30656ba35)
+State: ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879 (fix round 2, S2)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
+
+- 2026-12-25 T1 fix round 2 (session 4). S2 (below): reproduced locally at Xapiand:1f802b7a5 (build-tsan, -O2 TSan):
+  test_node's abandon test, the child's log (node_abandon.log) ends in "ThreadSanitizer: thread leak ... created at
+  DatabasePool::begin_shutdown() pool.cc:1982" and SIGABRT from `XapiandManager::join`'s `_Exit`. Sweep before the
+  fix: the registry, second-signal and autocommit-drain abandon cases fail the same way; the let-finish case (exit 0,
+  the destructor's join) passes. At the fix (closers detached): all five pass under TSan, locally
+  (.scratch/xapiand/shutdown-applies-race/r2/{pre,post}).
 
 - 2026-12-25 T1 fix round 1 (session 3). Merged origin/master (Xapiand:16477ef7f). F1, F3, F4, F5 at
   Xapiand:c747d8f66; S1 at Xapiand:a3b894e30 (see Findings). Mutants pushed, one commit each on a3b894e30:
@@ -33,7 +40,7 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
 
 ## Next
 
-1. Round 1's jobs (Evidence), then the correctness re-review (the lead's).
+1. Round 2's jobs (Evidence), then the correctness re-review (the lead's).
 
 Round 0's Next, kept:
 
@@ -78,7 +85,7 @@ reports a key twice, so these two are code-read fixes).
 Round 0's jobs (at Xapiand:ebafbf776be8, superseded by round 1's code): 261225-043530-648430, -043533-b88c4d,
 -043535-aba2b1, -043538-fed101, -043548-f790d1, -043551-09720a, -043557-591404 (its test_node failure is S1).
 
-## Findings (correctness review, round 0) and the lead's S1
+## Findings (correctness review, round 0) and the lead's S1, S2
 
 - F1 (blocking, fixed at Xapiand:c747d8f66): no index opens once the shutdown began. The check is at the top of the
   pool's `h.resolve` (src/database/pool.cc, `make_host`), the first step of every open (new key, failed key's retry,
@@ -104,6 +111,28 @@ Round 0's jobs (at Xapiand:ebafbf776be8, superseded by round 1's code): 261225-0
   pins out (`Shutdown::held`), so the line reads "'abandon' (open, 1 pin, pinned)" again. Class: the stop's report
   names every abandoned index by its other holders. Sites: busy()'s shutting-down branch and its snapshot branch
   (both subtract the closers' pins). Test: the two test_node cases at the head.
+
+- S2 (lead, round 1's TSan job 261225-053121-95bf6b and rerun 261225-062756-6da828; passes at master
+  261225-062743-25905f): root cause: S1's closers were joinable threads (`Shutdown::closers`, pool.cc:584, started at
+  pool.cc:1982 in `begin_shutdown`) joined only by `~DatabasePool` (pool.cc:1961). A stop that ends at its bound or
+  at a second signal never destroys the pool: `join` returns false and manager.cc:1663 `_Exit(EX_TEMPFAIL)`s. A
+  closer whose partition had nothing held had already ended, unjoined, so TSan's `_exit` finalizer reports a thread
+  leak and, under halt_on_error=1, aborts: signal 6 instead of 75. Not an owner check and not the retry loop; release
+  builds exit 75 (the non-TSan suite passed). Fix: the closers run detached, as `shutdown_wait`'s stop thread does;
+  `Shutdown::closing` counts the closers not ended, each closer drops it under `Shutdown::mtx` after
+  `close_groups` returns, and `~DatabasePool` waits for 0 after `done`, before the catalogs go (a closer uses the
+  catalog and `this` until then). Lifecycle table: three rows added (a close throws, a closer's thread ends, the
+  abandon at the bound or a second signal), and "Who runs it" says why the closers are detached.
+  Class: no thread the stop starts is joinable when the stop can end past it. Sweep of the ways the stop ends while
+  a closer runs: (1) bound: test_a_shutdown_abandons_what_it_cannot_finish_within_its_bound,
+  test_a_registry_that_cannot_close_ends_the_stop_at_the_bound, test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop
+  (all three failed before, pass at the fix); (2) second signal: test_a_second_signal_ends_the_shutdowns_wait (failed
+  before, passes); (3) error: a close's throw is caught per key (F4) and the closer goes on, so its thread still ends
+  and counts down; an escape from `close_groups` (only the snapshot's allocation) is `std::terminate` as on any
+  thread, before and after; (4) clean stop: the destructor waits for `done`, then `closing` 0:
+  test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time and test_shutdown_applies. The other
+  site of the class, `shutdown_wait::wait`'s stop thread (src/shutdown_wait.h:71), is already detached. Threads
+  started before the stop (cluster writer, groups' loops) still run at the `_Exit`, so they are no leak.
 
 ## Result
 
