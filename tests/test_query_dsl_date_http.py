@@ -43,13 +43,19 @@ node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D",
 failures = 0
 
 
-def call(method, path, body=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
-    conn.request(method, path, body=body, headers={"Content-Type": "application/json"})
-    resp = conn.getresponse()
-    data = resp.read()
-    conn.close()
-    return resp.status, data
+def call(method, path, body=None, seconds=30.0):
+    """The status and body; a 503 with Retry-After (an index still opening) is sent again for `seconds`."""
+    end = time.monotonic() + seconds
+    while True:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        conn.request(method, path, body=body, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        data = resp.read()
+        conn.close()
+        retry = resp.getheader("Retry-After")
+        if resp.status != 503 or not retry or time.monotonic() >= end:
+            return resp.status, data
+        time.sleep(float(retry))
 
 
 def search(query, index="dsl"):

@@ -49,13 +49,20 @@ if os.geteuid() == 0:
 failures = []
 
 
-def call(method, path, body=None):
-    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=60)
-    c.request(method, path, body=None if body is None else json.dumps(body),
-              headers={"Content-Type": "application/json", "Accept": "application/json"})
-    r = c.getresponse()
-    raw = r.read()
-    c.close()
+def call(method, path, body=None, seconds=30.0):
+    """The status and decoded body; a 503 with Retry-After (an index still opening) is sent again for `seconds`."""
+    end = time.monotonic() + seconds
+    while True:
+        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=60)
+        c.request(method, path, body=None if body is None else json.dumps(body),
+                  headers={"Content-Type": "application/json", "Accept": "application/json"})
+        r = c.getresponse()
+        raw = r.read()
+        c.close()
+        retry = r.getheader("Retry-After")
+        if r.status != 503 or not retry or time.monotonic() >= end:
+            break
+        time.sleep(float(retry))
     try:
         return r.status, (json.loads(raw) if raw else None)
     except ValueError:

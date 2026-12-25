@@ -708,6 +708,11 @@ def test_single(binary: str, root: Path) -> None:
             # A document DELETE creates the index it names (DB_CREATE_OR_OPEN): here it founds `:cluster/tokens`'
             # shards. The server answers by its request budget (8 s, cluster/deadline.h); the client waits past it.
             status, body = http_status(node.http, method, path, timeout=12.0)
+            for _ in range(10):  # a 503 is the founding's try-again (the open outlived the budget), not an answer
+                if status != 503:
+                    break
+                time.sleep(1.0)
+                status, body = http_status(node.http, method, path, timeout=12.0)
             check(
                 status in (404, 405) and not TOKEN.search(body),
                 f"HTTP {method} {path} from loopback is not served: 404 or 405 ({status})",

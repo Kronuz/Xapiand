@@ -123,7 +123,14 @@ def create(nodes: list[t.Process], cluster: bytes, at: t.Process, index: str, sh
 
 def holders(nodes: list[t.Process], index: str) -> list[str]:
     """The nodes keeping any directory of `index`: a shard's marker, or the one-shard index's group."""
-    return sorted(p.name for p in nodes if (p.data / index).exists() and any((p.data / index).iterdir()))
+
+    def keeps(p: t.Process) -> bool:
+        try:
+            return any((p.data / index).iterdir())
+        except FileNotFoundError:  # dropped between the look and the listing
+            return False
+
+    return sorted(p.name for p in nodes if keeps(p))
 
 
 def test_views(binary: str, root: Path) -> None:
