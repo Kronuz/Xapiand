@@ -25,7 +25,7 @@ POINTS = {
     28: "X_GATE", 29: "X_RES", 30: "X_DSHARD", 31: "X_ROUTE", 32: "X_OPEN", 33: "X_BODY", 34: "X_MSET", 35: "X_OBJ",
     36: "X_SER", 37: "X_METRIC", 38: "X_EMIT", 39: "X_HEND", 40: "X_ERR", 41: "X_ERRD", 42: "X_DTOR0", 43: "X_DTOR1",
     44: "L_IN", 45: "L_OUT", 46: "X_HITS",
-    60: "M_SCHEMA", 61: "M_DSL", 62: "M_PREP", 63: "M_PIN", 64: "M_ENG", 65: "M_SRCH",
+    60: "M_SCHEMA", 61: "M_DSL", 62: "M_PREP", 63: "M_PIN", 64: "M_ENG", 65: "M_SRCH", 66: "M_STOP", 67: "M_QDSL", 68: "M_MKQ", 69: "M_MLT", 80: "M_CALL",
     70: "D_SCHEMA", 71: "D_TERM", 72: "D_PIN", 73: "D_FIND", 74: "D_THROW",
 }  # fmt: skip
 
@@ -50,7 +50,7 @@ STAGES: list[tuple[str, set[str]]] = [
     ("query setup: schema", {"X_OPEN>D_SCHEMA", "X_BODY>M_SCHEMA"}),
     (
         "query setup: QueryDSL, prepare, the id's term",
-        {"M_SCHEMA", "M_DSL", "D_SCHEMA"},
+        {"M_SCHEMA", "M_DSL", "D_SCHEMA", "M_STOP", "M_QDSL", "M_MKQ", "M_MLT", "M_CALL"},
     ),
     ("open or pin: pin, engine_for_read", {"M_PREP", "M_PIN", "D_TERM"}),
     ("query: the engine (search, find_key)", {"M_ENG", "D_PIN"}),

@@ -162,6 +162,27 @@ record not cached). p's resolver entry is **cached**, at the epoch it was stored
 - The resolver: idcross.py's mutation sequence (settings, delete and recreate with two shards and another type,
   nested `twitter` and `twitter/user`), before against after.
 
+### As built (r3)
+
+- Change 1: `Request::accept_set` is a `std::shared_ptr<const accept_set_t>`; each reactor keeps the sets it built
+  by raw Accept value (64 at most, then cleared), and a request with no Accept shares the default set of its body's
+  type. http::AcceptCache is gone: one cache.
+- Change 2, condition 1 only: a read makes the one `IndexGates::quiet()` load after its record reads, with nothing
+  suspending after it, and passes every gate at once; a pending delete sends it through each path's `pass`.
+  Condition 2 (a cached record without tombstone, answered synchronously, so the record reads and the path list are
+  skipped too) needs a `cluster::Server` method over the shard map's view: the view is reachable only through the
+  Server's own node. It waits for src/cluster/server.{h,cc}.
+- Change 3: each reactor keeps the summary child of each (method, status) it saw (64 pairs at most).
+- Change 4: the resolver's entries are `std::shared_ptr<const IndexSettings>`; `XapiandManager`'s resolve asks
+  `IndexResolverLRU::cached_endpoints` first for a read, which copies the pointer under the mutex and builds the
+  endpoints outside it with the one `endpoints_of` both paths share. `_impl`'s skip of `Server::shards` waits for a
+  Server method: `Server::closed()` is no stand-in for the own-root state that `shards` tests, since before the
+  node's start and after its unbind `shards` answers unknown (the read refused as not available), not closed.
+- Tests: tests/test_query_fixed_cost.cc, through a node's HTTP port: one per change, the lifecycle rows by value
+  (a delete held at its drop with the read of its index waiting and the nested reads passing both ways, recreate,
+  a live settings change, recreate with two shards and another type), each change's counter, and a mutant per change
+  (`.scratch/xapiand/query-fixed-cost/mutants.py`) that the test fails.
+
 ## Identity (A2)
 
 `.scratch/xapiand/query-fixed-cost/idcross.py`: the before and after binaries each serve a clone of one load and answer

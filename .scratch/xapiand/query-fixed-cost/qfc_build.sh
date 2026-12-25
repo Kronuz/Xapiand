@@ -7,6 +7,9 @@
 #                                                      -> bin/xapiand-XP-<xref9>
 # sp and xp build from copies (.qfc-*-src) with their own disconnected FetchContent bases whose sources are clones
 # (cp -c) of .deps' and speed-floor's: the checkout and the shared bases are never written.
+#   at=REF   REF's tree (a change round's chain: the base, then each change), one incremental build dir
+#                                                      -> bin/xapiand-S-<ref9>
+#   sp=REF   as sp, at the probe commit REF               -> bin/xapiand-SP-<ref9>
 # Usage: qfc_build.sh WHAT...
 set -eu
 SCR=/Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/query-fixed-cost/.scratch/xapiand/query-fixed-cost
@@ -34,6 +37,22 @@ clone_srcs() {
 
 for what in "$@"; do
 	case $what in
+	at=*)
+		ref=${what#at=}
+		[ -d .deps/http_lib-src ] || { echo "at needs .deps (build s first)"; exit 2; }
+		copy_tree "$ref" qfc-at-build
+		clone_srcs .deps qfc-at-build/.deps
+		cmake -G Ninja -S qfc-at-build -B qfc-at-build/build-qfc -DCMAKE_BUILD_TYPE=Release \
+			-DFETCHCONTENT_BASE_DIR="$PWD/qfc-at-build/.deps" -DFETCHCONTENT_FULLY_DISCONNECTED=ON >/dev/null
+		ninja -C qfc-at-build/build-qfc $J xapiand
+		c=$(git rev-parse --short=9 "$ref")
+		cp qfc-at-build/build-qfc/bin/xapiand "$SCR/bin/xapiand-S-$c"
+		out="$SCR/bin/xapiand-S-$c"
+		;;
+	sp=*)
+		QFC_PROBE=${what#sp=} sh "$0" sp
+		continue
+		;;
 	s)
 		cmake -G Ninja -S . -B build-qfc -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$PWD/.deps" >/dev/null
 		ninja -C build-qfc $J xapiand
