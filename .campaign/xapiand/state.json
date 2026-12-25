@@ -44656,7 +44656,44 @@
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
     "msgpack-map-pool": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T22:35:46",
+          "base": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "blobs": {
+            "ARCHITECTURE.md": "100644:5508c0fa00848ce177e3cae35d3854105d19112e",
+            "CHANGELOG.md": "100644:3fcf1fe69de8ee05215a39ee60ffca20c3777aa2",
+            "CMakeLists.txt": "100644:40cbd0127f92404ebe8667c4708c1e389e72513f",
+            "docs/mechanisms/map-pool.md": "100644:bc4963794ce28e6ce390e381891eed28f12ff352",
+            "msgpack_class.h": "100644:375fca4d8ecd8aea1bd4fc39eb67c51e5a01ccb3",
+            "msgpack_ctor.h": "100644:6611a12f32f909b0ea8496404de957b3607defd7",
+            "msgpack_init.h": "100644:03b135dd1c947ffe631cc7dbccee049603dbb6e8",
+            "msgpack_modify.h": "100644:f4ce836f716615ae3056220243979a17ce209e37",
+            "test/alloc_test.cc": "100644:e1ce4167acac58fb2ca324aa667458731031b622",
+            "test/map_pool_test.cc": "100644:4370ee585a7487c6080acc9323ad8e663be9a7ef"
+          },
+          "by": "review",
+          "commit": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+          "criteria": "9b64c1434e727212",
+          "diffs": {
+            "ARCHITECTURE.md": "f554d7a905f95a1f",
+            "CHANGELOG.md": "4f0a0b1d5f79104c",
+            "CMakeLists.txt": "64e5662e91fc916f",
+            "docs/mechanisms/map-pool.md": "1b93a4681685c983",
+            "msgpack_class.h": "b0e373d7e8056d07",
+            "msgpack_ctor.h": "b7a6bcb515599f86",
+            "msgpack_init.h": "910b2c80192cc50e",
+            "msgpack_modify.h": "28dd5348e648f73f",
+            "test/alloc_test.cc": "71e00e0b274c68ba",
+            "test/map_pool_test.cc": "53e63468d8984f9f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "e4b1131fdaabccff2682019358b1f82c1693de85",
+          "reviewed": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
       "branch": "quest/xapiand/msgpack-map-pool",
@@ -44695,7 +44732,7 @@
       "risk": "high",
       "status": "review",
       "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
-      "updated": "2026-12-24T22:16:51",
+      "updated": "2026-12-24T22:35:46",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
