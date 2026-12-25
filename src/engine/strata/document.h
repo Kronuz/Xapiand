@@ -49,39 +49,18 @@ struct DocTerm {
 	std::uint32_t count = 0;
 };
 
-// A field of a document: its name, the widest kind the document asked for, and how many terms it has. Allocator-aware,
-// so the document's vector puts the name in the document's resource.
+// A field of a document: its name, the widest kind the document asked for, and how many terms it has. The name is
+// a `std::string` because the shard declares fields from it (shard.cc's fill).
 struct DocField {
-	using allocator_type = std::pmr::polymorphic_allocator<>;
-
-	std::pmr::string name;
+	std::string name;
 	FieldKind kind = FieldKind::boolean;
 	std::uint32_t term_count = 0;
-
-	explicit DocField(const allocator_type& alloc = {}) : name(alloc) { }
-	DocField(const DocField& other, const allocator_type& alloc) : name(other.name, alloc), kind(other.kind), term_count(other.term_count) { }
-	DocField(DocField&& other, const allocator_type& alloc) : name(std::move(other.name), alloc), kind(other.kind), term_count(other.term_count) { }
-	DocField(const DocField&) = default;
-	DocField(DocField&&) noexcept = default;
-	DocField& operator=(const DocField&) = default;
-	DocField& operator=(DocField&&) = default;
 };
 
-// A value of a document: its slot and bytes, in the document's resource like `DocField::name`.
+// A value of a document: its slot and bytes, a `std::string` because the values plugin copies from it (values.h).
 struct DocValue {
-	using allocator_type = std::pmr::polymorphic_allocator<>;
-
 	valueno slot = 0;
-	std::pmr::string bytes;
-
-	explicit DocValue(const allocator_type& alloc = {}) : bytes(alloc) { }
-	DocValue(valueno s, std::string_view b, const allocator_type& alloc = {}) : slot(s), bytes(b, alloc) { }
-	DocValue(const DocValue& other, const allocator_type& alloc) : slot(other.slot), bytes(other.bytes, alloc) { }
-	DocValue(DocValue&& other, const allocator_type& alloc) : slot(other.slot), bytes(std::move(other.bytes), alloc) { }
-	DocValue(const DocValue&) = default;
-	DocValue(DocValue&&) noexcept = default;
-	DocValue& operator=(const DocValue&) = default;
-	DocValue& operator=(DocValue&&) = default;
+	std::string bytes;
 };
 
 // The document of the strata implementation: its terms by field, values, stored data and key, held in
