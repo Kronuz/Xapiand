@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: blocked on retired-segments-linger: its head reruns (7fff5a, ef8dea) loaded the 224 MB state with the same S binary, so the split's numbers did not reproduce; rerun on a load its loadstate.sh passes (lead)
+State: ready for review
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -41,11 +41,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   median query's parts are means over its p40-p60 draws (additive), gaps per part, per-pass p50s; espprof_read.py
   --parts: the sampled engine stage by part.
 
+- Round 2 (2026-12-25, after retired-segments-linger landed at Xapiand:a76f40a1dbcb): merged origin/master
+  (Xapiand:9c88228d0); esp_stamp.sh:51 passes RUNS to espread.py; esp_guard.sh (sourced by esp_stamp, esp_prof,
+  esp_cpu) loads S with the server's stop 10 s late (retired-segments-linger's stopdelay.py), retries until
+  loadstate.sh passes (3 loads at most), and refuses any S arm whose load is dirty; after the passes it records the
+  load's state again. Probe branch merged master: probe Xapiand:a98229c01 (stamps on master 0b6f29289), built as SP.
+  Local mechanics test (S-b4ead948b, stop 10 s late): first load clean, 186 MB, head seg-1, 10, 11, 12; the old r1
+  load reads dirty (seg-10.sx, seg-13.sx left, seg-10 never committed).
+
 ## Next
 
-- Lead, 2026-12-24: the reruns at b4ead948bc4c (load 261224-225035-18a556, 224 MB, leftover seg-1..9, 11, 12) show W14 at 0.07-0.22 ms per request in S's arms and and/count wall 210 us against the note's 139.5: the load's end state varies with one binary. esp_stamp.sh:51 still calls espread.py without its RUNS argument (table.md empty). Rerun the split once retired-segments-linger's loadstate.sh exists, rejecting a dirty load.
-
-1. Review (lead). Nothing queued; nothing running.
+1. Read round 2's jobs (builds, the clean load, r2ab/r2cd, p2, c2); update the note's "Split" and "Quests" from
+   them; rule F7's recomputed set (lead ruling 2026-12-25) under Rulings.
 
 ## Blocked on
 
