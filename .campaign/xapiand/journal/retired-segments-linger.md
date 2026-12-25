@@ -1,6 +1,6 @@
 # retired-segments-linger: journal
 
-State: ready for review
+State: ready for review at 8e00d46124a3 (master merged in; code unchanged since 569c8e6ca)
 Quest: .campaign/xapiand/quests/retired-segments-linger.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
