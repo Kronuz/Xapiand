@@ -24785,6 +24785,8 @@
     "cluster-test-resend": {
       "accepted": {},
       "after": [],
+      "base": "589561c91fbf0bf4eee663444156e33fd0808e9c",
+      "branch": "quest/xapiand/cluster-test-resend",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -24807,11 +24809,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: master-rows-red is blocked on the owner; its change to test_cluster_process.py is lines 567-700 (sockets, root_grown), disjoint from this quest's helper and sites; the second to land merges",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
-      "updated": "2026-12-25T17:08:14"
+      "updated": "2026-12-25T17:09:04",
+      "worktree": "../Xapiand-wt/xapiand/cluster-test-resend"
     },
     "cluster-vm-tier": {
       "accepted": {
