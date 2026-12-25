@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: waiting on jobs 261225-084934-31a3a2 261225-084935-a45e89 261225-084936-f6d1c0 261225-084937-5956da 261225-084938-5f5670 261225-084939-1cf642 261225-084941-9cf780 261225-084942-1f2ea9
+State: ready for review
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -59,44 +59,49 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the builds also src, CMake), so the note's commit keeps them: builds 261225-084934-31a3a2 (s, sp),
   261225-084935-a45e89 (xp); clean loads 261225-084936-f6d1c0 (r3load), 261225-084937-5956da (r3qfwload); strict
   r3ab 261225-084938-5f5670, r3cd 261225-084939-1cf642, p3 261225-084941-9cf780, c3 261225-084942-1f2ea9.
+- Round 3 read (all exit 0): load clean on its first try (186,460 KiB, head seg-10, 18-21) and after both strict
+  jobs; the qfw load clean on its wiki index (seg-4, 10-15; meta index seg-2.sx, seg-5 as before). The note's
+  "Split" and "Quests" rewritten from r3, r2 the repeat; F7 ruling under Rulings.
 
 ## Next
 
-1. Read round 2's jobs (builds, the clean load, r2ab/r2cd, p2, c2); update the note's "Split" and "Quests" from
-   them; rule F7's recomputed set (lead ruling 2026-12-25) under Rulings.
+1. Review (lead). Nothing queued; nothing running.
 
 ## Blocked on
 
 Nothing for this quest. For the lead to rule (outside this quest's scope):
-1. F7's residuals came from query-fixed-cost's runs on Q's load. Recomputed from this run's walls they are 0-4 us
-   (and/count), 14-19 (and/search), 29-34 (phrase/count), 39-44 (phrase/search); the note states the quests' first
-   criteria with F7's (as ruled) and these beside them. Recommendation: rule the recomputed set, since D231's premise
-   (the engine carries the misses) does not hold on a clean load: S's engine is below X's, the phrase misses sit
-   outside it.
-2. query-fixed-cost's S arms (r1, r2) ran on Q's load, so its S stage table carries W14; a rerun of its split on a
-   clean load is that quest's call.
-3. Hunt row (S 2x CPU): not a regression; a load written in 83c4af6df..639b81c20 keeps W14 busy and master does not
-   settle it. Next probe: `sample` W14 on Q's load. Change B (Xapiand builds the query once per request) has no
-   named quest.
+1. Which residuals set the quests' first criteria (the note's "The named quests' first criteria" states all three
+   sets). The clean load does not reproduce the recomputed set as a whole (Rulings, 2026-12-25): it holds on
+   and/count, phrase/count and phrase/search at the median of four estimates, not on and/search (41-46 against
+   14-19). Recommendation: the clean-load set (and/count none, and/search 41-46, phrase/count 28-33, phrase/search
+   38-43) for the walls, but the engine quests' first criteria from what the engine can give: on phrase and
+   and/search the residual (28-46 us) exceeds S's engine lead plus A-C's predicted cut (7-20 us), so the rest of the
+   0.8x gap belongs to a quest on the request path outside the engine, which none of D231's names is.
+2. query-fixed-cost's S arms (r1, r2) ran on a dirty load (c3 reproduces it: Q's load as the speed jobs load is the
+   eleven-segment head with seg-10 left), so its S stage table carries the redone merge; a rerun on a guarded load is
+   that quest's call (its State already waits on loadstate).
+3. Change B (Xapiand builds the query once per request) has no named quest.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split", clean load (round 3, pending). Jobs: builds 261225-084934-31a3a2 (S, SP), 261225-084935-a45e89 (XP); clean load 261225-084936-f6d1c0; strict 261225-084938-5f5670 (passes a, b), 261225-084939-1cf642 (c, d) |
-| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests", clean loads (round 3, pending). Jobs: qfw load 261225-084937-5956da; profile 261225-084941-9cf780; CPU probe 261225-084942-1f2ea9 |
+| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split" on a clean load: S's parts within 1.1% of its p50 and 0.3% of the median query in every class; X's within 1.5% but and/search at the p50 (-3.9%, its band mean below a sparse p50; median query -0.1%); A/A (s/sa, spe/sq, halves, the r2 repeat) and the probe's cost by stage. Jobs at Xapiand:411535b40, all exit 0: builds 261225-084934-31a3a2 (S, SP), 261225-084935-a45e89 (XP); load 261225-084936-f6d1c0 (loadstate clean, before and after); strict 261225-084938-5f5670 (passes a, b), 261225-084939-1cf642 (c, d) |
+| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests": changes A-C with predicted cuts, the clean-load residuals (four estimates) against the recomputed and F7's, the quests' first criteria in the three sets, the hunt row's per-thread split (clean: S 0.65-1.01x X's CPU, no worker; dirty: one worker 0.13-0.51 ms per request). Jobs at Xapiand:411535b40, all exit 0: qfw load 261225-084937-5956da; profile 261225-084941-9cf780; CPU probe 261225-084942-1f2ea9 |
 
-Other jobs: 261224-205333-52ec7a and 261224-205334-255b4f, cancelled before running (superseded passes). No
+Other jobs: round 2 at Xapiand:6aa45b3cc (261225-080941-d6d377, -080942-9627ec, -080955-6fdf06, -080957-d6939d,
+-080958-a4cccf, -081001-4049ef exit 0; -080956-5d1d22 failed its guard, -081000-8d0041 skipped): the run-to-run
+repeat the note cites. Round 1's (dirty-load reruns at b4ead948bc4c) are superseded. No
 messages listed.
 
 ## Result
 
-docs/perf/engine-stage-split.md, scripts in docs/perf/engine-stage-split/. On a clean load S's engine stage is at or
-below X's at the p50 (spe 46.3/52.8/49.6/51.0 us against xp 58.7/63.4/65.3/65.4) and far below at the p99; 60-64%
-of it is build and term lookups, per segment (four). Changes: A prospect impacts only when pruning (9.5-10.4 us on
-counts, 0-12 on searches), B Xapiand build once per request (4.1-9.3), C one-entry `find_term` decode (1.6-3.0).
-query-fixed-cost's 2x CPU and 90-154 us engine are its load's state (c1), not master's code; master's CPU is
-0.87-0.98x query-floor-wiki's S.
+docs/perf/engine-stage-split.md, scripts in docs/perf/engine-stage-split/ (esp_guard.sh: every S arm on a load
+loadstate.sh passes). On a clean load (five segments) S's engine stage is below X's at the p50 (spe 47.0/56.0/52.0/
+53.1 us against xp 57.0/69.6/61.2/64.6) and far below at the p99; 64-65% of it is build and term lookups, per
+segment. Changes: A prospect impacts only when pruning (9.5-10.4 us on counts, 0-12 on searches), B Xapiand build
+once per request (4.1-9.3), C one-entry `find_term` decode (1.6-3.0). The hunt row's 2x CPU is a dirty load's
+redone merge (c3), not code: clean, S is 0.65-1.01x X's CPU and 0.86-1.07x query-floor-wiki's S.
 
 ## Rulings I made
 
@@ -109,3 +114,15 @@ query-fixed-cost's 2x CPU and 90-154 us engine are its load's state (c1), not ma
   within 2%).
 - esp_build.sh reads the probe patches beside it after the move; the readers were formatted (ruff) with identical
   output.
+- 2026-12-25, the lead's conditional ruling on F7's recomputed set: the clean load does not reproduce it as a
+  whole. Residual = S wall p50 - 0.8 x X wall p50 - (10..15) + (X engine - S engine), estimated four times (r3 and
+  r2, S's wall from s and from sa): median and/count none (-7.2..-2.2; recomputed 0-4: holds), and/search 41-46
+  (14-19: does not), phrase/count 28-33 (29-34: holds), phrase/search 38-43 (39-44: holds). The wall's A/A (1-22 us
+  in one job, 33 in r2's and/search) is as large as the bands, so one run does not resolve them. Per the ruling the
+  note states what the clean load shows: the criteria table gives the clean-load set first, the recomputed and F7's
+  beside it; which rules is the lead's (Blocked on 1).
+- The clean S load: the stop 10 s late (stopdelay.py), not the speed jobs' own stop, since merges-settle-at-stop is
+  not pinned yet; it gives the merged head the fix gives. S-83c4af6df's load is guarded on its wiki index only: that
+  binary leaves its meta index's merge uncommitted at every load (3 of 3), a 2-document index no query reads.
+- Round 3 reran every job with `--inputs` after the guard's scoping changed esp_stamp.sh, so the note's commits keep
+  them counting; round 2 stays as the repeat.
