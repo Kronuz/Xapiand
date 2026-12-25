@@ -18526,6 +18526,21 @@
         "todo": "d48b0d67"
       },
       "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says waiting on jobs 261225-053101-482271 261225-053101-87e7d6 261225-053101-00c44f 261225-053102-02c5d8 261225-053114-8bebe6 261225-053117-2d6be0 261225-053119-8df28a 261225-053121-95bf6b 261225-053126-9fe50e (ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655; journal at Xapiand:30656ba35); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T06:48:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T06:48:28",
+      "by": "campaign",
+      "closed": "State set at the merged head; waits on CI's ASan rerun (cold cache)",
+      "id": "msg-1466",
+      "settles": {
+        "todo": "60172584"
+      },
+      "text": "to do, critical path first:\ntodo: resume retired-segments-linger (State 'ready for review' was set before the head 8e00d46124a3: set State at 8e00d46124a3; new): `campaign status retired-segments-linger`, or park it with a reason"
     }
   ],
   "pins": [
