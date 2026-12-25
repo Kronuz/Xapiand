@@ -18219,6 +18219,21 @@
         "todo": "97f528be"
       },
       "text": "to do, critical path first:\ntodo: resume engine-stage-split (its journal waits on jobs 261224-205239-f3ad1a, 261224-205240-6854ac, 261224-205331-4f52eb, 261224-205414-be6e9b, 261224-205415-41cda8, 261224-205821-ce6520 and 261224-205823-2efc1c, which passed 3 min ago; new): `campaign status engine-stage-split`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T22:15:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T22:15:25",
+      "by": "campaign",
+      "closed": "set to review; correctness reviewer launched",
+      "id": "msg-1447",
+      "settles": {
+        "todo": "4b100415"
+      },
+      "text": "to do, critical path first:\ntodo: review msgpack-map-pool (its journal says waiting on jobs 261224-205304-50ed30 261224-205307-a02b97 261224-205309-233030 261224-205311-310d3e 261224-205314-21cd2a 261224-205317-d40194 261224-205319-52b847; then launch its correctness review; new): `campaign set msgpack-map-pool status=review`"
     }
   ],
   "pins": [
