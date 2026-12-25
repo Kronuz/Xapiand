@@ -95,6 +95,12 @@ Tests: unit `driver` (fake steady clock: every up member signed at t gives no ad
 it from its own sight; the deadline row unchanged), mutant `settle-on-reports` (the clause removed).
 Process `rotate-stall`, with no settle hold: the stream lands across either end's rotation,
 `unverified` 0 at every node before each replacement and after its settle, `rotate_aborted` 0.
+`stall-control` runs the same streams with no replacement. Both send each stream through one
+helper (`put_stream_resent`): a 503 carrying Retry-After from the record read (request-deadline's
+A9, master's, `schemas_lru.cc` `record_schema`) is sent once more after its Retry-After; the
+resend is counted and printed, its latency runs from the first send with the wait included, and
+in rotate-stall it stays in the in-window numbers. A second 503 on the same stream fails, and so
+does every other non-2xx (`rotate_aborted`, `not_connected`, any refusal) at once (N16).
 
 ## The cut cell: a node that hears no root leader (F2)
 
