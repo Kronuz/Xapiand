@@ -458,7 +458,8 @@ void check_stored(const std::string& index, const std::vector<Stored>& expected,
 		CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_VERSION)), Serialize::version(one.version));
 		CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_SHARDS)), std::string());
 		const auto obj = engine::sync_wait(doc.get_obj());
-		CHECK_TRUE(obj.find(ID_FIELD_NAME) != obj.end());
+		CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_ID)), Serialize::positive(std::stoull(one.id)));
+		CHECK_TRUE(obj.find(ID_FIELD_NAME) != obj.end() && obj.at(ID_FIELD_NAME).as_u64() == std::stoull(one.id));
 	}
 	// The issued ids: each document's id slot is its `_id`, and its key is the one a PUT of that id names.
 	std::set<std::string> names;
@@ -485,17 +486,17 @@ void check_stored(const std::string& index, const std::vector<Stored>& expected,
 	CHECK_EQ(issued, numeric);
 }
 
-// Objects with and without ids: `numeric` new numeric ones (no `_id`), the others named, some numbered past them (the
-// id floor), each `replace`-th named one written again in a later object (a replace of an existing id).
+// Objects with and without ids: every `numeric_every`-th a new numeric one (no `_id`), the others named by a numeric id
+// (the first, so the id is numeric), numbered past the new ones (the id floor), and each `replace`-th named one
+// written again in a later object (a replace of an existing id).
 std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, std::size_t numeric_every, std::size_t replace) {
 	std::vector<MsgPack> docs;
 	std::vector<Stored> named;
 	for (std::size_t k = 0; k < n; ++k) {
 		auto obj = MsgPack::MAP();
-		if (numeric_every == 0 || k % numeric_every != 0) {
-			const auto id = k % 7 == 3 ? std::to_string(1000 + k) : "seal" + std::to_string(k);
-			obj["_id"] = id;
-			named.push_back({id, 1});
+		if (numeric_every == 0 || k % numeric_every != numeric_every - 1) {
+			obj["_id"] = static_cast<std::uint64_t>(1000 + k);
+			named.push_back({std::to_string(1000 + k), 1});
 		}
 		obj["n"] = static_cast<std::uint64_t>(k);
 		obj["text"] = "a document of the seal test, number " + std::to_string(k) + std::string(200, 'x');
@@ -503,7 +504,7 @@ std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, 
 		if (replace != 0 && k >= 20 && k % replace == 0 && !named.empty()) {
 			auto& earlier = named[named.size() / 2];
 			auto again = MsgPack::MAP();
-			again["_id"] = earlier.id;
+			again["_id"] = static_cast<std::uint64_t>(std::stoull(earlier.id));
 			again["text"] = "written again, " + earlier.id;
 			docs.push_back(std::move(again));
 			++earlier.version;
@@ -515,7 +516,7 @@ std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, 
 void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_every, std::size_t replace) {
 	Seams seams(16 * 1024, 4);
 	auto [docs, named] = seal_stream(600, numeric_every, replace);
-	const auto numeric = numeric_every == 0 ? 0 : (600 + numeric_every - 1) / numeric_every;
+	const auto numeric = numeric_every == 0 ? 0 : 600 / numeric_every;
 	const auto writes = docs.size();
 	auto settings = MsgPack::MAP();
 	settings["number_of_shards"] = shards;

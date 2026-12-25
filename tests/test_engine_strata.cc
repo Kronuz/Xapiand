@@ -970,10 +970,15 @@ struct Primary {
 
 	explicit Primary(const std::string& path) : opened(open_shard(path)) { }
 
+	// Writes from the log form and logs it (D3.3): the line carries what the write stamped.
 	void write(const std::string& key, const std::string& data) {
 		auto doc = make(key, data);
-		const auto result = engine::sync_wait(opened.shard->replace_by_key(key, doc, plain));
-		log.push_back({Logged::put, result.did, doc.serialize()});
+		const auto prepared = engine::sync_wait(opened.shard->prepare(engine::WriteOp::replace_key, 0, key, &doc, plain));
+		std::string line;
+		doc.serialize_into(line, prepared);
+		auto logged = engine::Document::unserialize(line);
+		const auto result = engine::sync_wait(opened.shard->apply(prepared, &logged));
+		log.push_back({Logged::put, result.did, std::move(line)});
 	}
 	void drop(engine::docid did) {
 		engine::sync_wait(opened.shard->erase(did, true, std::nullopt));
