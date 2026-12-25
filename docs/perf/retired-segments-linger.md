@@ -82,7 +82,8 @@ of the head's eleven segments again (seg-13, 39 MB, is on disk after every run o
 the engine's pool runs it once, and a read-only run never commits it, so the stop leaves seg-13 beside seg-10 and
 the next run does it again. Block accounting spreads that one merge's CPU over the requests that overlap it.
 
-Probe 261224-234245-604efb (w14.sh, RUNS=100, one pass): three arms of one binary, `dirty` (a delay-0 load as it
+Probe 261224-234245-604efb (w14.sh, RUNS=100, one pass; its loads are gone, the A2 job below reruns the arms):
+three arms of one binary, `dirty` (a delay-0 load as it
 was left), `stripped` (the same with seg-10.sx removed: eleven segments, no leftover) and `merged` (a delay-10 load:
 four segments). Client wall p50 us / server CPU ms per request, then the worker's CPU per request:
 
@@ -103,25 +104,28 @@ four segments). Client wall p50 us / server CPU ms per request, then the worker'
    phrase/count, wall 230 against 150 us. The finished merge is published only by a refresh or a commit, and a
    read-only run does neither.
 
-The measurement (strict job 261224-234913-cea605, w14.sh at engine-stage-split's RUNS=10, two passes, arms from
-the A1 run's first delay-0 and delay-10 s loads): server CPU ms per request (each pass), and the worker's.
+The measurement (strict job 261225-015826-e85d1d, w14.sh at engine-stage-split's RUNS=10, two passes): `dirty` is
+a load the probe reproducer forced (261225-005811-b09629's first), `stripped` the same without seg-10.sx, `merged`
+the plain binary's first delay-10 s load (261225-005808-f3838e); every arm is queried by S itself. Server CPU ms per
+request (each pass), and the workers' sum:
 
 | class | dirty | stripped | merged | worker (dirty / stripped / merged) |
 |---|---|---|---|---|
-| floor | 0.291 (0.296, 0.286) | 0.229 (0.208, 0.250) | 0.129 (0.148, 0.111) | 0.157 / 0.117 / none |
-| and/count | 0.497 (0.521, 0.472) | 0.425 (0.416, 0.434) | 0.131 (0.130, 0.133) | 0.261 / 0.225 / none |
-| and/search | 0.914 (0.918, 0.911) | 0.758 (0.742, 0.774) | 0.423 (0.336, 0.511) | 0.477 / 0.394 / none |
-| phrase/count | 0.476 (0.481, 0.471) | 0.426 (0.411, 0.440) | 0.133 (0.133, 0.134) | 0.249 / 0.217 / none |
-| phrase/search | 0.611 (0.657, 0.565) | 0.528 (0.527, 0.528) | 0.228 (0.204, 0.252) | 0.306 / 0.266 / none |
+| floor | 0.268 (0.265, 0.271) | 0.227 (0.227, 0.228) | 0.120 (0.128, 0.111) | 0.142 / 0.120 / none |
+| and/count | 0.427 (0.380, 0.475) | 0.423 (0.390, 0.457) | 0.144 (0.152, 0.135) | 0.221 / 0.218 / none |
+| and/search | 0.884 (0.860, 0.908) | 0.921 (0.823, 1.019) | 0.470 (0.428, 0.513) | 0.463 / 0.482 / none |
+| phrase/count | 0.485 (0.466, 0.503) | 0.476 (0.420, 0.533) | 0.137 (0.140, 0.135) | 0.252 / 0.249 / none |
+| phrase/search | 0.574 (0.572, 0.577) | 0.576 (0.563, 0.590) | 0.266 (0.252, 0.279) | 0.289 / 0.290 / none |
 
-At RUNS=10 the 1,620 timed requests take 0.41-0.52 s, all inside the merge: one worker does 0.40-0.50 s of CPU per
-pass (W07 in one dirty pass, W08 in the other; the column sums them), about the pass's wall, and
-the reactor 0.43-0.46 s against 0.32-0.39 s on the merged load. This is engine-stage-split's 0.13-0.48 ms per
-request: the share of one merge, bounded by the wall it overlaps, not work each request does. On the merged load of
-the same binary it is gone. The leftover file adds nothing the stripped arm lacks beyond that overlap (the dirty
-passes ran 0.07-0.11 s longer, and the worker's CPU follows the wall).
+At RUNS=10 the 1,620 timed requests take about half a second, all inside the merge: one worker per pass (W14 and
+W15, or W12 and W14) does about the pass's wall in CPU, and the reactor pays the eleven segments too. That is
+engine-stage-split's 0.13-0.48 ms per request: one merge's share, bounded by the wall it overlaps, not work each
+request does. `stripped` costs what `dirty` costs (the file adds nothing); on the merged load of the same binary the
+worker is gone. A first run (261225-005813-049c09) drew its `dirty` arm from the plain run's first delay-0 load,
+which the race made a merged one: its three merged arms read alike (0.114-0.454 ms, no worker), an A/A.
 
-The worker's stack (probe 261224-234741-07a12f, macOS `sample` from the listen for 4 s, `dirty` arm; 1,167 of its
+The worker's stack (261224-234741-07a12f, macOS `sample` from the listen for 4 s, `dirty` arm, again in
+261225-015827-f6a2d6 on the forced load; 1,167 of its
 2,719 samples busy, the rest idle in the pool's wait):
 
 ```text

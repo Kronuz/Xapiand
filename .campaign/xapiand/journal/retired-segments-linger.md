@@ -1,6 +1,6 @@
 # retired-segments-linger: journal
 
-State: waiting on jobs 261225-015826-e85d1d 261225-015827-f6a2d6
+State: ready for review
 Quest: .campaign/xapiand/quests/retired-segments-linger.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,11 +44,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. A2 and its sample rerun on the forced load (a1p d10-1), since the plain run's d0-1 came out merged. Before that,
-   the round's evidence reran at the head (probe_build.sh and the patch joined the scripts after the first run):
-   A1 261225-005808-f3838e, probe reproducer 261225-005811-b09629, A2 strict 261225-005813-049c09, sample
-   261225-005815-762b63, build-test 261225-005819-43c3ad. When they pass, State "ready for review"; the note cites
-   the first run's ids and numbers, the rerun's go in the Evidence table.
+1. Review. Nothing queued.
 
 ## Blocked on
 
@@ -66,7 +62,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); probe-build reproducer 261225-005811-b09629 (debounce 60 s, delay 10 s: first run 261225-005042-596f92 10/10), plain S 261225-005808-f3838e (delay 0 8/10, delay 10 s 0/10; first run 261224-234912-08b3cb: delay 0 5/10, delay 10 s 0/10) |
-| A2 | docs/perf/retired-segments-linger.md "W14": strict 261225-015826-e85d1d on the probe reproducer's forced load (first run 261224-234913-cea605: worker 0.40-0.50 s per pass on the eleven-segment head, none merged), stack sample 261225-015827-f6a2d6 (first 261224-234741-07a12f) |
+| A2 | docs/perf/retired-segments-linger.md "W14": strict 261225-015826-e85d1d on the forced load: dirty and stripped carry one worker (0.12-0.48 ms per request, the pass's wall), merged none, stack sample 261225-015827-f6a2d6 (first 261224-234741-07a12f) |
 | A3 | docs/perf/retired-segments-linger.md "Fix": quest merges-settle-at-stop, criteria, open reclaims old directories (yes) |
 | A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exit 1 on every 224 MB load and 0 on every merged one, in 261225-005808-f3838e and 261225-005811-b09629 |
 
