@@ -53190,8 +53190,11 @@
       "files": [
         "include/prospect/merge.hh",
         "include/prospect/reader.hh",
-        "test/**",
-        "docs/**"
+        "test/merge_test.cc",
+        "test/merge_positions_test.cc",
+        "test/background_merge_test.cc",
+        "test/CMakeLists.txt",
+        "docs/mechanisms/merge-positions.md"
       ],
       "landed": [],
       "lenses": [
@@ -53204,7 +53207,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
-      "updated": "2026-12-25T13:41:15"
+      "updated": "2026-12-25T13:41:48"
     },
     "prospect-min-should-match": {
       "accepted": {
