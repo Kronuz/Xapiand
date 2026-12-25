@@ -42238,11 +42238,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "folded into closing-benchmark A16: harness/systems.py lives on its branch and harness/** is its file set",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "dropped",
       "title": "Speed harness loads settle strata's merges and check the load state",
-      "updated": "2026-12-25T02:17:50"
+      "updated": "2026-12-25T02:18:56"
     },
     "log-full-turn": {
       "accepted": {
