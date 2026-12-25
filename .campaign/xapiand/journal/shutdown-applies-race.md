@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: correctness accepted at the fix (lead 2026-12-25, F1 confirmed by 261225-064442-c45901); every criterion has evidence; waiting on CI, then the lead lands it
+State: ready for review at b2790b649b8d753eb76d7d58b3385dd3eb6d659b (lead 2026-12-25: master merged and the async allowlist classified; the evidence reruns at this code)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
