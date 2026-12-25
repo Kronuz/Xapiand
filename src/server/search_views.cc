@@ -346,6 +346,44 @@ bool can_preview(const ct_type_t& ct_type) {
 static constexpr const char* ALLOWED_METHODS = "GET, POST, PUT, PATCH, UPDATE, UPSERT, DELETE, HEAD, OPTIONS, SEARCH, COUNT, INFO, COMMIT, DUMP, RESTORE, CHECK, FLUSH, QUIT";
 
 
+static constexpr std::size_t REQUEST_SUMMARIES_CAP = 64;   // (method, status) pairs a reactor keeps; a few are used
+static std::atomic<std::size_t> request_summary_finds{0};
+
+std::size_t
+request_caches::summaries_found() noexcept
+{
+	return request_summary_finds.load(std::memory_order_relaxed);
+}
+
+// The latency summary of a (method, status) pair: found in its family (Family::Add, under the family's lock) once per
+// reactor, then kept. A family's children live as long as it does, and Metrics' family lives for the process.
+static prometheus::Summary&
+requests_summary(std::string_view method, int status)
+{
+	struct Child {
+		int status;
+		std::string method;
+		prometheus::Summary* summary;
+	};
+	thread_local std::vector<Child> children;
+	for (const auto& child : children) {
+		if (child.status == status && child.method == method) {
+			return *child.summary;
+		}
+	}
+	if (children.size() >= REQUEST_SUMMARIES_CAP) {
+		children.clear();
+	}
+	request_summary_finds.fetch_add(1, std::memory_order_relaxed);
+	auto& summary = Metrics::metrics().xapiand_http_requests_summary.Add({
+		{"method", std::string(method)},
+		{"status", std::to_string(status)},
+	}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5);
+	children.push_back({status, std::string(method), &summary});
+	return summary;
+}
+
+
 // Emit a response through the generic HTTP library's ResponseWriter (Leg 2 stage
 // 3c). Mirrors the header set http_response() produces on the legacy path, minus
 // Content-Length + Connection, which the library's Writer frames itself (and the
@@ -360,17 +398,8 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
 	request.response_status = status;
 	request.ends = std::chrono::steady_clock::now();
 
-	// Per-request HTTP latency summary, keyed by method + status. The legacy
-	// HttpClient recorded this on every response; the reactor/http migration dropped
-	// the observation (the family stayed declared but unfed), which upstream
-	// prometheus-cpp then surfaced as a missing metric family. Restore it here, the
-	// single per-request emission point.
-	Metrics::metrics()
-		.xapiand_http_requests_summary
-		.Add({
-			{"method", request.http_req != nullptr ? request.http_req->method : std::string()},
-			{"status", std::to_string(static_cast<int>(status))},
-		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+	// The per-request HTTP latency summary, keyed by method and status, observed at the one emission point.
+	requests_summary(request.http_req != nullptr ? std::string_view(request.http_req->method) : std::string_view(), static_cast<int>(status))
 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
 
 	writer.status(static_cast<int>(status));

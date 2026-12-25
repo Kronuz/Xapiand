@@ -233,8 +233,47 @@ void test_an_accept_value_is_built_once_per_reactor() {
 	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
 }
 
+// ---- change 3: the latency summary child ----
+
+// The count /:metrics reports for GET requests answered 200, -1 when it names none.
+long long summary_count(Connection& conn) {
+	const auto metrics = conn.call("GET", "/:metrics");
+	if (metrics.status != 200) {
+		return -1;
+	}
+	std::size_t at = 0;
+	while ((at = metrics.body.find("xapiand_http_requests_summary_count{", at)) != std::string::npos) {
+		const auto end = metrics.body.find('\n', at);
+		const auto line = metrics.body.substr(at, end - at);
+		at = end;
+		if (line.find("method=\"GET\"") != std::string::npos && line.find("status=\"200\"") != std::string::npos) {
+			return std::atoll(line.substr(line.rfind(' ') + 1).c_str());
+		}
+	}
+	return -1;
+}
+
+// A reactor finds a (method, status) pair's summary in its family once: the requests after observe into the child it
+// kept, and /:metrics counts every one of them.
+void test_a_latency_summary_child_is_found_once_per_reactor() {
+	RunningNode node("query_fixed_cost_summary");
+	REQUIRE(node.ready());
+	Connection conn(node.port());
+	REQUIRE(ok(conn.call("PUT", "/summary/1?commit", R"({"user": "one"})")));
+	const auto first = summary_count(conn);   // this connection's first GET 200 is its own count's
+	CHECK_GE(first, 0);
+	const auto found = request_caches::summaries_found();
+	for (int i = 0; i < 5; ++i) {
+		CHECK_EQ(conn.call("GET", "/summary/1").status, 200);
+		CHECK_EQ(conn.call("GET", "/summary/2").status, 404);
+	}
+	CHECK_EQ(summary_count(conn), first + 1 + 5);   // the first /:metrics, then five GETs (its own comes after)
+	CHECK_LE(request_caches::summaries_found(), found + 1);   // the 404's child, once
+}
+
 }  // namespace
 
 TEST_MAIN(
-	test_an_accept_value_is_built_once_per_reactor
+	test_an_accept_value_is_built_once_per_reactor,
+	test_a_latency_summary_child_is_found_once_per_reactor
 )

@@ -266,4 +266,5 @@ MsgPack node_info(std::string_view selector);
 // What the request path built where it found nothing kept, for tests (tests/test_query_fixed_cost.cc).
 namespace request_caches {
 std::size_t accept_sets_built() noexcept;   // Accept sets parsed and built from a header value
+std::size_t summaries_found() noexcept;     // latency summary children looked up in their family
 }  // namespace request_caches
