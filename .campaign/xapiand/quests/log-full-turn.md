@@ -53,6 +53,9 @@ None changed: checkpoint and turn semantics stay as documented. cert-ca-replace'
   acknowledgement), the journal names it and the contributor stops for the lead.
 
 Lead, 2026-12-24 (converge): ruling: The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence.; the count resets after a design-lens APPROVE reviewed after it.
+- Lead, 2026-12-24 (converge check D9, Xapiand:9f361aad0): every end of the owed autocommit goes through settled(), the empty-pin end included, treated as a failed attempt (re-armed on the debounce while the group lives); no end is special-cased as "the group is closing". A refused close (catalog_transitions.hh close_refused) keeps the group, so the empty-pin end must re-arm. The class sweep is a table of every return of shard.cc autocommit and the open, each naming its settled() call. strata's resident pin answering empty on a closing slot stays as is (a hunt row).
+- Lead, 2026-12-24 (D12): D1's barrier skip applies only to the checkpoint chore's turn; a user COMMIT or FLUSH at a replica that does not lead keeps master's ack=none barrier, so no user-visible behavior narrows.
+- Lead, 2026-12-24 (D10): the moved case logs the skip's precondition before the skip (head and mutant both show it), and the no-d1 job's failing check must be the owed checkpoint's completion, not "none of 5 attempts".
 
 ## May land early
 
