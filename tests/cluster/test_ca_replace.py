@@ -32,6 +32,8 @@ rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation 
                sender: it lands, no call refused or timed out, rotate_aborted 0, unverified 0 at every node
                before each generation and after its settle (F4); CA_STALL_REPORT=PATH writes the
                latencies in and out of each window (A1, docs/perf/ca-replace-rotation-stall.md)
+stall-control  rotate-stall's cluster, load and two 64 MiB streams with no replacement (no rotation): both land, the
+               load meets no refusal; a failure here is not the rotation's (F4 cause 2's control)
 
   test_ca_replace.py XAPIAND_BINARY CASE
 """
@@ -1221,6 +1223,71 @@ def percentile(xs: list[float], q: float) -> float:
     return xs[min(len(xs) - 1, int(q * len(xs)))]
 
 
+def stall_setup(c: Cluster) -> tuple[str, str, Timed]:
+    """rotate-stall's cluster: four nodes, /stall/ with 1 shard at 2 copies, its leader, a sender holding no copy, and
+    the timed load running quiet. Its 64 MiB streams cross the shard's 16 MiB log bound, so they also test the
+    replicas' checkpoints (docs/mechanisms/shard-checkpoint.md); stall-control runs them with no rotation."""
+    c.up()
+    c.index()
+    settings = json.dumps({"_settings": {"number_of_shards": 1, "number_of_replicas": 1}})
+    code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/", settings), 30.0)
+    check(200 <= code < 300, f"PUT /stall/ (1 shard rf 2) answers {code} ({body[:160]})")
+    code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/warm", '{"text": "warm"}'), 60.0)
+    check(200 <= code < 300, f"a write lands in /stall/ ({code} {body[:160]})")
+    terms = tcp.led_terms(list(c.nodes.values()), "stall")
+    check(bool(terms), f"a node leads /stall/'s group ({terms})")
+    led = max(terms, key=lambda n: terms[n]) if terms else "node2"
+    sender = next(n for n in c.nodes if n != led and not (c.nodes[n].data / "stall" / "group").exists())
+    load = Timed(c)
+    load.start()
+    quiet_load(load)
+    load.calls.clear()
+    return led, sender, load
+
+
+def recache(c: Cluster, tag: str, *names: str) -> None:
+    """A write at each named node after the record's notices settle. A notice reaching a node after its last read
+    erases the record it cached, and a stream's reads after its body then ask the root under a deadline that counts
+    the upload (request-deadline's A9, master's); the write caches the record again, as test_replica_checkpoint.py's
+    stream does."""
+    time.sleep(2.0)
+    for n in names:
+        code, body = tcp.landed(
+            lambda n=n: tcp.http_put(c.nodes[n].http, f"/stall/warm{tag}{n}", '{"text": "warm"}'), 60.0
+        )
+        check(200 <= code < 300, f"a write at {n} lands before stream {tag} ({code} {body[:160]})")
+
+
+def test_stall_control(binary: str, root: Path) -> None:
+    """rotate-stall with no replacement: its two 64 MiB streams land and read back by value, the load meets no
+    refusal. rotate-stall's control: what fails here fails without a rotation."""
+    c = Cluster(binary, root, 4, verbose=True)
+    try:
+        led, sender, load = stall_setup(c)
+        size, pace = 64 << 20, 12.0
+        for g in (1, 2):
+            recache(c, f"c{g}", led, sender)
+            first = threading.Event()
+            started = time.time()
+            code, text, answered = put_streamed(c.nodes[sender].http, f"/stall/big{g}", size, pace, first)
+            print(f"  stream {g} {sender} -> {led}: {code} in {answered - started:.1f} s", flush=True)
+            check(
+                200 <= code < 300, f"stream {g}: the 64 MiB stream from {sender} to {led}'s shard lands ({code} {text})"
+            )
+            st, digest = blob_digest(c.nodes[led].http, f"/stall/big{g}")
+            check(
+                st == 200 and digest == streamed_digest(f"/stall/big{g}", size),
+                f"stream {g}: the blob reads back by value ({st})",
+            )
+        load.finish()
+        check(
+            not load.failures,
+            f"no write or search refused, 5xx or timed out of {len(load.calls)} ({load.failures[:10]})",
+        )
+    finally:
+        c.stop()
+
+
 def test_rotate_stall(binary: str, root: Path) -> None:
     """A1 `rotate-stall` (D7, N16): a 64 MiB blob streamed from a node into a shard led at another, while one end's
     renewal rotates its links (a hold releases the save once the first MiB went): the stream lands, no call refused,
@@ -1228,28 +1295,17 @@ def test_rotate_stall(binary: str, root: Path) -> None:
     c = Cluster(binary, root, 4, verbose=True)
     report: dict[str, object] = {"runs": []}
     try:
-        c.up()
-        c.index()
-        settings = json.dumps({"_settings": {"number_of_shards": 1, "number_of_replicas": 1}})
-        code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/", settings), 30.0)
-        check(200 <= code < 300, f"PUT /stall/ (1 shard rf 2) answers {code} ({body[:160]})")
-        code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/warm", '{"text": "warm"}'), 60.0)
-        check(200 <= code < 300, f"a write lands in /stall/ ({code} {body[:160]})")
-        terms = tcp.led_terms(list(c.nodes.values()), "stall")
-        check(bool(terms), f"a node leads /stall/'s group ({terms})")
-        led = max(terms, key=lambda n: terms[n]) if terms else "node2"
-        sender = next(n for n in c.nodes if n != led and not (c.nodes[n].data / "stall" / "group").exists())
-        load = Timed(c)
-        load.start()
-        quiet_load(load)
-        load.calls.clear()
+        led, sender, load = stall_setup(c)
 
         def unverified() -> dict[str, object]:
             return {p.name: (local(p) or {}).get("unverified") for p in c.running()}
 
         def one(generation: int, rotating: str) -> None:
             seen = unverified()
-            check(all(v == 0 for v in seen.values()), f"generation {generation}: unverified 0 at every node before it ({seen})")
+            check(
+                all(v == 0 for v in seen.values()),
+                f"generation {generation}: unverified 0 at every node before it ({seen})",
+            )
             hold(c, rotating, "save")
             replace(c)
             check(
@@ -1263,7 +1319,11 @@ def test_rotate_stall(binary: str, root: Path) -> None:
                 members = status(c).get("members", {})
                 return all(members.get(i, (False, 0, 0))[2] == generation for i in others)  # type: ignore[union-attr]
 
-            check(until(others_signed, 90.0, 0.5), f"generation {generation}: every node but {rotating} signed under B first")
+            check(
+                until(others_signed, 90.0, 0.5),
+                f"generation {generation}: every node but {rotating} signed under B first",
+            )
+            recache(c, str(generation), led, sender)
             first = threading.Event()
             size, pace = 64 << 20, 12.0
             answer: list[tuple[int, str, float]] = []
@@ -1301,11 +1361,16 @@ def test_rotate_stall(binary: str, root: Path) -> None:
             check(s.get("step") == "settled", f"generation {generation} settles ({s.get('text')})")
             # Settle waits the rotation bound after the last report (F4), then every node narrows at apply.
             check(
-                until(lambda: all(len((local(p) or {}).get("bundle", [None, None])) == 1 for p in c.running()), 30.0, 0.5),  # type: ignore[arg-type]
+                until(
+                    lambda: all(len((local(p) or {}).get("bundle", [None, None])) == 1 for p in c.running()), 30.0, 0.5
+                ),  # type: ignore[arg-type]
                 f"generation {generation}: every node loads one CA after settle",
             )
             seen = unverified()
-            check(all(v == 0 for v in seen.values()), f"generation {generation}: unverified 0 at every node across its settle ({seen})")
+            check(
+                all(v == 0 for v in seen.values()),
+                f"generation {generation}: unverified 0 at every node across its settle ({seen})",
+            )
             remaining = max(0.0, pace - (released - started))
             window = answered + 1.0 - released
             check(
@@ -1380,6 +1445,7 @@ def main() -> int:
         "cold-trusting": partial(test_cold, step="trusting"),
         "cold-resigning": partial(test_cold, step="resigning"),
         "rotate-stall": test_rotate_stall,
+        "stall-control": test_stall_control,
     }
     if case not in cases:
         print(__doc__, file=sys.stderr)
