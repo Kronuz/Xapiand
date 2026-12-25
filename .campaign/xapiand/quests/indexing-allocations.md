@@ -27,6 +27,11 @@ quest depending on it can start before it lands.>
 
 ## Decisions
 
+- Lead, 2026-12-25: S5's pin bump pins consensus at 2aa14c68f478 (or a later main commit), not
+  strata's f6bc278: cert-ca-replace needs 2aa14c6 (a graceful Control close is no node gone; SSL
+  calls on a cleared error queue), a descendant of f6bc278, and drops its own CMakeLists.txt edit
+  once this lands (cert-ca-replace is after this quest).
+
 - Lead, 2026-12-23: split from indexing-throughput by converge (its outcome, 2x X, holds on macOS at
   3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
   own quests in those repositories.

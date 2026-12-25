@@ -740,14 +740,15 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 }
 
 
-// The catalog's close_payload, before the index's close: the group checkpoints what it applied and keeps its closed
-// record for a reopen in this process. A throw (fenced, a failed checkpoint) leaves its log and last bundle standing.
-// A finishing pool's close stages its table record, which the journal host's stop commits with the others'
-// (docs/mechanisms/clean-close.md (c)): a clean group's close then writes and syncs nothing.
+// The group's close, once: the pool's shutdown's (close_for_shutdown) or the catalog's close_payload, before the
+// index's close. The group checkpoints what it applied and keeps its closed record for a reopen in this process. A
+// throw (fenced, a failed checkpoint) leaves its log and last bundle standing. A finishing pool's close stages its
+// table record, which the journal host's stop commits with the others' (docs/mechanisms/clean-close.md (c)): a clean
+// group's close then writes and syncs nothing.
 void
 ShardEndpoint::close_group()
 {
-	if (!group_) {
+	if (!group_ || std::exchange(group_closed_, true)) {
 		return;
 	}
 	database_pool.measure_closed(path, *group_);   // the close's checkpoints cover what it applied; a reopen recounts
@@ -766,6 +767,33 @@ ShardEndpoint::close_group()
 		repr(to_string()), group_->log_bytes(), group_->log_entries(), group_->peak_bytes.load(std::memory_order_relaxed));
 	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
+}
+
+
+// The rule of the pool's shutdown (docs/mechanisms/pool-shutdown.md): a group closes under its index's turn before
+// the catalog's close chore takes the chore bit. Its close catches up to the commit index with no peer and idles the
+// group's chore, so no apply reads off the lease (strata index.hh, check_in) while the close's chores run. The turn
+// skips the ack=none barrier, which at a leader of several copies waits for a quorum.
+task::task<bool>
+ShardEndpoint::close_for_shutdown(task::cancel_token cancel)
+{
+	if (!group_) {
+		co_return true;
+	}
+	Turn turn;
+	try {
+		turn = co_await take_turn(DB_WRITABLE, std::move(cancel), TurnUse::shutdown);
+	} catch (const task::cancelled&) {
+	} catch (const engine::Error& exc) {
+		if (exc.kind != engine::errc::busy) {
+			throw;
+		}
+	}
+	if (!turn) {
+		co_return false;   // its holder still has it
+	}
+	close_group();   // blocks the closer's thread, a sync_wait's, on the group's loop and chore
+	co_return true;
 }
 
 
@@ -815,6 +843,9 @@ ShardEndpoint::commit_blocking()
 {
 	L_CALL("ShardEndpoint::commit_blocking()");
 
+	if (group_closed_) {
+		return;   // the group's close checkpointed what it could; what it did not, its log replays at the next open
+	}
 	if (group_chores_) {
 		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released;
 		// a finished merge's output alone goes through the same checkpoint, the autocommit's settle_merges.
