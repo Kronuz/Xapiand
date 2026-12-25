@@ -31,6 +31,12 @@ harness ledger's Next list. The lead confirms or amends them before the quest st
 - A12 T11 serving memory; E's smallest heap reported, not ranked: jobs
 - A13 T12 engines alone: prospect's ratchet rows, strata against Xapian 2.1.0 (and Lucene, Tantivy) (D12 of the design): jobs in prospect
 - A14 T13 validity on every run (generator headroom, A/A deviation, cache counters, count modes, effective settings, host identity, `fio`); a failed assertion voids the unit: every run's output
+- A16 every Xapiand load settles S's merges and checks its state (retired-segments-linger,
+  2026-12-25): `Xapiand.segments()` in harness/systems.py reports the head's segment count, so
+  `settle_merges` waits for S's merges before the stop (it returned at once: systems.py:486-501 at
+  ec4e6d9375da), and each driver runs docs/perf/retired-segments-linger/loadstate.sh after the
+  load and refuses to time on exit 1: a job showing 10 of 10 C-wiki 50k loads at stop delay 0
+  ending merged, and the refusal on the forced 224 MB load.
 - A15 [artifact] The published results, every row with its runs, losses as losses (D23): `docs/perf/closing-benchmark.md`
 
 ## Contracts
