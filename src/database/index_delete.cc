@@ -197,7 +197,7 @@ IndexGates::claim(std::string path)
 task::task<void>
 IndexGates::pass(std::string_view path)
 {
-	while (removes_.load(std::memory_order_acquire) != 0) {
+	while (!quiet()) {
 		std::shared_ptr<task::event> wait;
 		{
 			std::lock_guard<std::mutex> lk(mtx_);

@@ -83,6 +83,8 @@ public:
 	hold claim(std::string path);
 	// Waits while a delete holds or awaits `path`: a read sees the index before the delete or after it.
 	task::task<void> pass(std::string_view path);
+	// Whether no delete holds or awaits any gate: a read passes every gate at once (pass's first load).
+	bool quiet() const noexcept { return removes_.load(std::memory_order_acquire) == 0; }
 
 	// Whether a delete holds `path`: nothing may create the index there now.
 	bool deleting(std::string_view path) const;

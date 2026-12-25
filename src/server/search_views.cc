@@ -3037,6 +3037,15 @@ url_resolve(Request& request)
 }
 
 
+static std::atomic<std::size_t> quiet_gate_passes{0};
+
+std::size_t
+request_caches::quiet_passes() noexcept
+{
+	return quiet_gate_passes.load(std::memory_order_relaxed);
+}
+
+
 // The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
 // holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
 // gates are taken in path order, so two requests cannot wait on each other's.
@@ -3087,6 +3096,12 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		if (relay || !co_await index_delete::gone(pool, path, *holders, bound_of(request))) {
 			throw engine::Error(engine::errc::not_available, strings::format("Index {} is being deleted: its holders have not dropped their replicas yet", repr(path)));
 		}
+	}
+	// A read passes every gate at once while no delete holds or awaits any: the one load each pass makes first, with
+	// nothing suspending after it, so a delete that starts later is met at the open as today.
+	if (!writes && gates.quiet()) {
+		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
+		co_return deleted;
 	}
 	for (auto& path : paths) {
 		if (!writes) {

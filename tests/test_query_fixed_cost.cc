@@ -41,10 +41,12 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "database/index_delete.h"
 #include "endpoint.h"
 #include "manager.h"
 #include "opts.h"
 #include "server/search_views.h"
+#include "task.hh"
 #include "traceback.h"
 #include "xapiand_exception.h"
 
@@ -233,6 +235,86 @@ void test_an_accept_value_is_built_once_per_reactor() {
 	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
 }
 
+// ---- change 2: the gates' read fast path ----
+
+// One request on a connection of its own (a request that waits must not hold up the others).
+Response call(int port, const std::string& method, const std::string& path, const std::string& body = "") {
+	Connection conn(port);
+	return conn.call(method, path, body);
+}
+
+template <typename F>
+bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
+	const auto end = std::chrono::steady_clock::now() + limit;
+	while (!done() && std::chrono::steady_clock::now() < end) {
+		std::this_thread::sleep_for(2ms);
+	}
+	return done();
+}
+
+// A read passes its gates at once while no delete is pending anywhere; while one is held, a read of its index waits
+// for its end and answers by what it left (not found, then the recreated index), and a read of any other index (one
+// nested in it or holding it) passes and answers as before.
+void test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise() {
+	RunningNode node("query_fixed_cost_gates");
+	REQUIRE(node.ready());
+	const int port = node.port();
+	for (const auto* path : {"/gates/1?commit", "/gates/user/1?commit", "/other/1?commit"}) {
+		const auto put = call(port, "PUT", path, R"({"user": "one"})");
+		show("put", put);
+		REQUIRE(ok(put));
+	}
+	const auto quiet = request_caches::quiet_passes();
+	CHECK_EQ(call(port, "GET", "/gates/1").status, 200);
+	CHECK_EQ(call(port, "COUNT", "/gates/").status, 200);
+	CHECK_EQ(request_caches::quiet_passes(), quiet + 2);   // no delete pending: both passed at once
+
+	// `victim` is deleted while `nested` (inside it) and `holder` (holding it) are read; then the reverse.
+	const auto during = [&](const std::string& victim, const std::string& nested) {
+		task::event reached;
+		task::event go;
+		index_delete::step = [&](std::string_view step) -> task::task<void> {
+			if (step == "dropped") {
+				reached.set();
+				co_await go;
+			}
+		};
+		Response deleted;
+		std::thread deleter([&] { deleted = call(port, "DELETE", "/" + victim + "/"); });
+		CHECK(eventually([&] { return reached.is_set(); }));
+		const auto passes = request_caches::quiet_passes();
+		std::atomic<bool> read{false};
+		Response got;
+		std::thread reader([&] {
+			got = call(port, "GET", "/" + victim + "/1");
+			read = true;
+		});
+		CHECK_EQ(call(port, "GET", "/" + nested + "/1").status, 200);   // another index's gate is open
+		CHECK_EQ(call(port, "GET", "/other/1").status, 200);
+		std::this_thread::sleep_for(300ms);
+		CHECK_FALSE(read.load());   // the delete's own index waits for it
+		CHECK_EQ(request_caches::quiet_passes(), passes);   // a delete is pending: no read took the fast path
+		go.set();
+		deleter.join();
+		reader.join();
+		index_delete::step = nullptr;
+		show("delete", deleted);
+		CHECK_EQ(deleted.status, 204);
+		CHECK_EQ(got.status, 404);   // the read met the delete's end
+		CHECK_EQ(call(port, "GET", "/" + nested + "/1").status, 200);
+		const auto again = call(port, "PUT", "/" + victim + "/1?commit", R"({"user": 7})");   // recreated
+		show("recreate", again);
+		CHECK(ok(again));
+		const auto passes_after = request_caches::quiet_passes();
+		const auto recreated = call(port, "GET", "/" + victim + "/1");
+		CHECK_EQ(recreated.status, 200);
+		CHECK(recreated.body.find("\"user\": 7") != std::string::npos || recreated.body.find("\"user\":7") != std::string::npos);
+		CHECK_EQ(request_caches::quiet_passes(), passes_after + 1);   // quiet again
+	};
+	during("gates", "gates/user");   // `gates` deleted, `gates/user` live
+	during("gates/user", "gates");   // and the reverse
+}
+
 // ---- change 3: the latency summary child ----
 
 // The count /:metrics reports for GET requests answered 200, -1 when it names none.
@@ -275,5 +357,6 @@ void test_a_latency_summary_child_is_found_once_per_reactor() {
 
 TEST_MAIN(
 	test_an_accept_value_is_built_once_per_reactor,
+	test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise,
 	test_a_latency_summary_child_is_found_once_per_reactor
 )
