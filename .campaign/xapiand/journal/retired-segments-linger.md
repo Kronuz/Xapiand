@@ -59,12 +59,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); reproducer docs/perf/retired-segments-linger/reproduce.sh, run 261224-234912-08b3cb (pending; probe 261224-233847-f64ab6: delay 0 10/10, delay 10 s 0/10) |
-| A2 | docs/perf/retired-segments-linger.md "W14": sample 261224-234741-07a12f (stack), thread CPU both states strict 261224-234913-cea605 (pending; probe 261224-234245-604efb) |
+| A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); reproducer docs/perf/retired-segments-linger/reproduce.sh, run 261224-234912-08b3cb (pending) |
+| A2 | docs/perf/retired-segments-linger.md "W14": sample 261224-234741-07a12f (stack), thread CPU both states strict 261224-234913-cea605 (pending) |
 | A3 | docs/perf/retired-segments-linger.md "Fix": quest merges-settle-at-stop, criteria, open reclaims old directories (yes) |
 | A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exercised on every load of 261224-234912-08b3cb |
 
-Other jobs examined: probe 261224-233846-a06044 (first w14 run: stripped arm costs as dirty; its sample missed).
+Other jobs examined (probes at earlier commits): 261224-233846-a06044 (first w14 run: stripped costs as dirty; sample
+missed), 261224-233847-f64ab6 (reproducer: delay 0 10/10, delay 10 s 0/10), 261224-234245-604efb (three arms, RUNS=100).
 
 ## Result
 
