@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: fix committed at c5d168cba, evidence being queued (CI fix round 9)
+State: ready for review at c5d168cba (round 9, CI fix: the checkpoint's chore hop takes no host lock on the loop)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
