@@ -61,6 +61,8 @@ Lead, 2026-12-23 (converge): ruling: Link rotation is break-before-make on conse
 
 Lead, 2026-12-24 (converge): ruling: Per the architecture review (reviews/cert-ca-replace-architecture.md, Xapiand:fb5395db7): delete the node-side narrowing timer and the F4 table (D10-D13, N23); one clause at ca_replace.cc:67: resigning advances to settle only when every up member signed and drain_by plus one handshake deadline (35 s) has passed since progress_, so a node narrows at apply as approved at bc2f7d31d. The invariant: a CA leaves a node's trust only after every live link carrying a leaf under it has ended. Tests: unit driver rows on the fake clock, mutant settle-on-reports, rotate-stall with no settle hold, unverified 0 and rotate_aborted 0. F4 cause 2 is root-caused from that run before another design round; a split only if it is a group leader's rotation with a call in flight (the owner's call).; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-25 (converge): ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.
