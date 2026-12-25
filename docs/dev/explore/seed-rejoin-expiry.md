@@ -125,7 +125,10 @@ class is proven; the instance's holder is the likeliest one found.
 on a gate (`Groups::chore().post_call`), a joiner's request reaches the hook (`verified() >= 1`),
 node 1's `stop()` runs, and the gate opens 1 s later, after the close's home step. The admission
 then completes into a closed root. The test catches what `stop()` throws and checks it ends in
-8 s; at master it throws after 10 s, and `~Node` then destroys the transport under the live task.
+8 s. At master it does both things the code reading predicts (261225-111527-85750f): `stop()`
+throws "cluster node: the transport did not drain" after 13.5 s (`FAIL test_cert_renewal.cc:452`,
+`:453`), and `~Node` then destroys the transport under the live task: `Assertion failed: (!tasks_
+&& "Links destroyed with tasks running ...") ... ~Links, links.h:91`, abort (exit 134).
 
 ### The fix (Xapiand:0c0eea2bf)
 
@@ -157,7 +160,7 @@ leader's loops frozen) is the candidate.
 | 261225-100209-4001ba | Xapiand:7b494a997 | x30, a 500 ms sleep between the save and the reload, master's test | 0 of 30 failed |
 | 261225-100200-23f576 | Xapiand:202a45581 | x50, the same mutant, the fixed test | 0 of 50 failed; raced 6 |
 | 261225-100201-f135fe | Xapiand:1d4d4aeb3 | x50, the fixed test at master's product code | 0 of 50 failed; raced 1 |
-| 261225-111527-85750f | Xapiand:305d0e5d1 | close-join, the test alone (expected FAIL: the stop throws) | PENDING |
+| 261225-111527-85750f | Xapiand:305d0e5d1 | close-join, the test alone (expected FAIL: the stop throws) | FAIL: "the stop took 13473 ms, threw: cluster node: the transport did not drain", then `~Links` asserts "Links destroyed with tasks running"; abort, exit 134 |
 | 261225-111809-06501a | Xapiand:0c0eea2bf | close-join; cert_renewal, root_close, server, stop_quorum suites | PENDING |
 | 261225-111811-47e50b | Xapiand:0c0eea2bf | cluster_process_* suite | PENDING |
 | 261225-111838-e7eebe | Xapiand:7b494a997 | x55, the mutant, master's test (settles Part 1) | PENDING |
