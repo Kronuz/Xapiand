@@ -44254,6 +44254,44 @@
       "updated": "2026-12-24T12:47:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
     },
+    "msgpack-map-pool": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "msgpack_class.h",
+        "msgpack_init.h",
+        "msgpack_modify.h",
+        "msgpack_ctor.h",
+        "test/**",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "msgpack:map-pool"
+      ],
+      "repo": "../msgpack",
+      "risk": "high",
+      "status": "planned",
+      "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
+      "updated": "2026-12-24T19:57:39"
+    },
     "msgpack-unpacker-limits": {
       "accepted": {},
       "after": [],
