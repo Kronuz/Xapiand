@@ -42397,19 +42397,54 @@
         "harness/async_allowlist.tsv"
       ],
       "hunt": "A streamed write that fills",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T03:27:27",
+          "ci": {
+            "commit": "8ed0bc42d2696f10c1f80b11aa26c1a30bd27f5a",
+            "runs": [
+              51749052145
+            ]
+          },
+          "commit": "48b4bec4ea0b9273950358e79b7d905ed870d951",
+          "criteria": {
+            "A1": "261225-013451-483a5b; fails without: 261224-210416-e64839",
+            "A2": "261225-013451-483a5b, 261225-013456-f7924f, 261225-013453-be0ede, 261225-013458-827fe5, 261225-013445-ba960e; fails without: 261224-210354-f0b1fc, 261224-210357-5e6c2c, 261224-210400-45c3b2, 261224-210403-f6ffbf, 261224-210406-e130d5, 261224-210409-59e5cd, 261224-210413-0af736, 261225-013448-ab1b84",
+            "A3": "[artifact] docs/mechanisms/shard-checkpoint.md: round 8's rows (history file), plus round 9's rule that the checkpoint's chore hop reads a scheduler kept since the open (c5d168cba)",
+            "A4": "261225-013522-36e879, 261225-013537-6d9711, 261225-013801-6e7e5b, 261225-013524-02ce0d, 261225-013527-2d7056, 261225-013540-df0d1d, 261225-013542-3b70f2, 261225-013555-4c3294"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "00e893acf126dcc0e57fe55b7b3f9ede5a53a213",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-013537-6d9711",
+              "level": "light",
+              "seconds": 1027.6,
+              "state": "done",
+              "what": "log-full-turn check build-test at 00e893acf126"
+            }
+          ],
+          "final": true,
+          "from": "aa8ff4f52aaa7fa5c413b008ba9f3859c71f0b48",
+          "reason": "",
+          "tested": "b222c30feb4775f85ac845c07793a43bf7ffb5fb"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-25T01:50:13",
+      "updated": "2026-12-25T03:27:42",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
