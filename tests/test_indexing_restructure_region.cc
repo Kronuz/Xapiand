@@ -45,6 +45,7 @@
 #include <thread>
 #include <vector>
 
+#include "database/data.h"        // for Data, Locator
 #include "database/flags.h"
 #include "database/handler.h"
 #include "database/utils.h"        // for query_field_t
@@ -56,8 +57,8 @@
 #include "engine/sync.h"
 #include "manager.h"
 #include "msgpack.h"
-#include "reserved/fields.h"     // for ID_FIELD_NAME
-#include "reserved/schema.h"     // for RESERVED_OP_TYPE
+#include "reserved/fields.h"     // for ID_FIELD_NAME, VERSION_FIELD_NAME
+#include "reserved/schema.h"     // for RESERVED_OP_TYPE, RESERVED_DATA, RESERVED_BLOB, RESERVED_CONTENT_TYPE
 #include "serialize.h"           // for Serialize::version, Serialize::positive
 #include "opts.h"
 #include "task.hh"
@@ -449,6 +450,7 @@ void test_peak_and_identity_schema_change_every_round() {
 struct Stored {
 	std::string id;           // the document's id, or empty for a new numeric one
 	engine::rev version = 1;
+	std::uint64_t n = 0;      // its object's number
 };
 
 void check_stored(const std::string& index, const std::vector<Stored>& expected, std::size_t numeric) {
@@ -486,27 +488,49 @@ void check_stored(const std::string& index, const std::vector<Stored>& expected,
 	CHECK_EQ(issued, numeric);
 }
 
+constexpr std::string_view BLOB_TYPE = "text/plain";
+
+// The stored blob object `n` carries: 13 to 312 bytes, its size and bytes its own.
+std::string blob_of(std::uint64_t n) {
+	return "stored blob " + std::to_string(n) + std::string(n % 300, static_cast<char>('a' + n % 26));
+}
+
+void add_blob(MsgPack& obj, std::uint64_t n) {
+	obj[RESERVED_DATA] = MsgPack({
+		{RESERVED_CONTENT_TYPE, std::string(BLOB_TYPE)},
+		{"_type", "stored"},
+		{RESERVED_BLOB, blob_of(n)},
+	});
+}
+
 // Objects with and without ids: every `numeric_every`-th a new numeric one (no `_id`), the others named by a numeric id
 // (the first, so the id is numeric), numbered past the new ones (the id floor) and apart from the ids they are issued,
-// and each `replace`-th named one
-// written again in a later object (a replace of an existing id).
-std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, std::size_t numeric_every, std::size_t replace) {
+// and each `replace`-th named one written again in a later object (a replace of an existing id). With `blobs`, every
+// object, a replace's too, carries its number's stored blob.
+std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, std::size_t numeric_every, std::size_t replace, bool blobs = false) {
 	std::vector<MsgPack> docs;
 	std::vector<Stored> named;
 	for (std::size_t k = 0; k < n; ++k) {
 		auto obj = MsgPack::MAP();
 		if (numeric_every == 0 || k % numeric_every != numeric_every - 1) {
 			obj["_id"] = static_cast<std::uint64_t>(1000 + 10 * k);   // spaced, so no issued id is named again
-			named.push_back({std::to_string(1000 + 10 * k), 1});
+			named.push_back({std::to_string(1000 + 10 * k), 1, k});
 		}
 		obj["n"] = static_cast<std::uint64_t>(k);
 		obj["text"] = "a document of the seal test, number " + std::to_string(k) + std::string(200, 'x');
+		if (blobs) {
+			add_blob(obj, k);
+		}
 		docs.push_back(std::move(obj));
 		if (replace != 0 && k >= 20 && k % replace == 0 && !named.empty()) {
 			auto& earlier = named[named.size() / 2];
 			auto again = MsgPack::MAP();
 			again["_id"] = static_cast<std::uint64_t>(std::stoull(earlier.id));
 			again["text"] = "written again, " + earlier.id;
+			if (blobs) {
+				again["n"] = earlier.n;
+				add_blob(again, earlier.n);
+			}
 			docs.push_back(std::move(again));
 			++earlier.version;
 		}
@@ -514,21 +538,87 @@ std::pair<std::vector<MsgPack>, std::vector<Stored>> seal_stream(std::size_t n, 
 	return {std::move(docs), std::move(named)};
 }
 
-void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_every, std::size_t replace) {
+// Each of the `expected` documents carries its object's blob: its locator placed in a volume, no blob bytes left in
+// the record, the record's embedded version its version slot, and the blob read back from its volume as indexed.
+void check_blobs(const std::string& index, std::size_t expected) {
+	DatabaseHandler handler(endpoints_of(index), cluster::unrequested, DB_OPEN);
+	std::size_t found = 0;
+	for (std::uint64_t id = 1; id < 20000 && found < expected; ++id) {
+		try {
+			auto doc = engine::sync_wait(handler.get_document(std::to_string(id)));
+			++found;
+			const auto obj = engine::sync_wait(doc.get_obj());
+			const auto n = obj.at("n").as_u64();
+			const Data data(engine::sync_wait(doc.get_data()));
+			const auto* locator = data.get(ct_type_t(BLOB_TYPE));
+			CHECK_TRUE(locator != nullptr);
+			if (locator != nullptr) {
+				CHECK_TRUE(locator->type == Locator::Type::stored || locator->type == Locator::Type::zstd_compressed_stored);
+				CHECK_GE(locator->volume, ssize_t{1});
+				CHECK_TRUE(locator->raw.empty());
+			}
+			CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_VERSION)), Serialize::version(obj.at(VERSION_FIELD_NAME).as_u64()));
+			CHECK_EQ(engine::sync_wait(doc.get_value(DB_SLOT_SHARDS)), std::string());
+			CHECK_EQ(obj.at(ID_FIELD_NAME).as_u64(), id);
+			const auto dumped = engine::sync_wait(handler.dump_document(std::to_string(id)));
+			std::size_t stored = 0;
+			for (const auto& one : dumped.at(RESERVED_DATA)) {
+				if (one.at("_type").str_view() == "stored") {
+					++stored;
+					CHECK_EQ(one.at(RESERVED_CONTENT_TYPE).str(), std::string(BLOB_TYPE));
+					CHECK_EQ(one.at(RESERVED_BLOB).str(), blob_of(n));
+				}
+			}
+			CHECK_EQ(stored, std::size_t{1});
+		} catch (const engine::Error& error) {
+			CHECK_TRUE(error.kind == engine::errc::doc_not_found);
+		}
+	}
+	CHECK_EQ(found, expected);
+}
+
+// Counts, at each swap, the pending documents in the region whose record holds a stored blob not yet staged.
+struct RegionBlobs {
+	std::size_t documents = 0;
+	RegionBlobs() {
+		DocIndexer::seams.at_swap = [this](const DocIndexer& indexer) {
+			indexer.for_each_pending([&](const DocIndexer::PendingView& one) {
+				if (one.doc == nullptr || one.doc->resource() != indexer.region_resource()) {
+					return;
+				}
+				const Data data{std::string(one.doc->get_data())};
+				const auto* locator = data.get(ct_type_t(BLOB_TYPE));
+				documents += locator != nullptr && !locator->raw.empty() ? 1 : 0;
+			});
+		};
+	}
+	~RegionBlobs() { DocIndexer::seams.at_swap = nullptr; }
+};
+
+void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_every, std::size_t replace, bool blobs = false) {
 	Seams seams(16 * 1024, 4);
-	auto [docs, named] = seal_stream(600, numeric_every, replace);
+	auto [docs, named] = seal_stream(600, numeric_every, replace, blobs);
 	const auto numeric = numeric_every == 0 ? 0 : 600 / numeric_every;
 	const auto writes = docs.size();
 	auto settings = MsgPack::MAP();
 	settings["number_of_shards"] = shards;
 	settings["number_of_replicas"] = 0;
 	DocIndexer::stats.reset();
-	index_all(index, std::move(docs), 50, writes, &settings);
+	std::size_t in_region = 0;
+	{
+		RegionBlobs seen;
+		index_all(index, std::move(docs), 50, writes, &settings);
+		in_region = seen.documents;
+	}
 	const auto Q = DocIndexer::stats.largest_apply_growth.load();
-	std::printf("%s: %zu shards, %zu writes, %zu issued ids, apply growth %zu\n", index.c_str(), shards, writes, numeric, Q);
+	std::printf("%s: %zu shards, %zu writes, %zu issued ids, %zu blob documents pended in the region, apply growth %zu\n", index.c_str(), shards, writes, numeric, in_region, Q);
 	CHECK_EQ(Q, std::size_t{0});
 	CHECK_EQ(Region::live_bytes.load(), std::size_t{0});
 	check_stored(index, named, numeric);
+	if (blobs) {
+		CHECK_GT(in_region, writes / 2);   // the blobs' path is the region's, not the inline path's heap
+		check_blobs(index, named.size() + numeric);
+	}
 }
 
 // A one-shard index's new numeric ids under an id floor (the handler's placement, handler.cc's one-shard row) and
@@ -542,6 +632,16 @@ void test_seal_one_shard() {
 void test_seal_two_shards() {
 	CHECK_TRUE(node().ready());
 	seal_run("region_seal_two", 2, 5, 9);
+}
+
+
+// B2: stored blobs in batched objects, staged into each write's record as an argument (D3.3, `stage_blobs`), never
+// into the pended document, on one shard (named ids through the slice, new ids under the floor) and on two (new ids
+// through `issue_id`), replaces included.
+void test_seal_stored_blobs() {
+	CHECK_TRUE(node().ready());
+	seal_run("region_seal_blobs_one", 1, 5, 9, true);
+	seal_run("region_seal_blobs_two", 2, 5, 9, true);
 }
 
 
@@ -605,6 +705,7 @@ int main() {
 		{"test_count_cell", test_count_cell},
 		{"test_seal_one_shard", test_seal_one_shard},
 		{"test_seal_two_shards", test_seal_two_shards},
+		{"test_seal_stored_blobs", test_seal_stored_blobs},
 	};
 	const std::string only = std::getenv("IR_REGION_ONLY") != nullptr ? std::getenv("IR_REGION_ONLY") : "";
 	for (const auto& [name, test] : tests) {
