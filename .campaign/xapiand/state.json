@@ -58500,9 +58500,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T11:43:38",
+      "updated": "2026-12-25T11:46:32",
       "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
     },
     "single-flight-budget": {
