@@ -226,8 +226,8 @@ rejected`): the case fails on the owed checkpoint's completion. Nothing may take
 its barrier clears `unapplied_` and D1's path is not reached: the test switch `XAPIAND_AUTOCOMMIT_DELAY_MS` (shard.cc
 `autocommit`) delays every autocommit, and the write that moves the lead waits until the others note A down, since
 one forwarded to A before (its shard rpc `timed_out`) stays in A's socket and is served at A's resume. A later forward
-can still reach A, so an attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH's refusal
-(design check D16), proves nothing and runs again in a new cluster, five at most, and five such fail the case. The case reads A's log from before
+can still reach A, so an attempt whose FLUSH or autocommit finds nothing unapplied (a checkpoint that neither took nor skipped
+the barrier), or whose autocommit comes before the FLUSH's refusal (design check D16), proves nothing and runs again in a new cluster, five at most, and five such fail the case. The case reads A's log from before
 A's stop, so no owed checkpoint can end unseen.
 
 Its `failed` case is review C1's: A2's cases, the stream first (it makes no merges, whose commit would pay an owed

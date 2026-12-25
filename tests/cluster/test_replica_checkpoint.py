@@ -32,7 +32,8 @@ moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at t
            completes its owed checkpoint past the barrier it skips, and A closes with its log under half the bound.
            That checkpoint's flight is held SKIPPED_HOLD_MS (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): a second FLUSH meanwhile
            does not join the skipped flight, and its own turn's barrier refuses it (design check D15).
-           An attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH, reaches no D1 path:
+           An attempt whose FLUSH or autocommit finds nothing unapplied, or whose autocommit's turn comes before
+           the FLUSH's refusal (design check D16), reaches no D1 path:
            it runs again in a new cluster, MOVED_ATTEMPTS at most. Without D1 the autocommit's turn awaits a leader
            that never comes (refused: no leader), and the owed checkpoint never completes.
 
@@ -484,6 +485,12 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
             print(
                 f"  {index}: {a.name}'s autocommit took its turn before the FLUSH's refusal: this attempt reaches no D12 path"
             )
+            return None
+        own = done.search(during)
+        if not no and own and "its ack=none barrier skipped" not in own.group(1):
+            # The FLUSH's turn found nothing unapplied (a turn at A cleared it while a leader was up): its checkpoint
+            # took no barrier and skipped none, so it reaches neither D12's path nor D1's.
+            print(f"  {index}: the FLUSH's turn at {a.name} found nothing unapplied: this attempt reaches no D12 path")
             return None
         t.check(
             bool(no) and not done.search(during[: no.start()]),
