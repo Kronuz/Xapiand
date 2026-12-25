@@ -24,11 +24,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Tools: docs/perf/retired-segments-linger/{manifest_dump.cc, loadstate.sh, reproduce.sh, stopdelay.py, w14.sh,
   w14read.py} (+ esprun.py, threadcpu.py, latstamp.c copied from engine-stage-split). Pinned sources and a deps dir
   of symlinks in .scratch/xapiand/retired-segments-linger/{src,deps}.
+- Probe 261224-233846-a06044 (w14 on the 224 MB copy, seg-10 kept vs removed): the W thread (W15/W11) burns the same
+  CPU per request in both arms (floor 0.148/0.146, and/search 0.427/0.468 ms): the leftover FILE is not W's work.
+  seg-10 survives a read-only run (open never reclaims it). The sample missed (server gone after RUNS=10).
+- Probe 261224-233847-f64ab6 (reproduce.sh, 10 loads per delay): stop delay 0 -> 10/10 in the 224 MB state (head
+  1..9,11,12; seg-10 left; ~229 MB); delay 10 s -> 0/10 (head 3,10,11,12; ~186 MB). The 182 MB state is the merged,
+  committed one; the race is the merge's end against the harness's immediate SIGTERM.
+- Guard: loadstate also flags a segment id above a live one that no generation named (a merge never committed, the
+  cancelled-at-stop case with no file). Draft docs/perf/retired-segments-linger.md (Cause written).
 
 ## Next
 
-1. Probe jobs: w14.sh with sample on the 224 MB copy (dirty = seg-10 kept, clean = none); reproduce.sh delays 0,10.
-2. Read the cause at file:line; write docs/perf/retired-segments-linger.md; queue evidence once.
+1. Probe 261224-234245-604efb: w14.sh RUNS=100 with sample, arms dirty (r1 d0-1), stripped (d0-1 without seg-10),
+   merged (r1 d10-1). Read W's stack; write W14 and Fix.
+2. Evidence once: reproduce.sh --for A1 (light); w14.sh dirty/stripped/merged --for A2 (strict, no sample).
 
 ## Blocked on
 
