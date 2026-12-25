@@ -5,32 +5,43 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Every C-wiki class and the C-logs agg cells run at most 0.8x X's (v1.0.0-alpha.11) time at p50 and
+p99 on macOS, under speed-floor's driver with the C client (D224), as D198 asks. query-floor-table's
+"Final table on master" (docs/perf/query-floor-wiki.md, Xapiand:6547f23e0) leaves C-wiki and/count,
+and/search, phrase/count and phrase/search at p50 5-14% slower than X (24-30% cuts needed), phrase/count
+p99 40% slower, and the C-logs agg_terms p50 and agg_stats p99 at 0.80-0.82x within their spread. The
+profiles there (r4, r5's stage split, r6 p8, the reverted change 5) and latclient's missing-id GET
+(54-67% of S's time on and/count and phrase/count) put the remainder in the per-request fixed cost,
+not the query's own work. This quest finds that cost's parts and removes them by mechanism.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/design/query-fixed-cost.md`: the request's fixed cost split by stage (parse,
+  routing, lookup, open or pin, serialize, write, teardown) for a missing-id GET and an and/count at S
+  and X, measured under `strict` at master, each stage at file:line, with the change per stage and its
+  predicted cut; reviewed (lens design) before code.
+- A2 Per change, an identity test (every response equal before and after, speed-floor's idcheck) and
+  a before/after under `strict`, A/A beside it, in `docs/perf/query-fixed-cost.md`.
+- A3 The final table under `exclusive` on master's candidate: every C-wiki class and the C-logs agg
+  cells at most 0.8x X at p50 and p99 on macOS, losses stated; Linux VM rows beside them
+  (cross-platform rule), not gating.
+- A4 The suite passes at the landed code; TSan on the changed request path when a change touches
+  threads or loops.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes the HTTP request path and the shard map lookup; changes no wire or disk format and no
+response byte (A2's identity).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24 (D230): D198's floor stands; query-floor-table lands its table as the record and
+  this quest carries the misses. Design first (A1), since the remaining cost is spread across stages.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Measurement harness and docs (A1's profile scripts, the design doc).
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 A1's stage split and the design (docs; performance, strong tier, high effort).
