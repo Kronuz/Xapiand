@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: ready for review at 3ed15e4bd1ec (design ready at consensus:3ed15e4)
+State: waiting on jobs 261225-122111-68db6a 261225-122114-8f2008 261225-122125-515fef 261225-122129-041740 261225-122133-8763fd 261225-122136-162c80 261225-122140-ab77f4 (design ready at consensus:3ed15e4; CI running at it)
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,8 +35,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Run the transport suite locally (rotate, rpc, links, groups rotate-*, rpc_host, graceful).
-2. Commit, push, make mutants, submit A1-A3 jobs with --for and --fails-without, F1/F2 mutants.
+1. Read the jobs and CI at consensus:3ed15e4; fill Evidence from `campaign brief`.
+2. Fold in the design re-review's findings, if any.
 
 ## F4: one link per lane assumed (class)
 
@@ -67,7 +67,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261225-122111-68db6a (rpc, rotate calls, peer-calls, drain-by, held-caller, held-server); fails-without queue-behind-drain consensus:6791562 261225-122125-515fef, uncalled-requeued consensus:8ce1066 261225-122136-162c80, raced-requeued consensus:370b242 261225-122140-ab77f4 |
+| A2 | 261225-122111-68db6a; fails-without close-old-at-new consensus:4a5a16b 261225-122129-041740 |
+| A3 | 261225-122114-8f2008 (rotate groups-sender, groups-receiver, groups_test rotate-*); fails-without groups-follow-new consensus:7d752c7 261225-122133-8763fd |
+| A4 | [artifact] docs/mechanisms/rpc-lane.md "Rotation: make-before-break" (lifecycle, failure rows, checks), host-transport.md "A lane's links", host-connection.md rule 2, at consensus:3ed15e4 |
+| A5 | [ci] GitHub CI at consensus:3ed15e4 (macos-arm64, linux-asan-ubsan, linux-tsan), running |
+
+Local, under quiet light, before the jobs: 44 transport tests pass (rotate, rpc, links,
+groups rotate-*, rpc_host, graceful, bulk loops); each of the five mutants fails its case.
+held-caller p99 6.8-7.6 ms during the rotation against 41-44 ms outside it (the outside stream
+shares the echoes' link), held-server 8.3-9.1 ms against 43-59 ms; not_processed 0 at both hosts.
 
 ## Result
 
