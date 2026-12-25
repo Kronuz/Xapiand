@@ -118,7 +118,36 @@ namespace index_delete {
 // Test seam: awaited at each step of a delete (`intent`, `shard` after each shard's drop, `dropped`, `settings`,
 // `forgotten`, `removed`; a leave's `acking`, after its gate is released; `absent`, a cluster delete that read no
 // record, before it answers); a crash test kills the process there.
-inline std::function<task::task<void>(std::string_view step)> step;
+class Seam {
+public:
+	using Fn = std::function<task::task<void>(std::string_view step)>;
+
+	Seam& operator=(Fn fn) {
+		auto held = fn ? std::make_shared<Fn>(std::move(fn)) : nullptr;
+		std::lock_guard lk(mtx_);
+		fn_ = std::move(held);
+		return *this;
+	}
+	Seam& operator=(std::nullptr_t) { return *this = Fn{}; }
+	explicit operator bool() const { return static_cast<bool>(held()); }
+
+	// Keeps the callable alive until its coroutine ends, so a test may clear the seam while a step is suspended.
+	task::task<void> operator()(std::string_view at) const {
+		if (const auto fn = held()) {
+			co_await (*fn)(at);
+		}
+	}
+
+private:
+	std::shared_ptr<Fn> held() const {
+		std::lock_guard lk(mtx_);
+		return fn_;
+	}
+
+	mutable std::mutex mtx_;
+	std::shared_ptr<Fn> fn_;
+};
+inline Seam step;
 
 // Deletes the index at `path` whole. A recorded index, a cluster of one's included, is a committed intent (docs/design/
 // shard-group-host/routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each

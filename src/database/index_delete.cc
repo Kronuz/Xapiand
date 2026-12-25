@@ -373,9 +373,7 @@ remove_intent(const std::string& file)
 task::task<void>
 at(std::string_view step)
 {
-	if (index_delete::step) {
-		co_await index_delete::step(step);
-	}
+	co_await index_delete::step(step);
 }
 
 // Runs `fn`, the intent's file I/O, in a chore of the pool's work pool: a delete runs on a reactor (the request's, or

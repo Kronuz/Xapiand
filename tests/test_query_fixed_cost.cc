@@ -282,13 +282,10 @@ void test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise() {
 	const auto during = [&](const std::string& victim, const std::string& nested) {
 		task::event reached;
 		task::event go;
-		task::event removed;   // the delete's last read of the seam, so resetting it races nothing
 		index_delete::step = [&](std::string_view step) -> task::task<void> {
 			if (step == "dropped") {
 				reached.set();
 				co_await go;
-			} else if (step == "removed") {
-				removed.set();
 			}
 		};
 		Response deleted;
@@ -309,7 +306,6 @@ void test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise() {
 		go.set();
 		deleter.join();
 		reader.join();
-		CHECK(eventually([&] { return removed.is_set(); }));
 		index_delete::step = nullptr;
 		show("delete", deleted);
 		CHECK_EQ(deleted.status, 204);
