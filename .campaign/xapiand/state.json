@@ -42012,63 +42012,40 @@
     "log-full-turn": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-24T23:29:08",
+          "at": "2026-12-25T01:50:13",
           "base": "a4d24ceb6fe7888e61149d968a7f7017c291b314",
           "blobs": {
-            "docs/mechanisms/shard-checkpoint.md": "100644:afaf6a223dc7b8a4eb7d4eefbb68026b13c077e1",
+            "docs/mechanisms/shard-checkpoint.md": "100644:51939880fe53b86f0c43bb48c87b7bd7d4c58439",
+            "harness/async_allowlist.tsv": "100644:20c0b9b865c4dabd8357792083e37df34241ace5",
             "src/database/pool.cc": "100644:a40826e1feeb5f35fdf5a90d7f8118a7cf783e75",
             "src/database/pool.h": "100644:e7b10601eccb3dd232513d959e617a3e61fea5d6",
             "src/database/shard.cc": "100644:29fc502ca2e5c15276e1359578ef1c6bb5bc62b0",
-            "src/database/shard_group.cc": "100644:e06875e501e0793dea85c2a059b138dcd8fe26aa",
-            "src/database/shard_group.h": "100644:f096fd955d7211434fe2e9260a69d21dc24b4f26",
+            "src/database/shard_group.cc": "100644:6d2bd2c14715c71f31cb6a58513e26ef31e71a53",
+            "src/database/shard_group.h": "100644:5091b5c3fea04241e1b9a8f439e1d4eb85021296",
             "tests/cluster/test_replica_checkpoint.py": "100755:4be4f8efb372ae0d677648bc90954d2348e975f2",
-            "tests/test_log_full_turn.cc": "100644:6b4ade9d294aaf9d3ae42976dda481484faccd71",
+            "tests/test_log_full_turn.cc": "100644:c5142b69378fafbd44fb6cd78e9395f9be2e291c",
             "tests/test_shard_group.cc": "100644:63efe055d0710da6c4302abc43125965b624349e"
           },
           "by": "review",
-          "commit": "589f863d9b6fcd6323a924960b9700e8b8f82985",
+          "commit": "c5d168cba19216fb6e9f1dd20b50b252a2adbe34",
           "criteria": "db6834867d96a39d",
           "diffs": {
-            "docs/mechanisms/shard-checkpoint.md": "b6e1535aaffd993a",
+            "docs/mechanisms/shard-checkpoint.md": "1bff0ee4d396049c",
+            "harness/async_allowlist.tsv": "9c89f65cd6cf97ba",
             "src/database/pool.cc": "907c657bb517e30f",
             "src/database/pool.h": "2bdb10e5e3d5ba65",
             "src/database/shard.cc": "40437a1835fd20a1",
-            "src/database/shard_group.cc": "c0c79cded4a94ce4",
-            "src/database/shard_group.h": "2b09a4df688b3818",
+            "src/database/shard_group.cc": "3e89d1dc9529beeb",
+            "src/database/shard_group.h": "c46b542baae8be4d",
             "tests/cluster/test_replica_checkpoint.py": "d9d40eef90c66426",
-            "tests/test_log_full_turn.cc": "327cdb6685963c96",
+            "tests/test_log_full_turn.cc": "7ffa4d6333f9e8d4",
             "tests/test_shard_group.cc": "9c1749160d12d747"
           },
-          "findings": {
-            "C1": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'python3 tests/cluster/test_replica_checkpoint.py build/bin/xapiand failed'",
-                  "commit": "78282c1cb30cd944a27dc731ec60cdfe5b32f8d5",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "job": "261224-210308-cbc0b3",
-                  "level": "light",
-                  "seconds": 27.6,
-                  "state": "done",
-                  "what": "C1: the failed case (A2's cases, the first owed checkpoint per node failing once) at the head at 78282c1cb30c"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            }
-          },
-          "fix_scope": {
-            "paths": [
-              "tests/test_log_full_turn.cc",
-              "tests/test_shard_group.cc"
-            ],
-            "reason": "the two test files only add regression tests for round 8's findings (the D14 deadlock unit test in test_shard_group, the failed and moved cases in test_log_full_turn); the code fix's shape is the design r8 accepted at bc7c5f6d7, and its mutants (D1, D9, D12, D14, D15, C1, owe) all fail"
-          },
+          "findings": {},
           "note": "",
-          "review": "867d1cdbc94505fcbfa36fe737d0088488383480",
-          "reviewed": "dbdfaa30fcf272ffbc5e814e3d47880c24bc20bf",
-          "verdict": "CHANGES"
+          "review": "ad52899978033c9cad95fa3dcbdee377b679bc49",
+          "reviewed": "c5d168cba19216fb6e9f1dd20b50b252a2adbe34",
+          "verdict": "APPROVE"
         },
         "design": {
           "at": "2026-12-24T20:50:38",
@@ -42146,7 +42123,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-25T01:40:47",
+      "updated": "2026-12-25T01:50:13",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
