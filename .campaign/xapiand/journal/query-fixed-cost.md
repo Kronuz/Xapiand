@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: design re-check CHANGES F7 fixed by the lead at e7c4c171e; confirm rerun of idcross queued; then accept and build changes 1-5 (lead)
+State: working (r3: changes 1, 3, 4 in the file set; 2's fast path and 5, 6 need files outside it, Blocked on)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,10 +34,26 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Design-lens re-review of docs/design/query-fixed-cost.md (F1-F6 folded in); the lead rules on A3's agg cells.
+1. r3: change 1 (built Accept set), change 3 (summary child), change 4 (resolver hit, the IndexResolverLRU side), each
+   with its test in tests/test_query_fixed_cost.cc, its mutant branch, idcross and stamp deltas.
 
 ## Blocked on
 
+- Lead (r3, file set): change 2's fast path needs its condition 2 outside the set. Every node runs its cluster server
+  (manager.cc:1126 start_cluster, always), so `server == nullptr` never holds in production, and a read of a
+  non-internal path always pays `cluster::Server::record` (a coroutine over `ShardMap::stamped`, copying the record).
+  The synchronous "cached, no tombstone" answer the design names needs src/cluster/server.{h,cc} (a
+  `cached_tombstone(path)`) and src/cluster/shard_map.{h,cc} (the bit on the view's entry, shard_map.cc:206). Inside the
+  set only condition 1 fits (`IndexGates::quiet()`, skipping each path's `pass` frame), a sliver of the 2.5-4 us.
+  Options: (a) extend the set by those four files and build change 2 whole; (b) land condition 1 alone; (c) drop 2.
+  Recommend (a). Change 2 stopped until then.
+- Lead (r3, file set): change 4's `_impl` skip of `Server::shards` is manager.cc:1835 (resolve_index_endpoints_impl),
+  and two of the four coroutine frames per path are XapiandManager's (manager.cc) and wide_search.cc:108's caller. The
+  set holds the IndexResolverLRU side (the shared entry, the synchronous read hit); built as change 4a. The rest
+  (4b) needs src/manager.cc and src/database/wide_search.cc. Recommend extending the set by both.
+- Lead (r3, file set): change 5's consumer is handler.cc:374-386 (DatabaseHandler::get_schema builds a Schema per
+  request); a SchemasLRU-side schema with no reader is dead code, so 5 waits for handler.cc whole. Change 6 is
+  handler.cc:2054 and its callers: waits.
 - Lead (not this round; A3's step): the C-logs agg cells cannot be moved by fixed cost (10-15 us of 60-80 ms, 0.02%).
   They miss at query-floor-table's strict median by 0.019 and 0.001 inside their rounds' spread and meet in its
   exclusive final and in r2 (0.675, 0.668). Options: (a) A3 reads them over more rounds under exclusive and states
