@@ -32,12 +32,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   committed one; the race is the merge's end against the harness's immediate SIGTERM.
 - Guard: loadstate also flags a segment id above a live one that no generation named (a merge never committed, the
   cancelled-at-stop case with no file). Draft docs/perf/retired-segments-linger.md (Cause written).
+- Probe 261224-234245-604efb (RUNS=100, arms dirty/stripped/merged): the W thread runs only in the first 1.2 s of
+  the blocks (0.71-0.78 s CPU in all) in dirty AND stripped, none in merged: one merge of the 11-segment head
+  (seg-13 left after the run), spread over the requests by block accounting. After it, reads still pay 11 segments
+  (phrase/count reactor 0.210 vs 0.139 ms) since a read-only run never publishes it.
+- Probe 261224-234741-07a12f (sample from listen): W13 stack = work_pool_executor -> schedule lambda -> run_merge
+  -> merge_layout -> prospect::inverted_plugin::merge. W14 and Fix sections written.
 
 ## Next
 
-1. Probe 261224-234245-604efb: w14.sh RUNS=100 with sample, arms dirty (r1 d0-1), stripped (d0-1 without seg-10),
-   merged (r1 d10-1). Read W's stack; write W14 and Fix.
-2. Evidence once: reproduce.sh --for A1 (light); w14.sh dirty/stripped/merged --for A2 (strict, no sample).
+1. Evidence once: reproduce.sh --for A1 (light, OUT .scratch/.../a1); w14.sh dirty/stripped/merged on a1's kept
+   loads --for A2 (strict, no sample, after A1's job); loadstate/manifest_dump compile is inside A1's job.
 
 ## Blocked on
 

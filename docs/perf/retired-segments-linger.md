@@ -64,16 +64,85 @@ DELAY seconds late.
 
 | stop delay | loads in the 224 MB state (job) |
 |---|---|
-| 0 s (the speed jobs' stop) | RATE0 |
-| 10 s | RATE10 |
+| 0 s (the speed jobs' stop) | 10 of 10 (head seg-1..9, 11, 12; seg-10.sx left; 228.7-229.9 MB) |
+| 10 s | 0 of 10 (head seg-3 or seg-1, 10, 11, 12; 186.3-187.2 MB) |
+
+(probe 261224-233847-f64ab6; the evidence run is in the journal's table.)
 
 ## W14
 
-W14_SECTION
+W14 is not per-request work, and not the leftover file's. It is one merge: the reopen schedules the same merge
+of the head's eleven segments again (seg-13, 39 MB, is on disk after every run on the 224 MB state), a worker of
+the engine's pool runs it once, and a read-only run never commits it, so the stop leaves seg-13 beside seg-10 and
+the next run does it again. Block accounting spreads that one merge's CPU over the requests that overlap it.
+
+Probe 261224-234245-604efb (w14.sh, RUNS=100, one pass): three arms of one binary, `dirty` (a delay-0 load as it
+was left), `stripped` (the same with seg-10.sx removed: eleven segments, no leftover) and `merged` (a delay-10 load:
+four segments). Client wall p50 us / server CPU ms per request, then the worker's CPU per request:
+
+| class | dirty | stripped | merged | worker (dirty / stripped / merged) |
+|---|---|---|---|---|
+| floor | 141 / 0.275 | 137 / 0.266 | 130 / 0.131 | 0.146 / 0.140 / none |
+| and/count | 257 / 0.428 | 232 / 0.390 | 136 / 0.135 | 0.184 / 0.166 / none |
+| and/search | 523 / 0.484 | 503 / 0.500 | 405 / 0.411 | none |
+| phrase/count | 230 / 0.210 | 253 / 0.220 | 150 / 0.139 | none |
+| phrase/search | 331 / 0.287 | 312 / 0.302 | 208 / 0.242 | none |
+
+1. The worker runs only in the first 1.2 s of the timed blocks (floor and and/count) and does 0.71-0.78 s of CPU in
+   all: one task, not a per-request one. With engine-stage-split's RUNS=10 the whole pass (1,620 requests) fits
+   inside that merge, so every class carried a share (0.13-0.48 ms per request).
+2. `stripped` costs what `dirty` costs: removing the leftover file changes nothing. The cost is the eleven-segment
+   head, which both share.
+3. After the merge ends the requests still pay for eleven segments: reactor CPU 0.210 against 0.139 ms on
+   phrase/count, wall 230 against 150 us. The finished merge is published only by a refresh or a commit, and a
+   read-only run does neither.
+
+The worker's stack (probe 261224-234741-07a12f, macOS `sample` from the listen for 4 s, `dirty` arm; 1,167 of its
+2,719 samples busy, the rest idle in the pool's wait):
+
+```text
+WorkPool::turn -> strata::work_pool_executor::item::invoke
+  -> basic_index<...>::schedule(...)::lambda            (strata index_merge.hh:168, the merge job posted)
+     -> run_merge                                        (index_merge.hh:173)
+        -> strata::detail::merge_layout<prospect::inverted_plugin, keys, stored, values>   (index_merge.hh:215)
+           -> prospect::inverted_plugin::merge -> positions_reader::read ...
+```
+
+The same in the `stripped` arm. Which call schedules the merge after a reopen with no write (auto_merge is on,
+src/engine/strata/shard.cc:173; `maybe_merge` runs from flush, commit and seal) is not traced here; it does not
+change the cause.
 
 ## Fix
 
-FIX_SECTION
+A quest of its own, `merges-settle-at-stop` (risk: high, it changes what a close and an open delete):
+
+1. strata (`include/strata/core/catalog_transitions.hh`, `index_open.hh`, `index_merge.hh`, `index_storage.hh`,
+   their tests): the shutdown close settles merges as the sweep's close does: `check_in()` to publish the finished
+   ones and `commit_merge_output` (a revision-free commit, C25) before `close()`; `close()` ends a finished,
+   unpublished job as `abandon_merges()` does (its output queued and removed), so no close leaves a file no head
+   names; a merge still running is cancelled (its file removed, as now): the stop does not wait for merges.
+2. strata, open: a file no kept generation names is removed after the open without waiting for a commit, a
+   `reclaim()` or a drain (index_open.hh:395 keeps `retain_owed_` until one; a read-only process never pays it).
+   This is how directories already in this state heal: yes, open must reclaim them, since every data directory
+   loaded before the fix holds one (seg-10 here, seg-18 and seg-26 in older loads), and reads alone never free it.
+   The durable-head rule (D4: a file the open's head dropped leaves only once that head is durable) still holds:
+   the files in question are named by no generation at all.
+3. Xapiand: no change of its own is needed once (1) holds; the comment at src/manager.cc:1596 becomes true. Its pin
+   bump to the fixed strata, and `tests/` coverage of a stop right after a load (the reproducer as a test).
+4. The harness (speed-floor's driver and the closing harness): `Xapiand.segments()` reports the head's segment
+   count (loadstate's reader, or an info field), so `settle_merges` waits for S's merges before the stop, as C7
+   asks; until then every speed job runs `loadstate.sh` after its load and refuses exit 1.
+
+Criteria for it:
+
+- A test that fails without (1): an index with a finished, unpublished merge, closed by the catalog's shutdown,
+  reopens with the merge's output in its head and no file the head does not name.
+- A test that fails without (2): a directory holding a segment file no generation names, opened, read and closed,
+  holds no such file.
+- A test that a merge running at the shutdown is cancelled: no file left, its sources still the head.
+- reproduce.sh at stop delay 0, with the fixed binary: 0 of 10 loads leave a leftover or an uncommitted merge
+  (with (4): every load's head is the merged one).
+- The W14 probe on a delay-0 load with the fixed binary: no worker CPU in the timed blocks.
 
 ## The guard
 
