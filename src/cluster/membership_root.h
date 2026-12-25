@@ -204,7 +204,8 @@ class RootRecords final : public Root {
 		bool voter = false, leader = false;
 		// For a test's trace: the Driver's committed and last indexes, the installs this replica
 		// activated, its members (incarnation:node:role), and at the leader its last repair step.
-		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0;
+		// The node-record scans it ran: each refresh's collect and each repair pass's nodes_of.
+		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0, scans = 0;
 		std::string members, repair;
 	};
 	std::optional<Replica> replica();
@@ -338,5 +339,18 @@ class RootRecords final : public Root {
 	std::atomic<bool> changing_{false}, closed_{false}, left_{false};  // a join or drop under way; close() ran; it left the group
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
+
+// The root's node-record commands over `v`, each keeping the pin and name index (docs/mechanisms/root-pin-index.md):
+// RootRecords::record's; admit's (M4; a renewal's admission is its lookup alone, a known pin prepares nothing); M6's
+// leave, retire and remove. Declared for tests/cluster/test_root_pin_index.cc and test_root_admit_rate.cc.
+strata::group::prepared prepare_record(const strata::placement::view& v, NodeId node, const Root::Record& r);
+strata::group::prepared prepare_admit(const strata::placement::view& v, const RootRecords::Join& join, std::int64_t now,
+									  RootRecords::Admission& decided);
+strata::group::prepared prepare_leave(const strata::placement::view& v, NodeId node, const std::set<NodeId>& down,
+									  rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_retire(const strata::placement::view& v, NodeId node, rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_remove(const strata::placement::view& v, NodeId node, bool up, bool force, rpc::DepartureAnswer& decided);
+// The copy a refresh reads over `v`: one scan of every node record. Declared for test_root_admit_rate.cc.
+RootSnapshot collect(const strata::placement::view& v);
 
 } // namespace cluster::membership

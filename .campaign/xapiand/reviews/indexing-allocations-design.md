@@ -290,3 +290,138 @@ a sentence and the S3 run named above, and N21 needs a cell. A test settles each
 
 Not run: no jobs, no builds. The sweep is the grep and trace described above at 7d4eb2b6c. N20's probe is the
 deferred-path stored-blob seal run.
+
+## Design check: converge ruling (Commit 6d781160e)
+
+Commit: 6d781160e
+Verdict: CHANGES
+
+Scoped to the lead's converge ruling (quest file, Lead 2026-12-24, converge), the design's Steps and Build order, the
+perf doc's "S3", the journal, and the S3 diff ae23878c6..f26cd00ee (src/ at 6d781160e equals f26cd00ee's). Code
+reading only, no jobs or builds.
+
+Q1, stages or a loop: stages. The S2 rounds changed three different things: the bound's rule (design rows, then the
+rows as the cells hold them), the scripted cell's driver (fad1a76b1, a test-only fix), and reruns at the head. None
+of them re-fixed S2's code. S3 is one build of a new mechanism (pmr documents, the thread builder, flat values, the
+Region) with one round of rulings. So no code mechanism loops. One rule did repeat: each step's counted bound was
+re-ruled at S2 ("as the cells hold it") and again at S3 ("measured plus one"). That is N23.
+
+Q2, the S3 rulings. The C-logs bound of 71.0 / 72.2 is safe as a ratchet: the heap-document mutant still fails it
+(107 against 71). The 6.0 / 2.1 strings are recorded with a named owner (S5's files include strata/shard.cc and
+values.h), so the 5x outcome is not quietly weakened. It does leave A3's C-logs margin, 5.4 after S6, depending on
+S5 removing all 6.0 (54 + 6 = 60 > 59.0), which the Steps table does not yet show (N22).
+The D3.3 interim is memory-safe as stated. Every apply-time write ends inside `apply_range` (handler.cc:3601-3603).
+`SliceWrite::doc` lives in `subruns`, inside `apply_range`. The deferred path keeps only a `PreparedWrite` and blobs
+(shard.cc:336-340, :1113-1114). `fill` copies (strata/shard.cc:733-745). `command_write` serializes into its own
+bytes (shard_group.cc:125-126). So nothing that holds region storage outlives `objs.clear()`; region.reset()
+(handler.cc:3609-3612) frees the region at the same point master freed the heap documents. The "few small strings"
+wording understates the cost (N24), and the interim makes S3's peak bound untrue (B1).
+
+Q3, Region lifetime: one hole (B2). Rotation at the swap is sound because `when_all` resumes its children in argument
+order (task/sync.hh:452-457), so apply_pending rotates before pull_round reads `_region` (:3692). Stragglers are dropped
+after every `accept` (:3789-3800, :3816), after the round's chores have joined. The growth charge in pend_range
+(:3772-3775) runs with no rotation between a round and its charge. Applies on another thread fall to the locked
+shared span, because `do_allocate` matches the lease to its own region.
+
+| ID | Status | Blocking | Kind | Class | Regression | Evidence | Note |
+|---|---|---|---|---|---|---|---|
+| B1 | new | yes | design | S3's stage proof: the charging rule's identity and the regions' peak | no | journal Next 2; design Steps S3 row; handler.cc pend (`outside` without `error_bytes`) | The ruling closes S3 at jobs ff0d55..0007e8 and lists only S4, S5 and S1 as remaining. The journal's Next 2 says S3's peak test, the charge's identity at each swap, the count cell, N17's `Admitted::fail` (`error_bytes`) and the move's no-allocation count were not built, and no ruling moves them. The identity test and the count cell are the round-3 converge ruling's own test (owner rule V5). Fix: the Build order names them as S3's remaining rows, built before S3's review, or moves each by ruling with its interim stated. The peak test must also state its bound under the D3.3 interim (N24's record bytes), or move to S5 with D3.3. |
+| B2 | new | yes | defect | a region outlives every object that points into it (N12's class) | yes (new in S3) | handler.cc:3596-3597, :3609-3612 | `objs` is declared before `region`, so an unwind that skips the flush chore destroys the Region (its blocks, and the resource the documents point to) before `objs`' documents. Two such paths: a throw from `chores.run` before it runs `fn` (its frame or `std::function`), or a frame destroyed while suspended. Then the destructors walk freed blocks and call `deallocate` on a deleted resource. Fix: take `region` first, then `objs`. Fails-without test: a Chores seam whose flush `run` throws before calling `fn`, with writes pending, under ASan. A heap-use-after-free without the reorder. |
+| N22 | new | no | note | one source per step's rows | no | design Steps S3 and S5 rows; Build order 1-2 | The Steps table still gives S3 D3.3's files, its seal test and the record rows. S5's row omits the 6.0 / 2.1 strings, D3.3 and the seal test. Each step's bound is written from its row, so move them in the table; leave the Build order to say only why. |
+| N23 | new | no | note | the step bound's rule | no | perf doc "S2", "S3"; design Steps intro | The rule was re-ruled at each stage. Write the one rule the next steps use (measured plus one, with the design rows recorded beside it), so S4 and S5 don't re-rule it. |
+| N24 | new | no | note | the interim's uncharged growth | no | shard.cc:330 (`finalise_write`'s `set_data`), :1088 (`place_stored`); Region `do_deallocate` no-op | These are whole records, not "a few small strings": each document's record is copied again into the rotated region, and the old copy is not freed. During the apply, a region grows by up to its generation's record bytes, uncharged. That memory is bounded and freed after `objs.clear()`. Correct the Build order's wording. |
+| N25 | new | no | note | the rotation's ordering | no | handler.cc:3811; task/sync.hh:452-457 | Correctness rests on the argument order of `when_all` (s3-mutant-overlap catches a swap). Rotating before `when_all` would make it local. |
+| N26 | new | no | note | crediting allocation counts per step | no | design D3.3 (record becomes a heap `PreparedWrite::record`) | Until S5, the apply's writes are region bumps, not mallocs, so a server count at S3 is lower than the end state for those rows. Don't credit them to S3. A3 at the landed head is unaffected. |
+
+Ruling: CHANGES. The rounds are stages, and both S3 rulings are safe and recorded. But the ruling closes S3 without
+the stage's charge-identity, count-cell, peak and `error_bytes` proofs, built or ruled (B1). The Region also has one
+destruction-order hole on the unwind path (B2), which is the reorder of two lines plus an ASan test.
+
+Not run: no jobs, no builds. B2 has no probe yet. Its probe is the throwing-Chores ASan cell above, the same shape as
+s3-mutant-n12's job 261224-120331-6b3062. The S3 jobs ff0d55..0007e8 were still queued at review time.
+
+## Re-check: S1 under D227 (Revision 5)
+
+Commit: 2015f52d2
+Verdict: CHANGES
+Date: 2026-12-24
+
+Scope: docs/design/indexing-allocations.md D2, L4, the Steps row S1, the Limits rows that cite D2, and Revision 5,
+against the candidate msgpack:d742bf3 (on main 38e58a0) and its note map-ownership.md at msgpack:a1e93c8. Probes
+under .scratch/xapiand/review-indexing-allocations-s1/ (README lists them).
+
+Evidence I relied on: the bake-off's final-head probes at d742bf3 (job 261223-204448-d0a257: every lifetime case
+under ASan+UBSan exits as main's, D1-D3 under ASan, D4 under TSan, the 40-seed trace identical to main's; d4k
+segfaults on main too, main's hazard) and its suite (261223-204449-1674b3).
+
+Q1, the links. Every link owns or is weak, and no cycle keeps a dropped map alive:
+
+| Link | Owner of the target | Kind |
+|---|---|---|
+| Table entry's key and value `MsgPack` | the entry (the map's `PoolIndex`); the body lives in its control block in the map's pool | strong, down |
+| A value's `_key` | the value body; the key body in the same pool | strong, sideways to a key that owns nothing |
+| `_parent` | nobody: `weak_ptr` | weak; pins only the parent's control block memory |
+| `_zone` | every body over the tree | strong; a zone holds objects, never a body |
+| `_obj`, the table's `string_view` keys | the zone, which `_zone` keeps | borrowed from an owned zone, as on main |
+| The table's allocator (`PoolIndex`, msgpack_class.h:769) | `_held`, given back by `release()` (:646) after the table's nodes go | count |
+| Each pooled allocation (control block, node, bucket array, extracted node handle) | `_live`, taken in `allocate`, given back in `deallocate` (:693) | count |
+| Free-list and stranded chunk memory | the pool only | raw, unreferenced by any body |
+
+The pool is destroyed exactly once, under its lock, at `!_held && _live == 0`; it owns only chunks. A `MsgPack&`
+from `at`/`operator[]`/iteration is the entry's own `MsgPack`, valid while the entry is, as on main; a copied key or
+child is a deep copy (msgpack_ctor.h:167-171); a moved-out part holds its control block, hence a pool count, and
+its `_zone`. The only path where a table could take another pool is the first-key assignment at msgpack_init.h:56,
+from an allocator with no pool, so no hold is lost. One consequence the doc understates is N28.
+
+Q2, counts in Xapiand's own load. Request path is the total less the merges row (checkpoint timing; C-wiki's
+merges moved 58.95 to 79.77 between the pin and pool runs).
+
+| Load (Xapiand, msgpack) | C-logs total / request / msgpack tree | C-wiki total / request / msgpack tree | Job |
+|---|---|---|---|
+| 2015f52d2, pin 1e9aaaf | 176.96 / 166.06 / 50.11 | 306.29 / 247.34 / 45.12 | 261224-162540-460cb3 |
+| 2015f52d2, main 38e58a0 | 174.26 / 163.11 / 48.11 | 333.31 / 244.59 / 43.14 | 261224-162545-6acabe |
+| 2015f52d2, pool d742bf3 | 136.21 / 124.95 / 10.06 | 296.19 / 216.42 / 15.06 | 261224-162542-98ea5b |
+| 2015f52d2, pin (RSS run) | 177.18 / 166.07 | 333.35 / 247.72 | 261224-163157-4ad800 |
+| 2015f52d2, pool (RSS run) | 135.26 / 125.02 | 305.34 / 216.52 | 261224-163159-2d22a0 |
+| 221d6d0, pool d742bf3 | 232.29 / msgpack 11.07 | 399.98 / msgpack 16.10 | 261224-163046-24f02b |
+| 221d6d0, block 6939e30 (bake-off) | 232.02 / msgpack 11.07 | 402.67 / msgpack 16.10 | 261223-215710-80857a |
+| 221d6d0, main 38e58a0 (bake-off) | 302.22 / msgpack 70.10 | 443.07 / msgpack 59.17 | 261223-215659-6e4e63 |
+
+Counted cells at 2015f52d2 (prepare / take): pin 70.04 / 71.16 and 54.33 / 55.55 (261224-162510-f06ed1); pool
+26.04 / 27.26 and 23.31 / 24.69 (261224-162513-4a812d), all 29 checks passing. So the pool removes 41.1 / 30.9 per
+document from the request path, against D2's index row of 36 / 27.1, and it equals the block model on the bake-off's
+Xapiand commit (232.29 against 232.02; msgpack tree identical). The pool's own count is `_init_map + 181`
+(`Pool::create`), one per map's first search. The scalar zones are still there (`Body::Body`'s `make_shared`, 4 / 6
+per document in the pool run): D2.3 is not in d742bf3 (N27). With it, S1 lands at or under its row; S1's row, the
+later rows and A3's margins (5.4 / 9.3) stand.
+
+Q3, costs. Same-window light pairs show no CPU or RSS loss at Xapiand's load: CPU-s per 1,000 documents
+0.1499 to 0.1436 and 0.338 to 0.3332 (460cb3 against 98ea5b), 0.1446 to 0.1184 and 0.28 to 0.3198 (the RSS pair).
+Peak server RSS, two server processes per corpus: pin 431 / 478 MiB, pool 425 / 459 MiB (rss_load.sh; differences
+inside the run-to-run spread). The cross-day 221d6d0 run (0.2601 / 0.4531 against the block model's 0.2079 / 0.3191)
+ran on a loaded host at light and is not a CPU comparison. So A3's peak RSS row and A6 are not at visible risk; the
+doc's "below the noise" is an inference from the block model's run and should cite a measurement (N29).
+
+Q4, tests. Test 2's mutant (the pool destroyed at the table's release, ignoring `_live`) turns a kept part's read
+into a heap-use-after-free under ASan, and test 3's (the hold never given back) breaks allocations equal frees: they
+catch a link that stops owning and a leak at drop. Neither catches B1, which frees everything at drop.
+
+| ID | Blocking | Kind | Where | Finding | Evidence | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| B1 | yes | defect | msgpack:d742bf3 msgpack_init.h:61, msgpack_class.h:691-693; design D2.1; map-ownership.md:138-140 | A live map's pool grows without bound. Each re-index rehashes to `bit_ceil(capacity)`, which shrinks the bucket array when the map was cleared (an overwrite through `put`, msgpack_modify.h:378; `_deinitialize`, msgpack_init.h:230; an array element after an erase). `deallocate` never reuses an array (`single` only), so every shrink-then-grow cycle strands the old array in a chunk and chains new chunks. "Bounded: rehashes double" and "index memory stays at its peak" are false. Introduced: this branch (the candidate); main frees its buckets. Fix: D2.1 states that the index never shrinks its buckets (rehash only when `bit_ceil(capacity) > bucket_count()`), or that arrays go on the size lists. S1's tests add a case: a long-lived map's value overwritten with maps of alternating sizes, indexed each time, live bytes flat over N cycles. It fails at d742bf3. | job 261224-162908-08eab6 (probe_rehash.sh): pool +4,648 B per cycle at 512 keys, +37,183 at 4,096 keys, 9.8 MB / 78 MB live after 2,000 cycles; main flat at 0.30 MB / 2.39 MB; both free everything at drop | a pool's memory is bounded by its map's peak | "" |
+| N27 | no | gap | design D2 intro, D2.3, Steps S1 | D2 presents its three items as candidate (b) at d742bf3, but D2.3 (a scalar without a zone) is not in it: `Body(T&&)` still makes a zone. The scalar row (6.0 / 8.0; 4 / 6 visible in the pool run) is new S1 work. Say so in D2 and in S1's row. | `git diff 38e58a0 d742bf3`; 98ea5b's layers (`make_shared <- MsgPack::Body::Body`) | one source per step's rows | "" |
+| N28 | no | gap | design D2.2 ("the chunk lives exactly as long as the map or any part of it"), Costs | A kept part's `_parent` pins its parent's control block, which lives in the grandparent map's pool (NewEntry, msgpack_init.h:70). So a held part keeps two pools' chunk chains, its map's and its grandparent's, not "its map's whole chunk". This is memory only, bounded by the holder. State it. | msgpack_init.h:70; Pool `_live` counts the control block until its weak count drops | held memory per part | "" |
+| N29 | no | gap | design D2 Costs | Cite Xapiand-load numbers in place of the inference: the counts above, the same-window CPU pairs, the peak RSS pairs. A6's number needs a strict interleaved A/B at S1's head. | jobs above | measured, not argued | "" |
+| N30 | no | nit | design "The remainder" ("one block per indexed map", "S1's 8-key first block"), Decisions Q2 (a) | Revision 5 corrects these by an errata sentence ("reads 'pool chunk'"). Edit the text in place. | design lines 500, 517, 539 | one source | "" |
+| N31 | no | gap | design D2 alternatives | The exact first chunk (`MSGPACK_POOL_MIN_KEYS=1`: 20,000 / 12,576 bytes held per document, one more allocation per C-wiki document, map-ownership.md:62) is the lever if A3's peak RSS row tightens. List it. | map-ownership.md:62 | held memory per part | "" |
+| N32 | no | nit | design D2 test 2 | The mutant is `Pool::release()` destroying regardless of `_live` (msgpack_class.h:646), not `deallocate`. | msgpack_class.h:646-655 | test names | "" |
+
+Ruling: CHANGES. D227's shape holds. Every link owns or is weak, nothing a user holds dangles beyond main's own
+hazards, and Xapiand's load confirms the count (equal to the block model; S1's row holds once D2.3 is built) with no
+visible CPU or RSS cost. One probe fails: a live map's pool grows by a bucket array per shrink-and-grow re-index (B1).
+Its fix is one condition in `_init_map` plus a counting case with a fails-without at d742bf3. The design names both.
+
+Not run: the five S1 tests themselves (not built yet; S1's quest). No strict CPU A/B. Peak RSS is sampled by `ps` at
+0.2 s, not `time -l`. Jobs 261224-162503-197826, 261224-162506-45e47f and 261224-162508-52fc79 were my first
+submissions without the harness's CH ref: they failed or were cancelled, are superseded by 460cb3, 98ea5b and 6acabe,
+and are evidence for nothing.

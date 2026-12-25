@@ -495,6 +495,61 @@ void test_state_bytes() {
 	}
 }
 
+// The owed checkpoint stays scheduled at every end of its autocommit (docs/mechanisms/shard-checkpoint.md): past half
+// the bound it is owed once, at once; a failed end owes it again on the debounce; an end that leaves what applied
+// meanwhile past half owes it again at once; one under half owes nothing until the next pass of half.
+void test_an_owed_checkpoint_stays_scheduled() {
+	LogMeasure m(1000);
+	std::vector<bool> owes;   // each call's `now`
+	m.owe = [&owes](bool now) { owes.push_back(now); };
+	m.counted(400);
+	CHECK_TRUE(owes.empty());
+	CHECK_FALSE(m.owed.load());
+	m.counted(100);   // half: owed, at once
+	REQUIRE_EQ(owes.size(), 1u);
+	CHECK_TRUE(owes[0]);
+	CHECK_TRUE(m.owed.load());
+	m.counted(100);   // owed already: no second call
+	CHECK_EQ(owes.size(), 1u);
+
+	m.settled(true);   // a failure, before the checkpoint (a refused barrier) or in it, or a turn that did not come
+	REQUIRE_EQ(owes.size(), 2u);
+	CHECK_FALSE(owes[1]);
+	CHECK_TRUE(m.owed.load());
+
+	const auto bytes = m.applied_bytes.load();   // a checkpoint captures at 600 bytes
+	const auto entries = m.applied_entries.load();
+	m.counted(500);   // applied while it ran
+	m.cut(bytes, entries);
+	CHECK_EQ(m.log_bytes(), 500u);
+	m.settled(false);   // published, past half still: at once
+	REQUIRE_EQ(owes.size(), 3u);
+	CHECK_TRUE(owes[2]);
+	CHECK_TRUE(m.owed.load());
+
+	m.cut(m.applied_bytes.load(), m.applied_entries.load());
+	m.settled(false);   // published under half: nothing owed
+	CHECK_EQ(owes.size(), 3u);
+	CHECK_FALSE(m.owed.load());
+	m.cut(bytes, entries);   // an older capture never lowers the cut
+	CHECK_EQ(m.log_bytes(), 0u);
+	m.counted(499);
+	CHECK_EQ(owes.size(), 3u);
+	m.counted(1);   // half again
+	REQUIRE_EQ(owes.size(), 4u);
+	CHECK_TRUE(owes[3]);
+
+	LogMeasure n(std::size_t(1) << 40);   // entries count too
+	n.owe = [&owes](bool now) { owes.push_back(now); };
+	for (std::size_t i = 0; i + 1 < LOG_ENTRIES / 2; ++i) {
+		n.counted(1);
+	}
+	CHECK_FALSE(n.owed.load());
+	n.counted(1);
+	CHECK_TRUE(n.owed.load());
+	CHECK_EQ(owes.size(), 5u);
+}
+
 // --full-flush-ordering reaches the journal's IO (D10, D177): the host built with posix_io_options(), as the manager
 // builds it, syncs a file it opens plain by default and full under the switch, and the barrier warning names it. Those
 // options admit a group-writable directory, which PosixIO's defaults refuse.
@@ -575,4 +630,4 @@ void test_the_journal_threads_carry_their_names() {
 TEST_MAIN(test_blobs_at_the_offsets_the_state_names, test_rotation_in_log_order, test_chunked_command_applies_at_its_final_entry,
 	test_upload_into_its_own_volume, test_higher_term_retires_open_commands, test_entries_outside_their_term_apply_nothing,
 	test_abort_retires_its_upload_volume, test_a_seal_reads_its_volume_in_bounded_pieces, test_a_flush_leaves_its_locators_on_its_bytes, test_place_stored_keeps_the_other_locators,
-	test_state_bytes, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)
+	test_state_bytes, test_an_owed_checkpoint_stays_scheduled, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)
