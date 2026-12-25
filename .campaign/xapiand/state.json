@@ -31734,6 +31734,7 @@
       "consumes": [],
       "files": [
         "docs/perf/engine-stage-split.md",
+        "docs/perf/engine-stage-split/**",
         ".scratch/xapiand/engine-stage-split/**"
       ],
       "history": [
@@ -31773,7 +31774,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-24T20:38:19",
+      "updated": "2026-12-24T21:03:10",
       "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
