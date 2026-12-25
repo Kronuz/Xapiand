@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: ready for review
+State: waiting on jobs 261225-080941-d6d377 261225-080942-9627ec 261225-080955-6fdf06 261225-080956-5d1d22 261225-080957-d6939d 261225-080958-a4cccf 261225-081000-8d0041 261225-081001-4049ef
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,6 +48,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   load's state again. Probe branch merged master: probe Xapiand:a98229c01 (stamps on master 0b6f29289), built as SP.
   Local mechanics test (S-b4ead948b, stop 10 s late): first load clean, 186 MB, head seg-1, 10, 11, 12; the old r1
   load reads dirty (seg-10.sx, seg-13.sx left, seg-10 never committed).
+- Round 2 jobs at Xapiand:6aa45b3cc: builds 261225-080941-d6d377 (s, sp), 261225-080942-9627ec (xp); clean loads
+  261225-080955-6fdf06 (S head + X, r2load), 261225-080956-5d1d22 (query-floor-wiki's S, r2qfwload); strict r2ab
+  261225-080957-d6939d, r2cd 261225-080958-a4cccf (A1); p2 261225-081000-8d0041, c2 261225-081001-4049ef (A2).
 
 ## Next
 
@@ -72,8 +75,8 @@ Nothing for this quest. For the lead to rule (outside this quest's scope):
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `docs/perf/engine-stage-split.md` "Split": parts within 1.6% of the p50 (S +0.2/+0.4/+1.3/+1.6%, X -0.5/-1.0/-0.3/+0.3%), median query within 1.3%; A/A (s/sa, spe/sq, halves) and the probe's cost by arm and stage. Jobs: strict 261224-205414-be6e9b, 261224-205415-41cda8; builds 261224-205239-f3ad1a, 261224-205240-6854ac; load 261224-205331-4f52eb; all done exit 0 |
-| A2 | [artifact] `docs/perf/engine-stage-split.md` "Quests": changes A-C with predicted cuts, the four quests' first criteria (F7), the hunt row's per-thread split. Jobs: profile 261224-205823-2efc1c (qfw load 261224-205821-ce6520), CPU probe 261224-221548-4c822b; all done exit 0 |
+| A1 | Round 2 (clean load, pending): builds 261225-080941-d6d377, 261225-080942-9627ec; load 261225-080955-6fdf06; strict 261225-080957-d6939d, 261225-080958-a4cccf. Round 1 (dirty load): [artifact] `docs/perf/engine-stage-split.md` "Split": parts within 1.6% of the p50 (S +0.2/+0.4/+1.3/+1.6%, X -0.5/-1.0/-0.3/+0.3%), median query within 1.3%; A/A (s/sa, spe/sq, halves) and the probe's cost by arm and stage. Jobs: strict 261224-205414-be6e9b, 261224-205415-41cda8; builds 261224-205239-f3ad1a, 261224-205240-6854ac; load 261224-205331-4f52eb; all done exit 0 |
+| A2 | Round 2 (clean loads, pending): load 261225-080956-5d1d22; profile 261225-081000-8d0041; CPU probe 261225-081001-4049ef. Round 1 (dirty load): [artifact] `docs/perf/engine-stage-split.md` "Quests": changes A-C with predicted cuts, the four quests' first criteria (F7), the hunt row's per-thread split. Jobs: profile 261224-205823-2efc1c (qfw load 261224-205821-ce6520), CPU probe 261224-221548-4c822b; all done exit 0 |
 
 Other jobs: 261224-205333-52ec7a and 261224-205334-255b4f, cancelled before running (superseded passes). No
 messages listed.
