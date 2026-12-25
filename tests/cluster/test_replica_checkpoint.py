@@ -479,7 +479,7 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
         if (
             reached.search(a.text()[mark:before])
             or done.search(a.text()[mark:before])
-            or (early and (not no or early.start() < no.start()))
+            or (early and no and early.start() < no.start())
         ):
             # Design check D16: an autocommit whose delay ends during the FLUSH's barrier wait is not the FLUSH's.
             print(
