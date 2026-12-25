@@ -1,6 +1,6 @@
 # master-rows-red: journal
 
-State: ready for review (harness fixes land early; master merged at b04eaa14f; suite 8b2626 passed; the FreeBSD lsof fix waits for cluster-flakes, which owns its file)
+State: blocked on cluster-flakes (the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, its file); the A1 doc and arm64 harness fixes landed as an increment at 17e87ba91
 Quest: .campaign/xapiand/quests/master-rows-red.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
