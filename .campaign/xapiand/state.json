@@ -39153,7 +39153,8 @@
         "doc-views-strata",
         "doc-views-prospect",
         "msgpack-map-pool",
-        "shutdown-applies-race"
+        "shutdown-applies-race",
+        "prospect-merge-positions"
       ],
       "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
       "branch": "quest/xapiand/indexing-allocations",
@@ -39231,7 +39232,7 @@
       "risk": "high",
       "status": "review",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T13:31:09",
+      "updated": "2026-12-25T13:41:35",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
