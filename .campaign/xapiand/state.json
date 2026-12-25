@@ -31609,9 +31609,7 @@
     },
     "engine-stage-split": {
       "accepted": {},
-      "after": [
-        "query-fixed-cost"
-      ],
+      "after": [],
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -31662,7 +31660,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-24T20:37:13"
+      "updated": "2026-12-24T20:38:03"
     },
     "evidence-by-inputs": {
       "accepted": {},
