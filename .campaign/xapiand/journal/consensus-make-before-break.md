@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: design ready at consensus:6fb4bbf
+State: design ready at consensus:3ed15e4
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,20 +19,42 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   frames switch at the old link's end, a group frame read on a replacement waits for it.
 - Building ahead (step 2): Links supersede + D3 wait; HostTransport tables per link, group link and
   later links; rotate_test A1-A3 cases and mutants.
+- 2026-12-25 design review CHANGES (Xapiand:3a64221de), lead's ruling in the quest's Decisions.
+  F1, F2 fixed by D7: rpc::Lane hands back (`Requeued`) calls a drain proves unprocessed: unqueued
+  own calls at this end's drain, inline Calls above the peer's Drain id (request kept in
+  `retained` until the peer's first frame or a covering Drain); HostTransport::requeued places them
+  on `current` or `pending` under the same RpcCall. F3: per-link receive bound documented
+  (host-transport.md); F5: D3 waits only for hellos begun after the held link was made (fixes the
+  stream-both crossed-dial failure the wait caused); F6: the lag term dropped, A1 compares against
+  a 64 MiB stream outside the rotation. F4 class below.
+- Found on the way: rotate replacement dials eagerly only for a rotation (an idle drain or the
+  peer's Drain dials only if something waits: rpc_host_test shutdown's drains==1); four mutant
+  texts stale (drain-ignored, remove-table-late, remove-keeps-frames by this branch;
+  fetch-deadline-io-error already stale on main), fixed; rotate-early-redial and
+  wins-while-reading removed (the behavior they seeded is now the design).
 
 ## Next
 
-1. Build Links (supersede, retired links per slot, D3 wait in adopt, wins without read-out) and
-   HostTransport (current/retired tables, group link + later links with waiting frames).
-2. rotate_test held-caller, held-server, groups; mutants queue-behind-drain, close-old-at-new,
-   groups-follow-new; update calls C2 and the old rotate mutants.
-3. Commit, push, submit A1-A3 jobs with --for and --fails-without.
+1. Run the transport suite locally (rotate, rpc, links, groups rotate-*, rpc_host, graceful).
+2. Commit, push, make mutants, submit A1-A3 jobs with --for and --fails-without, F1/F2 mutants.
+
+## F4: one link per lane assumed (class)
+
+Invariant: every per-link callback and lookup is keyed by its Link, never by node alone. Sites,
+each with its rule and the test that reaches it:
+- `ended()` later link ending first: erases its Later, closes its table (rotate drain-by, groups-*).
+- `on_drained` feeds its own link (`drained_out(k, link)`): held-caller (replacement's calls go on).
+- `rpc_lane`/`lane_of`/`handle_of`: table by link, call by its Placed{on, handle}: calls, held-*.
+- `rpc_ready` feeds every link of the lane (`feed_all`): held-*.
+- `drain_by` tick (`expire_rpc`): per retired table: drain-by (rotate_aborted 2).
+- `lane_idle`: only `current` with no retired: rpc_host_test hold, idle-race.
+- `ended_under`: `peer.closing` set by close_table: rpc_host_test fetch-* cases.
+- `waiting`: pending/holds, unchanged: rotate redial.
 
 ## Blocked on
 
-Nothing blocking. Design review (lens design) on consensus:6fb4bbf. Open for the lead: Q1 (re-place
-a Drain-raced call; recommend no), Q2 (Control make-before-break needs a wire signal; recommend no).
-The peer acts on the existing Drain (D1): no hello or wire change, so not stopped for the owner.
+Nothing blocking. Q1 settled by the lead's ruling (D7). Open for the lead: Q2 (Control
+make-before-break needs a wire signal; recommend no). No hello or wire change (D1).
 
 ## Evidence
 
@@ -57,5 +79,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 - R1: the peer's signal is the existing Drain frame (D1); no hello or wire change, so not the owner's.
 - R2: Control stays close-then-redial (D5); Q2 to the lead.
-- R3: D7 race calls end not_processed as today; A1's test asks them once more and counts them (Q1).
-- R4: A1's p99 bound adds the host's measured lag, as rpc_host_test's timing cases do.
+- R3: superseded by the lead's ruling (D7): no call a drain proves unprocessed ends not_processed;
+  A1 counts every not_processed as a failure.
+- R4: withdrawn (F6): A1's bound is twice the p99 outside the rotation, with the same 64 MiB stream.
+- R5: a streamed request above the peer's Drain id still ends not_processed (its sent chunks are
+  not kept); only inline requests are retained, moved, not copied.
+- R6: a host's own drain() ends handed-back calls not_processed (it takes no new call), stop()
+  not_connected.
