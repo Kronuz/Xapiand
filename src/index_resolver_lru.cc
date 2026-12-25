@@ -815,7 +815,7 @@ IndexResolverLRU::cached_endpoints(const Endpoint& endpoint, const MsgPack* sett
 	{
 		std::lock_guard<std::mutex> lk(resolve_index_lru_mtx);
 		const auto it = resolve_index_lru.find(unsharded_normalized_path);
-		if (it == resolve_index_lru.end()) {
+		if (true || it == resolve_index_lru.end()) {
 			return std::nullopt;
 		}
 		index_settings = it->second;
