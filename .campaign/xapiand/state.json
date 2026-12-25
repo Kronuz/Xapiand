@@ -18291,6 +18291,21 @@
         "todo": "da9ece37"
       },
       "text": "to do, critical path first:\ntodo: resume doc-views-strata (the journal State is 'ready to land: correctness APPROVE accepted (Xapiand:702d58264); evidence complete at strata:159c2ff6 (lead)': set State ready for review at 159c2ff68208; new): `campaign status doc-views-strata`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T23:29:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T23:29:14",
+      "by": "campaign",
+      "closed": "set to review; correctness reviewer launched",
+      "id": "msg-1451",
+      "settles": {
+        "todo": "8c881760"
+      },
+      "text": "to do, critical path first:\ntodo: review doc-views-prospect (its journal says waiting on jobs 261224-224500-fcfec5 261224-224502-d7d8ee 261224-224505-f3f006 261224-224507-690127 261224-224510-1fb78d 261224-224519-63f7db 261224-224522-53a192 261224-224526-782add 261224-224529-2a3269 261224-224533-5040ad 261224-224535-ce0838; then launch its correctness review; new): `campaign set doc-views-prospect status=review`"
     }
   ],
   "pins": [
