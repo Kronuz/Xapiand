@@ -380,6 +380,9 @@ ShardEndpoint::outstanding()
 ShardEndpoint::~ShardEndpoint()
 {
 	at_end::assert_none("ShardEndpoint", outstanding());
+	if (group_) {
+		database_pool.measure_closed(path, *group_);   // an open that failed past its listing
+	}
 }
 
 
@@ -617,6 +620,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				DatabasePool::create_step("row", path);
 			}
 			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
+			database_pool.measure_open(path, *group_);
 			group_->settled(false);   // a replay past half owes a checkpoint, which the listed index can now take
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
@@ -699,6 +703,7 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 		reason = group_->group.damage_reason();
 	}
 	L_ERR("The index {} refuses to open: {}", repr(to_string()), reason);
+	database_pool.measure_closed(path, *group_);
 	try {
 		group_->group.close_blocking();
 	} catch (...) {
@@ -724,6 +729,7 @@ ShardEndpoint::close_group()
 	if (!group_) {
 		return;
 	}
+	database_pool.measure_closed(path, *group_);   // the close's checkpoints cover what it applied; a reopen recounts
 	auto& group = group_->group;
 	struct Off {
 		ShardEndpoint& entry;
@@ -831,6 +837,7 @@ ShardEndpoint::commit_blocking()
 
 struct ShardEndpoint::CommitFlight {
 	std::uint64_t covers = 0;  // the writes applied when the commit started
+	bool skipped = false;      // its turn skipped the ack=none barrier (the autocommit's, D1): no `any` commit joins it
 	task::event done;
 	std::exception_ptr error;
 	bool changed = false;
@@ -849,7 +856,7 @@ owed_checkpoint_fails()
 
 
 task::task<bool>
-ShardEndpoint::commit(int flags, task::cancel_token cancel)
+ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::commit(({}))", readable_flags(flags));
 
@@ -864,7 +871,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 	std::shared_ptr<CommitFlight> joined;
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
-		if (commit_flight_ && commit_flight_->covers >= mine) {
+		if (commit_flight_ && commit_flight_->covers >= mine && (use == TurnUse::chore || !commit_flight_->skipped)) {
 			joined = commit_flight_;
 		}
 	}
@@ -876,7 +883,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 		co_return joined->changed;
 	}
 
-	auto turn_ = co_await take_turn(flags, std::move(cancel), TurnUse::checkpoint);
+	auto turn_ = co_await take_turn(flags, std::move(cancel), use);
 	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
 		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
 	}
@@ -885,6 +892,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 	}
 	auto flight = std::make_shared<CommitFlight>();
 	flight->covers = applied_.load();
+	flight->skipped = unapplied_;   // still set under the turn: take_turn skipped its barrier
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
 		commit_flight_ = flight;
@@ -945,7 +953,7 @@ ShardEndpoint::commit_group()
 task::task<void>
 ShardEndpoint::checkpoint_in_turn()
 {
-	auto turn_ = co_await take_turn(DB_WRITABLE, {}, TurnUse::checkpoint);
+	auto turn_ = co_await take_turn(DB_WRITABLE, {});
 	co_await checkpoint(*group_);
 }
 
@@ -955,7 +963,7 @@ ShardEndpoint::settle_merges(int flags)
 {
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
-	auto turn_ = co_await take_turn(flags, {}, TurnUse::checkpoint);
+	auto turn_ = co_await take_turn(flags, {}, TurnUse::chore);
 	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
 	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
 	const auto settle = [this] {
@@ -2314,8 +2322,10 @@ Shard::__repr__() const
 }
 
 
-// The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled; nothing
-// when the index is not open. A busy index's merges are published and synced here, since no write's turn may come.
+// The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled. A busy
+// index's merges are published and synced here, since no write's turn may come. Every end settles the owed
+// checkpoint's attempt (docs/mechanisms/shard-checkpoint.md): pinned, on the pinned group; with no pin (the index not
+// open, a slot closing, the server stopping), as a failure on the group the pool still lists open, if any.
 // A test's switch (XAPIAND_AUTOCOMMIT_DELAY_MS): how long every autocommit waits before it pins its index.
 static std::chrono::milliseconds
 autocommit_delay()
@@ -2328,6 +2338,17 @@ autocommit_delay()
 }
 
 
+// A test's switch (XAPIAND_OWED_PIN_EMPTY_ONCE): the first owed autocommit's pin in the process answers empty, as a
+// resident pin on a slot `closing` does before its close is refused.
+static bool
+owed_pin_empties(const IndexPin& entry)
+{
+	static const bool armed = std::getenv("XAPIAND_OWED_PIN_EMPTY_ONCE") != nullptr;
+	static std::atomic<bool> emptied{false};
+	return armed && entry && entry->group() != nullptr && entry->group()->owed.load() && !emptied.exchange(true);
+}
+
+
 task::task<bool>
 autocommit(DatabasePool& pool, Endpoint endpoint)
 {
@@ -2335,18 +2356,24 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		auto* manager = XapiandManager::manager(true).get();
 		auto* server = manager != nullptr ? manager->cluster_server.get() : nullptr;
 		if (!co_await task::sleep_for(delay, server != nullptr ? server->stopping() : task::cancel_token{})) {
-			co_return false;   // the server stops: its close commits what is pending
+			pool.settled_unpinned(endpoint.path);   // the server stops: its close commits what is pending
+			co_return false;
 		}
 	}
 	auto entry = co_await pool.pin_chore(endpoint);
+	if (owed_pin_empties(entry)) {
+		L_INFO("Autocommit of {} finds its pin empty (XAPIAND_OWED_PIN_EMPTY_ONCE)", repr(endpoint.to_string()));
+		entry = IndexPin();
+	}
 	if (!entry) {
+		pool.settled_unpinned(endpoint.path);   // a close that is refused keeps the group: it owes again on the debounce
 		co_return false;
 	}
 	const auto start = std::chrono::steady_clock::now();
 	std::string error;
 	bool pending = false;
 	try {
-		co_await entry->commit(DB_OPEN | DB_WRITABLE);
+		co_await entry->commit(DB_OPEN | DB_WRITABLE, {}, ShardEndpoint::TurnUse::chore);
 		pending = co_await entry->settle_merges(DB_OPEN | DB_WRITABLE);
 	} catch (const engine::Error& exc) {
 		pending = exc.kind == engine::errc::busy;   // the turn did not come: try again later

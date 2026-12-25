@@ -26,17 +26,24 @@ the bound plus consensus's window (RETAINED); the follower's peak is printed bes
 moved      (design check D1, docs/mechanisms/shard-checkpoint.md) one shard at three copies: a RESTORE at
            ack=none past half the bound at the leader A, every autocommit delayed by AUTOCOMMIT_DELAY_MS
            (XAPIAND_AUTOCOMMIT_DELAY_MS) so no turn at A clears what it left unapplied; A stopped until the others
-           note it down, elect and a write lands there, resumed to follow, then the others stopped; A, alone and not
-           leading, completes its owed checkpoint past the barrier it skips and closes with its log under half the
-           bound. An attempt whose checkpoint finds nothing unapplied reaches no D1 path: it runs again in a new
-           cluster, MOVED_ATTEMPTS at most. Without D1 the checkpoint's
-           turn awaits a leader that never comes (refused: no leader).
+           note it down, elect and a write lands there, resumed to follow, then the others stopped. A FLUSH at A
+           (a request's commit, design check D12) keeps the barrier: refused, it checkpoints nothing. A's autocommit
+           notes its turn's precondition (the write unapplied, not leading: D1's path, design check D10), then
+           completes its owed checkpoint past the barrier it skips, and A closes with its log under half the bound.
+           An attempt whose autocommit's turn finds nothing unapplied, or comes before the FLUSH, reaches no D1 path:
+           it runs again in a new cluster, MOVED_ATTEMPTS at most. Without D1 the autocommit's turn awaits a leader
+           that never comes (refused: no leader), and the owed checkpoint never completes.
 
 failed     (correctness review C1) A2's cases, the stream first, with the first owed checkpoint's turn at each node
            failing once with a non-busy error (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE): the autocommit owes it again on the
            debounce. Without that, the follower's owed checkpoint is never scheduled again and its log fills (A1's stall).
 
-  test_replica_checkpoint.py XAPIAND_BINARY [moved | failed] [ROUNDS [HOGS]]
+unpinned   (design check D9) A2's stream case with the first owed autocommit's pin at each node answering empty once
+           (XAPIAND_OWED_PIN_EMPTY_ONCE), as a resident pin on a slot closing does before its close is refused: the
+           autocommit settles the attempt as failed on the group the pool lists open and owes it again on the debounce.
+           Without that, the follower's owed checkpoint is never scheduled again and its log fills.
+
+  test_replica_checkpoint.py XAPIAND_BINARY [moved | failed | unpinned] [ROUNDS [HOGS]]
 
 The harness is test_cluster_process.py's: its processes, checks, rounds and logs.
 """
@@ -98,6 +105,9 @@ CLOSES = re.compile(
     r"\(at most (\d+) bytes\)"
 )
 FAILS = "XAPIAND_OWED_CHECKPOINT_FAILS_ONCE"  # failed: the first owed checkpoint's turn per node fails, non-busy
+EMPTIES = "XAPIAND_OWED_PIN_EMPTY_ONCE"  # unpinned: the first owed autocommit's pin per node answers empty
+FLUSH_SECONDS = 20.0  # moved: the FLUSH at A, its barrier refused with no leader
+REACHED_SECONDS = 30.0  # moved: from the autocommit's turn at A to its owed checkpoint's notice
 
 
 def expired(signum: int, frame: object) -> None:
@@ -307,15 +317,24 @@ def stream(nodes: list[t.Process]) -> None:
         t.check(ok, f"{index}: {p.name} reads back the blob, {TOTAL} bytes ({said[:60]})")
 
 
-def start(binary: str, root: Path, nodes: list[t.Process]) -> bool:
-    """Three nodes in `nodes`, the root grown to three voters: whether they are."""
+def start(binary: str, root: Path, nodes: list[t.Process], extra: tuple[str, ...] = ()) -> bool:
+    """Three nodes in `nodes`, each with `extra` arguments, the root grown to three voters: whether they are."""
     port1 = t.free_port()
-    nodes.append(t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v", "-v"]))
+    nodes.append(t.Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast", "-v", "-v", *extra]))
     if not t.check(nodes[0].ready(), "node1 ready"):
         return False
     token = nodes[0].create("--uses", "3")
     for i in (2, 3):
-        args = ["--cluster-port", str(t.free_port()), "--seed", f"127.0.0.1:{port1}", "--no-multicast", "-v", "-v"]
+        args = [
+            "--cluster-port",
+            str(t.free_port()),
+            "--seed",
+            f"127.0.0.1:{port1}",
+            "--no-multicast",
+            "-v",
+            "-v",
+            *extra,
+        ]
         nodes.append(t.Process(binary, root, f"node{i}", args, token=token))
     if not all(t.check(p.ready(), f"{p.name} ready") for p in nodes[1:]):
         return False
@@ -347,23 +366,37 @@ def test_replica_checkpoint(binary: str, root: Path, cases: tuple = (documents, 
     return nodes
 
 
+def switched(binary: str, root: Path, switch: str, cases: tuple, notice: str, what: str) -> None:
+    """A2's `cases` with the test switch `switch` set at every node, then a check that the stream's follower logged
+    `notice` (the switch fired there)."""
+    os.environ[switch] = "1"  # every node's, from its start
+    try:
+        nodes = test_replica_checkpoint(binary, root, cases)
+    finally:
+        os.environ.pop(switch, None)
+    copies, leader = SHARDS.get("stream", ([], ""))
+    follower = next((name for name in copies if name != leader), None)
+    p = next((p for p in nodes if p.name == follower), None)
+    t.check(
+        p is not None and bool(re.search(notice, p.text())),
+        f"stream: the follower {follower}'s {what} (the switch {switch})",
+    )
+
+
 def test_failed(binary: str, root: Path) -> None:
     """Review C1: the first owed checkpoint's turn at each node fails once, non-busy, and A2's cases still pass: the
     autocommit's end owes it again on the debounce. The stream runs first, so the failure meets the case that makes no
     merges (a merge's commit would pay the owed checkpoint without the fix)."""
-    os.environ[FAILS] = "1"  # every node's, from its start
-    try:
-        nodes = test_replica_checkpoint(binary, root, (stream, documents))
-    finally:
-        os.environ.pop(FAILS, None)
-    copies, leader = SHARDS.get("stream", ([], ""))
-    failed = re.compile(r"Autocommit of \S*stream\S* failed after .*The owed checkpoint fails once")
-    follower = next((name for name in copies if name != leader), None)
-    p = next((p for p in nodes if p.name == follower), None)
-    t.check(
-        p is not None and bool(failed.search(p.text())),
-        f"stream: the follower {follower}'s first owed checkpoint failed (the switch {FAILS})",
-    )
+    notice = r"Autocommit of \S*stream\S* failed after .*The owed checkpoint fails once"
+    switched(binary, root, FAILS, (stream, documents), notice, "first owed checkpoint failed")
+
+
+def test_unpinned(binary: str, root: Path) -> None:
+    """Design check D9: the first owed autocommit's pin at each node answers empty once, and A2's stream case still
+    passes: the empty-pin end settles the attempt as failed on the group still open and owes it again on the debounce.
+    The stream makes no merges, so nothing else pays the owed checkpoint without the fix."""
+    notice = r"Autocommit of \S*stream\S* finds its pin empty"
+    switched(binary, root, EMPTIES, (stream,), notice, "first owed autocommit found its pin empty")
 
 
 def moved_attempt(binary: str, root: Path) -> bool | None:
@@ -373,7 +406,7 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
     stopped: list[t.Process] = []
     index = "moved"
     try:
-        if not start(binary, root, nodes):
+        if not start(binary, root, nodes, ("--admin-commands",)):  # the FLUSH
             return False
         copies, a = create(nodes, index, 3)
         if a is None:
@@ -391,6 +424,7 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
         owes = re.compile(rf"The index \S*{index}\S* owes a checkpoint")
         if not t.check(t.until(lambda: bool(owes.search(a.text())), 10.0, 0.1), f"{index}: {a.name} owes a checkpoint"):
             return False
+        mark = len(a.text())  # before A's owed autocommit can end: it waits AUTOCOMMIT_DELAY_MS from the owe
         term = t.led_terms(nodes, index).get(a.name, 0)
         # A stopped: the others elect once its node is gone (the transport's dead_after, 5 s) and a write lands there.
         # The write waits for A's down: one forwarded to A before stays in A's socket, and A serves it at its resume in
@@ -420,18 +454,46 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
         for p in others:
             p.process.send_signal(signal.SIGSTOP)
             stopped.append(p)
-        mark = len(a.text())
         done = re.compile(rf"The index \S*{index}\S* checkpointed what it owed: \d+ bytes applied past it(.*)")
+        reached = re.compile(
+            rf"The index \S*{index}\S* takes its autocommit's turn with an ack=none write unapplied, "
+            r"at a replica that does not lead"
+        )
+        refused = re.compile(rf"The index \S*{index}\S* could not apply an ack=none write before its turn")
+        # D12: a request's commit at A (a FLUSH: a COMMIT is relayed to the leader) keeps the ack=none barrier.
+        before = len(a.text())
+        try:
+            st, _, text = t.http_put(a.http, "/?databases", "", FLUSH_SECONDS, method="FLUSH")
+        except OSError as e:  # urllib's URLError and timeouts
+            st, text = 0, f"{type(e).__name__}: {e}"
+        during = a.text()[before:]
+        if reached.search(a.text()[mark:before]) or done.search(a.text()[mark:before]):
+            print(f"  {index}: {a.name}'s autocommit took its turn before the FLUSH: this attempt reaches no D12 path")
+            return None
+        t.check(
+            bool(refused.search(during)) and not done.search(during),
+            f"{index}: a FLUSH at {a.name}, which does not lead, keeps the ack=none barrier: refused, it checkpoints "
+            f"nothing ({st} {text[:120]})",
+        )
+        # D1's path: the autocommit's turn at A with the ack=none write unapplied, noted before the barrier's skip.
+        t.until(
+            lambda: bool(reached.search(a.text()[mark:]) or done.search(a.text()[mark:])),
+            AUTOCOMMIT_DELAY_MS / 1000 + 20.0,
+            0.25,
+        )
+        if not reached.search(a.text()[mark:]):
+            print(f"  {index}: {a.name}'s autocommit found nothing unapplied: this attempt reaches no D1 path")
+            return None
+        t.check(True, f"{index}: {a.name}'s autocommit takes its turn with the ack=none write unapplied, not leading")
         if not t.check(
-            t.until(lambda: bool(done.search(a.text()[mark:])), AUTOCOMMIT_DELAY_MS / 1000 + 20.0, 0.25),
+            t.until(lambda: bool(done.search(a.text()[mark:])), REACHED_SECONDS, 0.25),
             f"{index}: {a.name}, the ex-leader alone, completes its owed checkpoint with {[p.name for p in others]} stopped",
         ):
             return False
-        # D1's path: the ack=none write still unapplied at the checkpoint's turn, whose barrier it skipped.
-        if "its ack=none barrier skipped" not in done.search(a.text()[mark:]).group(1):
-            print(f"  {index}: {a.name}'s owed checkpoint found nothing unapplied: this attempt reaches no D1 path")
-            return None
-        t.check(True, f"{index}: {a.name}'s owed checkpoint skips the ack=none barrier, its write unapplied")
+        t.check(
+            "its ack=none barrier skipped" in done.search(a.text()[mark:]).group(1),
+            f"{index}: {a.name}'s owed checkpoint skips the ack=none barrier, its write unapplied",
+        )
         a.stop()  # with the others stopped: its close notes the log the checkpoint left
         closes = re.compile(CLOSES.pattern.format(index=re.escape(index)))
         found = [tuple(int(x) for x in m) for m in closes.findall(a.text())]
@@ -479,6 +541,8 @@ def main() -> int:
         case, label, args = test_moved, "replica_checkpoint_moved", args[1:]
     elif args[:1] == ["failed"]:
         case, label, args = test_failed, "replica_checkpoint_failed", args[1:]
+    elif args[:1] == ["unpinned"]:
+        case, label, args = test_unpinned, "replica_checkpoint_unpinned", args[1:]
 
     def once() -> int:
         root = Path(tempfile.mkdtemp(prefix=f"{label}.", dir=os.getcwd()))
