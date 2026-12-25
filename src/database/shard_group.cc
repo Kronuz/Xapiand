@@ -889,6 +889,7 @@ checkpoint(ShardGroup& shard_group)
 	} catch (...) {
 		error = std::current_exception();
 	}
+	shard_group.settled(false);   // MUTANT: no C1, the checkpoint's end settles, at once, failed or not
 	co_await task::schedule_on{home};
 	if (error) {
 		std::rethrow_exception(error);

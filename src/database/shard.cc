@@ -2437,8 +2437,6 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 	} else {
 		L_WARNING("Autocommit of {} failed after {}: {}", repr(entry->to_string()), strings::from_delta(start, end), error);
 	}
-	if (auto* group = entry->group()) {
-		group->settled(!error.empty());   // every end leaves an owed checkpoint scheduled (shard-checkpoint.md)
-	}
+	// MUTANT: no C1, the autocommit's end settles nothing
 	co_return pending;
 }
