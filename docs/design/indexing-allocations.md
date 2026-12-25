@@ -154,16 +154,23 @@ msgpack_class.h:573), a value owns its key (`_key`, :590), `_parent` is a `weak_
 tree's zone (:585). A part leaves a tree only by a move (msgpack_ctor.h:174-178): a copy is deep, into a zone of its
 own (:167-171), and a store copies the value into the tree's zone (msgpack_modify.h:360), so no tree stores a handle.
 
-Mechanism, inside msgpack, no caller changes: main's ownership unchanged, its memory from one pool per map. This is
-the msgpack-map-blocks bake-off's candidate (b) (msgpack:d742bf3 on main's 38e58a0; msgpack docs/design/map-ownership.md
-at msgpack:a1e93c8):
+Mechanism, inside msgpack, no caller changes: main's ownership unchanged, its memory from one pool per map. D2.1 and
+D2.2 are the msgpack-map-blocks bake-off's candidate (b) with grow-only buckets (msgpack:4da816d, branch
+quest/xapiand/msgpack-map-blocks-b-grow-only, on d742bf3 and main's 38e58a0; msgpack docs/design/map-ownership.md at
+msgpack:a1e93c8). D2.3 is not in the candidate (`Body(T&&)` still makes a zone): it is new S1 work.
 
 1. **A map's index memory is one chunk.** The first search of a k-key map makes one allocation: a pool header and a
    chunk sized for max(8, k) keys' control blocks (an `allocate_shared<Body>` for the key and the value), hash nodes
    and a power-of-two bucket array; the table's allocator names the pool. A map grown past its chunk chains one twice
    the size, so up to 8 `_put`s into a new map stay in one allocation and k keys put one by one take
    ceil(log2(k / 8 + 1)) (1, 1, 2 and 7 for 1, 8, 9 and 1,000 keys, the bake-off's count). Freed
-   control blocks and nodes go on per-size free lists that later puts pop.
+   control blocks and nodes go on per-size free lists that later puts pop. The buckets only grow: a fill rehashes
+   only when bit_ceil(max(4, capacity)) is over the bucket count, so a map refilled smaller (an overwrite through
+   `put`, a `_deinitialize`) keeps its peak array. An outgrown array stays in its chunk until the pool goes; growth
+   doubles, so those arrays sum to under the peak one, and a pool's memory is bounded by its map's peak. Chosen over
+   per-size free lists for arrays, which also keep the count: it adds no state (six lists would need a slot per
+   array size, and a full list strands arrays again), leaves the ownership table as it is, and a refill skips two
+   O(k) rehashes. Its cost: a cleared map keeps its peak array, memory its pool held anyway, and `clear` zeroes it.
 2. **Every link owns (L4).**
 
    | Link | What it owns | Why it closes no cycle |
@@ -177,7 +184,9 @@ at msgpack:a1e93c8):
 
    The pool, the one new object, owns nothing but its chunks, so a cycle would have to run through main's body links,
    which point down or are weak. A part moved out of a map holds its control block, which holds a count of the map's
-   pool, so the chunk lives exactly as long as the map or any part of it (main's contract, ARCHITECTURE.md:27). The pool
+   pool, so the chunks live as long as the map or any part of it (main's contract, ARCHITECTURE.md:27). A kept
+   part's `_parent` also pins its map's control block, which lives in the grandparent map's pool (msgpack_init.h:70),
+   so a held part keeps two pools' chunks, its map's and its grandparent's: memory only, released with the part. The pool
    goes with its last count, on whichever thread gives it back; its count and free lists are under a spin lock,
    uncontended on the tree's thread.
 3. **A scalar needs no zone.** A `Body` over a nil, boolean, integer or float keeps the object inline (`_root`,
@@ -188,7 +197,7 @@ Contract: public API, iteration order, wire format and thread rule unchanged; ow
 string views borrow for their source's lifetime exactly as on main. Main's hazards stay main's: erasing or growing a
 map after a move out of it (hunt.md, the d4k probe) is its own fix.
 
-Costs, from the bake-off's walk (map-ownership.md "Results" and "(b)'s cost step"; not yet Xapiand's load):
+Costs, from the bake-off's walk (map-ownership.md "Results" and "(b)'s cost step"):
 
 | | main | block model (dropped, D227) | pool (this D2) |
 |---|---|---|---|
@@ -196,12 +205,25 @@ Costs, from the bake-off's walk (map-ownership.md "Results" and "(b)'s cost step
 | ns per document, walk (job 261223-204447-b16ed0) | 9,290 / 5,012 | 4,929 / 3,178 | 6,441 / 4,000 |
 | Bytes held per document, 1,000 held | 11,424 / 6,792 | 23,280 / 13,792 | 26,168 / 15,688 |
 
-So the count per map is one, as revision 4's was, and S1's row and A3's margins (5.4 / 9.3) are unchanged. The walk
-is 1.44x / 1.25x faster than main and 31% / 26% slower than the block model (about 18 atomic read-modify-writes per
-new key against 8, and a node table); at Xapiand's load the block model's walk gain was within the CPU noise (0.2079
-against 0.2089 CPU-s per 1,000 documents, msgpack-map-blocks Decisions, 2026-12-24), so the difference is below it.
-A held part keeps its map's whole chunk, and free lists return memory only when the pool goes; these bytes are the
-uncharged rows (Limits, N16), and A3's peak RSS row measures them.
+The walk is 1.44x / 1.25x faster than main and 31% / 26% slower than the block model (about 18 atomic
+read-modify-writes per new key against 8, and a node table). Xapiand's load at 2015f52d2 (counts_all.sh, light,
+C-logs / C-wiki), msgpack at the pin 1e9aaaf against the pool d742bf3:
+
+| | pin | pool |
+|---|---|---|
+| Request path per document (job 261224-162540-460cb3, 261224-162542-98ea5b) | 166.06 / 247.34 | 124.95 / 216.42 |
+| msgpack tree per document | 50.11 / 45.12 | 10.06 / 15.06 |
+| Counted cells, prepare (261224-162510-f06ed1, 261224-162513-4a812d) | 70.04 / 54.33 | 26.04 / 23.31 |
+| CPU-s per 1,000 documents, same-window pairs (460cb3 / 98ea5b; 261224-163157-4ad800 / 261224-163159-2d22a0) | 0.1499 / 0.338; 0.1446 / 0.28 | 0.1436 / 0.3332; 0.1184 / 0.3198 |
+| Peak server RSS, MiB (rss_load.sh, the second pair) | 431 / 478 | 425 / 459 |
+
+So the pool removes 41.1 / 30.9 per document from the request path against the index row's 36 / 27.1, and on the
+bake-off's Xapiand commit it equals the block model (232.29 against 232.02 C-logs, msgpack tree identical; jobs
+261224-163046-24f02b, 261223-215710-80857a); the scalar zones (4 / 6 in that run) wait for D2.3. The count per map
+is one, as revision 4's was, and S1's row and A3's margins (5.4 / 9.3) stand. The CPU and RSS pairs are light runs
+and show no loss within their spread; A6's number needs a strict interleaved A/B at S1's head. Held parts' chunks
+and the free lists return memory only when the pool goes; these bytes are the uncharged rows (Limits, N16), and A3's
+peak RSS row measures them.
 
 Test, in msgpack's counting test (a counting `operator new` in its binary), ASan and TSan:
 
@@ -209,23 +231,30 @@ Test, in msgpack's counting test (a counting `operator new` in its binary), ASan
    new map, ceil(log2(k / 8 + 1)) for k put one by one, none for a scalar; index, iterate and drop: allocations equal
    frees. Fails at main (3k + 1).
 2. **A link that stops owning.** A value and a key moved out of a map, the map dropped, then each read and modified
-   under ASan; frees stay below allocations until the last part goes, then equal them. Mutant: `deallocate` frees the
-   pool when the table lets go, ignoring the allocations' counts: heap-use-after-free on the kept part
-   (`--fails-without`).
+   under ASan; frees stay below allocations until the last part goes, then equal them. Mutant: `Pool::release()`
+   destroys the pool when the table lets go, ignoring `_live` (msgpack_class.h:646): heap-use-after-free on the
+   kept part (`--fails-without`).
 3. **No cycle.** Every case above, and a nested map modified after its first search (the root's path updates), ends
    with allocations equal to frees. Mutant: the table never gives its hold back: the count fails.
 4. **Threads.** Parts released on another thread than their map's, under TSan (the bake-off's d4 probe).
 5. **Scalars.** A scalar-born value then assigned a string and a map, read under ASan.
+6. **A pool bounded by its map's peak.** A long-lived map's value refilled with maps of 512 and 1 keys, searched
+   after each fill: no refill keeps an allocation over 1,000 cycles (alloc_test, msgpack:4da816d). Fails at
+   d742bf3: 4 chunks kept; the review's probe there grows by 4,648 / 37,183 bytes a cycle at 512 / 4,096 keys
+   (job 261224-162908-08eab6).
 
 Alternatives, and why they lost:
 
 1. *One block per map with borrowed links* (revision 4, quest msgpack-map-blocks): D227.
-2. *One block per map whose links own it.* The API returns `MsgPack&` into the map (`at`, `operator[]`, the
+2. *An exact first chunk* (`MSGPACK_POOL_MIN_KEYS=1`): 20,000 / 12,576 bytes held per document against the 8-key
+   chunk's 26,168 / 15,688, for one more allocation per C-wiki document (map-ownership.md:62). Not taken; it is the
+   lever if A3's peak RSS row tightens.
+3. *One block per map whose links own it.* The API returns `MsgPack&` into the map (`at`, `operator[]`, the
    iterator's `operator*`, msgpack_class.h:530-548), so a handle object lives in the block for every key and value:
    owning the block, the block owns itself; not owning, it is borrowed. Values found by position and a table of
    indexes remove the pointers but not those handles, and returning values instead changes every caller. Five review
    rounds of msgpack-map-blocks found a hole of this class each time.
-3. *The walk over raw `msgpack::object`s with no tree* (indexing-pipeline.md S1's intent, Q2): it removes the
+4. *The walk over raw `msgpack::object`s with no tree* (indexing-pipeline.md S1's intent, Q2): it removes the
    remaining chunks too, but rewrites Xapiand's schema walk and still needs a tree for its `_put`s. It stays a later
    option, taken only if A6's CPU rows ask for it.
 
@@ -451,7 +480,7 @@ step's first commit, so it fails before the step by construction (`--fails-witho
 | Step | Owner, files | After | Rows it removes | Test that fails before it |
 |---|---|---|---|---|
 | S0. indexing-throughput: T2 (one leadership check per turn), F1 (the version patched into the packed record) | its quest | 274.0 / 412.0 | `finalise_write`'s rows: tree 22 / 16 (its map's two `Body`s per key, 7 / 5 hash nodes and a bucket), record 6.3 / 6.5; `leadership` 4 / 4 | its jobs |
-| S1. D2 | **Kronuz/msgpack quest**, from the bake-off's pool (msgpack:d742bf3): msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 232.0 / 376.9 (one chunk per map, the walk's count; Xapiand's counted load at the quest's head confirms it) | a map's index, net of S0's map, 40.0 / 30.1 to 4 / 3 pool chunks (the 8-key first chunk); scalar zones 6.0 / 8.0 | D2's five tests: counts (fail at main), parts kept past their map under ASan (mutant: the pool freed at the table's release, `--fails-without`), allocations equal frees (mutant: the hold never given back), parts released on another thread under TSan, a nested map modified after its search, a scalar-born value assigned a map |
+| S1. D2 | **Kronuz/msgpack quest**, from the bake-off's pool with grow-only buckets (msgpack:4da816d; D2.1, D2.2) plus D2.3, which is new: msgpack_class.h, msgpack_init.h, msgpack_modify.h, msgpack_ctor.h, test/; Xapiand's pin | 232.0 / 376.9 (one chunk per map; Xapiand's counted load at the pool confirms the index rows, D2 Costs) | a map's index, net of S0's map, 40.0 / 30.1 to 4 / 3 pool chunks (the 8-key first chunk); scalar zones 6.0 / 8.0 (D2.3, not in the candidate) | D2's six tests: counts (fail at main), parts kept past their map under ASan (mutant: `Pool::release()` destroying the pool regardless of `_live`, `--fails-without`), allocations equal frees (mutant: the hold never given back), parts released on another thread under TSan, a nested map modified after its search, a scalar-born value assigned a map, and a value refilled with maps of alternating sizes keeping no allocation over 1,000 cycles (fails at d742bf3) |
 | S2. D3.2's `map_values`, D3.4, D3.5, L2 | Xapiand: src/database/schema/index.cc, value.cc, schema.h, src/multivalue/generate_terms.cc, src/database/data.{h,cc}, handler.{h,cc} (`finish_prepared`, `_pending_terms`), tests/test_indexing_restructure.cc, the probe (counts_all.sh, sites_all.py) beside it | 201.7 / 355.2 | walk nodes 12 / 4, `_pending_terms` 2 / 2, id strings 2 / 2.1; record 14.3 / 14.5 to 2 / 2; term generation 2 / 1 | the harness's counted mode: the prepare and `take` per document at the bound; scripted prepares that suspend in `call_script` and interleave on one loop, as a reactor runs them, scratch guards on (Debug) |
 | S3. D3.1-3, L1 | Xapiand: src/engine/document.{h,cc}, src/engine/strata/document.{h,cc}, src/database/schema/index.cc (the copy-out), handler.{h,cc} (`_region` declared before `_pending`, the rotation and seal, the tails, the growth charge in `pend_range`, `pend`'s one rule), src/engine/shard.h (`PreparedWrite::record`, `id_slot`, `finalise`'s result), shard.cc and shard_group.cc (`serialize_into` into the command, the apply's changes as its arguments, the placement argument, the group-less write's log form), src/engine/strata/shard.cc (the key and version stamp), tests | 145.3 / 302.5 | `StrataDocument` 56.4 / 52.7 to about 1 (the wrapper's sites, `engine::Document::field` 7.0 / 4.9, are inside it); the record's copy 1 / 1 | the counted mode at the bound; a streamed RESTORE of 100 × P bytes of documents with a small P (`seams.pending_bytes`) keeps the live regions' peak (region stats) at or under 2 × (P + R + `width` × B), plus Q, the apply's record copies, until S5 (Build order 2), R the largest round's copied bytes, in three runs: a fixed round (`seams.objects_per_prepare`), `objects_per_prepare = 1`, and a schema change in every round (each document adds a field); it fails with a region per request; under ASan, a run with a schema change mid-round (stragglers) and an indexer destroyed with writes pending. **The charge's identity**, in the three runs, with a failing object every 10th (its message from 10 B to 100 KiB, so `error_bytes` is measured, N17) and an inline update stream: at each swap, before the rotation, `pending_held_bytes()` equals the region's taken bytes (region stats) plus, per pending object, the table's `outside` rows and the bytes its document holds in a resource other than the region, measured per container by the test (`engine::Document::for_each_held` visits each container's resource and bytes; `held_bytes()` is their sum). It fails on a missing or a double charge: mutants `pend` charges `held_bytes()` for every document (the resource check removed, `--fails-without`), the term charged only on the inline path, failed objects uncharged, and the copy-out leaving `fields_` on the heap. **The seal**: at each release a region's taken bytes equal its taken bytes at its swap, in Release and with the Debug seal's assert, in runs that reach each class of D3.3's sites: a new numeric id of a one-shard index with an id floor (:3324) and of a 2-shard index (the serial path, :2220, `issue_id`), a 2-shard index's new keys (:3328), a stored blob (:1088, and a failed push for :1139), a slice replace of an existing id (:1189 via :1557) and a group-less write (no groups: shard.cc:1100-1105, the log form applied from the heap); each run also checks the stored document (key, version, id slot, record, no shards slot) equals today's. Mutants: the `DB_SLOT_SHARDS` write at :3324 put back on `write.doc` (`--fails-without`), and finalise's record set back on the document. **The move**: the counted mode at the bound counts no allocation at handler.cc:3313-3322 and :3415 (D3.1's move assignment), and the Debug move assert holds in every run above. **The count cell**: P = 1 MiB (`seams.pending_bytes`), updates of distinct ids (the inline path) whose documents each hold between P / 8 and P / 7 (`held_bytes()`, asserted) keep `pending()` (:3775) at or under 9 at every `take`; mutant: `pend` without `held_bytes()` on the inline path, where `pending()` passes 100 (each then charges about `sizeof(Admitted)` + 8 KiB) |
 | S4. D4, library half | **prospect quest** (reader.hh, values.hh, its ~36 test files) and **strata quest** (core/reader.hh, command.hh, index.hh, index_apply.hh, index_turns.hh, group/group.hh, placement/root.hh, ~40 test, fuzz and bench files) | unchanged | none: the bridge still owns its copies | prospect: a document poisoned after `apply` under ASan; a counted apply of N documents, none per term. strata: a non-inverting index (`flush_threads = 2`) applies poisoned documents and flushes under ASan, digests equal to an inverting index's; a logged index replays after reopen under ASan; N entries refill one transaction with none after the first; a retried entry refills |
@@ -497,7 +526,7 @@ After S6, about 54 / 82 per document; A3's bar is 59.0 / 91.1.
 | Rows | C-logs | C-wiki | Why it stays |
 |---|---|---|---|
 | HTTP, JSON, reactor | 12.8 | 15.5 | the asio post per document, rapidjson's per-line pool (indexing-pipeline.md S1's Xapiand half) |
-| MsgPack tree's rest | 12.0 | 13.9 | one block per indexed map (4 / 3), the request's decode zone, the data object, `document_id_of`'s reads |
+| MsgPack tree's rest | 12.0 | 13.9 | one pool chunk per indexed map (4 / 3), the request's decode zone, the data object, `document_id_of`'s reads |
 | Other | 9.3 | 11.6 | unsymbolized zone pairs, a deque block, chore functions |
 | Schema walk's rest | 8.0 | 16.0 | coroutine frames (`Schema::index` 2, `take`'s 3.8 / 4.0), `Fields` 1 (L2), `take`'s id copies 0 / 5, id strings before the last suspension 0 / 2, unlisted 1.2 / 1.5 |
 | Merges' rest | 5.9 | 9.5 | strata's `merge_plan` hash, the builders' `competitive` and position writers, at this run's checkpoint timing |
@@ -514,7 +543,7 @@ The margins, 5.4 / 9.3, are about the size of three known uncertainties:
 
 S7 is named for them: it removes the post and `take`'s rows (8.4 / 9.0), most of the run-to-run delta with them,
 and runs if the count after S6 is above 55 / 83. Past S7, the `merge_plan` hash (3.3 / 1.6) is the next site fix.
-S1's 8-key first block covers the one shape a chained block would add: a small map grown by `_put`.
+S1's 8-key first chunk covers the one shape a chained chunk would add: a small map grown by `_put`.
 
 ## Proof of A3
 
@@ -536,7 +565,7 @@ document in two runs of one binary), so the proof runs three loads and takes the
 The lead's rulings on the review, 2026-12-23 (the quest file's Decisions):
 
 - **Q1 (a).** Views are the one public shape; strata owns what it keeps through its own codec (D4, L5).
-- **Q2 (a).** msgpack's one block per map, once its in-block links no longer own (D2, L4); the walk over raw
+- **Q2 (a).** msgpack's one pool per map, every link owning or weak (D2, L4, D227); the walk over raw
   objects follows only if A6's CPU rows ask for it.
 - **Q3 (a).** Merges count toward A3 (background work is not free); A3 is measured after indexing-throughput lands.
 - **Q4.** The msgpack, strata and prospect quests start once this revision's re-check approves; S4 lands with S5's
@@ -614,6 +643,21 @@ D227 (owner, 2026-12-24) drops msgpack-map-blocks: msgpack keeps owning referenc
 over one pool per map, the bake-off's candidate (b): every link owns or is weak, and the pool owns no body (L4
 restated). The count per map stays one (the walk: 10 / 6 per document against the block model's 11 / 6), so S1's row,
 every later count and A3's margins are unchanged; the walk costs 31% / 26% more CPU than the block model (still
-1.44x / 1.25x faster than main) and holds 12% / 14% more per held document. Elsewhere, "block" in the remainder reads
-"pool chunk", and Decisions' Q2 (a) reads "one pool per map". Open for the lead: Xapiand's counted load at the pool's
-head, since the walk is the only count so far.
+1.44x / 1.25x faster than main) and holds 12% / 14% more per held document. The remainder and Decisions' Q2 (a) name
+the pool.
+
+## Revision 6
+
+What re-check 5 (CHANGES, B1; N27-N32) changed:
+
+| Finding | Change |
+|---|---|
+| B1 | D2.1: the buckets only grow (a fill rehashes only over the bucket count), so a pool's memory is bounded by its map's peak; chosen over free lists for arrays (no new state, the same count). The candidate is msgpack:4da816d (d742bf3 plus that condition and its test). D2 test 6 and S1's row: a value refilled with maps of alternating sizes keeps no allocation over 1,000 cycles, failing at d742bf3. |
+| N27 | D2 and S1's row: D2.3 is not in the candidate; the scalar row is new S1 work. |
+| N28 | D2.2: a held part keeps two pools' chunks, its map's and its grandparent's. |
+| N29 | D2 Costs: Xapiand's load (counts, counted cells, same-window CPU pairs, peak RSS) in place of the inference; A6 needs a strict A/B at S1's head. |
+| N30 | The remainder and Decisions' Q2 (a) edited in place. |
+| N31 | D2 alternatives: the exact first chunk, the lever for A3's peak RSS row. |
+| N32 | D2 test 2 and S1's row: the mutant is `Pool::release()`. |
+
+Step counts are unchanged: grow-only buckets allocate less, never more.
