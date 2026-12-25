@@ -1,6 +1,6 @@
 # delete-race-whole: journal
 
-State: ready for review (fix round 1 passed: aa44dd, b96078, 045767; mutants d1e45c, ef1fa4; master merged at f20132089 after query-floor-wiki landed; reruns at the head queued by the lead)
+State: ready for review (fix round 1 confirmed at 4c340874a: ebf924, b52b7d, 4860a9; A3's mutant rebuilt as ca5920; master merge next, by the lead)
 Quest: .campaign/xapiand/quests/delete-race-whole.md (the lead's; never edit it)
 
 ## Doing
@@ -53,9 +53,9 @@ they ran changed.
 | Criterion | Evidence |
 |---|---|
 | A1 | this journal, "A1: the cause"; 261223-234235-d1e45c (node test at the settings-first mutant, fails-without) |
-| A2 | 261223-234232-b96078 (20 of 20 beside the suite, --cpus 8); 261223-234235-d1e45c (the settings-first mutant killed on the node test's FAIL line) |
-| A3 | 261223-234232-b96078 (every race's values); 261223-234240-045767 (node test: a create the tombstone refuses, and one per settings refusal, write nothing); 261223-234237-ef1fa4 (the refusal test at 809231001's code, fails-without) |
-| A4 | 261223-234223-aa44dd (build-test gate) |
+| A2 | 261224-160303-ebf924 (20 of 20 beside the suite at 4c340874a, rerun of b96078); 261223-234235-d1e45c (the settings-first mutant killed on the node test's FAIL line) |
+| A3 | 261224-160303-ebf924 (every race's values at 4c340874a); 261224-160304-b52b7d (node test at 4c340874a: refused creates write nothing, rerun of 045767); 261224-172026-ca5920 (the refusal test at F1's revert rebuilt on 4c340874a, mutant/delete-race-whole/f1-r2: fails-without, FAIL test_index_delete_node.cc:462) |
+| A4 | 261224-160256-4860a9 (build-test gate at 4c340874a) |
 | A5 | [ci] CI at the landed commit (branch pushed after the jobs) |
 
 Mutant: .scratch/delete-race-whole/mutant-settings-first.patch (the writable resolve moved back before the check and
