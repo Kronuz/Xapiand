@@ -18466,6 +18466,21 @@
         "todo": "85f3cc5b"
       },
       "text": "to do, critical path first:\ntodo: answer shutdown-applies-race (its journal waits on the lead: blocked on lead: file set (CMakeLists.txt for A1's faultlab link; src/database/shard.cc for close_group) and the follower case (below); it asks: The race, at master (strata 153f0d02): `catalog::run_close(close_mode::shutdown)` takes the chore bit (catalog_transitions.hh:493) and inside it runs `uncommitted()`, `h_.commit` (pool.cc:883, `commit_blocking`: a grouped index only schedules its group commit, shard.cc:818-824) and the scope's chec\u2026; new): `campaign status shutdown-applies-race`, answer it (`campaign message shutdown-applies-race TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T04:32:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T04:32:31",
+      "by": "campaign",
+      "closed": "jobs all passed; strata CI's TSan row hit hunt row 136's exception_ptr false positive (catalog_stress), failed job rerun; lands when green",
+      "id": "msg-1462",
+      "settles": {
+        "todo": "7ee249b6"
+      },
+      "text": "to do, critical path first:\ntodo: resume merges-settle-at-stop (its journal waits on jobs 261225-031102-9e093d, 261225-031105-9d877e, 261225-031107-ae8407, 261225-031110-1fc35a, 261225-031112-86f456, 261225-031125-fc0a03, 261225-031127-666e7f and 261225-031456-45c64c, which passed 55 min ago; new): `campaign status merges-settle-at-stop`, read them, or park it with a reason"
     }
   ],
   "pins": [
