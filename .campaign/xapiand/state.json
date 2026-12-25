@@ -31933,11 +31933,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "the split reruns on a load retired-segments-linger's loadstate.sh passes",
       "repo": ".",
       "risk": "normal",
       "status": "active",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-24T21:03:10",
+      "updated": "2026-12-25T00:28:24",
       "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
