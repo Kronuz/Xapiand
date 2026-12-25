@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: ready for review at 7b7c8241281d0e94a7443a0f9f32a0df29066d69 (Xapiand:7b7c8241281d0e94a7443a0f9f32a0df29066d69)
+State: waiting on jobs 261225-043530-648430 261225-043533-b88c4d 261225-043535-aba2b1 261225-043538-fed101 261225-043548-f790d1 261225-043551-09720a 261225-043557-591404 (ready for review at Xapiand:7b7c8241281d; journal at Xapiand:ebafbf776be8)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
@@ -45,13 +45,16 @@ still applying. At a follower the remote leader's appends keep applying through 
 
 ## Evidence
 
+Jobs at Xapiand:ebafbf776be8 (code at Xapiand:7b7c8241281d), TSan -O1 with asserts, the slot's build-tsan. The mutant
+is mutant/shutdown-applies-race/skip-early-close, Xapiand:4a39a6d5dc13 (pushed), one commit on 7b7c8241281d.
+
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
-| A5 | <no evidence yet> |
+| A1 | 261225-043530-648430 and 261225-043533-b88c4d (test_shutdown_applies, runs 1-25 and 26-50); 261225-043535-aba2b1 (follower case, 5 rounds); fails-without at the mutant: 261225-043548-f790d1 (test_shutdown_applies), 261225-043551-09720a (follower case) |
+| A2 | 261225-043530-648430, 261225-043533-b88c4d (every arm reads back all 250 acknowledged writes at ack=none and ack=quorum, after a power cut and after a clean stop); 261225-043538-fed101 (test_indexing_restructure_crash) |
+| A3 | the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment (one place; the doc links it); the mutant's fails-without jobs above |
+| A4 | [artifact] docs/mechanisms/pool-shutdown.md |
+| A5 | 261225-043557-591404 (campaign verify: build-test); [ci] CI at the pushed head |
 
 ## Result
 
