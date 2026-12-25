@@ -23971,7 +23971,7 @@
       "risk": "normal",
       "status": "landed",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-24T20:55:05",
+      "updated": "2026-12-25T00:33:38",
       "worktree": ""
     },
     "cluster-gate": {
