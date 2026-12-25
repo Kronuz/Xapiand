@@ -1,6 +1,6 @@
 # doc-views-strata: journal
 
-State: waiting on jobs 261224-160932-679bf5 261224-160936-5831b5 261224-160942-a44485 261224-160946-7f8d4a 261224-160950-773e94 261224-160955-fc8548 261224-161007-731528 261224-161011-c91d90 261224-161014-e73b9b 261224-161018-a297c6 (round 1 at strata:159c2ff6, pushed)
+State: ready to land: correctness APPROVE accepted (Xapiand:702d58264); evidence complete at strata:159c2ff6 (lead)
 Quest: .campaign/xapiand/quests/doc-views-strata.md (the lead's; never edit it)
 
 ## Doing
@@ -46,7 +46,7 @@ Nothing yet; see "Questions for the lead".
 | A1 | 261224-160932-679bf5 (ASan write_buffer_test whole_records_keep_their_bytes); fails-without 261224-160936-5831b5 at mutant strata:15e7b6d6 |
 | A2 | 261224-160942-a44485 (ASan standalone_turn_log_test views codec t12); fails-without 261224-160946-7f8d4a at mutant strata:feb14272 |
 | A3 | 261224-160950-773e94 (group_build_wait_test refill); fails-without 261224-160955-fc8548 at mutant strata:9c0f671b |
-| A4 | suite 261224-161007-731528; ASan fuzz replays 261224-161011-c91d90; TSan group tests 261224-161014-e73b9b; bench builds 261224-161018-a297c6 (prospect-built benches wait for doc-views-prospect) |
+| A4 | suite 261224-164531-bb7a05; ASan fuzz, all five targets 261224-173037-9ff6e6; TSan group tests 261224-175612-c6ba46; bench builds 261224-161018-a297c6 (prospect-built benches wait for doc-views-prospect). Earlier: 731528 timed out at 30 min, c91d90 built four of five targets, e73b9b timed out building the whole tree; the review's probes 8ecbdd and e3828d failed to compile (a name clash in the probe), say nothing of the branch |
 | A5 | [artifact] docs/mechanisms/document-views.md at strata:159c2ff6 |
 
 ## Result
