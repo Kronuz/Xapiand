@@ -916,8 +916,7 @@ ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std
 					   prospect::index& index, std::size_t log_bytes) :
 	LogMeasure(log_bytes),
 	app(index),
-	chore_scheduler(groups_.chore(marker_.group)),
-	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, chore_scheduler),
+	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, groups_.chore(marker_.group)),
 	groups(&groups_),
 	marker(marker_),
 	directory(&directory_)
@@ -963,6 +962,13 @@ LogMeasure::settled(bool failed)
 	if (settle() && owe) {
 		owe(!failed);   // no further apply may come to owe it (a full log, a replica alone)
 	}
+}
+
+
+task::scheduler_ref
+ShardGroup::chore() const
+{
+	return groups->chore(marker.group);
 }
 
 
