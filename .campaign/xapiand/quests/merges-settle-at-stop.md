@@ -5,32 +5,41 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+No close or open of a strata index leaves a merge's output unpublished or a file that no kept
+generation names. The cause is retired-segments-linger's (docs/perf/retired-segments-linger.md
+in Xapiand): the shutdown close commits only `uncommitted()` (catalog_transitions.hh:505-517 at
+strata:153f0d02), `close()` -> `end_merges()` (index_open.hh:94, index_merge.hh:410-417) resets a
+finished job without reclaiming its file, and open defers retention to the first commit
+(index_open.hh:395), so a read-only process never frees it and reruns the merge after every reopen
+(Xapiand worker W14: 0.12-0.48 ms of CPU per request while it runs).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 the shutdown close settles finished merges: an index with a finished, unpublished merge, closed
+  by the catalog's shutdown, reopens with the merge's output in its head and no file the head does
+  not name. A test that fails without the fix (a mutant job with its FAIL line).
+- A2 open reclaims orphans: a directory holding a segment file that no kept generation names, opened,
+  read and closed with no commit, holds no such file afterwards; a file a kept generation names is
+  never removed (the durable-head rule, D4, still holds). A test that fails without the fix, and a
+  test that a named file survives.
+- A3 a merge still running at the shutdown is cancelled: no file left, its sources still the head;
+  the stop does not wait for merges. A test.
+- A4 crash safety: a crash (kill) at each new step of the shutdown close and of the open's reclaim
+  leaves a directory that reopens to a head whose files all exist (the crash model the durability
+  tests use). TSan on the close and open paths.
+- A5 [artifact] `docs/mechanisms/` notes the close's and the open's rules (what a close publishes,
+  what an open removes and why it is safe).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+strata's on-disk directory: which files a close or an open may delete. No format change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-25: open must reclaim, not only close: every data directory loaded before the fix
+  holds an orphan (seg-10 in the C-wiki load, seg-18 and seg-26 in older ones), and reads alone
+  never free it. Xapiand needs no code change once A1 holds; its pin bump follows the landing.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+Tests that pass before the change (the named-file survival test).

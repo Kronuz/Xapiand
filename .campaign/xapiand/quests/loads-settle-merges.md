@@ -5,32 +5,25 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Every speed harness load of Xapiand ends with S's merges settled and a checked load state, so no
+timing runs on the 224 MB state retired-segments-linger found (a merge that finished after the last
+commit, its output named by no head, rerun by worker W14 after each reopen).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 `Xapiand.segments()` in harness/systems.py (harness/systems.py:486-501 at Xapiand:ec4e6d9375da
+  makes `settle_merges` a no-op for Xapiand) reports the head's segment count (an info field or the
+  loadstate reader), so `settle_merges` waits for S's merges before the stop. A job showing a C-wiki
+  50k load whose head is the merged one, 10 of 10 loads at stop delay 0.
+- A2 every speed driver in use runs docs/perf/retired-segments-linger/loadstate.sh after its load and
+  refuses to time on exit 1: a job showing the refusal on the forced 224 MB load and a pass on a
+  clean one.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
-
-## May land early
-
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- Lead, 2026-12-25: the harness settles merges even after merges-settle-at-stop lands: C7 asks
+  every system's merges settled before timing.
