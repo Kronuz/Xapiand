@@ -20458,6 +20458,7 @@
         }
       },
       "after": [
+        "indexing-allocations",
         "log-full-turn"
       ],
       "base": "4b1d28a009e8cc4f55de45d1934a5193f9405da4",
@@ -20492,7 +20493,11 @@
         "docs/perf/ca-replace-*",
         "docs/design/cluster-membership.md",
         "src/cluster/CMakeLists.txt",
-        "tests/cluster/test_cluster_node.cc"
+        "tests/cluster/test_cluster_node.cc",
+        "src/cluster/membership_root.*",
+        "src/cluster/node.*",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_root_pin_index.cc"
       ],
       "history": [
         {
@@ -20525,7 +20530,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-24T11:08:35",
+      "updated": "2026-12-25T09:51:27",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
