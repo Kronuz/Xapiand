@@ -622,15 +622,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			modified.store(true);
 			XapiandManager::schedule_autocommit(*this);
 		};
-		group_->owe = [this](bool now) {
-			// Past half the log's bound, at any role: the autocommit, whose end owes it again while the log is past half
-			// (docs/mechanisms/shard-checkpoint.md).
-			L_INFO("The index {} owes a checkpoint: {} bytes and {} entries applied past its last", repr(to_string()),
-				group_->log_bytes(), group_->log_entries());
-			applied_.fetch_add(1);
-			modified.store(true);
-			owe_autocommit(database_pool, *this, now);
-		};
+		// MUTANT: no owed checkpoint; a replica that does not lead never checkpoints.
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
