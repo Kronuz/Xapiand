@@ -40,7 +40,7 @@ parent's count less S2's rows as that cell holds them, plus one per document: pr
 92.29. The parent fails it (job 261224-070349-c3eca3 at the design-row bound; the ruled bound's own run is below).
 
 Server count (`counts_all.sh`, all layers, per document): the parent 250.53 / 394.97 (job 261224-071315-38c367),
-S2 SERVER_S2 against the design's 201.7 / 355.2 after S2.
+S2 219.38 / 363.81 (job 261224-075321-832763) against the design's 201.7 / 355.2 after S2.
 
 ## S3: what S2 hands it
 

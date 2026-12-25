@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-132951-6c81eb 261225-132953-2b69da 261225-132955-b481d2 261225-132957-cc4939 261225-133007-18204b 261225-133013-5b47bc 261225-133022-518999 261225-133029-456278 (S5b at 096faf984, ready for review; S5a passed at 661c87eb5)
+State: ready for review (fix round: B1 part one, msgpack c3a7b36; B2, test_seal_stored_blobs; at Xapiand:9d6194fcc)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,40 +12,19 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- S1 redesign under D227 (design assignment), docs/design/indexing-allocations.md D2, L4, the N16 sentence, S1's row,
-  Revision 5: main's ownership over one pool per map (msgpack-map-blocks bake-off candidate (b), msgpack:d742bf3;
-  msgpack docs/design/map-ownership.md at msgpack:a1e93c8). Every link owns or is weak; the pool owns only its
-  chunks, so no cycle; parts moved out hold a pool count. Count per map stays one (walk 10 / 6 per document against
-  the block model's 11 / 6, main 65 / 41), so S1 stays 232.0 / 376.9 and A3's margins 5.4 / 9.3; CPU 31% / 26%
-  above the block model, 1.44x / 1.25x faster than main; held 26,168 / 15,688 bytes per document.
-- S1 re-check 5 (CHANGES at Xapiand:2015f52d2; B1, N27-N32), at Xapiand:e77070809: B1 fixed by grow-only buckets
-  on the candidate msgpack:4da816d (branch quest/xapiand/msgpack-map-blocks-b-grow-only from d742bf3, pushed):
-  `_init_map` rehashes only when bit_ceil(max(4, capacity)) is over `bucket_count()`; alloc_test's new case (a value
-  refilled 1,000 times with maps of 512 and 1 keys keeps no allocation) passes, and keeps 4 chunks with the condition
-  removed (local, quiet light). D2.1 says why (no new state, same count); D2 test 6, S1's row, Revision 6. N27-N32
-  edited in place: D2.3 new S1 work; two pools per held part; Costs from Xapiand's load (the reviewer's jobs); the
-  remainder and Q2 (a) name the pool; the exact first chunk listed; test 2's mutant `Pool::release()`.
+- Fix round after the correctness review (CHANGES B1, B2; the lead's Decision of 2026-12-25): merged origin/master
+  (Xapiand:9c4c95b2b, no file of the set); B1 part one, msgpack pinned at c3a7b36 (msgpack main's head, holds the map
+  pool; Xapiand:43078e009); B2, `test_seal_stored_blobs` (Xapiand:9d6194fcc) with its mutant b2-blobs-heap
+  (Xapiand:35ab8c11a, refs/heads/mutant/indexing-allocations/b2-blobs-heap: objects with a stored blob prepared on the
+  heap, so they skip the region); N2's placeholder filled (job 261224-075321-832763: 219.38 / 363.81).
 
 ## Next
 
-1. After shutdown-applies-race lands (shard_group.{h,cc} are its), the rest of S5, in this order:
-   a. The pin bump, one commit: strata 159c2ff682084e07862da23d76687b3fdeadff10 (:752), prospect
-      0113374648961df1ff42a0c0fbbf9d68b2c1e27c (:758). It needs, in the same commit, D4's Xapiand half in
-      `ShardApplication::transaction` (shard_group.h:131, .cc:339-430: `bool transaction(const state&, const entry&,
-      prospect::transaction& out)`, the log form decoded into member arrays viewing `resolved_.command`, positions in
-      one reserved `uint32_t` vector, the restamp patching a member scratch copy), `fill` (strata/shard.cc:696-750) and
-      values.h's `put` writing spans from `t.storage`, and the tests that build at the old hook:
-      tests/test_group_chunk_group.cc (its App), tests/test_journal_replay.cc:165, tests/test_shard_group.cc,
-      tests/cluster/test_root_admit_rate.cc:103, tests/cluster/test_root_pin_index.cc:116. Breakage list from a build
-      at those pins: docs/perf/indexing-allocations.md, "S5". The file set needs those six test paths too.
-   b. D3.3 (the apply never writes a pended document): needs src/database/shard.cc (:295, :330, :489-493, :1088,
-      :1139, :1189, :1234, the group-less write :1100-1105), src/engine/shard.h (`PreparedWrite::record`, `id_slot`,
-      `finalise`'s result) and shard_group.cc:126 (`serialize_into` into the command), besides strata/shard.cc :873,
-      :930, :961, :963 and handler.cc :2199, :2220, :3324, :3328; then L1.5's seal and its test, N20 (shard.cc:1742),
-      N21 (:1189's serial route). None can be built without shard_group.cc:126 and src/database/shard.cc.
-   c. The counted shard_group apply of N entries at the bound; a document whose positions outgrow the first capacity
-      under ASan; the turn tests and index digests unchanged.
-2. One correctness review of the whole quest at the end, then land (after shutdown-applies-race).
+1. The fix round's jobs (Evidence, "Fix round"): the blob seal test and its mutant, Debug, ASan, the turn, group and
+   replay digests, the identity harness, the counted cells, the server count at the head, the suite. Write the count
+   per corpus against 295.2 / 455.3 and A3's bar 59.0 / 91.1 in docs/perf/indexing-allocations.md.
+2. When the lead says prospect-merge-positions (S6) landed: bump prospect to it and count again at the head. Above
+   55 / 83, S7 (Kronuz/task's recycling allocator) is next, per the design; past that, the lead takes A3 to the owner.
 
 ## Blocked on
 
@@ -75,10 +54,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3": three loads, the median, peak RSS beside master's). At Xapiand:1c0fcfde9 (S5's names and values; journal e50349d85), all pending: 261225-040128-d6d43e (counted test at the S5 bound, 65.06 / 66.19 and 53.23 / 54.43; local 64.08 / 65.21 and 52.22 / 53.42), 261225-040145-8e12ca (the same `--fails-without` at the mutant mutant/indexing-allocations/s5-pmr, Xapiand:105cd8622: S5's four sources and its resource test reverted, the bound kept), 261225-040146-a49f2d (test_engine_document's `test_names_and_values_in_the_resource`, engine_fields, engine_strata, memory_floor, turn), 261225-040128-fa85dc (identity harness, both corpora), 261225-040128-a8343a (region test, Release), 261225-040129-266392 (counted and region, ASSERTS=ON), 261225-040129-91cce0 (region test under ASan), 261225-040130-85f0ff (Debug: scripted prepares with scratch guards), 261225-040155-99625d (server count by layer, counts_all.sh), 261225-040157-385157 (build-test, `campaign verify`). TSan: S5's piece adds no concurrency (strings inside one document's resource). S3's mutants at refs/scratch/indexing-allocations/ (8b42aa, 5cbe16, 457731, c84b78) and S2's (33a0c8) hold: S5 changes none of the code they revert |
 | A3, S5a (strata b0d2321f, prospect 0113374; D4's Xapiand half; Xapiand:661c87eb5) | passed: 261225-123659-fe4341 (refill: 12 allocations at the first entry, 0 over the 63 after; log form equals fill; Release), 261225-123703-6d3260 (mutant s5-jc-copy, Xapiand:2fc4711af: FAIL, 15.6 per document), 261225-123705-3e875c (ASan clean), 261225-123709-52dbb6 (mutant s5-moving-positions, Xapiand:326daa0ec: ASan heap-use-after-free), 261225-123723-3c1ccd (turn, log-full-turn, journal replay, group digests, identity harness: logs and wiki inputs unchanged). Measurement 261225-123724-0d4eba against 261225-044832-8d1ff0: logs 174.25 to 95.83 allocations per document, wiki 336.63 to 124.95 (docs/perf/indexing-allocations.md, "S5: the pin bump") |
 | A3, S5b (D3.3, L1.5's seal, N20, N21; Xapiand:096faf984) | pending: 261225-132951-6c81eb (Release: engine, group, turn, replay tests, counted prepare/take at the bound, identity harness), 261225-132953-2b69da (Release region tests: no growth after a swap, peak at 2 x generation), 261225-132955-b481d2 (Debug, the seal's assert), 261225-132957-cc4939 (ASan), 261225-133007-18204b (`--fails-without` at mutant/indexing-allocations/s5b-shards-slot, Xapiand:272de93b6: the shards slot written on the pended document), 261225-133013-5b47bc (`--fails-without` at s5b-finalise-on-doc, Xapiand:b9ed5cc08: finalise's record set on the document, Debug), verify build-test 261225-133029-456278. Measurement 261225-133022-518999 (counts by layer, beside 261225-123724-0d4eba). Probes 261225-124903-84c92f (full Debug build: 641 of 643 targets, the one error mine), 261225-132645-b873a3 (seal runs pass: 120 issued ids each, growth 0) |
+| A3, fix round (B1 part one: msgpack c3a7b36; B2: test_seal_stored_blobs; Xapiand:9d6194fcc) | pending: probe 261225-135216-eb299e (full Release test build at the pin, keep going; the blob and one-shard seal runs). The round's jobs: FIXROUND |
 | S1 design, B1 (msgpack:4da816d; design at Xapiand:e77070809) | landed as msgpack-map-pool (msgpack:c3a7b36); its row's jobs: 261224-194342-a548d2, 261224-194344-8604d6, 261224-194345-453015, 261224-194346-bec0e6, 261224-162908-08eab6 |
 Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
-Other jobs: S2's (2dc1e3, f350c0, 66af43, c3eca3, 940a1b, b9a1cb) are explained in
+Other jobs: 261225-134643-85da6f (probe at Xapiand:43078e009) was cancelled by the tool when the head moved to the
+test commit; I ran no cancel. S2's (2dc1e3, f350c0, 66af43, c3eca3, 940a1b, b9a1cb) are explained in
 indexing-allocations-history.md; 261224-120238-0007e8 (build-test at Xapiand:c359e8ba6) failed to compile
 tests/test_engine_document.cc:199, fixed at Xapiand:de12a2285. Probes: 261224-071315-38c367 (server count at the
 parent: 250.53 / 394.97), 261224-075321-832763 (server count at S2). ASan+UBSan and TSan: CI on the pushed head.
@@ -91,6 +72,16 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- Fix round, B2's mutant: the regression D3.3 forbids at this site (`stage_blobs` setting the placed record on the
+  pended document) cannot grow a region: the placed record is shorter than the staged one (the blob's bytes leave
+  it), so the string's assign keeps its capacity. The test's growth check stays (any write that allocates), and the
+  mutant is the blob skipping the region: objects with `_data` prepared on the heap, which the test's count of blob
+  documents pended in the region (at each swap, more than half the writes) fails.
+- Fix round: the blob seal test runs on one shard and on two, every object (replaces too) with a stored blob of 13 to
+  312 bytes; it reads each back through `dump_document` (the volume read) and its record's locator (placed, volume
+  >= 1, no bytes left).
+- msg-2 (the S5b probe's caller list, to the lead): informational; no caller was outside the set, nothing changed.
 
 - msg-1473, msg-1475: granted (pool.h, shard.h, test_group_prepare.cc in the set); S5b started. The lead's later
   message put tests/test_engine_strata.cc in the set too (answering my msg-1, the finalise hook's change).
@@ -119,45 +110,6 @@ article; the remainder; Decisions; Revision 1); no code.
 - S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
   The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
   (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
-
-- S3 round 2: tests/test_engine_document.cc is outside the file set; fixed at the lead's message (build-test 0007e8).
-- S3 round 2: the identity test measures a pending document by `held_bytes()` (the sum the design's `for_each_held`
-  would visit); no per-container visitor is added. Its run with a schema change per document uses P = 8 KiB, so the
-  100 × P stream (about 1,100 documents, one schema write each) stays short.
-- S3 round 2: `error_bytes` counts a located exception's type inside ERROR_OBJECT (the string is protected and short).
-- S3 round 2: the region test selects tests by IR_REGION_ONLY, so each mutant's job runs only the test it must fail.
-- Lead's rulings on S3 (2026-12-24, message during the round): (b) S3's C-logs bound is the measured count plus one,
-  71.0 prepare / 72.2 take (local count at Xapiand:f26cd00ee: 70.04 / 71.18; job 261224-115641-14e836 counts it at
-  that commit); S5 takes the 6.0 of `DocField::name`, `DocValue::bytes` and `fill`'s copy (strata/shard.cc is quest
-  drop-open-verify's). (a) D3.3, L1.5's seal and its test, N20 and N21 move to S5 after log-full-turn; the interim
-  is stated in the design's build order. Both recorded in docs/design/indexing-allocations.md ("Build order").
-- S3: the builder is a thread_local `engine::Document` over a thread `std::pmr::unsynchronized_pool_resource`: its
-  `clear()` keeps vector capacities and the pool recycles the strings and nodes a document frees, so the walk
-  allocates nothing once warm; released past 1 MiB (L2's 1 MiB rule), with S2's taken/released Debug guards.
-- S3: the copy-out stays in `Schema::index`'s `co_return` (the design's :402), the resource a defaulted last
-  parameter (heap for the inline path and tests); `finish_prepared`'s record then lands in the region through the
-  chore's lease, exact.
-- S3: `Region` allocations with no lease on the thread take the region's lock: the apply's writes into a pended
-  document (until D3.3) are thread-safe and stay in the rotated region, released after `objs.clear()`.
-- S3: one `Region` object per generation (`make_unique` at the swap); `stats.stragglers` counts L1.3's drops so the
-  test proves its case ran.
-- Lead's ruling (2026-12-24, option (a)): S2's counted bound is the parent's count less S2's rows as each cell holds
-  them, plus one per document: prepare 108.30 / 91.04, take 109.53 / 92.29. The record row's out-of-cell 4 and the id
-  row's last copy are S3's (hand-off in docs/perf/indexing-allocations.md, "S3: what S2 hands it"); the server count
-  at S2 stands beside the design's 201.7 / 355.2.
-- S2: `map_values` becomes `SlotValues` (schema.h), a member of the Schema like the map it replaces: one walk uses a
-  Schema at a time and nothing in it crosses a suspension, so it keeps its capacity per Schema with no guard. Sorted
-  and deduplicated per slot at `take`, the order and bytes `std::set` gave (identity harness proves it).
-- S2: the scripted cell drives prepares the way a reactor does (one loop thread), not on a two-thread ping-pong
-  scheduler: production never moves a prepare between threads, and the Processor's owner rule (master) forbids it.
-- S2: the record scratch (data.cc) is one thread_local pair (packed object, record) behind `ScratchLease`, whose Debug
-  asserts are L2's guard (not taken twice; released on the taking thread); capacities above 1 MiB are dropped.
-- S2: `finish_prepared` no longer mutates `data`: `Data::record_with(object)` writes the record `set_obj(o, false)` then
-  `flush()` would, straight from scratch, copied once into the document.
-- S2: `Locator::serialize()` (one caller) becomes `serialize_into(out)`; the locator lists are an inline vector of 2.
-- S2: `_pending_terms` is `PendingKeys`, views of the native document's key (stable: `native_` is a unique_ptr held by
-  the pending Admitted until `apply_pending`'s swap clears the set) or of `NEW_NUMERIC_KEY`; N19's assert in `pend`.
-- S2: `doc_field` names a field under 128 bytes on the stack.
 
 - Revision 4: the group-less write applies from its log form (not a heap copy): one apply input for both paths; it
   runs only on pools without the server's groups (manager.cc:551), so A3's load never takes it.

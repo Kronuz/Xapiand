@@ -140,4 +140,57 @@ Doing entries trimmed from the journal, oldest first.
   docs/perf/indexing-allocations.md, "S3: the regions' peak, ...". Mutants (refs/scratch/indexing-allocations/):
   s3-mutant-b2 (old order), s3-mutant-held-all (`pend` charges `held_bytes()` for every document),
   s3-mutant-inline-uncharged (no `held_bytes()` on the inline path), s3-mutant-error-uncharged (no `error_bytes`).
+- S1 redesign under D227 (design assignment), docs/design/indexing-allocations.md D2, L4, the N16 sentence, S1's row,
+  Revision 5: main's ownership over one pool per map (msgpack-map-blocks bake-off candidate (b), msgpack:d742bf3;
+  msgpack docs/design/map-ownership.md at msgpack:a1e93c8). Every link owns or is weak; the pool owns only its
+  chunks, so no cycle; parts moved out hold a pool count. Count per map stays one (walk 10 / 6 per document against
+  the block model's 11 / 6, main 65 / 41), so S1 stays 232.0 / 376.9 and A3's margins 5.4 / 9.3; CPU 31% / 26%
+  above the block model, 1.44x / 1.25x faster than main; held 26,168 / 15,688 bytes per document.
+- S1 re-check 5 (CHANGES at Xapiand:2015f52d2; B1, N27-N32), at Xapiand:e77070809: B1 fixed by grow-only buckets
+  on the candidate msgpack:4da816d (branch quest/xapiand/msgpack-map-blocks-b-grow-only from d742bf3, pushed):
+  `_init_map` rehashes only when bit_ceil(max(4, capacity)) is over `bucket_count()`; alloc_test's new case (a value
+  refilled 1,000 times with maps of 512 and 1 keys keeps no allocation) passes, and keeps 4 chunks with the condition
+  removed (local, quiet light). D2.1 says why (no new state, same count); D2 test 6, S1's row, Revision 6. N27-N32
+  edited in place: D2.3 new S1 work; two pools per held part; Costs from Xapiand's load (the reviewer's jobs); the
+  remainder and Q2 (a) name the pool; the exact first chunk listed; test 2's mutant `Pool::release()`.
 
+## Rulings of S2 and S3 (moved from the journal)
+
+- S3 round 2: tests/test_engine_document.cc is outside the file set; fixed at the lead's message (build-test 0007e8).
+- S3 round 2: the identity test measures a pending document by `held_bytes()` (the sum the design's `for_each_held`
+  would visit); no per-container visitor is added. Its run with a schema change per document uses P = 8 KiB, so the
+  100 × P stream (about 1,100 documents, one schema write each) stays short.
+- S3 round 2: `error_bytes` counts a located exception's type inside ERROR_OBJECT (the string is protected and short).
+- S3 round 2: the region test selects tests by IR_REGION_ONLY, so each mutant's job runs only the test it must fail.
+- Lead's rulings on S3 (2026-12-24, message during the round): (b) S3's C-logs bound is the measured count plus one,
+  71.0 prepare / 72.2 take (local count at Xapiand:f26cd00ee: 70.04 / 71.18; job 261224-115641-14e836 counts it at
+  that commit); S5 takes the 6.0 of `DocField::name`, `DocValue::bytes` and `fill`'s copy (strata/shard.cc is quest
+  drop-open-verify's). (a) D3.3, L1.5's seal and its test, N20 and N21 move to S5 after log-full-turn; the interim
+  is stated in the design's build order. Both recorded in docs/design/indexing-allocations.md ("Build order").
+- S3: the builder is a thread_local `engine::Document` over a thread `std::pmr::unsynchronized_pool_resource`: its
+  `clear()` keeps vector capacities and the pool recycles the strings and nodes a document frees, so the walk
+  allocates nothing once warm; released past 1 MiB (L2's 1 MiB rule), with S2's taken/released Debug guards.
+- S3: the copy-out stays in `Schema::index`'s `co_return` (the design's :402), the resource a defaulted last
+  parameter (heap for the inline path and tests); `finish_prepared`'s record then lands in the region through the
+  chore's lease, exact.
+- S3: `Region` allocations with no lease on the thread take the region's lock: the apply's writes into a pended
+  document (until D3.3) are thread-safe and stay in the rotated region, released after `objs.clear()`.
+- S3: one `Region` object per generation (`make_unique` at the swap); `stats.stragglers` counts L1.3's drops so the
+  test proves its case ran.
+- Lead's ruling (2026-12-24, option (a)): S2's counted bound is the parent's count less S2's rows as each cell holds
+  them, plus one per document: prepare 108.30 / 91.04, take 109.53 / 92.29. The record row's out-of-cell 4 and the id
+  row's last copy are S3's (hand-off in docs/perf/indexing-allocations.md, "S3: what S2 hands it"); the server count
+  at S2 stands beside the design's 201.7 / 355.2.
+- S2: `map_values` becomes `SlotValues` (schema.h), a member of the Schema like the map it replaces: one walk uses a
+  Schema at a time and nothing in it crosses a suspension, so it keeps its capacity per Schema with no guard. Sorted
+  and deduplicated per slot at `take`, the order and bytes `std::set` gave (identity harness proves it).
+- S2: the scripted cell drives prepares the way a reactor does (one loop thread), not on a two-thread ping-pong
+  scheduler: production never moves a prepare between threads, and the Processor's owner rule (master) forbids it.
+- S2: the record scratch (data.cc) is one thread_local pair (packed object, record) behind `ScratchLease`, whose Debug
+  asserts are L2's guard (not taken twice; released on the taking thread); capacities above 1 MiB are dropped.
+- S2: `finish_prepared` no longer mutates `data`: `Data::record_with(object)` writes the record `set_obj(o, false)` then
+  `flush()` would, straight from scratch, copied once into the document.
+- S2: `Locator::serialize()` (one caller) becomes `serialize_into(out)`; the locator lists are an inline vector of 2.
+- S2: `_pending_terms` is `PendingKeys`, views of the native document's key (stable: `native_` is a unique_ptr held by
+  the pending Admitted until `apply_pending`'s swap clears the set) or of `NEW_NUMERIC_KEY`; N19's assert in `pend`.
+- S2: `doc_field` names a field under 128 bytes on the stack.
