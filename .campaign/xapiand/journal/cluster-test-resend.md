@@ -1,6 +1,6 @@
 # cluster-test-resend: journal
 
-State: ready for review
+State: waiting on jobs 261225-171941-9961e9 261225-171944-4f4519 261225-171946-beeeda 261225-171949-3e9ffa 261225-171955-98b568
 Quest: .campaign/xapiand/quests/cluster-test-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -14,7 +14,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Submit A1-A3 jobs and the A1 mutant, then `campaign verify cluster-test-resend` (A5).
+1. Read the five jobs; when all pass, set State "ready for review at <head>" and fill Result.
 
 ## Blocked on
 
@@ -24,11 +24,11 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending |
-| A2 | pending |
-| A3 | pending |
+| A1 | 261225-171941-9961e9 (date tests, test_index_delete_http, cluster_process_single, `resend` stub check), pending; 261225-171944-4f4519 fails-without at mutant Xapiand:51ee9b8a3 (resent loops on every 503, the trial's form; dangling commit on HEAD), pending |
+| A2 | 261225-171946-beeeda (cluster_parity_delete_down, ctest --repeat until-fail:20), pending |
+| A3 | 261225-171949-3e9ffa (admission, schema_deadline, restore_deadline, delete_leader_down, until-fail:10 each at -j4 beside E1's load: ~/.scratch/xapiand/cluster-test-resend/run_a3.sh, E1's load_probe.py 4 hogs and open_probe.py, with a TERM handler so their cleanup runs), pending |
 | A4 | [artifact] docs/dev/flakes.md, section "A first write meets the open-deadline 503, and other loaded-suite races": the rule, its four sites, and the N1 exclusion of the parity DELETE cases (delete_leader_down, _writers, _removed, _twice keep one send; untouched in this diff) |
-| A5 | pending |
+| A5 | 261225-171955-98b568 (build-test), pending |
 
 ## Result
 
