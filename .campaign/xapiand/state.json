@@ -44897,18 +44897,54 @@
         "docs/mechanisms/group-close.md"
       ],
       "journal": "../Xapiand-wt/xapiand/merges-settle-at-stop",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T04:59:04",
+          "ci": {
+            "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+            "runs": [
+              51760738817
+            ]
+          },
+          "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "criteria": {
+            "A1": "261225-031105-9d877e; fails without: 261225-025427-be861f, 261225-025430-3478eb, 261225-031107-ae8407, 261225-031110-1fc35a",
+            "A2": "261225-031105-9d877e; fails without: 261225-025433-8c59f0, 261225-031112-86f456",
+            "A3": "261225-031105-9d877e",
+            "A4": "261225-031105-9d877e, 261225-031456-45c64c, 261225-031125-fc0a03, 261225-031127-666e7f",
+            "A5": "docs/mechanisms/merges-settle-at-stop.md (strata:b0d2321f)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-031102-9e093d",
+              "level": "light",
+              "seconds": 1245.8,
+              "state": "done",
+              "what": "merges-settle-at-stop check suite at b0d2321f3dc5"
+            }
+          ],
+          "final": true,
+          "from": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "reason": "",
+          "tested": "b0d2321f3dc5347ebfedc64b4fe65547766ede58"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T03:26:05",
+      "updated": "2026-12-25T04:59:22",
       "worktree": "../strata-wt/xapiand/merges-settle-at-stop"
     },
     "metrics-fd-count": {
