@@ -567,6 +567,42 @@ TOKEN = re.compile(r"DTJT0002[0-9a-f]{160}")
 CLUSTER_ID = re.compile(r"founded cluster ([0-9a-f]{32})")
 
 
+SOCKSTAT_SAMPLE = """\
+USER     COMMAND    PID   FD  PROTO  LOCAL ADDRESS         FOREIGN ADDRESS
+nobody   xapiand    4242  5   tcp4   *:8880                *:*
+nobody   xapiand    4242  6   tcp6   *:8880                *:*
+nobody   xapiand    4242  7   tcp6   ::1:8881              *:*
+nobody   xapiand    4242  8   tcp4   127.0.0.1:8882        *:*
+nobody   xapiand    4242  9   udp4   *:58870               *:*
+nobody   xapiand    4242  10  udp4   224.0.0.1:58871       *:*
+nobody   xapiand    4242  11  udp6   *:58872               *:*
+nobody   other      4243  5   tcp4   *:9000                *:*
+?        ?          ?     ?   tcp4   *:9001                *:*
+"""
+
+
+def sockstat_rows(out: str, pid: int) -> list[list[str]]:
+    """`sockstat` rows of `pid` (USER COMMAND PID FD PROTO LOCAL FOREIGN), the header and other processes dropped."""
+    return [f for line in out.splitlines() if len(f := line.split()) >= 6 and f[2] == str(pid)]
+
+
+def sockstat_ports(out: str, pid: int) -> set[int]:
+    """The local ports of `pid`'s rows in `sockstat -l` output (`host:port`, the host holding colons when IPv6)."""
+    return {int(f[5].rsplit(":", 1)[1]) for f in sockstat_rows(out, pid) if f[5].rsplit(":", 1)[1].isdigit()}
+
+
+def check_sockstat_parse() -> None:
+    """The FreeBSD branch of sockets() reads a captured `sockstat -46` listing: one pid's ports and UDP sockets."""
+    lines = SOCKSTAT_SAMPLE.splitlines()
+    tcp = "\n".join(line for line in lines if " tcp" in line or "USER" in line)
+    udp = "\n".join(line for line in lines if " udp" in line or "USER" in line)
+    ports = sockstat_ports(tcp, 4242)
+    check(ports == {8880, 8881, 8882}, f"sockstat: pid 4242 listens on 8880-8882 ({ports})")
+    check(sockstat_ports(tcp, 4243) == {9000}, "sockstat: another pid's port is its own")
+    check(sockstat_ports(tcp, 1) == set(), "sockstat: a pid without rows listens on nothing")
+    check(len(sockstat_rows(udp, 4242)) == 3, "sockstat: pid 4242 holds 3 UDP sockets")
+
+
 def sockets(pid: int) -> tuple[set[int], int]:
     """The TCP ports `pid` listens on, and how many UDP sockets it holds."""
     if sys.platform.startswith("linux"):
@@ -595,12 +631,10 @@ def sockets(pid: int) -> tuple[set[int], int]:
         return listening, udp
     if sys.platform.startswith("freebsd"):
         # sockstat is base system; lsof is a package the FreeBSD row does not install (its PATH search fails EACCES).
-        def rows(*args: str) -> list[list[str]]:
-            out = subprocess.run(["sockstat", "-46", *args], capture_output=True, text=True, check=False).stdout
-            return [f for line in out.splitlines() if len(f := line.split()) >= 6 and f[2] == str(pid)]
+        def rows(*args: str) -> str:
+            return subprocess.run(["sockstat", "-46", *args], capture_output=True, text=True, check=False).stdout
 
-        listening = {int(f[5].rsplit(":", 1)[1]) for f in rows("-l", "-P", "tcp") if f[5].rsplit(":", 1)[1].isdigit()}
-        return listening, len(rows("-P", "udp"))
+        return sockstat_ports(rows("-l", "-P", "tcp"), pid), len(sockstat_rows(rows("-P", "udp"), pid))
     out = subprocess.run(
         ["lsof", "-nP", "-a", "-p", str(pid), "-i"], capture_output=True, text=True, check=False
     ).stdout
@@ -667,6 +701,7 @@ def root_grown(procs: list[Process], voters: int, seconds: float) -> bool:
 
 def test_single(binary: str, root: Path) -> None:
     """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
+    check_sockstat_parse()
     started = time.monotonic()
     node = Process(binary, root, "solo", [])
     try:
