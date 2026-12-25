@@ -97,6 +97,24 @@ four segments). Client wall p50 us / server CPU ms per request, then the worker'
    phrase/count, wall 230 against 150 us. The finished merge is published only by a refresh or a commit, and a
    read-only run does neither.
 
+The measurement (strict job 261224-234913-cea605, w14.sh at engine-stage-split's RUNS=10, two passes, arms from
+the A1 run's first delay-0 and delay-10 s loads): server CPU ms per request (each pass), and the worker's.
+
+| class | dirty | stripped | merged | worker (dirty / stripped / merged) |
+|---|---|---|---|---|
+| floor | 0.291 (0.296, 0.286) | 0.229 (0.208, 0.250) | 0.129 (0.148, 0.111) | 0.157 / 0.117 / none |
+| and/count | 0.497 (0.521, 0.472) | 0.425 (0.416, 0.434) | 0.131 (0.130, 0.133) | 0.261 / 0.225 / none |
+| and/search | 0.914 (0.918, 0.911) | 0.758 (0.742, 0.774) | 0.423 (0.336, 0.511) | 0.477 / 0.394 / none |
+| phrase/count | 0.476 (0.481, 0.471) | 0.426 (0.411, 0.440) | 0.133 (0.133, 0.134) | 0.249 / 0.217 / none |
+| phrase/search | 0.611 (0.657, 0.565) | 0.528 (0.527, 0.528) | 0.228 (0.204, 0.252) | 0.306 / 0.266 / none |
+
+At RUNS=10 the 1,620 timed requests take 0.41-0.52 s, all inside the merge: one worker does 0.40-0.50 s of CPU per
+pass (W07 in one dirty pass, W08 in the other; the column sums them), about the pass's wall, and
+the reactor 0.43-0.46 s against 0.32-0.39 s on the merged load. This is engine-stage-split's 0.13-0.48 ms per
+request: the share of one merge, bounded by the wall it overlaps, not work each request does. On the merged load of
+the same binary it is gone. The leftover file adds nothing the stripped arm lacks beyond that overlap (the dirty
+passes ran 0.07-0.11 s longer, and the worker's CPU follows the wall).
+
 The worker's stack (probe 261224-234741-07a12f, macOS `sample` from the listen for 4 s, `dirty` arm; 1,167 of its
 2,719 samples busy, the rest idle in the pool's wait):
 
