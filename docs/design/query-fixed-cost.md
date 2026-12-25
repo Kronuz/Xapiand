@@ -191,8 +191,11 @@ master"); the target is 0.8x X's p50 or p99 there. The share is changes 1-5's pr
 | C-logs agg_terms/search p50 | 84.2 | 78.6 (0.819 of X per round) | 1,800 per round | 10-15 | under 1% | the spread: the engine is 99.6% of the band wall, 0.70x X's per query |
 | C-logs agg_stats/search p99 | 79.5 | 76.9 (0.801 of X per round) | 96 per round | 10-15 | 10-16% | the spread: rounds 0.60-1.32 of X; the engine is 99.5% of the band wall, 0.66x X's per query |
 
-With every fixed-cost change and the engine at X's cost, and/count and phrase/count meet; and/search and phrase/search
-need the engine below X's.
+With every fixed-cost change and the engine at X's cost, no p50 class is certain to meet. The residual at engine parity
+is the gap less the fixed-cost cut less the engine's excess over X's: and/count 3-8 us short at the band (10-15 us by
+per-query medians), phrase/count 3-20 us short (7.6-12.6 by per-query medians), and/search 26-31 us short; phrase/search
+clears by 9-14 us at r1's band. The engine quests' targets are therefore X's engine stage less each class's residual,
+not X's engine stage (design check F7, Xapiand:428967fcb).
 
 ## Open
 
