@@ -918,7 +918,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 		co_return joined->changed;
 	}
 
-	auto turn_ = co_await take_turn(flags, std::move(cancel), use);
+	auto turn_ = co_await take_turn(flags, std::move(cancel), TurnUse::chore);   // MUTANT: no D12, every commit skips
 	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
 		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
 	}
