@@ -82,3 +82,60 @@ No build, no probe job: every fact above was settled by reading. Not checked: th
 turn timeout interleave into a livelock in practice for D1 (D1's test settles it); the stepwise retirement's
 headroom under sustained ingest at a follower (the half-bound margin is argued in the table, not measured:
 A2's D2 check measures it); TSan and the suite (A4).
+
+## Converge check (evidence budget)
+
+Commit: Xapiand:873cb982a64463e824d836363a7dbcb982e92da2 (code at Xapiand:6ad023e76; journal only past it)
+Verdict: CHANGES
+Date: 2026-12-24
+
+Scope: the converge ruling (state.json), its claims checked against `git diff master...873cb982a -- . ':!.campaign'
+':!.scratch'`, docs/mechanisms/shard-checkpoint.md, the moved case and the no-d1-r6 mutant (f12bd9a62), with strata
+and consensus from the worktree's .deps. By reading only: no probe job; each fact below has its file:line.
+
+### Answers
+
+1. **owes() ⇒ owed ⇒ an autocommit scheduled or running.** Kept at every end of `autocommit` that pinned the index
+   (shard.cc:2364-2366, after every catch), at the open's end (shard.cc:620), across a role change (the barrier's raw
+   `rejected` is a std::exception: settled(true), debounced), a demotion (hot to warm keeps the payload and the group;
+   a resident pin waits on `demoting`, catalog_pin.hh:266-276) and a reopen (a new `ShardGroup`, its replay recounts
+   and the open's end settles). `settled` and `counted` race safely: both set `owed` by exchange, so one fires; a
+   `modified` lost to commit_group's store (shard.cc:938) is re-set by the next `owe`. One end latches it: the empty
+   resident pin, D9.
+2. **D1 is safe.** A non-leader's checkpoint cuts at most what applied, at or below its durable commit
+   (core.h:1032-1035), and keeps every entry past the cut (core.h:1046-1062); it can persist a prefix that lacks an
+   ack=none write the leader applied, which is not a loss: the write is in the retained log above the cut (if committed
+   it applies later; if not, a new leader may truncate it, which master's barrier does not prevent either). The
+   witness `unapplied_` stays set, so every later read or write turn still takes the barrier (pool.cc:390-397). A
+   leadership snapshot that goes stale (a replica elected right after the check) only checkpoints a leader's prefix
+   without the barrier: the same argument. Under the quest's contract (checkpoint and turn semantics unchanged)
+   acceptable; one user-visible narrowing is D12.
+3. **The moved case is valid proof, read with its failing check.** At no-d1 (f12bd9a62: the barrier at every role,
+   `unapplied_` always cleared) the notice can never say "its ack=none barrier skipped", so an attempt either reaches
+   the path (barrier refused, no "checkpointed what it owed": False, the check "completes its owed checkpoint") or
+   does not (the notice without the phrase: None, retried); five Nones fail loudly (test_replica_checkpoint.py:466).
+   So it cannot pass at no-d1, and does fail if no attempt reaches the path. At the head the phrase is a sound
+   witness: `unapplied_` true under a checkpoint's turn happens only when take_turn skipped (no other site sets it
+   while the turn is held: shard.cc:1169, 1858, 1891 are write turns). Two notes: D10 (the mutant fails by
+   construction, so its job proves D1 only by its failing message) and D11 (a head-side false failure).
+4. **The model is right; the class is not closed.** One measure on `LogMeasure` and one scheduler (the autocommit)
+   whose end decides `owed` is the right shape, and round 6 was a test race (the forward served at A's resume), not a
+   design fault. Round 5 did change the mechanism (who clears `owed`: C1), so "rounds 5-6 changed proof, not
+   design" is half true (D13). But C1's class (an end of the owed autocommit that leaves nothing scheduled) has one
+   more site, marked moot by argument in the table (shard-checkpoint.md:39) and in the journal's site list: D9.
+
+### Findings
+
+| ID | Blocking | Kind | Where | Finding | Evidence |
+|---|---|---|---|---|---|
+| D9 | yes | defect | src/database/shard.cc:2341-2344; docs/mechanisms/shard-checkpoint.md:39 | The owed autocommit's empty-pin end returns before `settled`, latching `owed` while the group lives. The table's premise ("`pin_chore` empty: the group is closing, the reopen settles") is false for a refused close: a resident pin on a `closing` slot answers empty at once (strata catalog_pin.hh:268, unlike `opening`/`waking`/`demoting`, which it waits on); the sweep takes an idle warm slot `{0, open}` to `closing` (catalog.hh:22-24) and its chore refuses when `close_ready()` is false (catalog_transitions.hh:518-563), which it is whenever `applied_since_commit_ != 0` (index_open.hh:220), exactly an owed replica's state; `close_refused` returns the slot to its prior state with the payload and group untouched (catalog_transitions.hh:677-683). So an owed pin landing in that window ends with `owed` set and nothing scheduled; `counted()` then never fires (shard_group.cc:937) and at a follower nothing else schedules an autocommit but `app.freed`: its log fills, A1's stall. Reachable at a follower no request pins (idle past `close_idle` while applies continue: every sweep period re-enters `closing` and refuses), and by cap closes under the many-indexes workload; rare per event, permanent once hit. Class: C1's, "the owed checkpoint always runs or stays scheduled". Fix options: (a) make empty mean gone: a resident pin waits on `closing` for its outcome (a strata change: the quest says stop for the lead); (b) in Xapiand, the empty-pin end re-arms on the debounce while the catalog still holds the slot (a lookup that takes no pin); (c) another owner the pre-pin end can reach. Test (fails without): a test switch making the first owed autocommit's pin answer empty once per process (as XAPIAND_OWED_CHECKPOINT_FAILS_ONCE), A2's stream case first; at 6ad023e76 the follower closes owed and the stream stalls. | file:line in Finding; not run |
+| D10 | no | gap | tests/cluster/test_replica_checkpoint.py:431-466 | The no-d1 fails-without cannot pass by construction (the witness is D1's own output), so its exit code alone proves nothing: the job proves D1 only if its failing check is "completes its owed checkpoint" (with `consensus call rejected` in A's log), not "none of 5 attempts reaches D1's path". The lead reads that line when the job runs; or the witness moves before the skip (a notice at take_turn naming `unapplied_` at a non-leader's checkpoint turn), present at head and mutant alike. | file:line |
+| D11 | no | gap | tests/cluster/test_replica_checkpoint.py:395-425, 87-88 | An owed checkpoint that completes before `mark` (A's delayed autocommit, 45 s from the owe, expiring while A is stopped: the down-wait and the lead-move write may take up to 30 s each, then FOLLOW_SECONDS) ends the attempt False, not None: a head-side false failure, never a false pass. | file:line |
+| D12 | no | gap | src/database/pool.cc:390-397; handler.cc:2541-2546 | D1 also skips the barrier for a user COMMIT or FLUSH at a non-leader (`commit()` is shared): such a COMMIT no longer waits for the outcome of this replica's earlier ack=none writes. Nothing acknowledged is lost (answer 2). Owner's call: keep, or skip only for chore pins (the autocommit, FLUSH). | file:line |
+| D13 | no | nit | state.json converge ruling | "Rounds 5-6 changed proof, not design": round 5 moved `owed`'s clearing from `checkpoint()` to the autocommit's end (C1), a mechanism change; round 6 only proof. The mechanism the ruling names is round 5's, so only the sentence is off. | journal Doing, round 5 |
+
+### Not run
+
+No probe: D9's reachability is shown by file:line, not by a run; its fix's test above is the run. Not checked: the
+no-d1-r6 job (refused by the evidence budget), A2/A4 at this head (261224-185433-f69812 queued, TSan and build-test
+running), CI.
