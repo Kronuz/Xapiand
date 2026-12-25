@@ -1,9 +1,13 @@
 # shutdown-applies-race: journal
 
-State: blocked on lead: file set (CMakeLists.txt for A1's faultlab link; src/database/shard.cc for close_group) and the follower case (below)
+State: implementing option B (lead 2026-12-25); lifecycle table committed in docs/mechanisms/pool-shutdown.md
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
+
+- 2026-12-25 T1 session 2: merged origin/master (faultlab list, Xapiand:a12fec57c). Wrote the lifecycle table and
+  the deadlock check (docs/mechanisms/pool-shutdown.md). Then the fix (pool.cc, pool.h, shard.cc), the test switches
+  and the A1/A2 tests.
 
 - 2026-12-25 T1 session 1: read the quest, shard-checkpoint.md, pool.cc's shutdown, strata's run_close and the C2
   repro (indexing-throughput/.scratch/indexing-throughput/c2). Root cause confirmed from the master hit logs (below).
@@ -12,48 +16,21 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
 
 ## Next
 
-1. Lead: rule on the options under "Blocked on" and extend the file set.
-2. Then: write the shutdown lifecycle table in docs/mechanisms/pool-shutdown.md, commit, design check, then code.
+1. Code: per-partition closer threads in begin_shutdown, ShardEndpoint::close_for_shutdown, close_group once,
+   commit_blocking on a closed group, turns refused after the close.
+2. tests/test_shutdown_applies.cc (single node, old crash shape) and the follower case; TSan build; mutant.
 
 ## Blocked on
 
-The race, at master (strata 153f0d02): `catalog::run_close(close_mode::shutdown)` takes the chore bit
-(catalog_transitions.hh:493) and inside it runs `uncommitted()`, `h_.commit` (pool.cc:883, `commit_blocking`: a
-grouped index only schedules its group commit, shard.cc:818-824) and the scope's check-in (owed chores, off the owner's
-thread); only after the scope ends does it call `close_payload` (catalog_transitions.hh:566, pool.cc:880,
-`close_group`). So the group's applies (JC01, `ShardApplication::transaction`'s `find_key`, shard_group.cc:386) run
-during the chore scope whenever entries are still applying. Master hit logs: holder `run_close` <- `begin_shutdown_close`
-on Xapiand:T15, reader JC01 in `apply_entry`.
+Nothing. (Session 1's blocks: the lead ruled option B on 2026-12-25 and extended the file set; the faultlab link is
+on master.)
 
-Two needs outside the file set:
-
-1. CMakeLists.txt: A1's test (tests/test_shutdown_applies.cc) needs the power cut, so faultlab's faultfs; faultlab is an
-   INTERFACE target reached only by `target_link_libraries(${PROJECT_NAME}_test_shutdown_applies PRIVATE
-   faultlab::faultlab)`, beside test_indexing_restructure_crash's line (CMakeLists.txt:1924). One line.
-2. The follower case decides the fix's shape. Catch-up bounds only what this replica placed: at a follower the
-   remote leader's appends keep applying through Stop 3 (manager.cc:1517: the transport carries the groups until
-   they close), and a follower slot with no pins goes to `run_close` at once, so catch-up cannot order its applies
-   before the chore scope. Only closing the group first stops them.
-
-Options:
-
-- A. Catch-up only (pool.cc, pool.h): before `catalog.shutdown()`, the pool pins each open grouped index resident,
-  takes its turn (whose ack=none barrier is `caught_up`), and marks the endpoint so later turns refuse; then the
-  catalog's shutdown runs as today. Fixes A1's single-node shape (every applying entry was placed here). Leaves the
-  follower race open.
-- B. Catch-up, then close_group, then the close chore (the order the prompt names): as A, then the pool closes the
-  group under that turn before unpinning; `close_payload`'s later `close_group` is a no-op and `commit_blocking` on a
-  closed group commits nothing directly (the group's close covered it; a failed one leaves the log to replay). Needs
-  src/database/shard.cc (`close_group` once, `commit_blocking`). Its hazard: unlike `close_payload`, an early close
-  runs while other pins live, and `group_chores_off` swaps the engine's chores under them; safe only if every user of
-  `index_chores()` holds the turn (writers do; spelling, written_key and the other engine calls need a check), or if
-  the pool waits until its pin is the slot's last.
-- Recommendation: B, file set + src/database/shard.cc + CMakeLists.txt; it closes the follower case too.
-
-Also for the lead (the class, wider than the quest): every catalog transition that takes the chore scope off the
-group's chore can overlap a group's applies the same way: run_wake (:345), run_demote (:449), run_close in sweep and
-bound modes, run_replace (:627), run_stuck_retry (:730). At a follower, applies take no pin, so an idle-looking
-follower can be swept or demoted while its leader writes. Not checked further; a separate quest or strata's own rule.
+Session 1's race analysis (kept for the reviewer): at master (strata 153f0d02) `catalog::run_close(close_mode::shutdown)`
+takes the chore bit (catalog_transitions.hh:493) and runs `uncommitted()`, `h_.commit` (pool.cc:883,
+`commit_blocking`, which for a grouped index only schedules its group commit, shard.cc:818-824) and the scope's
+check-in, and only then `close_payload` (catalog_transitions.hh:566, pool.cc:880, `close_group`). The group's applies
+(JC01, `ShardApplication::transaction`'s `find_key`, shard_group.cc:386) run inside the chore scope while entries are
+still applying. At a follower the remote leader's appends keep applying through Stop 3 (manager.cc:1517).
 
 ## Evidence
 
@@ -70,6 +47,13 @@ follower can be swept or demoted while its leader writes. Not checked further; a
 None yet.
 
 ## Rulings I made
+
+- The catch-up is the group's close itself (strata group.hh `close`: checkpoints until one covers the commit index,
+  waiting on no peer), run under the turn; the closer skips the turn's ack=none barrier (`TurnUse::shutdown`). That
+  barrier is a linearizable read, and at a leader of several copies it waits for a quorum that may be stopping too.
+  So the mutant that skips the early close skips the catch-up too: one mutant, not two.
+- The closers are threads of their own, one per catalog partition (at most 8): on the transition pool they could
+  starve the opens they wait on, and on the work pool the checkpoints' seal builds.
 
 - A deterministic window for A1, when built: a test switch in shard_group.cc (an apply delay read from the
   environment) so the shutdown starts while B's entries still apply, at master and at the mutant every time, instead

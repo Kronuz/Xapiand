@@ -1,0 +1,76 @@
+# The pool's shutdown
+
+`DatabasePool::begin_shutdown` (src/database/pool.cc) ends every open index in this order:
+
+1. The turn. A closer takes the index's turn, so no writer, refresh or chore of the engine runs.
+2. The group's catch-up. Under the turn, strata's `group::close` checkpoints until a checkpoint covers the commit
+   index (strata group.hh, `close`). It waits on no peer, so it covers what this replica applied of its own
+   placements and of a remote leader's appends.
+3. `close_group`. The same close refuses proposals, closes the row and idles the group's chore. Under the turn,
+   the engine's chores go back to the device chores (`group_chores_off`). No entry applies after it returns.
+4. The close chore. With the turn and the pin released, the catalog's shutdown runs `run_close(close_mode::shutdown)`:
+   its chore scope (strata catalog_transitions.hh, `run_close`), `commit_blocking`, which commits nothing on a closed
+   group, `close_payload`, whose `close_group` is a no-op once the group closed, and the index's close.
+
+## The rule
+
+The shutdown closes a group before the catalog's close chore takes its index's chore bit. The closer
+(`ShardEndpoint::close_for_shutdown`) does it under the index's turn. The reason is strata's lease contract
+(index.hh, `check_in`): the owner's lease-less reads must not overlap a check-in's chores on another thread. A
+group's apply is such a read (`ShardApplication::transaction` reads `find_key` off the lease, on the group's chore).
+The close chore's scope is such a check-in. Debug builds catch the overlap in `write_lease::check_read` (owner.hh).
+Catching up alone is not enough: at a follower, the remote leader's appends keep arriving until the group closes,
+because the transport carries the groups through Stop 3 (manager.cc, `join`).
+
+The closer skips the turn's ack=none barrier (`TurnUse::shutdown`). That barrier is a linearizable read, and at a
+leader of several copies it waits for a quorum that may be stopping too. The close's own checkpoints catch up
+without a peer. What they do not cover stays in the log, and the next open replays it. That includes an
+uncommitted suffix, a checkpoint refused Busy, and a close whose syncs fail.
+
+## Who runs it
+
+`begin_shutdown`'s first call starts one closer thread per catalog partition and returns. `join` and the destructor
+wait on the `Shutdown` state as before. Each closer pins every resident key of its partition (`pin_chore`; a
+closed key gives an empty pin and is skipped). For each one it runs `close_for_shutdown` under `engine::sync_wait`.
+Then it starts its partition's `catalog.shutdown()`. The closers are threads of their own. A closer waits on opens,
+which run on the transition pool, and on checkpoints, whose seal builds run on the work pool. On either pool it
+could starve the work it waits for.
+
+A closer whose turn does not come within the turn's timeout (`DB_TIMEOUT`), or whose close throws, logs it and goes
+on to the next key. A key whose close threw is reported with the failed commits ("its journal replays it at the
+next open"). A key whose turn timed out keeps its group open. Its holder's pin keeps the catalog's close from it
+until the holder lets go, and that close then runs as it did before this mechanism.
+
+## Lifecycle
+
+The states of one open grouped index: **open** (the group applies), **turned** (the closer holds the turn),
+**closed** (`group_closed_`, the group torn down, the pin still held), **closing** (the catalog's `run_close`).
+
+| Event | In state | Who, holding what | Waits on | Woken by | Effect |
+|---|---|---|---|---|---|
+| The early `close_group` while other pins are live (`group_chores_off`'s swap) | turned | the closer: its chore pin and the turn | the group's loop and chore (close: checkpoints, `close_row`, `leave`, the chore idle) | the close task's end (`run_blocking`) | `group_closed_` set; the engine's chores swap to the device chores and `group_chores_` goes. Safe: every user of the engine's chores holds the turn (writes, `fresh`'s refresh, `check`, `set_metadata`, `settle_merges`, a RESTORE slice's `InlineEngine`), or holds no pin (`commit_blocking`). The other pins' reads (views, `get`, `find_key`, `written_key`, `written_count`, `stats`, `metadata`) take no chores → closed |
+| `begin_shutdown`, first call | - | the joiner (`join`, `~DatabasePool`) | nothing | - | closer threads start; `join` waits on `Shutdown::cv` |
+| The closer's `pin_chore` | open | the closer: nothing | an open in flight (a transition worker) | the open's end | a resident pin, or none for a closed key |
+| The closer's `take_turn(TurnUse::shutdown)` | open | the closer: its pin | the turn's holder, at most `DB_TIMEOUT` | the holder's release | → turned; on timeout, open, left to the catalog |
+| A local placement (ack=none) applying | open, turned | the group's chore | - | - | applied, then covered by the close's checkpoints; if a checkpoint fails, kept in the log |
+| A remote leader's append arrives | open, turned | the group's loop | - | - | applied as above |
+| A remote leader's append arrives | closed, closing | the transport | - | - | dropped: the row is closed; its frame calls the wake hook, which `finish()` and the destructor cut (`stop_wakes`) |
+| Another pin's `take_turn` | closed | its task | the turn | the closer's release | refused `not_available` ("its group closed") |
+| The closer releases the turn and the pin | closed | the closer | - | - | `Turn::release` checks the index in, with no apply left to race it |
+| The catalog's `run_close(shutdown)` | closed → closing | a transition worker: the chore bit | - | - | `uncommitted()`, `commit_blocking` (a closed group: returns), `close_payload` (no-op), the index's close; no group thread runs |
+| `close_payload` (sweep, bound, replace) | open, no pins | a transition worker | the group's loop and chore | the close's end | the group closes as before, `group_closed_` set |
+
+## Deadlock check against the journal host's open lock
+
+`Groups::holds` and `delete_group` hold the host's open lock while they wait on a group's loop. The closer adds three
+waits: an open in flight, a turn holder, and the group's loop and chore.
+
+1. The closer never takes the open lock. `Groups::closing` takes `serves_mutex_` on the loop, not the open lock
+   (docs/mechanisms/shard-checkpoint.md, the rule that nothing on a group loop takes it).
+2. Nothing on a loop or a chore waits on the closer. A group's work awaits no turn (shard-checkpoint.md, "Every
+   co_await under a shard's turn"). The close's seal builds run on the work pool, which no closer occupies.
+3. The closer holds one index's pin and turn at a time. An open of another index needs neither. An open of this
+   index cannot start while it is pinned open.
+4. A turn holder waits on its own group, peers or chores, never on a closer.
+
+The open lock's holders wait only on loops, and no loop waits on a closer, so no cycle forms.
