@@ -1,6 +1,6 @@
 # query-floor-table: journal
 
-State: ready for review (r1: final table on master in docs/perf/query-floor-wiki.md; C-logs identity 261224-185404-64369c pending)
+State: ready for review (final table on master in docs/perf/query-floor-wiki.md; the 0.8x misses carry to query-fixed-cost, D230; C-logs identity 261224-185404-64369c pending)
 Quest: .campaign/xapiand/quests/query-floor-table.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
