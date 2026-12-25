@@ -1,12 +1,12 @@
 # log-full-turn: journal
 
-State: in progress (round 8: D14 D15, local runs)
+State: ready for review (round 8: D14 D15, design re-check needed before evidence)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
 - Round 8 (design re-check CHANGES at 8906de8e5: D14 blocking, D15, D16, N9; the lead's ruling Xapiand:9041d152e).
-  Code and tests bdced24be.
+  Code bdced24be and c712c167f (the hold switch), tests through b4a0f05f5.
   - D14: class "no call leaves the listing while `measures_mtx_` is held, and no owe schedules once the stop began".
     Calls under the lock, swept (pool.cc): `measure_open` (map find/emplace), `measure_closed` (find/erase),
     `settled_unpinned` (find + `LogMeasure::settle()`, atomics only; it answers "owes again" and calls no hook). The
@@ -50,7 +50,12 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
     | moved, no-d15-r8 (over bdced24be, test before 6d3757aaa) | FAIL on D15: attempt 3 reaches the path, the second FLUSH answers 200 (joined the skipped flight). Attempts 1-2 false-failed the D12 check (nothing unapplied): 6d3757aaa |
     | moved, no-d1-r8 (over bdced24be, test 40db26bd5) | FAIL only on `completes its owed checkpoint`: FLUSH refused, precondition noted, no skipped flight |
     | moved, no-d12-r8 (over bdced24be, test b4a0f05f5) | FAIL on the D12 check and the D15 check, both 500 from the hold's sleep (`task::sleep_until on a scheduler without timers`): confounded, fixed by c712c167f |
-    | at c712c167f: moved head, no-d15-r8, no-d12-r8, no-d1-r8 | (running) |
+    | moved, head (c712c167f) | OK attempt 1: both FLUSHes refused, flight held, owed checkpoint completes skipped, closes 0 B |
+    | moved, no-d15-r8 (over c712c167f) | FAIL only on D15: the second FLUSH answers 200 (joined the skipped flight) |
+    | moved, no-d12-r8 (over c712c167f) | FAIL only on D12: attempt 1 None (nothing unapplied), attempt 2 FLUSH 200, checkpointed past the barrier |
+    | moved, no-d1-r8 (over c712c167f) | FAIL only on `completes its owed checkpoint` (no skipped flight: the D15 step notes it and passes on) |
+    | unit test_log_full_turn head, no-d14-r8 (rebuilt over c712c167f) | OK 24; FAIL, deadlocked (as above) |
+    unpinned, A2 and failed ran at bdced24be: c712c167f changes only the hold switch, which those cases do not set.
 
 ## Next
 
