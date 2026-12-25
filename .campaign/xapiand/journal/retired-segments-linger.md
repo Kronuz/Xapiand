@@ -62,7 +62,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); probe-build reproducer 261225-005811-b09629 (debounce 60 s, delay 10 s: first run 261225-005042-596f92 10/10), plain S 261225-005808-f3838e (delay 0 8/10, delay 10 s 0/10; first run 261224-234912-08b3cb: delay 0 5/10, delay 10 s 0/10) |
-| A2 | docs/perf/retired-segments-linger.md "W14": strict 261225-015826-e85d1d on the forced load: dirty and stripped carry one worker (0.12-0.48 ms per request, the pass's wall), merged none, stack sample 261225-015827-f6a2d6 (first 261224-234741-07a12f) |
+| A2 | docs/perf/retired-segments-linger.md "W14": strict 261225-015826-e85d1d on the forced load: dirty and stripped carry one worker (0.12-0.48 ms per request, the pass's wall), merged none, stack sample 261225-015827-f6a2d6 (run_merge -> merge_layout on the worker) |
 | A3 | docs/perf/retired-segments-linger.md "Fix": quest merges-settle-at-stop, criteria, open reclaims old directories (yes) |
 | A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exit 1 on every 224 MB load and 0 on every merged one, in 261225-005808-f3838e and 261225-005811-b09629 |
 
