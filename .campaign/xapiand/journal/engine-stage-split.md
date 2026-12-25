@@ -64,7 +64,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | `docs/perf/engine-stage-split.md` "Split" (in progress): r1 strict 261224-205414-be6e9b, 261224-205415-41cda8; builds 261224-205239-f3ad1a, 261224-205240-6854ac; load 261224-205331-4f52eb |
+| A2 | `docs/perf/engine-stage-split.md` "Quests" (in progress): profile 261224-205823-2efc1c (qfw load 261224-205821-ce6520); CPU probe c1 261224-221548-4c822b (pending) |
 
 ## Result
 
