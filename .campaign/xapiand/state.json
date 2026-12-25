@@ -18189,6 +18189,21 @@
         ]
       },
       "text": "cluster-flakes landed: unlocks routing-504-window"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T21:28:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T21:28:05",
+      "by": "campaign",
+      "closed": "waiting on msgpack-map-pool, doc-views-strata, doc-views-prospect (started) and log-full-turn; S5 after",
+      "id": "msg-1444",
+      "settles": {
+        "todo": "2156f6c0"
+      },
+      "text": "to do, critical path first:\ntodo: resume indexing-allocations (nothing moved it for 2 h: S1 B1 fixed; design check confirm jobs 261224-194342-a548d2 261224-194344-8604d6 261224-194345-453015 261224-194346-bec0e6; new): `campaign status indexing-allocations`, or park it with a reason"
     }
   ],
   "pins": [
