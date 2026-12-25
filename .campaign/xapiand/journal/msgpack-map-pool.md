@@ -1,6 +1,6 @@
 # msgpack-map-pool: journal
 
-State: waiting on jobs 261224-202721-198c81 261224-202724-bb258b 261224-202728-2fb49c 261224-202731-da84ec 261224-202734-cadaa5 261224-202738-2755cb 261224-202742-16054f 261224-202745-a36ce8 261224-202748-b01c38 261224-202759-861eb7 261224-202802-04b3bf 261224-202818-1d83a0
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-map-pool.md (the lead's; never edit it)
 
 Code: Kronuz/msgpack, worktree /Users/kronuz/code/Kronuz/msgpack-wt/xapiand/msgpack-map-pool, branch
