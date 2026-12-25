@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: waiting on jobs 261225-080941-d6d377 261225-080942-9627ec 261225-080955-6fdf06 261225-080956-5d1d22 261225-080957-d6939d 261225-080958-a4cccf 261225-081000-8d0041 261225-081001-4049ef
+State: ready for review
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
