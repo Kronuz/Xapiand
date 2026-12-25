@@ -30,6 +30,11 @@ None: a measurement; probe builds stay on local branches.
 - Lead, 2026-12-24 (D231): the engine stage carries C-wiki's misses at the median (query-fixed-cost
   design check Xapiand:8908f7b79, F1); this quest measures before any engine quest starts.
 
+- Lead, 2026-12-24 (query-fixed-cost design check F7, Xapiand:428967fcb): engine parity is not
+  enough; each class's target is X's engine stage less its residual (and/count 3-8 us at the band,
+  10-15 by per-query medians; phrase/count 3-20, 7.6-12.6; and/search 26-31), so the quests this one
+  names set their first criterion below X's engine by that residual.
+
 ## May land early
 
 The note and its scripts.

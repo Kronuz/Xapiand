@@ -20,11 +20,12 @@ states how much of each C-wiki class's gap it closes.
   predicted cut; reviewed (lens design) before code.
 - A2 Per change, an identity test across builds: every response's status, headers and body equal
   between the before and after binaries, with a check that fails on one changed byte (a mutant); a
-  cached value also reads correctly after a settings change, a delete and recreate, and with nested
-  `twitter` and `twitter/user`. A before/after under `strict`, A/A beside it, at the median and p99,
-  in `docs/perf/query-fixed-cost.md`.
+  cached value also reads correctly after a settings change on a live index, a delete and recreate,
+  and with nested `twitter` and `twitter/user`. Each change's cut is proved by the per-stage stamp
+  deltas under `strict` (A/A beside them); the wall before/after, median and p99, is the
+  no-regression check, in `docs/perf/query-fixed-cost.md`.
 - A3 The final table under `exclusive` on master's candidate: the C-logs agg cells at most 0.8x X at
-  p50 and p99; every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per
+  p50 and p99 over at least five rounds (the median round decides; fixed cost has no role there); every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per
   class (median, not mean); losses stated; Linux VM rows beside them (cross-platform rule), not gating.
 - A4 The suite passes at the landed code; TSan on the changed request path when a change touches
   threads or loops.
@@ -45,6 +46,12 @@ response byte (A2's identity).
 
 - Lead, 2026-12-24 (D230): D198's floor stands; query-floor-table lands its table as the record and
   this quest carries the misses. Design first (A1), since the remaining cost is spread across stages.
+
+- Lead, 2026-12-24 (design re-check, Xapiand:428967fcb): F7 fixed at Xapiand:e7c4c171e (the
+  residual per class at engine parity); N8 makes the stamp deltas A2's proof of each cut; N10, the agg
+  cells read over five exclusive rounds; N12 (the fast path's test through pass_gates, no cluster
+  server) and N13 (a settings change on a live index in idcross) are this quest's tests; N11
+  (QueryDSL and prepare, 10.6-14.2 us, unranked) is split before change 5 is ranked final.
 
 ## May land early
 

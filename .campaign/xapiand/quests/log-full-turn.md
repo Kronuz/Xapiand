@@ -58,6 +58,7 @@ Lead, 2026-12-24 (converge): ruling: The mechanism stands: owed is cleared only 
 - Lead, 2026-12-24 (D10): the moved case logs the skip's precondition before the skip (head and mutant both show it), and the no-d1 job's failing check must be the owed checkpoint's completion, not "none of 5 attempts".
 - Lead, 2026-12-24 (round 8, design re-check D14, Xapiand:dc0445129): `owe` does nothing when the debounce's `touch` fails (after Stop 2), since the close checkpoints what applied; the committer_commit fallback goes. The measure registry never calls out while holding `measures_mtx_`: it decides under the lock and schedules after unlocking. The lifecycle table gains rows for the stop events (Stop 2's debounce stop, set_control(nullptr), Stop 3's closes). Tests: the reentrant-listing deadlock test (a thread joined with a timeout, failing at 8906de8e5) and D15's joined-flight condition (a mutant dropping shard.cc:874's check must fail).
 - Lead, 2026-12-24 (N7): a FLUSH at a non-leader whose barrier is refused answering 500 and stopping at that key is a hunt row, not this quest's.
+- Lead, 2026-12-24 (round 8 re-check APPROVE, Xapiand:b03002611): D17 (two owe-site changes proved by reading only), D18 (no stop-table row for an abandoned stop), N10 (the write path's own commit-now fallback, pre-existing) and N11 (a strata close_refused payload hook would retire the listing and its lock) are hunt rows, not this quest's; evidence runs at the approved head.
 
 ## May land early
 
