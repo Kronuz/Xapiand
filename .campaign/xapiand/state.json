@@ -29410,18 +29410,54 @@
         "src/index_resolver_lru.cc",
         "src/index_resolver_lru.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T19:43:38",
+          "ci": {
+            "carried": true,
+            "commit": "4c340874a8f30d8d6b98cbfd835f101463cbe8bb",
+            "runs": [
+              51674884518
+            ]
+          },
+          "commit": "d6d3961790e86c52e41baf1e0440798244fbb1f5",
+          "criteria": {
+            "A1": "261224-160304-b52b7d (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261223-234235-d1e45c",
+            "A2": "261224-160303-ebf924 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261223-234235-d1e45c",
+            "A3": "261224-160303-ebf924 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files), 261224-160304-b52b7d (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261224-172026-ca5920",
+            "A4": "261224-160256-4860a9 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "4c340874a8f30d8d6b98cbfd835f101463cbe8bb",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-160256-4860a9",
+              "level": "light",
+              "seconds": 1254.8,
+              "state": "done",
+              "what": "delete-race-whole check build-test at 4c340874a8f3"
+            }
+          ],
+          "final": true,
+          "from": "0b758e14b9769eb630407f00f6fa066ad3f1f445",
+          "reason": "",
+          "tested": "48353c8aae756a5304825d28b1bc7777772e1730"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-24T19:40:24",
+      "updated": "2026-12-24T19:43:49",
       "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
     },
     "dir-shared-lock": {
