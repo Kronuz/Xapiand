@@ -30286,10 +30286,49 @@
         }
       ],
       "journal": "../Xapiand-wt/xapiand/doc-views-strata",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T22:42:20",
+          "ci": {
+            "commit": "159c2ff682084e07862da23d76687b3fdeadff10",
+            "runs": [
+              51675772138
+            ]
+          },
+          "commit": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "criteria": {
+            "A1": "261224-160932-679bf5; fails without: 261224-160936-5831b5",
+            "A2": "261224-160942-a44485; fails without: 261224-160946-7f8d4a",
+            "A3": "261224-160950-773e94; fails without: 261224-160955-fc8548",
+            "A4": "261224-164531-bb7a05, 261224-161018-a297c6, 261224-173037-9ff6e6, 261224-175612-c6ba46",
+            "A5": "[artifact] docs/mechanisms/document-views.md at strata:159c2ff6"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "159c2ff682084e07862da23d76687b3fdeadff10",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-164531-bb7a05",
+              "level": "light",
+              "seconds": 572.3,
+              "state": "done",
+              "what": "doc-views-strata check suite at 159c2ff68208"
+            }
+          ],
+          "final": true,
+          "from": "153f0d02e74695c196cf40611790bec84e97828a",
+          "reason": "",
+          "tested": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "waived": {
+            "261224-161011-c91d90": "superseded: built four of five fuzz targets; 261224-173037-9ff6e6 replays all five under ASan at the same code and passed"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -30297,9 +30336,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T20:35:12",
+      "updated": "2026-12-24T22:42:43",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
