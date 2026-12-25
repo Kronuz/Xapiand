@@ -38,6 +38,8 @@
 //   not-newer  a member whose issuer caches its answer an hour: the first renewal saves, every later
 //            round gets the same certificate, logged "no newer", backing off, nothing saved (R4)
 //   reload-throws  the first reload throws: a warning, a backoff, and the next round renews (R6)
+//   close-join  a join's admission in the root when node 1 stops: the root's close answers it, the
+//            transport drains, the stop ends in time and throws nothing
 //   xapiand_cluster_test_cert_renewal [case]
 
 #include "cluster/cert_renewal.h"
@@ -406,6 +408,53 @@ void test_seed_rejoin() {
 	groups.reset();
 }
 
+// A join whose admission is in the root when the founder stops: the root's close answers it (unavailable), so
+// the join service's hook returns, the transport drains and the stop ends; none of it throws.
+void test_close_join() {
+	Founded f("test_cert_renewal_close_join");
+	std::string token;
+	CHECK(until([&] {
+		std::promise<std::optional<cluster::IssuedToken>> p;
+		auto t = p.get_future();
+		f.one->at_home([&] { f.one->mint_token(std::nullopt, 0, [&p](std::optional<cluster::IssuedToken> i) { p.set_value(std::move(i)); }); });
+		auto issued = t.get();
+		if (issued)
+			token = issued->text;
+		return issued.has_value();
+	}, bounds::token_issue));
+	// The root's chore waits on the gate: the admission stays in the root until the stop's close has begun.
+	std::promise<void> open;
+	auto gate = open.get_future().share();
+	CHECK(f.groups->chore().post_call([](void* p) { static_cast<std::shared_future<void>*>(p)->wait(); }, &gate));
+	std::thread joiner([&] {
+		try {
+			cluster::join_cluster(f.dir / "three", token, {{"127.0.0.1", f.one->port()}}, "three", 10s);
+		} catch (const std::exception&) {
+			// refused unavailable, or cut: the founder stopped
+		}
+	});
+	CHECK(until([&] { return f.one->join_service().verified() >= 1; }, 10s));
+	std::this_thread::sleep_for(300ms);  // the request reaches the root, whose work waits on the chore
+	std::thread release([&open] {
+		std::this_thread::sleep_for(1s);  // past the close's first step on the home loop
+		open.set_value();
+	});
+	const auto began = std::chrono::steady_clock::now();
+	std::string thrown;
+	try {
+		f.one->stop();
+	} catch (const std::exception& e) {
+		thrown = e.what();
+	}
+	const auto took = std::chrono::steady_clock::now() - began;
+	std::printf("  the stop took %lld ms%s%s\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()),
+				thrown.empty() ? "" : ", threw: ", thrown.c_str());
+	CHECK(thrown.empty());
+	CHECK(took < 8s);
+	release.join();
+	joiner.join();
+}
+
 void test_not_newer() {
 	Founded f("test_cert_renewal_not_newer");
 	IssuerMember member(f, 0s, 3600s);  // every answer past the first is the first certificate again
@@ -441,7 +490,7 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"renew", test_renew},		  {"skew", test_skew},				{"issued", test_issued},
 						  {"retired", test_retired},	  {"copy", test_copy},				{"seed-rejoin", test_seed_rejoin},
-						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}};
+						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}, {"close-join", test_close_join}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
