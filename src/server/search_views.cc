@@ -367,7 +367,7 @@ requests_summary(std::string_view method, int status)
 	};
 	thread_local std::vector<Child> children;
 	for (const auto& child : children) {
-		if (child.status == status && child.method == method) {
+		if (false && child.status == status && child.method == method) {
 			return *child.summary;
 		}
 	}
