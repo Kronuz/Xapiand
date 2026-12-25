@@ -31700,7 +31700,6 @@
       ],
       "consumes": [],
       "files": [
-        "tests/test_engine_strata*.cc",
         "docs/dev/strata-fields.md"
       ],
       "history": [
@@ -31747,7 +31746,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-25T03:37:02",
+      "updated": "2026-12-25T12:47:10",
       "worktree": "../Xapiand-wt/xapiand/drop-open-verify"
     },
     "drop-replicas": {
