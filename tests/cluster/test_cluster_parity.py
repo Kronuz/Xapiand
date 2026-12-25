@@ -109,21 +109,32 @@ def create(nodes: list[t.Process], cluster: bytes, at: t.Process, index: str, sh
     st, said = t.landed(partial(t.http_put, at.http, f"/{index}/", json.dumps({"_settings": settings})))
     check(200 <= st < 300, f"{index}: create at {at.name} lands ({st} {said[:150]})")
     markers: dict = {}
+    why = [""]  # placed_as's reason at the last look, for the check's message
 
     def placed() -> bool:
         markers.clear()
         markers.update(t.shard_markers(nodes, index))
         if shards == 1:  # a one-shard index keeps its group at its path, no `.__N`
-            return any((p.data / index / "group").exists() for p in nodes)
-        return t.placed_as(markers, shards, copies, cluster) == ""
+            why[0] = "" if any((p.data / index / "group").exists() for p in nodes) else "no node keeps its group"
+        else:
+            why[0] = t.placed_as(markers, shards, copies, cluster)
+        return why[0] == ""
 
-    check(t.until(placed, 15.0, 0.25), f"{index}: {shards} shard(s) x {copies} placed")
+    check(t.until(placed, 15.0, 0.25), f"{index}: {shards} shard(s) x {copies} placed ({why[0] or 'as wanted'})")
     return markers
 
 
 def holders(nodes: list[t.Process], index: str) -> list[str]:
-    """The nodes keeping any directory of `index`: a shard's marker, or the one-shard index's group."""
-    return sorted(p.name for p in nodes if (p.data / index).exists() and any((p.data / index).iterdir()))
+    """The nodes keeping any directory of `index`: a shard's marker, or the one-shard index's group. A directory the
+    node drops while it is listed is gone."""
+
+    def keeps(p: t.Process) -> bool:
+        try:
+            return any((p.data / index).iterdir())
+        except FileNotFoundError:
+            return False
+
+    return sorted(p.name for p in nodes if keeps(p))
 
 
 def test_views(binary: str, root: Path) -> None:
