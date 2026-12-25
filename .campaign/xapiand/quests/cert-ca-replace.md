@@ -32,6 +32,9 @@ Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluste
 - Lead, 2026-12-25: tests/cluster/test_root_pin_index.cc moves to indexing-allocations (its pin bump
   changes `placement::root::transaction`'s third argument there); it rejoins this set once
   indexing-allocations lands and this branch merges master.
+- Lead, 2026-12-25 (msg-1474): the consensus pin bump stays this quest's, with its identity.cc
+  port; CMakeLists.txt rejoins this set once indexing-allocations (strata and prospect pins only)
+  lands.
 
 - Lead, 2026-12-17 (cert-renewal B3 (a)): its own quest after renewal; still required for the first release (D195). Formats change before the first release on proof (formats open until release); the design review rules them before building.
 - Lead, 2026-12-23 (design revision 2): Q8 persist then load, so `trusts` means what survives a

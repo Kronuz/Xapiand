@@ -31,6 +31,11 @@ quest depending on it can start before it lands.>
   strata's f6bc278: cert-ca-replace needs 2aa14c6 (a graceful Control close is no node gone; SSL
   calls on a cleared error queue), a descendant of f6bc278, and drops its own CMakeLists.txt edit
   once this lands (cert-ca-replace is after this quest).
+- Lead, 2026-12-25 (supersedes the line above, msg-1474): consensus stays at bc89f1a here.
+  2aa14c6 does not build without src/cluster/identity.cc's port to consensus c9620a7's ct::join,
+  which is cert-ca-replace's (e9fc2c49b..0ccef3eec). This quest bumps strata and prospect only;
+  cert-ca-replace bumps consensus with its identity.cc change and takes CMakeLists.txt back once
+  this quest lands.
 
 - Lead, 2026-12-23: split from indexing-throughput by converge (its outcome, 2x X, holds on macOS at
   3.4x / 4.3x). First step: a design assignment (strong, high); msgpack and strata changes are their
