@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working (S5b: D3.3, the seal; probe 261225-124903-84c92f at wip/indexing-allocations/s5b). S5a passed at 661c87eb5
+State: ready for review at 096faf984 (S5b: D3.3, the seal, N20, N21; S5a passed at 661c87eb5)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
