@@ -58444,9 +58444,10 @@
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
         "query-fixed-cost",
-        "engine-stage-split"
+        "engine-stage-split",
+        "retired-segments-linger"
       ],
-      "updated": "2026-12-24T20:38:07",
+      "updated": "2026-12-24T23:26:50",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
