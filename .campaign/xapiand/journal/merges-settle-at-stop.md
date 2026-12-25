@@ -1,6 +1,6 @@
 # merges-settle-at-stop: journal
 
-State: working
+State: ready for review at 2190d29ebf6f544e921d778b1b477a13bc026da2
 Quest: .campaign/xapiand/quests/merges-settle-at-stop.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
