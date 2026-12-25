@@ -1,6 +1,6 @@
 # cluster-test-resend: journal
 
-State: ready for review
+State: waiting on jobs 261225-172204-4c6ac6 261225-172207-2e3b41 261225-171946-beeeda 261225-171949-3e9ffa 261225-172401-8e427b
 Quest: .campaign/xapiand/quests/cluster-test-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,11 +24,11 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-171941-9961e9 (date tests, test_index_delete_http, cluster_process_single, `resend` stub check), pending; 261225-171944-4f4519 fails-without at mutant Xapiand:51ee9b8a3 (resent loops on every 503, the trial's form; dangling commit on HEAD), pending |
+| A1 | 261225-172204-4c6ac6 (date tests, test_index_delete_http, cluster_process_single, which runs check_resent first), pending; 261225-172207-2e3b41 fails-without: cluster_process_single at mutant Xapiand:9dc1b8c6c (resent loops on every 503, the trial's form; dangling commit on Xapiand:c257513ac), pending |
 | A2 | 261225-171946-beeeda (cluster_parity_delete_down, ctest --repeat until-fail:20), pending |
 | A3 | 261225-171949-3e9ffa (admission, schema_deadline, restore_deadline, delete_leader_down, until-fail:10 each at -j4 beside E1's load: ~/.scratch/xapiand/cluster-test-resend/run_a3.sh, E1's load_probe.py 4 hogs and open_probe.py, with a TERM handler so their cleanup runs), pending |
 | A4 | [artifact] docs/dev/flakes.md, section "A first write meets the open-deadline 503, and other loaded-suite races": the rule, its four sites, and the N1 exclusion of the parity DELETE cases (delete_leader_down, _writers, _removed, _twice keep one send; untouched in this diff) |
-| A5 | 261225-171955-98b568 (build-test), pending |
+| A5 | 261225-172401-8e427b (build-test at Xapiand:b54a1ffc6), pending |
 
 ## A3's runner (outside the file set: kept in scratch, hashed so the run can be repeated)
 
@@ -40,6 +40,12 @@ Nothing.
   sha256 3d54b6b948764bcc4983351d154f1ea95f564a558d68fd0b0f80fc11b5c18257
 - The probes are E1's (~/.scratch/xapiand/loaded-suite-flakes/) with a SIGTERM handler prepended so their cleanup
   (hogs killed, probe node terminated) runs; run as `sh run_a3.sh 10 4` from the build checkout.
+
+Superseded, not cited (their command or mutant predates check_resent's move into single; not cancelled by me):
+261225-171941-9961e9, 261225-171944-4f4519, 261225-171955-98b568.
+
+Lead message of 2026-12-25 (CMakeLists is cert-ca-replace's; run the stub check in `single`; hash the A3 script;
+admission slack accepted): done at Xapiand:c257513ac and in this journal.
 
 ## Result
 
