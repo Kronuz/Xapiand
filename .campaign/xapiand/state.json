@@ -209,6 +209,24 @@
       ],
       "evidence": 12
     },
+    "log-full-turn": {
+      "at": 1798160171.360446,
+      "base": {
+        "correctness": 1,
+        "design": 1
+      },
+      "decisions": [
+        {
+          "at": "2026-12-24T18:56:13",
+          "was": "converge log-full-turn: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge log-full-turn --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence."
+      }
+    },
     "memory-floor": {
       "at": 1797488359.390475,
       "base": {},
@@ -41407,7 +41425,8 @@
       "hunt": "A streamed write that fills",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -41416,7 +41435,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-24T15:33:10",
+      "updated": "2026-12-24T18:56:13",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {

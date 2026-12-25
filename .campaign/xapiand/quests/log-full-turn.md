@@ -52,6 +52,8 @@ None changed: checkpoint and turn semantics stay as documented. cert-ca-replace'
 - If the fix needs a change in strata, prospect or consensus (a follower's cut, the probe's
   acknowledgement), the journal names it and the contributor stops for the lead.
 
+Lead, 2026-12-24 (converge): ruling: The mechanism stands: owed is cleared only by settled() at an autocommit's end and rescheduled on the debounce (C1/C2), and a checkpoint's turn skips the ack=none barrier at a non-leader (D1). Rounds 5-6 changed proof, not design: the moved case raced a forward served by the resumed ex-leader; the case now asserts the skip's notice and retries attempts that do not reach the path. A design-lens check confirms this ends the class before more evidence.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 The A1 test, behind no switch: tests only.
