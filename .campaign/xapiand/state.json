@@ -44709,7 +44709,46 @@
       "updated": "2026-11-08T15:39:22"
     },
     "merges-settle-at-stop": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T03:26:05",
+          "base": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "blobs": {
+            "CMakeLists.txt": "100644:ea8e1647b52a541e3d09ce5df86c9c93d56e8cbf",
+            "docs/design/sync-at-first-commit.md": "100644:9ce686114496e930c394f0c246e0f145fe80a28b",
+            "docs/mechanisms/group-close.md": "100644:9e613e11e9e38e81aba5b37baaadc91dc285d18b",
+            "docs/mechanisms/index-on-the-log.md": "100644:e9fd893d44bc588c9ab4cdf8e4c874e8023e8b0c",
+            "docs/mechanisms/merges-settle-at-stop.md": "100644:552365d5f11605c16688cca0b0b92d416a86e776",
+            "include/strata/core/catalog_transitions.hh": "100644:d1638a758158ce7411ee140499aeda0f272db227",
+            "include/strata/core/index_merge.hh": "100644:8ba7fdace37b9268f223732341c3f51e9ae7923e",
+            "include/strata/core/index_open.hh": "100644:29cca00238bbbe9f970e51e8263994995ee9f9f6",
+            "test/defer_io_test.cc": "100644:8ee9b00ba815acd083aedbc99080b637ea4e56c9",
+            "test/index_test.cc": "100644:40a3e3b3151455776365e9b999f0f43fabcf34bd",
+            "test/merges_settle_test.cc": "100644:31c94b79a9be92984e9b33d64f7f26b9089b64fb"
+          },
+          "by": "review",
+          "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "criteria": "db228443025e0a52",
+          "diffs": {
+            "CMakeLists.txt": "4edc94f302df553f",
+            "docs/design/sync-at-first-commit.md": "722343d44a1dfacb",
+            "docs/mechanisms/group-close.md": "ccbd39fce0e72342",
+            "docs/mechanisms/index-on-the-log.md": "71f2d008daee5ef0",
+            "docs/mechanisms/merges-settle-at-stop.md": "8e671da6b8c800c1",
+            "include/strata/core/catalog_transitions.hh": "2adc3625191e47c0",
+            "include/strata/core/index_merge.hh": "6bb0b32d2770d971",
+            "include/strata/core/index_open.hh": "c6e98b64213a793c",
+            "test/defer_io_test.cc": "59706264b3a0aac8",
+            "test/index_test.cc": "169cd4900688cd87",
+            "test/merges_settle_test.cc": "6bdecc64443af99f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "de1e763e38bb66c9e119f052b21207e3a78f6959",
+          "reviewed": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "159c2ff682084e07862da23d76687b3fdeadff10",
       "branch": "quest/xapiand/merges-settle-at-stop",
@@ -44751,7 +44790,7 @@
       "risk": "high",
       "status": "review",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T03:15:19",
+      "updated": "2026-12-25T03:26:05",
       "worktree": "../strata-wt/xapiand/merges-settle-at-stop"
     },
     "metrics-fd-count": {
