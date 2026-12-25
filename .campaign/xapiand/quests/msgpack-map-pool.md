@@ -5,32 +5,47 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A Kronuz/msgpack map takes its index (control block, nodes, bucket array) from one pool per map,
+whose buckets only grow while the map lives (D2.1), with msgpack's owning-references-only shape kept
+(owner decision D227): table entries own their key and value, `_parent` stays weak, `_zone` stays
+shared, the pool owns only its chunks, and a part moved out of a map holds a pool count so nothing a
+user holds dangles. A scalar no longer allocates a zone (D2.3, new beyond the candidate). Xapiand's
+pin moves to the landed commit. The design is indexing-allocations' D2 in Xapiand's
+docs/design/indexing-allocations.md, accepted at Xapiand:a73d39d18 (design check B1 confirmed by
+261224-194344-8604d6); the start is the bake-off candidate msgpack:4da816d (branch
+quest/xapiand/msgpack-map-blocks-b-grow-only, from d742bf3).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Counts: a map's first search allocates one pool chunk and a scalar none; msgpack's alloc_test
+  counts fail at main and pass at the head (tagged `--fails-without` at main).
+- A2 Parts kept past their map under ASan pass, and fail at the mutant where `Pool::release()`
+  destroys the pool regardless of `_live` (`--fails-without`).
+- A3 Allocations equal frees across the suite's counted cases, failing at the mutant that never
+  gives the hold back; a value refilled with maps of alternating sizes keeps no allocation over 1,000
+  cycles, failing at d742bf3 (the stranded bucket arrays, design check B1).
+- A4 Parts released on another thread pass under TSan; a nested map modified after its search and a
+  scalar-born value assigned a map keep their values (checked by value, not count).
+- A5 Xapiand's counted load at the new pin (indexing-allocations' counts harness, C-logs and C-wiki)
+  stays at or under 136.4 / 305.5 allocations per document with D2.3 lowering the scalar zones, and
+  the msgpack suite, fuzz targets and benchmarks build and pass; docs (ARCHITECTURE.md, a mechanism
+  note under docs/) state the ownership table and the grow-only rule.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides msgpack:map-pool: the map's memory layout changes, the public API (`MsgPack&` into a map,
+iteration, copies, moves) does not. Consumers: Xapiand (pinned), Detent if it uses msgpack (tell its
+lead before landing).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-24: the candidate's bake-off probes (test/bakeoff/) do not land; the alloc_test cases
+  do. D2.3 is new work; if it threatens the pool's landing it may split.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None: the map's layout is the review's subject.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 Productionize 4da816d (no bakeoff/), add D2.3 and the six tests (implementation, strong tier, high).
