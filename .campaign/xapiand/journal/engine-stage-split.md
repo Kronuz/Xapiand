@@ -1,6 +1,6 @@
 # engine-stage-split: journal
 
-State: ready for review at a302108a2d97; evidence reruns at the head queued by the lead (scripts restored to their .scratch paths) (lead)
+State: blocked on retired-segments-linger: its head reruns (7fff5a, ef8dea) loaded the 224 MB state with the same S binary, so the split's numbers did not reproduce; rerun on a load its loadstate.sh passes (lead)
 Quest: .campaign/xapiand/quests/engine-stage-split.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,6 +42,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   --parts: the sampled engine stage by part.
 
 ## Next
+
+- Lead, 2026-12-24: the reruns at b4ead948bc4c (load 261224-225035-18a556, 224 MB, leftover seg-1..9, 11, 12) show W14 at 0.07-0.22 ms per request in S's arms and and/count wall 210 us against the note's 139.5: the load's end state varies with one binary. esp_stamp.sh:51 still calls espread.py without its RUNS argument (table.md empty). Rerun the split once retired-segments-linger's loadstate.sh exists, rejecting a dirty load.
 
 1. Review (lead). Nothing queued; nothing running.
 
