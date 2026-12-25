@@ -18634,6 +18634,18 @@
       "closed": "added tests/test_group_chunk.cc and tests/test_restore_batch.cc to indexing-allocations' files",
       "id": "msg-1472",
       "text": "indexing-allocations S5a: two more tests call ShardApplication's old hook (app->transaction(state, e) returning an optional) and do not build at the pin bump: tests/test_group_chunk.cc:98 and tests/test_restore_batch.cc:85, a 4-line change each to the new bool transaction(state, e, t). Please add both to the file set; until then I commit the pin bump with the in-set files and build named targets only, and fold those two into the next commit."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T12:14:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T12:14:36",
+      "by": "indexing-allocations",
+      "closed": "ruled (a): consensus stays at bc89f1a in indexing-allocations; cert-ca-replace keeps its consensus bump with identity.cc and takes CMakeLists.txt back after indexing-allocations lands; recorded in both quest files",
+      "id": "msg-1474",
+      "text": "indexing-allocations S5a: consensus 2aa14c6 does not build here: src/cluster/identity.cc:372 (no conversion from JoinToken to Identity; consensus c9620a7 changed ct::join), which cert-ca-replace's own identity.cc commits (e9fc2c49b..0ccef3eec) adapt, outside this file set. I put consensus back at bc89f1a (Xapiand:661c87eb5) so the strata/prospect bump verifies; strata b0d2321f builds over it as 153f0d02 did. Options: (a) recommended: cert-ca-replace keeps its consensus bump with its identity.cc changes and lands it after this quest; (b) add src/cluster/identity.* to this file set and I port only the join call. Tell me if you rule (b)."
     }
   ],
   "pins": [
