@@ -53256,7 +53256,8 @@
         "test/merge_positions_test.cc",
         "test/background_merge_test.cc",
         "test/CMakeLists.txt",
-        "docs/mechanisms/merge-positions.md"
+        "docs/mechanisms/merge-positions.md",
+        "docs/mechanisms/document-views.md"
       ],
       "journal": "../Xapiand-wt/xapiand/prospect-merge-positions",
       "landed": [],
@@ -53270,7 +53271,7 @@
       "risk": "high",
       "status": "review",
       "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
-      "updated": "2026-12-25T14:30:42",
+      "updated": "2026-12-25T14:33:32",
       "worktree": "../prospect-wt/xapiand/prospect-merge-positions"
     },
     "prospect-min-should-match": {
