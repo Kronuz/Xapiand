@@ -18091,6 +18091,57 @@
         "todo": "4e48db02"
       },
       "text": "to do, critical path first:\ntodo: resume query-floor-table (its journal waits on jobs 261224-160907-75916a, 261224-160937-b334f5, 261224-160942-739ce9, 261224-160947-15c902, 261224-160951-311af6, 261224-160955-7c9134, 261224-160959-dbd435, 261224-161003-094045, 261224-161008-81eb52, 261224-161012-683ca2, 261224-161015-bef3de, 261224-161019-cadb31, 261224-161023-dc211e, 261224-161027-d6b7bb, 261224-161031-0d0d33, 261224-161035-99dfc1, 261224-161039-96c1a5, 261224-161044-e36905, 261224-161048-c4439b and 261224-161052-024144, which ended (done, failed, timeout) 1 min ago; new): `campaign status query-floor-table`, read them, or park it with a reason"
+    },
+    {
+      "at": "2026-12-24T19:10:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1437"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T19:36:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T19:36:17",
+      "by": "campaign",
+      "closed": "doc-views-strata in review (correctness reviewer launched); indexing-allocations S1 check returned CHANGES B1, a design contributor is fixing it",
+      "id": "msg-1438",
+      "settles": {
+        "todo": "c9b96917"
+      },
+      "text": "to do, critical path first:\ntodo: review doc-views-strata (its journal says waiting on jobs 261224-160932-679bf5 261224-160936-5831b5 261224-160942-a44485 261224-160946-7f8d4a 261224-160950-773e94 261224-160955-fc8548 261224-161007-731528 261224-161011-c91d90 261224-161014-e73b9b 261224-161018-a297c6 (round 1 at strata:159c2ff6, pushed); then launch its correctness review; new): `campaign set doc-views-strata status=review`\ntodo: resume indexing-allocations (nothing moved it for 3 h: S1 design revised under D227, for the lead's design check; new): `campaign status indexing-allocations`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T19:41:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T19:41:58",
+      "by": "campaign",
+      "closed": "delete-race-whole landed (d6d396179); doc-views-strata's jobs read, in correctness review; master-rows-red waits for cluster-flakes (its lsof fix is in that quest's file)",
+      "id": "msg-1439",
+      "settles": {
+        "todo": "dd7546a3"
+      },
+      "text": "to do, critical path first:\ntodo: resume doc-views-strata (its journal waits on jobs 261224-160932-679bf5, 261224-160936-5831b5, 261224-160942-a44485, 261224-160946-7f8d4a, 261224-160950-773e94, 261224-160955-fc8548, 261224-161007-731528, 261224-161011-c91d90, 261224-161014-e73b9b and 261224-161018-a297c6, which ended (done, failed, timeout) 80 min ago; new): `campaign status doc-views-strata`, read them, or park it with a reason\ntodo: land delete-race-whole (nothing keeps it from landing; new): `campaign land delete-race-whole`\ntodo: resume master-rows-red (nothing moved it for 65 min: blocked on cluster-flakes (the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, its file); the A1 doc and arm64 harness fixes landed as an increment at 17e87ba91; new): `campaign status master-rows-red`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-24T20:51:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-24T20:51:11",
+      "by": "campaign",
+      "closed": "cluster-flakes landed",
+      "id": "msg-1440",
+      "settles": {
+        "todo": "38357192"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-flakes (its journal waits on jobs 261224-185134-90b609, 261224-185138-2207a7, 261224-185141-b1e087, 261224-185143-bcab56, 261224-185145-dc2c50, 261224-185148-1d1b26, 261224-185201-a5459f, 261224-185203-ac44bd, 261224-185205-3d9e10, 261224-185208-d74b26, 261224-185210-6033cc, 261224-185212-0f220c, 261224-185215-d93968, 261224-185219-8ce7ca, 261224-185306-21f4b7, 261224-185225-8baeb8 and 261224-185309-34c112, which passed 2 min ago; new): `campaign status cluster-flakes`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -23683,17 +23734,66 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T20:54:14",
+          "ci": {
+            "carried": true,
+            "commit": "8b8abc0f5e05af67869fcb4628111137bea4a574",
+            "runs": [
+              51697450110
+            ]
+          },
+          "commit": "9b99678aea91595ba0a220ab92dc819b050bdb94",
+          "criteria": {
+            "A1": "261224-185201-a5459f (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185203-ac44bd (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185205-3d9e10 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185208-d74b26 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185134-90b609 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185141-b1e087 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185145-dc2c50 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185309-34c112 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files); fails without: 261224-185138-2207a7, 261224-185143-bcab56, 261224-185148-1d1b26",
+            "A2": "261224-185210-6033cc (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files), 261224-185219-8ce7ca (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files); fails without: 261224-185212-0f220c, 261224-185215-d93968, 261224-185306-21f4b7",
+            "A3": "261224-185205-3d9e10 (passed at 6d22fd8346f1; only 1 merge from main since, none touching its files)",
+            "A4": "CI green at 8b8abc0f5e05 (carried to 9b99678aea91 across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "b7165f90b2f7ea618f198d2b651c689d530c98b9",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-185309-34c112",
+              "level": "light",
+              "seconds": 1047.9,
+              "state": "done",
+              "what": "cluster-flakes check build-test at b7165f90b2f7"
+            }
+          ],
+          "final": true,
+          "from": "2ad007cc1cbf75d05469234992998602fd342f72",
+          "reason": "",
+          "tested": "9b99678aea91595ba0a220ab92dc819b050bdb94"
+        }
+      ],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-24T01:31:00",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "9b99678aea91",
+          "at": "2026-12-24T01:31:00",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Job 261223-193521-afd0ca (A1 fix, cold_lagging 20 runs): 19/20; run 16 failed 'node3 stops: node1 runs alone' because node3 did not exit 35 s after SIGTERM. Its sample (in the job log, after 'threads of node3'): main in XapiandManager::join() manager.cc:1661 -> Logging::finish(int) logger.cc:1514, a timed wait on a future (28 of 29 samples); the LOG thread (LogWorker::operator() logger.cc:1288) parked in its own timed wait; workers parked. So the exit hangs in the logger's finish, not in the cluster: find which wait never ends (the future finish waits on vs the worker's condition) in the logger version the slot built, and whether the 5 s exit cap applies there. This is a candidate for the A3 SIGTERM defect too (exit 78 run in 6c260d)."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "Cluster process tests hold under suite load: their deadlines follow the mechanism they wait for",
-      "updated": "2026-12-24T02:28:29",
-      "worktree": "../Xapiand-wt/xapiand/cluster-flakes"
+      "updated": "2026-12-24T20:55:05",
+      "worktree": ""
     },
     "cluster-gate": {
       "accepted": {},
@@ -29330,7 +29430,42 @@
       "worktree": "../Xapiand-wt/xapiand/delete-intent-sync"
     },
     "delete-race-whole": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T19:40:24",
+          "base": "d0b1d608d524136afb0eae4b76009bb75d2fd0eb",
+          "blobs": {
+            ".scratch/delete-race-whole/mutant-settings-first.patch": "100644:84ea19e8f47a76535023ae2490743bd8187039ad",
+            ".scratch/delete-race-whole/race20.sh": "100644:2e43886132e950174bf103437dadd700f8be155c",
+            ".scratch/delete-race-whole/schema_probe.py": "100644:d7073409fb562d50c3ec8449b2e1f31ef664c2f2",
+            "docs/mechanisms/index-delete.md": "100644:93411fbf91452ec3d4f993ee34704b81ff47bb3e",
+            "src/index_resolver_lru.cc": "100644:7cce3bcf78c5b613bc27e6bfc964abf93c84f074",
+            "src/index_resolver_lru.h": "100644:de5cda13027a52e5b877898e56bb8b0abf505f33",
+            "src/manager.cc": "100644:e0c0143f6098f98f13fe643b1f5a33fd5a08c910",
+            "tests/test_index_delete_http.py": "100644:91e1c84ab66974337208e3a4db98772763e59c10",
+            "tests/test_index_delete_node.cc": "100644:3348c588f47ad1cd959ae7429bfdafc3943ebce9"
+          },
+          "by": "review",
+          "commit": "48353c8aae756a5304825d28b1bc7777772e1730",
+          "criteria": "4d42b52bc715d8c1",
+          "diffs": {
+            ".scratch/delete-race-whole/mutant-settings-first.patch": "1462a9f495fa5349",
+            ".scratch/delete-race-whole/race20.sh": "5411fa781e1e4d77",
+            ".scratch/delete-race-whole/schema_probe.py": "0036eec44eb1be5c",
+            "docs/mechanisms/index-delete.md": "8c289b680c774303",
+            "src/index_resolver_lru.cc": "cbf9037a6f5b7114",
+            "src/index_resolver_lru.h": "52a3be4dcf20165a",
+            "src/manager.cc": "adb81f77be7240ea",
+            "tests/test_index_delete_http.py": "b0db48c94608bc18",
+            "tests/test_index_delete_node.cc": "3f0875dccf3d97ba"
+          },
+          "findings": {},
+          "note": "",
+          "review": "e04b6e82a949d5bc811a6c1edead47ad0eaba9d7",
+          "reviewed": "48353c8aae756a5304825d28b1bc7777772e1730",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "query-floor-wiki"
       ],
@@ -29354,19 +29489,55 @@
         "src/index_resolver_lru.cc",
         "src/index_resolver_lru.h"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T19:43:38",
+          "ci": {
+            "carried": true,
+            "commit": "4c340874a8f30d8d6b98cbfd835f101463cbe8bb",
+            "runs": [
+              51674884518
+            ]
+          },
+          "commit": "d6d3961790e86c52e41baf1e0440798244fbb1f5",
+          "criteria": {
+            "A1": "261224-160304-b52b7d (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261223-234235-d1e45c",
+            "A2": "261224-160303-ebf924 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261223-234235-d1e45c",
+            "A3": "261224-160303-ebf924 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files), 261224-160304-b52b7d (passed at c9636f92a7ba; only 1 merge from main since, none touching its files); fails without: 261224-172026-ca5920",
+            "A4": "261224-160256-4860a9 (passed at c9636f92a7ba; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "4c340874a8f30d8d6b98cbfd835f101463cbe8bb",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-160256-4860a9",
+              "level": "light",
+              "seconds": 1254.8,
+              "state": "done",
+              "what": "delete-race-whole check build-test at 4c340874a8f3"
+            }
+          ],
+          "final": true,
+          "from": "0b758e14b9769eb630407f00f6fa066ad3f1f445",
+          "reason": "",
+          "tested": "48353c8aae756a5304825d28b1bc7777772e1730"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
-      "updated": "2026-12-24T16:02:20",
-      "worktree": "../Xapiand-wt/xapiand/delete-race-whole"
+      "updated": "2026-12-24T19:44:51",
+      "worktree": ""
     },
     "dir-shared-lock": {
       "accepted": {
@@ -29798,7 +29969,130 @@
       "updated": "2026-12-24T14:32:49"
     },
     "doc-views-strata": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-24T20:35:12",
+          "base": "153f0d02e74695c196cf40611790bec84e97828a",
+          "blobs": {
+            "bench/eager_open/eager_open.cc": "100644:fdc3904b742adb8e29d9530d87d30fa1ebfa900a",
+            "bench/hybrid/c1_strata.cc": "100644:36dd6cd9e5e35604e53679af0d059a9ff937a192",
+            "bench/idle_index/idle_index.cc": "100644:9089d1a99d072fd686a668508a5f1726a72473fc",
+            "bench/kv/kv_strata.hh": "100644:2fb8c98558275e58bb55a5dd06e234c87db556cd",
+            "bench/kv/probes/rocksdb-parity/checkpoint-floor.cc": "100644:91989162b4e67f0bef2fccfe9491863361b0ab48",
+            "bench/kv/proto/bufmem.cc": "100644:45b495547748e7d55aededce37170fa31d16c922",
+            "bench/shared_reader/acquire.cc": "100644:0336e913098a26e13e84dfd7a93dabc7a2adcd89",
+            "docs/mechanisms/document-views.md": "100644:3c39640a9b003df8f73597911b3c3bd97a305594",
+            "fuzz/fuzz_command.cc": "100644:cf48deecdb688713297cc6ae9282c11321faf06b",
+            "fuzz/fuzz_stored.cc": "100644:e51afdb3a0dee99f211371b4491f3ddf650733db",
+            "include/strata/core/command.hh": "100644:94887524481834ce6ce83a782a511f0f542e0749",
+            "include/strata/core/index.hh": "100644:e36c3d5f6dc0bb1f7d240f17e83cdaf4eff12825",
+            "include/strata/core/index_apply.hh": "100644:52e1a9b0e8224619521d55662c86a74cfe0d7beb",
+            "include/strata/core/index_turns.hh": "100644:8be6551b42a06d2dda36a33da17cd825fc54e7ba",
+            "include/strata/core/reader.hh": "100644:c7d091ac6da9b54cd8609a10f67848409374eda5",
+            "include/strata/group/group.hh": "100644:b2de8bde406e8df1f16fa9e8ac3c8b9c8575285b",
+            "include/strata/placement/root.hh": "100644:5d60242a65027f38703292fa8b0ef73e3064f676",
+            "test/background_merge_test.cc": "100644:b051cde343b145a127f2893280d5cc21f4b30071",
+            "test/core_kv_test.cc": "100644:3e79b56d28b1e855e47ac325b8af85315d0ff4aa",
+            "test/digest_streams.cc": "100644:8d70ba19dd1ad65f27e4de53d4772b643a9bee80",
+            "test/directory_test.cc": "100644:087fd0d386fcfce831d680546aa4f77ec4bbe13e",
+            "test/field_check_map_test.cc": "100644:e4e20f9128337fc85c6767ed7f114ab49b896971",
+            "test/fields_test.cc": "100644:79c4102ab5d6386c2ae95f9d3ff51a11191cb47d",
+            "test/flush_memory_test.cc": "100644:c173a91d289316aec6a71af205691fae890ebd4b",
+            "test/format14_test.cc": "100644:6c3d91023a02b2d0ee44119aedd2dd57222dd0f8",
+            "test/group/blob_app.hh": "100644:ffae77577826d3bf509b5e922bbaecc3611f40a0",
+            "test/group/build_wait_test.cc": "100644:a26acce2279b473c6c44ae10255ca848dea65b1f",
+            "test/group/file_set_test.cc": "100644:684fa1c90e9fd8535137011cc4bf980d353316a8",
+            "test/group/footprint_test.cc": "100644:48e777aa9478ea6693e9683267a2c7135d3574c6",
+            "test/group/ingest_bench.cc": "100644:8087ca739230e8ca99296ecffff0e08de51be706",
+            "test/group/install_test.cc": "100644:34470610b40112b7f15aaa42a610b374cad10340",
+            "test/group/oracle.hh": "100644:841bd2cf610f541baf13d3e5655f6b193597c839",
+            "test/group/sim_test.cc": "100644:f5a56938f1c6a8a415efc74ed0fc089a8528e8cc",
+            "test/index_test.cc": "100644:d1fb842150fcfec879c004828df8d124c6720fc7",
+            "test/ingest_identity.cc": "100644:ce21bab001a1b9abd8780b0c08a12c2c3ec2da00",
+            "test/kv_test.hh": "100644:bffe6d4f26147ade127a809b34a98ccdbf6cb40e",
+            "test/lifecycle_test.cc": "100644:fed3207c68c5706f580e14afe36358f89d71ce79",
+            "test/merge_stream_test.cc": "100644:cbd6c30513936c09689587eeb4d44d3d6178dd63",
+            "test/parallel_ingest_test.cc": "100644:d4074afe918f98126ea0078414f106f0b4e46385",
+            "test/placement/leave_rows_bench.cc": "100644:8aa619d8dfe15e86f0d70c4da30ec16dab34e0c1",
+            "test/placement/leave_rows_test.cc": "100644:5c8fcf7486e9a2a7e48461a97f542ee5eb9c2c37",
+            "test/placement/repair_plan_test.cc": "100644:b54aed09e2233fd5bf2c02ee0eaafb9c0f0325e0",
+            "test/placement/root_group_test.cc": "100644:988ce469f93097f4d16759fd76c3cb155d55197e",
+            "test/placement/root_records_test.cc": "100644:423513fae04d567d9e43dbea42de85d9e8a686f4",
+            "test/prospect_parallel_ingest.cc": "100644:ca30ba7805e7bb5c2a7d2d19c954fed33f320bef",
+            "test/reader_check_test.cc": "100644:8c23f199c23fa8da3a5477b192e969e57d531857",
+            "test/reclaim_bg_test.cc": "100644:aa97643a59a19164d36dd677a7a9fda75afb4ea3",
+            "test/reclaim_test.cc": "100644:a26bd1c3803836e5e1685d7117e69c07c9277058",
+            "test/standalone_turn_log_test.cc": "100644:a6e09c86521b336c671ee1e6e6ea919bf9cdebe7",
+            "test/test_large_tx.cc": "100644:feb0e65882a290744a826947f66f841615ba381c",
+            "test/whole_records.hh": "100644:7c2d0c57e64d3bceadcbca1dc6edd004e7db18d9",
+            "test/write_buffer_reads_test.cc": "100644:9e49d60e1b0be8b3fa02b2a2fd162a68445bd35f",
+            "test/write_buffer_test.cc": "100644:8d9a1d985112fd818c98ec958a3cc857527bfa4e"
+          },
+          "by": "review",
+          "commit": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "criteria": "715f9892b0b37b62",
+          "diffs": {
+            "bench/eager_open/eager_open.cc": "8b6e5cc6e79d6f59",
+            "bench/hybrid/c1_strata.cc": "87835039551f7810",
+            "bench/idle_index/idle_index.cc": "644f23babcb6e004",
+            "bench/kv/kv_strata.hh": "776626e6bdf1e4d9",
+            "bench/kv/probes/rocksdb-parity/checkpoint-floor.cc": "2112aac069313be2",
+            "bench/kv/proto/bufmem.cc": "7a0c0008c2c7459a",
+            "bench/shared_reader/acquire.cc": "8951fbddccc4c195",
+            "docs/mechanisms/document-views.md": "c60bf4ad8a6f38b8",
+            "fuzz/fuzz_command.cc": "cc6858adf1940fec",
+            "fuzz/fuzz_stored.cc": "6e9e35aa48e61ace",
+            "include/strata/core/command.hh": "147ca619c63be30a",
+            "include/strata/core/index.hh": "6bc39dca2a818daa",
+            "include/strata/core/index_apply.hh": "b549d01a829b251c",
+            "include/strata/core/index_turns.hh": "928bb7ca364ffe67",
+            "include/strata/core/reader.hh": "04c342cbbe4b80ba",
+            "include/strata/group/group.hh": "af07ebcb75e7593b",
+            "include/strata/placement/root.hh": "60383e43f8b5cdbc",
+            "test/background_merge_test.cc": "e29fc30a51abeb17",
+            "test/core_kv_test.cc": "1f22192eb76b6ead",
+            "test/digest_streams.cc": "26197088f52b702c",
+            "test/directory_test.cc": "b1e65d07ec0144ef",
+            "test/field_check_map_test.cc": "d6b7fdd164386ff6",
+            "test/fields_test.cc": "ff8fb41c7d69d48c",
+            "test/flush_memory_test.cc": "1d3c830bff51d33a",
+            "test/format14_test.cc": "0e351049f750246a",
+            "test/group/blob_app.hh": "f97e1b7d6f9005b2",
+            "test/group/build_wait_test.cc": "9f8de024717086a9",
+            "test/group/file_set_test.cc": "a1f1acaeabd4b722",
+            "test/group/footprint_test.cc": "29ab7cadb46e147f",
+            "test/group/ingest_bench.cc": "4ea9a024b47e92b2",
+            "test/group/install_test.cc": "c66ea370e5232a3e",
+            "test/group/oracle.hh": "ef1a6467d4bbc035",
+            "test/group/sim_test.cc": "cf8326922d287c73",
+            "test/index_test.cc": "d63a57749f44b7b2",
+            "test/ingest_identity.cc": "b88e770160e8c53b",
+            "test/kv_test.hh": "d6161cf45c42d37c",
+            "test/lifecycle_test.cc": "067a37642366ecb4",
+            "test/merge_stream_test.cc": "d743c269bac76df7",
+            "test/parallel_ingest_test.cc": "ce4f7b77c02b30a2",
+            "test/placement/leave_rows_bench.cc": "7798c1e17da5632a",
+            "test/placement/leave_rows_test.cc": "97d32e6d8c6f8bdf",
+            "test/placement/repair_plan_test.cc": "1b20266f3f3f9b3e",
+            "test/placement/root_group_test.cc": "4fae59349955f3c5",
+            "test/placement/root_records_test.cc": "90e70877bf9fb2d5",
+            "test/prospect_parallel_ingest.cc": "b1b83d8e06f1a25c",
+            "test/reader_check_test.cc": "9ac3e6b70ce625ee",
+            "test/reclaim_bg_test.cc": "3ccfc8c9222d4d9a",
+            "test/reclaim_test.cc": "6ac2d01b67bf0a83",
+            "test/standalone_turn_log_test.cc": "fd3ae78011651166",
+            "test/test_large_tx.cc": "45afc180693d6929",
+            "test/whole_records.hh": "f8da2a20bf9cbf08",
+            "test/write_buffer_reads_test.cc": "4ad315132d081236",
+            "test/write_buffer_test.cc": "9ffb88ff668de550"
+          },
+          "findings": {},
+          "note": "",
+          "review": "7b9299d47cfbe7992431890c172d0397cb2bd3f5",
+          "reviewed": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "153f0d02e74695c196cf40611790bec84e97828a",
       "branch": "quest/xapiand/doc-views-strata",
@@ -29863,9 +30157,9 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "strata's document key and stored bytes are views borrowed until apply returns, and the group lends one transaction to refill (indexing-allocations S4, strata half)",
-      "updated": "2026-12-24T16:45:23",
+      "updated": "2026-12-24T20:35:12",
       "worktree": "../strata-wt/xapiand/doc-views-strata"
     },
     "docs-platform-drift": {
@@ -31376,6 +31670,64 @@
       "status": "landed",
       "title": "Engine reads, search, and error kinds",
       "updated": "2026-11-08T13:25:14"
+    },
+    "engine-stage-split": {
+      "accepted": {},
+      "after": [],
+      "base": "f7f464340b05071aec10721807d3dba8ecf1aeba",
+      "branch": "quest/xapiand/engine-stage-split",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/engine-stage-split.md",
+        ".scratch/xapiand/engine-stage-split/**"
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T20:37:13",
+          "checks": [
+            [
+              {
+                "cmd": "campaign-build-test",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+                "level": "light",
+                "minutes": 120,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "replaces a placeholder command that never existed with the campaign's real build-test, before any work",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
+      "updated": "2026-12-24T20:38:19",
+      "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
       "accepted": {},
@@ -37820,10 +38172,10 @@
     "indexing-allocations": {
       "accepted": {
         "design": {
-          "at": "2026-12-24T14:30:55",
+          "at": "2026-12-24T19:57:14",
           "base": "98fc5a3eb912a0d9bf9245021b80009a572d1899",
           "blobs": {
-            "docs/design/indexing-allocations.md": "100644:384960a54c67cbde766454a0aaab1f4df1a2ee00",
+            "docs/design/indexing-allocations.md": "100644:edf58f5b418564c8cff48c735101376c818ed67e",
             "docs/perf/indexing-allocations.md": "100644:2c235847481ab0135a86b223f90382354d64ef21",
             "src/database/data.cc": "100644:c032b993f216a48a2ac4506c0809a6a5548e478e",
             "src/database/data.h": "100644:25af0e32d44bb0fdf3415a6a46d9e8f73a97a282",
@@ -37838,14 +38190,14 @@
             "src/engine/strata/document.h": "100644:855eaa0c2a42dbcb1bfa0e395ac528fe8174ed12",
             "src/multivalue/generate_terms.h": "100644:8188373445da284d98cb045a3982ca35f0e6d2ac",
             "tests/test_engine_document.cc": "100644:d361ca4f3a8fd1811fa1b47bd5bb2c0d95e6f68c",
-            "tests/test_indexing_restructure_counted.cc": "100644:adc14e4d61c54dde6fcbec08f31a7cc5cc3c9091",
+            "tests/test_indexing_restructure_counted.cc": "100644:c239e03d1d293a20c4c8760120140dd48ca491a7",
             "tests/test_indexing_restructure_region.cc": "100644:5511d3689bdfb451105bba5d2850dc1574ffe21e"
           },
           "by": "review",
-          "commit": "47fce104f5d450aed2b1d85c58927af5adb42b1e",
+          "commit": "a73d39d181c79bc2568bbf35d6c0d2fb357a68de",
           "criteria": "cf0c35e395af9452",
           "diffs": {
-            "docs/design/indexing-allocations.md": "2fe8c2cbd3ec2293",
+            "docs/design/indexing-allocations.md": "76ec067dfc48a247",
             "docs/perf/indexing-allocations.md": "c44487e9c75a690a",
             "src/database/data.cc": "37ee29069a6d085b",
             "src/database/data.h": "0b1b45514c19a592",
@@ -37860,21 +38212,40 @@
             "src/engine/strata/document.h": "637ef69a9b945ff8",
             "src/multivalue/generate_terms.h": "be7cf3bdd8204e70",
             "tests/test_engine_document.cc": "60f9a2af47e5e382",
-            "tests/test_indexing_restructure_counted.cc": "4a5b4c892d8ece06",
+            "tests/test_indexing_restructure_counted.cc": "fa5ce20b8250f0b1",
             "tests/test_indexing_restructure_region.cc": "7a2cac20132c5938"
           },
-          "findings": {},
+          "findings": {
+            "B1": {
+              "jobs": [
+                {
+                  "cmd": "sh /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/indexing-allocations/counts_all.sh build-ninja/bin/xapiand /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/indexing-allocations/.scratch/xapiand/indexing-allocations/srv-pool-up 19074",
+                  "commit": "e770708095c931094c8e3ab1e6ec56a1073c74ec",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-194344-8604d6",
+                  "level": "light",
+                  "seconds": 65.6,
+                  "state": "done",
+                  "what": "S1 B1 confirm: server count at msgpack grow-only 4da816d"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
           "note": "",
-          "review": "a26dda30f89ba70ac05a4bc60caa1ed9871e4c0d",
+          "review": "a62420e12336a3a0d782c27592a20c5104ff4e81",
           "reviewed": "",
-          "verdict": "APPROVE"
+          "verdict": "CHANGES"
         }
       },
       "after": [
         "indexing-throughput",
         "log-full-turn",
         "doc-views-strata",
-        "doc-views-prospect"
+        "doc-views-prospect",
+        "msgpack-map-pool"
       ],
       "base": "aba704b16663122695ed6827e1eaa0920c2a7014",
       "branch": "quest/xapiand/indexing-allocations",
@@ -37919,7 +38290,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-24T14:33:23",
+      "updated": "2026-12-24T19:57:41",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
@@ -41396,7 +41767,42 @@
       "updated": "2026-11-08T15:39:56"
     },
     "log-full-turn": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-24T20:50:38",
+          "base": "9bfcfe71bbb4b535f9f3326c2ccaecad9912b327",
+          "blobs": {
+            "docs/mechanisms/shard-checkpoint.md": "100644:afaf6a223dc7b8a4eb7d4eefbb68026b13c077e1",
+            "src/database/pool.cc": "100644:a40826e1feeb5f35fdf5a90d7f8118a7cf783e75",
+            "src/database/pool.h": "100644:e7b10601eccb3dd232513d959e617a3e61fea5d6",
+            "src/database/shard.cc": "100644:29fc502ca2e5c15276e1359578ef1c6bb5bc62b0",
+            "src/database/shard_group.cc": "100644:e06875e501e0793dea85c2a059b138dcd8fe26aa",
+            "src/database/shard_group.h": "100644:f096fd955d7211434fe2e9260a69d21dc24b4f26",
+            "tests/cluster/test_replica_checkpoint.py": "100755:4be4f8efb372ae0d677648bc90954d2348e975f2",
+            "tests/test_log_full_turn.cc": "100644:6b4ade9d294aaf9d3ae42976dda481484faccd71",
+            "tests/test_shard_group.cc": "100644:63efe055d0710da6c4302abc43125965b624349e"
+          },
+          "by": "review",
+          "commit": "bc7c5f6d79523bd663dfda1f71a485a972b904cc",
+          "criteria": "db6834867d96a39d",
+          "diffs": {
+            "docs/mechanisms/shard-checkpoint.md": "b6e1535aaffd993a",
+            "src/database/pool.cc": "907c657bb517e30f",
+            "src/database/pool.h": "2bdb10e5e3d5ba65",
+            "src/database/shard.cc": "40437a1835fd20a1",
+            "src/database/shard_group.cc": "c0c79cded4a94ce4",
+            "src/database/shard_group.h": "2b09a4df688b3818",
+            "tests/cluster/test_replica_checkpoint.py": "d9d40eef90c66426",
+            "tests/test_log_full_turn.cc": "327cdb6685963c96",
+            "tests/test_shard_group.cc": "9c1749160d12d747"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b7edaee4f7e54915c1cf388e92f3f55087cf9992",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "stop-registry-task"
       ],
@@ -41437,7 +41843,7 @@
       "risk": "high",
       "status": "review",
       "title": "Every replica of a replicated shard checkpoints, so its log stays bounded and writes never stall",
-      "updated": "2026-12-24T19:04:43",
+      "updated": "2026-12-24T20:50:38",
       "worktree": "../Xapiand-wt/xapiand/log-full-turn"
     },
     "logger-clock-bracket": {
@@ -43303,11 +43709,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "the FreeBSD lsof fix is in tests/cluster/test_cluster_process.py, cluster-flakes' file",
       "repo": ".",
       "risk": "normal",
       "status": "active",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-24T17:36:15",
+      "updated": "2026-12-24T19:44:54",
       "worktree": "../Xapiand-wt/xapiand/master-rows-red"
     },
     "memory-floor": {
@@ -44127,6 +44534,48 @@
       "title": "msgpack: one block per map, non-owning links inside a block (indexing-allocations S1)",
       "updated": "2026-12-24T12:47:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-blocks"
+    },
+    "msgpack-map-pool": {
+      "accepted": {},
+      "after": [],
+      "base": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+      "branch": "quest/xapiand/msgpack-map-pool",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "msgpack_class.h",
+        "msgpack_init.h",
+        "msgpack_modify.h",
+        "msgpack_ctor.h",
+        "test/**",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md",
+        "CMakeLists.txt"
+      ],
+      "journal": "../Xapiand-wt/xapiand/msgpack-map-pool",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "msgpack:map-pool"
+      ],
+      "repo": "../msgpack",
+      "risk": "high",
+      "status": "active",
+      "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
+      "updated": "2026-12-24T19:58:13",
+      "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
@@ -52347,6 +52796,8 @@
       "after": [
         "query-floor-table"
       ],
+      "base": "bdeda53374c45567d299a54a967e53a41902d782",
+      "branch": "quest/xapiand/query-fixed-cost",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -52369,9 +52820,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-24T19:05:39"
+      "updated": "2026-12-24T20:38:11",
+      "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
       "accepted": {
@@ -57560,15 +58012,16 @@
       "needs": [],
       "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "D230: speed-floor measures the release ratios once query-fixed-cost meets 0.8x X on C-wiki",
+      "reason": "D231: C-wiki's 0.8x waits for the fixed-cost cut and the engine quests engine-stage-split names",
       "repo": ".",
       "risk": "low",
       "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
       "until": [
-        "query-fixed-cost"
+        "query-fixed-cost",
+        "engine-stage-split"
       ],
-      "updated": "2026-12-24T19:06:13",
+      "updated": "2026-12-24T20:38:07",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
