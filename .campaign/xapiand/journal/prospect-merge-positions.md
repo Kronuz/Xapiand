@@ -1,6 +1,6 @@
 # prospect-merge-positions: journal
 
-State: working
+State: ready for review at prospect:de44b66
 Quest: .campaign/xapiand/quests/prospect-merge-positions.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,35 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Found at start: the flat buffer ((offset, count) per posting, cleared per term) and
+  `positions_reader::append` into the caller's buffer already landed with doc-views-prospect
+  (prospect:7b0b2fc, on main, so in this branch's parent 0113374); its jobs: A3 80abb0 (digest +
+  counted), per-posting-positions mutant 57b6b8. The design's 22.7 / 89.1 were counted at prospect:4e676ab.
+- Probe at 0113374 (local Release, rare-term merge, two inputs of 1,500 docs, 20 draws of 200,000
+  words): ~0.93 allocations per input term with positions (positions_reader built per term and
+  input: `tail_values_.reserve` on first read, `count_tail_` growth where counts differ from wdf);
+  without positions the same merge allocates 3,448 (per document, strata's). That is the design's
+  `positions_reader::read` row (0.6 / 22.0) surviving 7b0b2fc.
+- Round 1 (prospect:de44b66): `positions_reader::open(seg, info)` resets every cursor and cache and
+  keeps the buffers; the constructor calls it; the merge keeps one `std::optional<positions_reader>`
+  per input, reopened per term. merge_positions_test gains `terms` (A1) and `reuse` (A2/A3, digest
+  pinned at 0113374); docs/mechanisms/merge-positions.md (A5).
+  Reset sweep (local, Release, one mutant per reset in `open`): count_tail_ (corrupt throw),
+  tail_values_ (digest + reuse FAIL), decoded_counts_ (reuse FAIL; digest survived), decoded_block_
+  (reuse FAIL; digest survived), tail_p_ (corrupt throw). `reuse` exists because `digest` missed two.
+  Proof and mutant commits (plumbing, local branches): proof/prospect-merge-positions/parent aa7fe5d
+  (0113374 + this test), mutant/prospect-merge-positions/past-count b99922e (merge reads count + 1),
+  mutant/prospect-merge-positions/stale-block 536bdaa (open keeps decoded_block_); each single-parent.
 
 ## Next
 
-1. <step>
+1. Jobs below; then the lead launches the review.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing. For the lead (outside the file set): docs/mechanisms/document-views.md:54-62 ("The merge's
+positions") still says a merge allocates "per term at most (each input's readers)"; it should point
+to docs/mechanisms/merge-positions.md. Add it to the file set and I replace the section with a link.
 
 ## Evidence
 
@@ -43,4 +63,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Scope: the per-posting vector was already gone (doc-views-prospect), so this round removes what
+  remains of the merges' positions cost, the reader built per term and input, by reopening one
+  reader per input. Queries still build a reader per cursor (sizeof unchanged, so phrase
+  expansion's byte charge per cursor, phrase_expand.hh:163, is unchanged).
+- Not inline arrays for the two tails: +1 KiB per reader would change query cursors' charged size.
+- The readers' buffers (two tails of under a block each, per input) are not charged to `m.memory`:
+  bounded by 1 KiB per input for the whole merge, as the per-term readers were uncharged before.
+- A1 bound: positions over the same documents without positions, under one allocation per 64 input
+  terms (head +48 for 55,729; parent +51,616). A constant per term with room for the buffers' growth.
+- A2: `digest` keeps its 4e676ab pin; `reuse` is pinned at 0113374 (20,184 bytes, fnv1a
+  6a7b33e3561fbcb5), proved there by the proof commit's job.
+- No clang-format config in prospect; files keep their existing style.
