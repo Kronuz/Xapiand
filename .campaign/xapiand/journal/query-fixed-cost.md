@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261224-235810-868941 queued after two slot races (lead)
+State: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261225-005146-ede92c passed at 82ab8870e (test_query_fixed_cost and test_index_delete; the delete seam is now locked and keeps its callable alive, after 261225-000526-ae60fb caught a reset racing a delete's steps)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -81,7 +81,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 [artifact] | `docs/design/query-fixed-cost.md` (r2: median split, ranked fixed-cost changes, pass_gates fast path and resolver hit with lifecycle table, shares of each gap) and `docs/perf/query-fixed-cost.md`; strict 261224-193625-6f1c97 (r1), 261224-205457-8abc11 (r2 wiki: s, sp, sp0), 261224-205458-4210d3 and 261224-205459-7816df (r2 C-logs agg); light 261224-204943-106a59 and 261224-210822-d00c1e (median reads); builds 261224-193614-609c6b, 261224-193624-3bf0e1, 261224-193615-fb99ff; probe Xapiand:992171d02 |
 | A2 | test 261224-220956-4fb73b (tests/test_query_fixed_cost.cc at the head); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver); identity across builds (idpair.sh, self-test on), wiki and logs: change 1 261224-221019-7b170d, 261224-221022-3f6d9c; change 3 261224-221024-9080d1, 261224-221027-700a3c; change 2 261224-221029-8443e3, 261224-221032-d87f0c; change 4 261224-221034-5519a8, 261224-221036-c5eea8; the cut: strict stage deltas 261224-221107-36efdb (pa - pb beside pb2 - pb), wall 261224-221108-5fc4d6 (sa - sb beside sb2 - sb); builds 261224-220943-66e39a, 261224-220944-d19fac; the tool's proof light 261224-210820-5b1c3a |
-| A4 | suite 261224-221142-b7a5d3; TSan 261224-221134-54a972 (test_query_fixed_cost under -fsanitize=thread: gates, resolver, the request caches) |
+| A4 | suite 261224-221142-b7a5d3; TSan 261225-005146-ede92c at 82ab8870e (test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
 
 ## Result
 
