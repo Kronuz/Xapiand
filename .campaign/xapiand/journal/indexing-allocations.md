@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: working (S5a: the pin bump at Xapiand:4c8410f50, probe 261225-120506-745130)
+State: working (S5a: strata/prospect bump, probe 261225-121445-d2f3d1)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,8 +49,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Nothing. msg-1472 (two tests outside the file set): the lead added them; their hook change is its own commit
-  after the pin bump (Xapiand:4c8410f50 then the next), since the probe was already queued at the first.
+- Lead (msg-1473): D3.3 (S5b) needs src/database/pool.h (ShardEndpoint::write_document, do_replace_term) and
+  src/database/shard.h (SliceWrite's placement, Shard::replace_document_term), and tests/test_group_prepare.cc
+  (prepare then serialize: it moves to serialize_into). S5b starts once they are in the file set.
 
 ## Decisions
 
@@ -97,6 +98,12 @@ article; the remainder; Decisions; Revision 1); no code.
   strata's one storage for views, kept across a run's refills and freed when the group idles, so an open group holds
   none of it (design D4 edited). The restamp keeps its `Data` decode (rare: a key's version moved since prepare).
   The pin bump is two commits, not one: two tests outside the file set (msg-1472) follow in the next.
+- msg-1472: the lead added tests/test_group_chunk.cc and test_restore_batch.cc; their change is Xapiand:205c4ea1d.
+- msg-1474 (lead ruled (a)): consensus stays at bc89f1a here; 2aa14c6 needs cert-ca-replace's identity.cc
+  (src/cluster/identity.cc:372, probe 261225-120638-e3dfbe failed there). Reverted at Xapiand:661c87eb5.
+- Probe 261225-120506-745130 shows cancelled: `campaign job submit` replaced it when I queued 120638 at the
+  next commit (the tool's "a --quest job cancels the quest's queued jobs it replaces"); I ran no cancel. From here
+  a new probe goes in only after the previous one ends.
 - S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
   The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
   (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
