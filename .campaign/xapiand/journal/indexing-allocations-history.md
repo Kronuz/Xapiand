@@ -123,3 +123,21 @@ Doing entries trimmed from the journal, oldest first.
   indexer's destruction.
 
 
+- S3 round 2 (design check CHANGES at Xapiand:c2479a501; the lead's amended ruling, Decisions), at Xapiand:de12a2285:
+  B2: apply_pending takes `region` before `objs`. N17: `Admitted::fail` sets `error` and measures `error_bytes`
+  (ERROR_OBJECT 512 with a `static_assert` on `Exception`, the message and context made at once, `runtime_error`'s
+  `what()` copy); its six sites and two resets go through it; `pend` charges it. Seams: `fail_on_field` (a prepare
+  fails with the field's string as its message), `at_swap` (before the rotation); stats `largest_round` (R),
+  `widest_round` (`width`), `largest_apply_growth` (Q, the D3.3 interim's growth after the swap); a test view
+  (`for_each_pending`, `region_taken`, `region_resource`, `admitted_size`). Tests in the region file (IR_REGION_ONLY
+  selects tests): B2's unwind (a Chores whose flush throws before `fn`, 300 writes pending, `commit`), the peak with
+  the charge's identity at each swap in three runs, the count cell; the move's count in the counted test. Fixed
+  tests/test_engine_document.cc:199 (the flat values against the model's map), the build-test 0007e8 failure (lead's
+  message). Local (quiet light): Release and Debug+ASan region test OK 76 checks; identity holds at all 60 / 107 /
+  282 swaps; peak 1.38 / 1.13 / 1.75 MiB under 3.56 / 2.94 / 3.52 MiB; Q 0; count cell at most 7 pending at
+  138 KB per document; move 0 allocations for 20,000 / 5,000 documents; counted bounds hold (70.04 / 71.17, 54.33 /
+  55.53); s3-mutant-b2 under ASan heap-use-after-free in a pmr string (exit 134). Numbers in
+  docs/perf/indexing-allocations.md, "S3: the regions' peak, ...". Mutants (refs/scratch/indexing-allocations/):
+  s3-mutant-b2 (old order), s3-mutant-held-all (`pend` charges `held_bytes()` for every document),
+  s3-mutant-inline-uncharged (no `held_bytes()` on the inline path), s3-mutant-error-uncharged (no `error_bytes`).
+
