@@ -1,6 +1,6 @@
 # prospect-merge-positions: journal
 
-State: waiting on jobs 261225-140401-0896d7 261225-140404-f7880a 261225-140407-aa384a 261225-140410-b357c9 261225-140413-235399 261225-140417-eb0523 261225-140423-755e2a (ready for review at prospect:de44b66)
+State: ready for review at prospect:de44b66 (every job passed; CI run 51840645826 in progress)
 Quest: .campaign/xapiand/quests/prospect-merge-positions.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,7 +34,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs below; then the lead launches the review.
+1. The lead launches the review; CI run 51840645826 (prospect:de44b66, quest/** push) to green.
 
 ## Blocked on
 
@@ -56,14 +56,30 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | 261225-140404-f7880a (head, Release: `terms` +48 for 55,729 input terms, `counted`); fails without at the parent: 261225-140401-0896d7 (proof aa7fe5d = 0113374 + this test: `terms` +51,616) |
 | A2 | 261225-140404-f7880a (head: `digest` and `reuse`); 261225-140407-aa384a (the parent, proof aa7fe5d: the same two digests) |
 | A3 | 261225-140410-b357c9 (ASan+UBSan: merge_positions, merge, background_merge, multi_phrase, phrase_expansion, postings, segment); fails without: 261225-140413-235399 (past-count b99922e), 261225-140417-eb0523 (stale-block 536bdaa) |
-| A4 | 261225-140423-755e2a (build-test, `campaign verify`); [ci] CI on quest/xapiand/prospect-merge-positions at prospect:de44b66 |
+| A4 | 261225-140423-755e2a (build-test, `campaign verify`: 64 of 64); [ci] CI run 51840645826 at prospect:de44b66 (in progress at hand-off) |
 | A5 | [artifact] docs/mechanisms/merge-positions.md (prospect:de44b66) |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Round 1, prospect:de44b66. The flat buffer and `append` were doc-views-prospect's (prospect:7b0b2fc);
+this round reopens one positions reader per merge input, which removes what was left: about one
+allocation per input term with positions. Counts are operator new on the merging thread,
+deterministic, Release, macOS x86_64:
+
+| Cell (merge of two inputs) | Parent 0113374 (job 0896d7) | Head de44b66 (job f7880a) |
+|---|---|---|
+| `terms`: 55,729 input terms, 59,997 postings, with positions minus without | +51,616 (0.86 per posting, 0.93 per input term) | +48 (0.0008 per posting) |
+| `terms`, whole merge with positions | 55,064 (0.92 per posting) | 3,497 (0.058 per posting; the rest is per document, strata's) |
+| `counted`, 44,956 postings | 7,905 | 6,979 (-926, 12%) |
+| `counted`, +135,044 postings | +1,962 | +1,835 |
+
+The per-posting vector (removed by 7b0b2fc) cost about 1 per posting more: doc-views' mutant
+per-posting-positions counted +113,252 for those +135,044 postings. In Xapiand's terms this round
+removes the design's `positions_reader::read` row (0.6 / 22.0 per C-logs document / C-wiki article,
+indexing-allocations D5); the 22.1 / 67.1 vector row went with 7b0b2fc. Neither is measured in
+Xapiand yet: that needs indexing-allocations' prospect pin at or past de44b66 and its counting job.
+Bytes unchanged: `digest` (4e676ab's pin) and `reuse` (0113374's) at both commits (f7880a, aa384a).
+Mechanism note: docs/mechanisms/merge-positions.md. Open: document-views.md's merge section (Blocked on).
 
 ## Rulings I made
 
