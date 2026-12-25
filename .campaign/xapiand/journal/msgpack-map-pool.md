@@ -1,6 +1,6 @@
 # msgpack-map-pool: journal
 
-State: waiting on jobs 261224-205304-50ed30 261224-205307-a02b97 261224-205309-233030 261224-205311-310d3e 261224-205314-21cd2a 261224-205317-d40194 261224-205319-52b847
+State: in correctness review at msgpack:c3a7b36; all r1b jobs passed (52b847, 50ed30, 233030, 310d3e, 21cd2a, d40194: 133.49/303.43 allocations a document) (lead)
 Quest: .campaign/xapiand/quests/msgpack-map-pool.md (the lead's; never edit it)
 
 Code: Kronuz/msgpack, worktree /Users/kronuz/code/Kronuz/msgpack-wt/xapiand/msgpack-map-pool, branch
