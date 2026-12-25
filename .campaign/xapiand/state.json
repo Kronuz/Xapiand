@@ -38806,7 +38806,11 @@
         "src/engine/document.cc",
         "src/engine/strata/document.h",
         "src/engine/strata/document.cc",
-        "tests/test_engine_document.cc"
+        "tests/test_engine_document.cc",
+        "CMakeLists.txt",
+        "src/engine/strata/shard.h",
+        "src/engine/strata/shard.cc",
+        "src/engine/strata/values.h"
       ],
       "landed": [],
       "lenses": [
@@ -38820,7 +38824,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T03:28:10",
+      "updated": "2026-12-25T03:37:05",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
