@@ -27391,7 +27391,50 @@
       "worktree": "../consensus-wt/xapiand/consensus-join-v2"
     },
     "consensus-make-before-break": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-25T13:27:17",
+          "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "blobs": {
+            "CMakeLists.txt": "100644:d01dd6f68fc5fdf4d68fa0c5e093f09f4e996e99",
+            "docs/mechanisms/host-connection.md": "100644:80545c73749f9514983b837596845d0503d1fe61",
+            "docs/mechanisms/host-transport.md": "100644:818d1404a55cf9b74af84992571852b3b5da54e5",
+            "docs/mechanisms/rpc-lane.md": "100644:70163538ac57891df33426281b0f9861cb8e9f56",
+            "include/consensus/transport/host_transport.h": "100644:34a1c3a907aa55afbc8d69d26963857c666a2350",
+            "include/consensus/transport/links.h": "100644:c5e90afc7478d1dfca030ccb0d591523f5ee0356",
+            "include/consensus/transport/rpc.h": "100644:d4a3e2a59811ed573175726cbfd6a29b71844d7c",
+            "test/transport/groups_test.cc": "100644:6839ff743508d842437fb77790aa85e8ebf8b72a",
+            "test/transport/mutant_commit.py": "100755:0bff03f72e404818b2c41103534129e37742e04c",
+            "test/transport/rotate_test.cc": "100644:0fc957cffbc717dda9274e29e5dfb156a63f836e",
+            "test/transport/rpc_host_test.cc": "100644:ae8efb4d7d6de3b93afae8f39e339d5b1a999501",
+            "test/transport/rpc_mutants.py": "100644:91558b2d3aff3760d9143489151e6c6c8ac6bf3a",
+            "test/transport/rpc_test.cc": "100644:e489e1f49d5850b705da2c309cc70aed525f41a4"
+          },
+          "by": "review",
+          "commit": "ed94b96174b911cb5fa179129de59b59c92a1dac",
+          "criteria": "a7172240e2e83777",
+          "diffs": {
+            "CMakeLists.txt": "4db02b9302492b9d",
+            "docs/mechanisms/host-connection.md": "d50580e59fa70299",
+            "docs/mechanisms/host-transport.md": "e85719220c3459ab",
+            "docs/mechanisms/rpc-lane.md": "560dd0ad45cddf7d",
+            "include/consensus/transport/host_transport.h": "73e62389e8b76663",
+            "include/consensus/transport/links.h": "ba89ceee9976f07d",
+            "include/consensus/transport/rpc.h": "3886345c8369c8a6",
+            "test/transport/groups_test.cc": "a81784482d91c77d",
+            "test/transport/mutant_commit.py": "e68fa4c40d4ccf89",
+            "test/transport/rotate_test.cc": "5027340be7ffe9c6",
+            "test/transport/rpc_host_test.cc": "9b1d1b11c6d3d480",
+            "test/transport/rpc_mutants.py": "3eb1d2cbbae3c3a0",
+            "test/transport/rpc_test.cc": "318edc1f0e7c4cad"
+          },
+          "findings": {},
+          "note": "",
+          "review": "8233b627e42ed450f770af3f26be6dbfef49e5cb",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
       "branch": "quest/xapiand/consensus-make-before-break",
@@ -27427,7 +27470,8 @@
       "journal": "../Xapiand-wt/xapiand/consensus-make-before-break",
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -27438,7 +27482,7 @@
       "risk": "high",
       "status": "active",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T11:01:45",
+      "updated": "2026-12-25T13:27:17",
       "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
     },
     "consensus-recover-gate": {

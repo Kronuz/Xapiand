@@ -179,3 +179,112 @@ Not run: CI at 3ed15e4 (still running). No TSan: no question needed it beyond CI
 held connection was not instrumented. F7's host-level case (a 1 MiB streamed forward across
 the peer's Drain) was shown at the rpc::Lane level only. I did not measure the R5 window under a
 real network's socket buffers.
+
+## Round 3
+
+Commit: ed94b96174b911cb5fa179129de59b59c92a1dac
+Verdict: APPROVE
+Date: 2026-12-25
+
+### Evidence I relied on
+
+Jobs at consensus:ed94b96 (logs under `~/.scratch/campaign/jobs/<id>/a1/log`): 261225-131225-7f1431
+passed (rpc, rpc_host fetch, rotate calls, peer-calls, drain-by, held-caller, held-server: A1, A2);
+261225-131228-440d7d passed (rotate groups-sender, -receiver, -window, groups_test rotate-sender,
+-receiver, -held, each `--repeat until-fail:3`: A3). Mutants, each exit 8 (its case failed):
+b5e2ec raced-streamed-requeued, 20a9a4 closed-requeued, 3a32e4 uncalled-requeued, 8976c7
+raced-requeued, 499766 arriving-kept, beb2bb groups-follow-new (groups-* and rotate-held). CI at
+the head was still running (A5, the lead's gate); not read.
+
+### What I checked myself
+
+- Probe Q3, job 261225-132248-5f1e02 (`.scratch/xapiand/review-consensus-make-before-break-design/
+  run_drain_by_echoes.sh` with `drain_by_echoes.cc`, a case patched into rotate_test in the job's
+  checkout and restored after): a held call keeps the old link past `drain_by` while a 256 MiB
+  streamed echo keeps its connection's queue busy; 32 echoes each way in a burst just before the
+  rotate and one every 2 ms each way throughout; rotation at host 1 or host 2, `drain_by` 300 ms
+  or 50 ms, three runs each. All 12 runs: every echo `ok` (438-827 per run), none
+  `connection_aborted`, `timed_out` or `not_processed`, while the held call and the stream end
+  `connection_aborted` at the abort (`rotate_aborted` 2); host 2's 39-40 raced echoes handed
+  back when host 2 rotates.
+- The four questions:
+  1. Lifecycle table, by reading each cell at ed94b96. The call table ("A call at each event") is
+     true: unsent calls at either Drain and at link loss go through `unprocessed` (rpc.h:517,
+     902-912), whose test (`pending.size() == 1 && !queued`) holds for every uncalled call because
+     `sendable` is 0 before credit (`limit = sent` at rpc.h:394, 409-414); sent calls above the
+     peer's Drain id keep `retained` (rpc.h:802-803) until a peer frame (rpc.h:602) or a covering
+     Drain (rpc.h:889-891); "partly sent" and "answered" are always covered, since the peer
+     queues Credit only for a Call it read before its own Drain (`called` returns early once
+     `drain_sent_`, rpc.h:825-826). Crossed Drains are covered by the same two columns: this end's
+     Call ahead of its Drain, read by a peer that already drained, is discarded there and handed
+     back here by the peer's lower Drain id. The peer's side never sends its own Drain on a table
+     the rotating end drained (rpc_arrived only retires it, host_transport.h:2093-2097); it closes
+     at the rotating end's close_notify or abort, which the first table gives. Pairs I looked for
+     and found answered: a table destroyed (`~Lane` clears `requeue_`, rpc.h:374-377, and every
+     erase site closes first, host_transport.h:1958-1969); a hand-back onto its own draining table
+     (refused: `!draining()`, host_transport.h:1833); D6's third link (a drain, so the same cells).
+     One stale cell: F9.
+  2. F7 and F8: closed. F7: `retained` drops the `p.end` condition (rpc.h:802), `hand_back` carries
+     `total` (rpc.h:918-919), and peer-calls' four 1 MiB streamed echoes end ok byte-equal (7f1431)
+     and fail under b5e2ec. F8: rotate-held now holds by connection (the set of connections
+     handshaken before the arming, groups_test.cc:1694-1701), releases on `established` rising past
+     the count taken before the reload plus 200 ms, and asserts `replaced`
+     (groups_test.cc:1854), so a run whose replacement never came up fails rather than passing on
+     the 2 s cap. It passes for A3's reason: under groups-follow-new the leader's frames go on the
+     replacement while the old link's are unread, and beb2bb fails; with the design they stay on
+     the old link and arrive after the release. The hold (at most 2 s) is under the 3 s
+     `snapshot_timeout`, the slack that broke round 2.
+  3. The queued-at-link-end cell: not reachable by a rotation, shown by probe Q3 and by the
+     mechanism it exercises. A Call queued before this end's Drain sits ahead of it in `small_`
+     (rpc.h:480-482), and `feed` hands small frames first each time the connection's queue is out
+     (host_transport.h:1215-1218, at most `feed`, 64 KiB, behind). So a Call can still be queued
+     when its link ends only if its connection wrote nothing for the whole drain: at Xapiand's 30 s
+     `drain_by` (cert_renewal.h:76; the default is 5 s) the connection's own rule ends such a link
+     at `dead_after`, 5 s (connection.h:60), with or without a rotation, and a short-deadline call
+     has ended `timed_out` long before. At the peer, a queued Call above the Drain id is handed back
+     on the Drain's read. What remains is a link failure, the same on main (close ended every called
+     call `connection_aborted` there too): non-blocking F10, a hunt candidate. cert-ca-replace's A1
+     is not exposed.
+  4. R7 is correct: no duplicate fetch and none lost. A handed-back call runs no `done`
+     (rpc.h:914-922), so the fetch's own ask-again (host_transport.h:1900-1912) never sees it; its
+     `RpcCall` id stays the key of `peer.calls`, re-pointed by `begin`, so `consume` and `stop`
+     follow it to the new table; `Placed::again` keeps a second ask's flag (host_transport.h:1830-
+     1836), so a fetch still asks at most twice. `requeued` returning on an unknown handle
+     (host_transport.h:1824-1825) would drop a call, but every placed call has its entry until
+     `done` runs. One behavior changes on a gone peer, N5.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| F1 | no | defect | this branch | Closed (round 2). | uncalled-requeued, mutant 3a32e4 | - | a call fails because of a rotation | |
+| F2 | no | gap | this branch | Closed (round 2). | raced-requeued, mutant 8976c7 | - | a call fails because of a rotation | |
+| F3 | no | gap | this branch | Closed: groups-window, a full 4 MiB window on each link across the switch, `overrun` 0, 521 frames once and in order. | 440d7d; mutant 499766 | - | receive bound per link | |
+| F4 | no | gap | this branch | Closed (round 2). | journal "F4" | - | one link per lane assumed | |
+| F5 | no | nit | this branch | Closed (round 2). | links.h:589-602 | - | D3 wait scope | |
+| F6 | no | nit | this branch | Closed (round 2). | rpc-lane.md Checks | - | criterion wording | |
+| F7 | no | defect | this branch | Closed: a streamed Call above the peer's Drain is handed back with its chunk and `total` and placed again. | rpc.h:802-803, 918-919; 7f1431 (raced-requeued, peer-calls); mutant b5e2ec | - | a call fails because of a rotation | F2's fix (inline only) |
+| F8 | no | defect | this branch | Closed: rotate-held holds the old connections until the replacement is up, asserts it came up, and fails under groups-follow-new. | groups_test.cc:1694-1731, 1854; 440d7d; mutant beb2bb | - | A3 evidence models the old design | |
+| F9 | no | nit | this branch | The lifecycle's "up / it fails or dies" cell still says "its calls end `connection_aborted`"; since R7 those whose Call never queued are handed back. The call table gives it correctly. | rpc-lane.md lifecycle table; rpc.h:517 | Say "its sent calls end `connection_aborted`, unsent ones are handed back (D7)". | lifecycle text | R7 (d9f0fe7) |
+| F10 | no | gap | main | A Call still in `small_` when its link fails ends `connection_aborted`, though no byte left. Not reachable by a rotation (probe Q3; question 3). The doc's reason, "the table does not tell them apart", is not quite true: a Call not yet taken by `next()` has `small > small_taken_` (rpc.h:676), so `close` could hand it back before it clears `small_` (rpc.h:503-504). | probe 5f1e02; rpc.h:503-517, 676 | Hunt row: hand back Calls with `small > small_taken_` at `close`, with an rpc_test case (a Call queued, never taken, then `close`) and its mutant. | a call fails because of a link failure | |
+
+Non-blocking notes:
+
+- N5 (owner's or lead's call): with R7 a fetch whose first ask waited for `calling` credit when its
+  link died is placed again with `again` false, so when the peer is gone it waits out
+  `fetch_deadline` (30 s) and ends `timed_out`; before, it was asked again and ended
+  `connection_aborted` at the failed redial (`fail_again` ends only `again` calls,
+  host_transport.h:1166-1167, 1772-1780). That matches a fetch placed fresh to a gone peer, and
+  "every row ends within `fetch_deadline`" still holds, but the fetch table's first row doesn't
+  say what happens then. Options: (a) keep, and name the outcome in that row; (b) have a call
+  handed back at link loss fail at the failed redial, as a second ask does. No test covers it.
+- N6 (nit): `retained` is set when `c.out.queued == p.bytes.size()` (rpc.h:802). After an empty
+  first chunk this also holds for the first non-empty Body, which is retained until the call ends.
+  That costs memory only: such a call is covered, so it is never handed back.
+- N2 and N3 from round 2 stand as they were.
+- This is round 3 at this lens with no blocking finding, so the converge item closes on this
+  APPROVE.
+
+Not run: CI at ed94b96 (running when written; A5 is the lead's gate). No TSan run of my own. Probe
+Q3 ran on loopback only; it does not model a lossy network, where F10's cell belongs to link
+failure in any case. N5's gone-peer timing was read, not run.
