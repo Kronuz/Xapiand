@@ -5,7 +5,8 @@
 
 Starts RUN (a binary or wrapper) on DATA (a driver load left it), with XAPIAND_QFC_STAMPS=STAMPS when given (a probe
 build), warms every query once, then runs each class as one block on latstamp's keep-alive connection: the floor (a
-missing-id GET) and the `and` and phrase queries as count and search, each RUNS times at its range draws. Writes OUT
+missing-id GET) and the `and` and phrase queries as count and search, each RUNS times at its range draws; QFC_CLASSES
+(comma-separated) names other classes, the C-logs agg classes (search only) among them. Writes OUT
 (JSON): per timed request its class, status, latstamp's start and wall (ns, CLOCK_MONOTONIC), Response-Time,
 Operation-Time; per block the server's CPU per request; and, for a probe, every stamp (point, ns, thread, id).
 """
@@ -21,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-CLASSES = ("floor", "and/count", "and/search", "phrase/count", "phrase/search")
+CLASSES = tuple(os.environ.get("QFC_CLASSES", "floor,and/count,and/search,phrase/count,phrase/search").split(","))
 FLOOR_N = 300
 
 
@@ -83,7 +84,7 @@ def main() -> None:
     for q in queries:
         for cmd in ("search", "count"):
             cls = f"{q.cls}/{cmd}"
-            if cls in CLASSES and not q.agg:
+            if cls in CLASSES and (not q.agg or cmd == "search"):
                 blocks.setdefault(cls, []).extend(
                     system.search_request(corpus, schema, q.vary(r, 7).as_command(cmd))
                     for r in range(int(runs))
