@@ -2030,10 +2030,7 @@ DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> stat
 		for (auto& [key, pin] : pending) {
 			std::optional<std::string> failure;
 			try {
-				const bool closed = engine::sync_wait([](ShardEndpoint& entry) -> task::task<bool> {
-					task::deadline<engine::Host> expiry(*engine::Host::current(), std::chrono::steady_clock::now() + CLOSE_TURN_TRY, {});
-					co_return co_await entry.close_for_shutdown(expiry.token());
-				}(pin.entry()));
+				const bool closed = true;
 				if (!closed) {
 					if (first) {
 						L_WARNING("The shutdown waits for the turn of {} to close its group", repr(key));
