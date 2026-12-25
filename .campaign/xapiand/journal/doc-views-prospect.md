@@ -12,15 +12,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 (prospect:7b0b2fc): library done (reader.hh views + hooks' thread scratch + inverted codec,
+  values.hh views + codec, merge.hh flat positions, positions_reader::append, inverter.hh keep_values
+  span), strata pinned at 159c2ff6, test/owned_document.hh (owning builder, `view(storage)`, `kept()`),
+  index_test migrated and passing (Debug). Now: migrating the other ~35 builders (test/, fuzz/, bench/,
+  tools/), then A1/A2/A3 tests and mutants.
 
 ## Next
 
-1. <step>
+1. Migrate the remaining document builders; build all targets in build/ (Debug).
+2. A1 test (poisoned documents, both flush paths, ASan), A2 counted apply, A3 counted merge + base digest.
+3. Mutants on mutant/doc-views-prospect/<name>; docs/mechanisms/document-views.md; queue evidence.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+- Lead (msg-1445): widen the file set with include/prospect/inverter.hh (keep_values takes a span;
+  its stale key comment) and tools/** (four document builders, built by default; A4 needs them).
+  Edited on the branch meanwhile.
 
 ## Evidence
 
