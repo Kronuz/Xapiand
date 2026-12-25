@@ -32,9 +32,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead (msg-1445): widen the file set with include/prospect/inverter.hh (keep_values takes a span;
-  its stale key comment) and tools/** (four document builders, built by default; A4 needs them).
-  Edited on the branch meanwhile.
+Nothing: the file set now holds include/prospect/inverter.hh and tools/** (msg-1445 resolved).
 
 ## Evidence
 
@@ -51,9 +49,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | 261224-224507-690127; fails without: 261224-224526-782add (decode-copies-terms) |
 | A3 | 261224-224510-1fb78d (head: counted + digest), 261224-224533-5040ad (base commit's merge, same digest, proof/doc-views-prospect/base-digest prospect:dac374e); fails without: 261224-224529-2a3269 (per-posting-positions) |
 | A4 | 261224-224535-ce0838 (suite: build all incl. fuzz replays, benches, tools), 261224-224502-d7d8ee (TSan: document_views, background_merge, merge); CI ASan suite on the pushed branch |
-| A5 | [artifact] docs/mechanisms/document-views.md (prospect:8ea3f97, thresholds 89fa94c's parent) |
+| A5 | [artifact] docs/mechanisms/document-views.md (prospect:8ea3f97) |
 
-Messages: msg-1445 is mine to the lead (file set: inverter.hh, tools/**), unanswered.
+Messages: msg-1445 (mine, file set) resolved by the widened file set.
 
 ## Result
 
