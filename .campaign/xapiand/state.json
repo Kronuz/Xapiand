@@ -61199,7 +61199,6 @@
         "src/database/handler/**",
         "src/server/search_views*",
         "src/server/search_views/**",
-        "src/database/shard.*",
         "src/database/shard/**",
         "src/engine/strata/shard*",
         "src/engine/strata/shard/**",
@@ -61280,7 +61279,7 @@
       "until": [
         "release"
       ],
-      "updated": "2026-12-16T03:34:03"
+      "updated": "2026-12-25T03:42:25"
     },
     "split-xapiand-src": {
       "accepted": {},
