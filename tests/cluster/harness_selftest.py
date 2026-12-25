@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: MIT
 """Self-tests of the cluster process harness's checks (docs/dev/cluster-tests.md "Harness self-tests").
 
-    harness_selftest.py TEST_FILE [all|vacuous|stub]
+    harness_selftest.py TEST_FILE [all|vacuous|stub|e922cd]
 
 `all` (the default) passes when the down check (check_down) admits job 261223-193516-6c260d run 4's down across a
-leader change and rejects downs no leader change explains, and when run_case fails a case whose stub node logs a
-stop's deadline line and exits 0 within its bound, one line at a time. `vacuous` and `stub` run one rejected input
-through the real check and fail on its FAIL line: a 4 s down with no leader change while a follower is cut off, and a
-stub that logs every deadline line.
+leader change and job 261224-025622-e922cd run 3's `up -> down` by a leader stalled 2.5 s, and rejects downs no leader
+change or stall explains, and when run_case fails a case whose stub node logs a stop's deadline line and exits 0
+within its bound, one line at a time. `vacuous` and `stub` run one rejected input through the real check and fail on
+its FAIL line: a 4 s down with no leader change while a follower is cut off, and a stub that logs every deadline line.
+`e922cd` runs e922cd run 3 through the real check: it passes where the check reads `up -> down` and the stall.
 """
 
 from __future__ import annotations
@@ -82,9 +83,32 @@ def run_6c260d(t: Any) -> bool:
     return t.check_down(3, {"node1": node1, "node2": node2}, "node2", killed, time.monotonic())
 
 
-def run_down(t: Any, took: float, step_down: float | None, by: str) -> bool:
-    """A down `took` s after the kill, logged by `by` (node1 led at the kill), node1's step-down line `step_down` s
-    after it (None: none), while node2's standing is lapsed from before the kill to the end."""
+def run_e922cd(t: Any, took: float = 2.511, stall: float | None = 2.5) -> bool:
+    """Job 261224-025622-e922cd run 3: node3 led and was SIGSTOPped `stall` s (None: no stall recorded) at node2's
+    kill; resumed, its first sweep found every silence past both thresholds and logged `up -> down` for all four,
+    node 2's `took` s after the kill (2,511 ms), the live ones back up within 27 ms, then its CheckQuorum step-down
+    251 ms later."""
+    killed, since = time.time() - 60.0, time.monotonic()
+    downs = "".join(f"▌{at(killed + took)} cluster: node {n} up -> down\n" for n in (1, 2, 4, 5))
+    node3 = (
+        downs
+        + f"▍{at(killed + took + 0.027)} cluster: node 1 down -> up\n"
+        + f"▌{at(killed + took + 0.251)} cluster: this node (3) up -> suspect\n"
+        + f"▌{at(killed + took + 0.251)} cluster: this node (3) suspect -> down\n"
+    )
+    node1 = f"▌{at(killed + 0.9)} cluster: this node (1) up -> suspect\n"
+    if stall is not None and hasattr(t.SLACK, "stall"):
+        t.SLACK.stall("node3", since + 0.001, stall)
+    try:
+        return t.check_down(2, {"node1": node1, "node3": node3}, "node3", killed, since)
+    finally:
+        if hasattr(t.SLACK, "stalls"):
+            t.SLACK.stalls.clear()
+
+
+def run_down(t: Any, took: float, step_down: float | None, by: str, was: str = "suspect") -> bool:
+    """A down `took` s after the kill, logged by `by` (node1 led at the kill) as `was -> down`, node1's step-down line
+    `step_down` s after it (None: none), while node2's standing is lapsed from before the kill to the end."""
     killed = time.time() - 60.0
     logs = {
         "node1": "",
@@ -93,7 +117,7 @@ def run_down(t: Any, took: float, step_down: float | None, by: str) -> bool:
     }
     if step_down is not None:
         logs["node1"] += f"▌{at(killed + step_down)} cluster: this node (1) up -> suspect\n"
-    logs[by] += f"▌{at(killed + took)} cluster: node 3 suspect -> down\n"
+    logs[by] += f"▌{at(killed + took)} cluster: node 3 {was} -> down\n"
     return t.check_down(3, logs, "node1", killed, time.monotonic())
 
 
@@ -136,6 +160,9 @@ def main() -> int:
         return 1 if t.FAILURES else 0
     if mode == "stub":
         return run_stub(t, DEADLINES)
+    if mode == "e922cd":
+        run_e922cd(t)
+        return 1 if t.FAILURES else 0
 
     def expect(want: object, run: Callable[[], object], what: str) -> None:
         got, out = quietly(t, run)
@@ -144,6 +171,11 @@ def main() -> int:
 
     expect(True, lambda: run_6c260d(t), "6c260d run 4's down across a leader change passes")
     expect(True, lambda: run_down(t, 1.5, None, "node1"), "a 1.5 s down by the leader passes")
+    expect(True, lambda: run_down(t, 1.5, None, "node1", "up"), "a 1.5 s `up -> down` by the leader passes")
+    expect(True, lambda: run_e922cd(t), "e922cd run 3's `up -> down` by the leader stalled 2.5 s passes")
+    expect(False, lambda: run_e922cd(t, stall=None), "e922cd run 3's down with no stall recorded fails")
+    expect(False, lambda: run_e922cd(t, took=4.5), "a 4.5 s down by a leader stalled 2.5 s fails")
+    expect(False, lambda: run_e922cd(t, stall=0.5), "e922cd run 3's down with a 0.5 s stall recorded fails")
     for took in (4.0, 9.0):
         expect(False, lambda took=took: run_down(t, took, None, "node1"), f"a {took:g} s down, no leader change, fails")
     expect(False, lambda: run_down(t, 4.0, 5.0, "node1"), "a 4 s down before the leader's step-down fails")

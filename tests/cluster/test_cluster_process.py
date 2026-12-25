@@ -291,6 +291,7 @@ class Slack:
 
     def __init__(self) -> None:
         self.late: list[tuple[float, float]] = []  # (woke at, by how much past its tick), oldest first
+        self.stalls: list[tuple[str, float, float]] = []  # (node, stopped at, seconds): injected, unseen here
         self.lock = threading.Lock()
         threading.Thread(target=self.run, name="slack", daemon=True).start()
 
@@ -310,6 +311,17 @@ class Slack:
             overlapping = (late for woke, late in self.late if woke >= since and woke - late - self.TICK <= until)
             return max(overlapping, default=0.0)
 
+    def stall(self, node: str, at: float, seconds: float) -> None:
+        """Records a stall a probe injects (harness_stall.py): node `node` stopped `seconds` from `at`
+        (time.monotonic), a lateness of its timers alone, which this thread's wakes do not see."""
+        with self.lock:
+            self.stalls.append((node, at, seconds))
+
+    def stalled(self, node: str, since: float, until: float) -> float:
+        """The seconds of node `node`'s injected stalls inside [since, until]: every timer of it ran that much late."""
+        with self.lock:
+            return sum(max(0.0, min(at + s, until) - max(at, since)) for n, at, s in self.stalls if n == node)
+
 
 SLACK = Slack()
 
@@ -320,25 +332,41 @@ def stamp_of(text: str) -> float:
     return time.mktime(time.strptime(whole, "%Y%m%d%H%M%S")) + float(f"0.{fraction or 0}")
 
 
-def down_bound(leader: str, by_leader: bool, killed: float, down: float) -> tuple[float, int, str]:
+def down_bound(
+    leader: str, by_leader: bool, killed: float, down: float, stalled: float = 0.0
+) -> tuple[float, int, str]:
     """A killed node's down bound from its kill, by line stamps, before slack: (seconds, late wakes, why). `leader` is
     the log, from just before the kill, of the node root_leader() named; `by_leader`, whether the down is its line;
-    `down`, the down line's stamp. With no leader change before the down, DOWN_WITHIN. Across one (the leader logged
-    its step-down before the down, or another node logged the down), the new leader takes office ELECTION_WITHIN after
-    the old one stopped leading (its step-down line; else CHECK_QUORUM past the kill) and logs the down DOWN_WITHIN
-    later."""
+    `down`, the down line's stamp; `stalled`, that node's injected stall over the wait (Slack.stalled). With no leader
+    change before the down, DOWN_WITHIN, plus the stall: the leader's sweep runs that late. Across one (the leader
+    logged its step-down before the down, or another node logged the down), the new leader takes office
+    ELECTION_WITHIN after the old one stopped leading (its step-down line, which a stall already delays; else
+    CHECK_QUORUM past the kill) and logs the down DOWN_WITHIN later."""
     steps = [stamp_of(m.group(1)) for m in STEPPED_DOWN.finditer(leader)]
     stepped = next((at for at in steps if at < down), None)
     if stepped is None and by_leader:
-        return DOWN_WITHIN, DOWN_LATE_WAKES, "no leader change"
+        why = f"no leader change, the leader's {stalled * 1000:.0f} ms stall" if stalled else "no leader change"
+        return DOWN_WITHIN + stalled, DOWN_LATE_WAKES, why
     left = max(stepped, killed) - killed if stepped is not None else CHECK_QUORUM
     why = f"the leader's step-down line {left * 1000:.0f} ms" if stepped is not None else "CheckQuorum's window"
     return left + ELECTION_WITHIN + DOWN_WITHIN, DOWN_LATE_WAKES + ELECTION_LATE_WAKES, f"a leader change: {why}"
 
 
+def down_line(vid: int) -> re.Pattern[str]:
+    """Node VID's down line in a leader's log: a sweep that finds the silence past both thresholds at once (a late
+    sweep, a stalled leader) logs `up -> down`, else `suspect -> down` (LivenessTable::sweep,
+    src/cluster/membership_liveness.cc)."""
+    return re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} (?:up|suspect) -> down$", re.MULTILINE)
+
+
+def logs_down(vid: int, text: str) -> bool:
+    """Whether `text` holds node VID's down line (down_line)."""
+    return down_line(vid).search(text) is not None
+
+
 def first_down(vid: int, logs: dict[str, str]) -> tuple[float, str] | None:
-    """The earliest `node VID suspect -> down` line over `logs` (name: text): its stamp and the node that logged it."""
-    down = re.compile(rf"^[^\d\s]* ?(\d{{14}}\.\d{{6}}) cluster: node {vid} suspect -> down$", re.MULTILINE)
+    """The earliest down line (down_line) of node VID over `logs` (name: text): its stamp and the node logging it."""
+    down = down_line(vid)
     found = [(stamp_of(m.group(1)), name) for name, text in logs.items() for m in [down.search(text)] if m]
     return min(found) if found else None
 
@@ -349,8 +377,11 @@ def check_down(vid: int, logs: dict[str, str], leader: str, killed: float, since
     found = first_down(vid, logs)
     took = found[0] - killed if found else float("inf")
     by = found[1] if found else "none"
-    bound, wakes, why = down_bound(logs.get(leader, ""), by == leader, killed, found[0] if found else float("inf"))
-    late = wakes * SLACK.worst(since, since + min(took, DOWN_WAIT))
+    until = since + min(took, DOWN_WAIT)
+    down = found[0] if found else float("inf")
+    stalled = SLACK.stalled(leader, since, until)
+    bound, wakes, why = down_bound(logs.get(leader, ""), by == leader, killed, down, stalled)
+    late = wakes * SLACK.worst(since, until)
     return check(
         took <= bound + late,
         f"the root leader logs node {vid} down {took * 1000:.0f} ms after its kill, by the line's stamp ({by}; at most"
@@ -1268,7 +1299,7 @@ def test_name_recovery(binary: str, root: Path) -> None:
         dead.process.wait()
         # One member logs the down (the one whose probe finds it), not each.
         check(
-            until(lambda: any(f"node {number} suspect -> down" in n.text()[at[n.name]:] for n in others), 30.0),
+            until(lambda: any(logs_down(number, n.text()[at[n.name]:]) for n in others), 30.0),
             f"a member sees node {number} down",
         )
         shutil.rmtree(dead.data)
@@ -1644,7 +1675,7 @@ def test_leave(binary: str, root: Path) -> None:
         gone.process.kill()
         gone.process.wait()
         check(
-            until(lambda: f"node {gid} suspect -> down" in keep.text()[at:], 10.0), f"{keep.name} logs node {gid} down"
+            until(lambda: logs_down(gid, keep.text()[at:]), 10.0), f"{keep.name} logs node {gid} down"
         )
         at = len(keep.text())
         r = keep.call("node", "remove", str(gid))
@@ -1776,7 +1807,7 @@ def test_removed(binary: str, root: Path) -> None:
         five.process.kill()
         five.process.wait()
         check(
-            until(lambda: any(f"node {id5} suspect -> down" in p.text()[m:] for p, m in zip(running, at)), 15.0),
+            until(lambda: any(logs_down(id5, p.text()[m:]) for p, m in zip(running, at)), 15.0),
             f"the root leader logs node {id5} down",
         )
         check(four.stop() == 0, "node4 stops on SIGTERM")

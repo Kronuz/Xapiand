@@ -11,6 +11,8 @@ SIGSTOPs TARGET's process for SECONDS, then SIGCONTs it.
 EVENT is `kill:NAME[#N]` (just after the Nth SIGKILL of node NAME, `*` for any node) or `term:NAME[#N]`
 (just before the Nth SIGTERM of node NAME, so the node takes the signal when it resumes). TARGET is a node name,
 or `leader`: the last node the case's `root_leader()` named. A stopped node is resumed when the probe exits, however it exits.
+The stall is recorded in the harness's SLACK when it has `stall` (a stopped node's timers run late by it, which the
+harness's own wakes do not see).
 """
 
 from __future__ import annotations
@@ -87,6 +89,8 @@ def main() -> int:
         pid = node.process.pid
         os.kill(pid, signal.SIGSTOP)
         stopped.add(pid)
+        if hasattr(getattr(module, "SLACK", None), "stall"):  # a harness that counts injected stalls is told of it
+            module.SLACK.stall(node.name, time.monotonic(), stall)
         print(f"stall: SIGSTOP {node.name} (pid {pid}) for {stall:g} s at {event}", flush=True)
 
         def resume() -> None:

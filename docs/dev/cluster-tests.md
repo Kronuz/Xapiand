@@ -13,7 +13,7 @@ dropped.
 
 | Wait | Mechanism and its configuration | In the harness |
 |---|---|---|
-| A killed node logged down | `down_after` (3) keepalive intervals of 500 ms (`src/cluster/membership_liveness.h`), judged at the leader's next 250 ms sweep (`src/cluster/membership_node.h`) | `DOWN_WITHIN` plus `DOWN_LATE_WAKES` (2) times `SLACK.worst` over the wait; across a root leader change, from the new leader taking office (`down_bound`, below) |
+| A killed node logged down | `down_after` (3) keepalive intervals of 500 ms (`src/cluster/membership_liveness.h`), judged at the leader's next 250 ms sweep (`src/cluster/membership_node.h`); the sweep logs `node N suspect -> down`, or `node N up -> down` when one late sweep finds the silence past both thresholds (`LivenessTable::sweep`) | `DOWN_WITHIN` plus `DOWN_LATE_WAKES` (2) times `SLACK.worst` over the wait, and the leader's injected stall (`SLACK.stalled`, a stall probe's); across a root leader change, from the new leader taking office (`down_bound`, below). Every down wait reads both wordings (`down_line`) |
 | A killed node logged down across a root leader change | The root's CheckQuorum steps a leader down once fewer than a quorum of its voters answered within `election_max` (500 ms: the root's `cs::Timing{50, 150, 250, 500}`, `src/cluster/membership_root.cc`); a follower's election timer fires within `election_max` of the leader's last heartbeat, a pre-vote and a vote round take an `rpc_timeout` (150 ms) each, and the new leader starts its liveness table at its next membership tick (500 ms) | `ELECTION_WITHIN` (1.3 s) from the old leader's step-down line (else `CHECK_QUORUM`, 500 ms, past the kill), then `DOWN_WITHIN`, and two more late wakes (`ELECTION_LATE_WAKES`) |
 | A node's exit on SIGTERM | The stop's one bound from the signal (D16, `default_shutdown_write_bound` in `src/manager.cc`): the longer of `DB_TIMEOUT` (30 s) and `SHUTDOWN_GRACE` (5 s), plus `SHUTDOWN_RESERVE` (5 s). Stop 2's drain waits to it for an index registry task that does not end, then exits abandoning it | `Process.stop` waits `STOP_WITHIN` (35 s) and `EXIT_TAIL` (2 s: past the bound the exit's `Logging::finish(10)` waits 2 x 10 x 100 ms for the LOG thread), then the slack measured over that wait, before it samples the threads and kills |
 | Who logs a down | Only the root leader's liveness table reports transitions; an election under load moves the leader off the founder | every running node's log is read, never one node's; `removed`'s 15 s wait is a cap past the leader-change bound (3.55 s and slack), since its claim is who logs the down and `three` checks its time |
@@ -26,6 +26,11 @@ is. The nodes run on the same host at the same niceness, so their timers wake ab
 `SLACK.worst(since, until)` is the worst lateness over a span; a check adds it per late wake its
 mechanism has (a down has two: the wake that hears the last keepalive, from which silence counts,
 and the sweep that judges it). Each failure message prints the slack it allowed.
+
+A stall probe's SIGSTOP makes one node's timers late without this thread seeing it, so the probe
+records it (`SLACK.stall`), and `SLACK.stalled(node, since, until)` is that node's stall inside a
+span. The down check adds it once when the stalled leader logs the down itself: its first sweep
+after it resumes runs that late. Outside a stall probe it is 0.
 
 ## A down across a root leader change
 
@@ -60,19 +65,22 @@ pass):
 
 | Deadline | Probe | Base | Head |
 |---|---|---|---|
-| A down (`three`) | `three kill:* leader 2.5`: the root leader stalls 2.5 s from the kill, so it steps down when it resumes and an election follows | 1,750 ms | its step-down line + 1.3 s + 1,750 ms + slack |
+| A down (`three`) | `three kill:* leader 2.5`: the root leader stalls 2.5 s from the kill. When it resumes, either CheckQuorum steps it down first and an election follows, or its first sweep logs every member `up -> down` first (job 261224-025622-e922cd run 3: node 2's down at 2,511 ms, its step-down at 2,762 ms) | 1,750 ms | its step-down line + 1.3 s + 1,750 ms + slack; or 1,750 ms + the 2.5 s stall + slack |
 | Who logs a down (`removed`) | `removed kill:node5 node1 17`: node1 stalls past the 15 s wait | node1's log only | any running node's |
 | A stop (`removed`) | `removed term:node4 node4 31`: node4 stalls 31 s, then takes its SIGTERM (the root keeps its quorum, so the stop is short) | 30 s | 35 s + 2 s + slack |
 
 ## Harness self-tests
 
 `tests/cluster/harness_selftest.py TEST_FILE` runs the checks on fixed inputs, no node binary: the
-down check admits 6c260d run 4's down across its leader change and rejects downs no leader change
-explains (a 4 s or 9 s down by the leader with a follower cut off since before the kill, a down
-before the leader's step-down line, a 4 s down by another node with no step-down line), and
+down check admits 6c260d run 4's down across its leader change and e922cd run 3's `up -> down` by
+the leader stalled 2.5 s, and rejects downs no leader change or stall explains (a 4 s or 9 s down
+by the leader with a follower cut off since before the kill, a down before the leader's step-down
+line, a 4 s down by another node with no step-down line, e922cd run 3's down with no stall or a
+0.5 s stall recorded, a 4.5 s down by the stalled leader), and
 `run_case` fails a case whose stub node logs one deadline line on SIGTERM and exits 0 at once, for
 each line `src/manager.cc` logs. `vacuous` and `stub` run one rejected input through the real check
-and fail on its FAIL line.
+and fail on its FAIL line; `e922cd` runs e922cd run 3 through it and passes where the check reads
+`up -> down` and the stall.
 
 ## Platform probes
 
