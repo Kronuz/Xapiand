@@ -1,6 +1,6 @@
 # cluster-test-resend: journal
 
-State: waiting on jobs 261225-171941-9961e9 261225-171944-4f4519 261225-171946-beeeda 261225-171949-3e9ffa 261225-171955-98b568
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster-test-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,6 +30,17 @@ Nothing.
 | A4 | [artifact] docs/dev/flakes.md, section "A first write meets the open-deadline 503, and other loaded-suite races": the rule, its four sites, and the N1 exclusion of the parity DELETE cases (delete_leader_down, _writers, _removed, _twice keep one send; untouched in this diff) |
 | A5 | 261225-171955-98b568 (build-test), pending |
 
+## A3's runner (outside the file set: kept in scratch, hashed so the run can be repeated)
+
+- /Users/kronuz/.scratch/xapiand/cluster-test-resend/run_a3.sh
+  sha256 2e985d107a50e4932d3a1ca912b0c6438e2241b660a72a2f18d68c4ac4abf8e6
+- /Users/kronuz/.scratch/xapiand/cluster-test-resend/load_probe.py
+  sha256 953ad358c736160573a0be3af86a6d9713232ff96ec9bfc1c54da1eccd602108
+- /Users/kronuz/.scratch/xapiand/cluster-test-resend/open_probe.py
+  sha256 3d54b6b948764bcc4983351d154f1ea95f564a558d68fd0b0f80fc11b5c18257
+- The probes are E1's (~/.scratch/xapiand/loaded-suite-flakes/) with a SIGTERM handler prepended so their cleanup
+  (hogs killed, probe node terminated) runs; run as `sh run_a3.sh 10 4` from the build checkout.
+
 ## Result
 
 <pending jobs>
@@ -41,12 +52,12 @@ Nothing.
   a 503 without Retry-After is returned as the answer; every site's check refuses a 503, so it fails there.
 - `http_status` now returns the Retry-After too (status, retry, body), like `http_put`/`http_post`; its two callers
   moved.
-- The helper's check is a case of test_cluster_process.py (`resend`), not registered with ctest:
-  tests/cluster/CMakeLists.txt is outside the file set (precedent: `free_ports` is unregistered too). The A1 job runs
-  it directly. It needs no node; the binary argument is only read by `tsan_build`.
+- The helper's check is `check_resent`, run at the start of cluster_process_single with no node (lead, msg of
+  2026-12-25: tests/cluster/CMakeLists.txt is cert-ca-replace's), so ctest and CI run it; the separate `resend` case
+  is gone (Xapiand:c257513ac).
 - test_index_delete_http's `until_placed` (5 tries on any 503, the foreign-race setup) stays: the note's site is
   :150 only, and the race's setup 503 can be the tombstone refusal, which one resend does not cover.
-- Admission's bound keeps 0.5 s (DUPLICATE_REACH) beside the 2.5 s timer: the timer starts at the first `duplicate`
+- Admission's bound (accepted by the lead, 2026-12-25) keeps 0.5 s (DUPLICATE_REACH) beside the 2.5 s timer: the timer starts at the first `duplicate`
   answer, after the seed's dial and a keepalive's answer, and the refusal needs one more answer; plus two wakes of
   SLACK.worst over the copy's life. The refusal line is the copy's L_CRIT `cluster: refused: duplicate` line.
 - leaderless_save: the measured call moved inside the STOPS loop; a whole-drop counter change during it makes the
