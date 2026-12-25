@@ -52602,7 +52602,8 @@
       "consumes": [],
       "files": [
         "docs/perf/query-floor-wiki.md",
-        ".scratch/query-floor-table/**"
+        ".scratch/query-floor-table/**",
+        ".scratch/xapiand/query-floor-table/**"
       ],
       "landed": [],
       "lenses": [],
@@ -52615,7 +52616,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki term/and/phrase at 0.8x X, and the prospect bump's fixed cost (split from query-floor-wiki)",
-      "updated": "2026-12-24T16:03:21",
+      "updated": "2026-12-24T19:08:01",
       "worktree": "../Xapiand-wt/xapiand/query-floor-table"
     },
     "query-floor-wiki": {
