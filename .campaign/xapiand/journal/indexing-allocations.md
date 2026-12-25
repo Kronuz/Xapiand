@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: S1 design revised under D227, for the lead's design check
+State: S1 B1 fixed; design check confirm jobs 261224-194342-a548d2 261224-194344-8604d6 261224-194345-453015 261224-194346-bec0e6
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,8 +34,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   msgpack docs/design/map-ownership.md at msgpack:a1e93c8). Every link owns or is weak; the pool owns only its
   chunks, so no cycle; parts moved out hold a pool count. Count per map stays one (walk 10 / 6 per document against
   the block model's 11 / 6, main 65 / 41), so S1 stays 232.0 / 376.9 and A3's margins 5.4 / 9.3; CPU 31% / 26%
-  above the block model, 1.44x / 1.25x faster than main; held 26,168 / 15,688 bytes per document. No machine work.
-  Open for the lead: Xapiand's counted load at the pool's head (only the walk has counted it).
+  above the block model, 1.44x / 1.25x faster than main; held 26,168 / 15,688 bytes per document.
+- S1 re-check 5 (CHANGES at Xapiand:2015f52d2; B1, N27-N32), at Xapiand:e77070809: B1 fixed by grow-only buckets
+  on the candidate msgpack:4da816d (branch quest/xapiand/msgpack-map-blocks-b-grow-only from d742bf3, pushed):
+  `_init_map` rehashes only when bit_ceil(max(4, capacity)) is over `bucket_count()`; alloc_test's new case (a value
+  refilled 1,000 times with maps of 512 and 1 keys keeps no allocation) passes, and keeps 4 chunks with the condition
+  removed (local, quiet light). D2.1 says why (no new state, same count); D2 test 6, S1's row, Revision 6. N27-N32
+  edited in place: D2.3 new S1 work; two pools per held part; Costs from Xapiand's load (the reviewer's jobs); the
+  remainder and Q2 (a) name the pool; the exact first chunk listed; test 2's mutant `Pool::release()`.
 
 ## Next
 
@@ -69,6 +75,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A3 | not yet: A3's counting job runs at the landed head (design, "Proof of A3"). S2's step evidence at the ruled bound: 261224-103126-be824e (counted test at the bound, Xapiand:ae23878c6, pending; rerun of 261224-074418-f7383b, which ran Xapiand:d5764bedb), 261224-075320-33a0c8 (the same fails with S2's code reverted, `--fails-without` at the mutant Xapiand:1f22ca709: the head with the eight S2 sources at Xapiand:750694f19, the test kept; ref refs/scratch/indexing-allocations/s2-mutant, pending), 261224-103128-49d2ec (build-test at Xapiand:ae23878c6, pending), 261224-074128-b8d65d (identity harness, queued at Xapiand:f7c1f3c81; its test and the code under it are unchanged since), 261224-103356-b9a1cb (rerun of a3cc1f at the head) (Debug: scripted prepare resumed elsewhere with scratch guards, take cell with N19's assert; queued at Xapiand:f7c1f3c81, the counted test's Debug run checks no bound) |
+| S1 design, B1 (msgpack:4da816d; design at Xapiand:e77070809) | 261224-194342-a548d2 (the reviewer's probe_rehash at 4da816d against main: live bytes flat over 2,000 cycles at 512 and 4,096 keys, everything freed at drop), 261224-194344-8604d6 (server count, counts_all.sh with msgpack at 4da816d: the counts hold against 98ea5b's 124.95 / 216.42 request path), 261224-194345-453015 (msgpack suite at 4da816d), 261224-194346-bec0e6 (4da816d's refill test at d742bf3: must print its CHECK failure); all pending. Fails-without at d742bf3 also: the reviewer's 261224-162908-08eab6 |
 | S3 (step, at Xapiand:ed9f131d1, code Xapiand:de12a2285) | 261224-130323-8fc0dc (counted test at 71.0 / 72.2 and 55.09 / 56.41, the move's zero count), 261224-130327-271e7c (identity harness, both corpora), 261224-130330-9ab01c (region test, Release: B2, peak and identity in three runs, count cell), 261224-130334-9feab8 (counted and region tests, ASSERTS=ON), 261224-130337-65dff9 (region test under ASan: B2 at the fix, N12, L1, peak, identity, count cell), `--fails-without` at refs/scratch/indexing-allocations/: 261224-130344-8b42aa (s3-mutant-b2, ASan), 261224-130351-5cbe16 (s3-mutant-held-all, identity), 261224-130358-457731 (s3-mutant-error-uncharged, identity), 261224-130405-c84b78 (s3-mutant-inline-uncharged, count cell); 261224-130409-12550b (build-test, `campaign verify`); all pending. Last round's mutants at Xapiand:c359e8ba6 failed as they must: 261224-120300-8a27c8 (heap document), 261224-120314-c07542 (stragglers), 261224-120321-bc67d7 (overlap), 261224-120331-6b3062 (n12); its passes (ff0d55, 0065d8, 6978d5, 7e4665) are superseded by the rows above |
 Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
@@ -85,6 +92,10 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
+  The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
+  (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
 
 - S3 round 2: tests/test_engine_document.cc is outside the file set; fixed at the lead's message (build-test 0007e8).
 - S3 round 2: the identity test measures a pending document by `held_bytes()` (the sum the design's `for_each_held`
