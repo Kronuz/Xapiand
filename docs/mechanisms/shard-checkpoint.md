@@ -155,22 +155,22 @@ progress, which needs that peer's own turn at most (its owed checkpoint), never 
 | shard_group.cc:1042 `checkpoint()` (in turn) or `checkpoint_in_turn()` (pinned) | a checkpoint | `in_turn` calls `checkpoint()` directly, never taking the turn; only a pinned proposer, which holds none, takes it (T1) |
 | shard_group.cc:1057 the pressure `checkpoint()` | a checkpoint | as shard_group.cc:876 |
 | shard_group.cc:1075 `read_applied` (`caught_up`) | a linearizable read | as shard_group.cc:794 |
-| shard.cc:420, 1796 `leadership()` | a read on the loop | the loop |
-| shard.cc:432 `ready_point()` | shard_group.cc:1099 | as its rows |
-| shard.cc:861, 893, 909, 936 `commit_group` / `checkpoint()` | a checkpoint | as shard_group.cc:876 |
-| shard.cc:929, 937, 1538, 1710, 1767 `index_chores().run`, `chores.run` | an engine chore | the group's chore (GroupChores), between its items; an inline chore runs on this task |
-| shard.cc:956, 958, 1104, 1105, 1111, 1321, 1338, 1355, 1482, 1493, 1507, 2147 engine calls (`set_metadata`, `commit`, `prepare`, `apply`, spelling, `written_key`, `written_count`, `check`) | the engine through its chores | as above: the engine holds no turn and its chores never take one |
-| shard.cc:992, 994, 1007, 1126, 1319, 1816, 1849 `propose`, `propose_command`, `propose_upload_final`, `propose_entry` | proposals (handler.h:397-466) | as shard_group.cc:1022 and 1042 |
-| shard.cc:1099, 1208, 1307, 1481, 1492, 1502, 1611 `ensure_ready()` | the ready point, once per term | as shard.cc:420 and 432 |
-| shard.cc:1162, 1193, 1249, 1273, 1293, 2000-2134 `do_*`, `write_document` | the rows above | composed of them |
-| shard.cc:1753 `task::when_all(encodes)` | a RESTORE slice's encodes | the group's chores, as above |
+| shard.cc:428, 1844 `leadership()` | a read on the loop | the loop |
+| shard.cc:440 `ready_point()` | shard_group.cc:1099 | as its rows |
+| shard.cc:903, 936, 957, 984 `commit_group` / `checkpoint()` | a checkpoint | as shard_group.cc:876 |
+| shard.cc:977, 985, 1586, 1641, 1758, 1815 `index_chores().run`, `chores.run` | an engine chore | the group's chore (GroupChores), between its items; an inline chore runs on this task |
+| shard.cc:1004, 1006, 1152, 1153, 1159, 1369, 1386, 1403, 1555, 2210-2282 engine calls (`set_metadata`, `commit`, `prepare`, `apply`, spelling, `written_key`, `written_count`, `check`) | the engine through its chores | as above: the engine holds no turn and its chores never take one |
+| shard.cc:1042, 1055, 1174, 1367, 1897 `propose`, `propose_command`, `propose_upload_final`, `propose_entry` | proposals (handler.h:397-466) | as shard_group.cc:1022 and 1042 |
+| shard.cc:1147, 1256, 1355, 1529, 1540, 1550, 1659 `ensure_ready()` | the ready point, once per term | as shard.cc:428 and 440 |
+| shard.cc:1210, 1241, 1297, 1321, 1341, 2210-2282 `do_*`, `write_document` | the rows above | composed of them |
+| shard.cc:1801 `task::when_all(encodes)` | a RESTORE slice's encodes | the group's chores, as above |
 | pool.cc:414 `caught_up()` in `take_turn`, after an ack=none write (`unapplied_`) | a linearizable read | at the leader as shard_group.cc:1075. The autocommit's turn (`TurnUse::chore`: its `commit` and `settle_merges`) at a replica that does not lead skips it (D1), noting the precondition first (`takes its autocommit's turn with an ack=none write unapplied`): `unapplied_` outlives a lost lead, and there the read is forwarded (core.h:1267), refused `NotLeader` with no leader (core.h:1440), or needs the new leader's quorum probe, which needs this replica's log room, which only this checkpoint gives. The autocommit serves no read, prepares nothing and answers no request; `unapplied_` stays for the next holder. Every other turn takes it at every role (D12): a request's COMMIT or FLUSH, a pinned proposer's `checkpoint_in_turn`; a request's commit joins no flight whose turn skipped it (`CommitFlight::skipped`). A refusal is noted (`could not apply an ack=none write before its turn`) and fails the holder |
 | pool.cc:408 `leadership()` in `take_turn`, the autocommit's turn after an ack=none write | a read on the loop | the loop |
 | pool.cc:443 the refresh in `fresh` | an engine refresh | an engine chore |
 
 The awaits a turn's holder makes that wait on peers are the quorum ones: a placement at `quorum` and the linearizable
 reads. They end once each peer has log room, which its own owed checkpoint gives with no help from this replica.
-`commit()`'s `joined->done` (shard.cc:841) and `take_turn` itself are before the turn.
+`commit()`'s `joined->done` (shard.cc:879) and `take_turn` itself are before the turn.
 
 ## Proof
 

@@ -466,6 +466,7 @@ def moved_attempt(binary: str, root: Path) -> bool | None:
             st, _, text = t.http_put(a.http, "/?databases", "", FLUSH_SECONDS, method="FLUSH")
         except OSError as e:  # urllib's URLError and timeouts
             st, text = 0, f"{type(e).__name__}: {e}"
+        t.until(lambda: bool(refused.search(a.text()[before:])), 5.0, 0.1)  # the log is written behind the answer
         during = a.text()[before:]
         if reached.search(a.text()[mark:before]) or done.search(a.text()[mark:before]):
             print(f"  {index}: {a.name}'s autocommit took its turn before the FLUSH: this attempt reaches no D12 path")
