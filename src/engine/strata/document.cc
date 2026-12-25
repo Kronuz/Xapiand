@@ -288,21 +288,29 @@ StrataDocument::push_position(DocTerm& term, termpos position)
 }
 
 
-void
-StrataDocument::positions_into(const DocTerm& term, std::vector<termpos>& out) const
+std::size_t
+StrataDocument::positions_into(const DocTerm& term, termpos* out) const
 {
-	out.clear();
-	out.reserve(term.count);
+	std::size_t n = 0;
 	bool increasing = true;
 	for (auto at = term.first; at != DocTerm::none; at = nodes_[at].next) {
 		const auto position = nodes_[at].position;
-		increasing = increasing && (out.empty() || out.back() < position);
-		out.push_back(position);
+		increasing = increasing && (n == 0 || out[n - 1] < position);
+		out[n++] = position;
 	}
 	if (!increasing) {
-		std::sort(out.begin(), out.end());
-		out.erase(std::unique(out.begin(), out.end()), out.end());
+		std::sort(out, out + n);
+		n = static_cast<std::size_t>(std::unique(out, out + n) - out);
 	}
+	return n;
+}
+
+
+void
+StrataDocument::positions_into(const DocTerm& term, std::vector<termpos>& out) const
+{
+	out.resize(term.count);
+	out.resize(positions_into(term, out.data()));
 }
 
 
@@ -409,7 +417,7 @@ template <typename Values>
 auto
 value_at(Values& values, valueno slot) noexcept
 {
-	return std::lower_bound(values.begin(), values.end(), slot, [](const DocValue& value, valueno s) { return value.slot < s; });
+	return std::lower_bound(values.begin(), values.end(), slot, [](const auto& value, valueno s) { return value.slot < s; });
 }
 
 }  // namespace
@@ -668,6 +676,104 @@ new_native(std::pmr::memory_resource* resource)
 {
 	void* at = resource->allocate(sizeof(StrataDocument));
 	return Document::NativePtr(::new (at) StrataDocument(resource), {resource, sizeof(StrataDocument)});
+}
+
+
+LogDocument
+read_log_form(std::string_view serialized, ::strata::view_storage& storage)
+{
+	Cursor in(serialized);
+	const auto format = in.byte();
+	if (format == 1 || format == 2) {
+		malformed("formats 1 and 2 predate fields and are no longer read");
+	}
+	if (format != serial_version) {
+		malformed("unknown version");
+	}
+	LogDocument doc;
+	doc.version = in.number();
+	doc.key = in.bytes();
+	const auto key_wdf = in.number();
+	if (key_wdf > 0xffffffffULL) {
+		malformed("key frequency out of range");
+	}
+	doc.key_wdf = static_cast<termcount>(key_wdf);
+	doc.data = in.bytes();
+	doc.values = storage.take<prospect::slot_value>(in.count(2));
+	for (std::size_t v = 0; v < doc.values.size(); ++v) {
+		const auto slot = in.number();
+		if (slot > 0xffffffffULL) {
+			malformed("value slot out of range");
+		}
+		if (v > 0 && slot <= doc.values[v - 1].slot) {
+			malformed("values out of order");   // serialize writes them by slot, each once
+		}
+		doc.values[v] = {static_cast<std::uint32_t>(slot), in.bytes()};
+		if (doc.values[v].bytes.empty()) {
+			malformed("empty value");
+		}
+	}
+	const auto fields = storage.take<LogField>(in.count(3));
+	for (std::size_t f = 0; f < fields.size(); ++f) {
+		auto& field = fields[f];
+		field.name = in.bytes();
+		const auto kind = in.byte();
+		if (field.name.empty() || field.name == KEY_FIELD) {
+			malformed("field name");
+		}
+		if (kind > static_cast<std::uint8_t>(FieldKind::text)) {
+			malformed("field kind");
+		}
+		for (std::size_t g = 0; g < f; ++g) {
+			if (fields[g].name == field.name) {
+				malformed("field twice");
+			}
+		}
+		field.kind = static_cast<FieldKind>(kind);
+		const auto terms = storage.take<prospect::term_entry>(in.count(3));
+		for (auto& term : terms) {
+			term.term = in.bytes();
+			const auto wdf = in.number();
+			if (wdf > 0xffffffffULL) {
+				malformed("wdf out of range");
+			}
+			term.wdf = static_cast<std::uint32_t>(wdf);
+			field.length += wdf;
+			const auto positions = storage.take<std::uint32_t>(in.count());
+			std::uint64_t position = 0;
+			for (auto& at : positions) {
+				position += in.number();
+				if (position > 0xffffffffULL) {
+					malformed("position out of range");
+				}
+				at = static_cast<std::uint32_t>(position);
+			}
+			term.positions = positions;
+		}
+		field.terms = terms;
+	}
+	doc.fields = fields;
+	if (!in.done()) {
+		malformed("trailing bytes");
+	}
+	return doc;
+}
+
+
+void
+set_value(LogDocument& doc, valueno slot, std::string_view bytes, ::strata::view_storage& storage)
+{
+	const auto it = value_at(doc.values, slot);
+	if (it != doc.values.end() && it->slot == slot) {
+		it->bytes = bytes;
+		return;
+	}
+	const auto at = static_cast<std::size_t>(it - doc.values.begin());
+	const auto values = storage.take<prospect::slot_value>(doc.values.size() + 1);
+	std::copy(doc.values.begin(), it, values.begin());
+	values[at] = {slot, bytes};
+	std::copy(it, doc.values.end(), values.begin() + static_cast<std::ptrdiff_t>(at) + 1);
+	doc.values = values;
 }
 
 

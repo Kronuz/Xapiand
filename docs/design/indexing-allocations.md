@@ -382,11 +382,14 @@ strata's contract, the places it keeps the document past `apply` (L5):
    test/group/blob_app.hh, test/group/ingest_bench.cc, bench/eager_open/eager_open.cc, placement/root.hh among them),
    and about 36 in prospect. Each keeps its bytes in storage of its own. Detent uses neither.
 
-Xapiand's half: JC decodes the log form (document.cc:498's format, unchanged) into its member arrays: term, value,
-record and key bytes are views into `resolved_.command`; positions decode into one `uint32_t` vector reserved first
-to the field's position bytes (each varint is at least a byte), so it never reallocates under the spans bound to it.
-No second `StrataDocument`, no `fill` copy. A replaced key's restamp (shard_group.cc:381-419) patches the record into
-a member scratch copy (F1's patch) instead of a `Data` decode. The view decode leaves `checked` false, so prospect's
+Xapiand's half: JC reads the log form (`StrataDocument::serialize`'s format, unchanged) in place
+(`read_log_form`, engine/strata/document.cc): term, value, record and key bytes are views into `resolved_.command`;
+the parts, term entries, values and positions are arrays taken from the transaction's `storage`, strata's one
+storage for views (`view_storage`: blocks that never move, kept by `clear()` for the next refill, freed with the
+transaction when the group goes idle), each sized from the count the log form writes before it. So no span moves
+under a later take, and an idle group holds none of it. No second `StrataDocument`, no `fill` copy. A replaced key's
+restamp (rare: only when the key's version moved since prepare) still decodes the record into `Data`, and its
+bytes, like the placed blobs' record and the restamped version slot, are copied into `storage`. The view decode leaves `checked` false, so prospect's
 `valid_field` (reader.hh:553-560) keeps the repeat check JC's intern made (document.cc:544-551), with its own thread
 scratch; setting it true for logs the interned build wrote is a CPU follow-up for A6.
 

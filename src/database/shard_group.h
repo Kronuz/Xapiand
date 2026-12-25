@@ -91,7 +91,7 @@ struct BlobPlacement {
 BlobPlacement place_blobs(const ShardGroupState& state, const Command& command, std::uint64_t id = 0);
 
 // A prepared write as its command's (D3): the target, the leader's expectation and the document's bytes as prepare
-// left them (null `doc` for an erase). ShardApplication::transaction reads it back on every voter.
+// left them (null `doc` for an erase). ShardApplication::transaction reads it in place on every voter.
 CommandWrite command_write(const engine::PreparedWrite& prepared, engine::Document* doc);
 
 std::string volume_name(std::uint64_t volume);
@@ -131,7 +131,9 @@ public:
 	static inline std::atomic<std::uint64_t> delayed_writes{0};
 
 	void effects(const state& s, const strata::group::entry& e, strata::group::file_set& files);
-	std::optional<prospect::transaction> transaction(const state& s, const strata::group::entry& e) const;
+	// Fills `t` (empty, its capacity kept) with the entry's strata write, false when it has none. Its views borrow the
+	// resolved command and `t.storage` until the apply returns (D4; strata docs/mechanisms/document-views.md).
+	bool transaction(const state& s, const strata::group::entry& e, prospect::transaction& t) const;
 	void advance(state& s, const strata::group::entry& e);
 	std::string encode(const state& s) const;
 	state decode(std::string_view bytes) const;

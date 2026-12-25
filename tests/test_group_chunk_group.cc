@@ -121,8 +121,8 @@ struct App {
 		shard().effects(s, e, f);
 		point();
 	}
-	std::optional<prospect::transaction> transaction(const state& s, const sg::entry& e) {
-		return shard().transaction(s, e);
+	bool transaction(const state& s, const sg::entry& e, prospect::transaction& t) {
+		return shard().transaction(s, e, t);
 	}
 	void advance(state& s, const sg::entry& e) {
 		point();

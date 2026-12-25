@@ -25,9 +25,14 @@
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t
 #include <memory_resource>         // for std::pmr containers
+#include <span>                    // for std::span
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
 #include <vector>                  // for std::vector
+
+#include "prospect/reader.hh"      // for prospect::term_entry
+#include "prospect/values.hh"      // for prospect::slot_value
+#include "strata/core/reader.hh"   // for strata::view_storage
 
 #include "engine/document.h"       // for Document
 
@@ -140,6 +145,8 @@ public:
 	std::string_view term_bytes(const DocTerm& term) const noexcept { return std::string_view(bytes_).substr(term.offset, term.size); }
 	// Replaces `out` with the term's positions, increasing and without repeats.
 	void positions_into(const DocTerm& term, std::vector<termpos>& out) const;
+	// Writes the term's positions, increasing and without repeats, into `out` (room for `term.count`); their number.
+	std::size_t positions_into(const DocTerm& term, termpos* out) const;
 	std::vector<termpos> positions_of(const DocTerm& term) const;
 	// The values, by slot.
 	const std::pmr::vector<DocValue>& values() const noexcept { return values_; }
@@ -187,6 +194,32 @@ Document::NativePtr new_native(std::pmr::memory_resource* resource = std::pmr::g
 
 // The document the journal's bytes hold.
 Document unserialize_document(std::string_view serialized);
+
+// A field of a log form read in place: its terms in the log's order, `length` the sum of their wdf.
+struct LogField {
+	std::string_view name;
+	FieldKind kind = FieldKind::boolean;
+	std::span<const prospect::term_entry> terms;
+	std::uint64_t length = 0;
+};
+
+// A document's log form (StrataDocument::serialize's format) read in place: its bytes are views of the log form,
+// its arrays and positions come from a `strata::view_storage`, so it lives as long as both.
+struct LogDocument {
+	rev version = 0;
+	std::string_view key;
+	termcount key_wdf = 0;
+	std::string_view data;
+	std::span<prospect::slot_value> values;   // by slot, none empty
+	std::span<const LogField> fields;
+};
+
+// Reads `serialized` in place, checked as unserialize_from checks it but for a term twice in a field, which the
+// index checks (its parts are not `checked`). Raises errc::syntax on bytes that are not a serialized document.
+LogDocument read_log_form(std::string_view serialized, ::strata::view_storage& storage);
+
+// Sets `slot`'s value to `bytes`, borrowed, taking a new array from `storage` when the document has no value there.
+void set_value(LogDocument& doc, valueno slot, std::string_view bytes, ::strata::view_storage& storage);
 
 // The strata document inside an engine document of this implementation.
 StrataDocument& strata_document(Document& doc);

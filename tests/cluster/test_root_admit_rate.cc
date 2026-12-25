@@ -100,8 +100,11 @@ struct Root {
 
 	void apply(const sp::command& c) {
 		++at;
-		const auto t = sp::root{}.transaction({}, sg::entry{at, 1, cs::EntryKind::Command, sp::encode(c)});
-		require(t && ix.apply(*t, strata::files::position{at, 1}).result == strata::verdict::accepted, "a command applies");
+		// The operations view the root's decoded command and the encoded bytes until the apply returns.
+		sp::root root;
+		const auto bytes = sp::encode(c);
+		sp::index_type::transaction t;
+		require(root.transaction({}, sg::entry{at, 1, cs::EntryKind::Command, bytes}, t) && ix.apply(t, strata::files::position{at, 1}).result == strata::verdict::accepted, "a command applies");
 	}
 
 	void fill(std::size_t n, std::mt19937_64& random) {

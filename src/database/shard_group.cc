@@ -29,11 +29,13 @@
 #include <cstring>                 // for std::memcpy
 #include <filesystem>              // for std::filesystem::create_directories
 #include <format>                  // for std::format
+#include <memory_resource>         // for std::pmr::unsynchronized_pool_resource
 #include <random>                  // for std::random_device
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error, std::invalid_argument
 #include <system_error>            // for std::system_error
 #include <thread>                  // for std::this_thread
+#include <unordered_map>           // for std::pmr::unordered_map
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
 
@@ -44,9 +46,9 @@
 #include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::Error, engine::errc
-#include "engine/strata/document.h"  // for engine::strata::StrataDocument
+#include "engine/strata/document.h"  // for engine::strata::read_log_form, engine::strata::set_value
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
-#include "engine/strata/shard.h"   // for engine::strata::append_write
+#include "engine/strata/shard.h"   // for engine::strata::append_logged
 #include "log.h"                    // for L_WARNING, L_DEBUG
 #include "repr.hh"                 // for repr
 #include "reserved/fields.h"       // for VERSION_FIELD_NAME
@@ -338,8 +340,8 @@ ShardApplication::resolved(const state&, const strata::group::entry& e) const
 }
 
 
-std::optional<prospect::transaction>
-ShardApplication::transaction(const state& s, const strata::group::entry& e) const
+bool
+ShardApplication::transaction(const state& s, const strata::group::entry& e, prospect::transaction& t) const
 {
 	// A test's switch (XAPIAND_GROUP_APPLY_DELAY_US): each write's apply waits this long first, on the group's chore,
 	// so a test's shutdown begins while ack=none writes still apply.
@@ -349,12 +351,15 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 	}();
 	const auto& r = resolved(s, e);
 	if (!r.command) {
-		return std::nullopt;
+		return false;
 	}
 	const auto& command = *r.command;
 	const auto placement = place_blobs(s, command, r.id);
-	prospect::transaction t;
-	std::map<std::string, engine::rev, std::less<>> written;   // a key's version after this command's writes so far
+	// A key's version after this command's writes so far, its keys views of the command; nodes and buckets kept per
+	// thread, so a refill allocates none.
+	thread_local std::pmr::unsynchronized_pool_resource written_pool;
+	thread_local std::pmr::unordered_map<std::string_view, engine::rev> written(&written_pool);
+	written.clear();
 	for (std::size_t w = 0; w < command.writes.size(); ++w) {
 		if (delay.count() != 0) {
 			delayed_writes.fetch_add(1, std::memory_order_relaxed);
@@ -371,21 +376,16 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 			op.meta_value = write.document.bytes;
 			continue;
 		}
-		engine::PreparedWrite prepared;
-		prepared.op = write_op(write.op);
-		prepared.did = write.did;
-		prepared.key = write.key;
-		prepared.expected = write.expected;
-		prepared.result.did = write.did;
+		const auto op = write_op(write.op);
 		if (write.document.bytes.empty()) {
 			if (write.op == CommandOp::erase_key) {
 				written[write.key] = 0;
 			}
-			engine::strata::append_write(t, prepared, nullptr, index_->fields());
+			engine::strata::append_logged(t, op, write.did, write.key, write.expected, nullptr, index_->fields());
 			continue;
 		}
-		auto doc = engine::Document::unserialize(write.document.bytes);
-		auto& native = dynamic_cast<engine::strata::StrataDocument&>(doc.native());
+		// The document's log form read in place: its views borrow the command and t.storage until the apply returns.
+		auto doc = engine::strata::read_log_form(write.document.bytes, t.storage);
 		// The version a replace by key lands at. An unconditional one (a RESTORE's, D17) was prepared ahead of the
 		// entries before it: the key's version here, after this command's earlier writes, decides, as strata's does.
 		std::optional<engine::rev> stamp;
@@ -399,14 +399,13 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				landing = static_cast<engine::rev>(found->second) + 1;
 			}
 			written[write.key] = landing;
-			if (landing != native.version()) {
+			if (landing != doc.version) {
 				stamp = landing;
-				native.stamp(landing);
-				native.add_value(DB_SLOT_VERSION, Serialize::version(landing));
+				engine::strata::set_value(doc, DB_SLOT_VERSION, t.storage.copy(Serialize::version(landing)), t.storage);
 			}
 		}
 		if (!write.blobs.empty() || stamp) {
-			auto bytes = doc.get_data();
+			std::string bytes(doc.data);
 			if (!write.blobs.empty()) {
 				// The blobs' locators, from the placement: a function of the log on every replica.
 				std::vector<StoredPlace> places;
@@ -428,15 +427,11 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				data.flush();
 				bytes = data.serialize();
 			}
-			doc.set_data(std::move(bytes));
+			doc.data = t.storage.copy(bytes);
 		}
-		prepared.result.version = native.version();
-		engine::strata::append_write(t, prepared, &native, index_->fields());
+		engine::strata::append_logged(t, op, write.did, write.key, write.expected, &doc, index_->fields());
 	}
-	if (t.ops.empty()) {
-		return std::nullopt;
-	}
-	return t;
+	return !t.ops.empty();
 }
 
 
