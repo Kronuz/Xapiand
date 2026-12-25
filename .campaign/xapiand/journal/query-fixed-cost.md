@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: working (r3: changes 1, 2's condition 1, 3 and 4; 2's condition 2 waits for cert-ca-replace; 5, 6 for indexing-allocations)
+State: ready for review
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
