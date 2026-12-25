@@ -55603,6 +55603,8 @@
     "retired-segments-linger": {
       "accepted": {},
       "after": [],
+      "base": "498671fdfded0fa51ea7416f976237b0dcda02b5",
+      "branch": "quest/xapiand/retired-segments-linger",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -55624,9 +55626,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "Why a load sometimes leaves merged-away segment files and makes every request run worker W14",
-      "updated": "2026-12-24T23:26:22"
+      "updated": "2026-12-24T23:26:57",
+      "worktree": "../Xapiand-wt/xapiand/retired-segments-linger"
     },
     "rocksdb-parity": {
       "accepted": {
