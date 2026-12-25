@@ -1,6 +1,6 @@
 # retired-segments-linger: journal
 
-State: waiting on jobs 261224-234912-08b3cb 261224-234913-cea605 261224-234859-722b2a
+State: ready for review
 Quest: .campaign/xapiand/quests/retired-segments-linger.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,13 +36,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the blocks (0.71-0.78 s CPU in all) in dirty AND stripped, none in merged: one merge of the 11-segment head
   (seg-13 left after the run), spread over the requests by block accounting. After it, reads still pay 11 segments
   (phrase/count reactor 0.210 vs 0.139 ms) since a read-only run never publishes it.
+- Evidence round: build-test 261224-234859-722b2a passed; A1 plain delay 0 gave 5/10, so a probe build was added
+  (03bea35cf + XAPIAND_PROBE_DEBOUNCE_MS): 10/10 at debounce 60 s, delay 10 s. A2 strict: W only on the eleven-segment
+  head, 0.40-0.50 s per pass = the pass's wall.
 - Probe 261224-234741-07a12f (sample from listen): W13 stack = work_pool_executor -> schedule lambda -> run_merge
   -> merge_layout -> prospect::inverted_plugin::merge. W14 and Fix sections written.
 
 ## Next
 
-1. When 261224-234912-08b3cb (A1/A4) and 261224-234913-cea605 (A2, strict, after it) end: put their numbers in the
-   note's Cause table and W14 section (the probe numbers there now), check build-test 261224-234859-722b2a.
+1. Review. Nothing else queued.
 
 ## Blocked on
 
@@ -59,10 +61,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); reproducer docs/perf/retired-segments-linger/reproduce.sh, run 261224-234912-08b3cb (pending) |
-| A2 | docs/perf/retired-segments-linger.md "W14": sample 261224-234741-07a12f (stack), thread CPU both states strict 261224-234913-cea605 (pending) |
+| A1 | docs/perf/retired-segments-linger.md "Cause" (file:line); reproducer docs/perf/retired-segments-linger/reproduce.sh, plain S at delay 0: 5/10 (261224-234912-08b3cb) and 10/10 (probe 261224-233847-f64ab6), so the forcing one is the probe build (probe_build.sh + probe-debounce.patch, build 261225-003503-4decf0): debounce 60 s, delay 10 s, 10/10 in the 224 MB state (261225-005042-596f92); delay 10 s plain: 0/10 |
+| A2 | docs/perf/retired-segments-linger.md "W14": sample 261224-234741-07a12f (stack), thread CPU both states strict 261224-234913-cea605 (dirty/stripped: one worker 0.40-0.50 s per pass, merged: none) |
 | A3 | docs/perf/retired-segments-linger.md "Fix": quest merges-settle-at-stop, criteria, open reclaims old directories (yes) |
-| A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exercised on every load of 261224-234912-08b3cb |
+| A4 | docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exit 1 on every 224 MB load and 0 on every merged one in 261224-234912-08b3cb and 261225-005042-596f92 |
 
 Other jobs examined (probes at earlier commits): 261224-233846-a06044 (first w14 run: stripped costs as dirty; sample
 missed), 261224-233847-f64ab6 (reproducer: delay 0 10/10, delay 10 s 0/10), 261224-234245-604efb (three arms, RUNS=100).
@@ -82,5 +84,7 @@ work and not the leftover file's. Fix: quest merges-settle-at-stop (strata close
   merge cancelled at the stop (no file left, same slow head) is not read as clean; ids below every live one are
   builds/merges between commits and are not flagged.
 - loadstate decodes with strata's own reader (compiled per strata checkout), not a second decoder of the format.
+- A1's forcing reproducer is a probe build widening the autocommit race (all four debounce timings from an env),
+  since the plain binary's rate moved from 10/10 to 5/10 with the host's load.
 - A2's clean arm is the same binary's delay-10 s load (the merge committed), plus a stripped arm (the dirty load
   without its leftover) to separate the file from the head.

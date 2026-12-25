@@ -60,14 +60,20 @@ the first state to the second.
 
 Reproducer: `docs/perf/retired-segments-linger/reproduce.sh` loads as the speed jobs do (closing_floor.py, the same
 binary) and checks each load with `loadstate.sh`; `stopdelay.py` passes the harness's SIGTERM on to the server
-DELAY seconds late.
+DELAY seconds late. The plain binary's rate depends on the host's load, so the forcing reproducer is a probe build:
+`probe_build.sh` builds 03bea35cf with `probe-debounce.patch`, where `XAPIAND_PROBE_DEBOUNCE_MS` sets every
+autocommit timing; at 60 s no autocommit runs before the stop, which a 10 s delay puts after the merge's end.
 
-| stop delay | loads in the 224 MB state (job) |
-|---|---|
-| 0 s (the speed jobs' stop) | 10 of 10 (head seg-1..9, 11, 12; seg-10.sx left; 228.7-229.9 MB) |
-| 10 s | 0 of 10 (head seg-3 or seg-1, 10, 11, 12; 186.3-187.2 MB) |
+| binary, stop delay | loads in the 224 MB state | job |
+|---|---|---|
+| S, 0 s (the speed jobs' stop) | 10 of 10 | probe 261224-233847-f64ab6 |
+| S, 0 s | 5 of 10 (the other 5 merged: head seg-1 or 3, 10, 11, 12) | 261224-234912-08b3cb |
+| S, 10 s | 0 of 10, both runs (186.3-187.3 MB, the merge committed) | 261224-233847-f64ab6, 261224-234912-08b3cb |
+| probe, debounce 60 s, 10 s | 10 of 10 (head seg-1..9, 11, 12; seg-10.sx left; 228.9-230.0 MB) | 261225-005042-596f92 |
 
-(probe 261224-233847-f64ab6; the evidence run is in the journal's table.)
+The 224 MB loads are 228.7-229.9 MB with seg-10.sx (40.7-41.0 MB) left and the eleven-segment head; the plain
+binary's two delay-0 runs give 10 and 5 of 10, engine-stage-split's r1 one clean of one: the race's odds move with
+what else the host runs.
 
 ## W14
 
