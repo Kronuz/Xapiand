@@ -44719,10 +44719,46 @@
         "AGENTS.md"
       ],
       "journal": "../Xapiand-wt/xapiand/msgpack-map-pool",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-24T22:36:07",
+          "ci": {
+            "commit": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+            "runs": [
+              51712703204
+            ]
+          },
+          "commit": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+          "criteria": {
+            "A1": "261224-205304-50ed30, 261224-205319-52b847; fails without: 261224-202728-2fb49c, 261224-205307-a02b97",
+            "A2": "261224-205309-233030; fails without: 261224-202734-cadaa5",
+            "A3": "261224-205304-50ed30; fails without: 261224-202738-2755cb, 261224-202742-16054f",
+            "A4": "261224-205309-233030, 261224-205311-310d3e; fails without: 261224-202748-b01c38",
+            "A5": "261224-205309-233030, 261224-205311-310d3e, 261224-205314-21cd2a, 261224-205317-d40194"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261224-205319-52b847",
+              "level": "light",
+              "seconds": 76.8,
+              "state": "done",
+              "what": "msgpack-map-pool check suite at c3a7b3617eff"
+            }
+          ],
+          "final": true,
+          "from": "38e58a0508b6735cf64e1033fa1bc8757e884d72",
+          "reason": "",
+          "tested": "c3a7b3617effdc028a659fa623147071b9f0db3b"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -44730,9 +44766,9 @@
       ],
       "repo": "../msgpack",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "msgpack maps take their index from one pool per map, buckets grow-only, scalars without a zone",
-      "updated": "2026-12-24T22:35:46",
+      "updated": "2026-12-24T22:36:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
     "msgpack-unpacker-limits": {
