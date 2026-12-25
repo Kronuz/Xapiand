@@ -711,7 +711,7 @@ fill(prospect::transaction& t, prospect::index::document& out, StrataDocument& d
 	doc.group(grouped);
 	for (std::size_t f = 0; f < doc.fields().size(); ++f) {
 		const auto& field = doc.fields()[f];
-		const auto& name = field.name;
+		const std::string_view name = field.name;
 		prospect::inverted_plugin::field_part part;
 		if (const auto id = table.find(name)) {
 			part.field = ::strata::field_ref::id(*id);
@@ -723,7 +723,7 @@ fill(prospect::transaction& t, prospect::index::document& out, StrataDocument& d
 				++at;
 			}
 			if (at == t.fields.size()) {
-				t.fields.push_back({name, ::strata::field_role::indexed, postings_of(field.kind), false});
+				t.fields.push_back({std::string(name), ::strata::field_role::indexed, postings_of(field.kind), false});
 			}
 			part.field = ::strata::field_ref::declared(at);
 		}

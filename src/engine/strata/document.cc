@@ -481,7 +481,7 @@ StrataDocument::add_value(valueno slot, std::string_view value)
 	} else if (found) {
 		it->bytes.assign(value);
 	} else {
-		values_.insert(it, DocValue{slot, std::string(value)});
+		values_.emplace(it, slot, value);
 	}
 }
 
@@ -490,7 +490,7 @@ std::string
 StrataDocument::get_value(valueno slot) const
 {
 	auto it = value_at(values_, slot);
-	return it != values_.end() && it->slot == slot ? it->bytes : std::string();
+	return it != values_.end() && it->slot == slot ? std::string(it->bytes) : std::string();
 }
 
 
@@ -599,7 +599,7 @@ StrataDocument::unserialize_from(std::string_view serialized)
 		result.add_value(static_cast<valueno>(slot), value);
 	}
 	for (auto f = in.count(3); f; --f) {
-		auto name = std::string(in.bytes());
+		const auto name = in.bytes();
 		const auto kind = in.byte();
 		if (name.empty() || name == KEY_FIELD) {
 			malformed("field name");
@@ -612,7 +612,7 @@ StrataDocument::unserialize_from(std::string_view serialized)
 		}
 		const auto field = result.fields_.size();
 		auto& added_field = result.fields_.emplace_back();
-		added_field.name = std::move(name);
+		added_field.name.assign(name);
 		added_field.kind = static_cast<FieldKind>(kind);
 		for (auto n = in.count(3); n; --n) {
 			const auto term = in.bytes();

@@ -52,7 +52,7 @@ put(prospect::index::document& out, const StrataDocument& doc)
 		if (slot == prospect::values_format::reserved_slot) {
 			throw Error(errc::invalid, "The value slot is reserved");
 		}
-		out.values.push_back({slot, bytes});
+		out.values.push_back({slot, std::string(bytes)});
 	}
 }
 

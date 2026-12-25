@@ -106,3 +106,31 @@ The count cell (P = 1 MiB): updates of 120 distinct ids, each document holding 1
 P / 7), keep at most 7 pending. The move: D3.1's move assignment of every prepared document (20,000 C-logs, 5,000
 C-wiki) allocates nothing and keeps the region's resource; the counted bounds hold (prepare 70.04 / 54.33, take
 71.17 / 55.53).
+
+## S5: field names and value bytes in the document's resource
+
+`DocField` and `DocValue` (src/engine/strata/document.h) are allocator-aware, their `name` and `bytes`
+`std::pmr::string`s, so the builder's vector puts them in the thread's scratch and the copy-out puts them in the
+region, as every other container of the document. `fill` and values.h still build prospect's owned strings at
+strata 153f0d02 / prospect 4e676ab; their views wait on the pin bump (below).
+
+Counted locally under `quiet light`, macOS x86_64, Release, `XAPIAND_IR_SITES=1`, at the parent (Xapiand:7e740e91d)
+and with the change:
+
+| Cell | Parent | S5 (names, values) | Change | Bound |
+|---|---|---|---|---|
+| C-logs prepare | 70.04 | 64.08 | -5.96 | 65.06 |
+| C-logs take | 71.17 | 65.21 | -5.96 | 66.19 |
+| C-wiki prepare | 54.33 | 52.22 | -2.11 | 53.23 |
+| C-wiki take | 55.53 | 53.42 | -2.11 | 54.43 |
+
+The rows it removes, C-logs: `field_of`'s name 2.00, the copy-out's names 2.00, `add_value`'s bytes 0.99, the
+copy-out's values 0.99 (C-wiki: the values' 1.05 and 1.05). None of them is left at the change.
+
+The pin bump to strata 159c2ff6 and prospect 0113374 does not build without src/database/shard_group.{h,cc}: strata's
+group concept now asks `bool transaction(const state&, const entry&, transaction&)` (shard_group.h:269), and
+prospect's document parts are spans and views. Its errors at those pins, outside this step's files:
+shard_group.h:269 and :275 (and every file including it), tests/test_group_chunk_group.cc (its own application),
+tests/test_journal_replay.cc:165, tests/cluster/test_root_admit_rate.cc:103 and test_root_pin_index.cc:116
+(`placement::root::transaction`'s third argument). Inside them: src/engine/strata/shard.cc's `fill` (:706-745) and
+values.h's `put` (:50-55).

@@ -399,14 +399,14 @@ struct Bound {
 	double take;
 };
 
-// Step S3 (D3.1-3, L1) over its parent head Xapiand:dd0311d16 (S2), which counts prepare 107.32 / 90.08 and take
-// 108.58 / 91.40 per C-logs document / C-wiki article. C-wiki: the parent less S3's row as each cell holds it (the
-// StrataDocument and engine::Document sites, 36.99, to about 1), plus 1. C-logs, by the lead's ruling (b): S3's
-// measured count plus 1, since `DocField::name` and `DocValue::bytes` stay `std::string` until S5 (6.0 per document;
-// docs/perf/indexing-allocations.md, "S3").
+// Step S5's first piece (`DocField::name` and `DocValue::bytes` as `std::pmr::string`s in the document's resource) over
+// its parent head Xapiand:7e740e91d, which counts prepare 70.04 / 54.33 and take 71.17 / 55.53 per C-logs document /
+// C-wiki article: the parent less the piece's rows as each cell holds them (the names' 2.00 at `field_of` and 2.00 at
+// the copy-out, the values' 0.99 and 0.99; C-wiki the values' 1.05 and 1.05), plus 1 (docs/perf/indexing-allocations.md,
+// "S5").
 constexpr Bound BOUNDS[] = {
-	{"logs", 71.0, 72.2},
-	{"wiki", 90.08 - (36.99 - 1) + 1, 91.40 - (36.99 - 1) + 1},
+	{"logs", 70.04 - 5.98 + 1, 71.17 - 5.98 + 1},
+	{"wiki", 54.33 - 2.10 + 1, 55.53 - 2.10 + 1},
 };
 
 const Bound& bound_of(const std::string& corpus) {
