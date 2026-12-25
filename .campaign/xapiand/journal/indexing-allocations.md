@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-123659-fe4341 261225-123703-6d3260 261225-123705-3e875c 261225-123709-52dbb6 261225-123723-3c1ccd 261225-123724-0d4eba (S5a at 661c87eb5; S5b waits on msg-1473/1475)
+State: waiting on jobs 261225-123659-fe4341 261225-123703-6d3260 261225-123705-3e875c 261225-123709-52dbb6 261225-123723-3c1ccd 261225-123724-0d4eba (S5a at 661c87eb5); S5b working, its probe 261225-124903-84c92f at wip/indexing-allocations/s5b (head unmoved so S5a's jobs stand)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,9 +49,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead (msg-1473): D3.3 (S5b) needs src/database/pool.h (ShardEndpoint::write_document, do_replace_term) and
-  src/database/shard.h (SliceWrite's placement, Shard::replace_document_term), and tests/test_group_prepare.cc
-  (prepare then serialize: it moves to serialize_into). S5b starts once they are in the file set.
+(none)
 
 ## Decisions
 
@@ -92,6 +90,18 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- msg-1473, msg-1475: granted (pool.h, shard.h, test_group_prepare.cc in the set); S5b started. The lead's later
+  message put tests/test_engine_strata.cc in the set too (answering my msg-1, the finalise hook's change).
+- S5b, D3.3: prepare writes nothing into the document. `WriteArgs::record`/`id_slot` carry the caller's changes
+  (`issue_id`, `stage_blobs`), `finalise` returns a record (`std::optional<std::string>`), and the handler's id
+  placement is `IdPlacement`, an argument of `replace_document_term`/`do_replace_term`/`SliceWrite`, so
+  `DB_SLOT_SHARDS` is never written. `Document::get_data()` returns a view (the record finalise reads, no copy).
+  `serialize_into` sizes the log form in a first pass and writes it in a second. The group-less write and
+  `engine::Shard::write` apply `Document::logged` (the log form on the heap), one mechanism with the group path.
+  The failed push's restore goes away: the document never changed, so a retry stages from it again.
+- S5b probes run at a commit-tree ref (wip/indexing-allocations/s5b) while S5a's evidence jobs are queued at
+  661c87eb5, so the head does not move past them.
 
 - S5a (2026-12-25): merged origin/master (Xapiand:4e2bd4d86's shutdown-applies-race) clean at Xapiand:17ce08d80.
   Pins: strata b0d2321f (strata main's head, holds 159c2ff6 and b0d2321f), prospect 0113374 (main's head),
