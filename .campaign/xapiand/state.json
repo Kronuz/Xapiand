@@ -39094,7 +39094,9 @@
         "tests/test_journal_replay.cc",
         "tests/cluster/test_root_admit_rate.cc",
         "tests/cluster/test_root_pin_index.cc",
-        "tests/test_shard_group.cc"
+        "tests/test_shard_group.cc",
+        "tests/test_group_chunk.cc",
+        "tests/test_restore_batch.cc"
       ],
       "landed": [],
       "lenses": [
@@ -39108,7 +39110,7 @@
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T11:50:09",
+      "updated": "2026-12-25T12:05:46",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
