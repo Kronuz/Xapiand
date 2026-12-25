@@ -5,48 +5,6 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 7 (converge check CHANGES at 873cb982a: D9 blocking, D10, D11, D12; D13 is the ruling's sentence, the lead's).
-  Master merged first (eb7490f20: stop-registry-task, pool.{h,cc} into the set). Code 8906de8e5, test fix after it.
-  - D9: class "every end of the autocommit and of the open settles the owed checkpoint's attempt". The empty-pin end
-    could not reach the group, so the pool lists each open group's measure by key (`measure_open` at the open's end,
-    before its `settled`; `measure_closed` first in `close_group`, in `refuse_opened_group`, in `~ShardEndpoint`, only
-    when it is the one listed) and `settled_unpinned(key)` settles a failed attempt on it under the lock unlisting
-    takes. Sites, each a row of the doc's new table (12 rows: A1-A6 autocommit, O1-O6 open): A1 the delay switch's
-    stop end, A2 empty pin (closing, not open, open failed, the switch), A3 no group, A4 success, A5 busy, A6 failure
-    before/in the checkpoint or merges' settle; O1 before the group, O2 fenced, O3 failure before listing, O4 not
-    leading, O5 leader, O6 refused opened group. No row says moot. Value tests: test_log_full_turn (listing: unlisted,
-    listed past half -> debounce, listed under half -> clears, replaced by a reopen, unlisted after close; 16 checks),
-    test_shard_group's settled rows (A4-A6), cluster `unpinned` (A2) and `failed` (A6). A1 and O1-O3/O6 are not run
-    by a test: A1 is the test switch's own end; O-ends make no measure or settle on none (by reading).
-  - D12: `TurnUse::checkpoint` became `TurnUse::chore`, passed only by the autocommit (`commit(..., chore)`,
-    `settle_merges`); `checkpoint_in_turn` and every request's commit (COMMIT, FLUSH) are `any` and take the barrier.
-    Class "only the autocommit's turn skips": sites commit's own turn, a joined flight (`CommitFlight::skipped`: an
-    `any` commit never joins a flight that skipped), settle_merges, checkpoint_in_turn. Value test: the moved case's
-    FLUSH at A (a COMMIT is relayed to the leader, search_views.cc commit_database_view, so a FLUSH is the request
-    that commits at a non-leader; nodes run --admin-commands). The joined-flight site has no test (timing).
-  - D10: take_turn notes `takes its autocommit's turn with an ack=none write unapplied, at a replica that does not
-    lead` before the skip (the no-d1 mutant keeps it), and `could not apply an ack=none write before its turn` on a
-    refused barrier. The case waits for the precondition note, then requires the owed checkpoint's completion.
-  - D11: `mark` is taken right after A owes, before A's stop, so no owed checkpoint ends unseen.
-  - Local results (.scratch/xapiand/log-full-turn/r7/<run>/out.txt and its node logs; binaries
-    xapiand.{head,no-d9-r7,no-d12-r7,no-d1-r7}; each `CLUSTER_PROCESS_KEEP=1 quiet light NAME 30 ... -- python3
-    tests/cluster/test_replica_checkpoint.py r7/xapiand.X [unpinned|moved|failed]`):
-    | Run | Result |
-    |---|---|
-    | unit test_log_full_turn, test_shard_group | OK 16, OK 156 |
-    | unpinned, head | OK: stream 204 0.5 s after its body; follower node1 notes the empty pin, closes 1,049,387 B |
-    | unpinned, no-d9-r7 | FAIL: stream 0 (timeout) at 36,241,408 B sent; next write timed out; follower node2 closes with 15,729,198 B owed |
-    | moved, head (after the test's log-wait fix) | OK attempt 1: FLUSH 500 `consensus call rejected`, A node2 notes the precondition, completes `... its ack=none barrier skipped`, closes 0 B |
-    | moved, no-d12-r7 | FAIL only on the FLUSH check: FLUSH 200 and it checkpointed past the barrier |
-    | moved, no-d1-r7 | FAIL only on `completes its owed checkpoint`: FLUSH refused (ok), precondition noted (ok); node1.log:106-108 `takes its autocommit's turn ...`, `could not apply ... consensus call rejected`, `Autocommit ... failed`, retried on the debounce (:110-111) |
-    | A2 default, head | OK: docs 160 in 7.2 s, stream 204 0.1 s after body, every close under 12,582,912 |
-    | failed, head | OK: follower notes the injected failure; closes 1,049,387 B |
-    The first moved run at head failed the FLUSH check only because the test read A's log before the logger wrote the
-    refusal (node3.log:36 had it); the case now waits 5 s for it.
-  - Mutant refs over cd0958407 (code 8906de8e5; refs/heads/mutant/log-full-turn/*, from r7/mutants.sh): no-owe-r7
-    0932968fb, no-d1-r7 1e4526e8f, no-d9-r7 630cbe2db, no-d12-r7 8744b9673, no-c1-r7 f2e6d0bd6, base-r7 8f6d83f65.
-    Local binaries built by r7/build_mutants.sh (swap, build, restore).
-
 - Round 8 (design re-check CHANGES at 8906de8e5: D14 blocking, D15, D16, N9; the lead's ruling Xapiand:9041d152e).
   Code and tests bdced24be.
   - D14: class "no call leaves the listing while `measures_mtx_` is held, and no owe schedules once the stop began".
@@ -70,24 +28,37 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
     `(use == TurnUse::chore || !commit_flight_->skipped)`.
   - D16: the moved case gives None when `reached` comes before the FLUSH's `refused`, and looks for `done` only
     before `refused`.
-  - Results (.scratch/xapiand/log-full-turn/r8/<run>/out.txt; binaries xapiand.{head,no-d15-r8,no-d9-r8,no-d12-r8,
-    no-d1-r8}; mutant refs from r8/mutants.sh, built by r8/build_mutants.sh):
-    | Run | Result |
+  - Test fixes after the code (each a head-side false result or a confounded mutant failure, seen locally):
+    6d3757aaa a FLUSH whose checkpoint neither took nor skipped the barrier (nothing unapplied) gives None, not a
+    D12 failure; 40db26bd5 the D15 step runs only on a held flight (no-d1 then fails on D1's check, not on the hold);
+    b4a0f05f5 D16's rule needs the refusal (at no-d12 the FLUSH's own commit notes the precondition); c712c167f
+    the hold switch holds only the autocommit's flight (`use == chore`): a FLUSH's skipped flight at no-d12 slept on a
+    scheduler without timers and failed for that.
+  - Results (.scratch/xapiand/log-full-turn/r8/<run>/out.txt; `CLUSTER_PROCESS_KEEP=1 quiet light NAME 30 ... --
+    python3 tests/cluster/test_replica_checkpoint.py r8/xapiand.X [case]`; mutant refs from r8/mutants.sh over
+    c712c167f, binaries by r8/build_mutants.sh; RelWithDebInfo, the worktree's build/):
+    | Run (code, test) | Result |
     |---|---|
-    | unit test_log_full_turn, test_shard_group (head) | OK 24, OK 156 |
-    | unpinned, head | OK: stream 204 0.1 s after its body; follower node1 closes 1,049,387 B (peak 15,729,198, as r7) |
-    | unit test_log_full_turn, no-d14-r8 (8906de8e5's settled_unpinned body) | FAIL: 5 checks of the first case, then `settled_unpinned deadlocked` (the 10 s join timeout, exit 1): a self-deadlock on macOS, not EDEADLK |
-    | unpinned, no-d9-r8 | FAIL: stream 0 (timeout) at 34,799,616 B sent; next write timed out; follower node1 closes with 15,729,198 B owed |
-    | A2 default, head | OK: stream 204 0.1 s after body; follower peaks 8,867,600 (docs) and 8,389,419 (stream), under PEAK |
-    | moved, no-d15-r8 (test before 6d3757aaa) | FAIL on D15: attempt 3 reaches the path (FLUSH 500 refused, the flight held), then the second FLUSH answers 200: it joined the skipped flight. Attempts 1-2 found nothing unapplied: their FLUSH checkpointed with no barrier (200), a head-side false failure of the D12 check, fixed by 6d3757aaa (None when the FLUSH's checkpoint neither took nor skipped the barrier) |
-    | moved, head | OK attempt 1: FLUSH 500 refused; reached; holds the flight; second FLUSH 500, refused in its own turn; owed checkpoint completes, barrier skipped; closes 0 B |
+    | unit test_log_full_turn, test_shard_group (bdced24be) | OK 24, OK 156 |
+    | unit test_log_full_turn, TSan (build-tsan, bdced24be; 8 min build with ccache) | OK 24, no TSan report |
+    | unit test_log_full_turn, no-d14-r8 (8906de8e5's settled_unpinned body) | FAIL: 5 checks of the first case, then `settled_unpinned deadlocked` (10 s join timeout, exit 1): a self-deadlock on macOS, not EDEADLK |
+    | unpinned, head (bdced24be) | OK: stream 204 0.1 s after its body; follower node1 closes 1,049,387 B (peak 15,729,198, as r7) |
+    | unpinned, no-d9-r8 (over bdced24be) | FAIL: stream 0 (timeout) at 34,799,616 B sent; next write timed out; follower closes with 15,729,198 B owed |
+    | A2 default, head (bdced24be) | OK: stream 204 0.1 s after body; follower peaks 8,867,600 (docs), 8,389,419 (stream), under PEAK |
+    | failed, head (bdced24be) | OK: follower node1 notes the injected failure, closes 1,049,387 B |
+    | moved, head (bdced24be, tests 6d3757aaa to b4a0f05f5) | OK at attempt 1 in all 3 runs: FLUSH 500 refused; reached; flight held; second FLUSH 500, refused in its own turn; owed checkpoint completes, barrier skipped; closes 0 B |
+    | moved, no-d15-r8 (over bdced24be, test before 6d3757aaa) | FAIL on D15: attempt 3 reaches the path, the second FLUSH answers 200 (joined the skipped flight). Attempts 1-2 false-failed the D12 check (nothing unapplied): 6d3757aaa |
+    | moved, no-d1-r8 (over bdced24be, test 40db26bd5) | FAIL only on `completes its owed checkpoint`: FLUSH refused, precondition noted, no skipped flight |
+    | moved, no-d12-r8 (over bdced24be, test b4a0f05f5) | FAIL on the D12 check and the D15 check, both 500 from the hold's sleep (`task::sleep_until on a scheduler without timers`): confounded, fixed by c712c167f |
+    | at c712c167f: moved head, no-d15-r8, no-d12-r8, no-d1-r8 | (running) |
 
 ## Next
 
-1. Design-lens re-check of round 7 (the converge ruling's gate); then the lead queues the evidence: `unpinned` at the
-   head and its `--fails-without` at no-d9-r7; `moved` at the head and at no-d1-r7 and no-d12-r7; A1 at base-r7; A2,
-   `failed` (and no-c1-r7, no-owe-r7); A4 (TSan: test_log_full_turn, test_shard_group, test_pool, the cluster cases;
-   build-test). Mutant commits from r7/mutants.sh at the pushed head.
+1. Design-lens re-check of round 8 (D14 D15 D16; the stop table), the converge ruling's gate; then the lead queues
+   the evidence at the pushed head: `moved` at the head and `--fails-without` at no-d15-r8, no-d12-r8, no-d1-r8;
+   `unpinned` at the head and at no-d9-r8; test_log_full_turn at the head and at no-d14-r8; A1 at base-r8; A2,
+   `failed` (no-c1-r8, no-owe-r8); A4 (TSan: test_log_full_turn, test_shard_group, test_pool, the cluster cases;
+   build-test). Mutant refs refs/heads/mutant/log-full-turn/*-r8 from r8/mutants.sh at c712c167f.
 
 ## Blocked on
 
@@ -139,13 +110,15 @@ missing piece is Xapiand's follower checkpoint.
 |---|---|
 | A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
 | A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: round 6: 261224-185433-f69812 (moved at the head, reaching D1's path); its `--fails-without` at no-d1-r6 not queued (converge); round 5's 23e119 PASSED at no-d1-r5 (cause in Doing); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
-| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+ |
+| A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 7: one row per end of autocommit and the open (A1-A6, O1-O6, none moot), the measure listing, D12's barrier rule, the unpinned case, at 8906de8e5+; round 8: the listing's no-call-under-lock rule, "The stop" (S1-S4 x owe(false), owe(true), unpinned end), A1/A2/A6 rows, D15's joined-flight proof, at c712c167f |
 | A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
 
 ## Review findings
 
 - Correctness (dbdfaa30f) C1, C2, N1 fixed, M1 master's: history. Design converge check (873cb982a): D9, D10,
   D11, D12 in round 7 (Doing); D13 is the ruling's text, the lead's.
+- Design re-check round 7 (Xapiand:dc0445129): D9-D12 resolved; D14 (blocking), D15, D16 fixed in round 8
+  (Doing); N7 the lead's hunt row; N8 noted (the listing goes if strata gains an unpinned peek); N9 kept (Rulings).
 
 ## Result
 
@@ -156,6 +129,18 @@ missing piece is Xapiand's follower checkpoint.
 - src/database/shard.cc: the test switch XAPIAND_AUTOCOMMIT_DELAY_MS; the owed checkpoint's notices.
 
 ## Rulings I made
+
+- Round 8, D14: `owe(true)` posts the debounce's own call (`fire_autocommit` -> committer_commit) through
+  `post_detached` rather than calling committer_commit: run_detached runs a task inline once the control is cleared,
+  which on the applying chore is a sync_wait on the chore's own work. A refused post schedules nothing, like a refused
+  `touch`. The hop keeps autocommit_and_rearm (handler.cc, outside the file set) the one re-arm wrapper.
+  `post_detached` moved to pool.h's public part for it.
+- Round 8, D14: the unpinned re-arm is not marked (`modified`): the endpoint may be gone once the listing unlocks.
+  The next attempt's pinned end (A4, a `commit` that finds nothing modified) marks it with `owe` if it still owes:
+  one more autocommit in that rare case (a FLUSH committed between the owe and the empty pin).
+- Round 8, N9 not done: L_DEBUG compiles to nothing without LOGGER_DEBUG (logger.h:767-772), and the moved case's
+  D10 check reads the precondition notice, so the notice stays L_INFO (twice per autocommit while `unapplied_` stays).
+- Round 8, N7 (the FLUSH's per-key catch) left to the hunt row, per the lead.
 
 - Round 7, D9: option (b) in Xapiand, no strata change: the pool lists open groups' measures by key (a map node per
   open group) rather than a catalog lookup (strata's resident pin and try_pin both answer empty on `closing`, and

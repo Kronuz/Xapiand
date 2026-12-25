@@ -87,3 +87,46 @@ the record is cached after the last notice; the product defect is Blocked on 3.
 - C2, fixed by the same change: a failed end re-arms on the debounce (unit test's `settled(true)` row).
 - N1, done: no blocking hop at close; the notice logs atomics from close_group.
 - M1: master's (hunt row), not touched.
+- Round 7 (converge check CHANGES at 873cb982a: D9 blocking, D10, D11, D12; D13 is the ruling's sentence, the lead's).
+  Master merged first (eb7490f20: stop-registry-task, pool.{h,cc} into the set). Code 8906de8e5, test fix after it.
+  - D9: class "every end of the autocommit and of the open settles the owed checkpoint's attempt". The empty-pin end
+    could not reach the group, so the pool lists each open group's measure by key (`measure_open` at the open's end,
+    before its `settled`; `measure_closed` first in `close_group`, in `refuse_opened_group`, in `~ShardEndpoint`, only
+    when it is the one listed) and `settled_unpinned(key)` settles a failed attempt on it under the lock unlisting
+    takes. Sites, each a row of the doc's new table (12 rows: A1-A6 autocommit, O1-O6 open): A1 the delay switch's
+    stop end, A2 empty pin (closing, not open, open failed, the switch), A3 no group, A4 success, A5 busy, A6 failure
+    before/in the checkpoint or merges' settle; O1 before the group, O2 fenced, O3 failure before listing, O4 not
+    leading, O5 leader, O6 refused opened group. No row says moot. Value tests: test_log_full_turn (listing: unlisted,
+    listed past half -> debounce, listed under half -> clears, replaced by a reopen, unlisted after close; 16 checks),
+    test_shard_group's settled rows (A4-A6), cluster `unpinned` (A2) and `failed` (A6). A1 and O1-O3/O6 are not run
+    by a test: A1 is the test switch's own end; O-ends make no measure or settle on none (by reading).
+  - D12: `TurnUse::checkpoint` became `TurnUse::chore`, passed only by the autocommit (`commit(..., chore)`,
+    `settle_merges`); `checkpoint_in_turn` and every request's commit (COMMIT, FLUSH) are `any` and take the barrier.
+    Class "only the autocommit's turn skips": sites commit's own turn, a joined flight (`CommitFlight::skipped`: an
+    `any` commit never joins a flight that skipped), settle_merges, checkpoint_in_turn. Value test: the moved case's
+    FLUSH at A (a COMMIT is relayed to the leader, search_views.cc commit_database_view, so a FLUSH is the request
+    that commits at a non-leader; nodes run --admin-commands). The joined-flight site has no test (timing).
+  - D10: take_turn notes `takes its autocommit's turn with an ack=none write unapplied, at a replica that does not
+    lead` before the skip (the no-d1 mutant keeps it), and `could not apply an ack=none write before its turn` on a
+    refused barrier. The case waits for the precondition note, then requires the owed checkpoint's completion.
+  - D11: `mark` is taken right after A owes, before A's stop, so no owed checkpoint ends unseen.
+  - Local results (.scratch/xapiand/log-full-turn/r7/<run>/out.txt and its node logs; binaries
+    xapiand.{head,no-d9-r7,no-d12-r7,no-d1-r7}; each `CLUSTER_PROCESS_KEEP=1 quiet light NAME 30 ... -- python3
+    tests/cluster/test_replica_checkpoint.py r7/xapiand.X [unpinned|moved|failed]`):
+    | Run | Result |
+    |---|---|
+    | unit test_log_full_turn, test_shard_group | OK 16, OK 156 |
+    | unpinned, head | OK: stream 204 0.5 s after its body; follower node1 notes the empty pin, closes 1,049,387 B |
+    | unpinned, no-d9-r7 | FAIL: stream 0 (timeout) at 36,241,408 B sent; next write timed out; follower node2 closes with 15,729,198 B owed |
+    | moved, head (after the test's log-wait fix) | OK attempt 1: FLUSH 500 `consensus call rejected`, A node2 notes the precondition, completes `... its ack=none barrier skipped`, closes 0 B |
+    | moved, no-d12-r7 | FAIL only on the FLUSH check: FLUSH 200 and it checkpointed past the barrier |
+    | moved, no-d1-r7 | FAIL only on `completes its owed checkpoint`: FLUSH refused (ok), precondition noted (ok); node1.log:106-108 `takes its autocommit's turn ...`, `could not apply ... consensus call rejected`, `Autocommit ... failed`, retried on the debounce (:110-111) |
+    | A2 default, head | OK: docs 160 in 7.2 s, stream 204 0.1 s after body, every close under 12,582,912 |
+    | failed, head | OK: follower notes the injected failure; closes 1,049,387 B |
+    The first moved run at head failed the FLUSH check only because the test read A's log before the logger wrote the
+    refusal (node3.log:36 had it); the case now waits 5 s for it.
+  - Mutant refs over cd0958407 (code 8906de8e5; refs/heads/mutant/log-full-turn/*, from r7/mutants.sh): no-owe-r7
+    0932968fb, no-d1-r7 1e4526e8f, no-d9-r7 630cbe2db, no-d12-r7 8744b9673, no-c1-r7 f2e6d0bd6, base-r7 8f6d83f65.
+    Local binaries built by r7/build_mutants.sh (swap, build, restore).
+
+
