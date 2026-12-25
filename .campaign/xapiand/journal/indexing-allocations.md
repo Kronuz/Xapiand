@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-135216-eb299e 261225-135425-be1e6c 261225-135430-24eace 261225-135455-34f2bf 261225-135457-8a8fa7 261225-135500-6a1b2c 261225-135502-561b50 261225-135511-e77bbc (fix round at Xapiand:4d7bd81ee: B1 part one, msgpack c3a7b36; B2, test_seal_stored_blobs)
+State: ready for review (S6 pin bump at Xapiand:7e7eb1639: prospect 00012a9; its jobs follow)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,17 +18,27 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (Xapiand:35ab8c11a, refs/heads/mutant/indexing-allocations/b2-blobs-heap: objects with a stored blob prepared on the
   heap, so they skip the region); N2's placeholder filled (job 261224-075321-832763: 219.38 / 363.81).
 
+- S6 pin bump (2026-12-25): merged origin/master at Xapiand:cbe17c803 (campaign files only: MAP, hunt, state, the
+  prospect-merge-positions journal and review); prospect pinned at 00012a9 (prospect-merge-positions: one positions
+  reader per merge input, reopened per term; de44b66), Xapiand:7e7eb1639. strata b0d2321f, consensus bc89f1a,
+  msgpack c3a7b36 unchanged; prospect's own pins did not move (0113374..00012a9 touches no CMake file).
+
 ## Next
 
-1. The fix round's jobs (Evidence, "Fix round"): the blob seal test and its mutant, Debug, ASan, the turn, group and
-   replay digests, the identity harness, the counted cells, the server count at the head, the suite. Write the count
-   per corpus against 295.2 / 455.3 and A3's bar 59.0 / 91.1 in docs/perf/indexing-allocations.md.
-2. When the lead says prospect-merge-positions (S6) landed: bump prospect to it and count again at the head. Above
-   55 / 83, S7 (Kronuz/task's recycling allocator) is next, per the design; past that, the lead takes A3 to the owner.
+1. S6's jobs at the head: the server count by layer (counts_all.sh, as 561b50), the Release engine, group, turn and
+   replay tests with their digests, the counted cells and the identity harness (as 6a1b2c), ASan (as 8a8fa7), the
+   suite (`campaign verify`). Write the count per corpus against 295.2 / 455.3 and the bar 59.0 / 91.1, and the merge
+   layer before and after, in docs/perf/indexing-allocations.md.
+2. If C-wiki stays above 91.1: no S7 (the lead's call); the numbers and the top three wiki sites go here.
 
 ## Blocked on
 
-(none)
+- Lead: CI's async_check --strict fails at Xapiand:ec3de9514 (run 51839557561, "Build + unit + smoke"; TSan, ASan+UBSan
+  and E2E pass): handler.cc's `Region` mutex sections at :3067, :3119, :3130, :3145 are unclassified, and
+  harness/async_allowlist.tsv:5's `lock_shard` count is 25 against 24 hits. The allowlist is outside the file set.
+  Recommendation: an `allow` row for `region_?\.?mutex_|lock_guard lk\(mutex_\)` in handler.cc (O(1) bump-pointer
+  refills and the region's release, no I/O; D3 of the design) and :5's count to 24; or add the file to the set and I
+  write it.
 
 ## Decisions
 
