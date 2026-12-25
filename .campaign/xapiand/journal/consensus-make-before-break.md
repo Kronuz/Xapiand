@@ -1,6 +1,6 @@
 # consensus-make-before-break: journal
 
-State: waiting on jobs 261225-122111-68db6a 261225-122114-8f2008 261225-122125-515fef 261225-122129-041740 261225-122133-8763fd 261225-122136-162c80 261225-122140-ab77f4 (design ready at consensus:3ed15e4; CI running at it)
+State: design ready at consensus:ed94b96
 Quest: .campaign/xapiand/quests/consensus-make-before-break.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -33,10 +33,40 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   fetch-deadline-io-error already stale on main), fixed; rotate-early-redial and
   wins-while-reading removed (the behavior they seeded is now the design).
 
+- 2026-12-25 round 2 CHANGES (F7, F8; F3 open), second fix round on the class "a call fails
+  because of a rotation". Lifecycle table first (rpc-lane.md "A call at each event",
+  consensus:01965fe): six call states x five events, each cell with file:line. Two cells ended a
+  re-placeable call not_processed: a streamed Call above the peer's Drain (F7) and an unsent call
+  whose link ends (link loss). Fixed: consensus:438c178 (F7: `retained` keeps every Call's chunk,
+  hand-back carries `total`), consensus:d9f0fe7 (Lane::close hands back unsent calls; Placed keeps
+  a fetch's `again`, closing N1; ended_under's `closing` branch removed). F8 consensus:47a3f3a,
+  F3 consensus:e2f9c1c (groups-window), docs consensus:ed94b96.
+
 ## Next
 
-1. Read the jobs and CI at consensus:3ed15e4; fill Evidence from `campaign brief`.
-2. Fold in the design re-review's findings, if any.
+1. Read the jobs and CI at consensus:ed94b96; fill Evidence from `campaign brief`.
+2. The lead launches the design re-check.
+
+## Round 3 findings
+
+- F7 fixed: rpc_test raced-requeued (streamed half handed back, chunk byte-equal, total 1000);
+  rotate peer-calls: 4 x 1 MiB streamed echoes ok, byte-equal, requeued 20 of 20. Mutant
+  raced-streamed-requeued: rpc and peer-calls FAIL locally.
+- Link loss (sweep): rpc_test closed-requeued; rpc_host fetch-waiting now asked again 1,
+  requeued 1. Mutant closed-requeued: both FAIL locally (second fetch try_again).
+- F8 fixed: rotate-held hook holds node 3's pre-rotate Bulk connections until its replacement is
+  established (count taken before the reload) + 200 ms, cap 2 s; 10/10 pass (replacement up at
+  5-16 ms, released 205-223 ms); groups-follow-new 3/3 FAIL (refused 2-3, a frame lost).
+- F3 added: rotate groups-window: two 4 MiB windows read (512 frames) with host 2's group loop
+  held, overrun 0, 521 delivered in order; mutant arriving-kept FAIL (overrun 17).
+- Class "a call fails because of a rotation", sites (each with its test): this end's drain
+  (uncalled-requeued), peer's Drain inline (raced-requeued), peer's Drain streamed
+  (raced-streamed-requeued), link loss unsent (closed-requeued). Remaining not_processed: host
+  drain() (cannot: no link is taken; rpc_host drain-mid-send), Lane::call on a draining table
+  (unreachable from the transport; rpc drain). Not in the class, named: a Call still in the
+  table's queue at link loss ends connection_aborted (the table cannot tell unsent from written).
+- Class "A3 evidence models the old design" (F8): the only hook keyed to the old redial hello was
+  rotate-held; rotate_test hooks were written for this design.
 
 ## F4: one link per lane assumed (class)
 
@@ -91,7 +121,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - R3: superseded by the lead's ruling (D7): no call a drain proves unprocessed ends not_processed;
   A1 counts every not_processed as a failure.
 - R4: withdrawn (F6): A1's bound is twice the p99 outside the rotation, with the same 64 MiB stream.
-- R5: a streamed request above the peer's Drain id still ends not_processed (its sent chunks are
-  not kept); only inline requests are retained, moved, not copied.
+- R5: withdrawn (F7): its premise was false; every Call's chunk is retained, moved, not copied.
 - R6: a host's own drain() ends handed-back calls not_processed (it takes no new call), stop()
-  not_connected.
+  and remove_node not_connected.
+- R7: link loss hands back a call whose Call never queued, like a drain (one rule: no byte left,
+  the transport places it again); a fetch's uncalled call is placed again, not asked again, so
+  fetch-waiting counts asked again 1, requeued 1. Its mutant fetch-waiting-not-asked-again is
+  replaced by closed-requeued (rpc_mutants.py).
+- R8: F8's hold is bounded at 2 s, under the 3 s snapshot_timeout, and keyed to connections
+  handshaken before the arming, not to a hello.
