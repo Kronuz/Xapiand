@@ -60,8 +60,11 @@ under its second, else 0. Both change only in the consensus reload's `applied`, 
 uses the context.
 
 **Link rotation** (D9): a reload after a save whose issuer changed passes `Reload{rotate,
-drain_by}` to `HostTransport::reload`: each Bulk link drains (started calls finish, queued ones
-wait for the redial), Control links close gracefully, and each dials again under the new leaf.
+drain_by}` to `HostTransport::reload`, make-before-break (consensus 9093b49, its rpc-lane.md
+"Rotation: make-before-break"): each Bulk link's call table drains (started calls finish on the old
+link, aborted at `drain_by`) while its replacement dials under the new leaf at once, and calls placed
+during the rotation wait only for the replacement's hellos; Control links close gracefully and
+redial (its D5).
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
 
@@ -276,4 +279,4 @@ generation and step, commits nothing. With every node down past its leaf's notAf
 | a mint mid-replacement | 409 `in progress` | mint once settled |
 | a member the leader judges down is not waited for | if it rotated and still reaches a peer, its draining calls abort at that peer's settle reload, counted in `unverified` | none: as a deadline's cut; it reconnects under B |
 | a call outliving `drain_by` (30 s) during a rotation | `rotate_aborted` above 0 in `--local` | none in normal load; the caller's deadline |
-| a node's rotation closes its Control links | its peers report it gone; groups it leads elect; writes there answer 503 `not_leader` for about a second | none in Xapiand: consensus reports a graceful Control close as a node gone |
+| a node's rotation closes its Control links | a graceful close and a redial, no node gone (consensus 2aa14c6); in eight rotations at 9093b49 (`rotate-stall`, the shard's leader and the sender each rotating) 0 load calls answered `not_leader` (jobs 261225-170035-15e08b, 261225-165821-32450e; docs/perf/ca-replace-rotation-stall.md) | none |
