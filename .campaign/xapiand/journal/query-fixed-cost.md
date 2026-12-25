@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on jobs 261224-193614-609c6b 261224-193615-fb99ff 261224-193624-3bf0e1 261224-193625-6f1c97
+State: ready for review
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,11 +20,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `qfc_build.sh` (s, sp, xp), `stamp.sh` (load, four arms s/sp/x/xp in four rotated passes), `stamprun.py`,
   `stampread.py`, `latstamp.c`.
 - r1 jobs: builds 261224-193614-609c6b (S at 639b81c20), 261224-193615-fb99ff (XP), 261224-193624-3bf0e1 (SP);
-  strict stage probe 261224-193625-6f1c97 -> `.scratch/xapiand/query-fixed-cost/r1/stamp/table.md`.
+  strict stage probe 261224-193625-6f1c97 -> `.scratch/xapiand/query-fixed-cost/r1/table.md`.
+- r1 read: the stage split and the design's first draft written (docs/perf, docs/design).
 
 ## Next
 
-1. Read r1's stamp job (`stampread.py r1/stamp --gaps`), then write docs/design/query-fixed-cost.md.
+1. Design-lens review of docs/design/query-fixed-cost.md (A1); the lead rules on the reachability verdict.
 
 ## Blocked on
 
@@ -41,14 +42,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 [artifact] | `docs/design/query-fixed-cost.md` (stages, ranked changes, verdict) and `docs/perf/query-fixed-cost.md` (the split); strict job 261224-193625-6f1c97 at Xapiand:db4e0616d, builds 261224-193614-609c6b, 261224-193624-3bf0e1, 261224-193615-fb99ff; probe commit Xapiand:992171d02 |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+T1: fixed cost does not reach the 24-30% cuts. S's server fixed cost is 61-79 us per query; the ranked changes cut
+21-30 us (10-15% on and/count and phrase/count). The phrase gap is S's engine stage, 120-128 us against X's 64-66.
+S uses twice X's server CPU per request. Docs: docs/design/query-fixed-cost.md, docs/perf/query-fixed-cost.md.
+Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra core by thread.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- S's split stands on SP (probe overhead 0.5-2 us, 12-22 on phrase); XP's handoff rows are upper bounds.
+- The floor is not used as the query fixed cost: 56 of its 136 us are the not-found throw and error response.
