@@ -5,8 +5,9 @@
 #   spe    SP, only M_ENG and M_SRCH (64-65)             sq   SP, query-fixed-cost's points only (1-79)
 #   sp     SP, every point                        x, xp  X plain, X with stamps (every point)
 # S's arms share S's data, X's share X's. PASSES picks passes of a-d (a strict job lasts 10 minutes: two per job).
-# PASSES "load" only loads CORPUS into WORK (a light job), "loadS" S's only; S's load is a clean one (esp_guard.sh's
-# load_clean), and every S arm runs only on a load loadstate.sh passes. The passes read WORK and write OUT.
+# PASSES "load" only loads CORPUS into WORK (a light job), "loadS" S's only (a comparison binary's: its corpus index
+# guarded, the meta index's state printed); S's load is a clean one (esp_guard.sh's load_clean), and every S arm runs
+# only on a load loadstate.sh passes. The passes read WORK and write OUT.
 # Usage: esp_stamp.sh DATA WORK OUT CORPUS QUERIES RUNS S SP X XP PASSES
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,7 +19,7 @@ file "$S" "$SP" "$X" "$XP"
 if [ "$PASSES" = load ] || [ "$PASSES" = loadS ]; then
 	rm -rf "$WORK"; mkdir -p "$WORK"
 	arms="S X"; [ "$PASSES" = loadS ] && arms=S
-	load_clean "$S" "$WORK/S"
+	if [ "$PASSES" = loadS ]; then load_clean "$S" "$WORK/S" "data/$corpus"; else load_clean "$S" "$WORK/S"; fi
 	if [ "$arms" != S ]; then
 		python3 "$JOB_REF_SF/harness/closing_floor.py" run --harness "$JOB_REF_CH/harness" --data "$D" --s "$S" \
 			--x "$X" --out "$WORK/X" --corpus $corpus --limit $limit --arms X --queries "$QS" --port 18997 \
