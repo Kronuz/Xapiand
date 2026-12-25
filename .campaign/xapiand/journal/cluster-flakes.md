@@ -1,6 +1,6 @@
 # cluster-flakes: journal
 
-State: ready for review (fix round 2, F1 F2 N1 N2, code at 2f7671cea; jobs 261224-025622-e922cd 261224-025633-5ba6d7 261224-025641-be2dfe 261224-025651-f5f2e8 261224-025700-598577 261224-025711-0e7870 261224-025734-15f292 261224-025744-318a3b 261224-025754-8883e8 261224-025803-73bbde 261224-025812-8f73fb 261224-025820-11dd8d 261224-025828-8dc99f 261224-025839-9bfaa3)
+State: ready for review (fix round 3: e922cd run 3, the down check; code at 543aa793a)
 Quest: .campaign/xapiand/quests/cluster-flakes.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,6 +9,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
+- Fix round 3 (A1 gap, job 261224-025622-e922cd run 3; A3 reruns after stop-registry-task landed).
+  Cause of e922cd run 3: a harness bug, two parts. The root leader node3, SIGSTOPped 2.5 s at
+  node2's kill, resumed and its first sweep logged `node 1/2/4/5 up -> down` at 034510.073 (node 2's
+  at 2,511 ms; the live ones back up within 27 ms), then its CheckQuorum step-down at 10.324 (2,762
+  ms), then led again. (1) LivenessTable::sweep (src/cluster/membership_liveness.cc) logs `up ->
+  down` when one late sweep finds the silence past both thresholds; every down wait matched only
+  `suspect -> down`, so the check saw none (inf). (2) Read right, 2,511 ms still exceeds the
+  no-leader-change bound (1,750 ms + slack): the probe's SIGSTOP delays the leader's sweep by 2.5 s,
+  which SLACK's own thread never sees. Fix (543aa793a): `down_line` reads both wordings at all four
+  down waits (check_down, name_recovery, leave, removed); harness_stall.py records its stall
+  (`SLACK.stall`), and the no-change bound adds the leader's stall once (`SLACK.stalled`). The
+  leader-change path adds nothing: its step-down line's stamp already carries the stall. Not a
+  product gap: the leader logged the down. Self-test `e922cd` replays it (fails at the base on the
+  job's exact line "inf ms ... at most 5812 ms ... step-down line 2762 ms", checked locally).
 - Fix round 2 (review cluster-flakes-correctness F1, F2, N1, N2): `standing_lapse` removed; the
   down check counts a root leader change from the old leader's step-down line (`down_bound`,
   `check_down`); `run_case` fails on a stop's deadline lines (`deadline_lines`); self-tests
@@ -82,7 +96,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Next
 
-1. Read the round-2 jobs (Evidence) when they end; the lead reviews.
+1. Read the round-3 jobs (Evidence) when they end; the lead reviews.
 
 ## Blocked on
 
