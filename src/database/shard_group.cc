@@ -354,7 +354,7 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e, pro
 		return false;
 	}
 	const auto& command = *r.command;
-	const auto placement = place_blobs(s, command, r.id);
+	std::optional<BlobPlacement> placement;   // placed at the first write with blobs: a command of none allocates none
 	// A key's version after this command's writes so far, its keys views of the command; nodes and buckets kept per
 	// thread, so a refill allocates none.
 	thread_local std::pmr::unsynchronized_pool_resource written_pool;
@@ -408,11 +408,14 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e, pro
 			std::string bytes(doc.data);
 			if (!write.blobs.empty()) {
 				// The blobs' locators, from the placement: a function of the log on every replica.
+				if (!placement) {
+					placement = place_blobs(s, command, r.id);
+				}
 				std::vector<StoredPlace> places;
 				places.reserve(write.blobs.size());
 				for (std::size_t b = 0; b < write.blobs.size(); ++b) {
 					const auto& blob = write.blobs[b];
-					const auto [volume, offset] = placement.at[w][b];
+					const auto [volume, offset] = placement->at[w][b];
 					places.push_back({blob.ct_type, stored_type(bytes, blob.ct_type), volume, offset, blob.record.size()});
 				}
 				bytes = place_stored(std::move(bytes), places);
