@@ -53174,6 +53174,37 @@
       "title": "prospect callers off key_prefix (F3)",
       "updated": "2026-11-08T15:41:07"
     },
+    "prospect-merge-positions": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4 --no-tests=error",
+          "level": "light",
+          "minutes": 40,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/prospect/merge.hh",
+        "include/prospect/reader.hh",
+        "test/**",
+        "docs/**"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../prospect",
+      "risk": "high",
+      "status": "planned",
+      "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
+      "updated": "2026-12-25T13:41:15"
+    },
     "prospect-min-should-match": {
       "accepted": {
         "correctness": {
