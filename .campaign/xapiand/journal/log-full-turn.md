@@ -77,6 +77,9 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
     | unit test_log_full_turn, test_shard_group (head) | OK 24, OK 156 |
     | unpinned, head | OK: stream 204 0.1 s after its body; follower node1 closes 1,049,387 B (peak 15,729,198, as r7) |
     | unit test_log_full_turn, no-d14-r8 (8906de8e5's settled_unpinned body) | FAIL: 5 checks of the first case, then `settled_unpinned deadlocked` (the 10 s join timeout, exit 1): a self-deadlock on macOS, not EDEADLK |
+    | unpinned, no-d9-r8 | FAIL: stream 0 (timeout) at 34,799,616 B sent; next write timed out; follower node1 closes with 15,729,198 B owed |
+    | A2 default, head | OK: stream 204 0.1 s after body; follower peaks 8,867,600 (docs) and 8,389,419 (stream), under PEAK |
+    | moved, no-d15-r8 (test before 6d3757aaa) | FAIL on D15: attempt 3 reaches the path (FLUSH 500 refused, the flight held), then the second FLUSH answers 200: it joined the skipped flight. Attempts 1-2 found nothing unapplied: their FLUSH checkpointed with no barrier (200), a head-side false failure of the D12 check, fixed by 6d3757aaa (None when the FLUSH's checkpoint neither took nor skipped the barrier) |
     | moved, head | OK attempt 1: FLUSH 500 refused; reached; holds the flight; second FLUSH 500, refused in its own turn; owed checkpoint completes, barrier skipped; closes 0 B |
 
 ## Next
