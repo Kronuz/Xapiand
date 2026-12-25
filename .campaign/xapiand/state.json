@@ -18481,6 +18481,96 @@
         "todo": "7ee249b6"
       },
       "text": "to do, critical path first:\ntodo: resume merges-settle-at-stop (its journal waits on jobs 261225-031102-9e093d, 261225-031105-9d877e, 261225-031107-ae8407, 261225-031110-1fc35a, 261225-031112-86f456, 261225-031125-fc0a03, 261225-031127-666e7f and 261225-031456-45c64c, which passed 55 min ago; new): `campaign status merges-settle-at-stop`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T04:58:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T04:58:33",
+      "by": "campaign",
+      "closed": "landed strata:b0d2321f3",
+      "id": "msg-1463",
+      "settles": {
+        "todo": "779445b7"
+      },
+      "text": "to do, critical path first:\ntodo: land merges-settle-at-stop (nothing keeps it from landing; new): `campaign land merges-settle-at-stop`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T05:08:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T05:08:53",
+      "by": "campaign",
+      "closed": "not yet: S5 is half built (parked until shutdown-applies-race lands); the quest file rules one correctness review of the whole quest after S5 and S1",
+      "id": "msg-1464",
+      "settles": {
+        "todo": "027637d2"
+      },
+      "text": "to do, critical path first:\ntodo: review indexing-allocations (its journal says ready for review at 1c0fcfde9a945ed63086b06137a57513e3e8bb73; then launch its design and correctness review; new): `campaign set indexing-allocations status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T06:27:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T06:27:26",
+      "by": "campaign",
+      "closed": "not yet: S1's TSan test_node job 95bf6b failed (abandon child signal 6); attribution at master base 25905f and a rerun queued; review/accept after",
+      "id": "msg-1465",
+      "settles": {
+        "todo": "d48b0d67"
+      },
+      "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says waiting on jobs 261225-053101-482271 261225-053101-87e7d6 261225-053101-00c44f 261225-053102-02c5d8 261225-053114-8bebe6 261225-053117-2d6be0 261225-053119-8df28a 261225-053121-95bf6b 261225-053126-9fe50e (ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655; journal at Xapiand:30656ba35); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T06:48:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T06:48:28",
+      "by": "campaign",
+      "closed": "State set at the merged head; waits on CI's ASan rerun (cold cache)",
+      "id": "msg-1466",
+      "settles": {
+        "todo": "60172584"
+      },
+      "text": "to do, critical path first:\ntodo: resume retired-segments-linger (State 'ready for review' was set before the head 8e00d46124a3: set State at 8e00d46124a3; new): `campaign status retired-segments-linger`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T07:25:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T07:25:07",
+      "by": "campaign",
+      "closed": "review accepted at the fix (F1 confirmed by 261225-064442-c45901); lands on CI",
+      "id": "msg-1467",
+      "settles": {
+        "todo": "6ddb2237"
+      },
+      "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says waiting on jobs 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064711-c55edd 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T07:35:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T07:35:28",
+      "by": "campaign",
+      "closed": "review already accepted; State updated; lands on CI. Wall-time concern is a hunt row",
+      "id": "msg-1468",
+      "settles": {
+        "todo": "b5b7e69c"
+      },
+      "text": "to do, critical path first:\ntodo: review shutdown-applies-race (its journal says waiting on jobs 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064711-c55edd 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879); then launch its correctness review; required probes, the last round's Not run: correctness: - The evidence jobs: all queued or running at review time. A re-review needs 261225-043530-648430, -043533-b88c4d, -043535-aba2b1, -043538-fed101 passing; the fails-without jobs -043548-f790d1 and -043551-09720a failing; the suite 261225-043557-591404 green; and CI. - No probe for F1: it needs a seam, which is the fix's test. - Not checked: the sweep and bound closes, and a resident pin finding a `closing` slot (catalog_pin.hh:268). Both stay on the old order, and the 2026-12-25 Decision puts them in a hunt row. - Not measured: shutdown wall time with many indexes. Each partition now closes groups serially, at most 8 at once (pool.cc:1972), where the transition pool used to run them in parallel. - Session title: I ran as a subagent, so no session title of my own applies.; new): `campaign set shutdown-applies-race status=review`"
     }
   ],
   "pins": [
@@ -20368,6 +20458,7 @@
         }
       },
       "after": [
+        "indexing-allocations",
         "log-full-turn"
       ],
       "base": "4b1d28a009e8cc4f55de45d1934a5193f9405da4",
@@ -20402,7 +20493,11 @@
         "docs/perf/ca-replace-*",
         "docs/design/cluster-membership.md",
         "src/cluster/CMakeLists.txt",
-        "tests/cluster/test_cluster_node.cc"
+        "tests/cluster/test_cluster_node.cc",
+        "src/cluster/membership_root.*",
+        "src/cluster/node.*",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_root_pin_index.cc"
       ],
       "history": [
         {
@@ -20435,7 +20530,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-24T11:08:35",
+      "updated": "2026-12-25T09:51:27",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -32296,12 +32391,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "the split reruns on a load retired-segments-linger's loadstate.sh passes",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "C-wiki's query engine stage split into Xapiand's adapter, prospect and strata at the median",
-      "updated": "2026-12-25T00:28:24",
+      "updated": "2026-12-25T09:08:07",
       "worktree": "../Xapiand-wt/xapiand/engine-stage-split"
     },
     "evidence-by-inputs": {
@@ -44897,18 +44991,54 @@
         "docs/mechanisms/group-close.md"
       ],
       "journal": "../Xapiand-wt/xapiand/merges-settle-at-stop",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T04:59:04",
+          "ci": {
+            "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+            "runs": [
+              51760738817
+            ]
+          },
+          "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "criteria": {
+            "A1": "261225-031105-9d877e; fails without: 261225-025427-be861f, 261225-025430-3478eb, 261225-031107-ae8407, 261225-031110-1fc35a",
+            "A2": "261225-031105-9d877e; fails without: 261225-025433-8c59f0, 261225-031112-86f456",
+            "A3": "261225-031105-9d877e",
+            "A4": "261225-031105-9d877e, 261225-031456-45c64c, 261225-031125-fc0a03, 261225-031127-666e7f",
+            "A5": "docs/mechanisms/merges-settle-at-stop.md (strata:b0d2321f)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-031102-9e093d",
+              "level": "light",
+              "seconds": 1245.8,
+              "state": "done",
+              "what": "merges-settle-at-stop check suite at b0d2321f3dc5"
+            }
+          ],
+          "final": true,
+          "from": "159c2ff682084e07862da23d76687b3fdeadff10",
+          "reason": "",
+          "tested": "b0d2321f3dc5347ebfedc64b4fe65547766ede58"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A stopped or reopened index leaves no merge unpublished and no file no generation names",
-      "updated": "2026-12-25T03:26:05",
+      "updated": "2026-12-25T04:59:22",
       "worktree": "../strata-wt/xapiand/merges-settle-at-stop"
     },
     "metrics-fd-count": {
@@ -53754,12 +53884,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "code proven (tests, mutants, identity, suite, TSan at 82ab8870e); r3 timings rerun on a load loadstate.sh passes, changes 5-6 need indexing-allocations, change 2 needs cert-ca-replace",
+      "reason": "code proven at 82ab8870e; its r3 timings rerun once changes 5-6 (indexing-allocations) and 2 (cert-ca-replace) are in, on a load loadstate.sh passes",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-25T02:38:25",
+      "updated": "2026-12-25T08:02:11",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
@@ -56193,16 +56323,54 @@
         "docs/perf/retired-segments-linger/**",
         ".scratch/xapiand/retired-segments-linger/**"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T08:00:11",
+          "ci": {
+            "commit": "29e85eaf9720277c2fadf3c8e45cc71628476eac",
+            "runs": [
+              51772209935
+            ]
+          },
+          "commit": "a76f40a1dbcbb6b07e740db31c393e9c60efe846",
+          "criteria": {
+            "A1": "docs/perf/retired-segments-linger.md \"Cause\" (file:line); probe-build reproducer 261225-005811-b09629 (debounce 60 s, delay 10 s: first run 261225-005042-596f92 10/10), plain S 261225-005808-f3838e (delay 0 8/10, delay 10 s 0/10; first run 261224-234912-08b3cb: delay 0 5/10, delay 10 s 0/10)",
+            "A2": "docs/perf/retired-segments-linger.md \"W14\": strict 261225-041712-bc0c56 (rerun of 261225-015826-e85d1d at the merged head) on the forced load: dirty and stripped carry one worker (0.12-0.48 ms per request, the pass's wall), merged none, stack sample 261225-015827-f6a2d6 (run_merge -> merge_layout on the worker)",
+            "A3": "docs/perf/retired-segments-linger.md \"Fix\": quest merges-settle-at-stop, criteria, open reclaims old directories (yes)",
+            "A4": "docs/perf/retired-segments-linger/loadstate.sh (+ manifest_dump.cc); exit 1 on every 224 MB load and 0 on every merged one, in 261225-005808-f3838e and 261225-005811-b09629"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "42fff22cf24b08b373c53f207e1fc3651ccf229d",
+              "docs": [
+                "docs/perf/retired-segments-linger.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-005819-43c3ad",
+              "level": "light",
+              "seconds": 924.0,
+              "state": "done",
+              "what": "retired-segments-linger check build-test at 42fff22cf24b"
+            }
+          ],
+          "final": true,
+          "from": "aba0a05565bcc5732f20f259c1213c6d35191a41",
+          "reason": "",
+          "tested": "2c4af31780e585896b15ceb6642d8eb0067262d7"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Why a load sometimes leaves merged-away segment files and makes every request run worker W14",
-      "updated": "2026-12-24T23:26:57",
+      "updated": "2026-12-25T08:00:21",
       "worktree": "../Xapiand-wt/xapiand/retired-segments-linger"
     },
     "rocksdb-parity": {
@@ -58102,7 +58270,58 @@
       "updated": "2026-11-08T15:39:29"
     },
     "shutdown-applies-race": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T07:26:34",
+          "base": "9444927984ef6673227f4dff2c58237c26d39351",
+          "blobs": {
+            "docs/mechanisms/pool-shutdown.md": "100644:267dd9e3dfa714915953aebba311ccff4ff91e44",
+            "src/database/pool.cc": "100644:93fb2360910bb40f203f99b65dc6ccc1dcf88341",
+            "src/database/pool.h": "100644:9be577e612d6caf235abfc971e559c976c395ac0",
+            "src/database/shard.cc": "100644:d3096769dcab30d103cb82a6277b4a270e26fc11",
+            "src/database/shard_group.cc": "100644:588aedb2a8750576b7cd32c1fa875f860781df7b",
+            "src/database/shard_group.h": "100644:4df429d5ab51a410c8b56ae212a4c74b75c0fc86",
+            "tests/test_shutdown_applies.cc": "100644:200659fa7f3388b3584044ffc1a9d9df315f12d8",
+            "tests/test_shutdown_applies_follower.py": "100755:f7ae6b1085f1bba594bf47ba584e9d2075f05324"
+          },
+          "by": "review",
+          "commit": "a820532f2878957dc8ebf05cdfec99d24b421331",
+          "criteria": "7c68c0b164d2527f",
+          "diffs": {
+            "docs/mechanisms/pool-shutdown.md": "1bf5e9683b591486",
+            "src/database/pool.cc": "745860523f1674ea",
+            "src/database/pool.h": "3aa2c7677fd62670",
+            "src/database/shard.cc": "3f6cb3398a541647",
+            "src/database/shard_group.cc": "65f1e5cf51e51840",
+            "src/database/shard_group.h": "d1631deda913283f",
+            "tests/test_shutdown_applies.cc": "e885851e3d55be2b",
+            "tests/test_shutdown_applies_follower.py": "bf165f43af780857"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'export TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1; mkdir -p sar-run && cd sar-run && for i in $(seq 1 25); do echo \"run $i\"; ../build-tsan/bin/xapiand_test_shutdown_applies || exit 1; done; echo '\"'\"'runs 1 25 passed'\"'\"''",
+                  "commit": "e734c3ceb765167ca070ffdb364488f6e7185534",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-064442-c45901",
+                  "level": "light",
+                  "seconds": 383.0,
+                  "state": "done",
+                  "what": "A1/A2: test_shutdown_applies runs 1 25 of 50 (TSan) at e734c3ceb765"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "e7e8c616c0fb0f25b8ba76d7d7f406ca8469b117",
+          "reviewed": "7b7c8241281d0e94a7443a0f9f32a0df29066d69",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "stop-registry-task",
         "log-full-turn"
@@ -58125,7 +58344,8 @@
         "src/database/shard_group.h",
         "tests/test_shutdown_applies*",
         "docs/mechanisms/pool-shutdown.md",
-        "src/database/shard.cc"
+        "src/database/shard.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -58136,9 +58356,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "The pool's shutdown catches grouped applies up before its close chore runs",
-      "updated": "2026-12-25T04:41:15",
+      "updated": "2026-12-25T08:33:58",
       "worktree": "../Xapiand-wt/xapiand/shutdown-applies-race"
     },
     "single-flight-budget": {

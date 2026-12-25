@@ -25,6 +25,11 @@ Changes the wire (directory answer: CA bundle; rpc_methods.*), the root's cluste
 
 ## Decisions
 
+- Lead, 2026-12-25: the consensus pin (2aa14c6) lands with indexing-allocations' pin bump; this
+  quest is after it and takes the pin by merging master, so CMakeLists.txt leaves its file set.
+  membership_root.*, node.*, tests/cluster/CMakeLists.txt and test_root_pin_index.cc join it
+  (root-write-not-leader and indexing-throughput landed).
+
 - Lead, 2026-12-17 (cert-renewal B3 (a)): its own quest after renewal; still required for the first release (D195). Formats change before the first release on proof (formats open until release); the design review rules them before building.
 - Lead, 2026-12-23 (design revision 2): Q8 persist then load, so `trusts` means what survives a
   restart; a disk-full node is named behind and cut at the deadline. Q9 the step is derived from
