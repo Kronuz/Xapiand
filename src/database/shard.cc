@@ -876,8 +876,9 @@ owed_checkpoint_fails()
 }
 
 
-// A test's switch (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): how long a commit flight whose turn skipped its ack=none barrier
-// waits, published, before its checkpoint, so a request's commit issued meanwhile meets it in flight.
+// A test's switch (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): how long the autocommit's commit flight whose turn skipped its
+// ack=none barrier waits, published, before its checkpoint (on the control loop's timers), so a request's commit issued
+// meanwhile meets it in flight.
 static std::chrono::milliseconds
 skipped_flight_hold()
 {
@@ -934,7 +935,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 	std::exception_ptr error;
 	bool changed = false;
 	try {
-		if (const auto hold = skipped_flight_hold(); flight->skipped && hold.count() != 0) {
+		if (const auto hold = skipped_flight_hold(); use == TurnUse::chore && flight->skipped && hold.count() != 0) {
 			L_INFO("The index {} holds its skipped commit flight for {} ms (XAPIAND_SKIPPED_FLIGHT_HOLD_MS)", repr(to_string()),
 				hold.count());
 			(void)co_await task::sleep_for(hold, task::cancel_token{});
