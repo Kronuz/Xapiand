@@ -427,6 +427,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D227 | 2026-12-24 | Owner (the lead's recommendation): msgpack-map-blocks is dropped; msgpack keeps owning references only. indexing-allocations S1 is replanned without non-owning links inside a block. | msgpack-map-blocks, indexing-allocations S1 |
 | D228 | 2026-12-24 | Owner (the lead's recommendation): query-floor-wiki's denied journal commit is authorized, committed by the lead with the failed-suite row (148a11) kept, so no failure leaves the record. | query-floor-wiki |
 | D229 | 2026-12-24 | Owner (the lead's recommendation): the join rate at 100k nodes is its own quest outside the first release. | first-release scope |
+| D230 | 2026-12-24 | Lead (D198 stands): query-floor-table's final table misses 0.8x X on C-wiki and/count, and/search, phrase/count and phrase/search at p50 (5-14% slower than X; phrase/count p99 40% slower) and sits at 0.80-0.82x on two C-logs agg cells; the cause is the per-request fixed cost. query-floor-table lands its table as the record (its A3 states the table); the 0.8x target moves to query-fixed-cost, design first; speed-floor waits for it. | query-floor-table, query-fixed-cost, speed-floor |
 
 ## Pending owner
 
