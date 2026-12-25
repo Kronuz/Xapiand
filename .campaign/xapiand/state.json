@@ -30071,10 +30071,12 @@
         "include/prospect/reader.hh",
         "include/prospect/values.hh",
         "include/prospect/merge.hh",
+        "include/prospect/inverter.hh",
         "CMakeLists.txt",
         "test/**",
         "fuzz/**",
         "bench/**",
+        "tools/**",
         "docs/mechanisms/**"
       ],
       "journal": "../Xapiand-wt/xapiand/doc-views-prospect",
@@ -30087,12 +30089,11 @@
       "provides": [
         "prospect:document-views"
       ],
-      "reason": "started by force: phase4-gate is parked until after the release (D39), writes nothing until then and merges prospect's main when it resumes; doc-views-prospect is release work (indexing-allocations S4, S6)",
       "repo": "../prospect",
       "risk": "high",
       "status": "active",
       "title": "prospect's terms, fields and slot values are views borrowed until apply returns; merges reuse one positions buffer (indexing-allocations S4 and S6, prospect half)",
-      "updated": "2026-12-24T21:30:05",
+      "updated": "2026-12-24T22:37:02",
       "worktree": "../prospect-wt/xapiand/doc-views-prospect"
     },
     "doc-views-strata": {
