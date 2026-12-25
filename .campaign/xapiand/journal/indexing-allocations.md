@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-155755-e9435e 261225-155811-b99835 261225-155815-d29f39 261225-155817-565371 261225-155912-2dbf0e (S6 pin bump at Xapiand:7e7eb1639, prospect 00012a9)
+State: ready for review (the converge round at Xapiand:0dff4cd42: the A3 proof, the Debug seal guard, the allowlist; its jobs follow)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,22 +23,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   reader per merge input, reopened per term; de44b66), Xapiand:7e7eb1639. strata b0d2321f, consensus bc89f1a,
   msgpack c3a7b36 unchanged; prospect's own pins did not move (0113374..00012a9 touches no CMake file).
 
+- Converge round (the lead's 2026-12-25 converge ruling; reviews/indexing-allocations-architecture.md sections 2-4):
+  merged origin/master at Xapiand:765d7ca33 (campaign files only). CI: harness/async_allowlist.tsv classifies the
+  Region's four lock sections (one row, count 4) and :5's lock_shard count is 24 (Xapiand:bf29849bd; async_check
+  --strict locally: 0 unclassified). D3.3's guard (Xapiand:a9e1c7603): each pended document sealed beside
+  region->seal() in Debug; engine::Document's field/clear and StrataDocument's add_term, add_posting, set_key,
+  add_value, set_data, clear, stamp, unserialize_from assert it. Mutants on it: guard-finalise-on-doc
+  (Xapiand:8bce09e6b, b9ed5cc08's write-back) and guard-b2-placed-record (Xapiand:81064e577, `stage_blobs` setting
+  the placed record on the document), refs/heads/mutant/indexing-allocations/. The A3 proof as a pass/fail test,
+  tests/test_indexing_restructure_a3.py (Xapiand:0dff4cd42). S7 is out of the quest (hunt row): not started.
+
 ## Next
 
-1. S6's jobs at the head: the server count by layer (counts_all.sh, as 561b50), the Release engine, group, turn and
-   replay tests with their digests, the counted cells and the identity harness (as 6a1b2c), ASan (as 8a8fa7), the
-   suite (`campaign verify`). Write the count per corpus against 295.2 / 455.3 and the bar 59.0 / 91.1, and the merge
-   layer before and after, in docs/perf/indexing-allocations.md.
-2. If C-wiki stays above 91.1: no S7 (the lead's call); the numbers and the top three wiki sites go here.
+1. The converge round's jobs (Evidence): the A3 proof at the head and its fails-without at Xapiand:59d2f6a69; the
+   Debug seal runs and both guard mutants; ASan, the Release tests with digests and the identity harness, the suite;
+   CI at the pushed head. Then docs/perf/indexing-allocations.md's rows and State "ready for review at <head>".
 
 ## Blocked on
 
-- Lead: CI's async_check --strict fails at Xapiand:ec3de9514 (run 51839557561, "Build + unit + smoke"; TSan, ASan+UBSan
-  and E2E pass): handler.cc's `Region` mutex sections at :3067, :3119, :3130, :3145 are unclassified, and
-  harness/async_allowlist.tsv:5's `lock_shard` count is 25 against 24 hits. The allowlist is outside the file set.
-  Recommendation: an `allow` row for `region_?\.?mutex_|lock_guard lk\(mutex_\)` in handler.cc (O(1) bump-pointer
-  refills and the region's release, no I/O; D3 of the design) and :5's count to 24; or add the file to the set and I
-  write it.
+(none; the async_check allowlist is in the set now, msg from the lead of 2026-12-25)
 
 ## Decisions
 
@@ -83,6 +86,15 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- Converge, the A3 proof: per corpus each load is closing_profile's (a plain server, then one under count_interpose),
+  so three loads give three counts and three uninstrumented RSS peaks; master gets three plain loads. RSS is sampled
+  with ps every 0.2 s (rss_load.sh's way): /usr/bin/time is a SIP binary, so DYLD_INSERT_LIBRARIES would not reach the
+  counted server through it. The bound's R is four times the largest 1,000-document request (logs 136,545 bytes, wiki
+  1,426,365), one open indexer per sender: 70 MiB on C-logs, 109 MiB on C-wiki. The regions' peak row stays the region
+  tests' (the server does not expose region stats). The merges' row is sites_all.py's "merge (background)" layer.
+- Converge, the guard: move assignment is not asserted (containers move pended documents; a move carries the seal with
+  the native), and copies start unsealed (`clone_into`, `logged`).
 
 - Fix round, B2's mutant: the regression D3.3 forbids at this site (`stage_blobs` setting the placed record on the
   pended document) cannot grow a region: the placed record is shorter than the staged one (the blob's bytes leave
