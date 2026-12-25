@@ -53562,11 +53562,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "code proven (tests, mutants, identity, suite, TSan at 82ab8870e); r3 timings rerun on a load loadstate.sh passes, changes 5-6 need indexing-allocations, change 2 needs cert-ca-replace",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-24T21:48:45",
+      "updated": "2026-12-25T02:38:25",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
