@@ -60198,36 +60198,62 @@
     "stop-registry-task": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-24T07:06:06",
-          "base": "79410fdd22eb8d44687cf7e9f00936c6448e2ac3",
+          "at": "2026-12-24T18:26:48",
+          "base": "89b0c6976286a91fa6b56a0d215e368ac3ac36c0",
           "blobs": {
-            "docs/mechanisms/stop.md": "100644:e068d9ffaca7e2b720c1f1038cd5b4552bf01d91",
-            "src/cluster/node.cc": "100644:4751c1fc7f3515595fe85b7cdab641eb7861c626",
-            "src/cluster/shard_map.cc": "100644:46a4f869377e9d832e97373958fd0899a252199a",
-            "src/cluster/shard_map.h": "100644:75f0f266b749edd12fe631b1ed6df51176f37763",
+            "docs/mechanisms/stop.md": "100644:42a48f1beb62587fcd760738aa2e954f8b1e9668",
+            "harness/async_allowlist.tsv": "100644:c56a4a4178419c3cc0f85aca76e880219d664969",
+            "src/cluster/node.cc": "100644:78ad6cb9f4999b23b784e29f7200c79aed666ede",
+            "src/cluster/shard_map.cc": "100644:7dad351d7f584444e6322542279224ea6901ae23",
+            "src/cluster/shard_map.h": "100644:56a0dfe7eef0a2b410e5f2d42922abae72c8175e",
             "src/database/pool.cc": "100644:aa76cb15645168e442a1bf8c86f99cedc4cdbbaa",
-            "tests/cluster/CMakeLists.txt": "100644:861474f01329940b2ea8218d28d8d3dc54d062ac",
-            "tests/cluster/test_shard_map.cc": "100644:3f782a66b3663c84845bf7f6aab2dfab4abb3aef",
-            "tests/test_stop_quorum.py": "100755:d842ea898a0fad81077821eb04931320ee60fbb0"
+            "tests/cluster/CMakeLists.txt": "100644:ad470c52dcf7a877c81ab13fc5581916e27c2213",
+            "tests/cluster/test_shard_map.cc": "100644:cdaf928b9f285094c288f79d65d0f53b1ce25871",
+            "tests/test_stop_quorum.py": "100755:7db2382c942134a9d4cd16dfc7ffb274d58bee2e"
           },
           "by": "review",
-          "commit": "553d60b36bf75f829da5a37412d01b04ceb861df",
+          "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
           "criteria": "f77bef2c1826da9c",
           "diffs": {
-            "docs/mechanisms/stop.md": "7f7fa7feccc94a4e",
-            "src/cluster/node.cc": "7139377e05248009",
-            "src/cluster/shard_map.cc": "cd9cb2aec794ae2c",
-            "src/cluster/shard_map.h": "317279fe77cc783a",
+            "docs/mechanisms/stop.md": "c2bdc5c1d48dae6e",
+            "harness/async_allowlist.tsv": "18862f4df0f95586",
+            "src/cluster/node.cc": "3a64b8effc879f66",
+            "src/cluster/shard_map.cc": "f790ea62ff6a2fa0",
+            "src/cluster/shard_map.h": "1e354f48fe4e0b6d",
             "src/database/pool.cc": "1189729680765cf7",
-            "tests/cluster/CMakeLists.txt": "09794664806bde71",
-            "tests/cluster/test_shard_map.cc": "94b7828be53b46b4",
-            "tests/test_stop_quorum.py": "ad799200828c173e"
+            "tests/cluster/CMakeLists.txt": "1a5187d8a0ae9111",
+            "tests/cluster/test_shard_map.cc": "e1deafb6e0f7e1a5",
+            "tests/test_stop_quorum.py": "ee59fa86c99cdd64"
           },
-          "findings": {},
+          "findings": {
+            "L1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build/bin/xapiand_cluster_test_shard_map destroyed && build/bin/xapiand_cluster_test_shard_map quiesce && build/bin/xapiand_cluster_test_shard_map quiesce_leading && python3 tests/test_stop_quorum.py build/bin/xapiand 4 4'",
+                  "commit": "487b5ca1f3553209de1899f3c37ce0d3bed1e5a0",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261224-173129-a23126",
+                  "level": "light",
+                  "seconds": 362.2,
+                  "state": "done",
+                  "what": "round 4 head: shard map destroyed (8 parts), quiesce, quiesce_leading; stop_quorum 4x4 beside 4 busy loops at 487b5ca1f355"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "harness/async_allowlist.tsv"
+            ],
+            "reason": "harness/async_allowlist.tsv only classifies N1's std::mutex for the strict lint and lowers node.cc's count by the wait the round removed; no mechanism"
+          },
           "note": "",
-          "review": "11ea336da600cb15917206a9641d68fba04b8d66",
-          "reviewed": "553d60b36bf75f829da5a37412d01b04ceb861df",
-          "verdict": "APPROVE"
+          "review": "6720c1d74eb9f2e40d991419a170a24486087265",
+          "reviewed": "917988323290ade8c505cdbcde5835a5931b40ae",
+          "verdict": "CHANGES"
         },
         "design": {
           "at": "2026-12-24T11:40:15",
@@ -60324,7 +60350,7 @@
       "risk": "normal",
       "status": "review",
       "title": "A node's stop ends its index registry's tasks inside the drain, not at the stop's bound",
-      "updated": "2026-12-24T17:27:14",
+      "updated": "2026-12-24T18:26:48",
       "worktree": "../Xapiand-wt/xapiand/stop-registry-task"
     },
     "stopword-lists": {
