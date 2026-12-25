@@ -273,11 +273,8 @@ A check that asserts a 503 itself sends once. So do the parity DELETE cases, del
 _removed and _twice: their 503 `The root did not answer the delete` comes before the 8 s budget and is a product
 defect, N1. A root write's non-answer is not asked again (`serve`, src/cluster/shard_map.cc:415; membership_root.cc
 does not tell "not proposed" from unknown). A resend there would mask N1, so the case fails until N1's own quest
-fixes it. `resend` (the case) checks the rule against a local stub, with no node:
-
-```sh
-python3 tests/cluster/test_cluster_process.py build/bin/xapiand resend
-```
+fixes it. `check_resent` checks the rule against a local stub, with no node, at the start of
+cluster_process_single, so the suite and CI run it.
 
 The other classes:
 

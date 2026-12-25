@@ -4,7 +4,8 @@
 """The server's startup running the cluster side (src/manager.cc start_cluster, src/cluster/server.h).
 
 single         an empty directory founds a cluster of one: HTTP port alone, no UDP socket for 10 s,
-               a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7)
+               a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7); first, with no
+               node, `resent` against a local stub: one resend after a 503 with Retry-After, never a second
 tokens         token create opens the cluster port, prints the run command and deletes ca.key; list and revoke
                manage tokens; refusals exit 1 naming them; no output or log holds a secret (A7)
 three          XAPIAND_TOKEN joins two nodes; a member ignores a token; revoked, malformed, expired,
@@ -45,8 +46,6 @@ ready_term     a shard leader stopped (SIGSTOP) and resumed until a node leads a
                auto ids stay unique and increasing across the terms (journal-durability.md, the ready point per term)
 free_ports     two harness processes at once never hand out one port: free_port's reservation holds across
                processes for each one's life, and ends with it
-resend         `resent` against a local stub, no node: one resend after a 503 with Retry-After, never a second, none
-               after a 503 without it
 cold_lagging   a cold start checks root voters against their own copies: a backup of a voter older
                than its last admission exits `stale` and the root never elects with it; a voter whose
                copy missed another's admission and the others start, and every voter is admitted (A10, A11)
@@ -671,7 +670,9 @@ def root_grown(procs: list[Process], voters: int, seconds: float) -> bool:
 
 
 def test_single(binary: str, root: Path) -> None:
-    """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
+    """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed. First, with no node,
+    `resent`'s rule against a local stub (check_resent), since the token loop below uses it."""
+    check_resent()
     started = time.monotonic()
     node = Process(binary, root, "solo", [])
     try:
@@ -3087,7 +3088,7 @@ def resent(call: Callable[[], tuple[int, str, B]]) -> tuple[int, B, str]:
     return status, body, f", resent once after a 503 with Retry-After {retry}"
 
 
-def test_resend(binary: str, root: Path) -> None:
+def check_resent() -> None:
     """`resent` against a local stub, no node: a 503 with Retry-After then 200 lands with one resend, after the
     Retry-After; two 503s answer the second, sent twice; a 503 without Retry-After answers at once, sent once."""
     scripts: dict[str, list[tuple[int, str]]] = {
@@ -3838,7 +3839,6 @@ def main() -> int:
         "restore_twice": test_restore_twice,
         "grown_schema": test_grown_schema,
         "free_ports": test_free_ports,
-        "resend": test_resend,
         "measure_schema_commit": measure_schema_commit,  # a measurement: not registered with ctest
     }
 
