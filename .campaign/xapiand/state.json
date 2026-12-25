@@ -20479,6 +20479,7 @@
         }
       },
       "after": [
+        "consensus-make-before-break",
         "indexing-allocations",
         "log-full-turn"
       ],
@@ -20551,7 +20552,7 @@
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-25T10:00:12",
+      "updated": "2026-12-25T11:01:01",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
