@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review (design revision per D231)
+State: design re-check CHANGES F7 fixed by the lead at e7c4c171e; confirm rerun of idcross queued; then accept and build changes 1-5 (lead)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
