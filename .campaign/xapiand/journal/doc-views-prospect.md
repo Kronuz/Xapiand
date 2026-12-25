@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: fix round 1 proven at prospect:0113374: passed 0c983d 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f 1905e2, mutants d782e5 d9cfb7 4b730d 57b6b8 failing as required; CI 51736398977 green
+State: ready for review at 011337464896 (correctness accepted there; the lead reruns the mutants as single-parent commits at 0113374 and the A1/A3 jobs at the head)
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -67,7 +67,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | 261225-000225-9e4dc7 (ASan+UBSan: document_views, counted_apply, merge_positions, fields), 261225-000222-9022cf (Release); fails without (ASan): 261225-000241-d782e5 (hooks-in-place), 261225-000244-d9cfb7 (key-view) |
 | A2 | 261225-000228-24e167; fails without (ASan): 261225-000247-4b730d (decode-copies-terms); the harness mutants are not evidence: 44930d (count-new-plain) did not compile, and 8cfd3d (count-new-nothrow, prospect:b0b486c) is equivalent on libc++, whose default nothrow new forwards to the replaced plain new |
-| A3 | 261225-000230-80abb0 (head: counted + digest), 261224-224533-5040ad (base commit's merge, same digest, proof/doc-views-prospect/base-digest prospect:dac374e; rerun at dac374e returned it reused); fails without (ASan): 261225-000250-57b6b8 (per-posting-positions) |
+| A3 | 261225-000230-80abb0 (head: counted + digest), base commit's merge digest (job 5040ad at dac374e, same digest, proof/doc-views-prospect/base-digest prospect:dac374e; rerun at dac374e returned it reused); fails without (ASan): 261225-000250-57b6b8 (per-posting-positions) |
 | A4 | 261225-000533-0c983d (check suite, `campaign verify`), 261225-000233-b095bf (Release suite, every target; the same run as 0c983d, queued before I saw verify was the tool's way), 261225-000235-2b8c9f (ASan+UBSan suite, every target, alloc_dealloc_mismatch=1), 261225-000238-1905e2 (TSan suite, every target); CI 51736398977 at prospect:0113374 |
 | A5 | [artifact] docs/mechanisms/document-views.md (prospect:0113374) |
 
