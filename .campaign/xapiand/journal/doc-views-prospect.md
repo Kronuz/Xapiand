@@ -1,6 +1,6 @@
 # doc-views-prospect: journal
 
-State: ready for review at prospect:0113374 (fix round 1: F1, F2, F3)
+State: waiting on jobs 9022cf 9e4dc7 24e167 80abb0 b095bf 2b8c9f 1905e2 d782e5 d9cfb7 4b730d 57b6b8 44930d, CI 51736398977 at prospect:0113374
 Quest: .campaign/xapiand/quests/doc-views-prospect.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,13 +44,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   harness at the head: the nothrow new goes uncounted, count_news_counts fails).
 
 ## Next
-## Next
 
-1. Jobs in Evidence; then the correctness review (lead).
+1. Jobs in Evidence and CI run 51736398977 (linux-asan-ubsan, linux-tsan) at prospect:0113374;
+   then `campaign accept doc-views-prospect correctness --confirm F1=<CI asan>/9e4dc7
+   F2=2b8c9f F3=1905e2` (lead).
 
 ## Blocked on
 
-Nothing: the file set now holds include/prospect/inverter.hh and tools/** (msg-1445 resolved).
+Nothing. For the lead: F1's fix is in include/prospect/tuple_buffer.hh, outside the file set the
+brief lists; the assignment named it, so I made it. Please add it to the quest's file set.
 
 ## Evidence
 
@@ -63,11 +65,26 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261224-224500-fcfec5 (ASan+UBSan: document_views, counted_apply, merge_positions), 261224-224505-f3f006 (Release); fails without: 261224-224519-63f7db (hooks-in-place), 261224-224522-53a192 (key-view) |
-| A2 | 261224-224507-690127; fails without: 261224-224526-782add (decode-copies-terms) |
-| A3 | 261224-224510-1fb78d (head: counted + digest), 261224-224533-5040ad (base commit's merge, same digest, proof/doc-views-prospect/base-digest prospect:dac374e); fails without: 261224-224529-2a3269 (per-posting-positions) |
-| A4 | 261224-224535-ce0838 (suite: build all incl. fuzz replays, benches, tools), 261224-224502-d7d8ee (TSan: document_views, background_merge, merge); CI ASan suite on the pushed branch |
-| A5 | [artifact] docs/mechanisms/document-views.md (prospect:8ea3f97) |
+| A1 | 261225-000225-9e4dc7 (ASan+UBSan: document_views, counted_apply, merge_positions, fields), 261225-000222-9022cf (Release); fails without (ASan): 261225-000241-d782e5 (hooks-in-place), 261225-000244-d9cfb7 (key-view) |
+| A2 | 261225-000228-24e167; fails without (ASan): 261225-000247-4b730d (decode-copies-terms); 261225-000253-44930d (count-new-plain, Release: the counter misses nothrow new) |
+| A3 | 261225-000230-80abb0 (head: counted + digest), 261224-224533-5040ad (base commit's merge, same digest, proof/doc-views-prospect/base-digest prospect:dac374e; rerun at dac374e returned it reused); fails without (ASan): 261225-000250-57b6b8 (per-posting-positions) |
+| A4 | 261225-000233-b095bf (Release suite, every target), 261225-000235-2b8c9f (ASan+UBSan suite, every target, alloc_dealloc_mismatch=1), 261225-000238-1905e2 (TSan suite, every target); CI 51736398977 at prospect:0113374 |
+| A5 | [artifact] docs/mechanisms/document-views.md (prospect:0113374) |
+
+Correctness review findings:
+- C-F1 (prospect:a207ae4): confirm 9e4dc7 (fields + document_views under UBSan) and CI 51736398977
+  linux-asan-ubsan `fields`; fails without: CI 51726547320 job 159905591844 at 89fa94c.
+- C-F2 (prospect:0113374): confirm 2b8c9f and CI 51736398977 linux-asan-ubsan `merge_positions`;
+  fails without: CI 51726547320 job 159905591844 (alloc-dealloc mismatch) and 44930d.
+- C-F3 (prospect:0113374): confirm 1905e2 and CI 51736398977 linux-tsan (builds counted_apply_test);
+  fails without: CI 51726547320 job 159905591877 (duplicate operator new at link).
+- N1 not folded: narrowing needs the manifest log's framing to find the CRC (strata's
+  manifest_log.hh), or offsets hard-coded into one fixture; neither is small. Open for the lead.
+- N2 folded: the four mutants rerun in the ASan build (d782e5, d9cfb7, 4b730d, 57b6b8).
+- N3 not folded: the scratch is private to the hooks, so a trim has no test that fails without it
+  short of exposing it; one vector per applying thread, sized by the widest document.
+- Superseded at 89fa94c, not cancelled (contributors cancel none here): fcfec5, f3f006, 690127,
+  1fb78d, d7d8ee, ce0838 and mutants 63f7db, 53a192, 782add, 2a3269.
 
 Messages: msg-1445 (mine, file set) resolved by the widened file set.
 
