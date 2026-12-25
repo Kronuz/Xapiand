@@ -39085,7 +39085,15 @@
         "CMakeLists.txt",
         "src/engine/strata/shard.h",
         "src/engine/strata/shard.cc",
-        "src/engine/strata/values.h"
+        "src/engine/strata/values.h",
+        "src/database/shard_group.h",
+        "src/database/shard_group.cc",
+        "src/database/shard.cc",
+        "src/engine/shard.h",
+        "tests/test_group_chunk_group.cc",
+        "tests/test_journal_replay.cc",
+        "tests/cluster/test_root_admit_rate.cc",
+        "tests/cluster/test_root_pin_index.cc"
       ],
       "landed": [],
       "lenses": [
@@ -39095,12 +39103,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "S5 part 1 at 1c0fcfde9 (pmr names/values; 70.0->64.1 C-logs, 54.3->52.2 C-wiki); the pin bump breaks at shard_group.h:269 and needs shard_group/shard.cc, held by shutdown-applies-race; resumes with the files widened when it lands",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T04:04:52",
+      "updated": "2026-12-25T11:49:54",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
