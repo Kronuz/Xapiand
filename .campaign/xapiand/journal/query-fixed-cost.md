@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review
+State: waiting on jobs 261224-220943-66e39a 261224-220944-d19fac 261224-220956-4fb73b 261224-220959-618c74 261224-221002-51af26 261224-221005-4fcd4a 261224-221009-a1fb74 261224-221019-7b170d 261224-221022-3f6d9c 261224-221024-9080d1 261224-221027-700a3c 261224-221029-8443e3 261224-221032-d87f0c 261224-221034-5519a8 261224-221036-c5eea8 261224-221107-36efdb 261224-221108-5fc4d6 261224-221134-54a972 261224-221142-b7a5d3
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,18 +32,34 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   overhead (r2: sp 6-42 us below s, sp0 between); F6 agg cells 99.5% engine, fixed cost 142-146 us; F4 proof failed
   once on MessagePack `took` (261224-205404-11cdfa), fixed, passed (261224-210820-5b1c3a). Docs rewritten.
 
+- r3 (2026-12-24, implementation): master merged (Xapiand:55d7c63b2). Changes, one commit each:
+  1 Xapiand:b19a26307 (Accept set), 3 Xapiand:70dab7cec (summary child), 2 Xapiand:f1f598b32 (gates, condition 1),
+  4 Xapiand:e002c3c99 (resolver hit). tests/test_query_fixed_cost.cc (118 checks, local pass). Mutants (head with one
+  mechanism undone, `.scratch/.../mutants.py`): mutant/query-fixed-cost/accept Xapiand:a1940d7aa, gates
+  Xapiand:bc4473318 (the fast path without its quiet() load, N12), summary Xapiand:e313cd20c, resolver
+  Xapiand:c650a28be. Probes: probe/query-fixed-cost/before Xapiand:dfa7a4cb0 (base + stamps + N11's sub-steps),
+  probe/query-fixed-cost/after Xapiand:9495bb984 (head's code + the same). Harness: stamp3.sh, delta.py, idpair.sh,
+  qfc_build.sh at=/sp=.
+- r3 jobs: builds 261224-220943-66e39a (release chain), 261224-220944-d19fac (probes); test 261224-220956-4fb73b;
+  fails-without 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary),
+  261224-221009-a1fb74 (resolver); identity (wiki, logs) change 1 261224-221019-7b170d, 261224-221022-3f6d9c;
+  change 3 261224-221024-9080d1, 261224-221027-700a3c; change 2 261224-221029-8443e3, 261224-221032-d87f0c; change 4
+  261224-221034-5519a8, 261224-221036-c5eea8; strict stage deltas 261224-221107-36efdb, wall 261224-221108-5fc4d6;
+  TSan 261224-221134-54a972; suite 261224-221142-b7a5d3.
+
 ## Next
 
-1. r3: changes 1 (built Accept set), 2 (condition 1: `IndexGates::quiet()`), 3 (summary child), 4 (resolver hit,
-   whole: IndexResolverLRU, manager.cc's `_impl` skip, wide_search), each with its test in
-   tests/test_query_fixed_cost.cc, its mutant branch, idcross and stamp deltas; N11's QueryDSL/prepare split.
+1. Read the r3 jobs: stage deltas and wall into docs/perf/query-fixed-cost.md (with the A/A), N11's sub-steps into
+   the design's ranking (does QueryDSL/prepare outrank change 5?), the Evidence rows; then the review.
 
 ## Blocked on
 
 - cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
   cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
   the synchronous "cached, no tombstone" answer needs a Server method beside the view's bit (shard_map.cc:206). Built
-  now: condition 1 alone (`IndexGates::quiet()`).
+  now: condition 1 alone (`IndexGates::quiet()`). Change 4's skip of `Server::shards` in `_impl` waits too:
+  `Server::closed()` is not the own-root state `shards` tests (before the start and after the unbind `shards`
+  answers unknown, the read refused), so the skip needs a Server method.
 - indexing-allocations (src/database/handler.cc): changes 5 (handler.cc:374-386) and 6 (handler.cc:2054).
 
 ## Evidence
@@ -58,7 +74,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 [artifact] | `docs/design/query-fixed-cost.md` (r2: median split, ranked fixed-cost changes, pass_gates fast path and resolver hit with lifecycle table, shares of each gap) and `docs/perf/query-fixed-cost.md`; strict 261224-193625-6f1c97 (r1), 261224-205457-8abc11 (r2 wiki: s, sp, sp0), 261224-205458-4210d3 and 261224-205459-7816df (r2 C-logs agg); light 261224-204943-106a59 and 261224-210822-d00c1e (median reads); builds 261224-193614-609c6b, 261224-193624-3bf0e1, 261224-193615-fb99ff; probe Xapiand:992171d02 |
-| A2 (tool only) | `.scratch/xapiand/query-fixed-cost/idcross.py`, proof light 261224-210820-5b1c3a (A/A 0 differ with self-test, S against SP 0, one-byte mutant 1,042 differ, exit 1); no change exists yet, so A2 itself is open |
+| A2 | test 261224-220956-4fb73b (tests/test_query_fixed_cost.cc at the head); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver); identity across builds (idpair.sh, self-test on), wiki and logs: change 1 261224-221019-7b170d, 261224-221022-3f6d9c; change 3 261224-221024-9080d1, 261224-221027-700a3c; change 2 261224-221029-8443e3, 261224-221032-d87f0c; change 4 261224-221034-5519a8, 261224-221036-c5eea8; the cut: strict stage deltas 261224-221107-36efdb (pa - pb beside pb2 - pb), wall 261224-221108-5fc4d6 (sa - sb beside sb2 - sb); builds 261224-220943-66e39a, 261224-220944-d19fac; the tool's proof light 261224-210820-5b1c3a |
+| A4 | suite 261224-221142-b7a5d3; TSan 261224-221134-54a972 (test_query_fixed_cost under -fsanitize=thread: gates, resolver, the request caches) |
 
 ## Result
 
