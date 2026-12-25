@@ -222,7 +222,7 @@ class RootRecords final : public Root {
 	// came first (a checkpoint behind a learner's install flight): the group is left on its loop,
 	// unclosed and never destroyed, its journal holding what it committed: the loops, Groups and this
 	// object must outlive the process. Its own checkpoint's I/O needs time too: no caller passes a
-	// deadline already spent.
+	// deadline already spent. A call still in the group answers its fallback here, never dropped.
 	bool close(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// The records view its replica's applies, installs and role changes empty; the shard map reads and fills it.
 	const std::shared_ptr<RecordsView>& view() const noexcept { return view_; }
@@ -338,6 +338,9 @@ class RootRecords final : public Root {
 	const std::shared_ptr<RecordsView> view_ = std::make_shared<RecordsView>();
 	std::atomic<bool> changing_{false}, closed_{false}, left_{false};  // a join or drop under way; close() ran; it left the group
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+	// The home loop's: each call in the group, by number, answering its fallback; close() runs what is left.
+	std::map<std::uint64_t, std::function<void()>> pending_;
+	std::uint64_t calls_ = 0;
 };
 
 // The root's node-record commands over `v`, each keeping the pin and name index (docs/mechanisms/root-pin-index.md):

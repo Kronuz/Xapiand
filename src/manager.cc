@@ -1650,7 +1650,7 @@ XapiandManager::join()
 	// cluster's transport drains and unbinds. A root close left running on the loops (above) keeps them: nothing is
 	// unbound or destroyed, as after an abandoned stop.
 	if (cluster_server && !abandoned_) {
-		abandoned_ = root_left || !cluster_server->unbind();
+		abandoned_ = root_left || !cluster_server->unbind(std::chrono::steady_clock::now() + std::chrono::seconds(10));  // a drain past it is abandoned
 	}
 
 	////////////////////////////////////////////////////////////////////

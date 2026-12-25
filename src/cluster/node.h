@@ -143,12 +143,14 @@ class Node {
 	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
 	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
 	// root, its own with no transport, stays open for the drain until unbind(). Idempotent. False when the root's
-	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound.
+	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound. False too
+	// when the multicast seeds still run at `deadline`: nothing more stops, and a later quiesce() waits on.
 	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
 	// node's parts go; the closed node's root takes no deadline: no learner's flight holds it. Idempotent. False,
-	// and nothing done, when quiesce() left the root's close.
-	bool unbind();
+	// and nothing done, when quiesce() left the root's close. False when a transport task still runs at
+	// `deadline`: nothing goes, and a later unbind() waits on. Neither throws, so ~Node never does.
+	bool unbind(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
@@ -262,6 +264,7 @@ class Node {
 	std::unique_ptr<Renewal> renewal_;  // M8, with a state directory: started once the node serves its port
 	std::vector<PeerAddress> contacts_;  // the seeds and saved peers start() dials, a renewal's last targets
 	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
+	bool stopping_ = false, draining_ = false;  // quiesce()'s stops ran; unbind() stopped the transport, its drain not done
 	bool root_left_ = false;  // the root's close was left at a deadline: the node stays as it is
 };
 

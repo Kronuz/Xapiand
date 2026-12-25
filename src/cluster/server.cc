@@ -763,12 +763,12 @@ bool Server::quiesce(std::chrono::steady_clock::time_point deadline) {
 	return !i.cluster || i.cluster->quiesce(deadline);
 }
 
-bool Server::unbind() {
+bool Server::unbind(std::chrono::steady_clock::time_point deadline) {
 	if (!quiesce())
 		return false;
 	auto& i = *impl_;
 	i.unreadable(true);  // the closed node's drain ended: its own root closes in Node::unbind, read no more
-	return !i.cluster || i.cluster->unbind();
+	return !i.cluster || i.cluster->unbind(deadline);
 }
 
 task::cancel_token Server::stopping() const noexcept { return impl_->stopped.token(); }

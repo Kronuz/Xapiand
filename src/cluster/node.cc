@@ -586,21 +586,24 @@ void Node::stop() {
 bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	if (!running_)
 		return !root_left_;
-	at_home([this] {
-		*probe_alive_ = false;
-		probe_timer_->cancel();
-		if (shard_map_ && !closed_)
-			shard_map_->quiesce();  // an open node's root closes below: its lookups in flight answer unknown
-		departures_->stop();
-		membership_->stop();
-		if (renewal_)
-			renewal_->stop();
-		if (seeds_)
-			seeds_->stop();
-	});
-	for (int i = 0; seeds_ && !at_home([this] { return seeds_->drained(); }); ++i) {
-		if (i > 2000)
-			throw std::runtime_error("cluster node: multicast seeds did not drain");
+	if (!stopping_) {
+		stopping_ = true;
+		at_home([this] {
+			*probe_alive_ = false;
+			probe_timer_->cancel();
+			if (shard_map_ && !closed_)
+				shard_map_->quiesce();  // an open node's root closes below: its lookups in flight answer unknown
+			departures_->stop();
+			membership_->stop();
+			if (renewal_)
+				renewal_->stop();
+			if (seeds_)
+				seeds_->stop();
+		});
+	}
+	while (seeds_ && !at_home([this] { return seeds_->drained(); })) {
+		if (std::chrono::steady_clock::now() >= deadline)
+			return false;  // the seeds still run: the node stays as it is, and a later quiesce() waits on
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	}
 	if (root_ && !closed_)
@@ -610,31 +613,34 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	return !root_left_;
 }
 
-bool Node::unbind() {
+bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
 	if (running_ || root_left_)
 		return !root_left_;  // quiesce() first; a left root keeps the transport and the loops
-	if (!quiesced_) {
+	if (!quiesced_ && !draining_) {
 		if (transport_)
 			groups_.unbind();  // a start that failed before its loops' work began
 		root_.reset();
 		return true;
 	}
-	quiesced_ = false;
-	if (root_ && closed_)
-		root_->close();  // the closed node's own root, after the drain it served; the loops still run
-	transport_->stop();
+	if (quiesced_) {
+		quiesced_ = false;
+		draining_ = true;
+		if (root_ && closed_)
+			root_->close();  // the closed node's own root, after the drain it served; the loops still run
+		transport_->stop();
+	}
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)
-		for (int i = 0; ![&] {
-				 std::packaged_task<bool()> call([&] { return transport_->drained(k); });
-				 auto r = call.get_future();
-				 asio::post(groups_.io(k), [&call] { call(); });
-				 return r.get();
-			 }();
-			 ++i) {
-			if (i > 2000)
-				throw std::runtime_error("cluster node: the transport did not drain");
+		while (![&] {
+			std::packaged_task<bool()> call([&] { return transport_->drained(k); });
+			auto r = call.get_future();
+			asio::post(groups_.io(k), [&call] { call(); });
+			return r.get();
+		}()) {
+			if (std::chrono::steady_clock::now() >= deadline)
+				return false;  // a task still runs on the loop: nothing goes, and a later unbind() waits on
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
+	draining_ = false;
 	groups_.unbind();  // the groups it hosts stay open; their sends wait for the next transport
 	writer_.work.reset();  // a save under way finishes; its answer finds the membership stopped
 	if (writer_.thread.joinable())
