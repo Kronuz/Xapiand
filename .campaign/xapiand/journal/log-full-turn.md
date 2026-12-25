@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: waiting on jobs 261225-013445-ba960e 013448-ab1b84 013451-483a5b 013453-be0ede 013456-f7924f 013458-827fe5 013522-36e879 013524-02ce0d 013527-2d7056 013537-6d9711 013540-df0d1d 013555-4c3294 013556-01963c 013801-6e7e5b and CI (round 9 at c5d168cba, journal 00e893acf)
+State: waiting on jobs 013451-483a5b 013453-be0ede 013456-f7924f 013458-827fe5 013522-36e879 013524-02ce0d 013527-2d7056 013537-6d9711 013540-df0d1d 013555-4c3294 013556-01963c 013801-6e7e5b and CI (round 9 at c5d168cba, journal 00e893acf)
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -81,7 +81,7 @@ still count where the code they revert did not change (the tool decides; A1's ba
 | Criterion | Evidence |
 |---|---|
 | A1 | 261225-013451-483a5b (the replica checkpoint test at the head); fails without: 261224-210416-e64839 (base-r8, round 8) |
-| A2 | 261225-013445-ba960e (test_log_full_turn incl. the new deadlock case, and test_shard_group, at the head); fails without: 261225-013448-ab1b84 (`--fails-without` at mutant/log-full-turn/no-chore-cache-r9 ac45f8e4e: the fix reverted, the test kept; local runs 3 of 3 FAIL); 261225-013451-483a5b (default); 261225-013453-be0ede (failed); 261225-013456-f7924f (moved); 261225-013458-827fe5 (unpinned); round 8 mutants as in the history file |
+| A2 | 261225-013445-ba960e (passed: test_log_full_turn incl. the new deadlock case, and test_shard_group, at the head); fails without: 261225-013448-ab1b84 (passed as a failure: `FAIL: a checkpoint deadlocked with Groups::holds`, at mutant/log-full-turn/no-chore-cache-r9 ac45f8e4e, pushed: the fix reverted, the test kept; local runs 3 of 3 FAIL); 261225-013451-483a5b (default); 261225-013453-be0ede (failed); 261225-013456-f7924f (moved); 261225-013458-827fe5 (unpinned); round 8 mutants as in the history file |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md: round 8's rows (history file), plus round 9's rule that the checkpoint's chore hop reads a scheduler kept since the open (c5d168cba) |
 | A4 | 261225-013537-6d9711 (`campaign verify`, build-test); TSan: 261225-013522-36e879 (test_shard_group, test_pool, the default case), 261225-013524-02ce0d (failed, moved), 261225-013801-6e7e5b (rerun of 80def5: + moved), 261225-013527-2d7056 (test_log_full_turn, test_shard_group); ASan+UBSan e2e+tls (CI's step): 261225-013540-df0d1d; async_check --strict: 261225-013555-4c3294; probe, test_index_delete_http x5 at the head: 261225-013556-01963c |
 
