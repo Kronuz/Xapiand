@@ -1,6 +1,6 @@
 # shutdown-applies-race: journal
 
-State: ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879 (fix round 2, S2)
+State: waiting on jobs 261225-064441-78c132 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064504-0ac612 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879; journal at Xapiand:e734c3ceb)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
@@ -66,6 +66,19 @@ check-in, and only then `close_payload` (catalog_transitions.hh:566, pool.cc:880
 still applying. At a follower the remote leader's appends keep applying through Stop 3 (manager.cc:1517).
 
 ## Evidence
+
+Fix round 2, jobs at Xapiand:e734c3ceb (code at Xapiand:bfacddd7c), TSan -O1 with asserts. The mutants' reverted
+code (F1's refusal, the closers' close_for_shutdown call) is unchanged, so their fails-without jobs stand.
+
+| Criterion | Evidence |
+|---|---|
+| A1 | 261225-064442-c45901, 261225-064442-c6f4a6 (test_shutdown_applies, 5 arms, runs 1-25 and 26-50); 261225-064442-2d7ef4 (follower case); fails-without: 261225-053114-8bebe6, 261225-053117-2d6be0, 261225-053119-8df28a |
+| A2 | 261225-064442-c45901, 261225-064442-c6f4a6; 261225-064442-bc2a05 (test_indexing_restructure_crash) |
+| A3 | 261225-053117-2d6be0, 261225-053119-8df28a; the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown` |
+| A4 | [artifact] docs/mechanisms/pool-shutdown.md |
+| A5 | 261225-064454-31c016 (campaign verify: build-test); 261225-064441-78c132 (test_node's two abandon cases, S1 and S2); 261225-064452-06a3f9 (S2's sweep: second signal, autocommit drain, let-finish); fails-without S2: 261225-064504-0ac612 (second signal and registry cases at Xapiand:1f802b7a5), 261225-053121-95bf6b and 261225-062756-6da828 (the abandon case at Xapiand:30656ba35); [ci] CI at the pushed head |
+
+Fix round 1's table (superseded by round 2's code):
 
 Fix round 1, jobs at Xapiand:30656ba35 (code at Xapiand:a3b894e30), TSan -O1 with asserts. Mutants, one commit each
 on a3b894e30, pushed: late-open Xapiand:2c24eebcc (F1's refusal reverted), skip-early-close-2 Xapiand:6fbd364f4.
