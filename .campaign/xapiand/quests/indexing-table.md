@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A6 Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
+- A6 [artifact] Before and after on speed-floor's driver, exclusive, macOS and Linux, five rounds, A/A beside each A/B, in `docs/perf/indexing-restructure.md`: docs/s, CPU per document, peak memory and index bytes per phase, losses stated. The final table puts indexing at least 2x X's docs/s on both corpora, or names the remaining limit with its profile.
 
 
 ## Contracts
@@ -31,6 +31,8 @@ None: measurement and docs only.
   28% higher (143.8 against 112.2 MiB). D198 requires memory no worse, so the table states the
   peak per phase and, if master shows the same rise, names its cause (the write buffer's budget or
   the pipeline's in-flight documents) for a follow-up quest; this quest measures, it does not fix.
+
+- Lead, 2026-12-23 (job 261223-182239-18e6f0, the VM build of the merge-base): it failed at configure because its FetchContent directory (/home/strata/it/deps-B) holds a CMakeCache.txt made in another build's directory (/home/strata/mf/deps-S). Each VM build here uses its own fresh FETCHCONTENT_BASE_DIR (or one created by this quest's own build), never a copied one.
 
 ## May land early
 

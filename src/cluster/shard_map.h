@@ -34,8 +34,10 @@
 #include <cstdint>     // for std::uint32_t, std::uint64_t
 #include <functional>  // for std::function
 #include <memory>      // for std::shared_ptr
+#include <mutex>       // for std::mutex, std::unique_lock
 #include <optional>    // for std::optional
 #include <string>      // for std::string
+#include <unordered_map>  // for std::unordered_map
 #include <unordered_set>  // for std::unordered_set
 #include <utility>     // for std::pair
 #include <vector>      // for std::vector
@@ -97,9 +99,17 @@ public:
 	ShardMap(membership::RootRecords* root, NodeId self, std::function<bool(NodeId)> up, asio::any_io_executor home,
 			 Remote remote = {}, std::size_t capacity = default_capacity);
 
+	// From any thread, never inside one of the map's handlers: a handler running `this` ends first, and none runs it
+	// after (docs/mechanisms/stop.md, "The shard map's life").
+	~ShardMap() override;
+
 	NodeId self() const override { return self_; }
-	// On the home loop, before the map goes: no handler of its timers, answers or founds runs `this` after it.
-	void stop() { *alive_ = false; }
+	// From any thread: the map's handlers end here, as at its destruction; a lookup in flight is not answered.
+	void stop() { end(); }
+	// On the home loop, at an open node's quiesce, before its root closes: every lookup in flight answers unknown
+	// now, whatever it waits on (an ask, a backoff, its own root's op), and a new one answers unknown at once
+	// (docs/mechanisms/stop.md, "Root lookups at the stop").
+	void quiesce();
 	// The view's record, else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
@@ -152,6 +162,8 @@ public:
 	}
 	std::uint64_t bounded() const noexcept { return bounded_.load(std::memory_order_relaxed); }
 	std::uint64_t asked() const noexcept { return asked_.load(std::memory_order_relaxed); }
+	// The asks `serve` answered unplaced (refused before proposed), from any thread: a test's count.
+	std::uint64_t served_unplaced() const noexcept { return served_unplaced_.load(std::memory_order_relaxed); }
 	std::uint64_t founds() const noexcept { return founds_; }
 	// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"), from any
 	// thread: an index placed here before answers at once; else the root's record is read. A record present is
@@ -173,6 +185,17 @@ private:
 	using Record = std::optional<strata::placement::namespace_record>;
 	using Answer = std::optional<rpc::PlacementAnswer>;
 	using Generation = membership::RecordsView::Generation;
+	// The map's life as its handlers see it: each handler that runs `this` holds `m` from its first line, and returns
+	// at once when `alive` is false; end() clears `alive` under `m`. No hold runs inside another: the root, the
+	// replies and the timers post their answers, so an end inside a handler hangs there.
+	struct Life {
+		std::mutex m;
+		bool alive = true;
+	};
+	using Held = std::unique_lock<std::mutex>;
+	// A handler's hold of `life`: owned while the map lives, released (false) once it ended.
+	static Held hold(Life& life);
+	void end() const;
 	bool leads() const;
 	// From any thread: the operation at the root leader, asked again while none is known or an ask failed in a way
 	// `again_after` allows, until `bound`'s deadline; `done` runs on the home loop, nullopt when none answered. A
@@ -180,6 +203,7 @@ private:
 	void lookup(rpc::PlacementRequest request, const WaitBound& bound, std::function<void(Answer)> done) const;
 	void lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const;
+	// Home loop: one try of a lookup that `inflight_` holds; asked again through `again`.
 	void lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					 std::function<void(Answer)> done) const;
 	void ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Clock::time_point until,
@@ -190,7 +214,9 @@ private:
 	// Home loop: a fill's answer read at `at`: a present record kept unless an erase or clear since refused it, an
 	// absent one erased; unknown keeps nothing.
 	void fill(const membership::ViewKey& key, const membership::RootRead& r, Generation at) const;
-	void answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const;
+	// Home loop, at the root leader: its answer to `request`, and whether a write was unplaced (refused before it was
+	// proposed: nothing of it can commit, so it is asked again), which answers nullopt.
+	void answer(rpc::PlacementRequest request, std::function<void(Answer, bool)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, asked until `until`; nullopt when none answered,
 	// or when the home loop has not answered by `late_answer` past `until`.
 	Answer blocking(rpc::PlacementRequest request, rpc::Clock::time_point until) const;
@@ -212,7 +238,11 @@ private:
 	NodeId self_;
 	std::function<bool(NodeId)> up_;
 	asio::any_io_executor home_;
-	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);  // the home loop's: false once stop() ran
+	std::shared_ptr<Life> life_ = std::make_shared<Life>();  // every handler's copy; ended by end(), from any thread
+	bool quiesced_ = false;  // the home loop's: true once quiesce() ran
+	// The home loop's: each lookup's caller, from its start to its one answer; quiesce() answers those left.
+	mutable std::unordered_map<std::uint64_t, std::function<void(Answer)>> inflight_;
+	mutable std::uint64_t lookups_ = 0;
 	Remote remote_;
 	std::size_t capacity_;
 	std::shared_ptr<membership::RecordsView> view_;  // the root records', or this map's own on a node holding none
@@ -224,6 +254,7 @@ private:
 	std::array<std::atomic<std::uint64_t>, rpc::RootChange::reasons> drops_{};
 	mutable std::atomic<std::uint64_t> bounded_{0};  // the view's clears at its bound; the home loop counts
 	mutable std::atomic<std::uint64_t> asked_{0};  // any thread reads it (/:metrics); the home loop counts
+	mutable std::atomic<std::uint64_t> served_unplaced_{0};  // any thread reads it; the home loop counts
 	mutable std::uint64_t founds_ = 0;
 };
 

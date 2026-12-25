@@ -417,24 +417,6 @@ IndexResolverLRU::IndexResolverLRU(ssize_t resolver_cache_size, std::chrono::mil
 }
 
 
-std::vector<std::vector<std::shared_ptr<const Node>>>
-IndexResolverLRU::resolve_nodes(const IndexSettings& index_settings)
-{
-	L_CALL("IndexResolverLRU::resolve_nodes({})", shards_to_obj(index_settings.shards).to_string());
-
-	std::vector<std::vector<std::shared_ptr<const Node>>> nodes;
-	for (auto& shard : index_settings.shards) {
-		std::vector<std::shared_ptr<const Node>> node_replicas;
-		for (auto name : shard.nodes) {
-			auto node = Node::get_node(name);
-			node_replicas.push_back(std::move(node));
-		}
-		nodes.push_back(std::move(node_replicas));
-	}
-	return nodes;
-}
-
-
 // The settings of an index just read, as the resolver takes them: a missing replica asks to rebuild, no settings at all
 // are the defaults of a new index.
 static void
@@ -542,6 +524,103 @@ IndexResolverLRU::cached_settings(const std::string& unsharded_normalized_path)
 }
 
 
+// A request's own settings (its body's `_settings`) and strictness (its `_strict` over the server's).
+static const MsgPack*
+request_settings(const MsgPack* request, bool& strict)
+{
+	if (request == nullptr || !request->is_map()) {
+		return nullptr;
+	}
+	auto strict_it = request->find(RESERVED_STRICT);
+	if (strict_it != request->end()) {
+		auto& strict_val = strict_it.value();
+		if (!strict_val.is_boolean()) {
+			THROW(ClientError, "Data inconsistency, '{}' must be boolean", RESERVED_STRICT);
+		}
+		strict = strict_val.as_boolean();
+	}
+	auto settings_it = request->find(RESERVED_SETTINGS);
+	return settings_it != request->end() ? &settings_it.value() : nullptr;
+}
+
+
+// Applies a request's settings to an index's current ones and raises each refusal of a resolve, the strict ones only
+// when it writes. Writes nothing (docs/mechanisms/index-delete.md, "Refusals before the place").
+static void
+apply_settings(IndexSettings& index_settings, const MsgPack* settings, bool strict, bool writable, bool& rebuild)
+{
+	if (settings == nullptr) {
+		if (writable && strict && !index_settings.loaded) {
+			THROW(MissingTypeError, "Index settings are missing");
+		}
+		return;
+	}
+
+	auto num_shards = index_settings.num_shards;
+	auto num_replicas_plus_master = index_settings.num_replicas_plus_master;
+
+	auto num_shards_it = settings->find("number_of_shards");
+	if (num_shards_it != settings->end()) {
+		auto& num_shards_val = num_shards_it.value();
+		if (!num_shards_val.is_number()) {
+			THROW(ClientError, "Data inconsistency, 'number_of_shards' must be integer");
+		}
+		num_shards = num_shards_val.u64();
+		if (num_shards == 0 || num_shards > 9999UL) {
+			THROW(ClientError, "Invalid 'number_of_shards' setting");
+		}
+	} else if (writable && strict && !index_settings.loaded) {
+		THROW(MissingTypeError, "Value of 'number_of_shards' is missing");
+	}
+
+	auto num_replicas_it = settings->find("number_of_replicas");
+	if (num_replicas_it != settings->end()) {
+		auto& num_replicas_val = num_replicas_it.value();
+		if (!num_replicas_val.is_number()) {
+			THROW(ClientError, "Data inconsistency, 'number_of_replicas' must be numeric");
+		}
+		num_replicas_plus_master = num_replicas_val.u64() + 1;
+		if (num_replicas_plus_master == 0 || num_replicas_plus_master > 9999UL) {
+			THROW(ClientError, "Invalid 'number_of_replicas' setting");
+		}
+	} else if (writable && strict && !index_settings.loaded) {
+		THROW(MissingTypeError, "Value of 'number_of_replicas' is missing");
+	}
+
+	// Loaded settings always have their shards; the ones a create checks against its record have only their count.
+	if (index_settings.loaded && num_shards != index_settings.num_shards) {
+		THROW(ClientError, "It is not allowed to change 'number_of_shards' setting");
+	}
+	if (!index_settings.shards.empty() && (num_shards != index_settings.num_shards || num_replicas_plus_master != index_settings.num_replicas_plus_master)) {
+		rebuild = true;
+	}
+
+	if (index_settings.num_replicas_plus_master != num_replicas_plus_master) {
+		index_settings.num_replicas_plus_master = num_replicas_plus_master;
+		index_settings.modified = true;
+		index_settings.saved = false;
+	}
+
+	if (index_settings.num_shards != num_shards) {
+		index_settings.num_shards = num_shards;
+		index_settings.modified = true;
+		index_settings.saved = false;
+		index_settings.shards.clear();
+	}
+}
+
+
+IndexSettings
+requested_settings(IndexSettings current, const MsgPack* request)
+{
+	auto strict = opts.strict;
+	const auto* settings = request_settings(request, strict);
+	bool rebuild = false;
+	apply_settings(current, settings, strict, true, rebuild);
+	return current;
+}
+
+
 task::task<IndexSettings>
 IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
 {
@@ -551,29 +630,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 	const auto epoch = epoch_.load(std::memory_order_acquire);
 
 	auto strict = opts.strict;
-
-	if (settings) {
-		if (settings->is_map()) {
-			auto strict_it = settings->find(RESERVED_STRICT);
-			if (strict_it != settings->end()) {
-				auto& strict_val = strict_it.value();
-				if (strict_val.is_boolean()) {
-					strict = strict_val.as_boolean();
-				} else {
-					THROW(ClientError, "Data inconsistency, '{}' must be boolean", RESERVED_STRICT);
-				}
-			}
-
-			auto settings_it = settings->find(RESERVED_SETTINGS);
-			if (settings_it != settings->end()) {
-				settings = &settings_it.value();
-			} else {
-				settings = nullptr;
-			}
-		} else {
-			settings = nullptr;
-		}
-	}
+	settings = request_settings(settings, strict);
 
 	IndexSettings index_settings;
 
@@ -656,73 +713,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 
 	assert(Node::total_nodes());
 
-	if (settings) {
-		auto num_shards = index_settings.num_shards;
-		auto num_replicas_plus_master = index_settings.num_replicas_plus_master;
-
-		auto num_shards_it = settings->find("number_of_shards");
-		if (num_shards_it != settings->end()) {
-			auto& num_shards_val = num_shards_it.value();
-			if (num_shards_val.is_number()) {
-				num_shards = num_shards_val.u64();
-				if (num_shards == 0 || num_shards > 9999UL) {
-					THROW(ClientError, "Invalid 'number_of_shards' setting");
-				}
-			} else {
-				THROW(ClientError, "Data inconsistency, 'number_of_shards' must be integer");
-			}
-		} else if (writable) {
-			if (strict && !index_settings.loaded) {
-				THROW(MissingTypeError, "Value of 'number_of_shards' is missing");
-			}
-		}
-
-		auto num_replicas_it = settings->find("number_of_replicas");
-		if (num_replicas_it != settings->end()) {
-			auto& num_replicas_val = num_replicas_it.value();
-			if (num_replicas_val.is_number()) {
-				num_replicas_plus_master = num_replicas_val.u64() + 1;
-				if (num_replicas_plus_master == 0 || num_replicas_plus_master > 9999UL) {
-					THROW(ClientError, "Invalid 'number_of_replicas' setting");
-				}
-			} else {
-				THROW(ClientError, "Data inconsistency, 'number_of_replicas' must be numeric");
-			}
-		} else if (writable) {
-			if (strict && !index_settings.loaded) {
-				THROW(MissingTypeError, "Value of 'number_of_replicas' is missing");
-			}
-		}
-
-		if (!index_settings.shards.empty()) {
-			if (num_shards != index_settings.num_shards) {
-				if (index_settings.loaded) {
-					THROW(ClientError, "It is not allowed to change 'number_of_shards' setting");
-				}
-				rebuild = true;
-			}
-			if (num_replicas_plus_master != index_settings.num_replicas_plus_master) {
-				rebuild = true;
-			}
-		}
-
-		if (index_settings.num_replicas_plus_master != num_replicas_plus_master) {
-			index_settings.num_replicas_plus_master = num_replicas_plus_master;
-			index_settings.modified = true;
-			index_settings.saved = false;
-		}
-
-		if (index_settings.num_shards != num_shards) {
-			index_settings.num_shards = num_shards;
-			index_settings.modified = true;
-			index_settings.saved = false;
-			index_settings.shards.clear();
-		}
-	} else if (writable) {
-		if (strict && !index_settings.loaded) {
-			THROW(MissingTypeError, "Index settings are missing");
-		}
-	}
+	apply_settings(index_settings, settings, strict, writable, rebuild);
 
 	if (rebuild || index_settings.shards.empty()) {
 		place_shards(unsharded_normalized_path, index_settings);
@@ -788,18 +779,18 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 		try {
 			Endpoints endpoints;
 
-			auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
-			auto nodes = resolve_nodes(index_settings);
+			const auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
 			bool retry = !rebuild;
 			rebuild = false;
 
-			int n_shards = nodes.size();
+			const auto n_shards = index_settings.shards.size();
 			size_t shard_num = 0;
-			for (const auto& shard_nodes : nodes) {
+			for (const auto& shard : index_settings.shards) {
 				auto path = n_shards == 1 ? unsharded_normalized_path : strings::format("{}/.__{}", unsharded_normalized_path, ++shard_num);
 				if (!unsharded.second || path == endpoint.path) {
 					Endpoint node_endpoint;
-					for (const auto& node : shard_nodes) {
+					for (const auto& name : shard.nodes) {
+						const auto node = Node::get_node(name);
 						node_endpoint = Endpoint(path, node);
 						if (writable) {
 							if (Node::is_active(node)) {

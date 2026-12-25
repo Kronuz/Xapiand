@@ -118,6 +118,31 @@ ShardMap::ShardMap(membership::RootRecords* root, NodeId self, std::function<boo
 }
 
 
+ShardMap::~ShardMap()
+{
+	end();
+}
+
+
+void
+ShardMap::end() const
+{
+	const std::lock_guard held(life_->m);
+	life_->alive = false;
+}
+
+
+ShardMap::Held
+ShardMap::hold(Life& life)
+{
+	Held held(life.m);
+	if (!life.alive) {
+		held.unlock();
+	}
+	return held;
+}
+
+
 bool
 ShardMap::leads() const
 {
@@ -184,24 +209,15 @@ ShardMap::fill(const membership::ViewKey& key, const membership::RootRead& r, Ge
 
 // At the root leader, from its records; the answer's root is the epoch they were read at, or later.
 void
-ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done) const
+ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer, bool)> done) const
 {
 	auto* root = root_;
-	const auto reply = [root](std::function<void(Answer)> done) {
-		return [root, done = std::move(done)](Record r) {
-			rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
-			if (r) {
-				a.record = sp::encode(*r);
-			}
-			done(std::move(a));
-		};
-	};
 	switch (request.op) {
 		case rpc::PlacementRequest::Op::record:
 			// Unknown is no answer (the caller hears `unavailable`); absent names the root index it was read at.
 			root->index_at(std::move(request.path), [root, done = std::move(done)](membership::RootRead r) {
 				if (r.outcome == membership::RootRead::Outcome::unknown) {
-					done(std::nullopt);
+					done(std::nullopt, false);
 					return;
 				}
 				rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
@@ -210,14 +226,15 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 					a.record = sp::encode(*r.record);
 					a.version = r.version;
 				}
-				done(std::move(a));
+				done(std::move(a), false);
 			});
 			break;
 		case rpc::PlacementRequest::Op::attributes:
 			root->replace_attributes(std::move(request.path), sp::namespace_stamp{request.group, request.version}, std::move(request.attributes),
 				[root, done = std::move(done)](membership::AttributesAnswer r) {
-					if (r.outcome == membership::AttributesAnswer::Outcome::unknown) {
-						done(std::nullopt);
+					using Outcome = membership::AttributesAnswer::Outcome;
+					if (r.outcome == Outcome::unknown || r.outcome == Outcome::unplaced) {
+						done(std::nullopt, r.outcome == Outcome::unplaced);
 						return;
 					}
 					rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
@@ -226,25 +243,37 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 						a.record = sp::encode(*r.current.record);
 						a.version = r.current.version;
 					}
-					a.conflict = r.outcome == membership::AttributesAnswer::Outcome::conflict;
-					done(std::move(a));
+					a.conflict = r.outcome == Outcome::conflict;
+					done(std::move(a), false);
 				});
 			break;
 		case rpc::PlacementRequest::Op::create:
-			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf, reply(std::move(done)));
+			// Not committed is an answer with no record; unplaced is no answer, asked again.
+			root->create_index(std::move(request.path), std::size_t(request.shards), request.rf,
+				[root, done = std::move(done)](membership::CreateAnswer r) {
+					if (r.unplaced) {
+						done(std::nullopt, true);
+						return;
+					}
+					rpc::PlacementAnswer a{root->epoch(), std::nullopt, {}};
+					if (r.record) {
+						a.record = sp::encode(*r.record);
+					}
+					done(std::move(a), false);
+				});
 			break;
 		case rpc::PlacementRequest::Op::paths:
 			root->paths(std::move(request.path), std::size_t(request.limit), [root, done = std::move(done)](std::vector<std::string> paths) {
-				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)});
+				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)}, false);
 			});
 			break;
 		case rpc::PlacementRequest::Op::tombstones:
 			root->tombstones(NodeId(request.node), [root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
 				if (!paths) {
-					done(std::nullopt);
+					done(std::nullopt, false);
 					return;
 				}
-				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)});
+				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)}, false);
 			});
 			break;
 	}
@@ -252,6 +281,9 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer)> done
 
 
 namespace {
+
+// One ask of the root leader: a lookup asks again after it, until its own bound.
+constexpr auto ask_bound = std::chrono::seconds(2);
 
 // Whether a failed ask of the root leader is asked again: a read always; a write (create, attributes) only when
 // the root certainly did not take it (not sent, not started, refused by a node that does not lead), never after a
@@ -301,7 +333,38 @@ ShardMap::lookup_until(rpc::PlacementRequest request, rpc::Clock::time_point unt
 			done(std::move(a));
 		};
 	}
-	lookup_from(std::move(request), until, backoff, std::move(done));
+	asio::post(home_, [this, life = life_, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
+		const auto held = hold(*life);
+		if (!held) {
+			return;
+		}
+		if (quiesced_) {
+			done(std::nullopt);   // the node stops: its root lookups answer unknown
+			return;
+		}
+		// The caller is answered once: by the lookup's end, or by quiesce() while it is still in flight.
+		const auto id = ++lookups_;
+		inflight_.emplace(id, std::move(done));
+		lookup_from(std::move(request), until, backoff, [this, id](Answer a) {
+			auto it = inflight_.find(id);
+			if (it == inflight_.end()) {
+				return;   // answered unknown by the quiesce
+			}
+			auto caller = std::move(it->second);
+			inflight_.erase(it);
+			caller(std::move(a));
+		});
+	});
+}
+
+
+void
+ShardMap::quiesce()
+{
+	quiesced_ = true;
+	for (auto& lookup : std::exchange(inflight_, {})) {
+		lookup.second(std::nullopt);
+	}
 }
 
 
@@ -309,36 +372,37 @@ void
 ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 					  std::function<void(Answer)> done) const
 {
-	asio::post(home_, [this, alive = alive_, request = std::move(request), until, backoff, done = std::move(done)]() mutable {
-		if (!*alive) {
-			return;
-		}
-		if (leads()) {
-			// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask is.
-			auto retry = request;
-			answer(std::move(request), [this, alive, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a) mutable {
-				if (!*alive) {
-					return;
-				}
-				if (!a && again_after(retry.op, std::nullopt)) {
-					again(std::move(retry), until, backoff, std::move(done));
-					return;
-				}
-				done(std::move(a));
-			});
-			return;
-		}
-		if (!remote_.client) {
-			done(std::nullopt);   // no transport: no root is asked from here
-			return;
-		}
-		const NodeId to = remote_.leader ? remote_.leader() : 0;
-		if (!to || to == self_) {
-			again(std::move(request), until, backoff, std::move(done));   // an election: the next leader answers
-			return;
-		}
-		ask(std::move(request), to, false, until, backoff, std::move(done));
-	});
+	if (quiesced_) {
+		done(std::nullopt);   // a try after the quiesce asks nothing: its caller was answered there
+		return;
+	}
+	if (leads()) {
+		// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask
+		// is, a write only when it was refused before it was proposed (unplaced).
+		auto retry = request;
+		answer(std::move(request), [this, life = life_, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a, bool unplaced) mutable {
+			const auto held = hold(*life);
+			if (!held) {
+				return;
+			}
+			if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
+				again(std::move(retry), until, backoff, std::move(done));
+				return;
+			}
+			done(std::move(a));
+		});
+		return;
+	}
+	if (!remote_.client) {
+		done(std::nullopt);   // no transport: no root is asked from here
+		return;
+	}
+	const NodeId to = remote_.leader ? remote_.leader() : 0;
+	if (!to || to == self_) {
+		again(std::move(request), until, backoff, std::move(done));   // an election: the next leader answers
+		return;
+	}
+	ask(std::move(request), to, false, until, backoff, std::move(done));
 }
 
 
@@ -346,13 +410,14 @@ void
 ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std::chrono::milliseconds backoff,
 				std::function<void(Answer)> done) const
 {
-	if (rpc::Clock::now() + backoff >= until) {
+	if (quiesced_ || rpc::Clock::now() + backoff >= until) {
 		done(std::nullopt);
 		return;
 	}
 	auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
-	timer->async_wait([this, alive = alive_, timer, request = std::move(request), until, backoff, done = std::move(done)](const std::error_code&) mutable {
-		if (!*alive) {
+	timer->async_wait([this, life = life_, timer, request = std::move(request), until, backoff, done = std::move(done)](const std::error_code&) mutable {
+		const auto held = hold(*life);
+		if (!held) {
 			return;
 		}
 		lookup_from(std::move(request), until, std::min(backoff * 2, std::chrono::milliseconds(1000)), std::move(done));
@@ -366,9 +431,9 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 {
 	auto bytes = request.encode();
 	asked_.fetch_add(1, std::memory_order_relaxed);
-	const auto deadline = std::min(rpc::Clock::now() + std::chrono::seconds(2), until);
+	const auto deadline = std::min(rpc::Clock::now() + ask_bound, until);
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, deadline,
-		[this, alive = alive_, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
+		[this, home = home_, life = life_, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
 			if (!failure) {
 				try {
@@ -376,12 +441,13 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 				} catch (const rpc::Malformed&) {
 				}
 			}
-			asio::post(home_, [this, alive, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
-				if (!*alive) {
+			asio::post(home, [this, life, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+				const auto held = hold(*life);
+				if (!held) {
 					return;
 				}
 				// One redirect, to the leader the asked node names (D8's bound on forwards).
-				if (failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
+				if (!quiesced_ && failure && failure->fault == rpc::Fault::status && failure->status == rpc::Status::not_leader &&
 					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
 					ask(std::move(request), failure->leader, true, until, backoff, std::move(done));
 					return;
@@ -399,18 +465,33 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 void
 ShardMap::serve(rpc::Service& service)
 {
-	service.serve(rpc::Method::placement, [this](std::shared_ptr<rpc::ServerCall> call) {
+	service.serve(rpc::Method::placement, [this, home = home_, life = life_](std::shared_ptr<rpc::ServerCall> call) {
 		auto request = rpc::request<rpc::PlacementRequest>(*call);
 		if (!request) {
 			return;
 		}
-		asio::post(home_, [this, call, request = std::move(*request)]() mutable {
+		asio::post(home, [this, life, call, request = std::move(*request)]() mutable {
+			const auto held = hold(*life);
+			if (!held) {
+				return;   // its call ends with the transport
+			}
 			if (!leads()) {
 				const NodeId hint = remote_.leader ? remote_.leader() : 0;
 				call->post([call, hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
 				return;
 			}
-			answer(std::move(request), [call](Answer a) {
+			answer(std::move(request), [this, life, call](Answer a, bool unplaced) {
+				const auto held = hold(*life);
+				if (!held) {
+					return;
+				}
+				if (unplaced) {
+					served_unplaced_.fetch_add(1, std::memory_order_relaxed);
+					// Refused before it was proposed: this replica does not lead, whatever the copy says; the asker asks again.
+					const NodeId hint = remote_.leader ? remote_.leader() : 0;
+					call->post([call, hint = hint == self_ ? 0 : hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
+					return;
+				}
 				if (!a) {
 					call->post([call] { call->fail(rpc::Status::unavailable, "placement: the root did not answer"); });
 					return;
@@ -707,8 +788,9 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 {
 	// One deadline for the whole placement, its retries included; a local found takes `bound` itself.
 	const auto deadline = bound.deadline();
-	asio::post(home_, [this, alive = alive_, index = std::move(index), shards, rf, nodes, local, bound, deadline, done = std::move(done)]() mutable {
-		if (!*alive) {
+	asio::post(home_, [this, life = life_, index = std::move(index), shards, rf, nodes, local, bound, deadline, done = std::move(done)]() mutable {
+		const auto held = hold(*life);
+		if (!held) {
 			return;
 		}
 		// placed_ is a follower's cache, kept by the root's changes; the leader hears none and reads its own records.
@@ -890,9 +972,10 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 	// Every answer comes back to the home loop: ok ends it; anything else waits `backoff` and calls again, until the
 	// deadline or until the write settled.
 	++founds_;
-	auto heard = [this, alive = alive_, node, request, local, bound, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
-		asio::post(home_, [this, alive, node, request, local, bound, deadline, settled, backoff, answered, outcome]() mutable {
-			if (!*alive) {
+	auto heard = [this, home = home_, life = life_, node, request, local, bound, deadline, settled, backoff, answered](std::optional<rpc::ReplicaAnswer::Outcome> outcome) {
+		asio::post(home, [this, life, node, request, local, bound, deadline, settled, backoff, answered, outcome]() mutable {
+			const auto held = hold(*life);
+			if (!held) {
 				return;
 			}
 			if (outcome == rpc::ReplicaAnswer::Outcome::ok) {
@@ -904,8 +987,9 @@ ShardMap::found_at(NodeId node, rpc::FoundRequest request, ReplicaCalls* local, 
 				return;
 			}
 			auto timer = std::make_shared<asio::steady_timer>(home_, backoff);
-			timer->async_wait([this, alive, timer, node, request = std::move(request), local, bound, deadline, settled, backoff, answered = std::move(answered)](const std::error_code&) mutable {
-				if (!*alive) {
+			timer->async_wait([this, life, timer, node, request = std::move(request), local, bound, deadline, settled, backoff, answered = std::move(answered)](const std::error_code&) mutable {
+				const auto held = hold(*life);
+				if (!held) {
 					return;
 				}
 				if (*settled) {

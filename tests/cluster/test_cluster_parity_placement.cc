@@ -95,7 +95,7 @@ struct Root {
 		return call<std::optional<std::uint64_t>>([&](auto done) { records->record(n, r, done); }).has_value();
 	}
 	std::optional<sp::namespace_record> create(const std::string& path, std::size_t shards, std::uint32_t rf) {
-		return call<std::optional<sp::namespace_record>>([&](auto done) { records->create_index(path, shards, rf, done); });
+		return call<membership::CreateAnswer>([&](auto done) { records->create_index(path, shards, rf, done); }).record;
 	}
 	std::optional<sp::namespace_record> at(const std::string& path) {
 		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;

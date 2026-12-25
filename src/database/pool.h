@@ -86,6 +86,7 @@ namespace cluster { class Groups; }
 struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
+struct LogMeasure;
 class GroupChores;
 struct ShardGroupState;
 class ReplicaList;
@@ -95,6 +96,7 @@ bool node_local(std::string_view index);
 
 class ChunkedUpload;
 struct CommandWrite;
+struct DeferredWrite;
 
 class WorkPool;
 class WorkGroup;
@@ -233,6 +235,9 @@ class ShardEndpoint : public Endpoint
 	// the turn. A write in another term runs it again first; a write at a replica that does not lead is refused
 	// not_leader naming the leader it knows.
 	std::uint64_t ready_term_ = 0;
+	// Set by a RESTORE slice once its turn ran ensure_ready(): the slice's writes skip it, and the slice compares the
+	// group's term with ready_term_ once before it proposes.
+	bool ready_in_turn_ = false;
 	// The ready point's state, read at the leader's barrier: the counter the log holds and the commands left open.
 	void ready_at(const ShardGroupState& state, prospect::index& applied, std::vector<std::uint64_t>& left_open, std::string& high);
 	void raise_to_log(const std::string& high);
@@ -261,17 +266,39 @@ class ShardEndpoint : public Endpoint
 	// A document write, under the turn: prepared on the engine, then applied by the group on every voter in log
 	// order (cluster-release D3) and acknowledged at quorum, or applied on the engine when the index has no group.
 	// Through the group, the document's stored blobs travel in its command (D3), and `upload`, if any, is the
-	// chunked upload whose final entry the write is (D12). With `batched`, the prepared write is left there for a
-	// RESTORE's batch command (D17) and nothing is proposed; the result is prepare's prediction. `at_placement`
+	// chunked upload whose final entry the write is (D12). With `deferred`, the prepared write and its blobs are left
+	// there for a RESTORE's batch command (D17), the document unencoded, and nothing is proposed; the result is
+	// prepare's prediction. `at_placement`
 	// (ack=none, D4) answers once the command is placed in the log, before it applies: the result is the key alone,
 	// with no docid or version, and the next holder of the turn waits for the apply (take_turn).
-	task::task<engine::WriteResult> write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload = nullptr, CommandWrite* batched = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
 
 	// A write answered at its placement (ack=none) has not applied yet: whoever takes the turn next waits until the
 	// group applied it, so a prepare or a written read sees it. Under the turn.
 	bool unapplied_ = false;
 
 public:
+	// leadership() reads by ensure_ready(), and a seam that moves the term a slice reads before it proposes (tests only).
+	static inline std::atomic<std::uint64_t> leadership_reads{0};
+	static inline std::atomic<bool> seam_term_moves{false};
+	// The checkpoints commit_group ran, every index's, and the commits a request ran (Shard::commit: not the
+	// autocommit's) that checkpointed or joined a checkpoint (tests only).
+	static inline std::atomic<std::uint64_t> group_checkpoints{0};
+	static inline std::atomic<std::uint64_t> requested_checkpoints{0};
+	// The chores a RESTORE slice encodes its deferred writes in, at most (indexing-throughput T3), and its seams
+	// (tests only): finalise in prepare, as a write that is not deferred does; a deferred write whose encode throws
+	// (its index in the slice, -1 none); an encode chore that fails as a cancelled one does (its index, -1 none);
+	// and every write the slices batch, encoded
+	// alone with its docid cleared, into `seam_tapped` while `seam_tap` is set. `seam_finalise_tree` edits every
+	// record's version through the MsgPack tree, the reference the packed patch is checked against.
+	static inline std::atomic<unsigned> encode_chores{4};
+	static inline std::atomic<bool> seam_finalise_in_prepare{false};
+	static inline std::atomic<bool> seam_finalise_tree{false};
+	static inline std::atomic<int> seam_encode_throws_at{-1};
+	static inline std::atomic<int> seam_encode_chore_fails{-1};
+	static inline std::atomic<bool> seam_tap{false};
+	static inline std::mutex seam_tap_mtx;
+	static inline std::vector<std::string> seam_tapped;
 	ShardEndpoint(DatabasePool& database_pool, std::string_view path);
 	ShardEndpoint(const ShardEndpoint&) = delete;
 	ShardEndpoint& operator=(const ShardEndpoint&) = delete;
@@ -286,10 +313,15 @@ public:
 	// What still uses the entry, or empty: the turn (held or awaited).
 	std::string outstanding();
 
+	// What a turn is taken for: `chore`, the autocommit's checkpoint (its commit, its merges' settle), serves no read,
+	// prepares nothing and answers no request; `any` is every other holder's, a request's COMMIT and FLUSH included.
+	enum class TurnUse { any, chore };
+
 	// The index's turn, under the caller's pin: awaits the turn with a deadline of DB_TIMEOUT and answers
 	// engine::errc::busy when it does not come, or task::cancelled when `cancel` (the request's token) is requested first.
-	// A write left unapplied by the last holder (ack=none) applies before the turn is answered.
-	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {});
+	// A write left unapplied by the last holder (ack=none) applies before the turn is answered, except for the
+	// autocommit's checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md).
+	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// Awaits until the index's group applied everything committed before the call (cluster-release D4: a
 	// linearizable read's barrier, an ack=none write's apply); nothing without a group.
@@ -303,9 +335,10 @@ public:
 	engine::Shard& engine();
 
 	// Commits what is applied in one turn: the group's checkpoint, or the engine's commit without a group. A write
-	// that a commit already in flight covers joins it. True when a commit made a new revision. `cancel` ends the
-	// wait for the turn (a FLUSH's request).
-	task::task<bool> commit(int flags, task::cancel_token cancel = {});
+	// that a commit already in flight covers joins it, unless that one's turn skipped the ack=none barrier this one
+	// takes. True when a commit made a new revision. `cancel` ends the wait for the turn (a FLUSH's request); `use` is
+	// the turn's (the autocommit's is `chore`).
+	task::task<bool> commit(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// In a turn of its own: publishes the merges that finished and syncs their output when nothing else is
 	// uncommitted (no revision). True while a merge is still pending or its output unsynced (x-pool D8).
@@ -374,7 +407,7 @@ private:
 	// `at_placement` is write_document's (ack=none).
 	task::task<engine::WriteResult> do_add(engine::Shard& eng, engine::Document&& doc, bool version_, bool at_placement = false);
 	task::task<engine::WriteResult> do_replace(engine::Shard& eng, engine::docid shard_did, engine::Document&& doc, bool version_, bool must_exist = false, ChunkedUpload* upload = nullptr, bool at_placement = false);
-	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, CommandWrite* batched = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
 	task::task<void> do_delete(engine::Shard& eng, engine::docid shard_did, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_delete_term(engine::Shard& eng, const std::string& term, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_set_metadata(engine::Shard& eng, const std::string& key, const std::string& value);
@@ -490,6 +523,9 @@ class DatabasePool {
 	std::atomic<std::size_t> log_bytes_;                  // the log's bound in bytes a group opens with
 	std::mutex closed_mtx_;
 	std::map<std::uint64_t, std::string> closed_;          // a group's last close's record in this process, under closed_mtx_
+	// The open groups' measures by key, from the open's end to the close's start (measure_open).
+	std::mutex measures_mtx_;
+	std::map<std::string, LogMeasure*, std::less<>> measures_;   // under measures_mtx_
 
 	// The catalogs' timer (on the control loop), their budget, their shutdown, and the catalogs, in the order they
 	// are made: the catalogs go first, once the timer has run what is still armed (their destructors wait for them).
@@ -505,9 +541,6 @@ class DatabasePool {
 	std::vector<std::unique_ptr<IndexCatalog>> catalogs_;
 
 	IndexCatalog::host make_host(std::size_t soft_open, const IndexSweep& sweep);
-
-	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
-	bool post_detached(task::task<void>& t);
 
 	// Starts the catalog's shutdown once; what it awaits ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
@@ -676,6 +709,15 @@ public:
 	std::size_t log_bytes() const noexcept { return log_bytes_.load(std::memory_order_relaxed); }
 	void log_bytes(std::size_t bytes) noexcept { log_bytes_.store(bytes, std::memory_order_relaxed); }
 
+	// The open groups' measures (docs/mechanisms/shard-checkpoint.md), for an autocommit that holds no pin: a resident
+	// pin answers empty for a slot `closing`, whose close may be refused and keep the group. measure_open lists the
+	// key's measure at the open's end, measure_closed unlists it (when it is still the one listed) before the group
+	// closes, and settled_unpinned settles a failed attempt on the measure listed, under the lock that unlisting takes:
+	// true when it owes again, which the caller schedules. No call leaves the listing while its lock is held.
+	void measure_open(std::string_view key, LogMeasure& measure);
+	void measure_closed(std::string_view key, const LogMeasure& measure) noexcept;
+	bool settled_unpinned(std::string_view key);
+
 	// A group's record its close kept, taken by its next open in this process; nullopt erases it.
 	std::optional<std::string> take_closed(std::uint64_t group);
 	void keep_closed(std::uint64_t group, std::optional<std::string> record);
@@ -735,6 +777,8 @@ public:
 	// Runs a task that no request awaits (a timer's commit): on the control loop when there is one, else to its
 	// end on this thread.
 	void run_detached(task::task<void> t);
+	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
+	bool post_detached(task::task<void>& t);
 
 	// The tasks run_detached posted to the control loop that have not ended. A shutdown runs the loop until this is
 	// zero or its bound passes, then clears the control with set_control(nullptr) as the loop's scheduler closes.

@@ -119,13 +119,27 @@ struct RootRead {
 };
 
 // An attributes replace at the caller's stamp (R-P2b): applied, or a conflict (the stamp is not the record's), each
-// naming the record as read after it; unknown when nothing was decided (no leader, no answer).
+// naming the record as read after it; unknown when nothing was decided (no leader, no answer); unplaced when it was
+// refused before it was proposed (this replica does not lead), so nothing of it can commit and it may be asked again.
 struct AttributesAnswer {
-	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict };
+	enum class Outcome : std::uint8_t { unknown = 0, applied, conflict, unplaced };
 	Outcome outcome = Outcome::unknown;
 	RootRead current;
 	bool operator==(const AttributesAnswer&) const = default;
 };
+
+// A create's answer: the record (a create of an existing path answers the one it has), or none when it did not
+// commit; `unplaced` when it was refused before it was proposed, as AttributesAnswer's.
+struct CreateAnswer {
+	std::optional<strata::placement::namespace_record> record;
+	bool unplaced = false;
+};
+
+// Where a root write that passed its prepare ended (strata's writer, group/submit.hh): applied when its reply applied
+// accepted; unplaced only when it placed nothing and nothing replied, so nothing of it can commit and it may be asked
+// again; else unknown, a placed write that a second ask could apply twice.
+enum class Placed : std::uint8_t { applied, unknown, unplaced };
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept;
 
 // The root's voters for `usable` nodes (D5): 1 below 3, 3 below 5, else 5.
 std::size_t root_voters(std::size_t usable) noexcept;
@@ -190,7 +204,8 @@ class RootRecords final : public Root {
 		bool voter = false, leader = false;
 		// For a test's trace: the Driver's committed and last indexes, the installs this replica
 		// activated, its members (incarnation:node:role), and at the leader its last repair step.
-		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0;
+		// The node-record scans it ran: each refresh's collect and each repair pass's nodes_of.
+		std::uint64_t committed = 0, last = 0, installs = 0, dropped = 0, scans = 0;
 		std::string members, repair;
 	};
 	std::optional<Replica> replica();
@@ -230,9 +245,8 @@ class RootRecords final : public Root {
 
 	// The index placement records (strata::placement's namespaces), at this leader; each `done`
 	// runs on the home loop. An index's record, placed on the active nodes when first created: a
-	// create of an existing path answers the record it has; nullopt when it did not commit.
-	void create_index(std::string path, std::size_t shards, std::uint32_t rf,
-					  std::function<void(std::optional<strata::placement::namespace_record>)> done);
+	// create of an existing path answers the record it has; none when it did not commit.
+	void create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done);
 	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
 	void index_at(std::string path, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
@@ -325,5 +339,18 @@ class RootRecords final : public Root {
 	std::atomic<bool> changing_{false}, closed_{false}, left_{false};  // a join or drop under way; close() ran; it left the group
 	std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
+
+// The root's node-record commands over `v`, each keeping the pin and name index (docs/mechanisms/root-pin-index.md):
+// RootRecords::record's; admit's (M4; a renewal's admission is its lookup alone, a known pin prepares nothing); M6's
+// leave, retire and remove. Declared for tests/cluster/test_root_pin_index.cc and test_root_admit_rate.cc.
+strata::group::prepared prepare_record(const strata::placement::view& v, NodeId node, const Root::Record& r);
+strata::group::prepared prepare_admit(const strata::placement::view& v, const RootRecords::Join& join, std::int64_t now,
+									  RootRecords::Admission& decided);
+strata::group::prepared prepare_leave(const strata::placement::view& v, NodeId node, const std::set<NodeId>& down,
+									  rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_retire(const strata::placement::view& v, NodeId node, rpc::DepartureAnswer& decided);
+strata::group::prepared prepare_remove(const strata::placement::view& v, NodeId node, bool up, bool force, rpc::DepartureAnswer& decided);
+// The copy a refresh reads over `v`: one scan of every node record. Declared for test_root_admit_rate.cc.
+RootSnapshot collect(const strata::placement::view& v);
 
 } // namespace cluster::membership
