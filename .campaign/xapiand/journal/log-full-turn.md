@@ -1,6 +1,6 @@
 # log-full-turn: journal
 
-State: ready for review (round 6: D1's moved case reaches its path, at 6ad023e76)
+State: waiting on jobs 261224-185433-f69812; blocked on lead: converge (6 evidence rounds), no-d1-r6's `--fails-without` refused until it rules
 Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Doing
@@ -57,6 +57,14 @@ Quest: .campaign/xapiand/quests/log-full-turn.md (the lead's; never edit it)
 
 ## Blocked on
 
+1. Converge (round 6): `campaign job submit` refused no-d1-r6's job with "converge log-full-turn: 6 evidence rounds
+   since its last decision". The class here is not the product's: the case must prove its precondition (an
+   unapplied ack=none write at A at the owed checkpoint's turn), and now does by the notice. Ready to queue once the
+   lead rules: `campaign job submit --quest log-full-turn --for A2 --fails-without --commit f12bd9a626d1
+   --level light --minutes 30 --cpus 4 --build '<the head job's>' -- sh -c 'python3
+   tests/cluster/test_replica_checkpoint.py build/bin/xapiand moved'`. Round 6 changed the test file and shard.cc,
+   so per `campaign status` A1 (base), A2 (dfaef1, no-owe, C1 failed/no-c1) and A4 (TSan, build-test) need
+   resubmitting at f10bbf86b+ (mutants base-r6 528d05964, no-owe-r6 30f267fa8, no-c1-r6 0f0a7caad already built).
 1. File set: D1's site is pool.cc:390-397 (`take_turn`), unchanged this round; per the lead's ruling the quest lands
    after stop-registry-task and takes pool.{h,cc} then.
 
@@ -104,7 +112,7 @@ missing piece is Xapiand's follower checkpoint.
 | Criterion | Evidence |
 |---|---|
 | A1 | attribution above (logs in .scratch/xapiand/log-full-turn/{base,diag,diag-docs}/); round 5: 261224-162157-a9e051 (`--fails-without`, the head's test over the base's code, mutant/log-full-turn/base-r5) |
-| A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: 261224-162143-c5cf8d (moved) and 261224-162150-23e119 (`--fails-without` at no-d1-r5); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
+| A2 | round 5: 261224-162132-dfaef1 (the test at the head); 261224-162138-cc34c3 (`--fails-without` at no-owe-r5); D1: round 6: 261224-185433-f69812 (moved at the head, reaching D1's path); its `--fails-without` at no-d1-r6 not queued (converge); round 5's 23e119 PASSED at no-d1-r5 (cause in Doing); C1: 261224-162114-8b6ab7 (`failed` at the head) and 261224-162127-c6405a (`--fails-without` at no-c1-r5) |
 | A3 | [artifact] docs/mechanisms/shard-checkpoint.md, the lifecycle table first, design-checked (CHANGES, D1-D8) and updated for D1, D3-D7 at 17efe9ad1; round 5: rows for every end of the owed autocommit (C1, C2, busy, published, not pinned) and the failed case in its Proof section, at 0667b05d5 |
 | A4 | round 5: 261224-162210-b5d113 and 261224-162216-853feb (TSan: test_shard_group, test_pool, the replica checkpoint test, its failed and moved cases); 261224-162221-6ea1a5 (`campaign verify`, build-test; M1, cluster_server_root_write_handoff, is master's hunt row) |
 
