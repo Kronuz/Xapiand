@@ -53266,12 +53266,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: phase4-gate is blocked and holds all of include/** and test/** as a placeholder; this quest touches two headers and three merge tests and lands before phase4-gate starts",
       "repo": "../prospect",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A merge reuses one positions buffer per term, and the reader decodes into the caller's buffer",
-      "updated": "2026-12-25T13:41:52",
+      "updated": "2026-12-25T14:30:42",
       "worktree": "../prospect-wt/xapiand/prospect-merge-positions"
     },
     "prospect-min-should-match": {
