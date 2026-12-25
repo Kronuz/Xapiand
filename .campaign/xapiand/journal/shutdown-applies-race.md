@@ -1,37 +1,9 @@
 # shutdown-applies-race: journal
 
-State: waiting on jobs 261225-064441-78c132 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064504-0ac612 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879; journal at Xapiand:e734c3ceb)
+State: waiting on jobs 261225-064442-c45901 261225-064442-c6f4a6 261225-064442-2d7ef4 261225-064442-bc2a05 261225-064452-06a3f9 261225-064711-c55edd 261225-064454-31c016 (ready for review at Xapiand:bfacddd7c75f849128c8ab4810149d2b97de1879)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
-
-- 2026-12-25 T1 fix round 2 (session 4). S2 (below): reproduced locally at Xapiand:1f802b7a5 (build-tsan, -O2 TSan):
-  test_node's abandon test, the child's log (node_abandon.log) ends in "ThreadSanitizer: thread leak ... created at
-  DatabasePool::begin_shutdown() pool.cc:1982" and SIGABRT from `XapiandManager::join`'s `_Exit`. Sweep before the
-  fix: the registry, second-signal and autocommit-drain abandon cases fail the same way; the let-finish case (exit 0,
-  the destructor's join) passes. At the fix (closers detached): all five pass under TSan, locally
-  (.scratch/xapiand/shutdown-applies-race/r2/{pre,post}).
-
-- 2026-12-25 T1 fix round 1 (session 3). Merged origin/master (Xapiand:16477ef7f). F1, F3, F4, F5 at
-  Xapiand:c747d8f66; S1 at Xapiand:a3b894e30 (see Findings). Mutants pushed, one commit each on a3b894e30:
-  mutant/shutdown-applies-race/late-open (Xapiand:2c24eebcc, only the F1 refusal reverted) and
-  mutant/shutdown-applies-race/skip-early-close-2 (Xapiand:6fbd364f4, the closers skip close_for_shutdown; the
-  round-0 mutant skip-early-close is on the old walk, which this round rewrote).
-  Local TSan (.scratch/xapiand/shutdown-applies-race/run): test_shutdown_applies 5 of 5 arms at the fix (late_open:
-  "refused: ... the pool is shutting down"); late_open at the F1 mutant (on c747d8f66): FAIL, signal 6 at owner.hh:55
-  from ShardApplication::transaction (shard_group.cc:398); test_node's two abandon cases ok at a3b894e30 (the log line
-  "'abandon' (open, 1 pin, pinned)"); test_pool (2797 checks), test_index_delete (689), test_clean_close_status pass
-  (fork tests need TSAN_OPTIONS=die_after_fork=0 under TSan).
-
-- 2026-12-25 T1 session 2, A1's window: the first test shape passed at the mutant. Probes (timestamps at the hold and
-  each delayed apply) showed why: one RESTORE's B is one entry, placed before its log sync, so the shutdown's chore scope
-  ran before B applied, with nothing uncommitted (no hold), and the power cut kept B from committing at all. Now B is two
-  RESTOREs (B1 applied and uncommitted, B2 placed), and the test waits until B2's apply has begun
-  (ShardApplication::delayed_writes, shard_group.h) before the power cut and the shutdown. At the mutant (local TSan,
-  .scratch/.../run/mut3.log) both ack=none arms FAIL with signal 6; quorum arms pass (nothing left to apply).
-- 2026-12-25 T1 session 2: merged origin/master (faultlab list, Xapiand:a12fec57c). Wrote the lifecycle table and
-  the deadlock check (docs/mechanisms/pool-shutdown.md). Then the fix (pool.cc, pool.h, shard.cc), the test switches
-  and the A1/A2 tests.
 
 - 2026-12-25 T1 session 1: read the quest, shard-checkpoint.md, pool.cc's shutdown, strata's run_close and the C2
   repro (indexing-throughput/.scratch/indexing-throughput/c2). Root cause confirmed from the master hit logs (below).
@@ -55,7 +27,8 @@ pass under TSan at the fix.
 
 ## Blocked on
 
-Nothing. (Session 1's blocks: the lead ruled option B on 2026-12-25 and extended the file set; the faultlab link is
+Nothing. For the lead: `brief` says "A3: nothing cited proves it" because A3's mutant jobs (261225-053117-2d6be0,
+261225-053119-8df28a, passed fails-without) are tagged `--for A1` only; not rerun (a passed mutant is not rerun). (Session 1's blocks: the lead ruled option B on 2026-12-25 and extended the file set; the faultlab link is
 on master.)
 
 Session 1's race analysis (kept for the reviewer): at master (strata 153f0d02) `catalog::run_close(close_mode::shutdown)`
@@ -76,27 +49,13 @@ code (F1's refusal, the closers' close_for_shutdown call) is unchanged, so their
 | A2 | 261225-064442-c45901, 261225-064442-c6f4a6; 261225-064442-bc2a05 (test_indexing_restructure_crash) |
 | A3 | 261225-053117-2d6be0, 261225-053119-8df28a; the rule at src/database/shard.cc `ShardEndpoint::close_for_shutdown` |
 | A4 | [artifact] docs/mechanisms/pool-shutdown.md |
-| A5 | 261225-064454-31c016 (campaign verify: build-test); 261225-064441-78c132 (test_node's two abandon cases, S1 and S2); 261225-064452-06a3f9 (S2's sweep: second signal, autocommit drain, let-finish); fails-without S2: 261225-064504-0ac612 (second signal and registry cases at Xapiand:1f802b7a5), 261225-053121-95bf6b and 261225-062756-6da828 (the abandon case at Xapiand:30656ba35); [ci] CI at the pushed head |
+| A5 | 261225-064454-31c016 (campaign verify: build-test); 261225-064441-78c132 (test_node's two abandon cases, S1 and S2: passed); 261225-064452-06a3f9 (S2's sweep: second signal, autocommit drain, let-finish); fails-without S2: 261225-064711-c55edd (second signal and registry cases at mutant/shutdown-applies-race/joinable-closers, Xapiand:0c39a3fdb, only pool.cc's S2 fix reverted on Xapiand:c3f294cc6), and round 1's 261225-053121-95bf6b, 261225-062756-6da828 (the abandon case at Xapiand:30656ba35); [ci] CI at the pushed head |
 
-Fix round 1's table (superseded by round 2's code):
-
-Fix round 1, jobs at Xapiand:30656ba35 (code at Xapiand:a3b894e30), TSan -O1 with asserts. Mutants, one commit each
-on a3b894e30, pushed: late-open Xapiand:2c24eebcc (F1's refusal reverted), skip-early-close-2 Xapiand:6fbd364f4.
-
-| Criterion | Evidence |
-|---|---|
-| A1 | 261225-053101-482271, 261225-053101-87e7d6 (test_shutdown_applies, 5 arms incl. late_open, runs 1-25 and 26-50); 261225-053101-00c44f (follower case, 5 rounds); fails-without: 261225-053114-8bebe6 (late_open at late-open), 261225-053117-2d6be0 (test_shutdown_applies at skip-early-close-2), 261225-053119-8df28a (follower at skip-early-close-2) |
-| A2 | 261225-053101-482271, 261225-053101-87e7d6 (every arm reads back all acknowledged writes); 261225-053102-02c5d8 (test_indexing_restructure_crash) |
-| A3 | 261225-053117-2d6be0, 261225-053119-8df28a (the mutant that skips the early close, and the catch-up, killed); the rule named once at src/database/shard.cc `ShardEndpoint::close_for_shutdown`'s comment, linked from the doc |
-| A4 | [artifact] docs/mechanisms/pool-shutdown.md |
-| A5 | 261225-053126-9fe50e (campaign verify: build-test); 261225-053121-95bf6b (test_node's two abandon cases, S1); [ci] CI at the pushed head |
-
-One confirming job per finding: F1 261225-053101-482271 (late_open refused) with 261225-053114-8bebe6 (killed without
-it); F3 and S1 261225-053121-95bf6b; F4, F5 261225-053126-9fe50e (the suite; no seam throws a non-std exception or
-reports a key twice, so these two are code-read fixes).
-
-Round 0's jobs (at Xapiand:ebafbf776be8, superseded by round 1's code): 261225-043530-648430, -043533-b88c4d,
--043535-aba2b1, -043538-fed101, -043548-f790d1, -043551-09720a, -043557-591404 (its test_node failure is S1).
+Mutants (on Xapiand:a3b894e30, pushed): late-open Xapiand:2c24eebcc (F1's refusal reverted), skip-early-close-2
+Xapiand:6fbd364f4 (the closers skip close_for_shutdown). One confirming job per finding at round 2's head: F1
+261225-064442-c45901 (late_open refused) with 261225-053114-8bebe6; F3, S1 261225-064441-78c132; S2
+261225-064441-78c132, 261225-064452-06a3f9 with 261225-064711-c55edd; F4, F5 261225-064454-31c016 (code-read fixes,
+the suite). Rounds 0 and 1's tables: the history file.
 
 ## Findings (correctness review, round 0) and the lead's S1, S2
 
