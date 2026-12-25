@@ -30137,7 +30137,161 @@
       "updated": "2026-11-20T05:26:47"
     },
     "doc-views-prospect": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-25T01:57:11",
+          "base": "4e676ab1ba337bc99c4b4a08037d633ffa4ae194",
+          "blobs": {
+            "CMakeLists.txt": "100644:ed86c4988d9a3744deac87c65afb56384e15c9ad",
+            "docs/mechanisms/document-views.md": "100644:f8debc22950ee4f734db80998fea81099811a6d5",
+            "include/prospect/inverter.hh": "100644:1ce81bd594a90c516237ba5684e8990a6acd21c5",
+            "include/prospect/merge.hh": "100644:46ea1a604a5b3ea2e3806a913b734170ab617b04",
+            "include/prospect/reader.hh": "100644:2525f25527a9389305ddbe1384be82314412defe",
+            "include/prospect/tuple_buffer.hh": "100644:44fa63a46ac59612a7d1b0bbed7e8ca0edbabd31",
+            "include/prospect/values.hh": "100644:4550f372522ad85e447d68c991e8f1f99f9ef9a3",
+            "test/background_merge_test.cc": "100644:048d55fe205443525cbe1e349d83b5e4aa0d0dd3",
+            "test/churn_test.cc": "100644:919023ed56045533f6677fff73c2140974188a44",
+            "test/count_new.hh": "100644:5e01095485e507a5f7d169eaeb1bcb0e951e50ac",
+            "test/counted_apply_test.cc": "100644:b2645a57d0d5c02f59f2e52ac502b22ef5b775ad",
+            "test/directory_test.cc": "100644:2c275eccf3b29c41e234325a6dfac8594409c2e3",
+            "test/document_views_test.cc": "100644:1bc5c3c47143dd3dd7d9d449445c3735b39411f1",
+            "test/engine_query_test.cc": "100644:efac705f596709b90a035f8f03952064fc8ff2c8",
+            "test/expand_test.cc": "100644:f6cd6f3cb1178c4b7baf907a5e3bc5cd42b14d14",
+            "test/fields_test.cc": "100644:b1f6c71e30168aae399b04d63f6d87b958782db6",
+            "test/fixtures/document.sx": "100644:ce5e2af3e9cb310502e4f6fce2ecfb7a8a816b12",
+            "test/fixtures/empty.sx": "100644:509b3052f5b902caa73098612620b9b8f9f16b1f",
+            "test/fixtures/keyless.sx": "100644:1c481afd554c4615817dfaa027303dc0c8f2a632",
+            "test/fixtures/manifest-log.bin": "100644:aedf940eba94657dd098784aa88585573836dea6",
+            "test/fixtures/merge-deletes.sx": "100644:8f65ae978beb54eb0ecb547635ddc49b46104820",
+            "test/fixtures/merge-two.sx": "100644:c6b7675a06be6f36e2372644fb03aecf25b4d40f",
+            "test/fixtures/permuted.sx": "100644:5736020a47f04be58a0989ad93300a5604ac5873",
+            "test/fixtures/pre_freeze.txt": "100644:878b3ddd40e4f11b9dc2da02d64040519353c2dd",
+            "test/fixtures/small.sx": "100644:25febce142d27bf3086f6a8b30bcff62a5149016",
+            "test/fixtures/stored-frames.sx": "100644:0478201e46e01320ba17038f5efae815847a540c",
+            "test/fixtures/values-merge.sx": "100644:9dabb3a91978d03d45125fba12e70e2d7e7e0cf4",
+            "test/fixtures/values.sx": "100644:abd39b5b50faa2e0b733c4b142bcff1e2153619c",
+            "test/fixtures/wide-skips.sx": "100644:c5e1ff8981004abb2c56e984bb094812f7042b66",
+            "test/fixtures_test.cc": "100644:49cf5ff71f6004f7969ab89255eec37464162887",
+            "test/format13_test.cc": "100644:45e73516077c3b48f239091e10b042833a1be356",
+            "test/index_test.cc": "100644:9afb53df7efd38d66359fa631347437464bb2682",
+            "test/lifecycle_test.cc": "100644:253ab374dec5f82468211ffbf7191246fe9368fa",
+            "test/media_test.cc": "100644:8d497abb76754d8fe95920f901b9f1983ccf61e3",
+            "test/merge_positions_test.cc": "100644:9ef0983aa95e733b1f3b8bb2ba74132b84c476e1",
+            "test/merge_test.cc": "100644:55f222ac2b57755c837df1b740b616dfcec525fc",
+            "test/multisegment_test.cc": "100644:5700c1f855f60518b8163947ff7a348f27050095",
+            "test/owned_document.hh": "100644:91fad3d638241be4a9544e5c3827b7e73a42f9e4",
+            "test/phrase_expansion_fixture.hh": "100644:72ac5dc3ba01bcf003c519636f2509adf7b631da",
+            "test/reclaim_test.cc": "100644:8fbf6e6abe5e0ee293954dadaf89ee48fc36e74f",
+            "test/reorder_test.cc": "100644:4eef12a09917bbf7127034e034cc2dc29eb9d0f2",
+            "test/shards_test.cc": "100644:7224962e488feaead9d6e326f115465ec027cb8d",
+            "test/values_test.cc": "100644:3e560dae2425b5deeac3967e44315dda4f27e5fc",
+            "tools/parity_terms.cc": "100644:ab326a0d589ef13fac35ceff29cf1f11da5799c4",
+            "tools/prospect_engine.cc": "100644:6d7bd447f54ae3bcf01ed3f5b50d4573e4ec7bc5"
+          },
+          "by": "review",
+          "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+          "criteria": "b33f511bea393526",
+          "diffs": {
+            "": "cfd6878ee784677c",
+            "CMakeLists.txt": "6aa4d91fde004de3",
+            "docs/mechanisms/document-views.md": "a172591269acf39f",
+            "include/prospect/inverter.hh": "bc4c92da75b9fd78",
+            "include/prospect/merge.hh": "1bcc7504d96dbe7d",
+            "include/prospect/reader.hh": "e663e1211eafc068",
+            "include/prospect/tuple_buffer.hh": "1883fcae30d098ca",
+            "include/prospect/values.hh": "e661078e21e82782",
+            "test/background_merge_test.cc": "8c75002458315c23",
+            "test/churn_test.cc": "9fd2f65b1bc6bc54",
+            "test/count_new.hh": "ac82512dd563f4e0",
+            "test/counted_apply_test.cc": "45bd785de9032302",
+            "test/directory_test.cc": "0dbc67bca193b992",
+            "test/document_views_test.cc": "c09da55ccad1107a",
+            "test/engine_query_test.cc": "fc07d95d59159f78",
+            "test/expand_test.cc": "38c81da7b16b4945",
+            "test/fields_test.cc": "4cd525e798fffcfa",
+            "test/fixtures/pre_freeze.txt": "879351cac96e1c39",
+            "test/fixtures_test.cc": "b3579cd07462eb88",
+            "test/format13_test.cc": "2c4e0eaeb600a2ac",
+            "test/index_test.cc": "03e45b1e5ca32a48",
+            "test/lifecycle_test.cc": "49abac5f5278fcde",
+            "test/media_test.cc": "9533b36b9190ba15",
+            "test/merge_positions_test.cc": "b02f904e4371f1ab",
+            "test/merge_test.cc": "a6ee6b8f41cef491",
+            "test/multisegment_test.cc": "f9dca5ebe7a524ee",
+            "test/owned_document.hh": "cab638567d4cb52a",
+            "test/phrase_expansion_fixture.hh": "b36a3517e2ad3dd7",
+            "test/reclaim_test.cc": "69c61dfd2899ea5e",
+            "test/reorder_test.cc": "87e93e9b8b3b98f1",
+            "test/shards_test.cc": "5e432dee2f9b2713",
+            "test/values_test.cc": "c7be21978c16b405",
+            "tools/parity_terms.cc": "8915d01dac145afb",
+            "tools/prospect_engine.cc": "4d8007db99c41002"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'build-asan/document_views_test && build-asan/counted_apply_test && build-asan/merge_positions_test && build-asan/fields_test'",
+                  "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-000225-9e4dc7",
+                  "level": "light",
+                  "seconds": 4.2,
+                  "state": "done",
+                  "what": "A1 document_views, counted_apply, merge_positions, fields under ASan+UBSan"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build-asan --output-on-failure --no-tests=ignore -j4",
+                  "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-000235-2b8c9f",
+                  "level": "light",
+                  "seconds": 756.7,
+                  "state": "done",
+                  "what": "suite (ASan+UBSan): every target, ctest"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "F3": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build-tsan --output-on-failure --no-tests=ignore -j4",
+                  "commit": "0113374648961df1ff42a0c0fbbf9d68b2c1e27c",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261225-000238-1905e2",
+                  "level": "light",
+                  "seconds": 1232.3,
+                  "state": "done",
+                  "what": "suite (TSan): every target, ctest"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            }
+          },
+          "fix_scope": {
+            "paths": [
+              "include/prospect/tuple_buffer.hh"
+            ],
+            "reason": "tuple_buffer.hh:297 is F1's own cited line; the fix is a one-line empty-term guard on the memcpy the finding names, no new mechanism"
+          },
+          "note": "",
+          "review": "0d6ec02ff3696ff92cb25d01c64133c73d59e9af",
+          "reviewed": "89fa94cfc59fcbb0da1f38d3c91cfe7447a69b7d",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [
         "doc-views-strata"
       ],
@@ -30181,7 +30335,7 @@
       "risk": "high",
       "status": "review",
       "title": "prospect's terms, fields and slot values are views borrowed until apply returns; merges reuse one positions buffer (indexing-allocations S4 and S6, prospect half)",
-      "updated": "2026-12-25T00:05:56",
+      "updated": "2026-12-25T01:57:11",
       "worktree": "../prospect-wt/xapiand/doc-views-prospect"
     },
     "doc-views-strata": {
