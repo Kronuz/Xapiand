@@ -3647,6 +3647,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		auto objs = std::exchange(_pending, {});
 		const auto swapped = region->taken();
 		region->seal();
+#ifndef NDEBUG
+		for (auto& one : objs) {   // D3.3: the apply never writes a pended document; its mutators assert it
+			if (one.prepared && !std::get<1>(*one.prepared).moved_from()) {
+				std::get<1>(*one.prepared).seal();
+			}
+		}
+#endif
 		_region_charged = 0;
 		_pending_terms.clear();
 		_pending_bytes = 0;

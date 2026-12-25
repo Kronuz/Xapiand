@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <cassert>                 // for assert
 #include <cstddef>                 // for std::size_t
 #include <cstdint>                 // for std::uint32_t
 #include <memory_resource>         // for std::pmr containers
@@ -155,7 +156,11 @@ public:
 	// The version this document was written at: the shard stamps it when it writes, the log keeps it,
 	// and replay reads it back. 0 until written.
 	rev version() const noexcept { return version_; }
-	void stamp(rev version) noexcept { version_ = version; replayed_ = false; }
+	void stamp(rev version) noexcept {
+		assert(writable());   // D3.3: the version is the write's argument, never the pended document's
+		version_ = version;
+		replayed_ = false;
+	}
 	// True for a document read from the log: the shard applies it only if the index is not already at
 	// its version.
 	bool replayed() const noexcept { return replayed_; }

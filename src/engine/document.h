@@ -137,6 +137,21 @@ public:
 		// Empties the native, keeping its storage.
 		virtual void clear() noexcept = 0;
 
+		// D3.3's guard: a pended document is sealed at its generation's swap, and every mutator asserts it is not.
+		// Debug only; a copy starts unsealed, a move carries the seal with the native.
+		void seal() noexcept {
+#ifndef NDEBUG
+			sealed_ = true;
+#endif
+		}
+		bool writable() const noexcept {
+#ifndef NDEBUG
+			return !sealed_;
+#else
+			return true;
+#endif
+		}
+
 #ifdef ENGINE_CENSUS
 		// Calls visit(field name + term, wdf, positions) for each term in that order; the number of values set.
 		void census_terms(const std::function<void(std::string_view, termcount, std::size_t)>& visit) const {
@@ -149,6 +164,11 @@ public:
 			}
 		}
 		virtual std::size_t census_values() const = 0;
+#endif
+
+	private:
+#ifndef NDEBUG
+		bool sealed_ = false;
 #endif
 	};
 
@@ -170,6 +190,11 @@ public:
 	}
 	~Document() = default;
 
+	// Seals the document (D3.3): from here on nothing writes it, which every mutator asserts in a Debug build.
+	void seal() noexcept {
+		native_->seal();
+	}
+
 	// The resource the document's storage comes from.
 	std::pmr::memory_resource* resource() const noexcept { return fields_.get_allocator().resource(); }
 
@@ -178,6 +203,7 @@ public:
 
 	// Empties the document, keeping its storage: a builder reused document after document.
 	void clear() noexcept {
+		assert(native_->writable());
 		native_->clear();
 		fields_.clear();
 		table_.clear();

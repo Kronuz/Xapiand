@@ -378,6 +378,7 @@ StrataDocument::term_of(const Field& field, std::string_view term)
 void
 StrataDocument::add_term(const Field& field, std::string_view term, termcount wdf_inc)
 {
+	assert(writable());   // D3.3: nothing writes a sealed document
 	if (field.name == KEY_FIELD) {
 		key_wdf_ += wdf_inc;
 		return;
@@ -396,6 +397,7 @@ StrataDocument::add_boolean_term(const Field& field, std::string_view term)
 void
 StrataDocument::set_key(std::string_view key)
 {
+	assert(writable());
 	key_.assign(key);
 }
 
@@ -403,6 +405,7 @@ StrataDocument::set_key(std::string_view key)
 void
 StrataDocument::add_posting(const Field& field, std::string_view term, termpos position, termcount wdf_inc)
 {
+	assert(writable());
 	if (field.name == KEY_FIELD) {
 		key_wdf_ += wdf_inc;
 		return;
@@ -465,6 +468,7 @@ StrataDocument::clone_into(std::pmr::memory_resource* resource) const
 void
 StrataDocument::clear() noexcept
 {
+	assert(writable());
 	fields_.clear();
 	terms_.clear();
 	table_.clear();
@@ -483,6 +487,7 @@ StrataDocument::clear() noexcept
 void
 StrataDocument::add_value(valueno slot, std::string_view value)
 {
+	assert(writable());
 	auto it = value_at(values_, slot);
 	const bool found = it != values_.end() && it->slot == slot;
 	if (value.empty()) {
@@ -508,6 +513,7 @@ StrataDocument::get_value(valueno slot) const
 void
 StrataDocument::set_data(std::string_view data)
 {
+	assert(writable());
 	data_.assign(data);
 }
 
@@ -672,6 +678,7 @@ StrataDocument::serialize_into(std::string& out, const PreparedWrite& prepared) 
 void
 StrataDocument::unserialize_from(std::string_view serialized)
 {
+	assert(writable());
 	Cursor in(serialized);
 	const auto format = in.byte();
 	if (format == 1 || format == 2) {

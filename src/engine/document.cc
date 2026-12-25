@@ -78,6 +78,7 @@ engine::Document::rebuild(std::size_t slots)
 engine::FieldRef
 engine::Document::field(std::string_view name, FieldKind kind)
 {
+	assert(native_->writable());   // D3.3: a sealed document's fields stay as they are
 	auto id = fields_.size();
 	if (table_.empty()) {
 		for (std::size_t i = 0; i < fields_.size(); ++i) {
