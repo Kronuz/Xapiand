@@ -1,6 +1,6 @@
-> Status: WORKING (2026-12-23) quest `query-floor-wiki`: records-view landed; site M (r2) and site E (r3) resolve no
-> win and are reverted, the resolver's node walk kept. r4 found half of each fast request is the Python driver's own
-> CPU; D224 moves A3's latency phase to a C client ("r5"), whose jobs are queued.
+> Status: DONE (2026-12-24): query-floor-wiki landed at Xapiand:5507a4064 (records view, resolver node walk; sites M,
+> E and change 5 reverted). "Final table on master" (quest `query-floor-table`) measures it: A3 is not met on C-wiki
+> and/phrase p50 and phrase p99, nor at the strict median on C-logs agg_terms p50 and agg_stats p99.
 # query-floor-wiki: C-wiki's sub-millisecond queries and the prospect bump's fixed cost
 
 D198 asks every query class of speed-floor's harness to run at most 0.8x the time of X (v1.0.0-alpha.11) at p50 and
@@ -1183,3 +1183,111 @@ Phase P, S's server CPU per request inside Operation-Time (ms, inclusive; latcli
   phrase/search) and http_lib's writer (site M, r2).
 - Why it moves between passes: which free pays `madvise` depends on the medium zone's state, which every medium free
   before it moves, so it changes from run to run whatever the client (r2 saw the same move on and/count's http stage).
+
+## Final table on master
+
+Quest `query-floor-table` (A3, 2026-12-24) measures query-floor-wiki's landing on master with r5's instrument
+(speed-floor's driver at Xapiand:37f4fec42 over the closing harness Xapiand:ec4e6d937, latclient timing the latency
+phase; C-wiki 50k and C-logs 200k, the kept query sets, `--runs 3`; host as in Method).
+
+- Arms: before is the landing's first parent Xapiand:1361d2b00 (`bin/xapiand-S-1361d2b00`, build job ending 75916a);
+  after is the landing Xapiand:5507a4064, run as `bin/xapiand-S-908ef1c2a` (built at Xapiand:908ef1c2a by job ending
+  5418a6; its `src/`, `CMakeLists.txt` and `cmake/` equal 5507a4064's); X is alpha.11 (cfc2a5b80, sha256 dc1447f7...).
+  Before and after differ in `src/` only by the resolver's node walk (`src/index_resolver_lru.*`).
+- Identity: C-wiki job 261224-160937-b334f5, 876 responses, 0 differ before -> after. C-logs: job
+  261224-185404-64369c, pending at this writing (the first submission, ending 739ce9, did not run: exit 125, its build
+  slot moved).
+- Strict rounds, all exit 0 with no CPU speed-limit note: C-wiki (before, after and after again as `aa`, each against
+  its own X run, names rotated) jobs ending 15c902, dbd435, 683ca2, dc211e, 99dfc1; C-logs before and after c5ee09,
+  094045, bef3de, d6b7bb, 96c1a5, its A/A (`aa` against X) 7c9134, 81eb52, cadb31, 0d0d33, e36905. Round 1's first
+  C-logs job (ending 311af6) met quiet's CPU speed limit at 72% (exit 124, invalid); c5ee09 is its rerun.
+- Exclusive finals, one round each, before and after: C-wiki job ending c4439b, C-logs job ending 024144, read with
+  `closing_floor.py report` at Xapiand:37f4fec42.
+- Reading: per cell the median over the five rounds of each arm's p50 or p99 and its range; X pools its 15 runs.
+  Ratios are the median of the per-round ratios (S over the X run beside it, after over before in the same round), the
+  range in brackets; "of X's time" is S's time as a fraction of X's, the D198 bar being 0.8. The A/A is `aa` over
+  after (the same binary): how far identical arms move between runs, for S and for X. Readers:
+  `harness/latency/abread.py` and the quest's `.scratch/xapiand/query-floor-table/tread.py` and `table.py`.
+
+C-wiki (ms; ratios):
+
+| Cell | before S ms | after S ms | X ms (15 runs) | after vs before | after vs X | at 0.8 X (strict) | final after / X ms | final after vs X; before vs X | A/A S; A/A X |
+|---|---|---|---|---|---|---|---|---|---|
+| term/count p50 | 0.131 (0.119-0.162) | 0.148 (0.118-0.185) | 0.427 (0.389-0.474) | 15% slower [1.37× faster to 54% slower] | 2.78× faster [3.39× faster to 2.45× faster] | meets (0.360 of X's time) | 0.173 / 0.430 | 2.49× faster (0.402); 3.35× faster (0.298) | 3% slower [1.16× faster to 83% slower]; 7% slower [1.16× faster to 12% slower] |
+| term/search p50 | 0.399 (0.368-0.472) | 0.437 (0.369-0.509) | 0.843 (0.776-0.911) | 12% slower [1.25× faster to 38% slower] | 1.94× faster [2.10× faster to 1.72× faster] | meets (0.515 of X's time) | 0.494 / 0.794 | 1.61× faster (0.622); 2.18× faster (0.458) | 4% slower [1.11× faster to 59% slower]; 2% slower [1.11× faster to 7% slower] |
+| and/count p50 | 0.227 (0.188-0.267) | 0.209 (0.163-0.273) | 0.203 (0.173-0.224) | 11% slower [1.50× faster to 20% slower] | 5% slower [1.25× faster to 30% slower] | **misses** (1.050 of X's time) | 0.253 / 0.227 | 11% slower (1.115); 20% slower (1.205) | 12% slower [1.14× faster to 57% slower]; 2% slower [1.26× faster to 20% slower] |
+| and/search p50 | 0.412 (0.356-0.504) | 0.411 (0.329-0.491) | 0.407 (0.337-0.462) | 13% slower [1.47× faster to 19% slower] | 14% slower [1.24× faster to 22% slower] | **misses** (1.139 of X's time) | 0.443 / 0.445 | equal (0.996); equal (1.000) | 8% slower [1.15× faster to 39% slower]; 14% slower [1.23× faster to 21% slower] |
+| phrase/count p50 | 0.252 (0.210-0.260) | 0.214 (0.147-0.250) | 0.186 (0.157-0.211) | 1.20× faster [1.71× faster to 16% slower] | 13% slower [1.09× faster to 40% slower] | **misses** (1.128 of X's time) | 0.254 / 0.288 | 1.13× faster (0.882); 7% slower (1.072) | 8% slower [1.04× faster to 76% slower]; 9% slower [1.20× faster to 21% slower] |
+| phrase/search p50 | 0.330 (0.238-0.335) | 0.253 (0.171-0.320) | 0.236 (0.191-0.267) | 1.23× faster [1.96× faster to 24% slower] | 8% slower [1.16× faster to 31% slower] | **misses** (1.085 of X's time) | 0.334 / 0.355 | 1.06× faster (0.941); 6% slower (1.057) | 5% slower [1.06× faster to 99% slower]; 7% slower [1.14× faster to 16% slower] |
+| or/count p50 | 0.284 (0.218-0.307) | 0.274 (0.192-0.292) | 0.619 (0.561-0.675) | 1.01× faster [1.48× faster to 26% slower] | 2.17× faster [3.10× faster to 2.00× faster] | meets (0.461 of X's time) | 0.289 / 0.635 | 2.20× faster (0.455); 2.45× faster (0.408) | equal [1.13× faster to 40% slower]; 4% slower [1.11× faster to 8% slower] |
+| or/search p50 | 0.686 (0.549-0.726) | 0.634 (0.484-0.707) | 1.393 (1.199-1.462) | 3% slower [1.42× faster to 21% slower] | 1.98× faster [2.62× faster to 1.91× faster] | meets (0.505 of X's time) | 0.708 / 1.362 | 1.92× faster (0.520); 2.13× faster (0.470) | equal [1.10× faster to 42% slower]; 10% slower [1.16× faster to 17% slower] |
+| term/count p99 | 0.222 (0.202-1.214) | 0.216 (0.173-0.251) | 0.794 (0.698-0.876) | 1.04× faster [4.84× faster to 11% slower] | 3.24× faster [4.53× faster to 3.05× faster] | meets (0.309 of X's time) | 0.242 / 0.726 | 3.00× faster (0.333); 4.62× faster (0.216) | 7% slower [1.32× faster to 346% slower]; 12% slower [1.14× faster to 25% slower] |
+| term/search p99 | 0.655 (0.553-1.267) | 0.618 (0.522-0.730) | 2.273 (2.000-2.351) | 1.10× faster [1.74× faster to 16% slower] | 3.27× faster [4.35× faster to 3.08× faster] | meets (0.306 of X's time) | 0.650 / 2.236 | 3.44× faster (0.291); 4.26× faster (0.235) | 4% slower [1.12× faster to 316% slower]; 1.01× faster [1.10× faster to 13% slower] |
+| and/count p99 | 0.484 (0.419-1.066) | 0.413 (0.312-0.472) | 1.371 (1.202-1.474) | 1.55× faster [2.95× faster to 1.01× faster] | 3.00× faster [4.50× faster to 2.86× faster] | meets (0.333 of X's time) | 0.493 / 1.294 | 2.62× faster (0.381); 3.47× faster (0.288) | 11% slower [1.05× faster to 137% slower]; 6% slower [1.16× faster to 16% slower] |
+| and/search p99 | 1.358 (1.296-2.283) | 1.225 (1.096-1.404) | 2.169 (1.800-2.290) | 1.11× faster [1.63× faster to 1% slower] | 1.63× faster [1.81× faster to 1.52× faster] | meets (0.615 of X's time) | 1.451 / 2.035 | 1.40× faster (0.713); 1.05× faster (0.951) | 3% slower [1.04× faster to 50% slower]; 4% slower [1.27× faster to 23% slower] |
+| phrase/count p99 | 0.443 (0.385-1.170) | 0.446 (0.299-0.481) | 0.347 (0.281-0.740) | 1.07× faster [2.62× faster to 15% slower] | 40% slower [1.16× faster to 66% slower] | **misses** (1.398 of X's time) | 0.448 / 0.637 | 1.42× faster (0.703); 1.01× faster (0.988) | 1% slower [1.31× faster to 211% slower]; 16% slower [1.02× faster to 163% slower] |
+| phrase/search p99 | 0.676 (0.531-1.805) | 0.577 (0.484-0.646) | 0.686 (0.595-0.749) | 1.26× faster [2.95× faster to 8% slower] | 1.15× faster [1.36× faster to 1.07× faster] | **misses** (0.870 of X's time) | 0.593 / 1.066 | 1.80× faster (0.556); 1.32× faster (0.759) | 7% slower [1.06× faster to 220% slower]; 4% slower [1.05× faster to 14% slower] |
+| or/count p99 | 0.568 (0.438-1.278) | 0.528 (0.414-0.588) | 3.585 (3.054-3.800) | 1.23× faster [2.17× faster to 21% slower] | 5.93× faster [8.85× faster to 5.34× faster] | meets (0.169 of X's time) | 0.531 / 3.445 | 6.49× faster (0.154); 6.98× faster (0.143) | 2% slower [1.12× faster to 81% slower]; 16% slower [1.23× faster to 20% slower] |
+| or/search p99 | 1.170 (0.960-2.624) | 1.141 (1.017-1.224) | 11.3 (9.4-13.0) | 1.15× faster [2.14× faster to 19% slower] | 9.38× faster [10.73× faster to 8.18× faster] | meets (0.107 of X's time) | 1.281 / 10.866 | 8.48× faster (0.118); 6.53× faster (0.153) | 4% slower [1.14× faster to 133% slower]; 10% slower [1.19× faster to 24% slower] |
+
+C-logs, the agg cells (ms; ratios):
+
+| Cell | before S ms | after S ms | X ms (15 runs) | after vs before | after vs X | at 0.8 X (strict) | final after / X ms | final after vs X; before vs X | A/A S; A/A X |
+|---|---|---|---|---|---|---|---|---|---|
+| agg_histogram/search p50 | 71.3 (69.8-73.5) | 73.8 (63.5-76.0) | 135.6 (122.4-150.0) | 3% slower [1.16× faster to 7% slower] | 1.71× faster [2.33× faster to 1.66× faster] | meets (0.586 of X's time) | 65.8 / 144.6 | 2.20× faster (0.455); 1.81× faster (0.553) | 1.03× faster [1.07× faster to 13% slower]; 16% slower [1.11× faster to 19% slower] |
+| agg_stats/search p50 | 62.5 (60.2-63.1) | 62.7 (59.8-64.5) | 93.9 (77.1-98.5) | equal [1.02× faster to 3% slower] | 1.31× faster [1.53× faster to 1.26× faster] | meets (0.765 of X's time) | 56.6 / 81.8 | 1.44× faster (0.692); 1.66× faster (0.604) | 1.04× faster [1.08× faster to 5% slower]; 9% slower [1.03× faster to 20% slower] |
+| agg_terms/search p50 | 79.8 (73.2-82.4) | 78.6 (77.1-82.9) | 105.2 (92.8-116.9) | 1.03× faster [1.06× faster to 13% slower] | 1.22× faster [1.41× faster to 1.20× faster] | **misses** (0.819 of X's time) | 71.8 / 96.7 | 1.35× faster (0.743); 1.33× faster (0.752) | 5% slower [2% slower to 7% slower]; 3% slower [1.05× faster to 26% slower] |
+| agg_histogram/search p99 | 76.4 (75.5-88.5) | 81.8 (73.3-85.6) | 159.4 (144.7-232.2) | 1.03× faster [1.08× faster to 13% slower] | 2.09× faster [2.84× faster to 1.79× faster] | meets (0.478 of X's time) | 76.4 / 187.2 | 2.45× faster (0.408); 1.83× faster (0.547) | 1.04× faster [1.12× faster to 6% slower]; 1.05× faster [1.36× faster to 42% slower] |
+| agg_stats/search p99 | 76.2 (69.4-93.0) | 76.9 (66.5-125.5) | 99.4 (90.1-133.4) | 1% slower [1.17× faster to 35% slower] | 1.25× faster [1.66× faster to 32% slower] | **misses** (0.801 of X's time) | 65.0 / 96.7 | 1.49× faster (0.672); 1.83× faster (0.546) | 1.03× faster [1.78× faster to 7% slower]; 6% slower [1.10× faster to 39% slower] |
+| agg_terms/search p99 | 86.7 (86.3-102.1) | 86.5 (85.6-114.0) | 120.2 (109.2-130.1) | 1.01× faster [1.09× faster to 12% slower] | 1.32× faster [1.51× faster to 1.02× faster] | meets (0.756 of X's time) | 83.6 / 115.2 | 1.38× faster (0.725); 1.45× faster (0.692) | 7% slower [1.33× faster to 54% slower]; 1% slower [1.02× faster to 12% slower] |
+
+Every other C-logs cell meets 0.8 X: at the strict median after takes at most 0.67 of X's time (range_size p99; single
+rounds up to 0.83), in the final at most 0.72.
+
+### What misses 0.8 X on master
+
+A3 is not met. At the strict median (after; the cut is the share of S's time that 0.8 X needs removed):
+
+- C-wiki and/count p50: 5% slower than X; a 24% cut (0.209 ms against 0.8 X = 0.162). The final: 11% slower.
+- C-wiki and/search p50: 14% slower than X; a 30% cut (0.411 against 0.326). The final: equal (0.996 of X's time).
+- C-wiki phrase/count p50: 13% slower than X; a 29% cut (0.214 against 0.149). The final: 1.13× faster (0.882).
+- C-wiki phrase/search p50: 8% slower than X; a 26% cut (0.253 against 0.189). The final: 1.06× faster (0.941).
+- C-wiki phrase/count p99: 40% slower than X; a 43% cut (0.446 against 0.278). The final meets, 1.42× faster.
+- C-wiki phrase/search p99: 1.15× faster than X, short of 1.25×; an 8% cut (0.577 against 0.549). The final meets,
+  1.80× faster.
+- C-logs agg_terms/search p50: 1.22× faster than X (0.819 of X's time), a 2% cut; its rounds read 0.71-0.83, S's
+  median 78.6 ms is under 0.8 X's pooled 84.2, and the final meets (0.743).
+- C-logs agg_stats/search p99: 0.801 of X's time, a 0.1% cut; its rounds read 0.60-1.32 (one round 32% slower than X),
+  and the final meets (0.672).
+
+term and `or` meet by 1.6-9.4× at every percentile, and/search p99 by 1.63× and and/count p99 by 3.0×; agg_histogram
+meets by 1.7-2.5×. The two C-logs misses sit inside their own rounds' spread and the final meets them; the C-wiki `and`
+and phrase p50 misses hold in every reading, strict and final.
+
+### Before against after
+
+No cell resolves a change from before to after past the A/A. phrase p50 reads 1.20× and 1.23× faster in the after slot,
+but the same binary in its `aa` slot reads 1.05× and 1.10× faster than before, and S's A/A on phrase runs up to 76% and
+99% slower in a round. term p50 reads 12-15% slower in the after slot, 22-28% in the `aa` slot and 22-26% in the final,
+inside S's A/A range on term (up to 83% slower in a round); r5 read the same `src/` difference 8% faster on term/count
+(0.92, 0.84-1.95). Where the per-round ratio and the medians disagree (and/count p50: after/before 11% slower per round,
+0.227 -> 0.209 ms by medians), the rounds moved more than the arms differ. C-logs agg cells read 0.97-1.03 after over
+before at p50, inside their A/A.
+
+Against r5's rounds (Xapiand:c1c18c6da, 2026-12-23) S's C-wiki phrase reads slower against X: before/X on phrase p50 is
+33% and 35% slower here against r5 master/X's 1.04× and 1.02× faster (0.96, 0.98), with S's phrase/count p50 at 0.252 ms
+against 0.201 and X's at 0.186 against 0.205. Master changed 12 files of `src/` between c1c18c6da and 1361d2b00
+(src/database/shard.cc among them, +447 lines); these rounds do not separate that from the day's host state.
+
+### The remaining gap
+
+The profiles above put what remains in the per-request fixed cost, not in a stage S spends more on than X. r4 found no
+single site in Xapiand's request path that reaches 0.8 on and/count or phrase ("Answer"), and r5's per-stage split (job
+ending 8d9d35) has S below X in every stage on and/count (window 0.125 / 0.164 ms, server CPU 0.171 / 0.229), its gap
+being the distribution's shape and the rounds' spread. On phrase, p8 (job ending b009c9) puts S's Operation-Time excess
+at +0.007-0.009 ms (count) and +0.022-0.023 (search) at p50, under both clients, in libmalloc's medium-zone `madvise`
+when the request body's 64 KiB rapidjson chunk is freed; change 5, which moved that DOM into the decode's frame, read no
+win (c5/base p50 1.10-1.27 against an A/A of 0.84-0.98; query-floor-wiki's journal history, reverted at
+Xapiand:95a94b7e5). In these rounds latclient's floor, a missing-id GET, is 0.115-0.141 ms p50 on S and 0.122-0.148 on
+X: 54-67% of S's 0.209-0.214 ms on and/count and phrase/count, and within 0.01-0.05 ms of their 0.8 X targets (0.162,
+0.149).

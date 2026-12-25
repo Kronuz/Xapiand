@@ -339,3 +339,89 @@ destruction-order hole on the unwind path (B2), which is the reorder of two line
 
 Not run: no jobs, no builds. B2 has no probe yet. Its probe is the throwing-Chores ASan cell above, the same shape as
 s3-mutant-n12's job 261224-120331-6b3062. The S3 jobs ff0d55..0007e8 were still queued at review time.
+
+## Re-check: S1 under D227 (Revision 5)
+
+Commit: 2015f52d2
+Verdict: CHANGES
+Date: 2026-12-24
+
+Scope: docs/design/indexing-allocations.md D2, L4, the Steps row S1, the Limits rows that cite D2, and Revision 5,
+against the candidate msgpack:d742bf3 (on main 38e58a0) and its note map-ownership.md at msgpack:a1e93c8. Probes
+under .scratch/xapiand/review-indexing-allocations-s1/ (README lists them).
+
+Evidence I relied on: the bake-off's final-head probes at d742bf3 (job 261223-204448-d0a257: every lifetime case
+under ASan+UBSan exits as main's, D1-D3 under ASan, D4 under TSan, the 40-seed trace identical to main's; d4k
+segfaults on main too, main's hazard) and its suite (261223-204449-1674b3).
+
+Q1, the links. Every link owns or is weak, and no cycle keeps a dropped map alive:
+
+| Link | Owner of the target | Kind |
+|---|---|---|
+| Table entry's key and value `MsgPack` | the entry (the map's `PoolIndex`); the body lives in its control block in the map's pool | strong, down |
+| A value's `_key` | the value body; the key body in the same pool | strong, sideways to a key that owns nothing |
+| `_parent` | nobody: `weak_ptr` | weak; pins only the parent's control block memory |
+| `_zone` | every body over the tree | strong; a zone holds objects, never a body |
+| `_obj`, the table's `string_view` keys | the zone, which `_zone` keeps | borrowed from an owned zone, as on main |
+| The table's allocator (`PoolIndex`, msgpack_class.h:769) | `_held`, given back by `release()` (:646) after the table's nodes go | count |
+| Each pooled allocation (control block, node, bucket array, extracted node handle) | `_live`, taken in `allocate`, given back in `deallocate` (:693) | count |
+| Free-list and stranded chunk memory | the pool only | raw, unreferenced by any body |
+
+The pool is destroyed exactly once, under its lock, at `!_held && _live == 0`; it owns only chunks. A `MsgPack&`
+from `at`/`operator[]`/iteration is the entry's own `MsgPack`, valid while the entry is, as on main; a copied key or
+child is a deep copy (msgpack_ctor.h:167-171); a moved-out part holds its control block, hence a pool count, and
+its `_zone`. The only path where a table could take another pool is the first-key assignment at msgpack_init.h:56,
+from an allocator with no pool, so no hold is lost. One consequence the doc understates is N28.
+
+Q2, counts in Xapiand's own load. Request path is the total less the merges row (checkpoint timing; C-wiki's
+merges moved 58.95 to 79.77 between the pin and pool runs).
+
+| Load (Xapiand, msgpack) | C-logs total / request / msgpack tree | C-wiki total / request / msgpack tree | Job |
+|---|---|---|---|
+| 2015f52d2, pin 1e9aaaf | 176.96 / 166.06 / 50.11 | 306.29 / 247.34 / 45.12 | 261224-162540-460cb3 |
+| 2015f52d2, main 38e58a0 | 174.26 / 163.11 / 48.11 | 333.31 / 244.59 / 43.14 | 261224-162545-6acabe |
+| 2015f52d2, pool d742bf3 | 136.21 / 124.95 / 10.06 | 296.19 / 216.42 / 15.06 | 261224-162542-98ea5b |
+| 2015f52d2, pin (RSS run) | 177.18 / 166.07 | 333.35 / 247.72 | 261224-163157-4ad800 |
+| 2015f52d2, pool (RSS run) | 135.26 / 125.02 | 305.34 / 216.52 | 261224-163159-2d22a0 |
+| 221d6d0, pool d742bf3 | 232.29 / msgpack 11.07 | 399.98 / msgpack 16.10 | 261224-163046-24f02b |
+| 221d6d0, block 6939e30 (bake-off) | 232.02 / msgpack 11.07 | 402.67 / msgpack 16.10 | 261223-215710-80857a |
+| 221d6d0, main 38e58a0 (bake-off) | 302.22 / msgpack 70.10 | 443.07 / msgpack 59.17 | 261223-215659-6e4e63 |
+
+Counted cells at 2015f52d2 (prepare / take): pin 70.04 / 71.16 and 54.33 / 55.55 (261224-162510-f06ed1); pool
+26.04 / 27.26 and 23.31 / 24.69 (261224-162513-4a812d), all 29 checks passing. So the pool removes 41.1 / 30.9 per
+document from the request path, against D2's index row of 36 / 27.1, and it equals the block model on the bake-off's
+Xapiand commit (232.29 against 232.02; msgpack tree identical). The pool's own count is `_init_map + 181`
+(`Pool::create`), one per map's first search. The scalar zones are still there (`Body::Body`'s `make_shared`, 4 / 6
+per document in the pool run): D2.3 is not in d742bf3 (N27). With it, S1 lands at or under its row; S1's row, the
+later rows and A3's margins (5.4 / 9.3) stand.
+
+Q3, costs. Same-window light pairs show no CPU or RSS loss at Xapiand's load: CPU-s per 1,000 documents
+0.1499 to 0.1436 and 0.338 to 0.3332 (460cb3 against 98ea5b), 0.1446 to 0.1184 and 0.28 to 0.3198 (the RSS pair).
+Peak server RSS, two server processes per corpus: pin 431 / 478 MiB, pool 425 / 459 MiB (rss_load.sh; differences
+inside the run-to-run spread). The cross-day 221d6d0 run (0.2601 / 0.4531 against the block model's 0.2079 / 0.3191)
+ran on a loaded host at light and is not a CPU comparison. So A3's peak RSS row and A6 are not at visible risk; the
+doc's "below the noise" is an inference from the block model's run and should cite a measurement (N29).
+
+Q4, tests. Test 2's mutant (the pool destroyed at the table's release, ignoring `_live`) turns a kept part's read
+into a heap-use-after-free under ASan, and test 3's (the hold never given back) breaks allocations equal frees: they
+catch a link that stops owning and a leak at drop. Neither catches B1, which frees everything at drop.
+
+| ID | Blocking | Kind | Where | Finding | Evidence | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| B1 | yes | defect | msgpack:d742bf3 msgpack_init.h:61, msgpack_class.h:691-693; design D2.1; map-ownership.md:138-140 | A live map's pool grows without bound. Each re-index rehashes to `bit_ceil(capacity)`, which shrinks the bucket array when the map was cleared (an overwrite through `put`, msgpack_modify.h:378; `_deinitialize`, msgpack_init.h:230; an array element after an erase). `deallocate` never reuses an array (`single` only), so every shrink-then-grow cycle strands the old array in a chunk and chains new chunks. "Bounded: rehashes double" and "index memory stays at its peak" are false. Introduced: this branch (the candidate); main frees its buckets. Fix: D2.1 states that the index never shrinks its buckets (rehash only when `bit_ceil(capacity) > bucket_count()`), or that arrays go on the size lists. S1's tests add a case: a long-lived map's value overwritten with maps of alternating sizes, indexed each time, live bytes flat over N cycles. It fails at d742bf3. | job 261224-162908-08eab6 (probe_rehash.sh): pool +4,648 B per cycle at 512 keys, +37,183 at 4,096 keys, 9.8 MB / 78 MB live after 2,000 cycles; main flat at 0.30 MB / 2.39 MB; both free everything at drop | a pool's memory is bounded by its map's peak | "" |
+| N27 | no | gap | design D2 intro, D2.3, Steps S1 | D2 presents its three items as candidate (b) at d742bf3, but D2.3 (a scalar without a zone) is not in it: `Body(T&&)` still makes a zone. The scalar row (6.0 / 8.0; 4 / 6 visible in the pool run) is new S1 work. Say so in D2 and in S1's row. | `git diff 38e58a0 d742bf3`; 98ea5b's layers (`make_shared <- MsgPack::Body::Body`) | one source per step's rows | "" |
+| N28 | no | gap | design D2.2 ("the chunk lives exactly as long as the map or any part of it"), Costs | A kept part's `_parent` pins its parent's control block, which lives in the grandparent map's pool (NewEntry, msgpack_init.h:70). So a held part keeps two pools' chunk chains, its map's and its grandparent's, not "its map's whole chunk". This is memory only, bounded by the holder. State it. | msgpack_init.h:70; Pool `_live` counts the control block until its weak count drops | held memory per part | "" |
+| N29 | no | gap | design D2 Costs | Cite Xapiand-load numbers in place of the inference: the counts above, the same-window CPU pairs, the peak RSS pairs. A6's number needs a strict interleaved A/B at S1's head. | jobs above | measured, not argued | "" |
+| N30 | no | nit | design "The remainder" ("one block per indexed map", "S1's 8-key first block"), Decisions Q2 (a) | Revision 5 corrects these by an errata sentence ("reads 'pool chunk'"). Edit the text in place. | design lines 500, 517, 539 | one source | "" |
+| N31 | no | gap | design D2 alternatives | The exact first chunk (`MSGPACK_POOL_MIN_KEYS=1`: 20,000 / 12,576 bytes held per document, one more allocation per C-wiki document, map-ownership.md:62) is the lever if A3's peak RSS row tightens. List it. | map-ownership.md:62 | held memory per part | "" |
+| N32 | no | nit | design D2 test 2 | The mutant is `Pool::release()` destroying regardless of `_live` (msgpack_class.h:646), not `deallocate`. | msgpack_class.h:646-655 | test names | "" |
+
+Ruling: CHANGES. D227's shape holds. Every link owns or is weak, nothing a user holds dangles beyond main's own
+hazards, and Xapiand's load confirms the count (equal to the block model; S1's row holds once D2.3 is built) with no
+visible CPU or RSS cost. One probe fails: a live map's pool grows by a bucket array per shrink-and-grow re-index (B1).
+Its fix is one condition in `_init_map` plus a counting case with a fails-without at d742bf3. The design names both.
+
+Not run: the five S1 tests themselves (not built yet; S1's quest). No strict CPU A/B. Peak RSS is sampled by `ps` at
+0.2 s, not `time -l`. Jobs 261224-162503-197826, 261224-162506-45e47f and 261224-162508-52fc79 were my first
+submissions without the harness's CH ref: they failed or were cancelled, are superseded by 460cb3, 98ea5b and 6acabe,
+and are evidence for nothing.
