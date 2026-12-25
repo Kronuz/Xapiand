@@ -384,13 +384,24 @@ void test_seed_rejoin() {
 		CHECK_EQ(refusals.size(), before);
 	}
 	// The dialer's handshake ends before the seed judges its certificate (TLS 1.3), so the dial alone
-	// cannot show which one it presented: the context Membership dials with is the renewed one.
-	const auto dials = two->at_home([&] {
-		const auto& tls = two->membership().tls();
-		return cluster::renewal_times(tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr, 0.0);
-	});
-	const auto saved = times_in(f.dir / "two");
-	CHECK(dials && saved && dials->expires == saved->expires && dials->expires > first->expires);
+	// cannot show which one it presented: the context Membership dials with is the renewed one. The next
+	// renewal may land between the two reads (node.pem renamed on the writer, the reload one directory
+	// sync, one load and one post to home later), so the context reaches the saved certificate within
+	// a bound, not at every instant.
+	std::optional<cluster::RenewalTimes> dials, saved;
+	int reads = 0;
+	const bool same = until([&] {
+		++reads;
+		saved = times_in(f.dir / "two");
+		dials = two->at_home([&] {
+			const auto& tls = two->membership().tls();
+			return cluster::renewal_times(tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr, 0.0);
+		});
+		return dials && saved && dials->expires == saved->expires;
+	}, 2s);
+	if (reads > 1)
+		std::printf("  the reads raced a renewal: %d reads\n", reads);
+	CHECK(same && dials->expires > first->expires);
 	two.reset();
 	groups.reset();
 }
