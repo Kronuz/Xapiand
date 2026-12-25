@@ -18481,6 +18481,21 @@
         "todo": "7ee249b6"
       },
       "text": "to do, critical path first:\ntodo: resume merges-settle-at-stop (its journal waits on jobs 261225-031102-9e093d, 261225-031105-9d877e, 261225-031107-ae8407, 261225-031110-1fc35a, 261225-031112-86f456, 261225-031125-fc0a03, 261225-031127-666e7f and 261225-031456-45c64c, which passed 55 min ago; new): `campaign status merges-settle-at-stop`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T04:58:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T04:58:33",
+      "by": "campaign",
+      "closed": "landed strata:b0d2321f3",
+      "id": "msg-1463",
+      "settles": {
+        "todo": "779445b7"
+      },
+      "text": "to do, critical path first:\ntodo: land merges-settle-at-stop (nothing keeps it from landing; new): `campaign land merges-settle-at-stop`"
     }
   ],
   "pins": [
