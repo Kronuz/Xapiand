@@ -1,9 +1,20 @@
 # shutdown-applies-race: journal
 
-State: waiting on jobs 261225-043530-648430 261225-043533-b88c4d 261225-043535-aba2b1 261225-043538-fed101 261225-043548-f790d1 261225-043551-09720a 261225-043557-591404 (ready for review at Xapiand:7b7c8241281d; journal at Xapiand:ebafbf776be8)
+State: ready for review at Xapiand:a3b894e30824fd38840b18d4556285ebf81c2655 (fix round 1: F1, F3-F5, S1)
 Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit it)
 
 ## Doing
+
+- 2026-12-25 T1 fix round 1 (session 3). Merged origin/master (Xapiand:16477ef7f). F1, F3, F4, F5 at
+  Xapiand:c747d8f66; S1 at Xapiand:a3b894e30 (see Findings). Mutants pushed, one commit each on a3b894e30:
+  mutant/shutdown-applies-race/late-open (Xapiand:2c24eebcc, only the F1 refusal reverted) and
+  mutant/shutdown-applies-race/skip-early-close-2 (Xapiand:6fbd364f4, the closers skip close_for_shutdown; the
+  round-0 mutant skip-early-close is on the old walk, which this round rewrote).
+  Local TSan (.scratch/xapiand/shutdown-applies-race/run): test_shutdown_applies 5 of 5 arms at the fix (late_open:
+  "refused: ... the pool is shutting down"); late_open at the F1 mutant (on c747d8f66): FAIL, signal 6 at owner.hh:55
+  from ShardApplication::transaction (shard_group.cc:398); test_node's two abandon cases ok at a3b894e30 (the log line
+  "'abandon' (open, 1 pin, pinned)"); test_pool (2797 checks), test_index_delete (689), test_clean_close_status pass
+  (fork tests need TSAN_OPTIONS=die_after_fork=0 under TSan).
 
 - 2026-12-25 T1 session 2, A1's window: the first test shape passed at the mutant. Probes (timestamps at the hold and
   each delayed apply) showed why: one RESTORE's B is one entry, placed before its log sync, so the shutdown's chore scope
@@ -21,6 +32,10 @@ Quest: .campaign/xapiand/quests/shutdown-applies-race.md (the lead's; never edit
   blocked. No code written: both designs need files outside the file set.
 
 ## Next
+
+1. Round 1's jobs (Evidence), then the correctness re-review (the lead's).
+
+Round 0's Next, kept:
 
 1. Jobs (Evidence below): A1/A2 at the fix, the fails-without jobs at the mutant, the suite (`campaign verify`).
 2. Then a correctness review (the lead's).
@@ -56,6 +71,33 @@ is mutant/shutdown-applies-race/skip-early-close, Xapiand:4a39a6d5dc13 (pushed),
 | A4 | [artifact] docs/mechanisms/pool-shutdown.md |
 | A5 | 261225-043557-591404 (campaign verify: build-test); [ci] CI at the pushed head |
 
+## Findings (correctness review, round 0) and the lead's S1
+
+- F1 (blocking, fixed at Xapiand:c747d8f66): no index opens once the shutdown began. The check is at the top of the
+  pool's `h.resolve` (src/database/pool.cc, `make_host`), the first step of every open (new key, failed key's retry,
+  reopen after a close), under `shutdown_mtx_` (`shutdown_began`), which `begin_shutdown` holds while it sets
+  `shutdown_` and starts the closers. Class: every grouped index's group closes before its shutdown close chore.
+  Sites: wake_index, end_drop, pinned() past finished_, a failed slot's retry, a closing slot's reopen: all go through
+  run_open → resolve, so the one check covers them. Test: test_shutdown_applies's late_open arm (close_step seam holds
+  the closer past its snapshot; the late key's open is refused); fails without at mutant late-open. Lifecycle table:
+  two rows (an open in flight at the snapshot; an open that begins after it) and "No open after the snapshot".
+- F2 (non-blocking): stays as is (the lead's ruling).
+- F3 (fixed at c747d8f66, reshaped at a3b894e30): no busy fallback. A turn that does not come within
+  `CLOSE_TURN_TRY` (100 ms) is asked for again after the other keys' tries, until it comes; the key keeps the
+  closer's pin, so its catalog close cannot run first. Test: test_node's abandon cases (a turn held through the stop,
+  then released in the restart arm's path) and test_shutdown_applies.
+- F4 (fixed): each per-key close catches `engine::Error`, `std::exception` and `...`, and records the key failed;
+  the pin loop catches `...` too.
+- F5 (fixed): `join`'s report sorts and dedupes `failed` before it logs, so a key is named once.
+- S1 (lead, the round-0 suite 261225-043557-591404: test_node's two abandon cases, CHECK(names_the_abandoned_index)):
+  root cause: the closer waited for the held turn while holding its own pin, and the catalog's shutdown began only
+  after the whole walk, so `busy()` took its snapshot branch: "'abandon' (open, 2 pins)", no hold named. It also held
+  every later key of the partition from both closes behind that turn. Fix at a3b894e30: the closer pins every key of
+  its snapshot, starts `catalog.shutdown()`, then closes the pinned groups round-robin; `busy()` leaves the closers'
+  pins out (`Shutdown::held`), so the line reads "'abandon' (open, 1 pin, pinned)" again. Class: the stop's report
+  names every abandoned index by its other holders. Sites: busy()'s shutting-down branch and its snapshot branch
+  (both subtract the closers' pins). Test: the two test_node cases at the head.
+
 ## Result
 
 None yet.
@@ -66,6 +108,15 @@ None yet.
   built option B in this session (see Doing and Evidence).
 
 ## Rulings I made
+
+- Round 1, F1's shape: the refusal in `resolve`, not "close the group in open_blocking". It is one check before any
+  file is touched, and a group never opens, where the other shape opens a group to close it at once. No separate
+  drain of in-flight opens: the catalog registers a key's slot (`opening`) before its open runs `resolve`, and the
+  check and `begin_shutdown` share `shutdown_mtx_`, so an open that passed the check is in the closers' snapshot,
+  whose resident pin waits for that open to end.
+- Round 1, S1 and F3: the closers do not run their keys as concurrent tasks (when_all): the closer's
+  BlockingScheduler counts one turn per host (`TaskCounters::turns`), and without symmetric transfer two tasks could
+  interleave between a turn's grant and its release. The round-robin with a 100 ms try keeps one turn at a time.
 
 - The catch-up is the group's close itself (strata group.hh `close`: checkpoints until one covers the commit index,
   waiting on no peer), run under the turn; the closer skips the turn's ack=none barrier (`TurnUse::shutdown`). That
