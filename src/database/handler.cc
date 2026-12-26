@@ -2124,7 +2124,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 		std::rethrow_exception(eptr);
 	}
 
-	co_return 0;   // no shard holds it: a miss is a value, not a throw
+	throw engine::Error(engine::errc::doc_not_found, "Document not found");
 }
 
 
