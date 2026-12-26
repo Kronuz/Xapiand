@@ -774,9 +774,6 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 				co_await nudge(pool, *server, path, *holders, bound);   // deleted already: its holders are asked again
 				co_return sends != 0;   // this delete's tombstone, or a concurrent one's: deleted either way
 			}
-			if (sends != 0 && read.stamp().group != sent) {
-				co_return true;   // made anew: erased since a tombstone was sent, which only a delete does
-			}
 			if (unknowns == 2) {
 				unanswered(path, unknown_outcome);   // sent twice, neither read back
 			}
