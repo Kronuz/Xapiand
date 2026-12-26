@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on jobs 261225-174726-a8ca8a 261225-174727-71a846 261225-174729-109560 261225-174733-83ace3 261225-174735-8a5f45 261225-174737-b93227 (ready for review at 016921c78; D17 blocked on the owner)
+State: ready for review at 016921c78 (round 10's jobs done; D17 blocked on the owner)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -51,10 +51,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
+| A1 | at 016921c78 (D17 open, Blocked on): rotate-stall 261225-174726-a8ca8a 2 of 2 (retries 0 both runs; in-window p99 0.115/0.119 and 0.125/0.099 s; cache drops none at any node); retry-rule 261225-174729-109560, fails-without at no-unit-retry 261225-174733-83ace3; unit driver and bundle 261225-174735-8a5f45; fails-without driver at settle-on-reports-at-head 261225-171528-de8106, bundle at key-check-head-at-head 261225-171536-75ef37, rotate-stall at settle-on-reports 261225-171550-15d350 (unverified 1). Control: stall-control 261225-174727-71a846 (retries 0). |
 | A2 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A3 | <no evidence yet: formats only (step 1); the cluster tests come with step 3> |
 | A4 | docs/mechanisms/ca-replace.md (the bundle, the node, the driver, the routes, the kill points, the failure rows), at fe1ed57ed |
+
+Round 10, at 5c4b66424 (code 016921c78): rotate-stall a8ca8a passed 2 of 2, `retries 0` printed without -V, every generation 204, in-window p99 0.099-0.125 s (outside 0.097-0.111 s), cache drops empty before and after every stream; stall-control 71a846 passed, retries 0; retry-rule 109560 passed and failed at mutant no-unit-retry 83ace3 (rows "503 then 204", "503 twice": 1 run, 0 retry); unit driver and bundle 8a5f45 passed. D17 probe slow-stream b93227 failed as expected: 504 `shard rpc: aborted` across node1's (the receiver's) rotation, blob 404, `rotate_aborted` node1 1, retries 0, the same as the reviewer's 7a1a70: the case reproduces D17.
 
 Round 9, decider at 8fe3d75e1 (consensus 9093b49, make-before-break): **rotate-stall 261225-163731-9769f7 passed, 2 of 2 runs** (127.6 s, 135.6 s): both generations' streams landed and read back, no load call refused, 5xx or timed out, `rotate_aborted` 0, `unverified` 0 before each generation and across each settle; ctest printed no case output on the pass, so the in-window p99 comes from probe 261225-165821-32450e (rotate-stall twice and stall-control once, CA_STALL_REPORT in its out dir). stall-control 1d95d1 failed on A9 (next paragraph).
 
