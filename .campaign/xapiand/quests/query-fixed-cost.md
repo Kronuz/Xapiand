@@ -24,8 +24,8 @@ states how much of each C-wiki class's gap it closes.
   and with nested `twitter` and `twitter/user`. Each change's cut is proved by the per-stage stamp
   deltas under `strict` (A/A beside them); the wall before/after, median and p99, is the
   no-regression check, in `docs/perf/query-fixed-cost.md`.
-- A3 Moved to quest query-fixed-cost-table (lead, 2026-12-26, architecture review Xapiand:6b77e9b8d,
-  section 4): the final table is measured on master after this landing.
+(Criterion A3 moved to quest query-fixed-cost-table: lead, 2026-12-26, architecture review
+Xapiand:6b77e9b8d, section 4; the final table is measured on master after this landing.)
 - A4 The suite passes at the landed code; TSan on the changed request path when a change touches
   threads or loops.
 

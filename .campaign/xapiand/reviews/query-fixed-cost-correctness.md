@@ -128,3 +128,90 @@ F1 in detail:
 - The identity jobs (changes 1-6 and master against the head) and the r5 stage and wall jobs are A2's, still queued
   or running, and I did not read them. CI run 51966572889 at the head was still in progress.
 - No local sanitizer build: sanitizers are CI's, and F1 stands on CI's ASan row at the head's code.
+
+## Re-check: the correctness round (Commit 0852760b7)
+
+Commit: 0852760b7fd4a2176bb094a0a833f1cac4fd6721
+Verdict: APPROVE
+Date: 2026-12-26
+
+Scope: `git diff 4894fb683 0852760b7 -- src tests` (2bd0a5f6f the lease, b28ed336e the F2 checks and N2). 62f4e8a4a,
+the commit of the test, TSan and suite jobs, differs from the head only in the journal.
+
+### Evidence I relied on
+
+- 261226-151018-e57720: ASan + UBSan + LSan test_query_fixed_cost at the head, 192 checks, exit 0, no leak.
+- 261226-151020-413370: the same at a2cf10b53, which reverts only schema.h and schema/index.cc. It leaks 432 B in 6
+  allocations, all under `test_a_read_schema_is_shared_by_identity_on_a_thread_that_exits`'s thread (log:42501-42632).
+  That is F1's fails-without.
+- 261226-104707-c95bde: the sharing bypass e61fef36c (handler.cc:443 `false &&`, nothing else) fails at test:482.
+  261226-104703-169d23: the test passes at 62f4e8a4a.
+- 261226-104742-80657d: TSan of test_query_fixed_cost and test_index_delete at 62f4e8a4a, passed.
+  261226-104754-2a58fb: the suite with `-DASSERTS=ON`, 297/297 passed, so the lease asserts ran.
+- GitHub CI run 51977834289 at the head: "Unit tests under ASan + UBSan" succeeded. That is the row that failed at
+  c5231051c in all eight binaries, so F1 is closed beyond test_query_fixed_cost. The TSan, ASan, TSan-unit and E2E rows
+  also succeeded. "Build + unit + smoke" failed because the runner shut down mid-compile: `ninja: build stopped:
+  interrupted by user`, then exit 143. See N4 (log saved in `.scratch/xapiand/review-query-fixed-cost-fix/`).
+
+### Question 1: the lease
+
+- Every user of the spare holds a lease.
+  - `spare()` is called only by `Lease`'s constructor and destructor (schema/index.cc:99-128), and `SlotValues` now has
+    a default constructor and destructor (schema.h:562), so `~SlotValues` never touches the thread's spare.
+  - The only `SlotValues` is `Schema::map_values` (schema.h:688). Its `add` and `merge_geospatial_values` calls are all in
+    value.cc's `index_item`, which is reached only through the walk: `index_fields`, then `index_new_object`,
+    `index_memo` (plan.cc:201), `index_object` and `index_array`, all taking the builder's `engine::Document&`. The one
+    root call is index.cc:475, inside the lease that opens at index.cc:471, and `take` (index.cc:478) is also inside.
+  - update.cc:95 and :582 only `clear()` an empty SlotValues (no allocation).
+- It is exception-safe. The constructor is noexcept (swaps plus a noexcept `clear`, schema.h:586). If the walk throws,
+  unwinding runs `~Lease` before the catch (index.cc:492), which gives the buffers back and resets `lent`.
+- It is never held across a co_await. Schema::index's only suspensions are index.cc:271-272, 335-336 and 410, all
+  before line 471. `co_return` (index.cc:490) destroys the try block's locals before final suspend, on the same thread,
+  so a lease can never be borrowed on one thread and returned on another.
+- Re-entrancy (a nested index on one thread) cannot happen. The walk gets no `db_handler`, and its only uses
+  (index.cc:240-410) come before the lease, so no synchronous path re-enters `Schema::index` mid-walk. A coroutine
+  resumed inside another's walk would trip `assert(!s.lent)`, the same guard `BuilderLease` already has. In an NDEBUG
+  build a nested lease would only move capacity between buffers: no UB, no leak, since `~SlotValues` frees its own.
+- A read Schema in `ReadSchemas` now holds no thread-local state.
+  - Outside a lease its SlotValues holds the empty buffers the spare held during the walk. Either the spare's empties
+    came back from the constructor's swap, or they were freed in the >1 MiB branch.
+  - Its other members are heap `shared_ptr`s, strings, `specification_t`, and `memo_` set back to null
+    (index.cc:476, 494).
+  - `Region` is reached only through an explicit resource (handler.cc:3126-3200), never as a default allocator.
+  - So the thread-exit order of `read_schemas` (handler.cc:418) against `spare()`'s `Buffers` no longer matters, and
+    the LSan run at the head confirms it.
+
+### Question 2: the F2 checks
+
+- They test values.
+  - test:479-486 checks that the first read after a new version builds exactly one Schema (`built + 1`) and that the
+    next reads build none, while `size:3` and `color:blue` each find their document.
+  - The thread test checks by identity that two reads of one version get the same Schema and that a new version gets
+    a new one. It also checks content: the first version lacks `"size"`, the second has it, and `GET /thr/2` answers
+    200.
+- Each fails with the sharing bypassed. c95bde fails at test:482, where `built + 1` is never reached. Under the bypass
+  every `get_schema` builds a new Schema, so the thread test's `shared` and `renewed_shared` cannot hold either.
+
+### Question 3: N2
+
+- Production never sets the seam. The only assignments to `index_delete::step` are in tests (test_index_delete*,
+  test_query_fixed_cost, tests/cluster/test_cluster_parity_parts.cc). No file under src assigns it, and
+  `Seam::fn_` starts null (index_delete.h:121-150).
+- Skipping the await does not reorder a real delete. Tasks start lazily and finish by symmetric transfer
+  (.deps/task-src/task/coroutine.hh:44-59), so awaiting an unset seam's coroutine completed inline. Skipping it removes
+  one frame and no scheduler hop.
+- The shape is master's own: master's `at` has the same `if (index_delete::step)` guard over a plain `std::function`.
+- TSan 80657d ran test_index_delete, the seam's main user, at the head's code.
+
+### Findings
+
+| ID | Blocking | Kind | Status | Finding | Evidence |
+|---|---|---|---|---|---|
+| F1 | no | defect | closed | Read Schemas no longer hold the thread's spare: the buffers are lent only for the synchronous walk (index.cc:471), and `~SlotValues` is the default. | LSan e57720 clean, mutant 413370 leaks 432 B; CI 51977834289 ASan row green |
+| F2 | no | gap | closed | Sharing has positive checks of value and identity that fail when it is bypassed. | test:479-486 and the thread test; c95bde fails at test:482 |
+| N1 | no | nit | closed (no change, as offered) | The census counts a missing id at 404. | journal: Review findings |
+| N2 | no | nit | closed | The seam is awaited only when set, as on master. | index_delete.cc:376-378 |
+| N3 | no | nit | closed (no change) | The contributor answered: the map is per reactor, so one thread's `forget` cannot clear the others; the 64-entry cap bounds it. | journal: Review findings |
+| N4 | no | gap | open | CI's "Build + unit + smoke" row at the head was lost to a runner shutdown mid-compile (exit 143), not to a test. Local suite 2a58fb (same src) passed 297/297. The same row is also red on master at 2d5c8fbc0 and e50280421 (cause not read). Rerun the row before landing. | CI 51977834289 job 160707288328, log lines 3353-3355 |
+
+Not run: no new probes. The jobs above answer all three questions, and I left nothing running.
