@@ -1270,6 +1270,7 @@ void test_a_tombstone_that_conflicted_reads_the_delete_made() {
 		Faults faults("tombstone", index, index_delete::Fault::none);   // counts the sends
 		std::atomic<int> tombstonings{0};
 		std::atomic<int> ackings{0};
+		std::atomic<int> unknowns{0};
 		task::event reached;
 		task::event go;
 		index_delete::step = [&](std::string_view step) -> task::task<void> {
@@ -1278,6 +1279,8 @@ void test_a_tombstone_that_conflicted_reads_the_delete_made() {
 				co_await go;
 			} else if (step == "acking" && meanwhile == "tombstone" && ackings++ == 0) {
 				throw engine::Error(engine::errc::internal, "the test: the racing delete's leave fails before its ack");
+			} else if (step == "unknown") {
+				++unknowns;
 			}
 		};
 		Response deleted;
@@ -1301,6 +1304,7 @@ void test_a_tombstone_that_conflicted_reads_the_delete_made() {
 		show("delete", deleted);
 		CHECK_EQ(deleted.status, 204);
 		CHECK(sends == (std::vector<int>{0, 0}));   // the racing delete's, then this one's, which conflicted
+		CHECK_EQ(unknowns.load(), 0);   // a conflict, not an unknown answer
 		CHECK(root_read(index) == (meanwhile == "anew" ? RootOutcome::present : RootOutcome::absent));
 		const auto doc = call("GET", "/" + index + "/1");
 		show("the document", doc);
