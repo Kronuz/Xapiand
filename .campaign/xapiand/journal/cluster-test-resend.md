@@ -1,6 +1,6 @@
 # cluster-test-resend: journal
 
-State: ready for review at c6eb39f51fd4 (lead 2026-12-25: every criterion passed at this head; low risk, the lead reads the diff)
+State: ready for review at 307e93fe8de5 (lead 2026-12-25: master merged in, docs only; every criterion passed at c6eb39f51fd4, same code; CI green at 307e93fe8; low risk, the lead reads the diff)
 Quest: .campaign/xapiand/quests/cluster-test-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
