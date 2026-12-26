@@ -22,7 +22,7 @@ races no longer exist.
 | Thing | Owner | Rule |
 |---|---|---|
 | Whether a recorded index exists, and its incarnation | the root's record, the node's own root when it is alone | present, tombstoned or absent; nothing else decides it |
-| A recorded index's delete | one compare-and-set at the root that writes the tombstone | applied: 204. Absent: 404. Unknown before sending: 503, nothing touched. Unknown after sending: as today (503, the text says the outcome is unknown) |
+| A recorded index's delete | one compare-and-set at the root that writes the tombstone | applied: 204. Absent: 404. Unknown before sending: 503, nothing touched. Unknown after sending: read back within the request's deadline (a tombstone or no record: 204; at the stamp: sent once more; docs/mechanisms/index-delete.md, "A root write answered unknown") |
 | Removing a holder's files | that holder's leave | under its own remove gate, keyed by the record's groups, never bounded by a request past its first pin, resumed from the tombstone |
 | A node-local index (a `.` segment, `pool.cc:642`) | this node alone: no record | a local delete under the gate held to its end, inline (D6) |
 | The cluster `Node` | one object from `Server::start` to `Server::unbind` | the first token binds and serves its port in place (D8) |

@@ -18,7 +18,8 @@ The most frequent cause is H1: the tests check the open-deadline 503 as a failur
 `Retry-After: 1` (src/server/search_views.cc:4245-4246). It accounts for 8 of the 24 failures in the table and
 appears in 9 suites since 12-16 (`The index '...' did not open by the request's deadline`,
 src/database/pool.cc:2191-2201). One shared change, a single resend of that 503, removes those 8. Six more are the
-same try-again inside the server, where a root write's non-answer is not asked again (N1). That is a product fix.
+same try-again inside the server, where a root write's non-answer is not asked again (N1). root-write-not-leader
+(Xapiand:5bb1d531a) closed it (docs/dev/explore/root-write-retry.md).
 
 A suite runs four tests at once (ctest's parallel level in these jobs). Most of them are cluster cases of three or
 four nodes. Two or three suites from different quests often ran together: 35c253, 960063 and d52969 began within
@@ -35,7 +36,7 @@ below therefore loads the host with the flake set itself, four at a time.
 | test_index_delete_http | `a new index at the path` 503 `live/.__1 did not open` (079d39, a63dd7) | H1 | tests/test_index_delete_http.py:150, one send (its `until_placed` retry covers other setup calls) |
 | cluster_parity_delete_down | `FileNotFoundError: node3/x5` inside `holders()` (7a2bf1, 887dc7) | harness race | tests/cluster/test_cluster_parity.py:124-126: `exists()` and then `iterdir()` while node3 drops the directory the check waits for (:348) |
 | cluster_parity_delete_leader_down | `l5: 5 shard(s) x 1 placed` after the create's retry landed (8e1951) | H2 | test_cluster_parity.py:113-120, a 15 s wall bound; the check hides `placed_as`'s reason |
-| cluster_parity_delete_leader_down, _writers, _removed, _twice | DELETE 503 `The root did not answer the delete` in 0.4-5.5 s, before the 8 s budget (c17166; 0d1457, 0bfcc8, fbc84a; 0f27b1; 0aa6e6) | product (H1 inside the server) | the root write's non-answer is not asked again: hunt row "cluster tests fail only inside a loaded suite", root cause N1 (src/cluster/shard_map.cc:415 `serve`, membership_root.cc:710-714) |
+| cluster_parity_delete_leader_down, _writers, _removed, _twice | DELETE 503 `The root did not answer the delete` in 0.4-5.5 s, before the 8 s budget (c17166; 0d1457, 0bfcc8, fbc84a; 0f27b1; 0aa6e6) | product (H1 inside the server) | the root write's non-answer is not asked again: hunt row "cluster tests fail only inside a loaded suite", root cause N1, closed by root-write-not-leader (Xapiand:5bb1d531a; docs/dev/explore/root-write-retry.md) |
 | cluster_process_schema_deadline, _restore_deadline | 503 after 2.3-2.7 s, `The root's record of 'd0' is not available`: refused at the record read, not at the save (5dd886; 8e1951, 366fb1) | H3 | test_cluster_process.py:2836-2863: the cache probe (`cached()`) passes, then the record is dropped (`whole drops {'lead': 2}`) before the measured PUT |
 | cluster_process_admission | `the hot copy exits 4.48 s after it began admitting, within 3 s` (d52969) | H2 | test_cluster_process.py:1497-1509: the test's clock and polling, for a 2.5 s refusal timer |
 | cluster_root_close_in_flight | node3: `The cluster's root close did not end by the stop's deadline` and `unfinished writes abandoned`, at the teardown (6d6dae, 960063) | H3 (teardown order), suspect | tests/cluster/test_root_close.py:143-146 stops node2 and then node3, after node1 left; every node's deadline lines fail the case (test_cluster_process.py:3797-3800). Reproduced 3 of 66 rounds in E1 and E2; the teardown order is not proven, and the hunt-root-close job is on it |
@@ -126,10 +127,10 @@ Per class:
      between makes that stop an unheld one, so the case takes another of its `STOPS`, not a failure.
    - root_close_in_flight: keep each node's log on failure. Then decide between stopping the remaining nodes
      together and excluding the last node standing's deadline lines. That case belongs to the hunt-root-close job.
-5. Product, N1: a root write's non-answer is not asked again. `serve` (src/cluster/shard_map.cc:415) sends it as
-   unavailable, and membership_root.cc:710-714 and :852-861 do not tell "not proposed" from unknown. That is the
-   hunt row's root cause and a product quest of its own. It removes the 6 DELETE 503s in delete_leader_down,
-   _writers, _removed and _twice, which no test change should mask.
+5. Product, N1: a root write's non-answer is not asked again. root-write-not-leader (Xapiand:5bb1d531a) closed it:
+   a root write refused before it was proposed answers `unplaced` and is asked again, and every DELETE 503 in the
+   table came from a commit without it (docs/dev/explore/root-write-retry.md). The one outcome left, a tombstone
+   proposed and not read back (unknown), is read back before the delete answers (delete-unknown-reread).
 6. The open's tail (p99 2.5-8.0 s and a max of 11.4 s under this load, against 0.12 s alone, with the host's
    scheduler and disk prompt) is a mechanism question for a quest of its own. That quest should time the open's
    stages (record, founding, election, first commit) under this load. Shortening the tail removes H1's cause, but

@@ -128,11 +128,37 @@ std::exception) is logged and left to the next start or request: the DELETE whos
 |---|---|---|---|---|---|---|
 | present | the root's record (from the cache for `record` and `shards`) | tombstone at its stamp | drops if named | a tombstone: deleted, or 503 for a write | the record's schema | the record's shards |
 | absent | no record at a root index (`shards`: or a tombstone) | 404, nothing touched | nothing | no tombstone | unknown | local settings (a create places it); no slot |
-| unknown | no leader, no answer, a corrupt record, or `root()` unknown: no node (starting), an open node quiesced, a closed node unbound | 503 before any step | 503 | a write: 503; a read goes on | unknown | 503; a failed slot naming the index |
+| unknown | no leader, no answer, a corrupt record, or `root()` unknown: no node (starting), an open node quiesced, a closed node unbound | 503 before any step; a tombstone answered unknown is read back (below) | 503; an ack answered unknown is read back | a write: 503; a read goes on | unknown; a save answered unknown is read back | 503; a failed slot naming the index |
 
 `replace_attributes` answers `unknown` and `tombstones` nullopt when `root()` is unknown. `cluster::open` (a search fans out) reads the identity too, so a stopped open node answers 503 rather
 than its local shards. The pool's open of a shard reads the record itself (`IndexRecords::read_index`, whose unknown
 refuses with 503).
+
+### A root write answered unknown
+
+A root write conditioned on a stamp whose answer is unknown (proposed, its outcome not read back) is read back within
+its caller's deadline before the caller answers. The write is a compare-and-set at the stamp read and versions only
+grow, so a second send applies only if the first did not, and a read at the leader after it sees the first if it
+committed. Each write is sent at most twice, and a send after the first never past its deadline
+(`index_delete::send_root_write`); a second unknown answers 503 with the outcome-unknown text.
+
+| Write | The read finds | Answer |
+|---|---|---|
+| the delete's tombstone (`run`) | a tombstone, no record, or a record of another group (erased and made anew, which only a delete does) | 204: deleted, by this delete or a concurrent one |
+| | the record at the stamp sent, no tombstone | sent once more at that stamp |
+| | the same group at a newer version, no tombstone | sent at the new stamp, as a conflict is |
+| the leave's ack (`leave`) | a tombstone no longer naming this node, or no record | the ack made: the leave answers it left |
+| | the tombstone still naming this node | the drop and the ack again, at the stamp read |
+| the schema save (`SchemasLRU::record_schema`) | the bytes sent, at a newer version of the record's group | the save made |
+| | the record at the stamp sent | sent once more at that stamp |
+| | another stamp | a conflict: the caller reads the schema again |
+| any | no answer (the deadline) | 503, the outcome unknown |
+
+Two racing deletes may then both answer 204: DELETE is idempotent (RFC 9110, 9.2.2). `move_schema`
+(src/cluster/server.cc) answers an unknown save as a refusal; it is background work its caller retries, and keeps
+that. The seam `index_delete::fault` answers a send unknown, after sending it (`committed`) or unsent (`lost`); unset
+by a test, it is the process's switch `XAPIAND_ROOT_WRITE_FAULT`, each tombstone's first send, which the parity
+delete cases run under (tests/test_index_delete_node.cc drives each site).
 
 ## The decision and the atomic step
 
