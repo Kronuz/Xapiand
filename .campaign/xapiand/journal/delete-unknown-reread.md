@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: working (fix round 1: F1 F2 F3 F6 and the deadline case; probe 261226-031846-1e5c32 at Xapiand:c8248ffad)
+State: working (fix round 1 code done at Xapiand:6cde0e7ca, not yet run: its probe 261226-032356-fdb510 is queued; the round's evidence is submitted next)
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,12 +24,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   test_an_unknown_tombstone_reads_the_delete_made (F1 a, b), test_a_tombstone_that_conflicted_reads_the_delete_made
   (F3: tombstone, absent, anew), test_an_unknown_ack_is_sent_once_more (F2); the deadline case now holds the reactor
   at the second `tombstoning`, after its read, so only the guard stops send 1 (the third gap the review names, closed
-  whatever 261226-030209-23bc07 shows). Faults' hold dropped (unused).
+  whatever 261226-030209-23bc07 shows). Faults' hold dropped (unused). The F3 case also checks it took the conflict
+  branch (no `unknown` step), Xapiand:6cde0e7ca. Probe 261226-031846-1e5c32 was cancelled by the head's move; probe
+  261226-032356-fdb510 waits behind 56 queued jobs, so the round's evidence goes in without its result.
 
 ## Next
 
-1. Probe 261226-031846-1e5c32 (targeted build, the new and related node cases at Xapiand:c8248ffad) passes; then remake
-   the mutants from the code head and submit the round's evidence once.
+1. Submit the round's evidence at this head and its mutants; read the jobs when they end; fill Evidence; set State.
 
 ## Blocked on
 
