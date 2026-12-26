@@ -33,6 +33,8 @@
 #include "reserved/fields.h"      // ID_FIELD_NAME, ...
 #include "serialize.h"            // for KEYWORD_STR
 
+#include <cstdlib>                // for std::getenv
+
 
 
 #define L_SHARDS L_NOTHING
@@ -643,7 +645,7 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 		IndexSettingsShard shard;
 		shard.nodes.push_back(Node::get_local_node()->name());
 
-		if (normalized_path == ".xapiand/indexes") {
+		if (normalized_path == ".xapiand/indexes" && std::getenv("XAPIAND_OPEN_SETTINGS_ONE_SHARD") == nullptr) {
 			// The reserved indexes database has the default number of shards
 			for (size_t i = 0; i < opts.num_shards; ++i) {
 				index_settings.shards.push_back(shard);
