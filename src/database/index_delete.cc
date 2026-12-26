@@ -26,6 +26,7 @@
 #include <charconv>                        // for std::from_chars
 #include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
+#include <cstdlib>                         // for std::getenv
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
@@ -728,6 +729,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 		using Outcome = cluster::membership::RootRead::Outcome;
 		const auto began = std::chrono::steady_clock::now();
 		const auto ms = [began] { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count(); };
+		bool faulted = false;
 		for (int attempt = 0; attempt < 16; ++attempt) {
 			auto read = co_await server->read(path, bound);
 			cluster::trace::root_write("delete node=", server->node(), " path=", path, " coordinator=", coordinator, " attempt=", attempt,
@@ -751,8 +753,20 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 				// An empty tombstone is the erase: the record would go with its replicas left.
 				throw engine::Error(engine::errc::internal, strings::format("The root's record of index {} names no member: it is not deleted", repr(path)));
 			}
-			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders),
-				bound.deadline());
+			// Probe (XAPIAND_ROOT_WRITE_FAULT): the first send of a delete of a multi-node index answers unknown, after
+			// committing ("committed") or without being sent ("lost").
+			static const std::string fault = [] { const char* f = std::getenv("XAPIAND_ROOT_WRITE_FAULT"); return std::string(f ? f : ""); }();
+			const bool faulting = !faulted && holders.size() > 1 && (fault == "committed" || fault == "lost");
+			faulted = faulted || faulting;
+			cluster::membership::AttributesAnswer committed;
+			if (!(faulting && fault == "lost")) {
+				committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders),
+					bound.deadline());
+			}
+			if (faulting) {
+				cluster::trace::root_write("delete node=", server->node(), " path=", path, " fault=", fault, " answered=", int(committed.outcome));
+				committed = {};
+			}
 			cluster::trace::root_write("delete node=", server->node(), " path=", path, " attempt=", attempt, " replace=", int(committed.outcome),
 				" ms=", ms());
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
