@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: working (probe 261226-001053-8ab512: the new node cases)
+State: ready for review
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -13,7 +13,10 @@ One entry (a `-` bullet) per step, newest last; the live part of this journal (S
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - T1 code at Xapiand:4a190fb03 (the rule at the three sites, the seam, five node cases), docs at Xapiand:a77af7e59.
-  Probe 261226-001053-8ab512 builds and runs the new cases plus N22 and R6 (leave cases); fix what it shows.
+  Probe 261226-004401-fbfbae (targeted build): the five new cases pass (tombstone sends [0] committed, [0,1] lost;
+  every send lost: [0,1] then 503 outcome-unknown; 300 ms bound: [0], not sent again; ack [0,1] lost, [0] committed
+  with the leave answering true; schema [0] committed, [0,1] lost), and N22, R6 pass. 261226-001053-8ab512 timed out
+  in a fresh slot's full build (no result).
 
 ## Next
 
