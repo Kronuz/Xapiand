@@ -395,7 +395,7 @@ class ReadSchemas {
 public:
 	std::shared_ptr<Schema> get(std::string_view index, std::shared_ptr<const MsgPack> schema, std::string origin) {
 		auto it = built.find(index);
-		if (it != built.end() && it->second.schema->get_const_schema() == schema && it->second.origin == origin) {
+		if (it != built.end()) {
 			return it->second.schema;
 		}
 		const auto* version = schema.get();
