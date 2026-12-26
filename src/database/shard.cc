@@ -1842,6 +1842,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 						if (!one.write.finalised) {
 							if (auto record = finalise_write(prepared.record ? std::string_view(*prepared.record) : doc.get_data(), prepared.result)) {
 								prepared.record = std::move(record);
+								doc.set_data(*prepared.record);
 							}
 						}
 						one.command = command_write(prepared, &doc);
