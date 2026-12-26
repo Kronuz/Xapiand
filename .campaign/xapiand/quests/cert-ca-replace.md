@@ -69,6 +69,8 @@ Lead, 2026-12-24 (converge): ruling: Per the architecture review (reviews/cert-c
 
 Lead, 2026-12-25 (converge): ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it.
 
+Lead, 2026-12-25 (correction, design review D17): the 12-25 converge ruling's "a stream slower than 1 s/MiB" is wrong. The drain_by abort takes every started call with more than drain_by (30 s) left at a rotation: a stream over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at 64 MiB; probe 261225-172219-7a1a70, case slow-stream). Deriving drain_by from the longest started call's deadline gives 4103 s (STORED_UPLOAD_LIMIT at 8 s + 1 s/MiB), settle 68.5 min per replacement, so it is not built; D17 waits on the owner (options in the journal's Blocked on).
+
 ## May land early
 
 None.
