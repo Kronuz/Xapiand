@@ -1,6 +1,6 @@
 # cluster-test-resend: journal
 
-State: waiting on jobs 261225-172204-4c6ac6 261225-172207-2e3b41 261225-171946-beeeda 261225-171949-3e9ffa 261225-172401-8e427b
+State: ready for review at c6eb39f51fd4 (lead 2026-12-25: every criterion passed at this head; low risk, the lead reads the diff)
 Quest: .campaign/xapiand/quests/cluster-test-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,11 +24,11 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261225-172204-4c6ac6 (date tests, test_index_delete_http, cluster_process_single, which runs check_resent first), pending; 261225-172207-2e3b41 fails-without: cluster_process_single at mutant Xapiand:9dc1b8c6c (resent loops on every 503, the trial's form; dangling commit on Xapiand:c257513ac), pending |
-| A2 | 261225-171946-beeeda (cluster_parity_delete_down, ctest --repeat until-fail:20), pending |
-| A3 | 261225-171949-3e9ffa (admission, schema_deadline, restore_deadline, delete_leader_down, until-fail:10 each at -j4 beside E1's load: ~/.scratch/xapiand/cluster-test-resend/run_a3.sh, E1's load_probe.py 4 hogs and open_probe.py, with a TERM handler so their cleanup runs), pending |
+| A1 | 261225-172204-4c6ac6 (date tests, test_index_delete_http, cluster_process_single, which runs check_resent first), passed; 261225-172207-2e3b41 fails-without: cluster_process_single at mutant Xapiand:9dc1b8c6c (resent loops on every 503, the trial's form; dangling commit on Xapiand:c257513ac), failed as required |
+| A2 | 261225-183940-05433b (cluster_parity_delete_down, ctest --repeat until-fail:20, at c6eb39f51fd4), passed; 261225-171946-beeeda at 76135c1d6 passed too |
+| A3 | 261225-183944-cfa60e (at c6eb39f51fd4; 3e9ffa at 76135c1d6 passed too) (admission, schema_deadline, restore_deadline, delete_leader_down, until-fail:10 each at -j4 beside E1's load: ~/.scratch/xapiand/cluster-test-resend/run_a3.sh, E1's load_probe.py 4 hogs and open_probe.py, with a TERM handler so their cleanup runs), passed |
 | A4 | [artifact] docs/dev/flakes.md, section "A first write meets the open-deadline 503, and other loaded-suite races": the rule, its four sites, and the N1 exclusion of the parity DELETE cases (delete_leader_down, _writers, _removed, _twice keep one send; untouched in this diff) |
-| A5 | 261225-172401-8e427b (build-test at Xapiand:b54a1ffc6), pending |
+| A5 | 261225-182121-b6fa38 (build-test at c6eb39f51fd4), passed 293 of 293. 261225-172401-8e427b (b54a1ffc6) and 261225-174654-f433ab (c6eb39f51) failed 1 of 293 each on cluster_root_close_in_flight (node3: "root close did not end by the stop's deadline"); the lead's attribution: 261225-181015-d8494c failed 1 of 5 at the head, 261225-181023-5b4e1d passed 12 of 12 at master, and test_root_close.py uses no helper this quest changes: master's flake (root-close-answers-pending), not this quest |
 
 ## A3's runner (outside the file set: kept in scratch, hashed so the run can be repeated)
 
