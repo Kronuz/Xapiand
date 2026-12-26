@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: working
+State: working (probe 261226-001053-8ab512: the new node cases)
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,19 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- T1 code at Xapiand:4a190fb03 (the rule at the three sites, the seam, five node cases), docs at Xapiand:a77af7e59.
+  Probe 261226-001053-8ab512 builds and runs the new cases plus N22 and R6 (leave cases); fix what it shows.
 
 ## Next
 
-1. <step>
+1. Probe green: make the mutant branches (refs/heads/mutant/delete-unknown-reread/{tombstone,ack,schema,once-more,deadline}),
+   each the head with one site's fix undone; push the quest branch; set State ready for review; submit A1 (parity
+   cases under XAPIAND_ROOT_WRITE_FAULT=committed / lost, head and tombstone mutant, one job per mode), A2/A3 (node
+   cases, head and each mutant), A5 (`campaign verify`).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +47,17 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 The delete's re-read that finds a record of another group (erased and made anew since the unknown send, which
+  only a delete does) answers 204 and sends nothing: a re-send there would delete an index created after this
+  delete took effect. A1 says "a re-send at the stamp it read otherwise"; this narrows it for that one case, lead to
+  confirm. Same group at a newer version, no tombstone: sent at the new stamp (the first did not apply: a tombstone
+  stays one until erased).
+- R2 "At most once more" counts unknown answers: after a second unknown the read decides (tombstone, no record or
+  another group: 204) or the delete answers 503 outcome-unknown. A conflict answer stays the existing conflict loop
+  (16 attempts, the deadline).
+- R3 The seam is `index_delete::fault` (index_delete.h, beside `step`), asked per send with the write's name, path,
+  send number and deadline; `send_root_write` holds the one deadline guard (no send after the first at or past the
+  deadline). Unset by a test it defaults to XAPIAND_ROOT_WRITE_FAULT (committed|lost: each tombstone's first send), the
+  switch the parity cases run under; the explorer's probe also limited it to multi-node indexes, dropped here.
+- R4 The leave after an unknown ack re-runs its drop when the tombstone still names this node: the drop is idempotent
+  (a restart's resume runs it the same way).
