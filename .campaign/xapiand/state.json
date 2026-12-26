@@ -54816,7 +54816,10 @@
         "src/cluster/shard_map.h",
         "src/cluster/shard_map.cc",
         "src/manager.cc",
-        "src/database/wide_search.cc"
+        "src/database/wide_search.cc",
+        "src/database/handler.cc",
+        "src/database/handler.h",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -54826,12 +54829,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "code proven at 82ab8870e; its r3 timings rerun once changes 5-6 (indexing-allocations) and 2 (cert-ca-replace) are in, on a load loadstate.sh passes",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-25T08:02:11",
+      "updated": "2026-12-26T00:29:32",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
