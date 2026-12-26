@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: ready for review
+State: waiting on jobs 261226-051835-6739f4 261226-051838-8a3b8f 261226-051841-438924 261226-051844-a4f944 261226-051846-158edc 261226-051849-16bbf8 261226-051852-e79913 261226-051855-4f2c14 261226-051858-7c2aaa 261226-051900-4dcf58 261226-051903-bc6bdb 261226-051906-dfc3bd 261226-051909-ac377d 261226-051912-6c840a 261226-051918-354b60 261226-051920-651291 261226-051925-1e94ad
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -31,14 +31,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Probe 261226-032356-fdb510 (the new and related node cases at Xapiand:6cde0e7ca, the round's code) must pass first;
-   if it fails, fix and probe again. Once it passes: commit State "ready for review", then run
-   ~/.scratch/xapiand/delete-unknown-reread/submit.sh (the round's 16 evidence jobs: node and parity cases at the head,
-   each mutant's case `--fails-without`) and `campaign verify delete-unknown-reread --for A5`; set State "waiting on
-   jobs <ids>"; push the branch and the mutant refs. The mutants were remade at Xapiand:1bcda77a2 (journal-only past
-   the code); remake them with mutants.py only if the code changes.
-2. Read 261226-030209-23bc07 (the old deadline mutant at its old case) when it ends; whatever it shows, the reworked
-   deadline case and its new mutant decide A3's guard.
+1. Wait for the 17 jobs in State (`campaign wait --quest delete-unknown-reread`); each `--fails-without` job must fail at its mutant,
+   the head jobs and build-test 261226-051925-1e94ad must pass. The probe passed at the head's code. Then request review.
 
 ## Blocked on
 
@@ -55,16 +49,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261226-030123-1ea58f (parity delete cases x6, committed), 261226-030128-7ca4d4 (x6, lost), 261226-030118-81aed2 (node cases); fails without: 261226-030134-d35391, 261226-030139-81a4c1 (parity at mutant/tombstone), 261226-030145-f2523c (node case at mutant/tombstone): pending |
-| A2 | 261226-030118-81aed2 (ack and schema cases); fails without: 261226-030151-02d82f (mutant/ack), 261226-030157-0c6f54 (mutant/schema): pending |
-| A3 | 261226-030118-81aed2 (sends counted [0] / [0,1], none late; every send lost: [0,1]; 300 ms bound: [0]); fails without: 261226-030203-f4c737 (mutant/once-more), 261226-030209-23bc07 (mutant/deadline): pending |
+| A1 | 261226-051838-8a3b8f (parity delete cases x6, committed), 261226-051841-438924 (x6, lost), 261226-051835-6739f4 (node cases: unknown, conflicted); fails without: 261226-051844-a4f944, 261226-051846-158edc (parity at mutant/tombstone), 261226-051849-16bbf8 (tombstone), 261226-051852-e79913 (absent), 261226-051855-4f2c14 (anew), 261226-051858-7c2aaa (raced-absent), 261226-051900-4dcf58 (raced-tombstone), 261226-051903-bc6bdb (raced-anew): pending |
+| A2 | 261226-051835-6739f4 (node cases); fails without: 261226-051906-dfc3bd (mutant/ack), 261226-051909-ac377d (mutant/schema): pending |
+| A3 | 261226-051835-6739f4 (node cases); fails without: 261226-051912-6c840a (mutant/once-more), 261226-051918-354b60 (mutant/ack-twice), 261226-051920-651291 (mutant/deadline): pending |
 | A4 | [artifact] docs/mechanisms/index-delete.md (unknown row; "A root write answered unknown"), docs/design/one-delete.md (Ownership row), docs/dev/explore/loaded-suite-flakes.md (item 5, the table row, the H1 paragraph) at Xapiand:a77af7e59 |
-| A5 | 261226-030220-f31e6d (build-test): pending |
+| A5 | 261226-051925-1e94ad (build-test): pending |
 
-Mutants: refs/heads/mutant/delete-unknown-reread/{tombstone,ack,schema,once-more,deadline}, each the head
-Xapiand:c275cb274 with one fix undone (made by ~/.scratch/xapiand/delete-unknown-reread/mutants.py, plumbing only).
+Mutants: refs/heads/mutant/delete-unknown-reread/{tombstone,absent,anew,raced-absent,raced-tombstone,raced-anew,ack,schema,once-more,ack-twice,deadline}, remade at Xapiand:1bcda77a2, each with one fix undone (made by ~/.scratch/xapiand/delete-unknown-reread/mutants.py, plumbing only).
 Examined: probe 261226-001053-8ab512 (timed out in the fresh slot's full build, no result); probe
-261226-004401-fbfbae (passed).
+261226-004401-fbfbae (passed); probe 261226-032356-fdb510 (passed, exit 0, at Xapiand:6cde0e7ca, the head's code); old jobs 261226-030118-81aed2 .. 261226-030220-f31e6d, 261226-030203-f4c737, 261226-030209-23bc07 (ran the old code; superseded).
 
 ## Result
 
