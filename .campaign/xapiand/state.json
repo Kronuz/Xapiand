@@ -54900,6 +54900,35 @@
       "updated": "2026-12-26T08:58:24",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
+    "query-fixed-cost-table": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/query-fixed-cost-table.md",
+        ".scratch/xapiand/query-fixed-cost-table/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "query-fixed-cost"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "The query-fixed-cost final table on master: C-logs agg cells at 0.8x X, C-wiki classes stated (split from query-fixed-cost)",
+      "updated": "2026-12-26T08:58:48"
+    },
     "query-floor": {
       "accepted": {
         "design": {
