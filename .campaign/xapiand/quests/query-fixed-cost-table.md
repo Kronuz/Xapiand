@@ -5,32 +5,34 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+The final table of query-fixed-cost's work, measured on master after it lands: the C-logs agg_terms and
+agg_stats cells against X, and every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut
+stated per class, on clean loads, in `docs/perf/query-fixed-cost-table.md`. Split from query-fixed-cost
+(its former A3) by the architecture review Xapiand:6b77e9b8d, section 4.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The final table under `exclusive` on master's candidate: the C-logs agg cells at most 0.8x X at
+  p50 and p99 over at least five rounds (the median round decides; fixed cost has no role there); every
+  C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per class (median, not
+  mean); losses stated; Linux VM rows beside them (cross-platform rule), not gating. Each load is held
+  through its stop until its merges commit and passes loadstate.sh unchanged.
+- A2 [artifact] `docs/perf/query-fixed-cost-table.md`: the table, each row naming its job, commit and
+  the sha256 of the binaries it ran.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes the query path query-fixed-cost lands; changes no code.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-26: a miss by the rounds' spread (0.60-1.32 of X on C-logs, review F6) is
+  speed-floor's row, never a code round here.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The harness under .scratch.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 The table (performance, strong tier, high effort).

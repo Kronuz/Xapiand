@@ -5,32 +5,32 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+query-fixed-cost's two server-dependent halves, never built because cert-ca-replace holds
+src/cluster/server.{h,cc}: change 2's second condition (the synchronous "cached, no tombstone" answer
+through a Server method beside the view's bit, shard_map.cc:206) and change 4's skip of `Server::shards`
+in `_impl` (a Server method for the own-root state). Started only if query-fixed-cost's stage-delta job's
+`pa` arm still shows 2 us or more in the gates-and-records or the resolve stage; otherwise dropped with a
+PLAN row (architecture review Xapiand:6b77e9b8d, section 4).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 Each half's cut proved by the per-stage stamp deltas under `strict` with an A/A beside them, on a
+  clean C-wiki load, and an identity test across builds with a mutant, as query-fixed-cost's A2.
+- A2 The suite passes at the landed code; TSan on the changed request path.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes cluster::Server; changes no wire or disk format and no response byte.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-26: start only on the 2 us condition above; the measurement that decides it is
+  query-fixed-cost's stage-delta job.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+- T1 Both halves (implementation, strong tier, high effort).
