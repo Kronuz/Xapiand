@@ -791,9 +791,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			auto committed = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("tombstone", path, sends++, deadline,
 				[&] { return server->replace_attributes(path, read.stamp(), cluster::tombstone(holders), deadline); });
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
-				++unknowns;   // read again: the tombstone is a replace at the stamp read, so at most one send applies
-				co_await at("unknown");
-				continue;
+				unanswered(path, unknown_outcome);
 			}
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
 				continue;
