@@ -43,9 +43,13 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "database/data.h"
+#include "database/flags.h"
 #include "database/handler.h"
 #include "database/index_delete.h"
+#include "database/schema.h"
 #include "endpoint.h"
+#include "engine/sync.h"
 #include "index_resolver_lru.h"
 #include "manager.h"
 #include "opts.h"
@@ -504,6 +508,46 @@ void test_a_read_schema_is_built_once_per_version() {
 }
 
 
+// A thread's reads of one schema version share one Schema, by identity, and a new version's read gets a new one with
+// the new field. The thread reads, indexes, reads the new version and exits: its kept read Schemas outlive its walks.
+void test_a_read_schema_is_shared_by_identity_on_a_thread_that_exits() {
+	RunningNode node("query_fixed_cost_schema_thread");
+	REQUIRE(node.ready());
+	Connection conn(node.port());
+	REQUIRE(ok(conn.call("PUT", "/thr/1?commit", R"({"color": "red-red-red-red-red-red"})")));
+	bool shared = false, renewed = false, renewed_shared = false, had_size = true, has_size = false, failed = true;
+	std::thread reader([&] {
+		try {
+			const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr")));
+			DatabaseHandler read(endpoints, cluster::unrequested, DB_OPEN);
+			const auto first = engine::sync_wait(read.get_schema());
+			shared = engine::sync_wait(read.get_schema()) == first;
+			had_size = has(first->get_full().to_string(), "\"size\"");
+			{
+				const auto writable = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr"), true));
+				DatabaseHandler write(writable, cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
+				const auto body = MsgPack({{"color", "blue-blue-blue-blue-blue-blue"}, {"size", 3}, {"tag", "a-keyword-long-enough-to-grow"}});
+				engine::sync_wait(write.index(MsgPack("2"), UNKNOWN_REVISION, true, body, true, json_type));
+			}
+			const auto second = engine::sync_wait(read.get_schema());
+			renewed = second != first;
+			renewed_shared = engine::sync_wait(read.get_schema()) == second;
+			has_size = has(second->get_full().to_string(), "\"size\"");
+			failed = false;
+		} catch (...) {
+		}
+	});
+	reader.join();
+	CHECK_FALSE(failed);
+	CHECK(shared);           // the second read of a version gets the first's Schema
+	CHECK_FALSE(had_size);
+	CHECK(renewed);          // a new version: a new Schema
+	CHECK(renewed_shared);
+	CHECK(has_size);
+	CHECK_EQ(conn.call("GET", "/thr/2").status, 200);
+}
+
+
 // ---- change 6: not found by value ----
 
 // A GET or HEAD of an id no document has answers 404 by value, in the bytes the not-found throw answers with (a
@@ -553,5 +597,6 @@ TEST_MAIN(
 	test_a_latency_summary_child_is_found_once_per_reactor,
 	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle,
 	test_a_read_schema_is_built_once_per_version,
+	test_a_read_schema_is_shared_by_identity_on_a_thread_that_exits,
 	test_a_missing_document_answers_by_value
 )
