@@ -626,7 +626,7 @@ add_compile_definitions(
 # Xapiand's wrapper is the one found.
 # hashes: the commit with wordwise::hash32, which strata needs.
 FetchContent_Declare(hashes       GIT_REPOSITORY https://github.com/Kronuz/hashes.git       GIT_TAG 423c8cc1da989cfa9692250567911d288b49092e)
-FetchContent_Declare(msgpack GIT_REPOSITORY https://github.com/Kronuz/msgpack.git GIT_TAG c3a7b3617effdc028a659fa623147071b9f0db3b) # msgpack main: one index pool per map (c3a7b36)
+FetchContent_Declare(msgpack GIT_REPOSITORY https://github.com/Kronuz/msgpack.git GIT_TAG 1e9aaaf4ac5bfefa97c51d6f5884c1f3b61f80a5)
 FetchContent_MakeAvailable(msgpack)
 include_directories("${msgpack_SOURCE_DIR}")
 add_compile_definitions(MSGPACK_EXCEPTION_HEADER="xapiand_exception.h")
@@ -755,7 +755,7 @@ FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.gi
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG c4d6fabd3e01dca44a364a0146119c3b0b17a651)  # completion main: journal 9e507b4's and faultlab b07c702's pin
 FetchContent_Declare(termdict GIT_REPOSITORY https://github.com/Kronuz/termdict.git GIT_TAG 3f13708090690371c959c09ffeb2c882c4c49a5f)  # termdict main: prospect 4e676ab's pin (cursor::seek(from, visit) for term expansion)
 FetchContent_Declare(automata GIT_REPOSITORY https://github.com/Kronuz/automata.git GIT_TAG a289a073d7dfae10ca6226abaa53e4ce459fedc5)  # automata main: prospect 4e676ab's pin
-FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG 00012a95c23da2c7667c80b2c1754cffbc93d4a8)  # prospect main: a document's bytes borrowed until apply returns (7b0b2fc), one positions reader per merge input (de44b66)
+FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG 0113374648961df1ff42a0c0fbbf9d68b2c1e27c)  # prospect main: a document's bytes borrowed until apply returns (7b0b2fc)
 FetchContent_MakeAvailable(prospect)
 
 # strings: Xapiand files historically obtained log.h transitively through strings.hh
