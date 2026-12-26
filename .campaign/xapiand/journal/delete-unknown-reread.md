@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: ready for review
+State: waiting on jobs 261226-030118-81aed2 261226-030123-1ea58f 261226-030128-7ca4d4 261226-030134-d35391 261226-030139-81a4c1 261226-030145-f2523c 261226-030151-02d82f 261226-030157-0c6f54 261226-030203-f4c737 261226-030209-23bc07 261226-030220-f31e6d
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,10 +20,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Probe green: make the mutant branches (refs/heads/mutant/delete-unknown-reread/{tombstone,ack,schema,once-more,deadline}),
-   each the head with one site's fix undone; push the quest branch; set State ready for review; submit A1 (parity
-   cases under XAPIAND_ROOT_WRITE_FAULT=committed / lost, head and tombstone mutant, one job per mode), A2/A3 (node
-   cases, head and each mutant), A5 (`campaign verify`).
+1. Read the jobs at Xapiand:c275cb274 when they end; fill Evidence; State "ready for review at <head>".
 
 ## Blocked on
 
@@ -40,7 +37,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261226-030123-1ea58f (parity delete cases x6, committed), 261226-030128-7ca4d4 (x6, lost), 261226-030118-81aed2 (node cases); fails without: 261226-030134-d35391, 261226-030139-81a4c1 (parity at mutant/tombstone), 261226-030145-f2523c (node case at mutant/tombstone): pending |
+| A2 | 261226-030118-81aed2 (ack and schema cases); fails without: 261226-030151-02d82f (mutant/ack), 261226-030157-0c6f54 (mutant/schema): pending |
+| A3 | 261226-030118-81aed2 (sends counted [0] / [0,1], none late; every send lost: [0,1]; 300 ms bound: [0]); fails without: 261226-030203-f4c737 (mutant/once-more), 261226-030209-23bc07 (mutant/deadline): pending |
+| A4 | [artifact] docs/mechanisms/index-delete.md (unknown row; "A root write answered unknown"), docs/design/one-delete.md (Ownership row), docs/dev/explore/loaded-suite-flakes.md (item 5, the table row, the H1 paragraph) at Xapiand:a77af7e59 |
+| A5 | 261226-030220-f31e6d (build-test): pending |
+
+Mutants: refs/heads/mutant/delete-unknown-reread/{tombstone,ack,schema,once-more,deadline}, each the head
+Xapiand:c275cb274 with one fix undone (made by ~/.scratch/xapiand/delete-unknown-reread/mutants.py, plumbing only).
+Examined: probe 261226-001053-8ab512 (timed out in the fresh slot's full build, no result); probe
+261226-004401-fbfbae (passed).
 
 ## Result
 
