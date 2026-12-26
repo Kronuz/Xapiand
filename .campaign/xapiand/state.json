@@ -54847,7 +54847,7 @@
     "query-fixed-cost": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-26T15:48:44",
+          "at": "2026-12-26T15:50:49",
           "base": "d926a811b8c6d802cbd5d97de9a95a7fa614d2a2",
           "blobs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "100644:9be8b9607aa2e636465060419d8700130425b071",
@@ -54887,7 +54887,7 @@
           },
           "by": "review",
           "commit": "0852760b7fd4a2176bb094a0a833f1cac4fd6721",
-          "criteria": "c84a583c7f475355",
+          "criteria": "2ff70df213ce356f",
           "diffs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "f1b2233fc980e52a",
             ".scratch/xapiand/query-fixed-cost/delta.py": "392a8991214d7252",
@@ -55090,7 +55090,7 @@
       "risk": "high",
       "status": "review",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T15:50:46",
+      "updated": "2026-12-26T15:50:49",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
