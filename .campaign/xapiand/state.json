@@ -30477,7 +30477,6 @@
         "tests/test_index_delete_mutants.sh",
         "docs/mechanisms/index-delete.md",
         "docs/design/one-delete.md",
-        "docs/dev/flakes.md",
         "docs/dev/explore/loaded-suite-flakes.md"
       ],
       "landed": [],
@@ -30489,7 +30488,7 @@
       "risk": "normal",
       "status": "planned",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-25T23:57:05"
+      "updated": "2026-12-25T23:58:06"
     },
     "dir-shared-lock": {
       "accepted": {
