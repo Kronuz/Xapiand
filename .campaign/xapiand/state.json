@@ -18874,6 +18874,18 @@
         "todo": "9ea3cd53"
       },
       "text": "to do, critical path first:\ntodo: answer query-fixed-cost (its journal waits on the lead: blocked on lead: change 1 not proved by the r5 reading rule (revert it, or a recorded weakening of A2); the C-logs rows a95a96, f4b57f pending, stated beside; it asks: - Lead: change 1 (the Accept set kept per header value) has no proved cut. By the r5 reading rule written before any number, a change's stage must cut more than its A/A on 3 of the 4 C-wiki query classes. Change 1's header replay does so on 1 of 4: and/search -1.0 us against an A/A of 0.2. On and/c\u2026; new): `campaign status query-fixed-cost`, answer it (`campaign message query-fixed-cost TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T16:05:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T16:05:24",
+      "by": "lead",
+      "closed": "consensus-spki-pin (planned, not started) consumes rpc-lane only for peer SPKI authentication (quest file lines 9, 30), not the lazy learner's wake; no --after added. It pins consensus at whatever commit is current when it starts and runs the cluster suite there.",
+      "id": "msg-1488",
+      "text": "detent:consensus-lazy-learner-rest (consensus repo, branch quest/detent/consensus-lazy-learner-rest) changes contract consensus:rpc-lane, which xapiand:consensus-spki-pin consumes: a lazy learner whose last frame commits a Configuration entry now rests under a resting leader (AppendNoOp wake). Order with --after detent:consensus-lazy-learner-rest if your quest depends on rpc-lane wake behavior."
     }
   ],
   "pins": [
