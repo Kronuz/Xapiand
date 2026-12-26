@@ -446,15 +446,7 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 		if (replaced.outcome != Outcome::unknown) {
 			break;
 		}
-		auto current = co_await records->read(std::string(index), true, deadline);
-		if (current.state != State::present) {
-			throw unavailable();
-		}
-		if (current.group != record.group || current.version != record.version) {
-			const bool made = current.group == record.group && current.version > record.version && current.attributes == attributes;
-			replaced = {made ? Outcome::applied : Outcome::conflict, std::move(current)};
-			break;
-		}
+		break;
 	}
 	if (replaced.outcome == Outcome::unknown || replaced.current.state != State::present) {
 		throw unavailable();
