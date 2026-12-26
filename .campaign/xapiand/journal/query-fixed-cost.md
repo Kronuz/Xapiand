@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: blocked on lead: change 1 not proved by the r5 reading rule (revert it, or a recorded weakening of A2); the C-logs rows a95a96, f4b57f pending, stated beside
+State: ready for review
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,8 +20,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The lead's ruling on change 1 (Blocked on). If reverted: revert b19a26307's change with its mutant and identity
-   job, rerun the head's test; if kept by a weakening of A2: record its id under Evidence.
+1. Change 1 reverted at 250827305 (the lead's ruling): the head's test, suite and identity jobs at the new head.
 2. When a95a96 (C-logs stage) and f4b57f (C-logs wall) report: add their rows beside the C-wiki ones in
    docs/perf/query-fixed-cost.md ("r5"), stated, not gating.
 
@@ -41,12 +40,6 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead: change 1 (the Accept set kept per header value) has no proved cut. By the r5 reading rule written before
-  any number, a change's stage must cut more than its A/A on 3 of the 4 C-wiki query classes. Change 1's header replay
-  does so on 1 of 4: and/search -1.0 us against an A/A of 0.2. On and/count it reads +0.1 (A/A 0.2), on phrase/count
-  +0.1 (0.3), on phrase/search -0.2 (0.3). The rule's options: (a) revert change 1 with its mutant and identity job;
-  (b) keep it by a recorded weakening of A2. Recommendation: (a), since it was predicted at 3-4 us and does not
-  measure. The other five changes are proved (perf note, "r5").
 - Earlier, the lead's: The lead's: the converge item (a design-lens APPROVE of the 2026-12-26 ruling) and the
   correctness review (the review names src/database/handler.cc:418, 444-448, change 5's `thread_local` map read after a
   `co_await`, for that lens). Change 2's condition 2 and change 4's `Server::shards` skip moved to
@@ -92,6 +85,18 @@ and changes 1-5 cut 10-15 us: 21-32% of and/count's gap, 15-23% phrase/count, 11
 phrase/search, 6-9% phrase/count p99; under 1% and 10-16% of the agg cells' per-round gaps. Docs as A1's row.
 
 ## Rulings I made
+
+- Lead, 2026-12-26 (on the Blocked-on item): option (a). The pre-stated r5 reading rule decides: change 1 cut its
+  stage beyond its A/A on 1 of 4 C-wiki query classes, so it is reverted (250827305, a new commit; changes 2-6 kept).
+  Measured beats argued; no weakening of A2.
+- Revert: TSan and LSan are not resubmitted. The revert removes change 1's own lines only (search_views.cc's Accept
+  map and default set, the header's pointer member and counter, its test) and restores master's per-request
+  accept_set; it touches no code TSan 80657d or the LSan pair cover beyond them.
+- Revert: the identity jobs are new submissions of f169b5 and daec40's build and command (qfc_build4.sh, idpair.sh,
+  3 draws) with `at=` the new head, not `campaign job rerun`: their command names the e0a942c58 binary, so a rerun
+  at the head would compare the same two builds again.
+- Revert: the ~/.scratch harness joined the tracked .scratch at a952696ec (harness/, SHA256SUMS), per the r4b/r4c/r5
+  rulings below, since the revert moves the code tree anyway.
 
 - Correctness round: fix (a) touches src/database/schema.h and schema/index.cc, outside the file set at the start;
   I asked the lead (msg-1485), who added both to the set; the fix was committed after that.
