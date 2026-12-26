@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review at Xapiand:ed4735726 (the B9 round: the seal follows the contents; jobs being queued)
+State: waiting on jobs 261225-204359-75e669 261225-204403-2d93aa 261225-204355-a223b2 261225-204357-6f795d 261225-204406-5924b2 261225-204410-9237f4 261225-204412-6c7121 (ready for review at Xapiand:ed4735726, the B9 round; jobs at Xapiand:1d76670e6, same code)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,7 +93,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A3, the B9 round (Xapiand:ed4735726) | pending: JOBS_PENDING |
+| A3, the B9 round (Xapiand:ed4735726; jobs at 1d76670e6) | pending: 261225-204359-75e669 (the seal death cells, Debug test_engine_document), 261225-204403-2d93aa (`--fails-without` at mutant seal-assign-unguarded, Xapiand:a5d52dbfb: the assignment and move cells must FAIL), 261225-204355-a223b2 (Debug guard run, 254f0e's command; seal_run now checks the parallel apply), 261225-204357-6f795d (ASan, a8587a's), 261225-204406-5924b2 (A3 proof, fa7a05's, with the loads' `ok` check and the 91.06 bar), 261225-204410-9237f4 (its `--fails-without` at mutant a3-without-pins-2, Xapiand:1ab82e466: the head with 59d2f6a69's two pins), build-test 261225-204412-6c7121 (`campaign verify`) |
 | A3, fails without (still hold: they revert code this round does not change) | 261224-120300-8a27c8, 261224-120314-c07542, 261224-120321-bc67d7, 261224-120331-6b3062, 261224-130344-8b42aa, 261224-130351-5cbe16, 261224-130358-457731, 261224-130405-c84b78, 261225-123703-6d3260, 261225-123709-52dbb6, 261225-133007-18204b, 261225-163737-fe8a45, 261225-191204-f4fbf0, 261225-192720-532263, 261225-192725-310a2a |
 | S1 design, B1 (msgpack:4da816d; design at Xapiand:e77070809) | landed as msgpack-map-pool (msgpack:c3a7b36); its row's jobs: 261224-194342-a548d2, 261224-194344-8604d6, 261224-194345-453015, 261224-194346-bec0e6, 261224-162908-08eab6 |
 
