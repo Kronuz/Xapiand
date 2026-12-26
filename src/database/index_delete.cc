@@ -682,9 +682,7 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 		auto acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
 			[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
-			++unknowns;
-			left = mine;
-			continue;
+			unanswered(path, "the leave's ack");
 		}
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
 			co_return mine;
