@@ -26,6 +26,7 @@
 #include <charconv>                        // for std::from_chars
 #include <chrono>                          // for std::chrono::seconds
 #include <cstdint>                         // for std::uint64_t
+#include <cstdlib>                         // for std::getenv
 #include <exception>                       // for std::exception_ptr, std::rethrow_exception
 #include <filesystem>                      // for std::filesystem
 #include <fstream>                         // for std::ifstream
@@ -36,6 +37,7 @@
 #include <optional>                        // for std::optional
 #include <set>                             // for std::set
 #include <string>                          // for std::string
+#include <string_view>                     // for std::string_view
 #include <utility>                         // for std::exchange, std::move
 
 #include "cluster/deadline.h"              // for cluster::WaitBound, cluster::unrequested
@@ -630,12 +632,16 @@ shard_keys(const std::string& path, const strata::placement::namespace_record& r
 // This node's leave of `path`'s tombstone: its replicas of the record's groups, then its ack, which erases the record
 // when it is the last. Its drop runs under its own remove gate, at the record read under it: while that tombstone names
 // this node nothing erases it, so the path is not created again, and a second leave here reads it without this node.
-// The ack and the erase are replaces at the stamp read, with no gate held. False when the tombstone does not name
-// this node (left already, or no delete).
+// The ack and the erase are replaces at the stamp read, with no gate held; an ack answered unknown is read back: a
+// tombstone no longer naming this node (or no record) is the ack made, else it is sent once more. False when the
+// tombstone does not name this node (left already, or no delete).
 task::task<bool>
 leave(DatabasePool& pool, cluster::Server& server, const std::string& path, cluster::WaitBound bound)
 {
 	const NodeId self = server.node();
+	int sends = 0;
+	int unknowns = 0;   // acks answered unknown: each may have committed, the next read tells
+	bool left = false;  // the last such ack was this node's leave
 	for (int attempt = 0; attempt < 16; ++attempt) {
 		cluster::membership::RootRead read;
 		std::vector<NodeId> holders;
@@ -644,17 +650,23 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 			auto gate = co_await pool.gates().remove(path);
 			read = co_await server.read(path, bound);
 			if (read.outcome == cluster::membership::RootRead::Outcome::unknown) {
-				unanswered(path, "the leave");
+				unanswered(path, unknowns != 0 ? "the leave's ack" : "the leave");
 			}
 			if (read.outcome != cluster::membership::RootRead::Outcome::present) {
-				co_return false;   // absent
+				co_return left;   // absent: erased, by this node's ack when one was answered unknown
 			}
 			auto named = cluster::tombstone_holders(read.record->attributes);
 			if (!named) {
-				co_return false;
+				co_return left;
 			}
 			holders = std::move(*named);
 			mine = std::find(holders.begin(), holders.end(), self) != holders.end();
+			if (!mine && !holders.empty()) {
+				co_return left;   // not named: left already (by this leave's ack, when it was answered unknown)
+			}
+			if (unknowns == 2) {
+				unanswered(path, "the leave's ack");   // sent twice, neither read back
+			}
 			if (mine) {
 				std::vector<std::uint64_t> groups;
 				for (const auto& shard : read.record->shards) {
@@ -664,15 +676,15 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 				holders.erase(std::find(holders.begin(), holders.end(), self));
 			}
 		}
-		if (!mine && !holders.empty()) {
-			co_return false;
-		}
 		co_await at("acking");
 		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
-		auto acked = co_await server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)),
-			bound.deadline());
+		const auto deadline = bound.deadline();
+		auto acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
+			[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
-			unanswered(path, "the leave's ack");
+			++unknowns;
+			left = mine;
+			continue;
 		}
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::applied) {
 			co_return mine;
@@ -718,6 +730,21 @@ std::set<std::string, std::less<>> leaving;   // the paths a detached leave runs
 }  // namespace
 
 
+// The process's switch for the fault seam (XAPIAND_ROOT_WRITE_FAULT), which a cluster test sets on every node.
+std::function<index_delete::Fault(std::string_view, std::string_view, int, std::chrono::steady_clock::time_point)> index_delete::fault = [] {
+	const char* text = std::getenv("XAPIAND_ROOT_WRITE_FAULT");
+	const std::string_view mode = text != nullptr ? text : "";
+	const auto injected = mode == "committed" ? Fault::committed : mode == "lost" ? Fault::lost : Fault::none;
+	decltype(index_delete::fault) seam;
+	if (injected != Fault::none) {
+		seam = [injected](std::string_view write, std::string_view, int send, std::chrono::steady_clock::time_point) {
+			return write == "tombstone" && send == 0 ? injected : Fault::none;
+		};
+	}
+	return seam;
+}();
+
+
 task::task<bool>
 index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBound bound, task::cancel_token cancel, bool coordinator)
 {
@@ -725,31 +752,44 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 
 	if (auto* server = cluster_of(path)) {
 		using Outcome = cluster::membership::RootRead::Outcome;
+		constexpr std::string_view unknown_outcome = "the delete (its outcome is unknown: a retry deletes it or finds it deleted)";
+		int sends = 0;
+		int unknowns = 0;   // tombstones answered unknown: each may have committed, the next read tells
+		std::uint64_t sent = 0;   // the group of the record the last tombstone was sent at
 		for (int attempt = 0; attempt < 16; ++attempt) {
 			auto read = co_await server->read(path, bound);
 			if (read.outcome == Outcome::unknown) {
-				unanswered(path, "the delete: nothing is deleted");   // before any step: no gate, drop or intent
+				unanswered(path, unknowns != 0 ? unknown_outcome : "the delete: nothing is deleted");   // the first: before any step
 			}
 			if (!coordinator) {
 				co_return co_await leave(pool, *server, path, bound);
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
-				co_return false;   // no record, no stamp, no step: 404, and a create made meanwhile keeps everything
+				co_return unknowns != 0;   // erased since a tombstone answered unknown; else 404, no step, a create meanwhile kept
 			}
 			if (auto holders = cluster::tombstone_holders(read.record->attributes)) {
 				co_await nudge(pool, *server, path, *holders, bound);   // deleted already: its holders are asked again
-				co_return false;
+				co_return unknowns != 0;   // this delete's tombstone, or a concurrent one's: deleted either way
+			}
+			if (unknowns != 0 && read.stamp().group != sent) {
+				co_return true;   // made anew: erased since the send answered unknown, which only a delete does
+			}
+			if (unknowns == 2) {
+				unanswered(path, unknown_outcome);   // sent twice, neither read back
 			}
 			const auto holders = holders_of(*read.record);
 			if (holders.empty()) {
 				// An empty tombstone is the erase: the record would go with its replicas left.
 				throw engine::Error(engine::errc::internal, strings::format("The root's record of index {} names no member: it is not deleted", repr(path)));
 			}
-			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders),
-				bound.deadline());
+			const auto deadline = bound.deadline();
+			sent = read.stamp().group;
+			auto committed = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("tombstone", path, sends++, deadline,
+				[&] { return server->replace_attributes(path, read.stamp(), cluster::tombstone(holders), deadline); });
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
-				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
+				++unknowns;   // read again: the tombstone is a replace at the stamp read, so at most one send applies
+				continue;
 			}
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
 				continue;

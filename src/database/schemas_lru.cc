@@ -436,7 +436,26 @@ SchemasLRU::record_schema([[maybe_unused]] const char* prefix, bool writable, co
 	if (records == nullptr) {
 		throw unavailable();
 	}
-	auto replaced = co_await records->replace(std::string(index), record.group, record.version, next->serialize(), deadline);
+	// A save answered unknown is read back: the record holding the bytes sent, at a newer version of its group, is the
+	// save made; at the stamp sent, it is sent once more; at another stamp, it is a conflict.
+	const auto attributes = next->serialize();
+	SchemaRecords::Replaced replaced;
+	for (int send = 0; send != 2; ++send) {
+		replaced = co_await index_delete::send_root_write<SchemaRecords::Replaced>("schema", index, send, deadline,
+			[&] { return records->replace(std::string(index), record.group, record.version, attributes, deadline); });
+		if (replaced.outcome != Outcome::unknown) {
+			break;
+		}
+		auto current = co_await records->read(std::string(index), true, deadline);
+		if (current.state != State::present) {
+			throw unavailable();
+		}
+		if (current.group != record.group || current.version != record.version) {
+			const bool made = current.group == record.group && current.version > record.version && current.attributes == attributes;
+			replaced = {made ? Outcome::applied : Outcome::conflict, std::move(current)};
+			break;
+		}
+	}
 	if (replaced.outcome == Outcome::unknown || replaced.current.state != State::present) {
 		throw unavailable();
 	}

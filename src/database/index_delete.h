@@ -35,6 +35,7 @@
 #include <mutex>                // for std::mutex
 #include <string>               // for std::string
 #include <string_view>          // for std::string_view
+#include <utility>              // for std::move
 #include <vector>               // for std::vector
 
 #include "cluster/deadline.h"   // for cluster::WaitBound
@@ -118,12 +119,36 @@ namespace index_delete {
 // record, before it answers); a crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
+// Test seam: asked at each send of a root write conditioned on a stamp (`tombstone`, a delete's; `ack`, a leave's;
+// `schema`, a schema save) with its index's path, the send's number in its write (0 first) and its deadline:
+// `committed` sends it and drops its answer as unknown, `lost` answers unknown unsent. Unset by a test, it is the
+// process's switch XAPIAND_ROOT_WRITE_FAULT (`committed` or `lost`): each tombstone's first send.
+enum class Fault : std::uint8_t { none, committed, lost };
+extern std::function<Fault(std::string_view write, std::string_view path, int send, std::chrono::steady_clock::time_point deadline)> fault;
+
+// Send `n` of a root write, `send()`, under `fault`; a send after the first is never made past `deadline`: unknown.
+template <typename Answer, typename Send>
+task::task<Answer> send_root_write(std::string_view write, std::string_view path, int n, std::chrono::steady_clock::time_point deadline, Send send)
+{
+	if (n > 0 && std::chrono::steady_clock::now() >= deadline) {
+		co_return Answer{};
+	}
+	const auto injected = fault ? fault(write, path, n, deadline) : Fault::none;
+	if (injected == Fault::lost) {
+		co_return Answer{};
+	}
+	auto answer = co_await send();
+	co_return injected == Fault::committed ? Answer{} : std::move(answer);
+}
+
 // Deletes the index at `path` whole. A recorded index, a cluster of one's included, is a committed intent (docs/design/
 // shard-group-host/routed-write.md, "The cluster delete"): one root write tombstones the record, no gate held, and each
 // holder named leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to
 // leave (a relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and
-// touches nothing (N9). A root that does not answer raises not_available before anything is dropped; a record naming
-// no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
+// touches nothing (N9). A root that does not answer raises not_available before anything is dropped. A tombstone, or
+// a leave's ack, answered unknown is read back within `bound`: a tombstone or no record is the delete made (true), a
+// tombstone no longer naming this node the ack made; else it is sent once more at the stamp read, and a second
+// unknown raises not_available. A record naming no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
 // all here (a shard on another node raises ClientError), inline under its gate held to its end: its intent, its
 // shards, its settings documents, its caches, then the intent removed. Its first pin waits by `bound` or `cancel`,
 // and then nothing is dropped (not_available, or task::cancelled) and no intent is left; a failure past it keeps the
