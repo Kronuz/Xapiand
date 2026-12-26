@@ -768,7 +768,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
-				co_return sends != 0;   // erased since a tombstone was sent; else 404, no step, a create meanwhile kept
+				co_return false;
 			}
 			if (auto holders = cluster::tombstone_holders(read.record->attributes)) {
 				co_await nudge(pool, *server, path, *holders, bound);   // deleted already: its holders are asked again
