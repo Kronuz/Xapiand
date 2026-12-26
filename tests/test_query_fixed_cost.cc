@@ -207,48 +207,6 @@ void show(const char* what, const Response& response) {
 	}
 }
 
-// ---- change 1: the built Accept set ----
-
-// A reactor builds the Accept set of a header value once: the requests that send it again share the set and are
-// answered alike, each by the type it names; a request with no Accept takes the default set, built never.
-void test_an_accept_value_is_built_once_per_reactor() {
-	RunningNode node("query_fixed_cost_accept");
-	REQUIRE(node.ready());
-	Connection conn(node.port());
-	const auto put = conn.call("PUT", "/accept/1?commit", R"({"user": "one", "n": 1})");
-	show("put", put);
-	REQUIRE(ok(put));
-
-	const auto before = request_caches::accept_sets_built();
-	const auto indented = conn.call("GET", "/accept/1", "", "Accept: application/json;indent=3\r\n");
-	CHECK_EQ(indented.status, 200);
-	CHECK_EQ(indented.header("Content-Type"), "application/json; charset=utf-8");
-	CHECK_EQ(indented.body, R"({"user":"one","n":1,"_id":1,"_version":1})");   // an indent applies only to a fallback type
-	const auto msgpack = conn.call("GET", "/accept/1", "", "Accept: application/x-msgpack\r\n");
-	CHECK_EQ(msgpack.status, 200);
-	CHECK(msgpack.header("Content-Type").find("msgpack") != std::string::npos);   // one of MessagePack's types
-	const auto rejected = conn.call("GET", "/accept/1", "", "Accept: image/png\r\n");
-	CHECK_EQ(rejected.status, 406);
-	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
-
-	for (int i = 0; i < 5; ++i) {
-		const auto again = conn.call("GET", "/accept/1", "", "Accept: application/json;indent=3\r\n");
-		CHECK_EQ(again.status, 200);
-		CHECK_EQ(again.header("Content-Type"), indented.header("Content-Type"));
-		CHECK_EQ(again.body, indented.body);
-		const auto packed = conn.call("GET", "/accept/1", "", "Accept: application/x-msgpack\r\n");
-		CHECK_EQ(packed.body, msgpack.body);
-		CHECK_EQ(conn.call("GET", "/accept/1", "", "Accept: image/png\r\n").body, rejected.body);
-	}
-	const auto plain = conn.call("GET", "/accept/1");
-	CHECK_EQ(plain.status, 200);
-	CHECK_EQ(plain.header("Content-Type"), "application/json; charset=utf-8");
-	const auto bodied = conn.call("SEARCH", "/accept/", R"({"_query": {"user": "one"}})");
-	CHECK_EQ(bodied.status, 200);
-	CHECK_EQ(bodied.header("Content-Type"), "application/json; charset=utf-8");   // the body's type, from the default set
-	CHECK_EQ(request_caches::accept_sets_built(), before + 3);
-}
-
 // ---- change 2: the gates' read fast path ----
 
 // One request on a connection of its own (a request that waits must not hold up the others).
@@ -592,7 +550,6 @@ void test_a_missing_document_answers_by_value() {
 }  // namespace
 
 TEST_MAIN(
-	test_an_accept_value_is_built_once_per_reactor,
 	test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise,
 	test_a_latency_summary_child_is_found_once_per_reactor,
 	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle,

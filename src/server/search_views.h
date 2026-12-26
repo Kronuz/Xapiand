@@ -126,9 +126,7 @@ public:
 
 	std::string _header_name;
 
-	// The Accept set the request negotiates by, shared by the requests that sent the same value; null until set.
-	std::shared_ptr<const accept_set_t> accept_set;
-	const accept_set_t& accepts() const noexcept;   // the set, or an empty one while null
+	accept_set_t accept_set;
 
 	enum http_method method;
 	std::string path;
@@ -265,7 +263,6 @@ MsgPack node_info(std::string_view selector);
 
 // What the request path built where it found nothing kept, and the reads that took the gates' fast path, for tests (tests/test_query_fixed_cost.cc).
 namespace request_caches {
-std::size_t accept_sets_built() noexcept;   // Accept sets parsed and built from a header value
 std::size_t summaries_found() noexcept;     // latency summary children looked up in their family
 std::size_t quiet_passes() noexcept;        // reads that passed their gates at once, no delete pending
 std::size_t missing_by_value() noexcept;    // GET and HEAD lookups that found no document, answered without a throw
