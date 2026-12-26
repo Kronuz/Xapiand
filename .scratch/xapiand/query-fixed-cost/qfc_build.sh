@@ -27,19 +27,34 @@ copy_tree() {
 	rm -rf "$2.new"
 }
 
-# clone_srcs FROM TO: TO gets a clone of every <dep>-src of FROM it does not have yet
+# clone_srcs FROM TO: TO gets a clone of every <dep>-src of FROM it does not have at FROM's commit
 clone_srcs() {
 	mkdir -p "$2"
 	for d in "$1"/*-src; do
-		[ -e "$2/$(basename "$d")" ] || cp -cR "$d" "$2/"
+		t=$2/$(basename "$d")
+		if [ -e "$t" ] && [ "$(git -C "$d" rev-parse HEAD 2>/dev/null)" != "$(git -C "$t" rev-parse HEAD 2>/dev/null)" ]; then
+			rm -rf "$t"
+		fi
+		[ -e "$t" ] || cp -cR "$d" "$2/"
 	done
+}
+
+# sync_deps REF: the checkout's .deps at its own pins, which REF's must equal (the builds read .deps' sources)
+sync_deps() {
+	if [ -z "${deps_synced:-}" ]; then
+		cmake -G Ninja -S . -B build-qfc -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$PWD/.deps" >/dev/null
+		deps_synced=1
+	fi
+	if [ "$(git show "$1:CMakeLists.txt" | grep FetchContent_Declare)" != "$(grep FetchContent_Declare CMakeLists.txt)" ]; then
+		echo "$1 pins other dependencies than the checkout: build it from a checkout at its own pins"; exit 2
+	fi
 }
 
 for what in "$@"; do
 	case $what in
 	at=*)
 		ref=${what#at=}
-		[ -d .deps/http_lib-src ] || { echo "at needs .deps (build s first)"; exit 2; }
+		sync_deps "$ref"
 		copy_tree "$ref" qfc-at-build
 		clone_srcs .deps qfc-at-build/.deps
 		cmake -G Ninja -S qfc-at-build -B qfc-at-build/build-qfc -DCMAKE_BUILD_TYPE=Release \
@@ -61,7 +76,7 @@ for what in "$@"; do
 		out="$SCR/bin/xapiand-S-$c"
 		;;
 	sp)
-		[ -d .deps/http_lib-src ] || { echo "sp needs .deps (build s first)"; exit 2; }
+		sync_deps "$PROBE"
 		# qfc-sp-build mirrors the checkout's layout (tree, .deps, build-qfc), so ccache (base_dir) hits what is unchanged
 		copy_tree "$PROBE" qfc-sp-build
 		clone_srcs .deps qfc-sp-build/.deps
