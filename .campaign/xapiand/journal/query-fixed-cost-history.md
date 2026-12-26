@@ -129,3 +129,52 @@ Doing entries trimmed from the journal, oldest first.
   directory) or the job ends exit 4. delta.md heads with the load's verdict and each arm's binary sha256.
   delta4.py prints the pre-stated readings below.
 
+- r5 reading rule, written before any r5 number exists (review section 3 item 6). Applied by delta4.py to C-wiki;
+  C-logs rows are stated beside, not gating.
+  0. (Lead, 2026-12-26, design re-check R1, before 261226-091242-005eac reports.) Each change is read on its own
+     gaps in the per-change table ("Each change's stage": pa - pb beside pb2 - pb), never from the every-stage
+     table's combined "shard lookup: names, gates and records, resolver" row: change 2 on X_EXP>X_GATE alone, change
+     4 on X_GATE>X_RES alone.
+  1. Stage: a change's cut is proved on a class when `pb - pa` for its stage exceeds `|pb2 - pb|` for that stage
+     (medians of the four passes, same job). The stages: change 1 header replay (X_HDL>X_HDRS; its routing row
+     stated beside), 2 gates and records (X_EXP>X_GATE), 3 latency summary (X_SER>X_METRIC), 4 resolve
+     (X_GATE>X_RES), 5 schema (X_OPEN>D_SCHEMA, X_BODY>M_SCHEMA), 6 the floor's not-found throw (D_THROW). A change is
+     proved when its stage is proved on 3 of the 4 C-wiki query classes (change 5: both count classes, its predicted
+     site; change 6: the floor). A change with no proved cut is reverted with its mutant and identity job, or kept by
+     a recorded weakening of A2 (the lead's); never by another round.
+  2. Wall (no regression): ten C-wiki cells (floor, and/count, and/search, phrase/count, phrase/search at p50, p99).
+     Per cell over the four passes paired a-d: a regression is flagged when `sa - sb` is positive in all four and its
+     median exceeds the A/A's largest `|sb2 - sb|`; a flagged cell is repeated once in a new job before it counts.
+
+
+- r5 dry runs (quiet light, worktree, not evidence): stamp5.sh load + run on C-wiki with master's S-3f22590d2
+  (sha256 d5e3d99e): load clean at try 1 (182.5 MB, head seg-10, 18, 19, generation 19). The first per-arm check
+  compared every strata directory and fired (exit 4): the node's root records commit at every start (generation 2 to
+  3, 7 to 9 docs), alike on every fresh clone; the check now compares the corpus index's generation and head, with
+  loadstate.sh exit 0 on the whole directory. The second run passed all 8 arm checks and wrote delta.md with the
+  reading tables. Scripts as submitted (sha256 prefix): stamp5.sh d088e26b1e89, delta4.py bef97d372855,
+  submit-r5.sh c914948a1ee3, qfc_build4.sh e8f6b9eab2be; the harness's description is in the history (r5 entry).
+
+- r5 submitted once (submit-r5.sh), each building its binaries and its held clean load in --build (light), no
+  --after, the exclusive window only the passes, ports 18991-18994: C-wiki stage deltas 261226-091242-005eac (--for
+  A2; pb = probe before-r4 2070cacf8, pb2 A/A, pa = after-r4 a27610137), C-wiki wall 261226-091247-617efe (--for A2;
+  sb = master 3f22590d2, sb2 A/A, sa = head e0a942c58); C-logs beside, stated: stage 261226-091251-41c695, wall
+  261226-091253-3940ac. TSan at the head, its build in --build, no --after: 261226-091305-926671 (--for A4). The suite:
+  `campaign verify` reused 261226-032734-bc0cc4 (passed at 6180052fc5ef, the same code; 60-minute check), no new job.
+  The lead cancelled these five (pre-fix code, correctness review F1).
+
+- Correctness fix round 1 (review query-fixed-cost-correctness.md at 4894fb683, CHANGES F1). Merged master
+  (ad89f4e77; no src change). The lead extended the file set by src/database/schema.h and src/database/schema/index.cc
+  (msg-1485). Fix 2bd0a5f6f (option (a), the lead's preference): `SlotValues` holds no buffers outside a
+  `SlotValues::Lease`, which `Schema::index` takes beside `BuilderLease` for the synchronous walk and `take()`, and
+  gives back before it returns (larger than 1 MiB: freed). Its ctor and dtor no longer touch the thread's spare, so a
+  Schema `read_schemas` keeps outlives nothing thread-local. b28ed336e: F2's checks and N2.
+  - Local ASan + UBSan + LSan of test_query_fixed_cost (quiet light, Homebrew LLVM 23: Apple clang has no LSan;
+    ~/.scratch/xapiand/query-fixed-cost/asan_local.sh, build-asan-llvm/, -G Ninja -j4). Fixed code (the head's src):
+    192 checks passed, exit 0, no leak reported. The lease reverted (mutant a2cf10b53): 192 checks passed, then
+    LeakSanitizer "432 byte(s) leaked in 6 allocation(s)", the blocks `SlotValues` buffers from `Schema::index`, one
+    set from a reactor (TcpServer) and one from the new test's std::thread (BlockingScheduler, sync_wait).
+  - F2 bypass (change 5's sharing off, handler.cc:443 `false &&`), same build: with the old test 182 checks passed, so
+    no test failed without the sharing (the review's probe 249a38 was cancelled when the head moved); with the new
+    test 4 of 192 failed: test:482, 486 (`read_schemas_built() == built + 1`), test:542 `shared`, 545 `renewed_shared`.
+
