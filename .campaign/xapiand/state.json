@@ -30498,12 +30498,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: query-fixed-cost changes only IndexGates::pass (index_delete.cc:198-212) and at() (:373-379) and index_delete.h's gates; this quest edits run (:749-753), leave (:672-676) and adds an answer hook beside step's; query-fixed-cost waits on cert-ca-replace, which waits on the owner",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-25T23:58:19",
+      "updated": "2026-12-26T03:02:19",
       "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
     },
     "dir-shared-lock": {
