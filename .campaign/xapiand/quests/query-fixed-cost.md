@@ -24,9 +24,8 @@ states how much of each C-wiki class's gap it closes.
   and with nested `twitter` and `twitter/user`. Each change's cut is proved by the per-stage stamp
   deltas under `strict` (A/A beside them); the wall before/after, median and p99, is the
   no-regression check, in `docs/perf/query-fixed-cost.md`.
-- A3 The final table under `exclusive` on master's candidate: the C-logs agg cells at most 0.8x X at
-  p50 and p99 over at least five rounds (the median round decides; fixed cost has no role there); every C-wiki class's p50 and p99 against X with the fixed-cost stages' cut stated per
-  class (median, not mean); losses stated; Linux VM rows beside them (cross-platform rule), not gating.
+- A3 Moved to quest query-fixed-cost-table (lead, 2026-12-26, architecture review Xapiand:6b77e9b8d,
+  section 4): the final table is measured on master after this landing.
 - A4 The suite passes at the landed code; TSan on the changed request path when a change touches
   threads or loops.
 
@@ -52,6 +51,15 @@ response byte (A2's identity).
   cells read over five exclusive rounds; N12 (the fast path's test through pass_gates, no cluster
   server) and N13 (a settings change on a live index in idcross) are this quest's tests; N11
   (QueryDSL and prepare, 10.6-14.2 us, unranked) is split before change 5 is ranked final.
+
+Lead, 2026-12-26 (converge): ruling: The class is evidence rounds that fail outside the quest's code: suites timed out under host load (00b862, 44c144, 87c86b; bc0cc4 passed), the build-slot race voided dependents (dbffbc, 5a7b35, c15cc3; reported to campaign-v3 as msg-705), and every C-wiki load at master 3f22590d2 ends with an uncommitted merge's seg-18.sx (5 of 5 loads in cd48af and 396160, kept after a reopen in 4c0893), a strata defect (hunt row; reported to strata). The design that ends it: (1) A2's stamp deltas and wall check, and A3's gating C-logs agg cells, are measured on C-logs loads that pass the clean-load check unchanged; (2) C-wiki rows are stated, not gating (A3 already says so), on the dirty load with its size and the leftover named beside each row, until strata's fix is pinned; (3) each measurement job builds its own binaries inside the job, with no --after across jobs of different --env, so no slot stamp can void it; (4) the suite runs once at the landing head. No criterion changes and the clean-load check is not weakened.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-26 (converge): ruling: Per the architecture review Xapiand:6b77e9b8d (.campaign/xapiand/reviews/query-fixed-cost-architecture.md), no code change: revert the harness's reload loop and the corpus split; hold each load's stop 60 s through the landed stopdelay.py (engine-stage-split's load_clean) so its merges commit, gate on loadstate.sh unchanged, and time every arm on a clone of that one load checked again after its stop; C-wiki gates A2's wall check with the review's pre-stated reading rule (section 3, item 6); every job of the quest that builds, the TSan included, builds in its own command with no --after; the suite runs once at the landing head with 60 minutes; A3's final table splits to a quest on master (query-fixed-cost-table); the two server-dependent halves (change 2's condition 2, change 4b's skip) move to a quest after cert-ca-replace; A1's design doc drops its dirty-load ratios.; the count resets after a design-lens APPROVE reviewed after it.
+
+- Lead, 2026-12-26 (split, architecture review Xapiand:6b77e9b8d section 4): A3, the final table, moves to
+  query-fixed-cost-table, measured on master after this landing; its gating C-logs cells cannot move by
+  this branch (fixed cost 142-146 us of 60-80 ms). Change 2's second condition and change 4's
+  `Server::shards` skip move to query-fixed-cost-server, after cert-ca-replace; not this landing's criteria.
 
 ## May land early
 

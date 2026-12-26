@@ -301,6 +301,30 @@
       "evidence": 6,
       "extend": 1
     },
+    "query-fixed-cost": {
+      "at": 1798297031.2280571,
+      "base": {
+        "correctness": 0,
+        "design": 3
+      },
+      "decisions": [
+        {
+          "at": "2026-12-26T07:35:23",
+          "was": "converge query-fixed-cost: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The class is evidence rounds that fail outside the quest's code: suites timed out under host load (00b862, 44c144, 87c86b; bc0cc4 passed), the build-slot race voided dependents (dbffbc, 5a7b35, c15cc3; reported to campaign-v3 as msg-705), and every C-wiki load at master 3f22590d2 ends with an uncommitted merge's seg-18.sx (5 of 5 loads in cd48af and 396160, kept after a reopen in 4c0893), a strata defect (hunt row; reported to strata). The design that ends it: (1) A2's stamp deltas and wall check, and A3's gating C-logs agg cells, are measured on C-logs loads that pass the clean-load check unchanged; (2) C-wiki rows are stated, not gating (A3 already says so), on the dirty load with its size and the leftover named beside each row, until strata's fix is pinned; (3) each measurement job builds its own binaries inside the job, with no --after across jobs of different --env, so no slot stamp can void it; (4) the suite runs once at the landing head. No criterion changes and the clean-load check is not weakened.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "6b77e9b8db6989b8f5340d281995fa91d626789b",
+          "at": "2026-12-26T08:57:12",
+          "was": "converge query-fixed-cost: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept query-fixed-cost design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/query-fixed-cost-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per the architecture review Xapiand:6b77e9b8d (.campaign/xapiand/reviews/query-fixed-cost-architecture.md), no code change: revert the harness's reload loop and the corpus split; hold each load's stop 60 s through the landed stopdelay.py (engine-stage-split's load_clean) so its merges commit, gate on loadstate.sh unchanged, and time every arm on a clone of that one load checked again after its stop; C-wiki gates A2's wall check with the review's pre-stated reading rule (section 3, item 6); every job of the quest that builds, the TSan included, builds in its own command with no --after; the suite runs once at the landing head with 60 minutes; A3's final table splits to a quest on master (query-fixed-cost-table); the two server-dependent halves (change 2's condition 2, change 4b's skip) move to a quest after cert-ca-replace; A1's design doc drops its dirty-load ratios.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "Per the architecture review Xapiand:6b77e9b8d (.campaign/xapiand/reviews/query-fixed-cost-architecture.md), no code change: revert the harness's reload loop and the corpus split; hold each load's stop 60 s through the landed stopdelay.py (engine-stage-split's load_clean) so its merges commit, gate on loadstate.sh unchanged, and time every arm on a clone of that one load checked again after its stop; C-wiki gates A2's wall check with the review's pre-stated reading rule (section 3, item 6); every job of the quest that builds, the TSan included, builds in its own command with no --after; the suite runs once at the landing head with 60 minutes; A3's final table splits to a quest on master (query-fixed-cost-table); the two server-dependent halves (change 2's condition 2, change 4b's skip) move to a quest after cert-ca-replace; A1's design doc drops its dirty-load ratios."
+      }
+    },
     "query-floor": {
       "at": 1797531234.344807,
       "base": {
@@ -18781,6 +18805,33 @@
         "todo": "06a1c5cd"
       },
       "text": "to do, critical path first:\ntodo: land indexing-allocations (nothing keeps it from landing; new): `campaign land indexing-allocations`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T00:25:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T00:25:01",
+      "by": "lead",
+      "closed": "acknowledged to detent's lead; xapiand stays pinned at consensus 9093b49 until a branch suite at its landed commit",
+      "id": "msg-1483",
+      "text": "detent:follower-read-availability changes consensus's ReadIndex read path (probe send/ack in the lease step, keepalives carry the newest probe; include/consensus/core.h, worker.h), which campaign check lists under consensus:rpc-lane that xapiand:consensus-spki-pin consumes. No wire format change intended; it lands after a correctness review."
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T07:35:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T07:35:16",
+      "by": "campaign",
+      "closed": "converge ruling recorded for query-fixed-cost; design re-check launched",
+      "id": "msg-1484",
+      "settles": {
+        "todo": "8a45b711"
+      },
+      "text": "to do, critical path first:\ntodo: converge query-fixed-cost (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge query-fixed-cost --ruling TEXT`"
     }
   ],
   "pins": [
@@ -30455,6 +30506,43 @@
       "title": "A DELETE racing foreign-schema writers leaves the index whole: either fully deleted or fully present",
       "updated": "2026-12-25T00:33:35",
       "worktree": ""
+    },
+    "delete-unknown-reread": {
+      "accepted": {},
+      "after": [],
+      "base": "e03519f3eaba106b9a073f8f5f47a98a569f8868",
+      "branch": "quest/xapiand/delete-unknown-reread",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/index_delete.cc",
+        "src/database/index_delete.h",
+        "src/database/schemas_lru.cc",
+        "tests/test_index_delete.cc",
+        "tests/test_index_delete_node.cc",
+        "tests/test_index_delete_mutants.sh",
+        "docs/mechanisms/index-delete.md",
+        "docs/design/one-delete.md",
+        "docs/dev/explore/loaded-suite-flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "review",
+      "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
+      "updated": "2026-12-26T03:02:19",
+      "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
     },
     "dir-shared-lock": {
       "accepted": {
@@ -43252,12 +43340,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "folded into closing-benchmark A16: harness/systems.py lives on its branch and harness/** is its file set",
       "repo": ".",
       "risk": "low",
-      "status": "dropped",
+      "status": "planned",
       "title": "Speed harness loads settle strata's merges and check the load state",
-      "updated": "2026-12-25T02:18:56"
+      "updated": "2026-12-26T08:59:27"
     },
     "log-full-turn": {
       "accepted": {
@@ -54745,7 +54832,7 @@
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
           "level": "light",
-          "minutes": 30,
+          "minutes": 60,
           "name": "suite"
         }
       ],
@@ -54766,7 +54853,36 @@
         "src/cluster/shard_map.h",
         "src/cluster/shard_map.cc",
         "src/manager.cc",
-        "src/database/wide_search.cc"
+        "src/database/wide_search.cc",
+        "src/database/handler.cc",
+        "src/database/handler.h",
+        "harness/async_allowlist.tsv"
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T08:58:24",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 60,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "The suite's bound goes from 30 to 60 minutes, the same command: three runs stopped at 30 minutes under host load with no failure (00b862, 44c144, 87c86b) and the pass took 23 (bc0cc4); architecture review Xapiand:6b77e9b8d, section 3.",
+          "voided": [],
+          "weakened": []
+        }
       ],
       "landed": [],
       "lenses": [
@@ -54776,13 +54892,76 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "code proven at 82ab8870e; its r3 timings rerun once changes 5-6 (indexing-allocations) and 2 (cert-ca-replace) are in, on a load loadstate.sh passes",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-25T08:02:11",
+      "updated": "2026-12-26T08:58:24",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
+    },
+    "query-fixed-cost-server": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/server.h",
+        "src/cluster/server.cc",
+        "src/database/handler.cc",
+        "tests/test_query_fixed_cost*",
+        "docs/perf/query-fixed-cost.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "query-fixed-cost",
+        "cert-ca-replace"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "query-fixed-cost's server-dependent halves: change 2's second condition and change 4's Server::shards skip",
+      "updated": "2026-12-26T08:58:52"
+    },
+    "query-fixed-cost-table": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/perf/query-fixed-cost-table.md",
+        ".scratch/xapiand/query-fixed-cost-table/**"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "query-fixed-cost"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "The query-fixed-cost final table on master: C-logs agg cells at 0.8x X, C-wiki classes stated (split from query-fixed-cost)",
+      "updated": "2026-12-26T08:58:48"
     },
     "query-floor": {
       "accepted": {
