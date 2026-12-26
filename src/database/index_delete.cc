@@ -664,9 +664,6 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 			if (!mine && !holders.empty()) {
 				co_return left;   // not named: left already (by this leave's ack, when it was answered unknown)
 			}
-			if (unknowns == 2) {
-				unanswered(path, "the leave's ack");   // sent twice, neither read back
-			}
 			if (mine) {
 				std::vector<std::uint64_t> groups;
 				for (const auto& shard : read.record->shards) {
