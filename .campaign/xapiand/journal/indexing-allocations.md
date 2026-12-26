@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-191201-95e2b5 261225-191204-f4fbf0: the guard mutants' round at Xapiand:52c4637ed (code as 122c88325)
+State: ready for review at Xapiand:70923f3aa (the seal runs' 2-shard indexes; jobs being queued)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,9 +28,29 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   writes finalise's record back, src/database/shard.cc:1845). Docs: design D3.3's finalise row names both sites, L1.5
   item 5 the document seal, S3's row the two finalise mutants; perf doc, "A3's proof at the head".
 
+- Converge round, the second survival (95e2b5): case 1, no seal test reached `finish`'s finalise. Probe
+  261225-192308-5c045d (Xapiand:81609770a, new checks in seal_run: shards placed, serial writes) printed
+  "region_seal_two: 1 shards placed of 2 ... 0 on the serial path": every 2-shard seal run (two_shards and the
+  blob run's second) indexed into one shard. Cause: seal_run passed `number_of_shards` at the top of the create's
+  request (tests/test_indexing_restructure_region.cc:603-605), and the resolver reads a request body's `_settings`
+  only (src/index_resolver_lru.cc:529-543 `request_settings`, called at :617 and :633), so the index got the node's
+  `--shards 1`. Identical 8791 counts: the same stream on the same one-shard path. Fix (Xapiand:70923f3aa): the
+  settings under `_settings`; seal_run checks `endpoints_of(index).size() == shards` and
+  `stats.serial_after_join == (shards > 1 ? issued ids : 0)` (Xapiand:81609770a), so a run that misses its path
+  fails. Sweep (class: "a seal run reaches the path its shard count names"): the only resolve in tests passing
+  settings is :142's; the blob seal's 2-shard run had the same miss and is fixed by the same line. Trace of the
+  2-shard path once placed: apply_range splits at each new numeric id (handler.cc:3612-3624) -> apply_serial (:3337)
+  -> apply (:3318) -> DatabaseHandler::replace_document_term (:2188, `new_id_shard`) -> Shard::replace_document_term
+  (shard.cc:2165) -> do_replace_term (:1311, `deferred` null, so `args.finalise` set at :1342; `issue_id` sets
+  `args.record` raw at :473-500) -> write_document (:1228) -> strata Shard::prepare (strata/shard.cc:1189) ->
+  prepare_write's replace_key (:999) -> `finish` (:648-656), where finalise_write returns a record for a raw main
+  locator (shard.cc:297-334): the mutant's line runs on the sealed native. Mutants rebuilt on the head:
+  guard-finalise-on-doc-3 (Xapiand:0d0456579), guard-finalise-in-encode-2 (Xapiand:66d9a1ec6).
+
 ## Next
 
-1. The two guard mutants' jobs (Evidence, last A3 row). When both abort: State "ready for review at <head>".
+1. The 2-shard seal round's jobs (Evidence, last A3 row). When they pass and both mutants abort: State "ready for
+   review at <head>".
 
 ## Blocked on
 
