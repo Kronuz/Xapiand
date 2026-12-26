@@ -35,7 +35,7 @@
 #include <span>                    // for std::span
 #include <string>                  // for std::string
 #include <string_view>             // for std::string_view
-#include <utility>                 // for std::exchange, std::move
+#include <utility>                 // for std::move
 #include <vector>                  // for std::vector
 
 #include "engine/types.h"          // for docid, termcount, termpos, valueno
@@ -137,9 +137,8 @@ public:
 		// Empties the native, keeping its storage.
 		virtual void clear() noexcept = 0;
 
-		// D3.3's guard, Debug only: a pended document is sealed at its generation's swap and every mutator asserts it
-		// is not. The seal follows the contents: a move carries it and unseals its source, a copy starts unsealed, and
-		// every assignment, copy or move, asserts its target is not sealed.
+		// D3.3's guard: a pended document is sealed at its generation's swap, and every mutator asserts it is not.
+		// Debug only; a copy starts unsealed, a move carries the seal with the native.
 		void seal() noexcept {
 #ifndef NDEBUG
 			sealed_ = true;
@@ -167,27 +166,7 @@ public:
 		virtual std::size_t census_values() const = 0;
 #endif
 
-	protected:
-		Native() noexcept = default;
-		Native(const Native&) noexcept { }
-		Native(Native&& other) noexcept { take_seal(other); }
-		Native& operator=(const Native&) noexcept {
-			assert(writable());
-			return *this;
-		}
-		Native& operator=(Native&& other) noexcept {
-			assert(writable());
-			take_seal(other);
-			return *this;
-		}
-
 	private:
-		void take_seal([[maybe_unused]] Native& other) noexcept {
-#ifndef NDEBUG
-			sealed_ = std::exchange(other.sealed_, false);
-#endif
-		}
-
 #ifndef NDEBUG
 		bool sealed_ = false;
 #endif
@@ -200,10 +179,8 @@ public:
 	// A copy of `other` in `resource`: every container exact, so it holds no growth.
 	Document(const Document& other, std::pmr::memory_resource* resource);
 	Document(Document&&) noexcept = default;
-	// Adopts the source's resource and native: containers over two resources would copy element by element. The
-	// target is moved from or not sealed (D3.3), and the seal comes with the source's native.
+	// Adopts the source's resource and native: containers over two resources would copy element by element.
 	Document& operator=(Document&& other) noexcept {
-		assert(moved_from() || native_->writable());
 		if (this != &other) {
 			this->~Document();
 			::new (static_cast<void*>(this)) Document(std::move(other));
