@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review (r5: evidence round, no code change; design doc corrected per the architecture review section 4)
+State: waiting on jobs 261226-091242-005eac 261226-091247-617efe 261226-091251-41c695 261226-091253-3940ac 261226-091305-926671 (r5 at aa6a0fc47; identity jobs at 4b14c36dd still queued)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,50 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- r4b harness, in ~/.scratch/xapiand/query-fixed-cost/ (see Rulings): stamp4.sh (stamp3.sh plus up to QFC_LOADS=5
-  fresh loads until loadstate.sh exits 0; every load's size and verdict in load.txt; exit 3 with none clean or any
-  other loadstate exit), qfc_build4.sh (at= and sp= as qfc_build.sh, one build dir per ref, each binary's sha256
-  printed), delta4.py (delta.py's tables, change 5's schema row added, then every stampread stage so change 6's
-  floor rows show; checked on r3/stamps-wiki).
-- r4b jobs at 4b14c36dd, each building its own binaries (`--build`, no `--after`): wall 261226-070426-cd48af
-  (exclusive; sb = master 3f22590d2, sb2 A/A, sa = head e0a942c58), stage deltas 261226-070428-396160 (exclusive;
-  pb = probe before-r4 2070cacf8, pb2 A/A, pa = after-r4 a27610137); identity change 5 261226-070440-4111be (wiki),
-  261226-070442-d7cca0 (logs); change 6 261226-070445-8d0929, 261226-070448-bca538; master against head
-  261226-070451-ff5190, 261226-070454-daec40. The lead's TSan rerun: build 261226-043010-4fe758 passed, TSan
-  261226-043010-c15cc3 queued.
-- r4b: r3's per-change identity jobs (changes 1-4) passed at b52842584 but count nowhere (raced, and other code).
-  Rerun at 4b14c36dd with r3's binaries (pre-merge pins, so not rebuildable here; their sha256 in the new logs must
-  equal r3's: 55d7c63b2 f4593025, b19a26307 59922c70, 70dab7cec 0c5e842f, f1f598b32 2e76a671, e002c3c99 d97b838a),
-  no `--after`: change 1 261226-070642-c6f0e8 (wiki), 261226-070645-0084e6 (logs); change 3 261226-070647-4c7cdd,
-  261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d,
-  261226-070700-d12232.
-- r4b results: wall 261226-070426-cd48af and stage deltas 261226-070428-396160 both exit 3: 5 of 5 loads dirty
-  each (seg-18.sx 25.8-29.4 MB, id 18 uncommitted; 208.0-211.3 MB), 12 of 12 C-wiki loads at master over S and SP.
-  Probes (no --for): H1 261226-071506-4c0893, an idle reopen (15 s, 60 s) changes nothing (the index is never
-  opened): false. H2 261226-073322-dc22d8, a reopen with one missing-id GET: the open reclaims seg-18.sx and reruns
-  the merge; stopped after 5 s it leaves seg-20.sx; after 90 s it commits (head seg-1, 10, 21; 182.6 MB; no file
-  left) but ids 18 and 20 stay uncommitted, so loadstate.sh exits 1 for good. Written in docs/perf/query-fixed-cost.md
-  ("The C-wiki load state at master (r4)").
-- Lead's converge ruling (2026-12-26, message): A2's stamp deltas and wall, and A3's gating agg cells, on C-logs
-  loads that pass the check unchanged; C-wiki rows stated, not gating, on the dirty load with its size and leftover
-  named; each measurement builds in its own job, no --after across jobs of different --env; the suite once at the
-  landing head. No submission until the design re-check approves. Done for it: stamp4.sh takes --loads N,
-  --dirty-ok (runs on the last load and heads delta.md with "DIRTY ... rows stated, not gating" and its leftovers)
-  and --classes LIST (stamprun's classes without --env); every delta.md starts with its load's verdict.
-  submit-r4c.sh holds the four jobs: C-logs wall and stage deltas (--for A2, clean load, up to 5 loads), C-wiki wall
-  and stage deltas (no --for, --loads 1 --dirty-ok). Scripts (sha256 prefix): stamp4.sh af688841f937, qfc_build4.sh
-  e8f6b9eab2be, delta4.py f2617dc0da9f, settle.py 11840c4412f0, settleprobe.sh 2c0ebb65365a, submit-r4c.sh
-  2faa5e1be492. Not submitted. Still queued from before the ruling: the r4b and r3 identity jobs and TSan c15cc3.
-
-- r5 (lead's second converge ruling, architecture review Xapiand:6b77e9b8d): no code change. Reverted the r4c
-  harness: stamp4.sh's reload loop, --dirty-ok, the C-logs gate and settle.py are not used (kept in ~/.scratch only
-  as r4's record). New: ~/.scratch/xapiand/query-fixed-cost/stamp5.sh. `load` (in each job's --build, light): loads
-  through the checkout's docs/perf/retired-segments-linger/stopdelay.py with the stop held QFC_STOPDELAY=60 s (the
-  review's bound), at most 3 loads, gated by loadstate.sh unchanged at exit 0 on the whole data directory; none
-  clean: exit 3, no run. `run` (at the job's level): checks the load again, then every arm on an APFS clone of it;
-  after each arm's stop the clone must pass loadstate.sh with the load's generation and head (per strata
-  directory) or the job ends exit 4. delta.md heads with the load's verdict and each arm's binary sha256.
-  delta4.py prints the pre-stated readings below.
 - r5 reading rule, written before any r5 number exists (review section 3 item 6). Applied by delta4.py to C-wiki;
   C-logs rows are stated beside, not gating.
   1. Stage: a change's cut is proved on a class when `pb - pa` for its stage exceeds `|pb2 - pb|` for that stage
@@ -69,31 +25,38 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
      Per cell over the four passes paired a-d: a regression is flagged when `sa - sb` is positive in all four and its
      median exceeds the A/A's largest `|sb2 - sb|`; a flagged cell is repeated once in a new job before it counts.
 
+- r5 dry runs (quiet light, worktree, not evidence): stamp5.sh load + run on C-wiki with master's S-3f22590d2
+  (sha256 d5e3d99e): load clean at try 1 (182.5 MB, head seg-10, 18, 19, generation 19). The first per-arm check
+  compared every strata directory and fired (exit 4): the node's root records commit at every start (generation 2 to
+  3, 7 to 9 docs), alike on every fresh clone; the check now compares the corpus index's generation and head, with
+  loadstate.sh exit 0 on the whole directory. The second run passed all 8 arm checks and wrote delta.md with the
+  reading tables. Scripts as submitted (sha256 prefix): stamp5.sh d088e26b1e89, delta4.py bef97d372855,
+  submit-r5.sh c914948a1ee3, qfc_build4.sh e8f6b9eab2be; the harness's description is in the history (r5 entry).
+- r5 submitted once (submit-r5.sh), each building its binaries and its held clean load in --build (light), no
+  --after, the exclusive window only the passes, ports 18991-18994: C-wiki stage deltas 261226-091242-005eac (--for
+  A2; pb = probe before-r4 2070cacf8, pb2 A/A, pa = after-r4 a27610137), C-wiki wall 261226-091247-617efe (--for A2;
+  sb = master 3f22590d2, sb2 A/A, sa = head e0a942c58); C-logs beside, stated: stage 261226-091251-41c695, wall
+  261226-091253-3940ac. TSan at the head, its build in --build, no --after: 261226-091305-926671 (--for A4). The suite:
+  `campaign verify` reused 261226-032734-bc0cc4 (passed at 6180052fc5ef, the same code; 60-minute check), no new job.
+
 ## Next
 
-1. Once the lead's design re-check approves: `sh ~/.scratch/xapiand/query-fixed-cost/submit-r4c.sh`, record the four
-   ids under State, `campaign wait` them. Read each delta.md's first line (the load's verdict) before its tables:
-   C-logs must say clean; C-wiki says DIRTY and goes in the doc as stated rows. Then docs/perf/query-fixed-cost.md
-   (sa - sb beside sb2 - sb at p50 and p99; pa - pb beside pb2 - pb per stage; change 6 in the floor rows) and the
-   Evidence rows from `campaign brief`.
-2. Read the identity jobs (r4b: change 5, 6, master against head; r3 reruns: changes 1-4, sha256 equal to r3's).
+1. When 005eac and 617efe report: read delta.md's first lines (the load's verdict, every arm's clone check, the
+   binaries' sha256), then apply the reading rule above: "reading" columns of the every-stage table and the "Wall
+   reading" table. Write the stage and wall deltas beside their A/A into docs/perf/query-fixed-cost.md with honest
+   magnitude, C-logs rows beside (41c695, 3940ac). A flagged wall cell: one repeat job before it counts. A change with
+   no proved cut: blocked on lead (revert with its mutant and identity job, or a recorded weakening of A2).
+2. Restate the design's "Where a request's time goes" fixed-cost rows and its S column of the stage table from
+   005eac's pb arm (master with stamps, clean load); then A1's row.
+3. Read the identity jobs (r4b: change 5, 6, master against head; r3 reruns: changes 1-4, sha256 equal to r3's) and
+   TSan 926671. Fill Evidence from `campaign brief`; State `ready for review` only when every evidence job passed.
 
 ## Blocked on
 
-- Lead: the converge re-check (design) of the 2026-12-26 ruling; `--for`, verify and rerun refuse until it approves.
-- Lead, for the ruling (no change made): the C-wiki dirty load is not a static state. Each timed arm opens its clone,
-  reclaims seg-18.sx and reruns the merge in the background during its passes (H2), so the stated C-wiki rows carry
-  that merge's CPU. Option: settle the load first (one read, then wait for the merge's commit, 90 s in H2): 182.6 MB,
-  no leftover file, but loadstate.sh still exits 1 on the uncommitted ids, so it is "dirty" by the check's rule.
-  Recommendation: state C-wiki on the settled load, with both verdicts named; it is the state the C-logs-only gate
-  cannot see. The defect itself (a running merge's file left at Xapiand's stop despite strata b0d2321f) is the
-  lead's hunt row.
-- cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
-  cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
-  the synchronous "cached, no tombstone" answer needs a Server method beside the view's bit (shard_map.cc:206). Built
-  now: condition 1 alone (`IndexGates::quiet()`). Change 4's skip of `Server::shards` in `_impl` waits too:
-  `Server::closed()` is not the own-root state `shards` tests (before the start and after the unbind `shards`
-  answers unknown, the read refused), so the skip needs a Server method.
+- Nothing of this quest's. The lead's: the converge item (a design-lens APPROVE of the 2026-12-26 ruling) and the
+  correctness review (the review names src/database/handler.cc:418, 444-448, change 5's `thread_local` map read after a
+  `co_await`, for that lens). Change 2's condition 2 and change 4's `Server::shards` skip moved to
+  query-fixed-cost-server (lead, 2026-12-26); A3 moved to query-fixed-cost-table.
 
 ## Evidence
 
@@ -106,16 +69,21 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | `docs/design/query-fixed-cost.md` (r2: median split, ranked fixed-cost changes, pass_gates fast path and resolver hit with lifecycle table, shares of each gap) and `docs/perf/query-fixed-cost.md`; strict 261224-193625-6f1c97 (r1), 261224-205457-8abc11 (r2 wiki: s, sp, sp0), 261224-205458-4210d3 and 261224-205459-7816df (r2 C-logs agg); light 261224-204943-106a59 and 261224-210822-d00c1e (median reads); builds 261224-193614-609c6b, 261224-193624-3bf0e1, 261224-193615-fb99ff; probe Xapiand:992171d02 |
-| A2 | test 261226-001831-7135dc (tests/test_query_fixed_cost.cc, changes 1-6); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive stage deltas 261226-070428-396160 (pa - pb beside pb2 - pb), wall 261226-070426-cd48af (sa - sb beside sb2 - sb), each on a load loadstate.sh passes; the tool's proof light 261224-210820-5b1c3a |
-| A4 | suite 261226-032734-bc0cc4 at 4b14c36dd; TSan 261226-043010-c15cc3 (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
+| A1 [artifact] | `docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows to be restated from the pb arm of 261226-091242-005eac (pending) |
+| A2 | test 261226-073321-032970 (tests/test_query_fixed_cost.cc, changes 1-6); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive C-wiki stage deltas 261226-091242-005eac (pa - pb beside pb2 - pb), wall 261226-091247-617efe (sa - sb beside sb2 - sb), each on a held load loadstate.sh passes, every arm's clone checked after its stop; the tool's proof light 261224-210820-5b1c3a |
+| A4 | suite 261226-032734-bc0cc4 (passed at 6180052fc5ef, the head's code); TSan 261226-091305-926671 (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
 
 Examined, not cited: r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
 above); r3 stage 261224-221107-36efdb and wall 261224-221108-5fc4d6 (void, dirty load); r3 build-chain jobs and
 TSan 261224-221134-54a972, 261225-005146-ede92c (other code); r4 identity 261226-001936-b82227 .. -001954-b9b7fa
 (raced: `--after` 02664b with 294cbf between); r4 wall 261226-002017-294cbf (exit 3, the guard), probes build
 261226-001920-5a7b35 and TSan 261226-002027-dbffbc (exit 125, slot moved), stage 261226-002014-3ee809 (skipped);
-suites 261226-002033-00b862, 261226-010238-44c144, 261226-021555-87c86b (timeout; bc0cc4 passed).
+suites 261226-002033-00b862, 261226-010238-44c144, 261226-021555-87c86b (timeout; bc0cc4 passed); r4b wall
+261226-070426-cd48af and stage 261226-070428-396160 (exit 3: 10 of 10 loads dirty, the unheld stop); TSan
+261226-043010-c15cc3 and 261226-073322-f4799b (exit 125: `--after` a build of another directory; replaced by 926671
+without it); r1/r2 A1 jobs 261224-193625-6f1c97, -205457-8abc11, -205458-4210d3, -205459-7816df, -204943-106a59,
+-210822-d00c1e and builds -193614-609c6b, -193624-3bf0e1, -193615-fb99ff (other code, dirty loads: X's columns
+of the design's stage table come from them; S's are restated from 005eac).
 
 ## Result
 
@@ -142,6 +110,15 @@ Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra cor
   unchanged, and only a load it passes is measured.
 - r4b: r3's per-change identity reruns use r3's binaries as built (pre-merge pins: qfc_build.sh refuses them at this
   checkout's pins), tied to r3's build 261224-220943-66e39a by the sha256 r3's identity logs printed.
+- r5: the reading rule's class count is mine (the review's item 6 names the per-stage test, not how many classes):
+  3 of the 4 C-wiki query classes, change 5 on both count classes, change 6 on the floor. Written and committed
+  (a5054e954) before any r5 job ran.
+- r5: the per-arm clone check compares the corpus index's generation and head only, with loadstate.sh exit 0 on the
+  whole directory: the root records commit at each start (dry run), on every arm's fresh clone alike.
+- r5: the harness stays in ~/.scratch/xapiand/query-fixed-cost/ (stamp5.sh, delta4.py, submit-r5.sh): a commit to
+  the tracked .scratch moves the code tree past the queued identity jobs at 4b14c36dd and the reused suite bc0cc4,
+  which the lead ruled stand. Each job's record holds the scripts' bytes.
+- r5: the stage-delta job is --for A2 only: the tool refuses --for on an [artifact] criterion (A1's row cites it).
 - r4c: the scripts stay in ~/.scratch/xapiand/query-fixed-cost/ (hashes above and in each job's record), not the
   tracked .scratch: a commit there moves the code tree past the queued identity jobs and TSan c15cc3 at 4b14c36dd.
   They go into the tracked .scratch with the round's next code commit, or now if the lead rules so.
