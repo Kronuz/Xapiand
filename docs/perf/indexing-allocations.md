@@ -162,19 +162,23 @@ interposer runs under load.
 `tests/test_indexing_restructure_a3.py`, the design's Proof of A3: per corpus, three loads of 4 × 1000-document
 requests, each a plain server (peak RSS, sampled every 0.2 s) and one under count_interpose (allocations per document,
 the request path and the merges apart, `sites_all.py`'s "merge (background)" layer); master gets three plain loads.
-It exits 1 when a median passes its bar or the head's RSS median passes master's plus 2 × (P + R + `width` × B) per
-open indexer. Release, macOS x86_64, at Xapiand:122c88325 beside master b5655c269 (job 261225-163659-fa7a05: PASS):
+It exits 1 when a median passes its bar, when a load is not `ok` or indexed another document count, or when the
+head's RSS median passes master's plus 2 × (P + R + `width` × B) per open indexer. Release, macOS x86_64, at the
+landed code (Xapiand:1d76670e6, job 261225-204406-5924b2: PASS):
 
 | Corpus | Load 1 | Load 2 | Load 3 | Median: request path + merges = all | Bar |
 |---|---|---|---|---|---|
-| logs, 200,000 documents | 47.48 | 47.56 | 47.82 | 44.07 + 3.45 = 47.56 | 59.0 |
-| wiki, 50,000 documents | 83.38 | 83.64 | 83.57 | 72.71 + 10.84 = 83.57 | 91.06 |
+| logs, 200,000 documents | 47.56 | 47.43 | 47.69 | 44.04 + 3.48 = 47.56 | 59.0 |
+| wiki, 50,000 documents | 82.91 | 83.07 | 82.72 | 72.57 + 10.33 = 82.91 | 91.06 |
 
 | Corpus | Head peak RSS, median of 3 | Master's | Bound (master + 2 × (P + R + `width` × B)) |
 |---|---|---|---|
-| logs | 390 MiB (399,764 KiB) | 392 MiB (401,524 KiB) | master + 70.2 MiB (71,851 KiB; R 136,545 bytes) |
-| wiki | 446 MiB (456,212 KiB) | 396 MiB (405,032 KiB) | master + 109.5 MiB (112,157 KiB; R 1,426,365 bytes) |
+| logs | 402 MiB (411,600 KiB) | 390 MiB (399,716 KiB) | master + 70.2 MiB (71,851 KiB; R 136,545 bytes) |
+| wiki | 426 MiB (435,712 KiB) | 411 MiB (421,296 KiB) | master + 109.5 MiB (112,157 KiB; R 1,426,365 bytes) |
 
-At mutant a3-without-pins (Xapiand:803808752: the head with 59d2f6a69's msgpack 1e9aaaf and prospect 0113374) the
-same job fails, 90.77 per C-logs document and 125.18 per C-wiki article (261225-163825-10dfbf). The pins take 43.21
-and 41.61 off. The regions' peak is the region tests' row (S3, above): the server exposes no region stats.
+Peak RSS moves between rounds by more than the gap: the round before at Xapiand:122c88325 (261225-163659-fa7a05)
+read wiki 446 MiB at the head and 396 MiB at master. Three loads per side bound the difference only to a few percent.
+
+At mutant a3-without-pins-2 (Xapiand:1ab82e466: the head with 59d2f6a69's msgpack 1e9aaaf and prospect 0113374) the
+same job fails, 90.71 per C-logs document and 125.38 per C-wiki article (261225-204410-9237f4). The pins take 43.15
+and 42.47 off. The regions' peak is the region tests' row (S3, above): the server exposes no region stats.
