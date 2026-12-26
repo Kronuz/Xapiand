@@ -273,7 +273,11 @@ public:
 	explicit DatabaseHandler(cluster::WaitBound bound);
 	DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
 
+	// A read (no `obj`, not writable) shares the Schema its thread built over the same cached schema version; any other
+	// call builds its own, which it may change.
 	task::task<std::shared_ptr<Schema>> get_schema(const MsgPack* obj = nullptr);
+	// The read Schemas built and kept for sharing, in every thread.
+	static std::uint64_t read_schemas_built() noexcept;
 
 	void reset(const Endpoints& endpoints_, int flags_ = 0, const std::shared_ptr<std::unordered_set<std::string>>& context_ = nullptr);
 

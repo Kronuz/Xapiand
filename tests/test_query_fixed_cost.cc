@@ -43,6 +43,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "database/handler.h"
 #include "database/index_delete.h"
 #include "endpoint.h"
 #include "index_resolver_lru.h"
@@ -432,11 +433,81 @@ void test_a_read_resolves_from_the_cached_entry_across_its_lifecycle() {
 	CHECK_EQ(counted(port, "res"), 4);
 }
 
+
+// ---- change 5: the read Schema ----
+
+// The body of `path`'s index information (its schema among it), empty when it answers no 200.
+std::string info(Connection& conn, const std::string& path) {
+	const auto got = conn.call("GET", path);
+	return got.status == 200 ? got.body : std::string();
+}
+
+bool has(const std::string& text, std::string_view what) {
+	return text.find(what) != std::string::npos;
+}
+
+// A reactor builds an index's read Schema once per schema version: the reads after share it. Each read answers as a
+// fresh build would after a new field, after a delete and a recreate with another type, and with `sch` and `sch/user`
+// nested, each deleted while the other lives.
+void test_a_read_schema_is_built_once_per_version() {
+	RunningNode node("query_fixed_cost_schema");
+	REQUIRE(node.ready());
+	Connection conn(node.port());
+	REQUIRE(ok(conn.call("PUT", "/sch/1?commit", R"({"color": "red"})")));
+	REQUIRE(ok(conn.call("PUT", "/sch/user/1?commit", R"({"name": "kimchy"})")));
+	const auto count = [&](const std::string& index, const std::string& query) {
+		const auto got = conn.call("COUNT", "/" + index + "/?q=" + query);
+		const auto at = got.body.find("\"total\"");
+		return got.status != 200 || at == std::string::npos ? -1LL : std::atoll(got.body.substr(got.body.find(':', at) + 1).c_str());
+	};
+	CHECK_EQ(count("sch", "color:red"), 1);
+	CHECK_EQ(count("sch/user", "name:kimchy"), 1);
+
+	auto built = DatabaseHandler::read_schemas_built();
+	for (int i = 0; i < 5; ++i) {
+		CHECK_EQ(count("sch", "color:red"), 1);
+		CHECK_EQ(count("sch/user", "name:kimchy"), 1);
+		CHECK_EQ(conn.call("GET", "/sch/1").status, 200);
+	}
+	CHECK_EQ(DatabaseHandler::read_schemas_built(), built);   // every read shared its index's Schema
+
+	// A new field: the next read builds the new version once, and finds it.
+	REQUIRE(ok(conn.call("PUT", "/sch/2?commit", R"({"color": "blue", "size": 3})")));
+	CHECK_EQ(count("sch", "size:3"), 1);
+	CHECK(has(info(conn, "/sch/"), "\"size\""));
+	built = DatabaseHandler::read_schemas_built();
+	CHECK_EQ(count("sch", "size:3"), 1);
+	CHECK_EQ(count("sch", "color:blue"), 1);
+	CHECK_EQ(DatabaseHandler::read_schemas_built(), built);
+
+	// `sch` deleted while `sch/user` lives, then recreated with `color` an integer.
+	CHECK_EQ(conn.call("DELETE", "/sch/").status, 204);
+	CHECK_EQ(count("sch/user", "name:kimchy"), 1);
+	CHECK_FALSE(has(info(conn, "/sch/user/"), "\"color\""));
+	REQUIRE(ok(conn.call("PUT", "/sch/1?commit", R"({"color": 7})")));
+	CHECK_EQ(count("sch", "color:7"), 1);
+	CHECK_EQ(count("sch", "color:5..9"), 1);   // a range: only an integer field answers it
+	const auto recreated = info(conn, "/sch/");
+	CHECK(has(recreated, "integer"));
+	CHECK_FALSE(has(recreated, "\"size\""));
+
+	// `sch/user` deleted while `sch` lives, then recreated with a field of its own.
+	CHECK_EQ(conn.call("DELETE", "/sch/user/").status, 204);
+	CHECK_EQ(count("sch", "color:7"), 1);
+	REQUIRE(ok(conn.call("PUT", "/sch/user/1?commit", R"({"rank": 2})")));
+	CHECK_EQ(count("sch/user", "rank:2"), 1);
+	const auto user = info(conn, "/sch/user/");
+	CHECK(has(user, "\"rank\""));
+	CHECK_FALSE(has(user, "\"name\""));
+	CHECK_FALSE(has(user, "\"color\""));
+}
+
 }  // namespace
 
 TEST_MAIN(
 	test_an_accept_value_is_built_once_per_reactor,
 	test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise,
 	test_a_latency_summary_child_is_found_once_per_reactor,
-	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle
+	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle,
+	test_a_read_schema_is_built_once_per_version
 )

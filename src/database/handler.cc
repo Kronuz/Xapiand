@@ -32,9 +32,12 @@
 #include <cstring>                          // for std::strlen
 #include <chrono>                           // for std::chrono::steady_clock
 #include <exception>                        // for std::exception
+#include <functional>                       // for std::hash, std::equal_to
 #include <limits>                           // for std::numeric_limits
 #include <optional>                         // for std::optional
 #include <span>                             // for std::span
+#include <string>                           // for std::string
+#include <string_view>                      // for std::string_view
 #include <unordered_map>                    // for std::unordered_map
 #include <unordered_set>                    // for std::unordered_set
 #include <tuple>                            // for std::tie
@@ -370,6 +373,60 @@ DatabaseHandler::DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound
 	  bound_(bound) { }
 
 
+namespace {
+
+std::atomic<std::uint64_t> read_schemas_built_{0};
+
+// The read Schema each thread built over an index's cached schema, by index: a read of the same version (the cache's
+// MsgPack, by identity, with its origin) shares it instead of building its own. Readers call only its const members;
+// a new version replaces the index's entry, and the map clears at its limit.
+class ReadSchemas {
+	static constexpr std::size_t limit = 64;
+	struct Built {
+		std::string origin;
+		std::shared_ptr<Schema> schema;
+	};
+	struct Hash {
+		using is_transparent = void;
+		std::size_t operator()(std::string_view key) const noexcept { return std::hash<std::string_view>{}(key); }
+	};
+	std::unordered_map<std::string, Built, Hash, std::equal_to<>> built;
+
+public:
+	std::shared_ptr<Schema> get(std::string_view index, std::shared_ptr<const MsgPack> schema, std::string origin) {
+		auto it = built.find(index);
+		if (it != built.end() && it->second.schema->get_const_schema() == schema && it->second.origin == origin) {
+			return it->second.schema;
+		}
+		const auto* version = schema.get();
+		auto schema_ptr = std::make_shared<Schema>(std::move(schema), nullptr, origin);
+		if (schema_ptr->get_const_schema().get() != version) {
+			return schema_ptr;   // a corrupt schema, read as the initial one: no version to share
+		}
+		if (it == built.end()) {
+			if (built.size() >= limit) {
+				built.clear();
+			}
+			it = built.emplace(std::string(index), Built{}).first;
+		}
+		it->second = Built{std::move(origin), schema_ptr};
+		read_schemas_built_.fetch_add(1, std::memory_order_relaxed);
+		return schema_ptr;
+	}
+};
+
+thread_local ReadSchemas read_schemas;
+
+}  // namespace
+
+
+std::uint64_t
+DatabaseHandler::read_schemas_built() noexcept
+{
+	return read_schemas_built_.load(std::memory_order_relaxed);
+}
+
+
 task::task<std::shared_ptr<Schema>>
 DatabaseHandler::get_schema(const MsgPack* obj)
 {
@@ -380,8 +437,15 @@ DatabaseHandler::get_schema(const MsgPack* obj)
 		co_return nullptr;
 	}
 	auto s = co_await manager->schemas->get(this, obj);
-	auto schema_ptr = std::make_shared<Schema>(std::move(std::get<0>(s)), std::move(std::get<1>(s)), std::move(std::get<2>(s)));
-	schema_ptr->check_stop_words(unsharded_path(endpoints[0].path).first, (flags & DB_WRITABLE) != 0);
+	const auto index = unsharded_path(endpoints[0].path).first;
+	const bool writable = (flags & DB_WRITABLE) != 0;
+	std::shared_ptr<Schema> schema_ptr;
+	if (obj == nullptr && !writable && !std::get<1>(s)) {
+		schema_ptr = read_schemas.get(index, std::move(std::get<0>(s)), std::move(std::get<2>(s)));
+	} else {
+		schema_ptr = std::make_shared<Schema>(std::move(std::get<0>(s)), std::move(std::get<1>(s)), std::move(std::get<2>(s)));
+	}
+	schema_ptr->check_stop_words(index, writable);
 	co_return schema_ptr;
 }
 
