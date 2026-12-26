@@ -14,6 +14,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - r5 reading rule, written before any r5 number exists (review section 3 item 6). Applied by delta4.py to C-wiki;
   C-logs rows are stated beside, not gating.
+  0. (Lead, 2026-12-26, design re-check R1, before 261226-091242-005eac reports.) Each change is read on its own
+     gaps in the per-change table ("Each change's stage": pa - pb beside pb2 - pb), never from the every-stage
+     table's combined "shard lookup: names, gates and records, resolver" row: change 2 on X_EXP>X_GATE alone, change
+     4 on X_GATE>X_RES alone.
   1. Stage: a change's cut is proved on a class when `pb - pa` for its stage exceeds `|pb2 - pb|` for that stage
      (medians of the four passes, same job). The stages: change 1 header replay (X_HDL>X_HDRS; its routing row
      stated beside), 2 gates and records (X_EXP>X_GATE), 3 latency summary (X_SER>X_METRIC), 4 resolve
