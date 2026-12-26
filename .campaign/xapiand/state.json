@@ -18697,6 +18697,21 @@
         "todo": "8f2f96f5"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-allocations (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-allocations --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T17:40:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T17:40:21",
+      "by": "campaign",
+      "closed": "status set to review; its design review (round after the 12-25 ruling) is already running at Xapiand:0cb089d42 and its probe jobs have ended",
+      "id": "msg-1479",
+      "settles": {
+        "todo": "eea3f426"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
     }
   ],
   "pins": [
@@ -20654,9 +20669,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-25T11:49:49",
+      "updated": "2026-12-25T17:40:32",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -24782,6 +24797,41 @@
       "updated": "2026-11-18T20:33:26",
       "worktree": ""
     },
+    "cluster-test-resend": {
+      "accepted": {},
+      "after": [],
+      "base": "589561c91fbf0bf4eee663444156e33fd0808e9c",
+      "branch": "quest/xapiand/cluster-test-resend",
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_process.py",
+        "tests/cluster/test_cluster_parity.py",
+        "tests/test_query_dsl_date_http.py",
+        "tests/test_serialize_validation_date_http.py",
+        "tests/test_index_delete_http.py",
+        "docs/dev/flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "reason": "started by force: master-rows-red is blocked on the owner; its change to test_cluster_process.py is lines 567-700 (sockets, root_grown), disjoint from this quest's helper and sites; the second to land merges",
+      "repo": ".",
+      "risk": "low",
+      "status": "active",
+      "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
+      "updated": "2026-12-25T17:09:04",
+      "worktree": "../Xapiand-wt/xapiand/cluster-test-resend"
+    },
     "cluster-vm-tier": {
       "accepted": {
         "correctness": {
@@ -27578,12 +27628,55 @@
         "CMakeLists.txt",
         "test/CMakeLists.txt"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-make-before-break",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-25T16:31:13",
+          "ci": {
+            "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+            "runs": [
+              51839690765
+            ]
+          },
+          "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+          "criteria": {
+            "A1": "261225-135538-a799fd; fails without: 261225-122125-515fef, 261225-131231-b5e2ec, 261225-131235-20a9a4, 261225-131238-3a32e4, 261225-131241-8976c7, 261225-135545-4cb5de",
+            "A2": "261225-135538-a799fd; fails without: 261225-122129-041740",
+            "A3": "261225-135541-ae348b; fails without: 261225-122133-8763fd, 261225-131244-499766, 261225-131247-beb2bb",
+            "A4": "[artifact] docs/mechanisms/rpc-lane.md \"Rotation: make-before-break\" (lifecycle, \"A call at each event\", failure rows, checks), host-transport.md \"A lane's links\", host-connection.md rule 2, at consensus:ed94b96",
+            "A5": "CI green at 9093b493aa01"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "9093b493aa01aa1711da33f27f4e79b75975088a",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "2a594ac799a7756970ce6ef0b7200f7c23b216d2",
+          "reason": "",
+          "tested": "9093b493aa01aa1711da33f27f4e79b75975088a"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -27591,10 +27684,10 @@
       ],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A CA rotation opens a link's replacement before it drains the old one: no call to the peer waits on the drain",
-      "updated": "2026-12-25T14:58:29",
-      "worktree": "../consensus-wt/xapiand/consensus-make-before-break"
+      "updated": "2026-12-25T16:31:24",
+      "worktree": ""
     },
     "consensus-recover-gate": {
       "accepted": {
