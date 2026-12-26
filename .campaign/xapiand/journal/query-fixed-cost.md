@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review (r4: changes 5 and 6 at Xapiand:e0a942c58; jobs being queued)
+State: waiting on jobs 261226-001831-7135dc 261226-001848-c5cc3d 261226-001902-6699a2 261226-001913-be8d73 261226-001917-02664b 261226-001920-5a7b35 261226-001936-b82227 261226-001940-22bf5f 261226-001943-c488eb 261226-001947-5cfde3 261226-001951-56f02e 261226-001954-b9b7fa 261226-002014-3ee809 261226-002017-294cbf 261226-002027-dbffbc 261226-002033-00b862
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,12 +60,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Xapiand:2070cacf8 (master 3f22590d2 + the r3 stamps), probe/query-fixed-cost/after-r4 Xapiand:a27610137 (changes
   1-6 + the stamps; D_THROW before the by-value miss).
 
+- r4 jobs (code at Xapiand:e0a942c58, head Xapiand:ef286820f): test 261226-001831-7135dc; fails-without
+  261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing); release builds 261226-001913-be8d73 (S-3f22590d2,
+  S-b2ed679ab), 261226-001917-02664b (S-c32a96a89, S-e0a942c58); probes 261226-001920-5a7b35 (SP-2070cacf8,
+  SP-a27610137); identity (wiki, logs) change 5 261226-001936-b82227, 261226-001940-22bf5f; change 6
+  261226-001943-c488eb, 261226-001947-5cfde3; master against head (changes 1-6) 261226-001951-56f02e,
+  261226-001954-b9b7fa; exclusive stage deltas 261226-002014-3ee809 (pb, pb2 A/A, pa), wall 261226-002017-294cbf
+  (sb = master, sb2 A/A, sa = head), each refusing a dirty load; TSan 261226-002027-dbffbc; suite
+  261226-002033-00b862.
+
 ## Next
 
-1. (Fresh agent) `campaign wait` the r3 jobs still queued (the quest's slot runs them one at a time; test
-   261224-220956-4fb73b passed). If 261224-220943-66e39a passes 30 minutes, split the chain (at=55d7c63b2
-   at=b19a26307 | at=70dab7cec at=f1f598b32 at=e002c3c99) and resubmit the jobs after it. Read the r3 jobs: stage deltas and wall into docs/perf/query-fixed-cost.md (with the A/A), N11's sub-steps into
-   the design's ranking (does QueryDSL/prepare outrank change 5?), the Evidence rows; then the review.
+1. `campaign wait` the r4 jobs. Read r4/stamps-wiki and r4/wall-wiki only after load.txt says clean and about 182 MB:
+   delta.md's pa - pb beside pb2 - pb per stage, sa - sb beside sb2 - sb at p50 and p99; write them into
+   docs/perf/query-fixed-cost.md, then the Evidence rows from `campaign brief`.
 
 ## Blocked on
 
@@ -78,7 +86,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   now: condition 1 alone (`IndexGates::quiet()`). Change 4's skip of `Server::shards` in `_impl` waits too:
   `Server::closed()` is not the own-root state `shards` tests (before the start and after the unbind `shards`
   answers unknown, the read refused), so the skip needs a Server method.
-- indexing-allocations (src/database/handler.cc): changes 5 (handler.cc:374-386) and 6 (handler.cc:2054).
+- Lead: the file set. Changes 5 and 6 edit src/database/handler.cc and src/database/handler.h (both outside the set
+  since indexing-allocations landed); CI's async_check fix edits harness/async_allowlist.tsv (the resolver's fifth
+  mutex hit from change 4, the r3 seam's lock). Add the three paths, or rule otherwise.
 
 ## Evidence
 
