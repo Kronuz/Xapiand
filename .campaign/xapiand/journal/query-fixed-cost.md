@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: blocked on lead: the converge re-check (design) of the lead's 2026-12-26 ruling; r4c's jobs wait for its approval (submit-r4c.sh)
+State: working: r5, the architecture review's evidence round (Xapiand:6b77e9b8d section 3); master merged at 2e9ec7586
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -46,6 +46,28 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   and stage deltas (no --for, --loads 1 --dirty-ok). Scripts (sha256 prefix): stamp4.sh af688841f937, qfc_build4.sh
   e8f6b9eab2be, delta4.py f2617dc0da9f, settle.py 11840c4412f0, settleprobe.sh 2c0ebb65365a, submit-r4c.sh
   2faa5e1be492. Not submitted. Still queued from before the ruling: the r4b and r3 identity jobs and TSan c15cc3.
+
+- r5 (lead's second converge ruling, architecture review Xapiand:6b77e9b8d): no code change. Reverted the r4c
+  harness: stamp4.sh's reload loop, --dirty-ok, the C-logs gate and settle.py are not used (kept in ~/.scratch only
+  as r4's record). New: ~/.scratch/xapiand/query-fixed-cost/stamp5.sh. `load` (in each job's --build, light): loads
+  through the checkout's docs/perf/retired-segments-linger/stopdelay.py with the stop held QFC_STOPDELAY=60 s (the
+  review's bound), at most 3 loads, gated by loadstate.sh unchanged at exit 0 on the whole data directory; none
+  clean: exit 3, no run. `run` (at the job's level): checks the load again, then every arm on an APFS clone of it;
+  after each arm's stop the clone must pass loadstate.sh with the load's generation and head (per strata
+  directory) or the job ends exit 4. delta.md heads with the load's verdict and each arm's binary sha256.
+  delta4.py prints the pre-stated readings below.
+- r5 reading rule, written before any r5 number exists (review section 3 item 6). Applied by delta4.py to C-wiki;
+  C-logs rows are stated beside, not gating.
+  1. Stage: a change's cut is proved on a class when `pb - pa` for its stage exceeds `|pb2 - pb|` for that stage
+     (medians of the four passes, same job). The stages: change 1 header replay (X_HDL>X_HDRS; its routing row
+     stated beside), 2 gates and records (X_EXP>X_GATE), 3 latency summary (X_SER>X_METRIC), 4 resolve
+     (X_GATE>X_RES), 5 schema (X_OPEN>D_SCHEMA, X_BODY>M_SCHEMA), 6 the floor's not-found throw (D_THROW). A change is
+     proved when its stage is proved on 3 of the 4 C-wiki query classes (change 5: both count classes, its predicted
+     site; change 6: the floor). A change with no proved cut is reverted with its mutant and identity job, or kept by
+     a recorded weakening of A2 (the lead's); never by another round.
+  2. Wall (no regression): ten C-wiki cells (floor, and/count, and/search, phrase/count, phrase/search at p50, p99).
+     Per cell over the four passes paired a-d: a regression is flagged when `sa - sb` is positive in all four and its
+     median exceeds the A/A's largest `|sb2 - sb|`; a flagged cell is repeated once in a new job before it counts.
 
 ## Next
 
