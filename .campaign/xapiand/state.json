@@ -54931,8 +54931,8 @@
           "verdict": "APPROVE"
         },
         "design": {
-          "at": "2026-12-26T09:24:42",
-          "base": "a8f1c87768c8d13368ce324c109967b257f37d9c",
+          "at": "2026-12-26T15:50:46",
+          "base": "d926a811b8c6d802cbd5d97de9a95a7fa614d2a2",
           "blobs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "100644:9be8b9607aa2e636465060419d8700130425b071",
             ".scratch/xapiand/query-fixed-cost/delta.py": "100644:22305f883e2e496b85de4f397cb9f47d1ec2fea7",
@@ -54958,18 +54958,20 @@
             "harness/async_allowlist.tsv": "100644:8bbf6cc2fa3b00ada31a7143711690d78810b6ca",
             "src/database/handler.cc": "100644:b3f32b28c13fd694d08c6667657173ba77421fbd",
             "src/database/handler.h": "100644:0704ac5da69411e582c3b77e8fca9f7c7e3829e4",
-            "src/database/index_delete.cc": "100644:7d7a6a9ba9184b57dcfb8f794ad24825a9bdc988",
+            "src/database/index_delete.cc": "100644:6d72fa1d9dd4c391c25098cc41c7c8a488add152",
             "src/database/index_delete.h": "100644:ef799947e5422f9abec007039756d65074b4aee5",
+            "src/database/schema.h": "100644:c2bece808d9ff510a8ab1b25f2a0f1bd5c4f6296",
+            "src/database/schema/index.cc": "100644:2d4f3e648db938b123c978a5758667caf6d59c17",
             "src/index_resolver_lru.cc": "100644:ed72c2b015b6b35b677dc79d195a3a6f1a6a4fb2",
             "src/index_resolver_lru.h": "100644:6216af3220fe70f3091d094693f02a917ba8185a",
             "src/manager.cc": "100644:45ae7f8ecc259ab447d0c2c63dd0990af0888466",
             "src/server/search_views.cc": "100644:1608022039292ecbaf8903380bac9f15f070cf90",
             "src/server/search_views.h": "100644:0f8dc003603cc5dc12f663b22d137d79109c4115",
-            "tests/test_query_fixed_cost.cc": "100644:dcbfe20f8c17294cfd2e9e992c28856e24951315"
+            "tests/test_query_fixed_cost.cc": "100644:c5aa00f6fdfcdcf7ed8a0d595c9ce86d06110496"
           },
           "by": "review",
-          "commit": "1ae355692170d5c3f49d82657a86cc6e8ab4c7f5",
-          "criteria": "c84a583c7f475355",
+          "commit": "0852760b7fd4a2176bb094a0a833f1cac4fd6721",
+          "criteria": "2ff70df213ce356f",
           "diffs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "f1b2233fc980e52a",
             ".scratch/xapiand/query-fixed-cost/delta.py": "392a8991214d7252",
@@ -54995,14 +54997,16 @@
             "harness/async_allowlist.tsv": "10bc71c95d282652",
             "src/database/handler.cc": "8c7a066319f9ad3f",
             "src/database/handler.h": "297e6de8a5369c0d",
-            "src/database/index_delete.cc": "e96f8da3e336c932",
+            "src/database/index_delete.cc": "73ba7e8e474d503e",
             "src/database/index_delete.h": "c591e22a9bea0759",
+            "src/database/schema.h": "e7422fe493da3829",
+            "src/database/schema/index.cc": "ae61efd85b5203e2",
             "src/index_resolver_lru.cc": "f5d640a4e788d57b",
             "src/index_resolver_lru.h": "4fe7c7a08c2e6ba4",
             "src/manager.cc": "1817a4cada922748",
             "src/server/search_views.cc": "11fb46d1fe3e1c9f",
             "src/server/search_views.h": "ba1f7ec92d62c8c3",
-            "tests/test_query_fixed_cost.cc": "c2e8640e3854a75c"
+            "tests/test_query_fixed_cost.cc": "4cb524e4221b8430"
           },
           "findings": {},
           "note": "",
@@ -55086,7 +55090,7 @@
       "risk": "high",
       "status": "review",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T15:48:44",
+      "updated": "2026-12-26T15:50:46",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
