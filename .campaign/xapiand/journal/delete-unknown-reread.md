@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: waiting on jobs 261226-032356-fdb510 261226-030209-23bc07
+State: ready for review
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
