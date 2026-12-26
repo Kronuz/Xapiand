@@ -389,3 +389,38 @@ implementation in the r5 harness and job specs, and the three split quests. No c
 
 - No probe or measurement, as the prompt directs. N1's one-off is not run.
 - The r5 dry-run outputs were not kept, so that run's arms rest on the journal's statement.
+
+## Re-check: R1 and R2 (Commit 1ae355692170d5c3f49d82657a86cc6e8ab4c7f5)
+
+Commit: 1ae355692170d5c3f49d82657a86cc6e8ab4c7f5
+Verdict: APPROVE
+Date: 2026-12-26
+
+Scope: R1 and R2 only. No probe or measurement.
+
+### Evidence
+
+- R1: commit 1ae355692 (2026-12-26 09:23:17 -06:00, `git log -p -- .campaign/xapiand/journal/query-fixed-cost.md`)
+  adds item 0 under the r5 reading rule (journal, rule block before item 1): each change is read on its own gaps in
+  the per-change table ("pa - pb" beside "pb2 - pb"), never from the every-stage table's combined shard-lookup row;
+  change 2 on X_EXP>X_GATE alone, change 4 on X_GATE>X_RES alone.
+- Ordering: `campaign job show 261226-091242-005eac` still reports state `queued`, attempt 1 (submitted 09:12:42, no
+  start). `date` read 09:23:55, after the commit. No r5 number from 005eac exists, so the rule precedes every
+  number it applies to.
+- Applicability: delta.py:27-33 (CHANGES) lists "2: gates and records" = ("X_EXP>X_GATE",) and "4: resolve" =
+  ("X_GATE>X_RES",) as separate rows, and delta.py:106 prints them under "Each change's stage" with pa - pb and
+  pb2 - pb columns (delta.py:113-121). delta4.py:27-31 appends change 5 to the same list and does not change this
+  table, so change 2's and change 4's gaps print separately and the rule can be applied. delta4.py is unchanged
+  since the earlier review (mtime 09:06).
+- R2: `campaign get query-fixed-cost-server` shows `files=` including src/cluster/shard_map.h,
+  src/cluster/shard_map.cc, src/server/search_views.cc, src/server/search_views.h and src/manager.cc (with
+  server.{h,cc}, handler.cc, the tests and the doc).
+
+### Findings
+
+| ID | Blocking | Kind | Status |
+|---|---|---|---|
+| R1 | no | defect | closed: journal item 0 at 1ae355692, committed before 005eac starts; delta.py:27-33, :106 |
+| R2 | no | gap | closed: query-fixed-cost-server `files=` now holds the five paths (state via `campaign get`) |
+
+N3 stays as noted: the job records do not hash delta4.py or delta.py; neither has changed since the review.
