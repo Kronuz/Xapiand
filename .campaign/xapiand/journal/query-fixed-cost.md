@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: working (r4: master merged at Xapiand:b2ed679ab; changes 5 and 6 built; dev build of the test queued under quiet light)
+State: ready for review (r4: changes 5 and 6 at Xapiand:e0a942c58; jobs being queued)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
