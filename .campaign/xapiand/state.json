@@ -30456,6 +30456,41 @@
       "updated": "2026-12-25T00:33:35",
       "worktree": ""
     },
+    "delete-unknown-reread": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+          "level": "light",
+          "minutes": 120,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/index_delete.cc",
+        "src/database/index_delete.h",
+        "src/database/schemas_lru.cc",
+        "tests/test_index_delete.cc",
+        "tests/test_index_delete_node.cc",
+        "tests/test_index_delete_mutants.sh",
+        "docs/mechanisms/index-delete.md",
+        "docs/design/one-delete.md",
+        "docs/dev/flakes.md",
+        "docs/dev/explore/loaded-suite-flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
+      "updated": "2026-12-25T23:57:05"
+    },
     "dir-shared-lock": {
       "accepted": {
         "correctness": {
