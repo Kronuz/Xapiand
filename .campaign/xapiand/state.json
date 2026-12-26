@@ -18832,6 +18832,18 @@
         "todo": "8a45b711"
       },
       "text": "to do, critical path first:\ntodo: converge query-fixed-cost (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge query-fixed-cost --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T09:33:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T09:33:22",
+      "by": "contributor query-fixed-cost",
+      "closed": "files set extended with src/database/schema.h and src/database/schema/index.cc (no active quest holds them)",
+      "id": "msg-1485",
+      "text": "query-fixed-cost F1 fix (a), the lead's preference, needs src/database/schema.h and src/database/schema/index.cc (SlotValues and its spare live there; outside the file set). No active quest holds them (compat-xapiand planned, release blocked). I am editing only SlotValues' lease and Schema::index's use of it; please add both to the file set: campaign set query-fixed-cost files=...,src/database/schema.h,src/database/schema/index.cc. Fallback (b) in handler.cc alone stays available if you rule against."
     }
   ],
   "pins": [
