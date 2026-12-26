@@ -207,3 +207,96 @@ the quest's Outcome, A2 and A3 as D231 rescoped them.
 
 No new timing. I did not measure a stamp's cost or XP's overhead over plain X. I did not split QueryDSL and prepare,
 and I did not check the line estimates.
+
+## Converge ruling check
+
+Commit: 6180052fc
+Verdict: CHANGES
+Date: 2026-12-26
+
+Scope: the lead's converge ruling of 2026-12-26 (quest file, Decisions, last entry), not the code. Read against A2,
+A3 and A4 as written, the journal at 6180052fc, hunt rows 821-822 on master, and the job records below.
+
+### Evidence I relied on
+
+- C-wiki loads: cd48af and 396160 (`r4/wall4-wiki/load.txt`, `r4/stamps4-wiki/load.txt`: 5 of 5 dirty each, seg-18.sx
+  25.8-29.4 MB, 208.0-211.3 MB), 294cbf (`r4/wall-wiki/load.txt`: 209.6 MB, seg-18.sx), 4c0893 (log: dirty after the
+  load, still dirty after reopens idle 15 s and 60 s). Every one of these 12 loads ran a master-built binary: stamp4.sh
+  loads with the first arm only (`first=${1#*=}`), which is sb = S-3f22590d2 in cd48af and pb = SP-2070cacf8 in 396160.
+  4c0893 runs S-3f22590d2 (its spec).
+- Suites: 00b862, 44c144 and 87c86b each hit their 30-minute bound (exit 124, quiet's "reached its 30-minute deadline")
+  at ctest 45, 42 and 191 of 297, with no failed test in their logs. bc0cc4 passed (exit 0, 297 of 297) in 23 minutes,
+  1271 s of it ctest.
+- Slot exits: dbffbc (TSan, `--after` 7135dc, env {}), 5a7b35 (probe build, `--after` 02664b), c15cc3 (TSan, `--after`
+  4fe758, env {}). All three ended with exit 125 and "the command did not run" (state.json notes).
+- The quest's code against master: `git diff 3f22590d2 6180052fc -- src/ harness/ CMakeLists.txt cmake/` touches
+  handler.{cc,h}, index_delete.{cc,h}, index_resolver_lru.{cc,h}, manager.cc, search_views.{cc,h} and
+  async_allowlist.tsv. The merge base is 3f22590d2, and strata stays pinned at b0d2321f at 3f22590d2, e0a942c58 and
+  6180052fc. No hunk touches merging, the stop, or the strata pin.
+
+### What I checked myself
+
+- Probe 261226-074039-cd29f3 (light, `--fresh` at 6180052fc, CH=ec4e6d9375da, SF=37f4fec423a3, done exit 0):
+  `.scratch/xapiand/review-query-fixed-cost-design/loadpair.sh` (`.purpose` kept). It runs one closing_floor load per
+  corpus and binary, then loadstate.sh. Results:
+  - C-logs with master S-3f22590d2: 207.6 MB, **clean**.
+  - C-logs with head S-e0a942c58: 211.6 MB, **dirty**: `logs/strata` seg-37.sx (3.6 MB), "never committed: seg-37".
+  - C-wiki with master: 182.4 MB, **clean**.
+  - C-wiki with head: 182.8 MB, **clean**.
+
+### Answers
+
+1. **Outside the quest's code: yes. The class's description: no.** Every dirty C-wiki load came from a master-built
+   binary (above), and the quest's diff touches no merge or stop path, so the leftover is not query-fixed-cost's. But
+   the leftover is not "every C-wiki load at master". cd29f3's master C-wiki load is clean. It is also not C-wiki's
+   alone: cd29f3's C-logs load leaves the same uncommitted merge (seg-37.sx). The defect is intermittent and
+   corpus-independent: 12 of 12 quest loads dirty, against 1 of 4 in cd29f3. One load per binary cannot tell head
+   from master on C-logs. It does not need to, because the measurement loads use the first arm, master's binary. The
+   suites' timeouts are outside the code, since the passing run took 23 of its 30 minutes. The slot exits are outside
+   the code too, since none of them ran its command.
+2. **No.** No job before cd29f3 ran loadstate on a C-logs load: the loadstate jobs 08b3cb, f3838e, f6d1c0 and 6fdf06
+   are all C-wiki. cd29f3 shows master's C-logs load clean once and the head's dirty once. Ruling point (1) assumes
+   C-logs "pass the clean-load check unchanged", and the defect it routes around hits C-logs too. So stamp4.sh can
+   refuse a C-logs measurement (exit 3) exactly as it refused cd48af and 396160.
+3. **It narrows A2 in substance, though not in words.** A2 names no corpus. The stage deltas stay meaningful on
+   C-logs, because the stamps time each stage directly and the changed stages run for any search or count. A2's wall
+   check is a different matter: "the wall before/after, median and p99, is the no-regression check". On C-logs it
+   cannot see a regression the size of the fixed cost:
+   - C-logs' fastest query class, term_range/count, sits at p50 1.5-2.8 ms (docs/perf/query-floor.md:71), and range
+     and sort classes at about 10 ms.
+   - X's own A/A ratio there spans 0.84-1.08 (query-floor.md:69-72).
+   - The whole server fixed cost is 57-78 us and the cuts are 10-15 us (journal, Result), under 1% of that wall.
+   Only the floor class, a missing-id GET (stamprun.py:82), keeps a sub-millisecond wall on C-logs. The changes aimed
+   at count and search (Accept, summary child, schema) have no sensitive wall check there. Also, stamprun.py:25's
+   default classes are C-wiki's (`and`, `phrase`); C-logs has none of them, so a C-logs run needs QFC_CLASSES named.
+   For the C-wiki rows, point (2) is faithful to A3, which sets them no threshold. Note that A3's literal "not gating"
+   applies to the Linux VM rows; the C-wiki rows are ungated because they carry no target. A3 still requires the rows
+   and the per-class cut, and stating them on the dirty load with the leftover named meets that.
+4. **(3) ends the race only for the jobs it names. (4) does not end the timeouts.**
+   - Point (3). A slot dependent is voided when any job at other code (another commit or other `--ref`s) uses the slot
+     between its `--after` build and its start (host.md "A passed job that ran `--after`..."). The environment does
+     not enter into it. dbffbc and c15cc3 had env {}, the same as the jobs they followed. bc0cc4 at 4b14c36dd moved
+     dbffbc's slot, and the jobs at 6180052fc with CH/SF refs (4c0893) moved c15cc3's. Both are A4's TSan, which is
+     not a "measurement job". The TSan's own `sh -c` already runs cmake and ninja, so it needs no `--after` at all.
+   - Point (4). The suite is A4's evidence once at the landed code, so running it once loses nothing. But one run at a
+     30-minute bound still times out under the load that stopped three of four runs. bc0cc4 needed 23 minutes.
+     Raising the bound ends the timeouts; running fewer suites does not. Another quest's suite holds 90 minutes today
+     (follower-read-availability's be4e5b, in `quiet check`).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| C1 | yes | defect | this branch | The ruling's description of the leftover is wrong, and its corpus split rests on that. The uncommitted-merge leftover is intermittent and hits both corpora: master's C-wiki load was clean, and the head's C-logs load left seg-37.sx. So point (1) can be refused by the same guard, and "every C-wiki load at master" is not so. | probe cd29f3 (log); cd48af, 396160 load.txt; stamp4.sh `first=` | Restate the class as an uncommitted merge's file left at the stop, intermittent, either corpus (hunt row 822 to match). Pick one design for both corpora: (a) keep the guard and stamp4.sh's reloads, reporting every attempt, and accept that a run may end with no clean load; (b) for A2's relative deltas only, measure arms on clones of one load whatever its state, with the leftover named (every arm reads the same bytes; 4c0893 shows a reopen leaves it unchanged), keeping the guard for A3's S/X rows; (c) a harness-side wait for merges to settle before the stop. (b) or (c) changes the guard's use, which the lead states. | evidence loads independent of the quest's code | |
+| C2 | yes | gap | this branch | Point (1) narrows A2's no-regression wall check in substance while the ruling says no criterion changes. On C-logs only the floor class has a wall a fixed-cost regression can move; the count and search changes get no sensitive wall check. | docs/perf/query-floor.md:69-72; stamprun.py:25, :82; journal Result | Either keep A2's wall check on C-wiki (with C1's (b) or (c)), or record the narrowing with `--weaken` and the floor class as the C-logs wall check. Name QFC_CLASSES for any C-logs run. | criteria the quest can meet | |
+| C3 | yes | defect | this branch | Point (3) names the wrong mechanism ("different --env") and covers measurement jobs only. Two of its three sites, dbffbc and c15cc3, are A4's TSan with env {}, voided by other-code jobs in the slot. A TSan resubmitted as before is voided again. | dbffbc, c15cc3 state.json and spec; host.md slot rule | "Every job of the quest that builds in the slot, the TSan included, builds in its own command or `--build`, with no `--after` on a slot build." Resubmit the TSan without `--after` (its command already builds build-tsan). | evidence jobs voided by the slot | |
+| C4 | yes | gap | this branch | Point (4) does not end the timeouts. The three runs stopped at their 30-minute bound with no failure; the pass took 23 minutes. | 00b862, 44c144, 87c86b logs (exit 124); bc0cc4 | The suite at the landing head runs with `--minutes 60` (or more), stated in the ruling. | evidence jobs stopped by their bound | |
+| C5 | no | nit | this branch | "5 of 5 loads in cd48af and 396160": each ran 5, so 10 of 10, and 12 of 12 with 294cbf and 4c0893. | load.txt files | Fix the count when restating. | | |
+| C6 | no | nit | this branch | (3)'s binaries go to the worktree's `.scratch/.../bin`, outside the slot (qfc_build4.sh:9), so the tool's slot guard never sees them. Only the sha256 each run prints ties a run to its build. | qfc_build4.sh:9, :88-91 | Keep the printed sha256 in the evidence rows, or build into `$JOB_OUT`. | | |
+
+### Not run
+
+- No repeated loads per binary, so no dirty rate for head against master on C-logs; one load each.
+- Not checked why the quest's loads (exclusive, the slot, port 18997) were dirty 12 of 12 while cd29f3's (light,
+  fresh checkout, port 18996) were dirty 1 of 4.
+- No timing measured.
