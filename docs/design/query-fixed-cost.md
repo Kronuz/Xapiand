@@ -18,7 +18,7 @@ server CPU per request is 0.65-1.01x X's ([engine-stage-split](../perf/engine-st
 loads were not clean: each kept an uncommitted merge that a worker redid during the passes, which made S's engine read
 90-154 us and its CPU twice X's. On those loads S's server fixed cost read 57-78 us per query. r5's stage-delta job
 restates it on a clean load (its `pb` arm, master with stamps) at 51.5-86.3 us. The changes below were predicted to
-cut 10-15 us of it; the measured cut is 3.4-7.3 us (perf note, "r5"). What each C-wiki class still misses on a clean
+cut 10-15 us of it; changes 2-5, the ones kept, measure 3.4-6.3 us (perf note, "r5"), and change 1 is reverted. What each C-wiki class still misses on a clean
 load is engine-stage-split's residual ("Reachability" below); the final table is query-fixed-cost-table's.
 
 The C-logs agg cells take 60-80 ms per query in S, of which the fixed cost is 142-146 us (0.2%); S's engine there is
@@ -80,7 +80,7 @@ Each change keeps every response byte (A2, "Identity" below). Cuts are at the ba
 
 | # | change | stage, site | cut (us) | lines | identity also by |
 |---|---|---|---|---|---|
-| 1 | Accept kept as the built `accept_set`, keyed by the raw value; the replay skips headers http_lib applied | header replay, search_views.cc:473-520, 4176 | 3-4 | 20 | the four Accept values of idcross.py, `;indent`, method override |
+| 1 (reverted) | Accept kept as the built `accept_set`, keyed by the raw value; the replay skips headers http_lib applied | header replay, search_views.cc:473-520, 4176 | 3-4 | 20 | the four Accept values of idcross.py, `;indent`, method override |
 | 2 | Read fast path in pass_gates (below) | gates and records, search_views.cc:2962-3022 | 2.5-4 | 40 | a read waits out a pending delete; the nested delete |
 | 3 | Latency summary child per (method, status) resolved once; Observe only | search_views.cc:367-373 | 2-2.5 | 15 | /metrics after the same requests |
 | 4 | Cheaper IndexResolverLRU hit (below) | resolve, index_resolver_lru.cc:625-830 | 1.5-2.5 | 50 | settings change, delete and recreate, shard count change |
@@ -88,14 +88,16 @@ Each change keeps every response byte (A2, "Identity" below). Cuts are at the ba
 | 6 | Not-found by value: `find_docid_term` returns no docid instead of throwing; every caller (GET, HEAD, DELETE, update) writes its 404 | floor only, handler.cc:2054 | 35-40 on the floor | 30 | each caller's 404 bytes |
 
 Changes 1-5 were predicted to sum to 10-15 us per query (9-14 on search). Measured at r5 on a clean load (pa - pb at the band; perf note, "r5"):
-- Change 1 cuts 1.0 us on and/search, with no cut beyond the A/A elsewhere, so it is not proved.
+- Change 1 cuts 1.0 us on and/search (A/A 0.2) and moves +0.1, +0.1 and -0.2 on and/count, phrase/count and
+  phrase/search (A/A 0.2, 0.3, 0.3). By the reading rule (3 of 4 classes beyond the A/A) it is not proved, so it is
+  reverted (the lead, 2026-12-26).
 - Change 2 cuts 0.2-0.6 us.
 - Change 3 cuts 2.1-2.6 us.
 - Change 4 cuts 0.6-1.8 us.
 - Change 5 cuts 0.5-1.3 us.
 - Change 6 cuts the floor's throw by 29.0 us and its error serialization by 14.8 us.
 
-Together changes 1-5 cut 3.4-7.3 us per query. Change 6 cuts the floor only, outside every missed class. The
+Together changes 2-5 cut 3.4-6.3 us per query. Change 6 cuts the floor only, outside every missed class. The
 cuts of 2, 4 and 5 are read from the stage less what remains (a load, a lookup); the implementation round stamps
 their sub-steps before and after.
 
@@ -183,9 +185,9 @@ record not cached). p's resolver entry is **cached**, at the epoch it was stored
 
 ### As built (r3)
 
-- Change 1: `Request::accept_set` is a `std::shared_ptr<const accept_set_t>`; each reactor keeps the sets it built
-  by raw Accept value (64 at most, then cleared), and a request with no Accept shares the default set of its body's
-  type. http::AcceptCache is gone: one cache.
+- Change 1, reverted: b19a26307 made `Request::accept_set` a `std::shared_ptr<const accept_set_t>`, kept per
+  reactor by raw Accept value (64 at most), with a shared default set. It cut less than its A/A on 3 of 4 classes
+  (above), so the head builds the set per request through http::AcceptCache, as master does.
 - Change 2, condition 1 only: a read makes the one `IndexGates::quiet()` load after its record reads, with nothing
   suspending after it, and passes every gate at once; a pending delete sends it through each path's `pass`.
   Condition 2 (a cached record without tombstone, answered synchronously, so the record reads and the path list are

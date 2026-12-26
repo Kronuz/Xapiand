@@ -206,7 +206,7 @@ stop. The reading rule was written before any r5 number existed (quest journal h
 
 | change, stage | floor | and/count | and/search | phrase/count | phrase/search | reading |
 |---|---|---|---|---|---|---|
-| 1 header replay | -0.2 / -0.2 | +0.1 / -0.2 | -1.0 / -0.2 | +0.1 / +0.3 | -0.2 / -0.3 | proved on 1 of 4 query classes: not proved |
+| 1 header replay | -0.2 / -0.2 | +0.1 / -0.2 | -1.0 / -0.2 | +0.1 / +0.3 | -0.2 / -0.3 | proved on 1 of 4 query classes: not proved, reverted |
 | 1 routing (stated beside) | -0.1 / -0.0 | +0.0 / -0.1 | -0.5 / -0.4 | +0.1 / -0.1 | +0.2 / +0.1 | |
 | 2 gates and records | -0.5 / -0.1 | -0.2 / +0.1 | -0.6 / -0.3 | -0.3 / -0.2 | -0.5 / +0.4 | proved, 4 of 4 |
 | 3 latency summary | -2.0 / -0.1 | -2.1 / +0.1 | -2.6 / -0.2 | -2.3 / -0.1 | -2.6 / -0.4 | proved, 4 of 4 |
@@ -217,7 +217,9 @@ stop. The reading rule was written before any r5 number existed (quest journal h
 Changes 2-5 cut 3.4 us of and/count's request, 6.3 of and/search's, 3.9 of phrase/count's and 5.0 of
 phrase/search's. The design predicted 10-15 us for changes 1-5, so the measured cut is a third to a half of that.
 Change 1 predicted 3-4 us and cuts only on and/search (1.0 us). On the other three query classes its stage moves
-less than the A/A: by the pre-stated rule it is reverted, or kept by a recorded weakening of A2 (the lead's call).
+less than the A/A, so by the pre-stated rule the lead reverted it (2026-12-26). r5's pa and sa arms still carry it:
+the other changes' rows read their own stages and stand, while the stamped totals and the wall below include change
+1's 0-1.0 us.
 
 Stamped totals, pb then pa: the floor drops from 119.2 to 68.5 us (-50.8; A/A -5.0), mostly change 6. The query
 classes move far less: and/count 130.3 to 128.3 (-2.0 of 130; A/A +0.9), phrase/count 142.5 to 132.3 (-10.2; A/A
@@ -238,7 +240,7 @@ noise). The C-wiki engine stage is 36.5-47.3 us in every arm, the clean-load val
 
 The rule repeats a flagged cell once in a new job before it counts, and the repeat clears and/count p50. Its A/A is
 wide, though: one pass read sb2 108 us above sb. So the repeat shows no regression larger than that pass-to-pass
-spread. It does not show that the 2.0 us stamped cut of changes 1-5 reaches and/count's wall. Every other query cell reads no
+spread. It does not show that the 2.0 us stamped cut of changes 1-5 (change 1 included) reaches and/count's wall. Every other query cell reads no
 regression in both jobs. The floor is faster by 21-58 us at p50, depending on the job.
 
 C-logs, stated beside (not gating): stage 261226-113036-a95a96 and wall 261226-114817-f4b57f are pending. They rerun
