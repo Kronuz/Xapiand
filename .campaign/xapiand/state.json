@@ -18766,6 +18766,21 @@
         "todo": "54dc0806"
       },
       "text": "to do, critical path first:\ntodo: resume indexing-allocations (its journal waits on jobs 261225-204359-75e669, 261225-204403-2d93aa, 261225-204355-a223b2, 261225-204357-6f795d, 261225-204406-5924b2, 261225-204410-9237f4 and 261225-204412-6c7121, which passed 34 min ago; new): `campaign status indexing-allocations`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T23:50:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T23:50:40",
+      "by": "campaign",
+      "closed": "landed at Xapiand:23e243070, pushed",
+      "id": "msg-1482",
+      "settles": {
+        "todo": "06a1c5cd"
+      },
+      "text": "to do, critical path first:\ntodo: land indexing-allocations (nothing keeps it from landing; new): `campaign land indexing-allocations`"
     }
   ],
   "pins": [
