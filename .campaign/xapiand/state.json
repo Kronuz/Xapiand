@@ -18697,6 +18697,21 @@
         "todo": "8f2f96f5"
       },
       "text": "to do, critical path first:\ntodo: converge indexing-allocations (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge indexing-allocations --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/indexing-allocations-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge indexing-allocations --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T17:40:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T17:40:21",
+      "by": "campaign",
+      "closed": "status set to review; its design review (round after the 12-25 ruling) is already running at Xapiand:0cb089d42 and its probe jobs have ended",
+      "id": "msg-1479",
+      "settles": {
+        "todo": "eea3f426"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
     }
   ],
   "pins": [
@@ -20654,9 +20669,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-25T11:49:49",
+      "updated": "2026-12-25T17:40:32",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -24785,6 +24800,8 @@
     "cluster-test-resend": {
       "accepted": {},
       "after": [],
+      "base": "589561c91fbf0bf4eee663444156e33fd0808e9c",
+      "branch": "quest/xapiand/cluster-test-resend",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -24807,11 +24824,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: master-rows-red is blocked on the owner; its change to test_cluster_process.py is lines 567-700 (sockets, root_grown), disjoint from this quest's helper and sites; the second to land merges",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
-      "updated": "2026-12-25T17:08:14"
+      "updated": "2026-12-25T17:09:04",
+      "worktree": "../Xapiand-wt/xapiand/cluster-test-resend"
     },
     "cluster-vm-tier": {
       "accepted": {
