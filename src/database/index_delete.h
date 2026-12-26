@@ -131,9 +131,6 @@ extern std::function<Fault(std::string_view write, std::string_view path, int se
 template <typename Answer, typename Send>
 task::task<Answer> send_root_write(std::string_view write, std::string_view path, int n, std::chrono::steady_clock::time_point deadline, Send send)
 {
-	if (n > 0 && std::chrono::steady_clock::now() >= deadline) {
-		co_return Answer{};
-	}
 	const auto injected = fault ? fault(write, path, n, deadline) : Fault::none;
 	if (injected == Fault::lost) {
 		co_return Answer{};
