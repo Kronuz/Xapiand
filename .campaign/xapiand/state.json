@@ -30520,7 +30520,73 @@
       "worktree": ""
     },
     "delete-unknown-reread": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-26T13:22:22",
+          "base": "d47764e76c064dd42142c17a1ef5b5a7aa648095",
+          "blobs": {
+            "docs/design/one-delete.md": "100644:ab1f8417a17f64c6f125efd409b54fc6223007e0",
+            "docs/dev/explore/loaded-suite-flakes.md": "100644:a60634b61ef0e0db692f313d0dda82d5cadba751",
+            "docs/mechanisms/index-delete.md": "100644:09c28201fd338dec9eee1fde22114a64462680eb",
+            "src/database/index_delete.cc": "100644:50f90eb73426b25617c4baf2b67016a0e5d90036",
+            "src/database/index_delete.h": "100644:f1d44720f3061f57e19fd7171ee8190aed005bf2",
+            "src/database/schemas_lru.cc": "100644:7f0e6c5b45a75d2950ff438a5136accab61b6b8f",
+            "tests/test_index_delete_node.cc": "100644:90027efe0812711cdae51dfe314270467818c8d5"
+          },
+          "by": "review",
+          "commit": "9ebd56977795126147dc6b246521fed7cf448c49",
+          "criteria": "d24bfc72892323a6",
+          "diffs": {
+            "docs/design/one-delete.md": "c5e8b20638002d3c",
+            "docs/dev/explore/loaded-suite-flakes.md": "d4b5a79cbe8dfdae",
+            "docs/mechanisms/index-delete.md": "66e715e8da38c8c7",
+            "src/database/index_delete.cc": "47b19fb0056352e8",
+            "src/database/index_delete.h": "e77922af062dd05a",
+            "src/database/schemas_lru.cc": "2a2e61f0a5676e06",
+            "tests/test_index_delete_node.cc": "8bd301c89f086cb4"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'mkdir -p .scratch/node && cd .scratch/node && r=0; for t in test_an_unknown test_a_tombstone_that_conflicted; do ../../build/bin/xapiand_test_index_delete_node $t || r=1; done; exit $r'",
+                  "commit": "8471bbd7030b9ff6d7b44a91c898de7e5e986c5e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261226-051835-6739f4",
+                  "level": "light",
+                  "seconds": 29.2,
+                  "state": "done",
+                  "what": "node cases: unknown and conflicted root writes"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'mkdir -p .scratch/node && cd .scratch/node && r=0; for t in test_an_unknown test_a_tombstone_that_conflicted; do ../../build/bin/xapiand_test_index_delete_node $t || r=1; done; exit $r'",
+                  "commit": "8471bbd7030b9ff6d7b44a91c898de7e5e986c5e",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261226-051835-6739f4",
+                  "level": "light",
+                  "seconds": 29.2,
+                  "state": "done",
+                  "what": "node cases: unknown and conflicted root writes"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "c1a3e6162fa445cadef8787895bc98f37fb24540",
+          "reviewed": "c275cb274b74193f56902df3beeaedb6a51bdb88",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "e03519f3eaba106b9a073f8f5f47a98a569f8868",
       "branch": "quest/xapiand/delete-unknown-reread",
@@ -30545,7 +30611,9 @@
         "docs/dev/explore/loaded-suite-flakes.md"
       ],
       "landed": [],
-      "lenses": [],
+      "lenses": [
+        "correctness"
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -30553,7 +30621,7 @@
       "risk": "normal",
       "status": "review",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-26T03:02:19",
+      "updated": "2026-12-26T13:22:22",
       "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
     },
     "dir-shared-lock": {
