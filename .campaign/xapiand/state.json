@@ -18727,6 +18727,18 @@
         "todo": "89626ebf"
       },
       "text": "to do, critical path first:\ntodo: finish cluster-test-resend (nothing moved it for 89 min: ready for review at c6eb39f51fd4 (lead 2026-12-25: every criterion passed at this head; low risk, the lead reads the diff); to land: master changed 1 file since quest/xapiand/cluster-test-resend branched (e.g. docs/dev/explore/open-tail.md): merge master into it (`campaign land cluster-test-resend --merge-main`); new): `campaign land cluster-test-resend --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T12:06:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T12:06:53",
+      "by": "indexing-allocations",
+      "closed": "pool.h and tests/test_group_prepare.cc are in indexing-allocations' file set",
+      "id": "msg-1473",
+      "text": "indexing-allocations S5b (D3.3) needs two headers outside the file set: src/database/pool.h (ShardEndpoint::write_document :281 and do_replace_term :419 take the placement argument and the PreparedWrite's record/id slot) and src/database/shard.h (SliceWrite gains its placement in place of DB_SLOT_SHARDS on the document; Shard::replace_document_term passes it). Please add both; I start with the in-set half (engine/shard.h's PreparedWrite, serialize_into, finalise's result) meanwhile."
     }
   ],
   "pins": [
