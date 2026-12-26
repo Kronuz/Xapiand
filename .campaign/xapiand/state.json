@@ -54865,7 +54865,9 @@
         "src/database/wide_search.cc",
         "src/database/handler.cc",
         "src/database/handler.h",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "src/database/schema.h",
+        "src/database/schema/index.cc"
       ],
       "history": [
         {
@@ -54905,7 +54907,7 @@
       "risk": "high",
       "status": "review",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T09:24:42",
+      "updated": "2026-12-26T09:35:00",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
