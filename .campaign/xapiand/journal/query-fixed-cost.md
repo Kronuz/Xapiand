@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on jobs 261226-001831-7135dc 261226-001848-c5cc3d 261226-001902-6699a2 261226-001913-be8d73 261226-001917-02664b 261226-001920-5a7b35 261226-001936-b82227 261226-001940-22bf5f 261226-001943-c488eb 261226-001947-5cfde3 261226-001951-56f02e 261226-001954-b9b7fa 261226-002014-3ee809 261226-002017-294cbf 261226-002027-dbffbc 261226-002033-00b862
+State: waiting on jobs 261226-070426-cd48af 261226-070428-396160 261226-070440-4111be 261226-070442-d7cca0 261226-070445-8d0929 261226-070448-bca538 261226-070451-ff5190 261226-070454-daec40 261226-043010-c15cc3 261226-070642-c6f0e8 261226-070645-0084e6 261226-070647-4c7cdd 261226-070650-b30582 261226-070653-f7fac3 261226-070655-77e5df 261226-070658-e7bf4d 261226-070700-d12232
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,16 +69,42 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (sb = master, sb2 A/A, sa = head), each refusing a dirty load; TSan 261226-002027-dbffbc; suite
   261226-002033-00b862.
 
+- r4b (2026-12-26, resumed after the previous contributor stopped): r4's results. Passed: test 261226-001831-7135dc,
+  mutants 261226-001848-c5cc3d (schema) and 261226-001902-6699a2 (missing), both with FAIL lines; release builds
+  261226-001913-be8d73, 261226-001917-02664b; suite 261226-032734-bc0cc4 at 4b14c36dd. Failed: wall
+  261226-002017-294cbf exit 3 (the guard refused the load: 209.6 MB, `wiki/strata` seg-18.sx 27.4 MB left by a
+  merge that never committed; 209.6 - 27.4 = 182.2 MB, the clean size); probes build 261226-001920-5a7b35 and TSan
+  261226-002027-dbffbc exit 125 (slot moved: 294cbf, refs CH/SF, re-stamped the slot after 02664b, refs none);
+  stage deltas 261226-002014-3ee809 skipped (after 5a7b35). The six identity jobs ran or run --after 02664b, so the
+  tool marks each raced (b82227 and 22bf5f passed, raced; c488eb, 5cfde3, 56f02e, b9b7fa queued, will be too).
+  Suites 261226-002033-00b862, 261226-010238-44c144, 261226-021555-87c86b timed out (bc0cc4 replaces them). CI run
+  51908207384 at ef286820f failed on a runner shutdown signal mid-build (exit 143), not the code.
+- r4b harness, in ~/.scratch/xapiand/query-fixed-cost/ (see Rulings): stamp4.sh (stamp3.sh plus up to QFC_LOADS=5
+  fresh loads until loadstate.sh exits 0; every load's size and verdict in load.txt; exit 3 with none clean or any
+  other loadstate exit), qfc_build4.sh (at= and sp= as qfc_build.sh, one build dir per ref, each binary's sha256
+  printed), delta4.py (delta.py's tables, change 5's schema row added, then every stampread stage so change 6's
+  floor rows show; checked on r3/stamps-wiki).
+- r4b jobs at 4b14c36dd, each building its own binaries (`--build`, no `--after`): wall 261226-070426-cd48af
+  (exclusive; sb = master 3f22590d2, sb2 A/A, sa = head e0a942c58), stage deltas 261226-070428-396160 (exclusive;
+  pb = probe before-r4 2070cacf8, pb2 A/A, pa = after-r4 a27610137); identity change 5 261226-070440-4111be (wiki),
+  261226-070442-d7cca0 (logs); change 6 261226-070445-8d0929, 261226-070448-bca538; master against head
+  261226-070451-ff5190, 261226-070454-daec40. The lead's TSan rerun: build 261226-043010-4fe758 passed, TSan
+  261226-043010-c15cc3 queued.
+- r4b: r3's per-change identity jobs (changes 1-4) passed at b52842584 but count nowhere (raced, and other code).
+  Rerun at 4b14c36dd with r3's binaries (pre-merge pins, so not rebuildable here; their sha256 in the new logs must
+  equal r3's: 55d7c63b2 f4593025, b19a26307 59922c70, 70dab7cec 0c5e842f, f1f598b32 2e76a671, e002c3c99 d97b838a),
+  no `--after`: change 1 261226-070642-c6f0e8 (wiki), 261226-070645-0084e6 (logs); change 3 261226-070647-4c7cdd,
+  261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d,
+  261226-070700-d12232.
+
 ## Next
 
-1. `campaign wait` the r4 jobs. Read r4/stamps-wiki and r4/wall-wiki only after load.txt says clean and about 182 MB:
-   delta.md's pa - pb beside pb2 - pb per stage, sa - sb beside sb2 - sb at p50 and p99; write them into
-   docs/perf/query-fixed-cost.md, then the Evidence rows from `campaign brief`.
+1. `campaign wait` the r4b jobs. Read r4/wall4-wiki/load.txt and r4/stamps4-wiki/load.txt first (the clean attempt,
+   about 182 MB), then delta.md: sa - sb beside sb2 - sb at p50 and p99; pa - pb beside pb2 - pb per stage (change
+   5's schema row; change 6 in the floor class's every-stage table). Write them into docs/perf/query-fixed-cost.md
+   with honest magnitude, then the Evidence rows from `campaign brief`.
 
 ## Blocked on
-
-- Lead, 2026-12-24: a C-wiki load's end state varies with one binary (182 MB clean, or 224 MB with merged-away segments left, where W14 adds 0.07-0.22 ms CPU per request; quest retired-segments-linger). Read r3's stamp and wall jobs (36efdb, 5fc4d6) only after checking the load's size and `wiki/strata` segment files; a dirty load voids the round.
-- Lead, 2026-12-24: wall 261224-221108-5fc4d6 reads and/count p50 219.5-239.5 us (sa, sb, sb2), the 224 MB state's range (clean: 136-140 us), and its A/A (sb2 - sb: -23.5 to +6.0 us) is as wide as every delta (sa - sb: -20.0 to -2.5 us); its load was removed after the run. Void: rerun r3's wall and stamps once retired-segments-linger's loadstate.sh can reject a dirty load.
 
 - cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
   cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
@@ -86,9 +112,6 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   now: condition 1 alone (`IndexGates::quiet()`). Change 4's skip of `Server::shards` in `_impl` waits too:
   `Server::closed()` is not the own-root state `shards` tests (before the start and after the unbind `shards`
   answers unknown, the read refused), so the skip needs a Server method.
-- Lead: the file set. Changes 5 and 6 edit src/database/handler.cc and src/database/handler.h (both outside the set
-  since indexing-allocations landed); CI's async_check fix edits harness/async_allowlist.tsv (the resolver's fifth
-  mutex hit from change 4, the r3 seam's lock). Add the three paths, or rule otherwise.
 
 ## Evidence
 
@@ -102,8 +125,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 [artifact] | `docs/design/query-fixed-cost.md` (r2: median split, ranked fixed-cost changes, pass_gates fast path and resolver hit with lifecycle table, shares of each gap) and `docs/perf/query-fixed-cost.md`; strict 261224-193625-6f1c97 (r1), 261224-205457-8abc11 (r2 wiki: s, sp, sp0), 261224-205458-4210d3 and 261224-205459-7816df (r2 C-logs agg); light 261224-204943-106a59 and 261224-210822-d00c1e (median reads); builds 261224-193614-609c6b, 261224-193624-3bf0e1, 261224-193615-fb99ff; probe Xapiand:992171d02 |
-| A2 | test 261224-220956-4fb73b (tests/test_query_fixed_cost.cc at the head); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver); identity across builds (idpair.sh, self-test on), wiki and logs: change 1 261224-221019-7b170d, 261224-221022-3f6d9c; change 3 261224-221024-9080d1, 261224-221027-700a3c; change 2 261224-221029-8443e3, 261224-221032-d87f0c; change 4 261224-221034-5519a8, 261224-221036-c5eea8; the cut: strict stage deltas 261224-221107-36efdb (pa - pb beside pb2 - pb), wall 261224-221108-5fc4d6 (sa - sb beside sb2 - sb); builds 261224-220943-66e39a, 261224-220944-d19fac; the tool's proof light 261224-210820-5b1c3a |
-| A4 | suite 261224-221142-b7a5d3; TSan 261225-005146-ede92c at 82ab8870e (test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
+| A2 | test 261226-001831-7135dc (tests/test_query_fixed_cost.cc, changes 1-6); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive stage deltas 261226-070428-396160 (pa - pb beside pb2 - pb), wall 261226-070426-cd48af (sa - sb beside sb2 - sb), each on a load loadstate.sh passes; the tool's proof light 261224-210820-5b1c3a |
+| A4 | suite 261226-032734-bc0cc4 at 4b14c36dd; TSan 261226-043010-c15cc3 (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
+
+Examined, not cited: r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
+above); r3 stage 261224-221107-36efdb and wall 261224-221108-5fc4d6 (void, dirty load); r3 build-chain jobs and
+TSan 261224-221134-54a972, 261225-005146-ede92c (other code); r4 identity 261226-001936-b82227 .. -001954-b9b7fa
+(raced: `--after` 02664b with 294cbf between); r4 wall 261226-002017-294cbf (exit 3, the guard), probes build
+261226-001920-5a7b35 and TSan 261226-002027-dbffbc (exit 125, slot moved), stage 261226-002014-3ee809 (skipped);
+suites 261226-002033-00b862, 261226-010238-44c144, 261226-021555-87c86b (timeout; bc0cc4 passed).
 
 ## Result
 
@@ -119,6 +149,19 @@ Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra cor
 
 ## Rulings I made
 
+- r4b: the clean-load harness, the per-ref builds and delta4.py live in ~/.scratch/xapiand/query-fixed-cost/, not
+  the tracked .scratch: a commit there changes the code tree (only docs and .campaign carry evidence), which would
+  void the suite bc0cc4 at 4b14c36dd and the lead's queued TSan c15cc3. The jobs record each script's hash. They
+  move into the tracked .scratch with the next code commit.
+- r4b: the slot race: each measurement and identity job builds its binaries inside itself (`--build`, light, then
+  the run at its level) with no `--after`, so no other job can run in the slot between its build and its run. One
+  build dir per ref (qfc_build4.sh) makes a later job's build a near no-op.
+- r4b: a dirty load is reloaded from scratch (at most 5 loads), never cleaned: the guard (loadstate.sh) is
+  unchanged, and only a load it passes is measured.
+- r4b: r3's per-change identity reruns use r3's binaries as built (pre-merge pins: qfc_build.sh refuses them at this
+  checkout's pins), tied to r3's build 261224-220943-66e39a by the sha256 r3's identity logs printed.
+- r4b: change 6 acts on a missing-id GET, so its cut is read from the floor class (stamprun.py's default classes
+  include it), in delta4.py's every-stage table.
 - Lead, 2026-12-24 (msg on the r3 blocks): change 2 option (a) less src/cluster/server.{h,cc} (cert-ca-replace
   holds them); the set adds src/cluster/shard_map.{h,cc}; if the view is reachable only through cluster::Server,
   build condition 1 now and record condition 2's Server half as blocked. Change 4b: the set adds src/manager.cc and
