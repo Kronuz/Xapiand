@@ -96,12 +96,35 @@ SlotValues::spare() noexcept
 }
 
 
-SlotValues::SlotValues() noexcept
+SlotValues::Lease::Lease(SlotValues& values) noexcept : values_(values)
 {
 	auto& s = spare();
-	bytes_.swap(s.bytes);
-	entries_.swap(s.entries);
-	values_.swap(s.values);
+	assert(!s.lent);   // a coroutine resumed on this thread inside another's walk
+	s.lent = true;
+	values_.bytes_.swap(s.bytes);
+	values_.entries_.swap(s.entries);
+	values_.values_.swap(s.values);
+	values_.clear();
+}
+
+
+SlotValues::Lease::~Lease()
+{
+	// Gives the buffers back, up to 1 MiB of value bytes; larger ones are freed.
+	auto& s = spare();
+	assert(s.lent);   // given back on the thread that lent them
+	values_.clear();
+	values_.values_.clear();
+	if (values_.bytes_.capacity() <= (1 << 20)) {
+		values_.bytes_.swap(s.bytes);
+		values_.entries_.swap(s.entries);
+		values_.values_.swap(s.values);
+	} else {
+		std::string().swap(values_.bytes_);
+		std::vector<Entry>().swap(values_.entries_);
+		std::vector<Value>().swap(values_.values_);
+	}
+	s.lent = false;
 }
 
 
@@ -152,20 +175,6 @@ public:
 }  // namespace
 
 
-SlotValues::~SlotValues()
-{
-	// Keeps the larger buffers, up to 1 MiB of value bytes.
-	auto& s = spare();
-	clear();
-	values_.clear();
-	if (bytes_.capacity() > s.bytes.capacity() && bytes_.capacity() <= (1 << 20)) {
-		bytes_.swap(s.bytes);
-		entries_.swap(s.entries);
-		values_.swap(s.values);
-	}
-}
-
-
 task::task<std::tuple<std::string, engine::Document, MsgPack>>
 Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq, std::pmr::memory_resource* resource)
 {
@@ -181,8 +190,6 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 	L_INDEX(">>> Index schema {} from: " + DIM_GREY + "{}", document_id.to_string(), object.to_string());
 
 	try {
-		map_values.clear();
-
 		Fields fields;
 		Field* id_field = nullptr;
 		Field* version_field = nullptr;
@@ -461,6 +468,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 		}
 
 		BuilderLease lease;
+		SlotValues::Lease values_lease(map_values);
 		auto& doc = lease.doc();
 		std::optional<MsgPack> data_obj;
 		auto data_ptr = &data_obj.emplace();
