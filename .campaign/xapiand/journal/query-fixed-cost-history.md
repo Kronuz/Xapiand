@@ -178,3 +178,10 @@ Doing entries trimmed from the journal, oldest first.
     no test failed without the sharing (the review's probe 249a38 was cancelled when the head moved); with the new
     test 4 of 192 failed: test:482, 486 (`read_schemas_built() == built + 1`), test:542 `shared`, 545 `renewed_shared`.
 
+
+- Result moved from the journal (superseded):
+  T1 r1 (superseded by r2):
+  T1: fixed cost does not reach the 24-30% cuts. S's server fixed cost is 61-79 us per query; the ranked changes cut
+  21-30 us (10-15% on and/count and phrase/count). The phrase gap is S's engine stage, 120-128 us against X's 64-66.
+  S uses twice X's server CPU per request. Docs: docs/design/query-fixed-cost.md, docs/perf/query-fixed-cost.md.
+  Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra core by thread.

@@ -188,3 +188,58 @@ criterion (a running merge is cancelled, its file removed) says it does not; the
 arm opens its clone of a dirty load, so it reclaims the file and reruns the merge in the background during its
 passes. A settled load (a read, then the merge's commit) holds no leftover file but still fails loadstate.sh on the
 uncommitted ids, which its log keeps for good.
+
+## r5: the cut and the wall on a clean load (C-wiki)
+
+Each job built its binaries and a clean C-wiki load (loadstate.sh exit 0 at try 1, 181.8 MB, stop held 60 s) in its
+light build step, then ran four passes per arm under an exclusive hold. Every arm's clone passed loadstate.sh after its
+stop. The reading rule was written before any r5 number existed (quest journal history, "r5 reading rule").
+
+- Stages, job 261226-104724-7d34a7: pb and pb2 are the probe at master (Xapiand:2070cacf8, SP sha256 e10ce8ba), and pa
+  is the probe at the fixed head (Xapiand:67eb3b1a0 = a27610137's stamps over Xapiand:b28ed336e's code, SP sha256
+  152591e9).
+- Wall: the first job was 261226-104728-774e9a and the repeat 261226-111105-156e6f. sb and sb2 are master 3f22590d2,
+  sa is the head b28ed336e. The S builds are not bit-identical across jobs, so each job's report names its own hashes:
+  in the repeat, S-3f22590d2 is fa9ea93e and S-b28ed336e is ed91866c.
+
+### Each change's stage, us per request at the band (pa - pb, the cut; pb2 - pb, the A/A)
+
+| change, stage | floor | and/count | and/search | phrase/count | phrase/search | reading |
+|---|---|---|---|---|---|---|
+| 1 header replay | -0.2 / -0.2 | +0.1 / -0.2 | -1.0 / -0.2 | +0.1 / +0.3 | -0.2 / -0.3 | proved on 1 of 4 query classes: not proved |
+| 1 routing (stated beside) | -0.1 / -0.0 | +0.0 / -0.1 | -0.5 / -0.4 | +0.1 / -0.1 | +0.2 / +0.1 | |
+| 2 gates and records | -0.5 / -0.1 | -0.2 / +0.1 | -0.6 / -0.3 | -0.3 / -0.2 | -0.5 / +0.4 | proved, 4 of 4 |
+| 3 latency summary | -2.0 / -0.1 | -2.1 / +0.1 | -2.6 / -0.2 | -2.3 / -0.1 | -2.6 / -0.4 | proved, 4 of 4 |
+| 4 resolve | -1.0 / -0.1 | -0.6 / -0.1 | -1.8 / -0.5 | -0.8 / -0.4 | -0.9 / +0.3 | proved, 4 of 4 |
+| 5 schema | -0.8 / -0.1 | -0.5 / -0.1 | -1.3 / -0.5 | -0.5 / -0.3 | -1.0 / -0.3 | proved on both count classes |
+| 6 the not-found throw | -29.0 / -1.3 | | | | | proved on the floor; its error serialization cuts -14.8 more |
+
+Changes 2-5 cut 3.4 us of and/count's request, 6.3 of and/search's, 3.9 of phrase/count's and 5.0 of
+phrase/search's. The design predicted 10-15 us for changes 1-5, so the measured cut is a third to a half of that.
+Change 1 predicted 3-4 us and cuts only on and/search (1.0 us). On the other three query classes its stage moves
+less than the A/A: by the pre-stated rule it is reverted, or kept by a recorded weakening of A2 (the lead's call).
+
+Stamped totals, pb then pa: the floor drops from 119.2 to 68.5 us (-50.8; A/A -5.0), mostly change 6. The query
+classes move far less: and/count 130.3 to 128.3 (-2.0 of 130; A/A +0.9), phrase/count 142.5 to 132.3 (-10.2; A/A
+-5.8), phrase/search 171.1 to 158.9 (-12.2; A/A +3.2), and/search 336.5 to 315.5 (-21.0; A/A -21.0, so within
+noise). The C-wiki engine stage is 36.5-47.3 us in every arm, the clean-load value (engine-stage-split).
+
+### Client wall, us (sa - sb, median over four paired passes; A/A is the largest |sb2 - sb|)
+
+| cell | first job 774e9a | its A/A | repeat 156e6f | its A/A | reading |
+|---|---|---|---|---|---|
+| floor p50 | -21.0 | 3.0 | -58.0 | 29.0 | faster |
+| floor p99 | -78.0 | 58.0 | -30.5 | 43.0 | faster, then no regression |
+| and/count p50 | +8.0, every pass positive | 7.0 | -13.0 | 108.0 | flagged, then not in the repeat |
+| and/count p99 | +39.0 | 59.0 | -8.0 | 137.0 | no regression |
+| and/search p50, p99 | +47.5, +2.0 | 48.0, 151.0 | -26.5, -89.0 | 163.0, 398.0 | no regression |
+| phrase/count p50, p99 | +10.0, +46.5 | 48.0, 167.0 | +1.0, -15.5 | 69.0, 143.0 | no regression |
+| phrase/search p50, p99 | -26.5, +8.5 | 56.0, 274.0 | +2.0, -74.5 | 70.0, 676.0 | no regression |
+
+The rule repeats a flagged cell once in a new job before it counts, and the repeat clears and/count p50. Its A/A is
+wide, though: one pass read sb2 108 us above sb. So the repeat shows no regression larger than that pass-to-pass
+spread. It does not show that the 2.0 us stamped cut of changes 1-5 reaches and/count's wall. Every other query cell reads no
+regression in both jobs. The floor is faster by 21-58 us at p50, depending on the job.
+
+C-logs, stated beside (not gating): stage 261226-113036-a95a96 and wall 261226-114817-f4b57f are pending. They rerun
+261226-104733-2f28ba and 261226-104737-2e21ae, which hit their 10-minute bound (exit 124).

@@ -16,8 +16,9 @@ median, ranks the changes that cut it, and states how much of each class's gap t
 On a clean load S's engine stage is below X's at the p50 in every C-wiki class (47-56 us against 57-70), and S's
 server CPU per request is 0.65-1.01x X's ([engine-stage-split](../perf/engine-stage-split.md)). This draft's r1 and r2
 loads were not clean: each kept an uncommitted merge that a worker redid during the passes, which made S's engine read
-90-154 us and its CPU twice X's. S's server fixed cost read 57-78 us per query on those loads; r5's stage-delta job
-restates it on a clean load (its `pb` arm, master with stamps), and the changes below cut 10-15 us of it. What each C-wiki class still misses on a clean
+90-154 us and its CPU twice X's. On those loads S's server fixed cost read 57-78 us per query. r5's stage-delta job
+restates it on a clean load (its `pb` arm, master with stamps) at 51.5-86.3 us. The changes below were predicted to
+cut 10-15 us of it; the measured cut is 3.4-7.3 us (perf note, "r5"). What each C-wiki class still misses on a clean
 load is engine-stage-split's residual ("Reachability" below); the final table is query-fixed-cost-table's.
 
 The C-logs agg cells take 60-80 ms per query in S, of which the fixed cost is 142-146 us (0.2%); S's engine there is
@@ -27,27 +28,33 @@ spread, and query-floor-table's exclusive final meets both (perf note, "The C-lo
 
 ## Where a request's time goes at the median (S, us per request)
 
-The p40-p60 wall band of each class and pass, from SP's stamps: r1 (job 261224-193625-6f1c97, read by median.py in
-job 261224-204943-106a59) and r2 (job 261224-205457-8abc11). Server fixed cost is the band wall less the wire (in,
-write, out), the engine, and the results with their serialization.
+The p40-p60 wall band of each class and pass, from SP's stamps at master on a clean load: the `pb` arm of r5's job
+261226-104724-7d34a7 (probe Xapiand:2070cacf8, four passes). Server fixed cost is the band wall less the wire (in,
+write, out), the engine, and the results with their serialization. Each cell sums per-stage medians of the passes, so
+a row adds up only to within a few tenths of a microsecond. r1 and r2's dirty loads read the server fixed cost at 57.1-77.7 us
+(perf note, "S's per-request fixed cost").
 
-| class | band wall | wire | engine | results, serialize | server fixed (r1; r2) |
+| class | band wall | wire | engine | results, serialize | server fixed |
 |---|---|---|---|---|---|
-| floor (missing-id GET) | 130.0 | 39.4 | 1.4 | 54.7 (the throw, the error object) | 34.5; 34.1 |
-| and/count | 203.4 | 46.3 | 90.1 | 6.2 | 60.9; 57.1 |
-| phrase/count | 230.5 | 53.1 | 109.6 | 6.5 | 61.3; 58.8 |
-| and/search | 410.3 | 75.0 | 111.9 | 146.5 | 76.9; 77.7 |
-| phrase/search | 301.6 | 58.3 | 153.7 | 23.1 | 66.5; 63.7 |
+| floor (missing-id GET) | 119.2 | 36.0 | 1.1 | 49.7 (the throw, the error object) | 32.4 |
+| and/count | 130.3 | 36.7 | 36.5 | 5.6 | 51.5 |
+| phrase/count | 142.5 | 39.1 | 43.4 | 5.2 | 54.8 |
+| and/search | 336.5 | 76.7 | 43.8 | 129.7 | 86.3 |
+| phrase/search | 171.1 | 44.0 | 47.3 | 20.3 | 59.5 |
 
-The floor is no fixed-cost proxy: 55 of its 130 us are the not-found throw and the error response, which no query pays.
+At the fixed head (the `pa` arm), the server fixed cost is 27.8, 48.2, 49.7, 69.1 and 51.0 us in the same order.
+and/search's row is within its A/A, which is 21 us on the total.
+
+The floor is no fixed-cost proxy: 50 of its 119 us are the not-found throw and the error response, which no query pays.
 
 ## S against X at the median
 
 The engine is engine-stage-split's, on a clean load: S's engine stage p50 is 47.0, 56.0, 52.0 and 53.1 us on
 and/count, and/search, phrase/count and phrase/search against X's 57.0, 69.6, 61.2 and 64.6, and its per-query medians
-S over X are 0.83-1.07. S's server CPU per request is 0.65-1.01x X's. The engine column of the table above (90-154 us)
-is r1's load state, not S's engine: engine-stage-split's c3 runs one binary on a clean load and on r1's kind of load and
-reads 42-158 us more wall and a worker at 0.13-0.51 ms of CPU per request on the latter. S's and/search hits stage is
+S over X are 0.83-1.07. S's server CPU per request is 0.65-1.01x X's. The table above reads S's engine at 36.5-47.3 us
+on r5's clean load; r1 and r2 read it at 90-154 us on their dirty loads. engine-stage-split's c3 runs one binary on a
+clean load and on r1's kind of load and reads 42-158 us more wall and a worker at 0.13-0.51 ms of CPU per request on
+the latter. S's and/search hits stage is
 below X's (124.5 against 147.9 at r1's band).
 
 SP's probe does not inflate S's stages. r2 (s, sp and sp0, SP with its stamps off) reads the arms within their pass
@@ -80,7 +87,15 @@ Each change keeps every response byte (A2, "Identity" below). Cuts are at the ba
 | 5 | Schema shared on SchemasLRU's entry for reads (`forget` and a schema update drop it), built once per version | schema, handler.cc:374-386 | 1-2 on count, 0-1 on search | 25 | a schema change read at once; recreate with another type |
 | 6 | Not-found by value: `find_docid_term` returns no docid instead of throwing; every caller (GET, HEAD, DELETE, update) writes its 404 | floor only, handler.cc:2054 | 35-40 on the floor | 30 | each caller's 404 bytes |
 
-Changes 1-5 sum to 10-15 us per query (9-14 on search). Change 6 cuts the floor only, outside every missed class. The
+Changes 1-5 were predicted to sum to 10-15 us per query (9-14 on search). Measured at r5 on a clean load (pa - pb at the band; perf note, "r5"):
+- Change 1 cuts 1.0 us on and/search, with no cut beyond the A/A elsewhere, so it is not proved.
+- Change 2 cuts 0.2-0.6 us.
+- Change 3 cuts 2.1-2.6 us.
+- Change 4 cuts 0.6-1.8 us.
+- Change 5 cuts 0.5-1.3 us.
+- Change 6 cuts the floor's throw by 29.0 us and its error serialization by 14.8 us.
+
+Together changes 1-5 cut 3.4-7.3 us per query. Change 6 cuts the floor only, outside every missed class. The
 cuts of 2, 4 and 5 are read from the stage less what remains (a load, a lookup); the implementation round stamps
 their sub-steps before and after.
 

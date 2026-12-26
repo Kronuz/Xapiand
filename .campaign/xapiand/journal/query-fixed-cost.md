@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on jobs 261226-104703-169d23 261226-104707-c95bde 261226-104724-7d34a7 261226-104728-774e9a 261226-104733-2f28ba 261226-104737-2e21ae 261226-104742-80657d 261226-104754-2a58fb (correctness round 1 at b28ed336e; identity jobs at 4b14c36dd still queued; CI at the pushed head)
+State: blocked on lead: change 1 not proved by the r5 reading rule (revert it, or a recorded weakening of A2); the C-logs rows a95a96, f4b57f pending, stated beside
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,23 +20,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-0. r5b (the evidence round at the fixed code, ~/.scratch/xapiand/query-fixed-cost/submit-r5b.sh, sha256 21ccd44cf969):
-   the r5 harness and reading rule unchanged (item 0 included), the after arms moved to the fixed code: wall
-   sa = b28ed336e (the head's src), stages pa = 67eb3b1a0 (branch probe/query-fixed-cost/after-r5: a27610137's probe
-   plus 2bd0a5f6f and b28ed336e's code). The before arms stay master 3f22590d2 and probe 2070cacf8. Read below with the
-   r5b ids in place of r5's. Submitted once at 62f4e8a4a: C-wiki stage deltas 261226-104724-7d34a7 (--for A2), C-wiki
-   wall 261226-104728-774e9a (--for A2); C-logs stated beside: stage 261226-104733-2f28ba, wall 261226-104737-2e21ae;
-   TSan 261226-104742-80657d (--for A4); suite 261226-104754-2a58fb (`campaign verify`). Each arm's binary sha256 is
-   printed by qfc_build4.sh in its job's log: copy them here when the jobs report.
-1. When the C-wiki stage and wall jobs report: read delta.md's first lines (the load's verdict, every arm's clone check, the
-   binaries' sha256), then apply the r5 reading rule (history: its entry and item 0): "reading" columns of the every-stage table and the "Wall
-   reading" table. Write the stage and wall deltas beside their A/A into docs/perf/query-fixed-cost.md with honest
-   magnitude, C-logs rows beside (41c695, 3940ac). A flagged wall cell: one repeat job before it counts. A change with
-   no proved cut: blocked on lead (revert with its mutant and identity job, or a recorded weakening of A2).
-2. Restate the design's "Where a request's time goes" fixed-cost rows and its S column of the stage table from
-   005eac's pb arm (master with stamps, clean load); then A1's row.
-3. Read the identity jobs (r4b: change 5, 6, master against head; r3 reruns: changes 1-4, sha256 equal to r3's) and
-   TSan 926671. Fill Evidence from `campaign brief`; State `ready for review` only when every evidence job passed.
+1. The lead's ruling on change 1 (Blocked on). If reverted: revert b19a26307's change with its mutant and identity
+   job, rerun the head's test; if kept by a weakening of A2: record its id under Evidence.
+2. When a95a96 (C-logs stage) and f4b57f (C-logs wall) report: add their rows beside the C-wiki ones in
+   docs/perf/query-fixed-cost.md ("r5"), stated, not gating.
 
 ## Review findings (correctness, 2026-12-26)
 
@@ -54,7 +41,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Nothing of this quest's. The lead's: the converge item (a design-lens APPROVE of the 2026-12-26 ruling) and the
+- Lead: change 1 (the Accept set kept per header value) has no proved cut. By the r5 reading rule written before
+  any number, a change's stage must cut more than its A/A on 3 of the 4 C-wiki query classes. Change 1's header replay
+  does so on 1 of 4: and/search -1.0 us against an A/A of 0.2. On and/count it reads +0.1 (A/A 0.2), on phrase/count
+  +0.1 (0.3), on phrase/search -0.2 (0.3). The rule's options: (a) revert change 1 with its mutant and identity job;
+  (b) keep it by a recorded weakening of A2. Recommendation: (a), since it was predicted at 3-4 us and does not
+  measure. The other five changes are proved (perf note, "r5").
+- Earlier, the lead's: The lead's: the converge item (a design-lens APPROVE of the 2026-12-26 ruling) and the
   correctness review (the review names src/database/handler.cc:418, 444-448, change 5's `thread_local` map read after a
   `co_await`, for that lens). Change 2's condition 2 and change 4's `Server::shards` skip moved to
   query-fixed-cost-server (lead, 2026-12-26); A3 moved to query-fixed-cost-table.
@@ -70,11 +63,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | `docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows to be restated from the pb arm of 261226-104724-7d34a7 (pending) |
-| A2 | test 261226-104703-169d23 at the head (pending; changes 1-6, F1 lease, F2 checks); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing), 261226-104707-c95bde (share, F2; pending); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive C-wiki stage deltas 261226-104724-7d34a7 (pa - pb beside pb2 - pb; pa 67eb3b1a0), wall 261226-104728-774e9a (sa - sb beside sb2 - sb; sa b28ed336e), each on a held load loadstate.sh passes, every arm's clone checked after its stop; the tool's proof light 261224-210820-5b1c3a |
-| A4 | suite 261226-104754-2a58fb (pending, at the head); TSan 261226-104742-80657d (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread); CI's ASan + UBSan row at the pushed head (pending; F1's fails-without: run 51955923639 failed at c5231051c) |
+| A1 [artifact] | `docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows restated from the pb arm of 261226-104724-7d34a7 (clean load: server fixed 51.5-86.3 us per query; the cut of changes 1-5 measured at 3.4-7.3 us, predicted 10-15) and the r5 section of the perf note |
+| A2 | test 261226-104703-169d23 at the head (changes 1-6, F1 lease, F2 checks); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing), 261226-104707-c95bde (share, F2); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-131719-f169b5, 261226-070454-daec40; the cut, pending: exclusive C-wiki stage deltas 261226-104724-7d34a7 (pa - pb beside pb2 - pb; pa 67eb3b1a0), wall 261226-111105-156e6f (the repeat the rule asks for after 774e9a flagged and/count p50 +8.0 us against A/A 7.0; it reads -13.0, but its A/A is wide, up to 108 us; sa b28ed336e), each on a held load loadstate.sh passes, every arm's clone checked after its stop; the tool's proof light 261224-210820-5b1c3a |
+| A4 | suite 261226-104754-2a58fb; TSan 261226-104742-80657d; CI's ASan + UBSan row passed at 0852760b7 (run 51977834289; F1's fails-without: run 51955923639 failed at c5231051c) |
 
-Examined, not cited: r5 stage, wall, logs and TSan 261226-091242-005eac, -091247-617efe, -091251-41c695, -091253-3940ac, -091305-926671 (cancelled by the lead: pre-fix code); suite 261226-032734-bc0cc4 (passed at 6180052fc5ef, other code); test 261226-073321-032970 (passed, pre-fix code); the review's probe 261226-092310-249a38 (cancelled when the head moved; rerun locally, Doing history); r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
+Examined, not cited: wall 261226-104728-774e9a (flagged and/count p50; repeated as 156e6f); identity 261226-070451-ff5190 (failed; replaced by f169b5); C-logs 261226-104733-2f28ba, -104737-2e21ae (exit 124, their bound; rerun as a95a96, f4b57f, pending); r5 stage, wall, logs and TSan 261226-091242-005eac, -091247-617efe, -091251-41c695, -091253-3940ac, -091305-926671 (cancelled by the lead: pre-fix code); suite 261226-032734-bc0cc4 (passed at 6180052fc5ef, other code); test 261226-073321-032970 (passed, pre-fix code); the review's probe 261226-092310-249a38 (cancelled when the head moved; rerun locally, Doing history); r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
 above); r3 stage 261224-221107-36efdb and wall 261224-221108-5fc4d6 (void, dirty load); r3 build-chain jobs and
 TSan 261224-221134-54a972, 261225-005146-ede92c (other code); r4 identity 261226-001936-b82227 .. -001954-b9b7fa
 (raced: `--after` 02664b with 294cbf between); r4 wall 261226-002017-294cbf (exit 3, the guard), probes build
@@ -88,15 +81,15 @@ of the design's stage table come from them; S's are restated from 005eac).
 
 ## Result
 
+r5 (clean load, C-wiki; docs/perf/query-fixed-cost.md "r5", design rows restated): changes 2-6 are proved and change 1
+is not. Changes 1-5 cut 3.4-7.3 us of a query's 51.5-86.3 us server fixed cost (predicted 10-15). The floor drops
+from 119.2 to 68.5 us stamped; and/count moves -2.0 of 130. Wall: the floor is 21-58 us faster at p50; no query cell
+regresses after the repeat, though the repeat's and/count A/A is wide (up to 108 us). A3 is no longer this quest's
+criterion (quest file on master).
+
 T1 r2: at the median the C-wiki misses are the engine (S/X per query 1.63-2.08); S's server fixed cost is 57-78 us
 and changes 1-5 cut 10-15 us: 21-32% of and/count's gap, 15-23% phrase/count, 11-16% and/search, 14-22%
 phrase/search, 6-9% phrase/count p99; under 1% and 10-16% of the agg cells' per-round gaps. Docs as A1's row.
-
-T1 r1 (superseded by r2):
-T1: fixed cost does not reach the 24-30% cuts. S's server fixed cost is 61-79 us per query; the ranked changes cut
-21-30 us (10-15% on and/count and phrase/count). The phrase gap is S's engine stage, 120-128 us against X's 64-66.
-S uses twice X's server CPU per request. Docs: docs/design/query-fixed-cost.md, docs/perf/query-fixed-cost.md.
-Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra core by thread.
 
 ## Rulings I made
 
