@@ -168,7 +168,7 @@ open indexer. Release, macOS x86_64, at Xapiand:122c88325 beside master b5655c26
 | Corpus | Load 1 | Load 2 | Load 3 | Median: request path + merges = all | Bar |
 |---|---|---|---|---|---|
 | logs, 200,000 documents | 47.48 | 47.56 | 47.82 | 44.07 + 3.45 = 47.56 | 59.0 |
-| wiki, 50,000 documents | 83.38 | 83.64 | 83.57 | 72.71 + 10.84 = 83.57 | 91.1 |
+| wiki, 50,000 documents | 83.38 | 83.64 | 83.57 | 72.71 + 10.84 = 83.57 | 91.06 |
 
 | Corpus | Head peak RSS, median of 3 | Master's | Bound (master + 2 × (P + R + `width` × B)) |
 |---|---|---|---|

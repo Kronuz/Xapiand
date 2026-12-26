@@ -611,10 +611,13 @@ void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_
 	}
 	const auto Q = DocIndexer::stats.largest_apply_growth.load();
 	const auto serial = DocIndexer::stats.serial_after_join.load();
+	const auto ranged = DocIndexer::stats.largest_range.load();
 	const auto placed = endpoints_of(index).size();
-	std::printf("%s: %zu shards placed of %zu, %zu writes, %zu issued ids, %zu on the serial path, %zu blob documents pended in the region, apply growth %zu\n", index.c_str(), placed, shards, writes, numeric, serial, in_region, Q);
-	// The run reaches the path its shard count names: on two shards each new numeric id is a serial write after a join.
+	std::printf("%s: %zu shards placed of %zu, %zu writes, %zu issued ids, %zu on the serial path, largest parallel range %zu, %zu blob documents pended in the region, apply growth %zu\n", index.c_str(), placed, shards, writes, numeric, serial, ranged, in_region, Q);
+	// The run reaches the path its shard count names: the parallel apply (one shard: the slice and its placement), and
+	// on two shards each new numeric id a serial write after a join.
 	CHECK_EQ(placed, shards);
+	CHECK_GT(ranged, std::size_t{0});
 	CHECK_EQ(serial, shards > 1 ? numeric : std::size_t{0});
 	CHECK_EQ(Q, std::size_t{0});
 	CHECK_EQ(Region::live_bytes.load(), std::size_t{0});

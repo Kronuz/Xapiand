@@ -99,6 +99,7 @@ public:
 	explicit StrataDocument(const allocator_type& alloc = {});
 	// A copy in `alloc`'s resource, every container exact.
 	StrataDocument(const StrataDocument& other, const allocator_type& alloc);
+	// The seal follows the contents (Native's moves): the move assignment asserts its target is not sealed.
 	StrataDocument(StrataDocument&&) noexcept = default;
 	StrataDocument& operator=(StrataDocument&&) = default;
 

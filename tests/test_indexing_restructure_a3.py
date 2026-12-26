@@ -27,10 +27,11 @@ for a plain load and one for a load under count_interpose), and three plain load
 document of each counted load (the request path, the merges' sites, all), their median, and the plain servers'
 peak RSS (sampled every 0.2 s), BIN's median beside MASTER's.
 
-Fails (exit 1, a FAIL line each) when a corpus's median is above its bar (59.0 per C-logs document, 91.1 per C-wiki
-article: 5x under 295.2 / 455.3) or BIN's median peak RSS is above MASTER's plus 2 x (P + R + width x B) per open
-indexer: P the pending bound (PENDING_BYTES, one shard), B the region's block, width the server's cores, R a round's
-copy, bounded here by R_FACTOR x the largest request's bytes, and one open indexer per sender.
+Fails (exit 1, a FAIL line each) when a load of BIN or MASTER is not `ok` or indexed other than the corpus's documents
+(its summary.json), when a corpus's median is above its bar (59.0 per C-logs document, 91.06 per C-wiki article: 5x
+under 295.2 / 455.3) or when BIN's median peak RSS is above MASTER's plus 2 x (P + R + width x B) per open indexer:
+P the pending bound (PENDING_BYTES, one shard), B the region's block, width the server's cores, R a round's copy,
+bounded here by R_FACTOR x the largest request's bytes, and one open indexer per sender.
 
 Environment: A3_PROFILE (closing_profile.py), A3_HARNESS (the closing harness it loads), A3_INTERPOSE
 (count_interpose.c), A3_SITES (sites_all.py: the sites by layer), XAPIAND_IR_CORPORA (the corpora's directory).
@@ -39,6 +40,7 @@ Environment: A3_PROFILE (closing_profile.py), A3_HARNESS (the closing harness it
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import statistics
@@ -51,7 +53,7 @@ from typing import override
 
 CORPORA: dict[str, tuple[str, int, float]] = {
     "logs": ("sample-200000/logs.ndjson", 200_000, 59.0),
-    "wiki": ("sample-50000/wiki.ndjson", 50_000, 91.1),
+    "wiki": ("sample-50000/wiki.ndjson", 50_000, 91.06),
 }
 LOADS = 3
 SENDERS, BATCH, CPUS = 4, 1000, 4
@@ -126,6 +128,18 @@ def load(binary: str, corpus: str, out: Path, runs: str, port: int, dylib: str =
     return peaks
 
 
+def complete(out: Path, docs: int) -> list[str]:
+    """Why the load in `out` does not count: a run not `ok` or with other than the corpus's documents; none when it does."""
+    summary = json.loads((out / "summary.json").read_text())
+    runs = [run for mode in summary.values() for run in (mode if isinstance(mode, list) else [mode])]
+    wrong = [
+        f"run {r['run']} ({r['mode']}): ok {r['ok']}, {r['docs']} documents"
+        for r in runs
+        if not r["ok"] or r["docs"] != docs
+    ]
+    return wrong if runs else ["no runs in summary.json"]
+
+
 def counted(binary: str, out: Path, docs: int) -> Count:
     layers = out / "layers.txt"
     subprocess.run(
@@ -182,10 +196,12 @@ def main() -> int:
             if len(peaks) != 2:
                 sys.exit(f"{corpus} load {k}: {len(peaks)} servers sampled, not a plain and a counted one")
             rss.append(peaks[0])  # the plain server's; the counted one runs under the interposer
+            failures += [f"FAIL: {corpus} load {k}: {why}" for why in complete(o, docs)]
             counts.append(counted(binary, o, docs))
         master_rss = load(master, corpus, out / corpus / "master", ",".join([f"{SENDERS}x{BATCH}"] * LOADS), args.port)
         if len(master_rss) != LOADS:
             sys.exit(f"{corpus} master: {len(master_rss)} servers sampled, not {LOADS}")
+        failures += [f"FAIL: {corpus} master: {why}" for why in complete(out / corpus / "master", docs)]
         median = statistics.median(c.total for c in counts)
         r = largest_request(corpus)
         bound_kib = SENDERS * 2 * (P + R_FACTOR * r + CPUS * B) // 1024
