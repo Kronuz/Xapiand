@@ -18832,6 +18832,18 @@
         "todo": "8a45b711"
       },
       "text": "to do, critical path first:\ntodo: converge query-fixed-cost (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge query-fixed-cost --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T09:33:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T09:33:22",
+      "by": "contributor query-fixed-cost",
+      "closed": "files set extended with src/database/schema.h and src/database/schema/index.cc (no active quest holds them)",
+      "id": "msg-1485",
+      "text": "query-fixed-cost F1 fix (a), the lead's preference, needs src/database/schema.h and src/database/schema/index.cc (SlotValues and its spare live there; outside the file set). No active quest holds them (compat-xapiand planned, release blocked). I am editing only SlotValues' lease and Schema::index's use of it; please add both to the file set: campaign set query-fixed-cost files=...,src/database/schema.h,src/database/schema/index.cc. Fallback (b) in handler.cc alone stays available if you rule against."
     }
   ],
   "pins": [
@@ -54752,75 +54764,84 @@
     "query-fixed-cost": {
       "accepted": {
         "design": {
-          "at": "2026-12-24T21:35:21",
-          "base": "45f5d7bbbad61ddea42e22b54b68bf922a716438",
+          "at": "2026-12-26T09:24:42",
+          "base": "a8f1c87768c8d13368ce324c109967b257f37d9c",
           "blobs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "100644:9be8b9607aa2e636465060419d8700130425b071",
-            ".scratch/xapiand/query-fixed-cost/idcross.py": "100644:03a504a0e59f493e5ab89b5acf07162dfac5dd77",
+            ".scratch/xapiand/query-fixed-cost/delta.py": "100644:22305f883e2e496b85de4f397cb9f47d1ec2fea7",
+            ".scratch/xapiand/query-fixed-cost/idcross.py": "100644:95e8e5f59a376c68f1a6e31bc934d19ee49e56b0",
+            ".scratch/xapiand/query-fixed-cost/idpair.sh": "100644:ce8b8bcb614cfadc97382473ca84b12f727bf80b",
             ".scratch/xapiand/query-fixed-cost/idproof.sh": "100644:1d7af6456bba0e7ce1fc5eecb8c1c365b96d6146",
             ".scratch/xapiand/query-fixed-cost/latstamp.c": "100644:2e3f88b2652a7f10ae52f92ff489e688c9f3295c",
             ".scratch/xapiand/query-fixed-cost/median.py": "100644:1bcf20d90bebca571f6b06e44f9390c6277dac59",
             ".scratch/xapiand/query-fixed-cost/mutant.py": "100644:e4732435de994f27f3e96706d97785ed3b799c3e",
+            ".scratch/xapiand/query-fixed-cost/mutants.py": "100644:421c8602d2beb929d1aa3f1e42d224b3abdef3af",
             ".scratch/xapiand/query-fixed-cost/probe/http_lib-S.patch": "100644:a0fc4044bde814843b77734fcc986d96ec6350dd",
-            ".scratch/xapiand/query-fixed-cost/probe/qfc_probe.h": "100644:2aa632a26a61f7fc1abe71d8d2f451886696e2c8",
+            ".scratch/xapiand/query-fixed-cost/probe/qfc_probe.h": "100644:346f9f81529c2854101db52c0092c482ac0d1b6e",
             ".scratch/xapiand/query-fixed-cost/probe/x-probe.patch": "100644:039c8ec90f215de3d4b6f08065c51038d311ab1e",
-            ".scratch/xapiand/query-fixed-cost/qfc_build.sh": "100644:3d2ec642c16191d51788eda454146e96de79daec",
+            ".scratch/xapiand/query-fixed-cost/qfc_build.sh": "100644:b0fd4e95acdbf48f1f2f49059b1ef742c6217434",
             ".scratch/xapiand/query-fixed-cost/r1/table.md": "100644:7465bfb84d2a73e544fb2f0cd657acf2a9055745",
             ".scratch/xapiand/query-fixed-cost/stamp.sh": "100644:e34db194f89fcee2bc249c0526c4e2f0bb908ac1",
             ".scratch/xapiand/query-fixed-cost/stamp2.sh": "100644:e0c514e76dda0e97bf5ec91e306685bd93ce64ad",
-            ".scratch/xapiand/query-fixed-cost/stampread.py": "100644:b0d4670df4ca4fea1d58c0eba04f78c8e94bcc04",
+            ".scratch/xapiand/query-fixed-cost/stamp3.sh": "100644:dbdefa2cae618cf56a447ed0b2cf3b73e95ac8d4",
+            ".scratch/xapiand/query-fixed-cost/stampread.py": "100644:8031b6fe0cf72fff3dbc3a63f0bd78507928d276",
             ".scratch/xapiand/query-fixed-cost/stamprun.py": "100644:6716342ffc9cfc87f646212e838d8a6cb62e4f68",
-            "docs/design/query-fixed-cost.md": "100644:cffaab0467388cb0e57d9d651c47e8a49c1203be",
-            "docs/perf/query-fixed-cost.md": "100644:84e4400b5245a601863cce2655c72e4dba2bfe62"
+            "docs/design/query-fixed-cost.md": "100644:f9b96c1a8d8a0b6796abff8128ed938022ab072b",
+            "docs/perf/query-fixed-cost.md": "100644:464927154b145a7e20f8a2d3e378d69794126fb2",
+            "harness/async_allowlist.tsv": "100644:8bbf6cc2fa3b00ada31a7143711690d78810b6ca",
+            "src/database/handler.cc": "100644:b3f32b28c13fd694d08c6667657173ba77421fbd",
+            "src/database/handler.h": "100644:0704ac5da69411e582c3b77e8fca9f7c7e3829e4",
+            "src/database/index_delete.cc": "100644:7d7a6a9ba9184b57dcfb8f794ad24825a9bdc988",
+            "src/database/index_delete.h": "100644:ef799947e5422f9abec007039756d65074b4aee5",
+            "src/index_resolver_lru.cc": "100644:ed72c2b015b6b35b677dc79d195a3a6f1a6a4fb2",
+            "src/index_resolver_lru.h": "100644:6216af3220fe70f3091d094693f02a917ba8185a",
+            "src/manager.cc": "100644:45ae7f8ecc259ab447d0c2c63dd0990af0888466",
+            "src/server/search_views.cc": "100644:1608022039292ecbaf8903380bac9f15f070cf90",
+            "src/server/search_views.h": "100644:0f8dc003603cc5dc12f663b22d137d79109c4115",
+            "tests/test_query_fixed_cost.cc": "100644:dcbfe20f8c17294cfd2e9e992c28856e24951315"
           },
           "by": "review",
-          "commit": "cf3a96c70482a6df8377a909fc8d9727c53f247d",
-          "criteria": "19990ec6a3106561",
+          "commit": "1ae355692170d5c3f49d82657a86cc6e8ab4c7f5",
+          "criteria": "c84a583c7f475355",
           "diffs": {
             ".scratch/xapiand/query-fixed-cost/.purpose": "f1b2233fc980e52a",
-            ".scratch/xapiand/query-fixed-cost/idcross.py": "50fba6e4feb1a32c",
+            ".scratch/xapiand/query-fixed-cost/delta.py": "392a8991214d7252",
+            ".scratch/xapiand/query-fixed-cost/idcross.py": "adb2c0d9b216b320",
+            ".scratch/xapiand/query-fixed-cost/idpair.sh": "3934e48870d89feb",
             ".scratch/xapiand/query-fixed-cost/idproof.sh": "a8564c529c952ef2",
             ".scratch/xapiand/query-fixed-cost/latstamp.c": "6e1456804233ce5e",
             ".scratch/xapiand/query-fixed-cost/median.py": "fc162d50854c1ceb",
             ".scratch/xapiand/query-fixed-cost/mutant.py": "a79ea27b41d821a3",
+            ".scratch/xapiand/query-fixed-cost/mutants.py": "9812edc46f26c8f4",
             ".scratch/xapiand/query-fixed-cost/probe/http_lib-S.patch": "4601f80070d1f627",
-            ".scratch/xapiand/query-fixed-cost/probe/qfc_probe.h": "fb1639e60c47b058",
+            ".scratch/xapiand/query-fixed-cost/probe/qfc_probe.h": "4b65e52de47ceccd",
             ".scratch/xapiand/query-fixed-cost/probe/x-probe.patch": "6194c58a268d180b",
-            ".scratch/xapiand/query-fixed-cost/qfc_build.sh": "3130caf7da99c40a",
+            ".scratch/xapiand/query-fixed-cost/qfc_build.sh": "3fe08bbd449325a4",
             ".scratch/xapiand/query-fixed-cost/r1/table.md": "c6c7120b1a6c3ab4",
             ".scratch/xapiand/query-fixed-cost/stamp.sh": "9ac57b1ce1d99279",
             ".scratch/xapiand/query-fixed-cost/stamp2.sh": "990ffeadf4152e35",
-            ".scratch/xapiand/query-fixed-cost/stampread.py": "3412288957200ece",
+            ".scratch/xapiand/query-fixed-cost/stamp3.sh": "026ca87349357bc4",
+            ".scratch/xapiand/query-fixed-cost/stampread.py": "ed54ec64e17c0940",
             ".scratch/xapiand/query-fixed-cost/stamprun.py": "5c7617eb7a63803c",
-            "docs/design/query-fixed-cost.md": "5b824e45ccd8e27f",
-            "docs/perf/query-fixed-cost.md": "9f17fca1f684579e"
+            "docs/design/query-fixed-cost.md": "96dd343d13c40f2c",
+            "docs/perf/query-fixed-cost.md": "d6684d882d7c2033",
+            "harness/async_allowlist.tsv": "10bc71c95d282652",
+            "src/database/handler.cc": "8c7a066319f9ad3f",
+            "src/database/handler.h": "297e6de8a5369c0d",
+            "src/database/index_delete.cc": "e96f8da3e336c932",
+            "src/database/index_delete.h": "c591e22a9bea0759",
+            "src/index_resolver_lru.cc": "f5d640a4e788d57b",
+            "src/index_resolver_lru.h": "4fe7c7a08c2e6ba4",
+            "src/manager.cc": "1817a4cada922748",
+            "src/server/search_views.cc": "11fb46d1fe3e1c9f",
+            "src/server/search_views.h": "ba1f7ec92d62c8c3",
+            "tests/test_query_fixed_cost.cc": "c2e8640e3854a75c"
           },
-          "findings": {
-            "F7": {
-              "jobs": [
-                {
-                  "cmd": "sh /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/query-fixed-cost/.scratch/xapiand/query-fixed-cost/idproof.sh /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/speed-floor/data /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/query-fixed-cost/.scratch/xapiand/query-fixed-cost/r2/idproof wiki /Users/kronuz/code/Kronuz/Xapiand/.scratch/xapiand/speed-floor/data/queries/wiki.kept.jsonl 3 /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/query-fixed-cost/.scratch/xapiand/query-fixed-cost/bin/xapiand-S-639b81c20 /Users/kronuz/code/Kronuz/Xapiand-wt/xapiand/query-fixed-cost/.scratch/xapiand/query-fixed-cost/bin/xapiand-SP-992171d02",
-                  "commit": "26a1344518a601b8792f3fee406a697f8dbec95d",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "harness/latency/*"
-                  ],
-                  "job": "261224-210820-5b1c3a",
-                  "level": "light",
-                  "seconds": 59.0,
-                  "state": "done",
-                  "what": "F4: idcross proof (A/A, S against SP, one-byte mutant)"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            }
-          },
+          "findings": {},
           "note": "",
-          "review": "6967207294b77fe30e0ddc682d565e9dc4be5b89",
+          "review": "33d93b7bd2260eeacdb29b09961d8355480dd746",
           "reviewed": "",
-          "verdict": "CHANGES"
+          "verdict": "APPROVE"
         }
       },
       "after": [
@@ -54856,7 +54877,9 @@
         "src/database/wide_search.cc",
         "src/database/handler.cc",
         "src/database/handler.h",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "src/database/schema.h",
+        "src/database/schema/index.cc"
       ],
       "history": [
         {
@@ -54894,9 +54917,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T08:58:24",
+      "updated": "2026-12-26T09:35:00",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
@@ -54914,6 +54937,11 @@
       "files": [
         "src/cluster/server.h",
         "src/cluster/server.cc",
+        "src/cluster/shard_map.h",
+        "src/cluster/shard_map.cc",
+        "src/server/search_views.cc",
+        "src/server/search_views.h",
+        "src/manager.cc",
         "src/database/handler.cc",
         "tests/test_query_fixed_cost*",
         "docs/perf/query-fixed-cost.md"
@@ -54932,7 +54960,7 @@
       "risk": "high",
       "status": "planned",
       "title": "query-fixed-cost's server-dependent halves: change 2's second condition and change 4's Server::shards skip",
-      "updated": "2026-12-26T08:58:52"
+      "updated": "2026-12-26T09:22:54"
     },
     "query-fixed-cost-table": {
       "accepted": {},

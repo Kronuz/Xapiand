@@ -300,3 +300,127 @@ A3 and A4 as written, the journal at 6180052fc, hunt rows 821-822 on master, and
 - Not checked why the quest's loads (exclusive, the slot, port 18997) were dirty 12 of 12 while cd29f3's (light,
   fresh checkout, port 18996) were dirty 1 of 4.
 - No timing measured.
+
+## Re-check: the architecture ruling (Commit 4894fb683)
+
+Commit: 4894fb683fff4ae67c897441e856f887c2b59d43
+Verdict: CHANGES
+Date: 2026-12-26
+
+Scope: the lead's second converge ruling (quest file, Decisions, 2026-12-26, citing
+.campaign/xapiand/reviews/query-fixed-cost-architecture.md at Xapiand:6b77e9b8d, sections 3-4), its
+implementation in the r5 harness and job specs, and the three split quests. No code review. No job run.
+
+### Evidence I relied on
+
+- Job specs (`campaign job show`): 005eac, 617efe, 41c695, 3940ac are `exclusive`, 10 minutes, `after: []`,
+  `env: {}`, at aa6a0fc47. Each `--build` runs qfc_build4.sh and then `stamp5.sh load` with master's
+  S-3f22590d2 as the loader. 005eac and 617efe carry `--for A2` (C-wiki), and the C-logs pair carries no tag.
+  926671 (TSan) builds build-tsan in its own `--build`, with `after: []`. The r3 identity reruns c6f0e8..d12232
+  have no build and no `--after`, and the r4b identity jobs build in `--build`.
+- Suite bc0cc4: commit 4b14c36dd, the same command as the quest's `check=` (RelWithDebInfo, ASSERTS=ON),
+  exit 0, began 1798279572 and ended 1798280968 (23.3 minutes). It ran under a 30-minute bound.
+- `git diff --name-only 4b14c36dd 4894fb683` lists no path outside `.campaign/` and `docs/`.
+- `git diff master 4894fb683 -- docs/perf/retired-segments-linger` is empty, so loadstate.sh and stopdelay.py
+  are master's.
+- Times: a5054e954 (the reading rule) was committed at 09:07:35. delta4.py's mtime is 09:06:35 and
+  stamp5.sh's is 09:08:10 (the per-arm narrowing). The jobs were submitted between 09:12:42 and 09:13:05, and
+  all five are still queued.
+
+### Answers
+
+1. **Matches the ruling, with one reading defect (R1).**
+   - The hold is 60 s: `STOPDELAY_S=${QFC_STOPDELAY:-60}` (stamp5.sh:51). The jobs set no QFC_STOPDELAY, and
+     60 s is under the harness's 120 s kill.
+   - The gate is loadstate.sh, unchanged, exit 0 on the whole load directory (stamp5.sh:56-59). That is
+     stricter than esp_guard's optional SUB. There are at most 3 loads, and none clean exits 3 with no run.
+   - The load is checked again before the passes (stamp5.sh:78). Every arm runs on a fresh APFS clone and is
+     checked after its stop (stamp5.sh:102-105).
+   - The narrowing is sound. The check keeps loadstate exit 0 on the whole clone and compares only the corpus
+     index's generation, doc count and head names (stamp5.sh:22-25, 28-37). A merge left in the corpus is
+     still caught:
+     - A committed merge moves the generation and the head names.
+     - An uncommitted output file, or a segment id the log allocated with no commit naming it, makes loadstate
+       exit 1 "whether or not its output file is left" (loadstate.sh:4-6).
+     - The parse fails closed: an empty or different line fails `cmp` (exit 4), and an empty head.txt at the
+       load exits 2.
+     - What it tolerates is the root records' commit at each start. That commit is alike on every fresh clone,
+       and any uncommitted root file still fails the whole-directory loadstate.
+   - C-wiki gates A2: only the C-wiki pair carries `--for A2`.
+   - No `--after` anywhere, and each binary's sha256 is printed: at the load (stamp5.sh:47, :62), per arm into
+     delta.md (stamp5.sh:86, :112), and by qfc_build4.sh:75.
+2. **Pre-stated: yes. Fair: yes. Applied as written: not for changes 2 and 4 (R1).**
+   - The rule's text, its count and delta4.py all predate any number bearing on the cut. The only dry run that
+     wrote a delta.md came after the 09:08:10 edit, and per the journal it ran master's binary in every arm, so
+     it was an A/A. I could not check its arms myself, because its outputs were not kept.
+   - The 3-of-4 count is symmetric and committed. With no effect, the per-class test `pb - pa > |pb2 - pb|`
+     passes about one time in four. If the classes were independent, 3 of 4 would pass about 5% of the time.
+     The classes share arms and passes, so the real rate is somewhat higher. That is acceptable: a false
+     "proved" keeps a change that is already identity-proved.
+   - Change 6 is read on the floor alone (about 1 in 4 with no effect), but its predicted cut is the 56 us
+     throw, so this is not a power problem (N5).
+   - The wall rule matches review item 6, applied per cell rather than per class, which is stricter. With no
+     effect, all four signs positive happen 1 time in 16 before the A/A bar.
+   - The review's literal `pa - pb` has the wrong sign. The journal's `pb - pa` is right (N2).
+3. **Yes.** bc0cc4 ran the head's exact code, since no path outside `.campaign/` and `docs/` changed since
+   4b14c36dd. It used the `check=` command and passed with 6.7 minutes to spare. The 60 minutes was the ruling's
+   remedy for timeouts, and a pass makes the bound moot. The reuse lapses if r5 reverts a change, and then
+   `check=suite:light:60` runs the suite again at 60 minutes, as the ruling asks.
+4. **One split's file set misses its own sites (R2).** The rest are scheduling or wording notes (N6, N7, N9).
+   query-fixed-cost-table's file set (its doc and its scratch) conflicts with nothing.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| R1 | yes | defect | this branch | The pre-stated rule reads change 2 on `X_EXP>X_GATE` and change 4 on `X_GATE>X_RES`, but the only "reading" column delta4.py prints is in the every-stage table, and the journal's Next 1 says to apply the rule from that column. There, both gaps fall in one row, "shard lookup: names, gates and records, resolver", together with the X_QF, X_RES>X_DSHARD, X_DSHARD and X_ROUTE gaps. That row's verdict proves or fails changes 2 and 4 together, so it can keep a change with no cut or revert one that has a cut. Changes 1, 3, 5 and 6 map one to one. | stampread.py:45-48; delta4.py:44-47, :122-132; delta.py:27-33 ("Each change's stage" prints pa - pb and pb2 - pb with no reading); journal Next 1 | Before 005eac reports, commit a journal line saying each change is read on its named gaps in "Each change's stage", verdict `-(pa - pb) > |pb2 - pb|` from that table's columns. Or add the reading column there (delta4.py runs inside the job, so this is still pre-stated while 005eac is queued) and record delta4.py's new sha256. No rerun is needed either way. | the pre-stated reading | |
+| R2 | yes | gap | this branch | query-fixed-cost-server's file set lacks the sites its own Outcome and the design name: src/cluster/shard_map.{h,cc} (the view's no-tombstone bit, computed at the fill, shard_map.cc:206), src/server/search_views.{cc,h} (pass_gates, which reads condition 2) and src/manager.cc (`cluster_server->shards` in `_impl`, manager.cc:1848, :1888, change 4's skip). As set, its A1 cannot be built inside its scope. | state.json `query-fixed-cost-server.files`; docs/design/query-fixed-cost.md:112-119, :130-136, :176-185 | `campaign set query-fixed-cost-server files=...` adding those five paths (all held by query-fixed-cost until it lands, which the quest already waits on). | split file sets | |
+| N1 | no | gap | this branch | The narrowed per-arm comparison has no run that shows it firing on a moved corpus head. The dry run fired only the earlier whole-directory comparison, on the root. It is sound by construction (answer 1). | journal Doing (r5 dry runs); stamp5.sh:22-25 | Optional one-off: clone a held load, commit one document to the corpus, and run `check`. Expect exit 4. | | |
+| N2 | no | nit | review | Architecture review item 6 writes "`pa - pb` ... exceeds"; a cut is `pb - pa > |pb2 - pb|`, as the journal and delta4.py:47 have it. | architecture review section 3 item 6 | None for r5. Read item 6 by the journal's sign. | | |
+| N3 | no | nit | this branch | The job records hash stamp5.sh and the binaries only. delta4.py, delta.py, stampread.py and qfc_build4.sh are not in them, and delta.md does not print delta4.py's hash. The journal's bef97d372855 matches the file now. | job specs `scripts`; stamp5.sh:113 | Keep delta4.py unchanged until the reading (or R1's edit, hash recorded), or print its sha256 in delta.md. | | |
+| N4 | no | gap | this branch | The wall rule does not say what a regression that counts (flagged twice) does. The wall compares the whole head with master, so no single change is the one to revert. | journal Doing (rule 2) | One line: a counted regression fails A2's wall check and goes to the lead. | | |
+| N5 | no | nit | this branch | Change 6 is read on one class with one A/A comparison, about 1 in 4 to pass with no effect. Its predicted cut (the 56 us throw) makes this immaterial. | journal Doing (rule 1) | None. | | |
+| N6 | no | gap | split | loads-settle-merges: `docs/perf/**` and `harness/**/*.sh` overlap query-fixed-cost, -table, speed-floor, cluster-gate and cert-ca-replace (the tool's "files may overlap"). Its A2 ("every speed driver") needs harness/closing_floor.py, which is in speed-floor's `harness/closing*.py`, outside its own set. Its A1 still says "reports the head's segment count", the signal its own 2026-12-26 Decision rules insufficient. | state.json files; quest A1, A2, Decisions | Narrow the set to harness/systems.py, the drivers and docs/perf/retired-segments-linger/**, and word A1 by `merges_pending()` / `merge_output_unsynced()`. | | |
+| N7 | no | nit | split | query-fixed-cost's Outcome still says "the C-logs agg_terms and agg_stats cells meet 0.8x X" now that A3 has moved. query-fixed-cost-table's "cut stated per class" can only cite query-fixed-cost's stage job, because after the landing only master exists. | quest Outcome; query-fixed-cost-table A1 | Reword the Outcome. Name 005eac as the table's source for the cut. | | |
+| N8 | no | nit | other | `campaign status` shows CI failed at 4894fb683. This is a landing gate outside the ruling. | status `to land` | Lead triage. | | |
+| N9 | no | nit | split | query-fixed-cost-server's ordering after cert-ca-replace rests only on their overlap on src/cluster/server.* (`after: []`). | state.json | Add `after=cert-ca-replace`, as the ruling says. | | |
+
+### Not run
+
+- No probe or measurement, as the prompt directs. N1's one-off is not run.
+- The r5 dry-run outputs were not kept, so that run's arms rest on the journal's statement.
+
+## Re-check: R1 and R2 (Commit 1ae355692170d5c3f49d82657a86cc6e8ab4c7f5)
+
+Commit: 1ae355692170d5c3f49d82657a86cc6e8ab4c7f5
+Verdict: APPROVE
+Date: 2026-12-26
+
+Scope: R1 and R2 only. No probe or measurement.
+
+### Evidence
+
+- R1: commit 1ae355692 (2026-12-26 09:23:17 -06:00, `git log -p -- .campaign/xapiand/journal/query-fixed-cost.md`)
+  adds item 0 under the r5 reading rule (journal, rule block before item 1): each change is read on its own gaps in
+  the per-change table ("pa - pb" beside "pb2 - pb"), never from the every-stage table's combined shard-lookup row;
+  change 2 on X_EXP>X_GATE alone, change 4 on X_GATE>X_RES alone.
+- Ordering: `campaign job show 261226-091242-005eac` still reports state `queued`, attempt 1 (submitted 09:12:42, no
+  start). `date` read 09:23:55, after the commit. No r5 number from 005eac exists, so the rule precedes every
+  number it applies to.
+- Applicability: delta.py:27-33 (CHANGES) lists "2: gates and records" = ("X_EXP>X_GATE",) and "4: resolve" =
+  ("X_GATE>X_RES",) as separate rows, and delta.py:106 prints them under "Each change's stage" with pa - pb and
+  pb2 - pb columns (delta.py:113-121). delta4.py:27-31 appends change 5 to the same list and does not change this
+  table, so change 2's and change 4's gaps print separately and the rule can be applied. delta4.py is unchanged
+  since the earlier review (mtime 09:06).
+- R2: `campaign get query-fixed-cost-server` shows `files=` including src/cluster/shard_map.h,
+  src/cluster/shard_map.cc, src/server/search_views.cc, src/server/search_views.h and src/manager.cc (with
+  server.{h,cc}, handler.cc, the tests and the doc).
+
+### Findings
+
+| ID | Blocking | Kind | Status |
+|---|---|---|---|
+| R1 | no | defect | closed: journal item 0 at 1ae355692, committed before 005eac starts; delta.py:27-33, :106 |
+| R2 | no | gap | closed: query-fixed-cost-server `files=` now holds the five paths (state via `campaign get`) |
+
+N3 stays as noted: the job records do not hash delta4.py or delta.py; neither has changed since the review.
