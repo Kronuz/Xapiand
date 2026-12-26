@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-204359-75e669 261225-204403-2d93aa 261225-204355-a223b2 261225-204357-6f795d 261225-204406-5924b2 261225-204410-9237f4 261225-204412-6c7121 (ready for review at Xapiand:ed4735726, the B9 round; jobs at Xapiand:1d76670e6, same code)
+State: ready to land at Xapiand:16d21eb5b (lead 2026-12-25: every B9-round job passed as required; design re-check APPROVE and correctness accepted at 16d21eb5b; landing waits on CI at the head)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
