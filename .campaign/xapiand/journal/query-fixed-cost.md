@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on landings: retired-segments-linger (r3 wall and stamps void on a dirty load; rerun with its loadstate.sh), indexing-allocations (changes 5, 6), cert-ca-replace (change 2's condition 2, 4b's shards skip); r3 code jobs passed (tests, 4 mutants, 8 identity, suite); TSan 261225-005146-ede92c passed at 82ab8870e (test_query_fixed_cost and test_index_delete; the delete seam is now locked and keeps its callable alive, after 261225-000526-ae60fb caught a reset racing a delete's steps)
+State: working (r4: master merged at Xapiand:b2ed679ab; changes 5 and 6 built; dev build of the test queued under quiet light)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,6 +47,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261224-221034-5519a8, 261224-221036-c5eea8; strict stage deltas 261224-221107-36efdb, wall 261224-221108-5fc4d6;
   TSan 261224-221134-54a972; suite 261224-221142-b7a5d3. Test 261224-220956-4fb73b passed (exit 0). The dev build
   (build/, RelWithDebInfo with tests) is kept for review fixes.
+
+- r4 (2026-12-25, after retired-segments-linger and indexing-allocations landed): master merged with no conflict
+  (Xapiand:b2ed679ab, pushed). Change 5 Xapiand:c32a96a89 (a read shares the Schema its thread built over the same
+  cached schema version, by index; handler.cc get_schema, was :374-386). Change 6 Xapiand:e0a942c58 (find_docid_term
+  answers 0; get_docid by value; the GET and HEAD views write the 404 without the throw; handler.cc, was :2054).
+  CI's async_check --strict had failed at 7eb86c3de (index_resolver_lru.cc's fifth mutex hit, change 4; the r3
+  seam's lock in index_delete.h): classified, Xapiand:32ac762d0. stamp3.sh refuses a dirty load (loadstate.sh,
+  Xapiand:bc1ddfe5e); qfc_build.sh rebuilds at the checkout's pins (Xapiand:5e571c4d3: the merge moved strata,
+  prospect, msgpack, and the at= builds kept stale clones). Mutants: mutant/query-fixed-cost/schema
+  Xapiand:d7c9608d2, mutant/query-fixed-cost/missing Xapiand:d485d816e. Probes: probe/query-fixed-cost/before-r4
+  Xapiand:2070cacf8 (master 3f22590d2 + the r3 stamps), probe/query-fixed-cost/after-r4 Xapiand:a27610137 (changes
+  1-6 + the stamps; D_THROW before the by-value miss).
 
 ## Next
 

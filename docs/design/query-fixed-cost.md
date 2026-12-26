@@ -178,6 +178,17 @@ record not cached). p's resolver entry is **cached**, at the epoch it was stored
   endpoints outside it with the one `endpoints_of` both paths share. `_impl`'s skip of `Server::shards` waits for a
   Server method: `Server::closed()` is no stand-in for the own-root state that `shards` tests, since before the
   node's start and after its unbind `shards` answers unknown (the read refused as not available), not closed.
+- Change 5: each thread keeps the read Schema it built over an index's cached schema, by index (64 at most, then
+  cleared). A read (no object, no write flag) whose schema is the same cached MsgPack, by identity, with the same
+  origin shares it; readers call only its const members, and `check_stop_words` runs per request as before (with no
+  adoption on a read it changes nothing). A new version replaces the index's entry. Writes and schema updates build
+  their own. SchemasLRU is unchanged: the entry is found by the pointer `get` answers, so no second lookup runs and no
+  lock is taken.
+- Change 6: `find_docid_term` answers 0 when no shard holds the term, and so do `get_docid_term`,
+  `written_docid_term` and `get_docid`. The GET and HEAD views write the 404 the doc_not_found error maps to
+  (`write_document_not_found`, the same bytes). `get_document` and `get_document_term` by id or term still raise
+  doc_not_found, so updates, scripts and the settings read answer as before, through the throw; a DELETE's not-found
+  comes from the shard's erase by key and is thrown there too. A write of a new id finds no document by value.
 - Tests: tests/test_query_fixed_cost.cc, through a node's HTTP port: one per change, the lifecycle rows by value
   (a delete held at its drop with the read of its index waiting and the nested reads passing both ways, recreate,
   a live settings change, recreate with two shards and another type), each change's counter, and a mutant per change
