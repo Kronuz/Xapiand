@@ -22,6 +22,7 @@
  */
 
 #include "database/shard.h"
+#include "open_trace.h"
 
 #include <algorithm>              // for std::move
 #include <array>                  // for std::array
@@ -425,7 +426,9 @@ ShardEndpoint::ensure_ready()
 		co_return;
 	}
 	leadership_reads.fetch_add(1, std::memory_order_relaxed);
+	open_trace::mark("ready.begin", path);
 	const auto lead = co_await leadership(*group_);
+	open_trace::mark("ready.lead", path);
 	if (lead.term == 0) {
 		throw NotLeader(lead.leader, "The shard's replica here does not lead its group");
 	}
@@ -444,6 +447,7 @@ ShardEndpoint::ensure_ready()
 		[left_open] { return *left_open; });
 	raise_to_log(*high);
 	ready_term_ = term;
+	open_trace::mark("ready.end", path);
 }
 
 
@@ -569,6 +573,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 	L_CALL("ShardEndpoint::open_blocking()");
 
 	L_DATABASE("Opening shard {}", repr(to_string()));
+	open_trace::mark("open.begin", path);
 
 	engine::OpenOptions options;
 	options.chores = &engine::inline_chores();
@@ -592,6 +597,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 	}
 
 	engine_->use_chores(chores.get());
+	open_trace::mark("open.engine", path);
 
 	// The group last: it recovers on the index as the open left it (D169), and its failed open fails this one.
 	if (auto* groups = database_pool.groups()) {
@@ -611,6 +617,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			}
 			marker = database_pool.found(path, cluster::unrequested);   // the open is shared work: each pin bounds its own wait (D208)
 		}
+		open_trace::mark("open.marker", path);
 		refuse_without_journal(*groups, *marker, directory, index);
 		group_ = std::make_unique<ShardGroup>(*groups, *marker, database_pool.take_closed(marker->group), directory, index, database_pool.log_bytes());
 		auto* eng = &dynamic_cast<engine::strata::Shard&>(*engine_);
@@ -634,7 +641,9 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
+			open_trace::mark("group.open", path);
 			group_->group.open_blocking();
+			open_trace::mark("group.opened", path);
 			group_chores_on();
 			group_->stored();
 			if (DatabasePool::create_step) {
@@ -642,6 +651,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			}
 			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
 			database_pool.measure_open(path, *group_);
+			open_trace::mark("group.row", path);
 			group_->settled(false);   // a replay past half owes a checkpoint, which the listed index can now take
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
@@ -666,8 +676,10 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			} catch (const NotLeader&) {
 				// A replica that does not lead keeps its group open and serves what it applied; its ready point is owed
 				// to its first write in a term it leads (ensure_ready).
+				open_trace::mark("catchup.notleader", path);
 				return;
 			}
+			open_trace::mark("catchup.end", path);
 			// The ready point (A9): the chunked commands this term's earlier proposers left open are aborted.
 			group_->abort_open(left_open);
 			raise_to_log(high);
@@ -949,7 +961,9 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 		co_return joined->changed;
 	}
 
+	open_trace::mark("commit.begin", path);
 	auto turn_ = co_await take_turn(flags, std::move(cancel), use);
+	open_trace::mark("commit.turn", path);
 	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
 		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
 	}
@@ -973,6 +987,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 		}
 		changed = group_ ? co_await commit_group() : co_await do_commit(*engine_);
 		committed_ = flight->covers;
+		open_trace::mark("commit.end", path);
 	} catch (const engine::Error& exc) {
 		note_failure(exc);
 		error = std::current_exception();
@@ -1215,6 +1230,7 @@ stage_blobs(engine::Document& doc, const ChunkedUpload* upload, std::string& uns
 task::task<engine::WriteResult>
 ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement)
 {
+	open_trace::mark("write.begin", path);
 	co_await ensure_ready();
 	if (group_ == nullptr) {
 		if (upload != nullptr || deferred != nullptr || (doc != nullptr && names_stored(*doc))) {
@@ -1244,6 +1260,7 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 		const auto level = ack_of(at_placement);
 		const auto answer = upload != nullptr ? co_await propose_upload_command(*group_, *upload, command, level) : co_await propose(*group_, command, level);
 		id_high_logged_ = std::max(id_high_logged_, high);
+		open_trace::mark("write.proposed", path);
 		if (at_placement) {
 			unapplied_ = true;   // the turn's next holder waits for its apply
 			engine::WriteResult placed;

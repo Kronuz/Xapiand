@@ -23,6 +23,8 @@
 
 #include "manager.h"
 
+#include "open_trace.h"
+
 #include <algorithm>                             // for std::min, std::find_if
 #include <arpa/inet.h>                           // for inet_aton
 #include <cassert>                               // for assert
@@ -1839,6 +1841,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	const auto deadline = bound.deadline();   // one for the whole resolve
 
 	const auto index = std::string(unsharded_path(endpoint.path).first);
+	open_trace::mark(writable ? "resolve.begin.w" : "resolve.begin.r", endpoint.path);
 	auto* records = database_pool ? database_pool->records() : nullptr;
 	const bool clustered = records != nullptr && !node_local(index);
 	// In a cluster the root's record names the shards (docs/mechanisms/shard-groups.md, "Where the HTTP side routes"):
@@ -1846,6 +1849,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	std::vector<cluster::ShardReplicas> recorded;
 	if (clustered && cluster_server) {
 		recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
+		open_trace::mark("resolve.shards", index);
 	}
 	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
 	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
@@ -1868,9 +1872,11 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 			shards = requested.num_shards;
 			rf = static_cast<std::uint32_t>(requested.num_replicas_plus_master);
 		}
+		open_trace::mark("place.begin", index);
 		const auto placed = co_await task::await_asio<void(cluster::Placement)>([&](auto done) {
 			records->place_index(index, shards, rf, bound, [done = std::move(done)](cluster::Placement p) mutable { done(std::move(p)); });
 		});
+		open_trace::mark("place.end", index);
 		if (!placed.clamped.empty()) {
 			L_WARNING("{}", placed.clamped);
 		}
@@ -1892,7 +1898,9 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 		}
 	}
 	if (writable && !recorded.empty()) {
+		open_trace::mark("follow.begin", index);
 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+		open_trace::mark("follow.end", index);
 	}
 	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
 	if (!recorded.empty()) {
@@ -1901,6 +1909,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writ
 	if (recorded_out != nullptr) {
 		*recorded_out = std::move(recorded);
 	}
+	open_trace::mark("resolve.end", endpoint.path);
 	co_return endpoints;
 }
 

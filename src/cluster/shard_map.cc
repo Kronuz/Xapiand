@@ -21,6 +21,7 @@
  */
 
 #include "cluster/shard_map.h"
+#include "open_trace.h"
 
 #include <algorithm>  // for std::max
 #include <chrono>     // for std::chrono::seconds
@@ -801,6 +802,7 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 		// Step 1: the record, read first so an existing one answers itself whatever the settings.
 		lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 			   [this, index, shards, rf, nodes, local, bound, deadline, done = std::move(done)](Answer a) mutable {
+				   open_trace::mark("place.read", index);
 				   const auto read = read_of(a);
 				   if (read.outcome == membership::RootRead::Outcome::present) {
 					   if (tombstoned(read.record->attributes)) {
@@ -836,6 +838,7 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 				   }
 				   lookup_until({rpc::PlacementRequest::Op::create, index, shards, rf}, deadline, std::chrono::milliseconds(100),
 						  [this, index, local, bound, deadline, done = std::move(done)](Answer created) mutable {
+							  open_trace::mark("place.created", index);
 							  if (!decoded(created)) {
 								  done({Placement::Outcome::unknown, "the root did not record index " + index});
 								  return;
@@ -843,6 +846,7 @@ ShardMap::place(std::string index, std::size_t shards, std::uint32_t rf, std::si
 							  // Read back for the root index a founder reads at or past (R1).
 							  lookup_until({rpc::PlacementRequest::Op::record, index, 0, 0}, deadline, std::chrono::milliseconds(100),
 									 [this, index, local, bound, deadline, done = std::move(done)](Answer a) mutable {
+										 open_trace::mark("place.reread", index);
 										 const auto read = read_of(a);
 										 if (read.outcome != membership::RootRead::Outcome::present) {
 											 done({Placement::Outcome::unknown, "the root did not answer for index " + index});

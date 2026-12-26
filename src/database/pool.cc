@@ -22,6 +22,8 @@
  */
 
 #include "database/pool.h"
+#include "open_trace.h"
+
 #include "database/replica_list.h"           // for ReplicaList
 
 #include <algorithm>              // for std::find, std::move
@@ -1203,6 +1205,7 @@ DatabasePool::found(const std::string& path, const cluster::WaitBound& bound)
 		if (create_step) {
 			create_step("recorded", path);
 		}
+		open_trace::mark("found.recorded", path);
 		// `.__N` is the record's shard N-1; a plain index its shard 0. A placed record of another shape has no replica
 		// at this path.
 		const auto shard = shard_of(path);
@@ -1296,7 +1299,9 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 {
 	const auto at = std::hash<std::string>{}(comparable_path(path, false).string()) % placing_mtx_.size();
 	assert(!must_not_block());   // the founder lock is held across I/O: never on a loop or a task's thread
+	open_trace::mark("placerep.lock", path);
 	std::lock_guard<std::mutex> placing(placing_mtx_[at]);
+	open_trace::mark("placerep.locked", path);
 	auto held = held_marker(path);
 	if (held.torn && held.listed) {
 		read_marker(*held.io);   // throws its damage: a listed replica's marker fails closed
@@ -1367,11 +1372,13 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 	if (create_step) {
 		create_step("marker", path);
 	}
+	open_trace::mark("placerep.marker", path);
 	replicas_->put({marker.group, marker.member, ReplicaList::State::pending, path, std::move(bytes)}, true);
 	// The engine's directory last: one existing means its entry is listed, so an open that finds it never founds.
 	if (create_step) {
 		create_step("pending", path);
 	}
+	open_trace::mark("placerep.pending", path);
 	make_index_directory((std::filesystem::path(path) / "strata").string(), path, directory_ops);
 	const auto options = staged_io_options();
 	for (const auto& parent : parents) {
@@ -1385,6 +1392,7 @@ DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool a
 	if (create_step) {
 		create_step("strata", path);
 	}
+	open_trace::mark("placerep.synced", path);
 	return Placed::written;
 }
 
@@ -1399,9 +1407,11 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 	if (auto* step = replica_step.load()) {
 		co_await step("found", path);
 	}
+	open_trace::mark("foundrep.begin", path);
 	IndexChores chores(*work_pool_);
 	auto answer = FoundAnswer::ok;
 	co_await chores.run(engine::ChoreClass::query, [&] {
+		open_trace::mark("foundrep.run", path);
 		// A retry: G's live marker is here, and nothing is read.
 		if (auto held = held_marker(path).marker; held && held->state == GroupMarker::State::live && held->group == group &&
 			held->incarnation == incarnation && held->role == GroupMarker::Role::founder) {
@@ -1412,6 +1422,7 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 		// R1: only a record read at or past the caller's root index, naming G at its incarnation and this node a voter
 		// of the shard, founds; absent or another placement refuses `record`, and no answer (or a lagging one) `unknown`.
 		const auto read = records->read_index(std::string(unsharded_path(path).first), bound);
+		open_trace::mark("foundrep.read", path);
 		if (read.outcome == cluster::RecordRead::Outcome::unknown || read.index < root_index) {
 			answer = FoundAnswer::unknown;
 			return;
@@ -1446,6 +1457,7 @@ DatabasePool::found_replica(std::string path, std::uint64_t group, std::uint64_t
 				break;
 		}
 	});
+	open_trace::mark("foundrep.end", path);
 	co_return answer;
 }
 
@@ -2195,8 +2207,12 @@ DatabasePool::pin(const Endpoint& endpoint, int flags, const cluster::WaitBound&
 		cancel = expiry->token();
 	}
 	try {
-		co_return co_await pinned(key, use, intent, std::move(cancel));
+		open_trace::mark("pin.begin", key);
+		auto pin = co_await pinned(key, use, intent, std::move(cancel));
+		open_trace::mark("pin.end", key);
+		co_return std::move(pin);
 	} catch (const task::cancelled&) {
+		open_trace::mark("pin.expired", key);
 		if (expiry && expiry->expired()) {
 			throw engine::Error(engine::errc::not_available, "The index " + repr(key) + " did not open by the request's deadline");
 		}
