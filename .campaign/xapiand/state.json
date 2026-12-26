@@ -18781,6 +18781,18 @@
         "todo": "06a1c5cd"
       },
       "text": "to do, critical path first:\ntodo: land indexing-allocations (nothing keeps it from landing; new): `campaign land indexing-allocations`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T00:25:01",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T00:25:01",
+      "by": "lead",
+      "closed": "acknowledged to detent's lead; xapiand stays pinned at consensus 9093b49 until a branch suite at its landed commit",
+      "id": "msg-1483",
+      "text": "detent:follower-read-availability changes consensus's ReadIndex read path (probe send/ack in the lease step, keepalives carry the newest probe; include/consensus/core.h, worker.h), which campaign check lists under consensus:rpc-lane that xapiand:consensus-spki-pin consumes. No wire format change intended; it lands after a correctness review."
     }
   ],
   "pins": [
@@ -30459,6 +30471,8 @@
     "delete-unknown-reread": {
       "accepted": {},
       "after": [],
+      "base": "e03519f3eaba106b9a073f8f5f47a98a569f8868",
+      "branch": "quest/xapiand/delete-unknown-reread",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -30486,9 +30500,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "review",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-25T23:58:06"
+      "updated": "2026-12-26T03:02:19",
+      "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
     },
     "dir-shared-lock": {
       "accepted": {
@@ -54800,7 +54815,10 @@
         "src/cluster/shard_map.h",
         "src/cluster/shard_map.cc",
         "src/manager.cc",
-        "src/database/wide_search.cc"
+        "src/database/wide_search.cc",
+        "src/database/handler.cc",
+        "src/database/handler.h",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -54810,12 +54828,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "code proven at 82ab8870e; its r3 timings rerun once changes 5-6 (indexing-allocations) and 2 (cert-ca-replace) are in, on a load loadstate.sh passes",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-25T08:02:11",
+      "updated": "2026-12-26T00:29:32",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-floor": {
