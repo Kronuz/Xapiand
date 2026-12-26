@@ -652,6 +652,7 @@ finish(PreparedWrite& p, const Document& doc, WriteArgs& args)
 	if (args.finalise) {
 		if (auto record = args.finalise(doc, p.record ? std::string_view(*p.record) : doc.get_data(), p.result)) {
 			p.record = std::move(record);
+			const_cast<Document&>(doc).set_data(*p.record);
 		}
 	}
 }
