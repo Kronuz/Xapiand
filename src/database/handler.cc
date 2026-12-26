@@ -91,6 +91,7 @@
 
 #ifdef XAPIAND_LUA
 #include "lua/processor.h"                  // for lua namespace
+#include "qfc_probe.h"
 #endif
 
 
@@ -1404,6 +1405,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 	L_CALL("DatabaseHandler::get_mset({}, {})", repr(strings::join(query_field.query, " & ")), qdsl ? repr(qdsl->to_string()) : "null");
 
 	schema = co_await get_schema();
+	qfc::stamp(qfc::M_SCHEMA);
 
 	// get_schema checked the first index; each other index the search covers answers to its own record.
 	for (size_t i = 1, n = endpoints.size(); i < n; ++i) {
@@ -1421,6 +1423,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 			// An index that does not load (a pattern may name one that is gone) is the search's to report.
 		}
 	}
+	qfc::stamp(qfc::M_STOP);
 
 	engine::doccount first = query_field.offset;
 	engine::doccount maxitems = query_field.limit;
@@ -1435,14 +1438,17 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		auto value = qdsl->at(RESERVED_QUERYDSL_SORT);
 		sorter = query_object.get_sorter(value);
 	}
+	qfc::stamp(qfc::M_QDSL);
 
 	auto qdsl_query = (qdsl && qdsl->find(RESERVED_QUERYDSL_QUERY) != qdsl->end())
 		? qdsl->at(RESERVED_QUERYDSL_QUERY)
 		: query_object.make_dsl_query(query_field);
 	L_DEBUG("qdsl: {}", qdsl_query.to_string());
+	qfc::stamp(qfc::M_MKQ);
 
 	mlt::Resolved resolved;
 	co_await mlt::resolve(*this, qdsl_query, resolved);
+	qfc::stamp(qfc::M_MLT);
 	{
 		const mlt::Resolved::Scope scope(resolved);
 		query = query_object.get_query(qdsl_query);
@@ -1450,6 +1456,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 	if (similar != nullptr) {
 		query = co_await mlt::similar_query(*this, std::move(query), *similar);
 	}
+	qfc::stamp(qfc::M_DSL);
 	L_DEBUG("query: {}", query.description());
 
 	if (qdsl && qdsl->find(RESERVED_QUERYDSL_OFFSET) != qdsl->end()) {
@@ -1535,6 +1542,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
 		// whatever `check_at_least` asks (no value is larger), so they are never a sample.
 		check_at_least = engine::CHECK_ALL;
 	}
+	qfc::stamp(qfc::M_CALL);
 
 	auto mset = co_await get_mset(
 		query,
@@ -1569,6 +1577,7 @@ DatabaseHandler::get_mset(
 
 	// The engine reads the text of the query here, once, before any database is checked out.
 	auto prepared = engine::prepare(query);
+	qfc::stamp(qfc::M_PREP);
 	co_return co_await match(*prepared, first, maxitems, check_at_least, sorter, collapse_key, collapse_max, order, aggs);
 }
 
@@ -1682,6 +1691,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 		}
 		co_await task::when_all(std::move(pins));
 	}
+	qfc::stamp(qfc::M_PIN);
 	PinCount pinned(shards.size());
 	engine::BatchResult batch;
 	for (int t = DB_RETRIES; t >= 0; --t) {
@@ -1712,6 +1722,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 					indexes.push_back(request.index_of[i]);
 				}
 			}
+			qfc::stamp(qfc::M_ENG);
 			if (engines.empty()) {
 				break;  // nothing to search -> empty result
 			}
@@ -1719,6 +1730,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 			auto searched = request;
 			searched.index_of = indexes;
 			batch.result = co_await engine::search(engines, searched);
+			qfc::stamp(qfc::M_SRCH);
 			break;
 		} catch (const QueryParserError& exc) {
 			THROW(ClientError, exc.what());
@@ -1875,6 +1887,7 @@ DatabaseHandler::get_prefixed_term_id(const MsgPack& document_id)
 	assert(has_document_id(document_id));
 
 	schema = co_await get_schema();
+	qfc::stamp(qfc::D_SCHEMA);
 
 	std::string unprefixed_term_id;
 	auto spc_id = schema->get_data_id();
@@ -1892,6 +1905,7 @@ DatabaseHandler::get_prefixed_term_id(const MsgPack& document_id)
 	} else {
 		unprefixed_term_id = Serialize::id(spc_id, Cast::cast(id_type, document_id));
 	}
+	qfc::stamp(qfc::D_TERM);
 	co_return document_key(unprefixed_term_id, spc_id.get_ctype());
 }
 
@@ -2090,6 +2104,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 		const size_t shard_num = i == 0 ? routed : i <= routed ? i - 1 : i;
 		lock_shard lk_shard(endpoints[shard_num], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
+		qfc::stamp(qfc::D_PIN);
 		key_reads.fetch_add(1, std::memory_order_relaxed);
 
 		for (int t = DB_RETRIES; t >= 0; --t) {
@@ -2100,6 +2115,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 				} else {
 					shard_did = co_await (co_await lk_shard->engine_for_read())->find_key(term);
 				}
+				qfc::stamp(qfc::D_FIND);
 				if (shard_did != 0) {
 					did = (shard_did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
 					co_return did;
@@ -2124,6 +2140,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 		std::rethrow_exception(eptr);
 	}
 
+	qfc::stamp(qfc::D_THROW);
 	co_return 0;   // no shard holds it: a miss is a value, not a throw
 }
 
