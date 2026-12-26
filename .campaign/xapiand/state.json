@@ -24834,18 +24834,58 @@
         "tests/test_index_delete_http.py",
         "docs/dev/flakes.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T22:01:27",
+          "ci": {
+            "commit": "307e93fe8de591cbfdc8a4103646b05261c9230d",
+            "runs": [
+              51883360985
+            ]
+          },
+          "commit": "dff82cd7386b60d08207bd7e8c8d4388a3e84e9c",
+          "criteria": {
+            "A1": "261225-172204-4c6ac6 (passed at af3746fe378b; only 1 merge from main since, none touching its files); fails without: 261225-172207-2e3b41",
+            "A2": "261225-183940-05433b (passed at af3746fe378b; only 1 merge from main since, none touching its files)",
+            "A3": "261225-183944-cfa60e (passed at af3746fe378b; only 1 merge from main since, none touching its files)",
+            "A4": "`docs/dev/flakes.md`: \"A first write meets the open-deadline 503, and other loaded-suite races\" (the rule, its four sites, and the N1 exclusion of the parity DELETE cases)",
+            "A5": "261225-182121-b6fa38 (passed at af3746fe378b; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "c6eb39f51fd4682d4b7731c10e5366821d183838",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-182121-b6fa38",
+              "level": "light",
+              "seconds": 875.9,
+              "state": "done",
+              "what": "cluster-test-resend check build-test at c6eb39f51fd4"
+            }
+          ],
+          "final": true,
+          "from": "482fe691cfa035704c87ce107314da22360e1f9b",
+          "reason": "",
+          "tested": "11b7716999cc02be45628cbdaded1beeb7484377",
+          "waived": {
+            "261225-172401-8e427b": "master's cluster_root_close_in_flight flake, not this quest: 1 of 293 each; the test fails 1 of 5 at the head (261225-181015-d8494c) and its helpers are untouched; rerun 261225-182121-b6fa38 passed 293 of 293 at the same code; the root-close race is quest root-close-answers-pending",
+            "261225-174654-f433ab": "master's cluster_root_close_in_flight flake, not this quest: 1 of 293 each; the test fails 1 of 5 at the head (261225-181015-d8494c) and its helpers are untouched; rerun 261225-182121-b6fa38 passed 293 of 293 at the same code; the root-close race is quest root-close-answers-pending"
+          }
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "reason": "started by force: master-rows-red is blocked on the owner; its change to test_cluster_process.py is lines 567-700 (sockets, root_grown), disjoint from this quest's helper and sites; the second to land merges",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "Cluster tests survive a loaded suite: one resend helper, the holders race, log-stamp bounds",
-      "updated": "2026-12-25T17:09:04",
-      "worktree": "../Xapiand-wt/xapiand/cluster-test-resend"
+      "updated": "2026-12-25T22:01:39",
+      "worktree": ""
     },
     "cluster-vm-tier": {
       "accepted": {
