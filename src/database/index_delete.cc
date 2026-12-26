@@ -777,9 +777,6 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			if (sends != 0 && read.stamp().group != sent) {
 				co_return true;   // made anew: erased since a tombstone was sent, which only a delete does
 			}
-			if (unknowns == 2) {
-				unanswered(path, unknown_outcome);   // sent twice, neither read back
-			}
 			const auto holders = holders_of(*read.record);
 			if (holders.empty()) {
 				// An empty tombstone is the erase: the record would go with its replicas left.
