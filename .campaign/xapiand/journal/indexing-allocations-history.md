@@ -237,3 +237,21 @@ Doing entries trimmed from the journal, oldest first.
 - S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
   The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
   (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
+- Converge round (the lead's 2026-12-25 converge ruling; reviews/indexing-allocations-architecture.md sections 2-4):
+  merged origin/master at Xapiand:765d7ca33 (campaign files only). CI: harness/async_allowlist.tsv classifies the
+  Region's four lock sections (one row, count 4) and :5's lock_shard count is 24 (Xapiand:bf29849bd; async_check
+  --strict locally: 0 unclassified). D3.3's guard (Xapiand:a9e1c7603): each pended document sealed beside
+  region->seal() in Debug; engine::Document's field/clear and StrataDocument's add_term, add_posting, set_key,
+  add_value, set_data, clear, stamp, unserialize_from assert it. Mutants on it: guard-finalise-on-doc
+  (Xapiand:8bce09e6b, b9ed5cc08's write-back) and guard-b2-placed-record (Xapiand:81064e577, `stage_blobs` setting
+  the placed record on the document), refs/heads/mutant/indexing-allocations/. The A3 proof as a pass/fail test,
+  tests/test_indexing_restructure_a3.py (Xapiand:0dff4cd42). S7 is out of the quest (hunt row): not started.
+
+
+- Converge round, the surviving guard mutant (a1e606): root-caused (Rulings), no seal change. Merged origin/master at
+  Xapiand:6fad13df5 (docs/dev/explore and campaign files; no src, tests, CMake or harness file since 122c88325). New
+  mutant guard-finalise-in-encode (Xapiand:ba61647a3, refs/heads/mutant/indexing-allocations/: the slice's encode chore
+  writes finalise's record back, src/database/shard.cc:1845). Docs: design D3.3's finalise row names both sites, L1.5
+  item 5 the document seal, S3's row the two finalise mutants; perf doc, "A3's proof at the head".
+
+
