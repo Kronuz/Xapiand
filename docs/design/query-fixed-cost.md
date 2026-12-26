@@ -1,6 +1,8 @@
 # Query fixed cost
 
-Status: second draft (T1 r2, D231), for the design lens. Measurements: [docs/perf/query-fixed-cost.md](../perf/query-fixed-cost.md).
+Status: second draft (T1 r2, D231), corrected for its load's state (architecture review Xapiand:6b77e9b8d, section 4):
+the engine and the CPU are engine-stage-split's, on a clean load. Measurements:
+[docs/perf/query-fixed-cost.md](../perf/query-fixed-cost.md).
 
 ## Question
 
@@ -11,10 +13,12 @@ median, ranks the changes that cut it, and states how much of each class's gap t
 
 ## Answer
 
-At the median the C-wiki misses sit in the engine stage, not in the fixed cost. S's engine stage is 1.63x X's on the
-median `and` query and 2.02x on the median phrase query. S's server fixed cost is 57-78 us per query, and the changes
-below cut 10-15 us of it: 21-32% of and/count's gap, 15-23% of phrase/count's, 11-16% of and/search's, 14-22% of
-phrase/search's.
+On a clean load S's engine stage is below X's at the p50 in every C-wiki class (47-56 us against 57-70), and S's
+server CPU per request is 0.65-1.01x X's ([engine-stage-split](../perf/engine-stage-split.md)). This draft's r1 and r2
+loads were not clean: each kept an uncommitted merge that a worker redid during the passes, which made S's engine read
+90-154 us and its CPU twice X's. S's server fixed cost read 57-78 us per query on those loads; r5's stage-delta job
+restates it on a clean load (its `pb` arm, master with stamps), and the changes below cut 10-15 us of it. What each C-wiki class still misses on a clean
+load is engine-stage-split's residual ("Reachability" below); the final table is query-fixed-cost-table's.
 
 The C-logs agg cells take 60-80 ms per query in S, of which the fixed cost is 142-146 us (0.2%); S's engine there is
 0.66-0.70x X's on every kept query. The changes move them by 0.02%: agg_stats p99 (0.801 of X's time, 96 us short per
@@ -39,15 +43,15 @@ The floor is no fixed-cost proxy: 55 of its 130 us are the not-found throw and t
 
 ## S against X at the median
 
-The engine, per kept query (median of its 40 draws), S over X: and/count 1.63 (S slower on 27 of 40), and/search 1.84
-(30 of 40), phrase/count 2.02 (25 of 26), phrase/search 2.08 (25 of 26). At the band the engine is 90.1 against 61.5
-us on and/count and 109.6 against 62.6 on phrase/count. The draft's means hid it: X's mean carries X's tail (and/count
-X engine mean 120.9 us, band 61.5). S's and/search hits stage is already below X's (124.5 against 147.9 at the band).
+The engine is engine-stage-split's, on a clean load: S's engine stage p50 is 47.0, 56.0, 52.0 and 53.1 us on
+and/count, and/search, phrase/count and phrase/search against X's 57.0, 69.6, 61.2 and 64.6, and its per-query medians
+S over X are 0.83-1.07. S's server CPU per request is 0.65-1.01x X's. The engine column of the table above (90-154 us)
+is r1's load state, not S's engine: engine-stage-split's c3 runs one binary on a clean load and on r1's kind of load and
+reads 42-158 us more wall and a worker at 0.13-0.51 ms of CPU per request on the latter. S's and/search hits stage is
+below X's (124.5 against 147.9 at r1's band).
 
-SP's probe does not inflate S's engine. r1 read sp 12-22 us above s on phrase; r2 (s, sp and sp0, SP with its stamps
-off) reads sp 40-42 us below s on phrase and sp0 between them, every arm's pass range 40-80 us wide. The 35 stamps
-cost about 1 us; the arms differ by the run, not the probe. The phrase/count engine gap is 35-47 us at the band (S 97.5
-in r2, 109.6 in r1, X 62.6).
+SP's probe does not inflate S's stages. r2 (s, sp and sp0, SP with its stamps off) reads the arms within their pass
+ranges of one another; the 35 stamps cost about 1 us.
 
 Fixed-cost stages where S pays more than X at the band (us, r1 and r2; perf note has every row):
 
@@ -210,27 +214,31 @@ test above.
 
 ## Reachability, class by class
 
-S now is query-floor-table's strict median on master (five rounds; docs/perf/query-floor-wiki.md, "Final table on
-master"); the target is 0.8x X's p50 or p99 there. The share is changes 1-5's predicted cut over the gap.
+The C-wiki residuals are engine-stage-split's, on two clean runs ("The residuals on a clean load"): what each class's
+p50 wall still misses of 0.8x X's after this quest's 10-15 us cut, with S's engine at X's, median of four reads (us).
+The final table, on master after this landing, is query-fixed-cost-table's.
+
+| class | residual on a clean load (us) | fixed-cost cut (us) |
+|---|---|---|
+| and/count p50 | none (-7.2..-2.2) | 10-15 |
+| and/search p50 | 41.1-46.1 | 9-14 |
+| phrase/count p50 | 28.3-33.3 | 10-15 |
+| phrase/search p50 | 38.3-43.3 | 9-14 |
+
+The C-logs agg cells, from query-floor-table's strict median on master (five rounds):
 
 | class | target (ms) | S now (ms) | gap (us) | fixed-cost cut (us) | share of the gap | the rest |
 |---|---|---|---|---|---|---|
-| and/count p50 | 0.162 | 0.209 | 47 | 10-15 | 21-32% | engine (+28.6 us over X at the band) |
-| and/search p50 | 0.326 | 0.411 | 85 | 9-14 | 11-16% | engine (+44.6) |
-| phrase/count p50 | 0.149 | 0.214 | 65 | 10-15 | 15-23% | engine (+35-47) |
-| phrase/search p50 | 0.189 | 0.253 | 64 | 9-14 | 14-22% | engine (+78.4 at r1's band) |
-| phrase/count p99 | 0.278 | 0.446 | 168 | 10-15 | 6-9% | the phrase engine's tail |
 | C-logs agg_terms/search p50 | 84.2 | 78.6 (0.819 of X per round) | 1,800 per round | 10-15 | under 1% | the spread: the engine is 99.6% of the band wall, 0.70x X's per query |
 | C-logs agg_stats/search p99 | 79.5 | 76.9 (0.801 of X per round) | 96 per round | 10-15 | 10-16% | the spread: rounds 0.60-1.32 of X; the engine is 99.5% of the band wall, 0.66x X's per query |
 
-With every fixed-cost change and the engine at X's cost, no p50 class is certain to meet. The residual at engine parity
-is the gap less the fixed-cost cut less the engine's excess over X's: and/count 3-8 us short at the band (10-15 us by
-per-query medians), phrase/count 3-20 us short (7.6-12.6 by per-query medians), and/search 26-31 us short; phrase/search
-clears by 9-14 us at r1's band. The engine quests' targets are therefore X's engine stage less each class's residual,
-not X's engine stage (design check F7, Xapiand:428967fcb).
+S's engine is already below X's on a clean load, so a residual is the request path outside the engine (and/search's
+hits and serialize, the phrase classes' stages after the engine), not an engine target (design check F7,
+Xapiand:428967fcb, restated by engine-stage-split).
 
 ## Open
 
 - XP's 16-45 us over plain X: no named cause; S's split stands on SP, and X's handoff rows are upper bounds.
-- S's server CPU per request is twice X's (0.423 against 0.205 ms on and/count): engine-stage-split's hunt row.
+- S's server CPU: closed by engine-stage-split. On a clean load it is 0.65-1.01x X's; r1's 2x (0.423 against 0.205 ms
+  on and/count) was the load's uncommitted merge.
 - The watchdog's option (above): owner's call.

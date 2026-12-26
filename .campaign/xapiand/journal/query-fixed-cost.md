@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: working: r5, the architecture review's evidence round (Xapiand:6b77e9b8d section 3); master merged at 2e9ec7586
+State: ready for review (r5: evidence round, no code change; design doc corrected per the architecture review section 4)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
