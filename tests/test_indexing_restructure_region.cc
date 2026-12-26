@@ -600,9 +600,8 @@ void seal_run(const std::string& index, std::size_t shards, std::size_t numeric_
 	auto [docs, named] = seal_stream(600, numeric_every, replace, blobs);
 	const auto numeric = numeric_every == 0 ? 0 : 600 / numeric_every;
 	const auto writes = docs.size();
-	auto settings = MsgPack::MAP();
-	settings["number_of_shards"] = shards;
-	settings["number_of_replicas"] = 0;
+	auto settings = MsgPack::MAP();   // a create's request: its settings under `_settings`, as a PUT's body has them
+	settings[RESERVED_SETTINGS] = MsgPack({{"number_of_shards", shards}, {"number_of_replicas", 0}});
 	DocIndexer::stats.reset();
 	std::size_t in_region = 0;
 	{
