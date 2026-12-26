@@ -53,6 +53,8 @@ response byte (A2's identity).
   server) and N13 (a settings change on a live index in idcross) are this quest's tests; N11
   (QueryDSL and prepare, 10.6-14.2 us, unranked) is split before change 5 is ranked final.
 
+Lead, 2026-12-26 (converge): ruling: The class is evidence rounds that fail outside the quest's code: suites timed out under host load (00b862, 44c144, 87c86b; bc0cc4 passed), the build-slot race voided dependents (dbffbc, 5a7b35, c15cc3; reported to campaign-v3 as msg-705), and every C-wiki load at master 3f22590d2 ends with an uncommitted merge's seg-18.sx (5 of 5 loads in cd48af and 396160, kept after a reopen in 4c0893), a strata defect (hunt row; reported to strata). The design that ends it: (1) A2's stamp deltas and wall check, and A3's gating C-logs agg cells, are measured on C-logs loads that pass the clean-load check unchanged; (2) C-wiki rows are stated, not gating (A3 already says so), on the dirty load with its size and the leftover named beside each row, until strata's fix is pinned; (3) each measurement job builds its own binaries inside the job, with no --after across jobs of different --env, so no slot stamp can void it; (4) the suite runs once at the landing head. No criterion changes and the clean-load check is not weakened.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 Measurement harness and docs (A1's profile scripts, the design doc).
