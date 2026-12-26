@@ -18844,6 +18844,21 @@
       "closed": "files set extended with src/database/schema.h and src/database/schema/index.cc (no active quest holds them)",
       "id": "msg-1485",
       "text": "query-fixed-cost F1 fix (a), the lead's preference, needs src/database/schema.h and src/database/schema/index.cc (SlotValues and its spare live there; outside the file set). No active quest holds them (compat-xapiand planned, release blocked). I am editing only SlotValues' lease and Schema::index's use of it; please add both to the file set: campaign set query-fixed-cost files=...,src/database/schema.h,src/database/schema/index.cc. Fallback (b) in handler.cc alone stays available if you rule against."
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T13:21:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T13:21:47",
+      "by": "campaign",
+      "closed": "delete-unknown-reread: all mutants failed with FAIL lines; correctness accepted with F1, F2 confirmed by 6739f4; landing waits on CI rerun of run 51928573320 (runner shutdown)",
+      "id": "msg-1486",
+      "settles": {
+        "todo": "ccb26a12"
+      },
+      "text": "to do, critical path first:\ntodo: resume delete-unknown-reread (its journal waits on jobs 261226-051835-6739f4, 261226-051838-8a3b8f, 261226-051841-438924, 261226-051844-a4f944, 261226-051846-158edc, 261226-051849-16bbf8, 261226-051852-e79913, 261226-051855-4f2c14, 261226-051858-7c2aaa, 261226-051900-4dcf58, 261226-051903-bc6bdb, 261226-051906-dfc3bd, 261226-051909-ac377d, 261226-051912-6c840a, 261226-051918-354b60, 261226-051920-651291 and 261226-051925-1e94ad, which passed 3 min ago; new): `campaign status delete-unknown-reread`, read them, or park it with a reason"
     }
   ],
   "pins": [
