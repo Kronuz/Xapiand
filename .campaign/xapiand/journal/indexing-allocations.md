@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: ready for review at Xapiand:70923f3aa (the seal runs' 2-shard indexes; jobs being queued)
+State: waiting on jobs 261225-192720-532263 261225-192725-310a2a 261225-192730-254f0e 261225-192733-a8587a 261225-192742-128511: the seal runs' 2-shard indexes at Xapiand:70923f3aa
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -84,6 +84,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3, S6 pin bump (prospect 00012a9; Xapiand:7e7eb1639) | pending: probe 261225-155755-e9435e (passed: the slot's .deps at prospect 00012a9). After it: 261225-155815-d29f39 (Release: engine, group, turn, replay tests with their digests, the counted cells, the identity harness; 6a1b2c's command), 261225-155817-565371 (ASan: 8a8fa7's command), verify build-test 261225-155912-2dbf0e. Measurement 261225-155811-b99835 (counts_all.sh as 561b50, $JOB_REF_CH at Xapiand:ec4e6d937; out counts-s6) |
 | A3, converge round (Xapiand:122c88325: the A3 proof, the Debug seal guard, the allowlist) | passed: 261225-163659-fa7a05 (the A3 proof: logs median 47.56, bar 59.0; wiki 83.57, bar 91.1; RSS within master's plus the bound; docs/perf/indexing-allocations.md), 261225-163825-10dfbf (its `--fails-without` at mutant a3-without-pins, Xapiand:803808752: FAIL, 90.77 / 125.18), both after 261225-163639-7d35bd; 261225-163724-fa9cde (Debug: the seal runs with the guard, engine_strata, group_prepare, apply), 261225-163737-fe8a45 (`--fails-without` at guard-b2-placed-record, Xapiand:81064e577: aborted), 261225-163740-2577bf (ASan), 261225-163744-bdf40a (Release tests, digests, counted cells, identity harness), verify build-test 261225-163747-6f7dc1. Survived, not evidence: 261225-163730-a1e606 (guard-finalise-on-doc under test_seal_one_shard, whose slice path never reaches the mutant's line; Rulings). Cancelled by the tool, not me: 261225-163703-94d80e |
 | A3, the guard's finalise mutants (head Xapiand:6fad13df5, code as 122c88325) | pending: 261225-191201-95e2b5 (`--fails-without` at guard-finalise-on-doc, Xapiand:8bce09e6b, under test_seal_two_shards: the serial path's `finish`; Debug must abort), 261225-191204-f4fbf0 (`--fails-without` at guard-finalise-in-encode, Xapiand:ba61647a3, under test_seal_one_shard: the slice's encode chore; Debug must abort) |
+| A3, the seal runs on their shard counts (Xapiand:70923f3aa) | pending: 261225-192720-532263 (`--fails-without` at guard-finalise-on-doc-3, Xapiand:0d0456579, under test_seal_two_shards, now on two shards: Debug must abort), 261225-192725-310a2a (`--fails-without` at guard-finalise-in-encode-2, Xapiand:66d9a1ec6, under test_seal_one_shard: must abort), 261225-192730-254f0e (Debug guard run, fa9cde's command), 261225-192733-a8587a (ASan, 2577bf's), verify build-test 261225-192742-128511 (6f7dc1's). Probe 261225-192308-5c045d (failed as it should: "1 shards placed of 2, 0 on the serial path"). Superseded, not evidence: 261225-191201-95e2b5 (survived: one shard), mutant guard-finalise-on-doc-2 (Xapiand:8667b5c22, before the settings fix, never run) |
 | S1 design, B1 (msgpack:4da816d; design at Xapiand:e77070809) | landed as msgpack-map-pool (msgpack:c3a7b36); its row's jobs: 261224-194342-a548d2, 261224-194344-8604d6, 261224-194345-453015, 261224-194346-bec0e6, 261224-162908-08eab6 |
 Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
@@ -101,6 +102,11 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- Converge, the second survival: ruling (a) of the first survival named the right site but rested on a 2-shard run
+  that never had two shards; corrected by Xapiand:70923f3aa, the guard unchanged (it aborts at set_data once the
+  path runs: f4fbf0's "Assertion failed: (writable()), function set_data, document.cc, line 516"). msg-2 (the
+  full-build caller list): its probe 84c92f is in the S5b row; nothing more to do.
 
 - Converge, the surviving mutant guard-finalise-on-doc (job 261225-163730-a1e606): the job's run never executes the
   mutant's line; the seal is right. Not the lead's suspicion: take seals the region and each pended document
