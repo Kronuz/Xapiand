@@ -116,7 +116,8 @@ namespace index_delete {
 
 // Test seam: awaited at each step of a delete (`intent`, `shard` after each shard's drop, `dropped`, `settings`,
 // `forgotten`, `removed`; a leave's `acking`, after its gate is released; `absent`, a cluster delete that read no
-// record, before it answers); a crash test kills the process there.
+// record, before it answers; `tombstoning`, before each tombstone send; `unknown`, after one answered unknown); a
+// crash test kills the process there.
 inline std::function<task::task<void>(std::string_view step)> step;
 
 // Test seam: asked at each send of a root write conditioned on a stamp (`tombstone`, a delete's; `ack`, a leave's;
@@ -146,9 +147,10 @@ task::task<Answer> send_root_write(std::string_view write, std::string_view path
 // holder named leaves (`leave`); false when the record is a tombstone already. `coordinator` false is a holder asked to
 // leave (a relayed DELETE): false when the tombstone does not name it. A root that reads no record answers false and
 // touches nothing (N9). A root that does not answer raises not_available before anything is dropped. A tombstone, or
-// a leave's ack, answered unknown is read back within `bound`: a tombstone or no record is the delete made (true), a
-// tombstone no longer naming this node the ack made; else it is sent once more at the stamp read, and a second
-// unknown raises not_available. A record naming no member raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
+// a leave's ack, answered unknown is read back within `bound`: a tombstone, no record or a record made anew is the
+// delete made (true), as after a tombstone that conflicted; a tombstone no longer naming this node is the ack made;
+// else it is sent once more at the stamp read, and a second unknown raises not_available. A record naming no member
+// raises internal. A node-local index (or a pool with no cluster server) is deleted by path, its replicas
 // all here (a shard on another node raises ClientError), inline under its gate held to its end: its intent, its
 // shards, its settings documents, its caches, then the intent removed. Its first pin waits by `bound` or `cancel`,
 // and then nothing is dropped (not_available, or task::cancelled) and no intent is left; a failure past it keeps the

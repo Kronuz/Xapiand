@@ -756,24 +756,26 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 		int sends = 0;
 		int unknowns = 0;   // tombstones answered unknown: each may have committed, the next read tells
 		std::uint64_t sent = 0;   // the group of the record the last tombstone was sent at
+		// After any send, unknown or conflict (a write placed whose read found the record moved: maybe its own commit),
+		// a tombstone, no record or a record made anew is a delete made: this one's, or a racing one's (204 both).
 		for (int attempt = 0; attempt < 16; ++attempt) {
 			auto read = co_await server->read(path, bound);
 			if (read.outcome == Outcome::unknown) {
-				unanswered(path, unknowns != 0 ? unknown_outcome : "the delete: nothing is deleted");   // the first: before any step
+				unanswered(path, sends != 0 ? unknown_outcome : "the delete: nothing is deleted");   // the first: before any step
 			}
 			if (!coordinator) {
 				co_return co_await leave(pool, *server, path, bound);
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
-				co_return unknowns != 0;   // erased since a tombstone answered unknown; else 404, no step, a create meanwhile kept
+				co_return sends != 0;   // erased since a tombstone was sent; else 404, no step, a create meanwhile kept
 			}
 			if (auto holders = cluster::tombstone_holders(read.record->attributes)) {
 				co_await nudge(pool, *server, path, *holders, bound);   // deleted already: its holders are asked again
-				co_return unknowns != 0;   // this delete's tombstone, or a concurrent one's: deleted either way
+				co_return sends != 0;   // this delete's tombstone, or a concurrent one's: deleted either way
 			}
-			if (unknowns != 0 && read.stamp().group != sent) {
-				co_return true;   // made anew: erased since the send answered unknown, which only a delete does
+			if (sends != 0 && read.stamp().group != sent) {
+				co_return true;   // made anew: erased since a tombstone was sent, which only a delete does
 			}
 			if (unknowns == 2) {
 				unanswered(path, unknown_outcome);   // sent twice, neither read back
@@ -783,12 +785,14 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 				// An empty tombstone is the erase: the record would go with its replicas left.
 				throw engine::Error(engine::errc::internal, strings::format("The root's record of index {} names no member: it is not deleted", repr(path)));
 			}
+			co_await at("tombstoning");
 			const auto deadline = bound.deadline();
 			sent = read.stamp().group;
 			auto committed = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("tombstone", path, sends++, deadline,
 				[&] { return server->replace_attributes(path, read.stamp(), cluster::tombstone(holders), deadline); });
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 				++unknowns;   // read again: the tombstone is a replace at the stamp read, so at most one send applies
+				co_await at("unknown");
 				continue;
 			}
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {

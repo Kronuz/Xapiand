@@ -154,7 +154,10 @@ committed. Each write is sent at most twice, and a send after the first never pa
 | | another stamp | a conflict: the caller reads the schema again |
 | any | no answer (the deadline) | 503, the outcome unknown |
 
-Two racing deletes may then both answer 204: DELETE is idempotent (RFC 9110, 9.2.2). `move_schema`
+The delete reads a tombstone answered `conflict` the same way: the root answers conflict for a placed write whose
+read found the record moved, which may be that write's own commit, so after any tombstone sent a tombstone, no record
+or a record of another group answers 204. Two racing deletes may then both answer 204: DELETE is idempotent (RFC 9110,
+9.2.2). `move_schema`
 (src/cluster/server.cc) answers an unknown save as a refusal; it is background work its caller retries, and keeps
 that. The seam `index_delete::fault` answers a send unknown, after sending it (`committed`) or unsent (`lost`); unset
 by a test, it is the process's switch `XAPIAND_ROOT_WRITE_FAULT`, each tombstone's first send, which the parity
