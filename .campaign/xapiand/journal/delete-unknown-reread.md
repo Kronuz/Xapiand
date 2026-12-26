@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: working (fix round 1 code done at Xapiand:6cde0e7ca, not yet run: its probe 261226-032356-fdb510 is queued; the round's evidence is submitted next)
+State: waiting on jobs 261226-032356-fdb510 261226-030209-23bc07
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -26,11 +26,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   at the second `tombstoning`, after its read, so only the guard stops send 1 (the third gap the review names, closed
   whatever 261226-030209-23bc07 shows). Faults' hold dropped (unused). The F3 case also checks it took the conflict
   branch (no `unknown` step), Xapiand:6cde0e7ca. Probe 261226-031846-1e5c32 was cancelled by the head's move; probe
-  261226-032356-fdb510 waits behind 56 queued jobs, so the round's evidence goes in without its result.
+  261226-032356-fdb510 waits behind 56 queued jobs, so the round's evidence waits for it: `--for` jobs
+  need State "ready for review", which stays unset until the code has passed a run.
 
 ## Next
 
-1. Submit the round's evidence at this head and its mutants; read the jobs when they end; fill Evidence; set State.
+1. Probe 261226-032356-fdb510 (the new and related node cases at Xapiand:6cde0e7ca, the round's code) must pass first;
+   if it fails, fix and probe again. Once it passes: commit State "ready for review", then run
+   ~/.scratch/xapiand/delete-unknown-reread/submit.sh (the round's 16 evidence jobs: node and parity cases at the head,
+   each mutant's case `--fails-without`) and `campaign verify delete-unknown-reread --for A5`; set State "waiting on
+   jobs <ids>"; push the branch and the mutant refs. The mutants were remade at Xapiand:1bcda77a2 (journal-only past
+   the code); remake them with mutants.py only if the code changes.
+2. Read 261226-030209-23bc07 (the old deadline mutant at its old case) when it ends; whatever it shows, the reworked
+   deadline case and its new mutant decide A3's guard.
 
 ## Blocked on
 
