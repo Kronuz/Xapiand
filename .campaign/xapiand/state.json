@@ -18859,6 +18859,21 @@
         "todo": "ccb26a12"
       },
       "text": "to do, critical path first:\ntodo: resume delete-unknown-reread (its journal waits on jobs 261226-051835-6739f4, 261226-051838-8a3b8f, 261226-051841-438924, 261226-051844-a4f944, 261226-051846-158edc, 261226-051849-16bbf8, 261226-051852-e79913, 261226-051855-4f2c14, 261226-051858-7c2aaa, 261226-051900-4dcf58, 261226-051903-bc6bdb, 261226-051906-dfc3bd, 261226-051909-ac377d, 261226-051912-6c840a, 261226-051918-354b60, 261226-051920-651291 and 261226-051925-1e94ad, which passed 3 min ago; new): `campaign status delete-unknown-reread`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T15:59:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T15:59:39",
+      "by": "campaign",
+      "closed": "answered query-fixed-cost: revert change 1 per the r5 rule; contributor launched",
+      "id": "msg-1487",
+      "settles": {
+        "todo": "9ea3cd53"
+      },
+      "text": "to do, critical path first:\ntodo: answer query-fixed-cost (its journal waits on the lead: blocked on lead: change 1 not proved by the r5 reading rule (revert it, or a recorded weakening of A2); the C-logs rows a95a96, f4b57f pending, stated beside; it asks: - Lead: change 1 (the Accept set kept per header value) has no proved cut. By the r5 reading rule written before any number, a change's stage must cut more than its A/A on 3 of the 4 C-wiki query classes. Change 1's header replay does so on 1 of 4: and/search -1.0 us against an A/A of 0.2. On and/c\u2026; new): `campaign status query-fixed-cost`, answer it (`campaign message query-fixed-cost TEXT`), or park it with a reason"
     }
   ],
   "pins": [
