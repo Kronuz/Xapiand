@@ -54894,9 +54894,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T08:58:24",
+      "updated": "2026-12-26T09:15:22",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
