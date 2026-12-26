@@ -54900,6 +54900,41 @@
       "updated": "2026-12-26T08:58:24",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
+    "query-fixed-cost-server": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/server.h",
+        "src/cluster/server.cc",
+        "src/database/handler.cc",
+        "tests/test_query_fixed_cost*",
+        "docs/perf/query-fixed-cost.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "query-fixed-cost",
+        "cert-ca-replace"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "query-fixed-cost's server-dependent halves: change 2's second condition and change 4's Server::shards skip",
+      "updated": "2026-12-26T08:58:52"
+    },
     "query-fixed-cost-table": {
       "accepted": {},
       "after": [],
