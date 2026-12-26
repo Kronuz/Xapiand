@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: waiting on jobs 261226-070426-cd48af 261226-070428-396160 261226-070440-4111be 261226-070442-d7cca0 261226-070445-8d0929 261226-070448-bca538 261226-070451-ff5190 261226-070454-daec40 261226-043010-c15cc3 261226-070642-c6f0e8 261226-070645-0084e6 261226-070647-4c7cdd 261226-070650-b30582 261226-070653-f7fac3 261226-070655-77e5df 261226-070658-e7bf4d 261226-070700-d12232
+State: blocked on lead: the converge re-check (design) of the lead's 2026-12-26 ruling; r4c's jobs wait for its approval (submit-r4c.sh)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -96,16 +96,43 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   no `--after`: change 1 261226-070642-c6f0e8 (wiki), 261226-070645-0084e6 (logs); change 3 261226-070647-4c7cdd,
   261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d,
   261226-070700-d12232.
+- r4b results: wall 261226-070426-cd48af and stage deltas 261226-070428-396160 both exit 3: 5 of 5 loads dirty
+  each (seg-18.sx 25.8-29.4 MB, id 18 uncommitted; 208.0-211.3 MB), 12 of 12 C-wiki loads at master over S and SP.
+  Probes (no --for): H1 261226-071506-4c0893, an idle reopen (15 s, 60 s) changes nothing (the index is never
+  opened): false. H2 261226-073322-dc22d8, a reopen with one missing-id GET: the open reclaims seg-18.sx and reruns
+  the merge; stopped after 5 s it leaves seg-20.sx; after 90 s it commits (head seg-1, 10, 21; 182.6 MB; no file
+  left) but ids 18 and 20 stay uncommitted, so loadstate.sh exits 1 for good. Written in docs/perf/query-fixed-cost.md
+  ("The C-wiki load state at master (r4)").
+- Lead's converge ruling (2026-12-26, message): A2's stamp deltas and wall, and A3's gating agg cells, on C-logs
+  loads that pass the check unchanged; C-wiki rows stated, not gating, on the dirty load with its size and leftover
+  named; each measurement builds in its own job, no --after across jobs of different --env; the suite once at the
+  landing head. No submission until the design re-check approves. Done for it: stamp4.sh takes --loads N,
+  --dirty-ok (runs on the last load and heads delta.md with "DIRTY ... rows stated, not gating" and its leftovers)
+  and --classes LIST (stamprun's classes without --env); every delta.md starts with its load's verdict.
+  submit-r4c.sh holds the four jobs: C-logs wall and stage deltas (--for A2, clean load, up to 5 loads), C-wiki wall
+  and stage deltas (no --for, --loads 1 --dirty-ok). Scripts (sha256 prefix): stamp4.sh af688841f937, qfc_build4.sh
+  e8f6b9eab2be, delta4.py f2617dc0da9f, settle.py 11840c4412f0, settleprobe.sh 2c0ebb65365a, submit-r4c.sh
+  2faa5e1be492. Not submitted. Still queued from before the ruling: the r4b and r3 identity jobs and TSan c15cc3.
 
 ## Next
 
-1. `campaign wait` the r4b jobs. Read r4/wall4-wiki/load.txt and r4/stamps4-wiki/load.txt first (the clean attempt,
-   about 182 MB), then delta.md: sa - sb beside sb2 - sb at p50 and p99; pa - pb beside pb2 - pb per stage (change
-   5's schema row; change 6 in the floor class's every-stage table). Write them into docs/perf/query-fixed-cost.md
-   with honest magnitude, then the Evidence rows from `campaign brief`.
+1. Once the lead's design re-check approves: `sh ~/.scratch/xapiand/query-fixed-cost/submit-r4c.sh`, record the four
+   ids under State, `campaign wait` them. Read each delta.md's first line (the load's verdict) before its tables:
+   C-logs must say clean; C-wiki says DIRTY and goes in the doc as stated rows. Then docs/perf/query-fixed-cost.md
+   (sa - sb beside sb2 - sb at p50 and p99; pa - pb beside pb2 - pb per stage; change 6 in the floor rows) and the
+   Evidence rows from `campaign brief`.
+2. Read the identity jobs (r4b: change 5, 6, master against head; r3 reruns: changes 1-4, sha256 equal to r3's).
 
 ## Blocked on
 
+- Lead: the converge re-check (design) of the 2026-12-26 ruling; `--for`, verify and rerun refuse until it approves.
+- Lead, for the ruling (no change made): the C-wiki dirty load is not a static state. Each timed arm opens its clone,
+  reclaims seg-18.sx and reruns the merge in the background during its passes (H2), so the stated C-wiki rows carry
+  that merge's CPU. Option: settle the load first (one read, then wait for the merge's commit, 90 s in H2): 182.6 MB,
+  no leftover file, but loadstate.sh still exits 1 on the uncommitted ids, so it is "dirty" by the check's rule.
+  Recommendation: state C-wiki on the settled load, with both verdicts named; it is the state the C-logs-only gate
+  cannot see. The defect itself (a running merge's file left at Xapiand's stop despite strata b0d2321f) is the
+  lead's hunt row.
 - cert-ca-replace (src/cluster/server.{h,cc}): change 2's condition 2. The shard map is reachable only through
   cluster::Server (its Impl owns the cluster::Node whose `shard_map()` it is; no other src/ path names ShardMap), so
   the synchronous "cached, no tombstone" answer needs a Server method beside the view's bit (shard_map.cc:206). Built
@@ -160,6 +187,9 @@ Open: XP's 16-45 us probe overhead over plain X (cause not found); S's extra cor
   unchanged, and only a load it passes is measured.
 - r4b: r3's per-change identity reruns use r3's binaries as built (pre-merge pins: qfc_build.sh refuses them at this
   checkout's pins), tied to r3's build 261224-220943-66e39a by the sha256 r3's identity logs printed.
+- r4c: the scripts stay in ~/.scratch/xapiand/query-fixed-cost/ (hashes above and in each job's record), not the
+  tracked .scratch: a commit there moves the code tree past the queued identity jobs and TSan c15cc3 at 4b14c36dd.
+  They go into the tracked .scratch with the round's next code commit, or now if the lead rules so.
 - r4b: change 6 acts on a missing-id GET, so its cut is read from the floor class (stamprun.py's default classes
   include it), in delta4.py's every-stage table.
 - Lead, 2026-12-24 (msg on the r3 blocks): change 2 option (a) less src/cluster/server.{h,cc} (cert-ca-replace

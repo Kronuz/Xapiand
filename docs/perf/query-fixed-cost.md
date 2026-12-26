@@ -166,3 +166,25 @@ latency plan at 3 draws, the floor, the 146 kept queries under four Accept value
   1 as required.
 - Job 261224-205404-11cdfa (failed, superseded): the A/A and S against SP differed on the 146 MessagePack answers only,
   by their `took` float; the mask now covers MessagePack's `took`.
+
+## The C-wiki load state at master (r4)
+
+Master 3f22590d2 (strata b0d2321f, merges-settle-at-stop) loads C-wiki 50k with a merge still running at the
+harness's stop (SIGTERM, graceful): 12 of 12 loads, over S and SP builds, end 208.0-211.3 MB with
+`wiki/strata/seg-18.sx` (25.8-29.4 MB) left and segment id 18 never committed (loadstate.sh exit 1). Jobs:
+261226-002017-294cbf (1 load), 261226-070426-cd48af (5, S-3f22590d2), 261226-070428-396160 (5, SP-2070cacf8),
+261226-071506-4c0893 (1). Reloading does not reach a clean load.
+
+What a reopen does with it (probes, S-3f22590d2 on the dirty load, a graceful stop each time):
+
+| reopen | wiki/strata after the stop | size |
+|---|---|---|
+| idle 15 s, then 60 s, no request (261226-071506-4c0893) | unchanged: seg-18.sx left, id 18 uncommitted (the index is never opened) | 208.6 MB |
+| one missing-id GET, idle 5 s (261226-073322-dc22d8) | seg-18.sx reclaimed at the open; the merge reruns as seg-20 and the stop leaves seg-20.sx | 208.8 MB |
+| one missing-id GET, idle 90 s (same job, same dir) | the merge commits: head seg-1, seg-10, seg-21, no file left; ids 18 and 20 uncommitted | 182.6 MB |
+
+So a stop while a merge runs leaves its output file under Xapiand's shutdown, which merges-settle-at-stop's
+criterion (a running merge is cancelled, its file removed) says it does not; the open's reclaim works. Every timed
+arm opens its clone of a dirty load, so it reclaims the file and reruns the merge in the background during its
+passes. A settled load (a read, then the merge's commit) holds no leftover file but still fails loadstate.sh on the
+uncommitted ids, which its log keeps for good.
