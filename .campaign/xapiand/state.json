@@ -30459,6 +30459,8 @@
     "delete-unknown-reread": {
       "accepted": {},
       "after": [],
+      "base": "e03519f3eaba106b9a073f8f5f47a98a569f8868",
+      "branch": "quest/xapiand/delete-unknown-reread",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -30484,11 +30486,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: query-fixed-cost changes only IndexGates::pass (index_delete.cc:198-212) and at() (:373-379) and index_delete.h's gates; this quest edits run (:749-753), leave (:672-676) and adds an answer hook beside step's; query-fixed-cost waits on cert-ca-replace, which waits on the owner",
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-25T23:58:06"
+      "updated": "2026-12-25T23:58:19",
+      "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
     },
     "dir-shared-lock": {
       "accepted": {
