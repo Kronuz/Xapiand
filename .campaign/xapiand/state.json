@@ -54914,6 +54914,11 @@
       "files": [
         "src/cluster/server.h",
         "src/cluster/server.cc",
+        "src/cluster/shard_map.h",
+        "src/cluster/shard_map.cc",
+        "src/server/search_views.cc",
+        "src/server/search_views.h",
+        "src/manager.cc",
         "src/database/handler.cc",
         "tests/test_query_fixed_cost*",
         "docs/perf/query-fixed-cost.md"
@@ -54932,7 +54937,7 @@
       "risk": "high",
       "status": "planned",
       "title": "query-fixed-cost's server-dependent halves: change 2's second condition and change 4's Server::shards skip",
-      "updated": "2026-12-26T08:58:52"
+      "updated": "2026-12-26T09:22:54"
     },
     "query-fixed-cost-table": {
       "accepted": {},
