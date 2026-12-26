@@ -1,6 +1,6 @@
 # query-fixed-cost: journal
 
-State: ready for review (correctness round 1 code at b28ed336e; its evidence jobs not yet submitted)
+State: waiting on jobs 261226-104703-169d23 261226-104707-c95bde 261226-104724-7d34a7 261226-104728-774e9a 261226-104733-2f28ba 261226-104737-2e21ae 261226-104742-80657d 261226-104754-2a58fb (correctness round 1 at b28ed336e; identity jobs at 4b14c36dd still queued; CI at the pushed head)
 Quest: .campaign/xapiand/quests/query-fixed-cost.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
    the r5 harness and reading rule unchanged (item 0 included), the after arms moved to the fixed code: wall
    sa = b28ed336e (the head's src), stages pa = 67eb3b1a0 (branch probe/query-fixed-cost/after-r5: a27610137's probe
    plus 2bd0a5f6f and b28ed336e's code). The before arms stay master 3f22590d2 and probe 2070cacf8. Read below with the
-   r5b ids in place of r5's.
+   r5b ids in place of r5's. Submitted once at 62f4e8a4a: C-wiki stage deltas 261226-104724-7d34a7 (--for A2), C-wiki
+   wall 261226-104728-774e9a (--for A2); C-logs stated beside: stage 261226-104733-2f28ba, wall 261226-104737-2e21ae;
+   TSan 261226-104742-80657d (--for A4); suite 261226-104754-2a58fb (`campaign verify`). Each arm's binary sha256 is
+   printed by qfc_build4.sh in its job's log: copy them here when the jobs report.
 1. When the C-wiki stage and wall jobs report: read delta.md's first lines (the load's verdict, every arm's clone check, the
    binaries' sha256), then apply the r5 reading rule (history: its entry and item 0): "reading" columns of the every-stage table and the "Wall
    reading" table. Write the stage and wall deltas beside their A/A into docs/perf/query-fixed-cost.md with honest
@@ -43,7 +46,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - F2 (gap): confirmed by the bypass run (history, same entry); fixed by b28ed336e: the first read of a new version builds exactly
   one Schema (test:479-486), and a std::thread's two reads of a version get the same Schema by identity, a new version
   a new one with its field (test_a_read_schema_is_shared_by_identity_on_a_thread_that_exits). Fails-without: the share
-  mutant e61fef36c (job below).
+  mutant e61fef36c, job 261226-104707-c95bde (--fails-without); the head's test 261226-104703-169d23.
 - N1: no change; a missing-id GET or HEAD now counts in the census at 404, as the review says (diagnostic only).
 - N2: done in b28ed336e: `index_delete::at` awaits the seam only when one is set.
 - N3: no change. The map is per reactor, so `schemas->forget` (one thread) cannot reach the other reactors' maps;
@@ -67,11 +70,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | `docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows to be restated from the pb arm of 261226-091242-005eac (pending) |
-| A2 | test 261226-073321-032970 (tests/test_query_fixed_cost.cc, changes 1-6); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive C-wiki stage deltas 261226-091242-005eac (pa - pb beside pb2 - pb), wall 261226-091247-617efe (sa - sb beside sb2 - sb), each on a held load loadstate.sh passes, every arm's clone checked after its stop; the tool's proof light 261224-210820-5b1c3a |
-| A4 | suite 261226-032734-bc0cc4 (passed at 6180052fc5ef, the head's code); TSan 261226-091305-926671 (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread: gates, resolver, the request caches, the delete seam) |
+| A1 [artifact] | `docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows to be restated from the pb arm of 261226-104724-7d34a7 (pending) |
+| A2 | test 261226-104703-169d23 at the head (pending; changes 1-6, F1 lease, F2 checks); fails-without at the mutants 261224-220959-618c74 (accept), 261224-221002-51af26 (gates), 261224-221005-4fcd4a (summary), 261224-221009-a1fb74 (resolver), 261226-001848-c5cc3d (schema), 261226-001902-6699a2 (missing), 261226-104707-c95bde (share, F2; pending); identity across builds (idpair.sh, self-test on), wiki and logs, pending: change 1 261226-070642-c6f0e8, 261226-070645-0084e6; change 3 261226-070647-4c7cdd, 261226-070650-b30582; change 2 261226-070653-f7fac3, 261226-070655-77e5df; change 4 261226-070658-e7bf4d, 261226-070700-d12232; change 5 261226-070440-4111be, 261226-070442-d7cca0; change 6 261226-070445-8d0929, 261226-070448-bca538; master against head 261226-070451-ff5190, 261226-070454-daec40; the cut, pending: exclusive C-wiki stage deltas 261226-104724-7d34a7 (pa - pb beside pb2 - pb; pa 67eb3b1a0), wall 261226-104728-774e9a (sa - sb beside sb2 - sb; sa b28ed336e), each on a held load loadstate.sh passes, every arm's clone checked after its stop; the tool's proof light 261224-210820-5b1c3a |
+| A4 | suite 261226-104754-2a58fb (pending, at the head); TSan 261226-104742-80657d (pending; test_query_fixed_cost and test_index_delete under -fsanitize=thread); CI's ASan + UBSan row at the pushed head (pending; F1's fails-without: run 51955923639 failed at c5231051c) |
 
-Examined, not cited: r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
+Examined, not cited: r5 stage, wall, logs and TSan 261226-091242-005eac, -091247-617efe, -091251-41c695, -091253-3940ac, -091305-926671 (cancelled by the lead: pre-fix code); suite 261226-032734-bc0cc4 (passed at 6180052fc5ef, other code); test 261226-073321-032970 (passed, pre-fix code); the review's probe 261226-092310-249a38 (cancelled when the head moved; rerun locally, Doing history); r3 identity 261224-221019-7b170d .. 261224-221036-c5eea8 (passed; raced, other code: rerun
 above); r3 stage 261224-221107-36efdb and wall 261224-221108-5fc4d6 (void, dirty load); r3 build-chain jobs and
 TSan 261224-221134-54a972, 261225-005146-ede92c (other code); r4 identity 261226-001936-b82227 .. -001954-b9b7fa
 (raced: `--after` 02664b with 294cbf between); r4 wall 261226-002017-294cbf (exit 3, the guard), probes build
