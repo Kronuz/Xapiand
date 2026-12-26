@@ -33,6 +33,7 @@
 #include <asio/steady_timer.hpp>
 
 #include "cluster/replica_calls.h"  // for ReplicaCalls
+#include "cluster/root_write_trace.h" // for cluster::trace::root_write (exploration probe)
 #include "cluster/tombstone.h"      // for cluster::tombstoned
 
 #include "task_asio.hh"  // for task::await_asio
@@ -314,6 +315,17 @@ again_after(rpc::PlacementRequest::Op op, const std::optional<rpc::Failure>& fai
 }  // namespace
 
 
+namespace {
+
+bool
+traced(rpc::PlacementRequest::Op op)
+{
+	return op == rpc::PlacementRequest::Op::attributes || op == rpc::PlacementRequest::Op::create;
+}
+
+}  // namespace
+
+
 void
 ShardMap::lookup(rpc::PlacementRequest request, const WaitBound& bound, std::function<void(Answer)> done) const
 {
@@ -385,6 +397,10 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 			if (!held) {
 				return;
 			}
+			if (traced(retry.op)) {
+				trace::root_write("map node=", self_, " leader-branch op=", int(retry.op), " path=", retry.path, " answered=", bool(a),
+					" unplaced=", unplaced, " retried=", !a && unplaced);
+			}
 			if (!a && (unplaced || again_after(retry.op, std::nullopt))) {
 				again(std::move(retry), until, backoff, std::move(done));
 				return;
@@ -411,6 +427,10 @@ ShardMap::again(rpc::PlacementRequest request, rpc::Clock::time_point until, std
 				std::function<void(Answer)> done) const
 {
 	if (quiesced_ || rpc::Clock::now() + backoff >= until) {
+		if (traced(request.op)) {
+			trace::root_write("map node=", self_, " again gives up op=", int(request.op), " path=", request.path, " quiesced=", quiesced_,
+				" left_ms=", std::chrono::duration_cast<std::chrono::milliseconds>(until - rpc::Clock::now()).count());
+		}
 		done(std::nullopt);
 		return;
 	}
@@ -432,8 +452,9 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 	auto bytes = request.encode();
 	asked_.fetch_add(1, std::memory_order_relaxed);
 	const auto deadline = std::min(rpc::Clock::now() + ask_bound, until);
+	const auto sent = rpc::Clock::now();
 	remote_.client->unary(to, rpc::Method::placement, std::move(bytes), {}, deadline,
-		[this, home = home_, life = life_, request = std::move(request), to, redirected, until, backoff, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
+		[this, home = home_, life = life_, request = std::move(request), to, redirected, until, backoff, sent, done = std::move(done)](std::optional<rpc::Failure> failure, rpc::Reply reply) mutable {
 			Answer a;
 			if (!failure) {
 				try {
@@ -441,7 +462,7 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 				} catch (const rpc::Malformed&) {
 				}
 			}
-			asio::post(home, [this, life, request = std::move(request), to, redirected, until, backoff, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
+			asio::post(home, [this, life, request = std::move(request), to, redirected, until, backoff, sent, failure = std::move(failure), a = std::move(a), done = std::move(done)]() mutable {
 				const auto held = hold(*life);
 				if (!held) {
 					return;
@@ -451,6 +472,14 @@ ShardMap::ask(rpc::PlacementRequest request, NodeId to, bool redirected, rpc::Cl
 					!redirected && failure->leader && failure->leader != to && failure->leader != self_) {
 					ask(std::move(request), failure->leader, true, until, backoff, std::move(done));
 					return;
+				}
+				if (traced(request.op)) {
+					trace::root_write("map node=", self_, " ask op=", int(request.op), " path=", request.path, " to=", to, " redirected=", redirected,
+						" answered=", bool(a), " fault=", failure ? rpc::name(failure->fault) : std::string_view("none"),
+						" status=", failure && failure->fault == rpc::Fault::status ? rpc::name(failure->status) : std::string_view("-"),
+						" text=", failure ? failure->text : std::string(),
+						" took_ms=", std::chrono::duration_cast<std::chrono::milliseconds>(rpc::Clock::now() - sent).count(),
+						" retried=", !a && again_after(request.op, failure));
 				}
 				if (!a && again_after(request.op, failure)) {
 					again(std::move(request), until, backoff, std::move(done));
@@ -493,6 +522,7 @@ ShardMap::serve(rpc::Service& service)
 					return;
 				}
 				if (!a) {
+					trace::root_write("map node=", self_, " serve unavailable (no answer)");
 					call->post([call] { call->fail(rpc::Status::unavailable, "placement: the root did not answer"); });
 					return;
 				}

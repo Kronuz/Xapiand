@@ -36,6 +36,7 @@
 
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
+#include "cluster/root_write_trace.h" // for cluster::trace::root_write (exploration probe)
 #include "cluster/tombstone.h"        // for cluster::tombstoned, cluster::tombstone_holders
 #include "hashes.hh"                  // for xxh64
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
@@ -774,12 +775,22 @@ struct RootRecords::Group {
 						co_return sg::submitted{sg::next_step::unavailable, std::nullopt, std::nullopt, placements, false};
 					});
 				if (sub.refused) {
+					if (apart) {
+						trace::root_write("root submit refused at prepare skipped=", sub.refused->result == strata::verdict::skipped);
+					}
 					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
 				const bool accepted = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
 				const auto p = placed(sub.placements, sub.reply.has_value(), accepted);
+				if (apart) {
+					trace::root_write("root submit placements=", sub.placements, " replied=", sub.reply.has_value(), " accepted=", accepted,
+						" placed=", int(p));
+				}
 				co_return p == Placed::applied ? Outcome::applied : p == Placed::unplaced ? unplaced : Outcome::failed;
 			} catch (const cs::rejected& e) {
+				if (apart) {
+					trace::root_write("root submit rejected reason=", int(e.reason), " attempt=", attempt);
+				}
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
 					co_return unplaced;  // Core's refusal of a read or a propose: nothing placed
 				}
@@ -951,8 +962,11 @@ struct RootRecords::Group {
 		}
 		// Applied or refused here: this replica's own records hold the outcome. A failed one is read at the leader.
 		const bool decided = o != Outcome::failed;
+		const auto traced_path = path;
 		auto current = co_await index_at(std::move(path), decided);
 		const bool known = current.outcome != RootRead::Outcome::unknown;
+		trace::root_write("root replace path=", traced_path, " submit=", int(o), " decided=", decided, " read=", int(current.outcome),
+			" at_stamp=", known && current.record && current.version == read.version);
 		if (known && o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
 		}
@@ -1477,6 +1491,7 @@ void RootRecords::record(NodeId node, Record r, std::function<void(std::optional
 
 template <class T, class Work, class Done> void RootRecords::run(T fallback, Work work, Done done) {
 	if (!group_ || group_->closed.load()) {
+		trace::root_write("root run fallback closed group=", bool(group_));
 		asio::post(home_, [done = std::move(done), fallback = std::move(fallback)]() mutable { done(std::move(fallback)); });
 		return;
 	}
@@ -1484,6 +1499,9 @@ template <class T, class Work, class Done> void RootRecords::run(T fallback, Wor
 	auto* g = group_.get();
 	task::spawn(g->loop->scheduler(), work(*g),
 				[this, g, alive = alive_, fallback = std::move(fallback), done = std::move(done)](std::exception_ptr e, std::optional<T> v) mutable {
+					if (e || !v) {
+						trace::root_write("root run fallback exception=", bool(e));
+					}
 					T result = e || !v ? std::move(fallback) : std::move(*v);
 					asio::post(home_, [alive, result = std::move(result), done = std::move(done)]() mutable {
 						if (*alive) {

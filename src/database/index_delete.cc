@@ -40,6 +40,7 @@
 
 #include "cluster/deadline.h"              // for cluster::WaitBound, cluster::unrequested
 #include "cluster/server.h"                // for cluster::Server
+#include "cluster/root_write_trace.h"      // for cluster::trace::root_write (exploration probe)
 #include "cluster/tombstone.h"             // for cluster::tombstone, cluster::tombstone_holders
 #include "completion/posix.h"              // for kronuz::journal::PosixIO, kronuz::journal::File
 #include "crc32c/crc32c.hh"                // for kronuz::crc32c::crc32c
@@ -725,8 +726,12 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 
 	if (auto* server = cluster_of(path)) {
 		using Outcome = cluster::membership::RootRead::Outcome;
+		const auto began = std::chrono::steady_clock::now();
+		const auto ms = [began] { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count(); };
 		for (int attempt = 0; attempt < 16; ++attempt) {
 			auto read = co_await server->read(path, bound);
+			cluster::trace::root_write("delete node=", server->node(), " path=", path, " coordinator=", coordinator, " attempt=", attempt,
+				" read=", int(read.outcome), " ms=", ms());
 			if (read.outcome == Outcome::unknown) {
 				unanswered(path, "the delete: nothing is deleted");   // before any step: no gate, drop or intent
 			}
@@ -748,6 +753,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			}
 			auto committed = co_await server->replace_attributes(path, read.stamp(), cluster::tombstone(holders),
 				bound.deadline());
+			cluster::trace::root_write("delete node=", server->node(), " path=", path, " attempt=", attempt, " replace=", int(committed.outcome),
+				" ms=", ms());
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
 			}
