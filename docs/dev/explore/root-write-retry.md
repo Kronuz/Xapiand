@@ -21,8 +21,9 @@ logged the DELETE 503; of 63 at a commit with it, none did. At the old rate, 0 o
 What master still answers as 503 is one outcome: a tombstone write that was proposed and whose outcome the root
 cannot read back, `unknown`. index_delete answers it at once (src/database/index_delete.cc:751-753), though the
 tombstone is a compare-and-set at the stamp read, so it can be read and, if absent, sent again. The prototype does
-that (Xapiand:5a959dc24, one function). Under the suite load the reproduction saw no DELETE 503 at master in 26 rounds (no unknown
-outcome came), and RESULT_R1 at the prototype. With an unknown answer injected into each delete's first send, master
+that (Xapiand:5a959dc24, one function). Under the suite load the reproduction saw no DELETE 503 at master in 48 rounds (26 traced: no
+unknown outcome came; 22 more at about twice the load); the prototype's loaded run and a control at master before
+root-write-not-leader are pending. With an unknown answer injected into each delete's first send, master
 failed 48 of 48 case runs with the 503 and the prototype passed 48 of 48.
 
 The fix changes no consensus or cluster wire message and no message's meaning: it is local to the coordinator's
@@ -75,21 +76,25 @@ env switch (`XAPIAND_ROOT_WRITE_TRACE`, src/cluster/root_write_trace.h, at Xapia
 answer, the shard map's leader branch, ask and give-up, the root's submit and read-back. The scripts are under
 `~/.scratch/xapiand/root-write-retry/` (`run_r.sh`, `load.py`, `opener.py`; `fault_job.sh` below).
 
-| | R0 master (+trace) | R1 prototype (+trace) | P0 control: master before root-write-not-leader |
-|---|---|---|---|
-| commit | Xapiand:92d1040b6 | Xapiand:5a959dc24 | Xapiand:59a2e9705, untraced |
-| job | 261225-224256-0f7ead | 261225-224447-5a5a22 | 261225-231227-cfca26 |
-| rounds | 26 | R1_ROUNDS | P0_ROUNDS |
-| the four delete cases | 26 of 26 each | R1_FOUR | P0_FOUR |
-| DELETE 503 "did not answer the delete" | 0 | R1_503 | P0_503 |
-| other failures | cluster_root_close_in_flight 2 of 26 (node3's teardown deadline lines, the flakes note's H3) | R1_OTHER | P0_OTHER |
-| coordinator deletes traced; tombstone answers applied, conflict, unknown | 257; 208, 23, 0 | R1_TRACE | - |
-| asks answered `not_leader` and asked again (delete paths) | 27 (1 after the redirect) | R1_NL | - |
-| leader-branch writes refused unplaced and asked again | 5 | R1_LB | - |
-| refusals against a write in flight, answered unplaced (`at_stamp=1`) | 21 (c5 9, x5 8, w5 3, l5 1) | R1_AS | - |
-| tombstone answer time p50, p99, max | 5 ms, 2.2 s, 2.3 s | R1_MS | - |
-| load (1 min) median, max; worst sleep lateness, barrier sync | 9.7, 22.8; 28 ms, 437 ms | R1_LOAD | P0_LOAD |
-| open probe: runs, first PUT over 2 s, 503s, max | 327, 7, 0, 2.52 s | R1_OPEN | P0_OPEN |
+| | R0 master (+trace) | R0b master, untraced | R1 prototype (+trace) | P0 control: master before root-write-not-leader |
+|---|---|---|---|---|
+| commit | Xapiand:92d1040b6 | Xapiand:4ce0082dc (master's code at 0919d49de) | Xapiand:5a959dc24 | Xapiand:59a2e9705, untraced |
+| job | 261225-224256-0f7ead | 261225-224447-5a5a22 | 261225-235558-bf6be4 (pending) | 261225-231227-cfca26 (pending) |
+| rounds | 26 | 22 | | |
+| the four delete cases | 26 of 26 each | 22 of 22 each | | |
+| DELETE 503 "did not answer the delete" | 0 | 0 | | |
+| other failures | cluster_root_close_in_flight 2 of 26 (node3's teardown deadline lines, the flakes note's H3) | cluster_root_close_in_flight 1 of 22 | | |
+| coordinator deletes traced; tombstone answers applied, conflict, unknown | 257; 208, 23, 0 | - | | - |
+| asks answered `not_leader` and asked again (delete paths) | 27 (1 after the redirect) | - | | - |
+| leader-branch writes refused unplaced and asked again | 5 | - | | - |
+| refusals against a write in flight, answered unplaced (`at_stamp=1`) | 21 (c5 9, x5 8, w5 3, l5 1) | - | | - |
+| tombstone answer time p50, p99, max | 5 ms, 2.2 s, 2.3 s | - | | - |
+| load (1 min) median, max; worst sleep lateness, barrier sync | 9.7, 22.8; 28 ms, 437 ms | 20.5, 55.1; 39 ms, 214 ms | | |
+| open probe: runs, first PUT over 2 s, 503s, max | 327, 7, 0, 2.52 s | 264, 21, 0, 3.56 s | | |
+
+R0b was submitted as R1 with `--commit HEAD`, which resolved in the home checkout (master), not the worktree: it is
+a second master run, untraced, at about twice R0's load (other jobs ran beside it). R1 was submitted again at the
+prototype's commit. R1 and P0 are pending; their columns are filled when they end.
 
 At master under this load, the unknown outcome never came: every tombstone write that was not applied was a conflict
 (23, the delete_twice race) or was asked again as unplaced. The 21 refusals against a write in flight are
@@ -186,8 +191,9 @@ Open, outside the quest:
 | Job | What | Commit | Result |
 |---|---|---|---|
 | 261225-224256-0f7ead | R0: the loaded set, traced | Xapiand:92d1040b6 | 26 rounds; the four cases 26 of 26; 0 DELETE 503s |
-| 261225-224447-5a5a22 | R1: the same at the prototype | Xapiand:5a959dc24 | R1_JOB |
-| 261225-231227-cfca26 | P0: the same at master before root-write-not-leader, untraced (control) | Xapiand:59a2e9705 | P0_JOB |
+| 261225-224447-5a5a22 | R0b: the same at master, untraced (submitted as R1, resolved to the home checkout's HEAD) | Xapiand:4ce0082dc | 22 rounds; the four cases 22 of 22; 0 DELETE 503s |
+| 261225-235558-bf6be4 | R1: the same at the prototype | Xapiand:5a959dc24 | pending |
+| 261225-231227-cfca26 | P0: the same at master before root-write-not-leader, untraced (control) | Xapiand:59a2e9705 | pending |
 | 261225-225611-de3608 | F0: the four cases, 6 rounds per injected unknown | Xapiand:5dedda317 | 0 of 48 passed, 48 DELETE 503s |
 | 261225-225612-c7b5a0 | F1: the same at the prototype | Xapiand:550133519 | 48 of 48 passed |
 
