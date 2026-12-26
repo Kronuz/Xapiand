@@ -520,3 +520,84 @@ Not run: no build of the fix. I did not rerun the A3 loads, the seal runs or the
 are above). 261225-202842-ed1f1c was my first probe submission, whose script parsed the link line as the compile
 line; it ran nothing and is evidence for nothing (its rerun is e47004). CI 51877429255 was still running at review
 time.
+
+## Re-check: B9 (Commit 16d21eb5b)
+
+Commit: 16d21eb5b
+Verdict: APPROVE
+Date: 2026-12-25
+
+Scope: `git diff 2e2ceb9e8 16d21eb5b -- src tests docs` (16d21eb5b's code equals ed4735726 and 1d76670e6; the
+range adds 7ae688174, a master merge whose src/tests delta is the B9 commit's alone), the journal's lifecycle table
+and its B9 ruling, and the job records below. Two probes at 16d21eb5b, under .scratch/xapiand/review-indexing-allocations-design/
+in the worktree (seal_assign.sh, B9's probe unchanged; seal_follow.sh, the class).
+
+Evidence I relied on, read from the records at 1d76670e6: death cells 261225-204359-75e669 ("OK: 8167 checks
+passed", every cell's "Assertion failed" line printed); their fails-without 261225-204403-2d93aa at
+Xapiand:a5d52dbfb (parent ed4735726, only src/engine/document.h reverted): FAIL at test_engine_document.cc:324, :325,
+:337, :339, :351, :361, the assignment and move cells, the member cells still aborting; Debug guard
+261225-204355-a223b2 and ASan 261225-204357-6f795d (all four seal runs "largest parallel range 50", placed == shards,
+serial 0 / 120); A3 261225-204406-5924b2 "A3: PASS" (47.56 / 59.0, 82.91 / 91.06) and its must-fail
+261225-204410-9237f4 "A3: FAIL" (90.71, 125.38) at a3-without-pins-2; suite
+261225-204412-6c7121 exit 0.
+
+Q1, B9 as a class. The rule lives in one place, `Native`'s four special members (document.h:170-189): a move
+constructor takes the source's seal and clears it, a copy constructor starts unsealed, both assignments assert
+`writable()` on the target before anything moves, the move one then takes the seal. `StrataDocument`'s defaulted
+move assignment (strata/document.h:104) assigns its base first, so the assert fires before any member moves (probe
+h: "Assertion failed: (writable()), function operator=, file document.h, line 179"). `Document::operator=` asserts
+`moved_from() || native_->writable()` before it destroys (document.h:206). Every row of the lifecycle table that can
+write a sealed document asserts: rows 5, 19, 20, 26 by the new asserts, rows 10-13 and 28-30 by the mutators' (the
+cells' lines: document.cc:81, :381, :400, :408, :471, :490, :516, :681; strata/document.h:161; document.h:229); rows 4, 8, 17, 18,
+24, 25 write nothing. No other `Native` subclass exists (strata/document.h:95 is the only one), StrataDocument's
+copy assignment is implicitly deleted by its declared move, and src has no native-level move at all (the only
+`std::move` of a native is the `NativePtr` at document.h:199), so the Native rows serve the tests and any future
+caller. The rule is sound: the target-side assert makes "keep the target's seal" and "take the source's" differ
+only for a sealed source into an unsealed target, and there the contents are the pended ones, so their seal must
+come along. B9's probe rerun at the head, 261225-215613-36ef9d: "OK: 3 of 3 cases abort". The class probe,
+261225-215614-e87c4d: every carried seal aborts on the next write (c: Document move assignment into an unsealed
+target; d: the same at Native level; e: `std::swap` of a sealed and an unsealed StrataDocument; f: two moves, then
+`clear`; g: a sealed self move assignment; h: an unsealed source into a sealed native), and the relocations stay
+legal (i: assignment into the moved-from slot, as handler.cc:3564 does; j: a moved-from native written; k: a copy
+written): "OK: 0 wrong". The apply's three move assignments (handler.cc:3469, :3471, :3564, unchanged) pass the new
+assert in a223b2 and 6f795d.
+
+Q2, the ruling against "keep the target's seal". The contributor is right, and my fix text in B9 was wrong: with
+the target asserted unsealed, keeping its seal would leave pended contents moved by assignment unsealed (probe c
+and d's shape). An unsealed source into a sealed target cannot drop a seal any more: it aborts at both levels
+(cells :324, :325; probes a, b, h). Unsealing a move's source is safe: the source then holds none of the pended
+contents (its containers moved with their allocator), and a write that grows it allocates from the sealed region,
+which asserts on its own (design :109).
+
+Q3, the notes.
+
+| ID | Status | Where |
+|---|---|---|
+| B9 | closed | document.h:170-189 (Native's members), :206 (Document's assignment); cells test_engine_document.cc:322-361, failing without at 2d93aa; probes 36ef9d, e87c4d |
+| N33 | closed | document.h:140-142 states the rule; strata/document.h:102 points to it |
+| N34 | closed | test_indexing_restructure_region.cc:614, :620: `largest_range` is reset by `stats.reset()` (:605) and set only past the `!parallel` fallback (handler.cc:3600-3606); a223b2 prints 50 for each run |
+| N35 | closed | design :491: the failed push and the group-less write named as having no run, held by the guard |
+| N36 | closed | test_indexing_restructure_a3.py:131-141, :199, :204: each head and master load fails unless every run in its summary.json (closing_profile.py:362-372's rows) is `ok` with the corpus's documents; no fails-without (non-blocking) |
+| N37 | closed | test_indexing_restructure_a3.py:56; design :17, :528, :555, :563; perf doc :171 |
+| N38 | open, the owner's | 5924b2: wiki head median 435,712 KiB against master's 421,296 (+14.1 MiB), master's three loads spanning 19.7 MiB; fa7a05 read +50.0. The 40 MiB I attributed to the pins is within load-to-load spread, so the per-pin attribution should come before any delta bound |
+| N39 | closed | journal "Examined, not evidence (N39)": 565371, 561b50, b99835 below the table |
+
+Q4, the ruling's conditions. (1) and (2) hold at 1d76670e6 (records above). (3) holds: every mutator and every
+assignment asserts, and the death cells fail without the fix. (5) stays the lead's. (4) is not met yet: CI
+51885647066 at 1d76670e6 has TSan, its unit tests, ASan + UBSan and the E2E docs green, "Unit tests under ASan +
+UBSan" still running, and "Build + unit + smoke" stopped in its build step on "The runner has received a shutdown
+signal" (exit 143), the same runner fault as 51877429255; 16d21eb5b adds only the journal. A rerun to green is the
+landing gate's, not a design finding. Nothing in the diff weakens a condition: the A3 script only adds failure
+paths, the bar tightens to 91.06, and the region test adds a check.
+
+| ID | Blocking | Kind | Introduced | Finding | Probe | Class | Regression |
+|---|---|---|---|---|---|---|---|
+| N40 | no | nit | this branch | docs/perf/indexing-allocations.md:165-176 still reports the A3 proof at Xapiand:122c88325 (fa7a05: wiki 83.57, RSS +50.0 MiB); the head's record is 5924b2 (47.56 / 82.91, RSS +11.6 / +14.1 MiB). Cite the landed head's run. | docs/perf/indexing-allocations.md:165-176 | one source of evidence | "" |
+| N41 | no | nit | this branch | The journal's State and its B9 Evidence row still say the round's seven jobs are pending; all ended as required (above). | journal at 16d21eb5b, State and "A3, the B9 round" | one source of evidence | "" |
+
+Ruling: APPROVE. B9 is closed as a class: one rule in `Native`'s special members, an assert on every assignment
+target at both levels, death cells that fail without it, and both probes clean at the head. The contributor's rule
+is the right one. Land once CI at the head is green (condition 4).
+
+Not run: no rerun of the suite, A3 or the seal runs (their records at the same code are above). CI rerun is the
+lead's.
