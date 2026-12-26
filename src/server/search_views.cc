@@ -94,6 +94,7 @@
 #include "serialize.h"                      // for Serialize::boolean
 #include "xapiand_strings.hh"                       // for strings::from_delta
 #include "system.hh"                        // for check_compiler, check_OS, check_architecture
+#include "qfc_probe.h"
 
 
 // #undef L_DEBUG
@@ -371,6 +372,7 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
 			{"status", std::to_string(static_cast<int>(status))},
 		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
+	qfc::stamp(qfc::X_METRIC);
 
 	writer.status(static_cast<int>(status));
 
@@ -414,6 +416,7 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
 	writer.write(body);
 	writer.end();
 	request.response_size += body.size();
+	qfc::stamp(qfc::X_EMIT);
 }
 
 
@@ -2454,18 +2457,23 @@ static task::task<void>
 retrieve_document_view(Request& request)
 {
 	L_CALL("retrieve_document_view()");
+	qfc::stamp(qfc::X_VIEW);
 
 	auto id = request.path_parser.get_id();
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_ID);
+	qfc::stamp(qfc::X_QF);
 	std::vector<cluster::ShardReplicas> recorded;
 	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
 	}
+	qfc::stamp(qfc::X_RES);
 	const auto shard = co_await document_shard(request, recorded);
+	qfc::stamp(qfc::X_DSHARD);
 	if (co_await routed_elsewhere(request, recorded, shard)) {
 		co_return;
 	}
+	qfc::stamp(qfc::X_ROUTE);
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 
@@ -2479,6 +2487,7 @@ retrieve_document_view(Request& request)
 		db_handler.reset(request.endpoints, DB_OPEN);
 	}
 	db_handler.routed_shard = shard;
+	qfc::stamp(qfc::X_OPEN);
 
 	// Retrive document ID
 	engine::docid did;
@@ -2603,12 +2612,15 @@ static task::task<void>
 search_view(Request& request)
 {
 	L_CALL("search_view()");
+	qfc::stamp(qfc::X_VIEW);
 
 	std::string selector_string_holder;
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
 	const auto similar = similar_maker(request);
+	qfc::stamp(qfc::X_QF);
 	co_await resolve_index_endpoints(request, query_field);
+	qfc::stamp(qfc::X_RES);
 
 	// A GET of an id range (`/index/2..4`) searches the ids in it; the range's tail is no selector.
 	const auto range = request.method == HTTP_GET ? range_id(request.path_parser) : std::string_view();
@@ -2639,10 +2651,12 @@ search_view(Request& request)
 		if (request.body_view().empty()) {
 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
 		} else {
+			qfc::stamp(qfc::X_OPEN);
 			auto& decoded_body = request.decoded_body();
 			if (!decoded_body.is_map()) {
 				THROW(ClientError, "Invalid request body");
 			}
+			qfc::stamp(qfc::X_BODY);
 
 			// Without a spy the exact total stands for its `_doc_count`.
 			std::optional<AggregationMatchSpy> aggs;
@@ -2661,6 +2675,7 @@ search_view(Request& request)
 			}
 
 			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, aggs ? &*aggs : nullptr, similar ? &*similar : nullptr);
+			qfc::stamp(qfc::X_MSET);
 			aggregations = aggs ? aggs->get_aggregation().at(RESERVED_AGGS_AGGREGATIONS) : MsgPack({ { RESERVED_AGGS_DOC_COUNT, static_cast<size_t>(std::get<0>(mset_tuple).estimated) } });
 		}
 	} catch (const engine::Error& error) {
@@ -2751,6 +2766,7 @@ search_view(Request& request)
 
 		hits.append(hit_obj);
 	}
+	qfc::stamp(qfc::X_HITS);
 
 	request.ready = std::chrono::steady_clock::now();
 	auto took = std::chrono::duration_cast<std::chrono::nanoseconds>(request.ready - request.processing).count();
@@ -2761,6 +2777,7 @@ search_view(Request& request)
 	} else {
 		obj[RESPONSE_TOOK] = took / 1e9;
 	}
+	qfc::stamp(qfc::X_OBJ);
 
 	write_http_response(request, HTTP_STATUS_OK, obj);
 
@@ -2788,11 +2805,14 @@ static task::task<void>
 count_view(Request& request)
 {
 	L_CALL("count_view()");
+	qfc::stamp(qfc::X_VIEW);
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
 	query_field.count = true;
 	const auto similar = similar_maker(request);
+	qfc::stamp(qfc::X_QF);
 	co_await resolve_index_endpoints(request, query_field);
+	qfc::stamp(qfc::X_RES);
 
 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
 
@@ -2814,11 +2834,14 @@ count_view(Request& request)
 		if (request.body_view().empty()) {
 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
 		} else {
+			qfc::stamp(qfc::X_OPEN);
 			auto& decoded_body = request.decoded_body();
 			if (!decoded_body.is_map()) {
 				THROW(ClientError, "Invalid request body");
 			}
+			qfc::stamp(qfc::X_BODY);
 			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, nullptr, similar ? &*similar : nullptr);
+			qfc::stamp(qfc::X_MSET);
 		}
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) { throw; }
@@ -2839,6 +2862,7 @@ count_view(Request& request)
 	add_shards(obj, db_handler);
 
 	request.ready = std::chrono::steady_clock::now();
+	qfc::stamp(qfc::X_OBJ);
 
 	write_http_response(request, HTTP_STATUS_OK, obj);
 }
@@ -3029,8 +3053,10 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
 
 	auto paths = co_await expand_paths(request, query_field.patterns);
+	qfc::stamp(qfc::X_EXP);
 	const bool writable = query_field.writable || creates;
 	const auto deleted = co_await pass_gates(request, paths, writable);
+	qfc::stamp(qfc::X_GATE);
 	if (!deleted.empty()) {
 		std::erase_if(paths, [&](const std::string& name) {
 			return std::find(deleted.begin(), deleted.end(), unsharded_path(Endpoint(name).path).first) != deleted.end();
@@ -3572,6 +3598,7 @@ write_http_response(Request& request, enum http_status status, const MsgPack& ob
 
 	try {
 		auto result = serialize_response(obj, resolved_ct_type, request.indented, (int)status >= 400);
+		qfc::stamp(qfc::X_SER);
 		emit_response(request, status, HTTP_STATUS_RESPONSE | HTTP_HEADER_RESPONSE | HTTP_BODY_RESPONSE | HTTP_CONTENT_TYPE_RESPONSE, result.first, location, result.second);
 	} catch (const SerializationError& exc) {
 		if (status == HTTP_STATUS_NOT_ACCEPTABLE) {
@@ -3627,11 +3654,13 @@ Request::Request() :
 	L_TIMED_VAR(log, std::chrono::seconds(10),
 		"Request taking too long...",
 		"Request took too long!");
+	qfc::stamp(qfc::X_CTOR);
 }
 
 
 Request::~Request() noexcept
 {
+	qfc::stamp(qfc::X_DTOR0);
 	// Balance the in-flight count taken in the constructor (see there).
 	if (auto manager = XapiandManager::manager()) {
 		manager->http_clients.fetch_sub(1);
@@ -3649,6 +3678,7 @@ Request::~Request() noexcept
 	} catch (...) {
 		L_EXC("Unhandled exception in destructor");
 	}
+	qfc::stamp(qfc::X_DTOR1);
 }
 
 
@@ -4074,6 +4104,7 @@ static constexpr std::size_t DEMOTED_ADMISSION_CAP = 256;
 std::unique_ptr<http::RequestExtension>
 SearchService::create_extension(const http::Request& /*hreq*/)
 {
+	qfc::stamp(qfc::X_EXT);
 	// The second admission count (the first is the reactor's in-flight gate): resumptions of heavy
 	// requests that wait in the heavy lane. Over its cap the loop is saturated, so the request is
 	// refused before its body is read.
@@ -4131,6 +4162,7 @@ SearchService::wants_body_stream(const http::Request& hreq)
 task::task<void>
 SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 {
+	qfc::stamp(qfc::X_HDL);
 	Request& request = hreq.ext<Request>();   // the extension create_extension() built
 	ENGINE_CENSUS_REQUEST(census_request, hreq.method, hreq.target);
 	// A request starts light: on every exit, a throw included, the connection goes on light, so its next read and
@@ -4177,6 +4209,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 	for (const auto& kv : hreq.headers) {
 		process_header(request, kv.first, kv.second);
 	}
+	qfc::stamp(qfc::X_HDRS);
 
 	request.atom_ending = true;
 	request.atom_ended = true;
@@ -4186,7 +4219,9 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 	// Dispatch, then feed the body (if not streamed) and run the selected view.
 	// Engine and ClientError exceptions propagate to the connection, which calls
 	// SearchService::on_error() -- the app's error-to-status mapping.
-	if (dispatch_request(request) == 0 && request.view != nullptr) {
+	const bool dispatched = dispatch_request(request) == 0;
+	qfc::stamp(qfc::X_DISP);
+	if (dispatched && request.view != nullptr) {
 		// A FULL request reads its body straight from http_req (via body_view() /
 		// decoded_body()) -- no copy. A bulk body (RESTORE) is parsed by its view, in a chore of
 		// its own group: next_batch() awaits and parses each chunk of a stream, and
@@ -4221,6 +4256,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 	if (request.closing) {
 		response.set_close();
 	}
+	qfc::stamp(qfc::X_HEND);
 }
 
 
@@ -4232,6 +4268,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
 void
 SearchService::on_error(std::exception_ptr error, const http::Request& hreq, http::ResponseWriter& response)
 {
+	qfc::stamp(qfc::X_ERR);
 	Request& request = hreq.ext<Request>();
 
 	auto http_errors = catch_http_errors([&]{ std::rethrow_exception(error); return 0; });
@@ -4251,6 +4288,7 @@ SearchService::on_error(std::exception_ptr error, const http::Request& hreq, htt
 		// so just close the connection (mirrors handled_errors' detach()).
 		response.set_close();
 	}
+	qfc::stamp(qfc::X_ERRD);
 
 	if (request.closing) {
 		response.set_close();
