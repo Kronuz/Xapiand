@@ -25,10 +25,12 @@
 
 #include "config.h"                               // for XAPIAND_LUA
 
+#include <algorithm>                              // for std::sort, std::unique
 #include <array>                                  // for std::array
 #include <cstdint>                                // for uint8_t
 #include <deque>                                  // for std::deque
 #include <memory>                                 // for std::shared_ptr
+#include <memory_resource>                        // for std::pmr::memory_resource
 #include <optional>                               // for std::optional
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
@@ -552,6 +554,97 @@ class DatabaseHandler;
 struct IndexPlan;
 
 
+// The values a document's walk collects for its slots (docs/design/indexing-allocations.md, D3.2): every value's bytes
+// in one buffer and a flat list of (slot, offset, size) over it, sorted and deduplicated per slot when the document
+// takes them. It keeps its capacity across the documents its schema prepares.
+class SlotValues {
+public:
+	// Its buffers come from, and go back to, the thread's spare: a schema per prepare round keeps the capacity.
+	SlotValues() noexcept;
+	~SlotValues();
+	SlotValues(const SlotValues&) = delete;
+	SlotValues& operator=(const SlotValues&) = delete;
+
+	// A collected value, as StringList::serialize reads one.
+	struct Value {
+		engine::valueno slot;
+		std::string_view bytes;
+		operator std::string() const { return std::string(bytes); }
+		operator std::string_view() const noexcept { return bytes; }
+	};
+
+	void clear() noexcept {
+		bytes_.clear();
+		entries_.clear();
+	}
+
+	void add(engine::valueno slot, std::string_view value) {
+		entries_.push_back({slot, bytes_.size(), value.size()});
+		bytes_.append(value);
+	}
+
+	// The slot's least value, as its set's first was: nullopt when it has none.
+	std::optional<std::string_view> least(engine::valueno slot) const noexcept {
+		std::optional<std::string_view> least;
+		for (const auto& e : entries_) {
+			const auto value = std::string_view(bytes_).substr(e.offset, e.size);
+			if (e.slot == slot && (!least || value < *least)) {
+				least = value;
+			}
+		}
+		return least;
+	}
+
+	// Drops the slot's values.
+	void erase(engine::valueno slot) noexcept {
+		std::erase_if(entries_, [slot](const Entry& e) { return e.slot == slot; });
+	}
+
+	// Calls `f(slot, first, last)` once per slot, in slot order, over its values sorted with no repeats.
+	template <typename F>
+	void take(F&& f) {
+		values_.clear();
+		for (const auto& e : entries_) {
+			values_.push_back({e.slot, std::string_view(bytes_).substr(e.offset, e.size)});
+		}
+		std::sort(values_.begin(), values_.end(), [](const Value& a, const Value& b) {
+			return a.slot != b.slot ? a.slot < b.slot : a.bytes < b.bytes;
+		});
+		const auto last = std::unique(values_.begin(), values_.end(), [](const Value& a, const Value& b) {
+			return a.slot == b.slot && a.bytes == b.bytes;
+		});
+		const Value* const end = values_.data() + (last - values_.begin());
+		for (const Value* it = values_.data(); it != end;) {
+			const Value* next = it;
+			while (next != end && next->slot == it->slot) {
+				++next;
+			}
+			f(it->slot, it, next);
+			it = next;
+		}
+	}
+
+private:
+	struct Entry {
+		engine::valueno slot;
+		std::size_t offset;
+		std::size_t size;
+	};
+
+	struct Buffers {
+		std::string bytes;
+		std::vector<Entry> entries;
+		std::vector<Value> values;
+	};
+
+	static Buffers& spare() noexcept;
+
+	std::string bytes_;
+	std::vector<Entry> entries_;
+	std::vector<Value> values_;
+};
+
+
 // What a schema node's MsgPack data slot caches: a field's fed specification (walk.h) or, on a snapshot's root, its
 // index plan (schema/plan.h).
 struct SchemaCache : MsgPack::Data {
@@ -581,7 +674,7 @@ class Schema {
 	std::unique_ptr<MsgPack> mut_schema;
 	std::string origin;
 
-	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
+	SlotValues map_values;
 	specification_t specification;
 
 	// The snapshot's field plan while the walk is at a root whose specification is the plan's: the per-field memo
@@ -757,7 +850,7 @@ class Schema {
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);
-	static void merge_geospatial_values(std::set<std::string>& s, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
+	static void merge_geospatial_values(SlotValues& values, engine::valueno slot, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
 
 	/*
 	 * Add partial prefix in specification.partials_prefixes or clear it.
@@ -1053,7 +1146,8 @@ public:
 	 * Function to index object in doc.
 	 */
 	// Indexes the object. Its steps that read the database (a script's current document, the shard that holds fewest documents) are awaited.
-	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0);
+	// The prepared document is copied into `resource` (docs/design/indexing-allocations.md, D3.1).
+	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0, std::pmr::memory_resource* resource = std::pmr::get_default_resource());
 
 	/*
 	 * Function to update the schema according to obj_schema.

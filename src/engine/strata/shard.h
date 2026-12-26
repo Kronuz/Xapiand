@@ -163,8 +163,15 @@ class StrataDocument;
 prospect::transaction transaction_of(const PreparedWrite& prepared, StrataDocument* doc, const ::strata::field_table& table);
 
 // Appends the prepared write to `t` (a batch's transaction): a field an earlier write of `t` declared keeps that
-// declaration.
+// declaration. Its operation views `prepared`'s key and `doc`, its arrays are `t.storage`'s: both live until the
+// apply returns.
 void append_write(prospect::transaction& t, const PreparedWrite& prepared, StrataDocument* doc, const ::strata::field_table& table);
+
+struct LogDocument;
+
+// Appends a write from its command (the group's apply, D4): its document `doc` is the command's log form read in
+// place (null for an erase), so the operation views `key`, the log form and `t.storage` until the apply returns.
+void append_logged(prospect::transaction& t, WriteOp op, docid did, std::string_view key, const std::optional<rev>& expected, const LogDocument* doc, const ::strata::field_table& table);
 
 // The id and version the index assigned to an accepted write, checked against the ones prepare predicted.
 WriteResult assigned(const ::strata::verdict& verdict, const PreparedWrite& prepared);

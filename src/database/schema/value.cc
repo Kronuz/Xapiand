@@ -287,10 +287,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, term_val);
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -315,10 +315,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(i_val));
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -343,10 +343,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::positive(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(u_val));
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -372,10 +372,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::datetime(doc, spc.accuracy, spc.acc_prefix, tm);
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -400,10 +400,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -428,10 +428,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				GenerateTerms::integer(doc, spc.accuracy, spc.acc_prefix, static_cast<int64_t>(t_val));
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -463,10 +463,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 							GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, ranges);
 						}
 						if (global_values) {
-							merge_geospatial_values(map_values[g_specification.slot], ranges, geometry->getCentroids());
+							merge_geospatial_values(map_values, g_specification.slot, ranges, geometry->getCentroids());
 						}
 						if (field_values) {
-							merge_geospatial_values(map_values[spc.slot], std::move(ranges), geometry->getCentroids());
+							merge_geospatial_values(map_values, spc.slot, std::move(ranges), geometry->getCentroids());
 						}
 					}
 				} else {
@@ -478,7 +478,7 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 							GenerateTerms::geo(doc, g_specification.accuracy, g_specification.acc_prefix, global_ranges);
 						}
 						if (global_values) {
-							merge_geospatial_values(map_values[g_specification.slot], std::move(global_ranges), geometry->getCentroids());
+							merge_geospatial_values(map_values, g_specification.slot, std::move(global_ranges), geometry->getCentroids());
 						}
 					}
 					auto field_ranges = geometry->getRanges(spc.flags.partials, spc.error);
@@ -489,7 +489,7 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 							GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, field_ranges);
 						}
 						if (field_values) {
-							merge_geospatial_values(map_values[spc.slot], std::move(field_ranges), geometry->getCentroids());
+							merge_geospatial_values(map_values, spc.slot, std::move(field_ranges), geometry->getCentroids());
 						}
 					}
 				}
@@ -502,7 +502,7 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 						GenerateTerms::geo(doc, g_specification.accuracy, g_specification.acc_prefix, ranges);
 					}
 					if (global_values) {
-						merge_geospatial_values(map_values[g_specification.slot], std::move(ranges), geometry->getCentroids());
+						merge_geospatial_values(map_values, g_specification.slot, std::move(ranges), geometry->getCentroids());
 					}
 				}
 			} else if (field_terms || field_values) {
@@ -514,7 +514,7 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 						GenerateTerms::geo(doc, spc.accuracy, spc.acc_prefix, ranges);
 					}
 					if (field_values) {
-						merge_geospatial_values(map_values[spc.slot], std::move(ranges), geometry->getCentroids());
+						merge_geospatial_values(map_values, spc.slot, std::move(ranges), geometry->getCentroids());
 					}
 				}
 			}
@@ -543,10 +543,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 					}
 				}
 				if (global_values) {
-					map_values[g_specification.slot].insert(ser_value);
+					map_values.add(g_specification.slot, ser_value);
 				}
 				if (field_values) {
-					map_values[spc.slot].insert(std::move(ser_value));
+					map_values.add(spc.slot, ser_value);
 				}
 				return;
 			} else {
@@ -582,10 +582,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				if (ser_value.size() <= 100) {
 					// For text and string, only add relatively short values
 					if (global_values) {
-						map_values[g_specification.slot].insert(ser_value);
+						map_values.add(g_specification.slot, ser_value);
 					}
 					if (field_values) {
-						map_values[spc.slot].insert(std::move(ser_value));
+						map_values.add(spc.slot, ser_value);
 					}
 				}
 				return;
@@ -603,10 +603,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 				index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 			}
 			if (global_values) {
-				map_values[g_specification.slot].insert(ser_value);
+				map_values.add(g_specification.slot, ser_value);
 			}
 			if (field_values) {
-				map_values[spc.slot].insert(std::move(ser_value));
+				map_values.add(spc.slot, ser_value);
 			}
 			return;
 		}
@@ -621,10 +621,10 @@ Schema::index_item(engine::Document& doc, const specification_t& spc, const MsgP
 					index_term(doc, field_name(spc.prefix.field, spc.get_ctype()), ser_value, spc, pos);
 				}
 				if (global_values) {
-					map_values[g_specification.slot].insert(ser_value);
+					map_values.add(g_specification.slot, ser_value);
 				}
 				if (field_values) {
-					map_values[spc.slot].insert(std::move(ser_value));
+					map_values.add(spc.slot, ser_value);
 				}
 				return;
 			} else {
@@ -708,15 +708,16 @@ Schema::store_item(const MsgPack& value, MsgPack& data)
 
 
 void
-Schema::merge_geospatial_values(std::set<std::string>& s, std::vector<range_t> ranges, std::vector<Cartesian> centroids)
+Schema::merge_geospatial_values(SlotValues& values, engine::valueno slot, std::vector<range_t> ranges, std::vector<Cartesian> centroids)
 {
 	L_CALL("Schema::merge_geospatial_values(...)");
 
-	if (s.empty()) {
-		s.insert(Serialize::ranges_centroids(ranges, centroids));
+	const auto prev = values.least(slot);
+	if (!prev) {
+		values.add(slot, Serialize::ranges_centroids(ranges, centroids));
 	} else {
-		auto prev_value = Unserialize::ranges_centroids(*s.begin());
-		s.clear();
+		auto prev_value = Unserialize::ranges_centroids(*prev);
+		values.erase(slot);
 		ranges = HTM::range_union(std::move(ranges), std::vector<range_t>(std::make_move_iterator(prev_value.first.begin()), std::make_move_iterator(prev_value.first.end())));
 		const auto& prev_centroids = prev_value.second;
 		if (!prev_centroids.empty()) {
@@ -730,6 +731,6 @@ Schema::merge_geospatial_values(std::set<std::string>& s, std::vector<range_t> r
 			}
 			centroids.insert(centroids.end(), missing.begin(), missing.end());
 		}
-		s.insert(Serialize::ranges_centroids(ranges, centroids));
+		values.add(slot, Serialize::ranges_centroids(ranges, centroids));
 	}
 }

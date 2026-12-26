@@ -35,7 +35,8 @@
 #include <limits>                                 // for std::numeric_limits
 #include <mutex>                                  // for std::mutex
 #include <ostream>                                // for operator<<, basic_ostream
-#include <memory>                                 // for std::weak_ptr
+#include <memory>                                 // for std::weak_ptr, std::destroy_at
+#include <memory_resource>                         // for std::pmr::unsynchronized_pool_resource
 #include <set>                                    // for std::set
 #include <stdexcept>                              // for std::out_of_range
 #include <type_traits>                            // for remove_reference<>::type
@@ -87,8 +88,86 @@ required_spc_t _get_data_id(required_spc_t& spc_id, const MsgPack& id_properties
  * |_____|_____|_____|_____|_____|_____|_____|_____|
  */
 
+SlotValues::Buffers&
+SlotValues::spare() noexcept
+{
+	thread_local Buffers buffers;
+	return buffers;
+}
+
+
+SlotValues::SlotValues() noexcept
+{
+	auto& s = spare();
+	bytes_.swap(s.bytes);
+	entries_.swap(s.entries);
+	values_.swap(s.values);
+}
+
+
+namespace {
+
+// The thread's document builder (docs/design/indexing-allocations.md, D3.1): the walk fills it, and the prepared
+// document is its exact copy in the resource the caller names. Its storage comes from a pool kept per thread, so a
+// document allocates nothing once the pool holds its shape; a document that grew it past 1 MiB releases it.
+constexpr std::size_t BUILDER_KEPT = 1 << 20;
+
+struct Builder {
+	std::pmr::unsynchronized_pool_resource pool;
+	engine::Document doc{&pool};
+	bool taken = false;
+};
+
+thread_local Builder builder;
+
+// Holds the builder for one synchronous section (L2: never across a co_await).
+class BuilderLease {
+	Builder& builder_;
+
+public:
+	BuilderLease() : builder_(builder) {
+		assert(!builder_.taken);   // a coroutine resumed on this thread inside another's walk
+		builder_.taken = true;
+		builder_.doc.clear();
+	}
+
+	~BuilderLease() {
+		assert(&builder_ == &builder);   // released on the thread that took it
+		if (builder_.doc.held_bytes() > BUILDER_KEPT) {
+			std::destroy_at(&builder_.doc);
+			builder_.pool.release();
+			::new (static_cast<void*>(&builder_.doc)) engine::Document(&builder_.pool);
+		} else {
+			builder_.doc.clear();
+		}
+		builder_.taken = false;
+	}
+
+	BuilderLease(const BuilderLease&) = delete;
+	BuilderLease& operator=(const BuilderLease&) = delete;
+
+	engine::Document& doc() noexcept { return builder_.doc; }
+};
+
+}  // namespace
+
+
+SlotValues::~SlotValues()
+{
+	// Keeps the larger buffers, up to 1 MiB of value bytes.
+	auto& s = spare();
+	clear();
+	values_.clear();
+	if (bytes_.capacity() > s.bytes.capacity() && bytes_.capacity() <= (1 << 20)) {
+		bytes_.swap(s.bytes);
+		entries_.swap(s.entries);
+		values_.swap(s.values);
+	}
+}
+
+
 task::task<std::tuple<std::string, engine::Document, MsgPack>>
-Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq)
+Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq, std::pmr::memory_resource* resource)
 {
 	L_CALL("Schema::index({}, {}, <db_handler>)", object.to_string(), document_id.to_string());
 
@@ -381,17 +460,18 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 			version_field = &fields.back();
 		}
 
-		engine::Document doc;
+		BuilderLease lease;
+		auto& doc = lease.doc();
 		std::optional<MsgPack> data_obj;
 		auto data_ptr = &data_obj.emplace();
 		index_fields(properties, doc, data_ptr, fields);
 		memo_ = nullptr;
 
-		for (const auto& elem : map_values) {
-			const auto val_ser = StringList::serialize(elem.second.begin(), elem.second.end());
-			doc.add_value(elem.first, val_ser);
-			L_INDEX("Slot: {}  Values: {}", elem.first, repr(val_ser));
-		}
+		map_values.take([&doc](engine::valueno slot, const SlotValues::Value* first, const SlotValues::Value* last) {
+			auto val_ser = StringList::serialize(first, last);
+			L_INDEX("Slot: {}  Values: {}", slot, repr(val_ser));
+			doc.add_value(slot, std::move(val_ser));
+		});
 
 		if (term_id != NEW_NUMERIC_KEY) {
 			doc.set_key(term_id);  // a new numeric id's key is set when the shard issues it
@@ -399,7 +479,7 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
 
 		// L_INDEX("Indexed schema: " + DIM_GREY + "{}", get_newest_properties().to_string());
 
-		co_return std::make_tuple(std::move(term_id), std::move(doc), std::move(*data_obj));
+		co_return std::make_tuple(std::move(term_id), engine::Document(doc, resource), std::move(*data_obj));
 	} catch (...) {
 		L_DEBUG("ERROR IN {}: {}", document_id.to_string(), object.to_string());
 		memo_ = nullptr;

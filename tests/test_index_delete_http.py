@@ -27,9 +27,10 @@ Usage: test_index_delete_http.py BINARY   (boots a node on a free port and a fre
 temporary directory; as root, the node runs as nobody)
 """
 import http.client, json, os, shutil, subprocess, sys, tempfile, threading, time
+from functools import partial
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
-from test_cluster_process import free_port  # below the ephemeral range: no connect takes it first
+from test_cluster_process import free_port, resent  # free_port: below the ephemeral range, no connect takes it first
 
 binary = os.path.abspath(sys.argv[1])
 work = tempfile.mkdtemp(prefix="index-delete-")
@@ -47,13 +48,19 @@ node = subprocess.Popen(args, stdout=open(os.path.join(work, "node.log"), "w"), 
 failures = 0
 
 
-def call(method, path, body=None):
+def send(method, path, body=None):
+    """The status, the Retry-After header ("" for none) and the body."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     conn.request(method, path, body=body, headers={"Content-Type": "application/json"})
     resp = conn.getresponse()
     data = resp.read()
     conn.close()
-    return resp.status, data
+    return resp.status, resp.getheader("Retry-After") or "", data
+
+
+def call(method, path, body=None):
+    status, _, data = send(method, path, body)
+    return status, data
 
 
 def check(label, ok, got):
@@ -146,8 +153,9 @@ try:
 
     # A new index at the path, in the same process, reuses a field name with another type: it has its own schema,
     # not the deleted index's (whose "user" is text).
-    status, data = call("PUT", "/live/1?commit", json.dumps({"user": 7}))
-    check("a new index at the path takes a reused field's new type", status < 300, (status, data[:160]))
+    # It founds the index anew: resent once on the open-deadline's 503 with Retry-After.
+    status, data, note = resent(partial(send, "PUT", "/live/1?commit", json.dumps({"user": 7})))
+    check("a new index at the path takes a reused field's new type", status < 300, (status, data[:160], note))
     status, fields = schema_fields("live")
     check("the new index's schema has only its field, typed anew", status == 200 and list(fields) == ["user"] and fields["user"] != "text", (status, fields))
     status, data = call("SEARCH", "/live/", json.dumps({"_query": "*"}))

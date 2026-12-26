@@ -97,10 +97,10 @@ void shared() {
 	engine::WriteArgs args;
 	engine::docid hooked_did = 0;
 	engine::rev hooked_version = 0;
-	args.finalise = [&](engine::Document& doc, engine::WriteResult& result) {
+	args.finalise = [&](const engine::Document&, std::string_view record, engine::WriteResult& result) -> std::optional<std::string> {
 		hooked_did = result.did;
 		hooked_version = result.version;
-		doc.add_term(doc.field("f"), "stamped");
+		return std::string(record) + "+stamped";   // the record the write stores; the document stays as it is
 	};
 	auto doc = make("Qa", "one");
 	auto added = engine::sync_wait(shard.add(doc, args));
@@ -113,9 +113,10 @@ void shared() {
 	{
 		auto view = engine::sync_wait(shard.get(1));
 		CHECK_EQ(view->did(), 1u);
-		CHECK_EQ(view->data(), "one");
+		CHECK_EQ(view->data(), "one+stamped");
 		CHECK_EQ(view->version(), 1u);
 	}
+	CHECK_EQ(doc.get_data(), "one");
 	CHECK_EQ(engine::sync_wait(shard.find_key("Qa")), 1u);
 	CHECK_EQ(engine::sync_wait(shard.find_key("Qmissing")), 0u);
 	CHECK_TRUE(error_kind([&] { engine::sync_wait(shard.get(7)); }) == engine::errc::doc_not_found);
@@ -233,9 +234,19 @@ void shared() {
 	std::filesystem::remove_all(path);
 }
 
-// Replay: the log keeps the serialized document (after the write, so it carries what the write
-// stamped) and replays it by id. A line the index already holds changes nothing: the same
-// version, data and values; an older line does not roll a newer document back.
+// A replace by id written from its log form (D3.3), the line the log keeps: what the write stamped.
+std::string logged_replace(engine::Shard& shard, engine::docid did, engine::Document& doc) {
+	const auto prepared = engine::sync_wait(shard.prepare(engine::WriteOp::replace, did, std::string(), &doc, {}));
+	std::string line;
+	doc.serialize_into(line, prepared);
+	auto logged = engine::Document::unserialize(line);
+	CHECK_EQ(engine::sync_wait(shard.apply(prepared, &logged)).did, did);
+	return line;
+}
+
+// Replay: the log keeps the write's log form (it carries what the write stamped) and replays it by
+// id. A line the index already holds changes nothing: the same version, data and values; an older
+// line does not roll a newer document back.
 void replay() {
 	const auto path = scratch("replay");
 	auto opened = open_shard(path);
@@ -245,9 +256,9 @@ void replay() {
 	// Replayed as a replace by id of an id that does not exist yet: it is created with that id.
 	auto doc = make("Qr", "first");
 	doc.add_value(7, "seven");
-	CHECK_EQ(engine::sync_wait(shard.replace(5, doc, plain)).did, 5u);
+	const auto line1 = logged_replace(shard, 5, doc);
 	CHECK_EQ(engine::sync_wait(shard.get(5))->version(), 1u);
-	const auto line1 = doc.serialize();
+	CHECK_EQ(engine::strata::strata_document(doc).version(), 0u);   // the document itself is never stamped
 	auto replayed = engine::Document::unserialize(line1);
 	CHECK_EQ(replayed.get_data(), "first");
 	CHECK_EQ(replayed.get_value(7), "seven");
@@ -270,8 +281,8 @@ void replay() {
 
 	// A newer write is not rolled back by replaying the older line; replaying the newer one is a no-op too.
 	auto second = make("Qr", "second");
-	CHECK_EQ(engine::sync_wait(shard.replace(5, second, plain)).version, 2u);
-	const auto line2 = second.serialize();
+	const auto line2 = logged_replace(shard, 5, second);
+	CHECK_EQ(engine::sync_wait(shard.get(5))->version(), 2u);
 	for (const auto& line : {line1, line2, line1, line2}) {
 		auto again = engine::Document::unserialize(line);
 		CHECK_EQ(engine::sync_wait(shard.replace(5, again, plain)).version, 2u);
@@ -288,7 +299,7 @@ void replay() {
 	CHECK_EQ(engine::sync_wait(shard.replace(5, third, plain)).version, 3u);
 	CHECK_EQ(engine::sync_wait(shard.get(5))->data(), "third");
 
-	// A document the shard stamped is a fresh write when written again, not a replay.
+	// A document written is a fresh write when written again, not a replay: the shard never stamps it.
 	auto fresh = make("Qs", "s");
 	CHECK_EQ(engine::sync_wait(shard.add(fresh, plain)).version, 1u);
 	CHECK_EQ(engine::sync_wait(shard.replace(6, fresh, plain)).version, 2u);
@@ -959,10 +970,15 @@ struct Primary {
 
 	explicit Primary(const std::string& path) : opened(open_shard(path)) { }
 
+	// Writes from the log form and logs it (D3.3): the line carries what the write stamped.
 	void write(const std::string& key, const std::string& data) {
 		auto doc = make(key, data);
-		const auto result = engine::sync_wait(opened.shard->replace_by_key(key, doc, plain));
-		log.push_back({Logged::put, result.did, doc.serialize()});
+		const auto prepared = engine::sync_wait(opened.shard->prepare(engine::WriteOp::replace_key, 0, key, &doc, plain));
+		std::string line;
+		doc.serialize_into(line, prepared);
+		auto logged = engine::Document::unserialize(line);
+		const auto result = engine::sync_wait(opened.shard->apply(prepared, &logged));
+		log.push_back({Logged::put, result.did, std::move(line)});
 	}
 	void drop(engine::docid did) {
 		engine::sync_wait(opened.shard->erase(did, true, std::nullopt));

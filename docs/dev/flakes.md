@@ -252,6 +252,45 @@ fresh index's group still electing answers a write 503 with Retry-After (R-P1), 
 creates above. Fix: `put_blob` sends the PUT again after each 503 for up to 30 s, 1 s apart (the node's Retry-After),
 and the check names how many 503s it met.
 
+## A first write meets the open-deadline 503, and other loaded-suite races (date tests, single, parity, admission)
+
+The cluster tests that failed only inside a loaded suite (docs/dev/explore/loaded-suite-flakes.md) split by cause.
+A node's first open of an index has a long tail under load: one open took 8 s and answered 503 `The index '...'
+did not open by the request's deadline` with `Retry-After: 1` (src/database/pool.cc, src/server/search_views.cc),
+and the open went on, so the next PUT landed in 1.6 s.
+
+The rule: a check whose request a client would send again on a 503 with Retry-After goes through `resent`
+(tests/cluster/test_cluster_process.py, beside `landed`). It resends once, after sleeping that Retry-After, and
+names the resend in the check's message. A second 503, or a 503 without Retry-After, is the answer, and the check
+fails on it. `landed` keeps its loop for groups still electing (R-P1). `resent` serves:
+
+- test_query_dsl_date_http's first PUTs, into `dsl` and `gl`
+- test_serialize_validation_date_http's PUTs, which found `dates`
+- test_index_delete_http's PUT that founds `live` anew after its DELETE
+- cluster_process_single's loopback token requests, whose `DELETE /:cluster/tokens/1` founds the index
+
+A check that asserts a 503 itself sends once. So do the parity DELETE cases, delete_leader_down, _writers,
+_removed and _twice: their 503 `The root did not answer the delete` comes before the 8 s budget and is a product
+defect, N1. A root write's non-answer is not asked again (`serve`, src/cluster/shard_map.cc:415; membership_root.cc
+does not tell "not proposed" from unknown). A resend there would mask N1, so the case fails until N1's own quest
+fixes it. `check_resent` checks the rule against a local stub, with no node, at the start of
+cluster_process_single, so the suite and CI run it.
+
+The other classes:
+
+- `holders()` (tests/cluster/test_cluster_parity.py) lists a directory while node3 drops it (delete_down,
+  `FileNotFoundError` from `iterdir()`): a directory dropped while listed reads as gone. The harness's other
+  listings are safe: `shard_markers` globs, and `read_marker` catches `OSError`.
+- admission's hot copy: the refusal is measured from the copy's own line stamps, its `admitting at the root
+  leader` line to its `refused: duplicate` line, against `duplicate_retry` (2.5 s, src/cluster/membership_node.h),
+  0.5 s for the seed's dial and the two answers, and two wakes of the host's measured slack. The test's clock and
+  polling, at 4.48 s for a 3 s bound, no longer count.
+- delete_leader_down's placement wait: `create`'s check names `placed_as`'s reason, so a failure says whether it
+  is time or shape.
+- schema_deadline and restore_deadline: a whole cache drop at the holder during the measured call
+  (`xapiand_cluster_cache_drops_total` moved) means the save never met the cached record. That stop is unheld, and
+  the case takes another of its `STOPS`, each listed in the check.
+
 ## The T10 flood row's p99, once over its derived limit (arm64 t10_lua)
 
 arm64 run 51197208722 at Xapiand:19bb39afc failed `t10_lua` on one check: the light GET p99 beside 16 flooding

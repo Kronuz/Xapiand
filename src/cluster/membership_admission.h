@@ -99,7 +99,9 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 // A boot's `duplicate` answers before admission, timed per leader window: refused once `retry`
 // passed since the first answer of one leader's election, which outlasts that leader's 2 s window
 // for a supervisor's restart. An answer names its leader (`from`) and its election (`window`, 0 for
-// a hello's refusal, which names none); another leader or election starts the clock again.
+// a hello's refusal, which names none); another leader or election starts the clock again, and a
+// start from a hello's refusal is provisional: the first answer naming an election starts it again
+// (docs/mechanisms/membership-admission.md).
 struct DuplicateClock {
 	std::optional<std::chrono::steady_clock::time_point> since;
 	std::uint64_t from = 0, window = 0;

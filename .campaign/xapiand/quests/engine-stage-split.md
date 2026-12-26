@@ -35,6 +35,12 @@ None: a measurement; probe builds stay on local branches.
   10-15 by per-query medians; phrase/count 3-20, 7.6-12.6; and/search 26-31), so the quests this one
   names set their first criterion below X's engine by that residual.
 
+- Lead, 2026-12-25 (the clean-load rerun, jobs 261225-084934-31a3a2 to 261225-084942-1f2ea9): the
+  clean-load residuals rule (median of the four estimates: and/count none, and/search 41-46,
+  phrase/count 28-33, phrase/search 38-43); the recomputed and F7 sets stay beside them. The note's
+  "The named quests' first criteria" table with that column is the first criterion of each quest it
+  names.
+
 ## May land early
 
 The note and its scripts.

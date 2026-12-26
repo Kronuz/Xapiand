@@ -63,10 +63,15 @@ struct WriteArgs {
 	// document (an expected version answers version_conflict) and answers errc::doc_not_found instead of creating it.
 	bool must_exist = false;
 
-	// Called once the target document and its new version are known and before the document is
-	// written: it may complete the document (embed the id or the version in its data) and may set
-	// the result's term. The engine adds its own version bookkeeping after it returns.
-	std::function<void(Document&, WriteResult&)> finalise;
+	// The document's changes made before prepare (D3.3): its record when the caller rewrote it (an issued id's, the
+	// placed blobs' locators), and an issued id's slot value. Prepare moves them into the PreparedWrite.
+	std::optional<std::string> record;
+	std::string id_slot;
+
+	// Called once the target document and its new version are known, with the record the write stores so far: the
+	// record it returns replaces it (the version embedded in the data), none keeps it. It may set the result's term.
+	// It never changes the document.
+	std::function<std::optional<std::string>(const Document&, std::string_view record, WriteResult&)> finalise;
 };
 
 // The kind of a document write.
@@ -79,14 +84,17 @@ enum class WriteOp : std::uint8_t {
 	erase_key,      // the document holding a key, removed
 };
 
-// A write once prepared (cluster-release D3): where it lands, what the index must hold for it to apply, and
-// the document as prepare left it (finalised and stamped). Applying it is a function of these and the index.
+// A write once prepared (cluster-release D3): where it lands, what the index must hold for it to apply, and the
+// changes it makes to its document, which prepare and apply never write into the document itself (D3.3):
+// Document::serialize_into writes them into the log form. Applying it is a function of these and the index.
 struct PreparedWrite {
 	WriteOp op = WriteOp::none;
 	docid did = 0;                // the id it addresses or lands at
-	std::string key;              // the key it addresses (replace_key, erase_key)
+	std::string key;              // the key it addresses (replace_key, erase_key), the document's key for replace_key
 	std::optional<rev> expected;  // the version apply requires the target to have; 0 means absent
-	WriteResult result;           // the id, version and key term it lands at
+	WriteResult result;           // the id, version and key term it lands at; the version is the document's stamp
+	std::optional<std::string> record;   // the record the write stores, when not the document's own
+	std::string id_slot;          // an issued id's slot value (DB_SLOT_ID), empty for none
 	bool replayed = false;        // a WAL replay's line (its crash point)
 };
 
@@ -144,9 +152,10 @@ public:
 	virtual ~Shard() = default;
 
 	// A write is a prepare and an apply. Prepare checks it against the index as the writes left it, resolves
-	// its id and version, and finalises and stamps `doc` (null for an erase); it changes nothing. Apply writes
-	// it, refusing it when the index no longer holds what prepare expected (version_conflict). A replicated
-	// shard prepares on the leader and applies the prepared write, with the document's bytes, on every voter.
+	// its id and version, and finalises it into the PreparedWrite; it changes neither the index nor `doc` (null
+	// for an erase). Apply writes it, refusing it when the index no longer holds what prepare expected
+	// (version_conflict), with the document its log form carries (Document::logged, D3.3). A replicated shard
+	// prepares on the leader and applies the prepared write, with the log form's bytes, on every voter.
 	virtual task::task<PreparedWrite> prepare(WriteOp op, docid did, const std::string& key, Document* doc, WriteArgs args) = 0;
 	virtual task::task<WriteResult> apply(const PreparedWrite& prepared, Document* doc) = 0;
 
@@ -259,7 +268,11 @@ public:
 private:
 	task::task<WriteResult> write(WriteOp op, docid did, std::string key, Document* doc, WriteArgs args) {
 		const auto prepared = co_await prepare(op, did, key, doc, std::move(args));
-		co_return co_await apply(prepared, doc);
+		if (doc == nullptr || prepared.op == WriteOp::none) {
+			co_return co_await apply(prepared, doc);
+		}
+		auto logged = doc->logged(prepared);
+		co_return co_await apply(prepared, &logged);
 	}
 };
 

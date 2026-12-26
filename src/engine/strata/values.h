@@ -24,6 +24,7 @@
 
 #include <cstdint>                 // for std::uint32_t
 #include <optional>                // for std::optional
+#include <span>                    // for std::span
 #include <string_view>             // for std::string_view
 #include <utility>                 // for std::move
 
@@ -42,18 +43,28 @@ namespace engine::strata::values {
 
 inline constexpr bool available = true;
 
-// Copies a document's values into the index document. A document holds no empty value (setting one
-// clears the slot), and the plugin's reserved slot is BAD_VALUENO, which no document carries.
+// Puts a document's values in the index document: views of `values`, in an array from `storage`. A document holds
+// no empty value (setting one clears the slot), and the plugin's reserved slot is BAD_VALUENO, which no document
+// carries.
 inline void
-put(prospect::index::document& out, const StrataDocument& doc)
+put(prospect::index::document& out, std::span<const prospect::slot_value> values)
 {
-	out.values.clear();
-	for (const auto& [slot, bytes] : doc.values()) {
-		if (slot == prospect::values_format::reserved_slot) {
+	for (const auto& value : values) {
+		if (value.slot == prospect::values_format::reserved_slot) {
 			throw Error(errc::invalid, "The value slot is reserved");
 		}
-		out.values.push_back({slot, bytes});
 	}
+	out.values = values;
+}
+
+inline void
+put(::strata::view_storage& storage, prospect::index::document& out, const std::pmr::vector<DocValue>& values)
+{
+	const auto taken = storage.take<prospect::slot_value>(values.size());
+	for (std::size_t v = 0; v < values.size(); ++v) {
+		taken[v] = {values[v].slot, values[v].bytes};
+	}
+	put(out, taken);
 }
 
 // The values of one segment: a document's value by slot, and a slot's column as a scan.

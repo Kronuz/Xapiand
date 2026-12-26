@@ -29,6 +29,7 @@
 #include <cassert>                          // for assert
 #include <cctype>                           // for tolower
 #include <cmath>                            // for std::llround
+#include <cstring>                          // for std::strlen
 #include <chrono>                           // for std::chrono::steady_clock
 #include <exception>                        // for std::exception
 #include <limits>                           // for std::numeric_limits
@@ -69,6 +70,7 @@
 #include "engine/host_asio.h"               // for engine::AsioHost, engine::counted
 #include "engine/open.h"                    // for engine::check
 #include "engine/search.h"                  // for engine::search, prepare
+#include "engine/strata/document.h"      // for engine::strata::StrataDocument::key
 #include "engine/sync.h"                    // for engine::sync_wait
 #include "query_dsl.h"                      // for QueryDSL
 #include "random.hh"                        // for random_int
@@ -317,16 +319,14 @@ take_op_type(MsgPack& body)
 
 
 // Finishes a prepared document: its record, raw (finalise_write compresses it once, in the shard's turn), and the
-// version the write asks for. After Schema::index, which reads `data` for a script's old document.
+// version the write asks for. After Schema::index, which reads `data` for a script's old document; `data` is left as
+// it was.
 static void
-finish_prepared(std::tuple<std::string, engine::Document, MsgPack>& prepared, Data& data, engine::rev document_ver)
+finish_prepared(std::tuple<std::string, engine::Document, MsgPack>& prepared, const Data& data, engine::rev document_ver)
 {
 	auto& doc = std::get<1>(prepared);
-	data.set_obj(std::get<2>(prepared), false);
-	data.flush();
-	auto serialized = data.serialize();
-	if (!serialized.empty()) {
-		doc.set_data(serialized);
+	if (auto record = data.record_with(std::get<2>(prepared)); !record.empty()) {
+		doc.set_data(std::move(record));
 	}
 	if (document_ver != UNKNOWN_REVISION) {
 		doc.add_value(DB_SLOT_VERSION, Serialize::version(document_ver));
@@ -2194,10 +2194,9 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 	size_t n_shards = endpoints.size();
 
 	size_t shard_num = 0;
+	IdPlacement placement;   // a new numeric id's, an argument of the write (D3.3)
 	if (n_shards == 1) {
-		if (term == NEW_NUMERIC_KEY && id_floor != 0) {
-			doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(id_floor));
-		}
+		placement.floor = id_floor;
 	} else {
 		std::uint64_t floor = 0;
 		if (term == NEW_NUMERIC_KEY) {
@@ -2217,14 +2216,14 @@ DatabaseHandler::replace_document_term(const std::string& term, engine::Document
 			// A new one goes to the shard its id's bucket names.
 			shard_num = id_shard(term, n_shards);
 		}
-		doc.add_value(DB_SLOT_SHARDS, serialize_length(shard_num) + serialize_length(n_shards) + serialize_length(floor));
+		placement = {shard_num, n_shards, floor};
 	}
 
 	auto* chunked = uploaded_into(upload, shard_num);
 	auto& endpoint = endpoints[shard_num];
 	lock_shard lk_shard(endpoint, flags, turn_token(), bound_);
 	co_await lk_shard.pin();
-	auto info = co_await lk_shard->replace_document_term(term, std::move(doc), commit, version, chunked);
+	auto info = co_await lk_shard->replace_document_term(term, std::move(doc), commit, version, chunked, placement);
 	if (info.did != 0) {   // none before an ack=none write applies
 		info.did = (info.did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
 	}
@@ -2836,6 +2835,35 @@ struct DocIndexer::Admitted {
 	std::shared_ptr<const MsgPack> changed;        // the schema its prepare left, when it changed the schema
 	int offers = 0;                                // its schema changes refused so far
 	std::uint64_t id_floor = 0;                    // a new numeric id's: the largest explicit numeric id after it
+	std::size_t error_bytes = 0;                   // what `error` holds, measured by `fail` (Limits)
+
+	// Sets the object's failure (none with null) and measures what it holds.
+	void fail(std::exception_ptr e) noexcept {
+		error = std::move(e);
+		error_bytes = error ? held_by(error) : 0;
+	}
+
+	// The thrown object (ERROR_OBJECT, its header and a located exception's short type included) and its strings: a
+	// located exception's message and context, made now so the measure holds when its result is recorded, and
+	// `runtime_error`'s copy of `what()`.
+	static constexpr std::size_t ERROR_OBJECT = 512;
+	static_assert(sizeof(Exception) + 128 <= ERROR_OBJECT, "the runtime's exception header is under 128 bytes");
+	static std::size_t string_bytes(std::size_t length) noexcept {
+		return length > std::string().capacity() ? length + 1 : 0;
+	}
+	static std::size_t held_by(const std::exception_ptr& e) noexcept {
+		try {
+			std::rethrow_exception(e);
+		} catch (const Exception& exc) {
+			return ERROR_OBJECT + string_bytes(std::strlen(exc.get_message())) + string_bytes(std::strlen(exc.get_context())) + std::strlen(exc.what()) + 1;
+		} catch (const BaseException& exc) {
+			return ERROR_OBJECT + string_bytes(std::strlen(exc.get_message())) + string_bytes(std::strlen(exc.get_context()));
+		} catch (const std::exception& exc) {
+			return ERROR_OBJECT + std::strlen(exc.what()) + 1;
+		} catch (...) {
+			return ERROR_OBJECT;
+		}
+	}
 
 	// The prepared document's key: empty with no prepare (none yet, or a failed one) or one that left nothing.
 	const std::string& term() const noexcept {
@@ -2989,21 +3017,141 @@ updates_an_id(const MsgPack& obj)
 constexpr std::size_t PENDING_BYTES = 8 * COMMAND_ENTRY_BYTES;
 
 
+}  // namespace
+
+
+// The seam's failing prepare: an object whose `seams.fail_on_field` is a string fails with it as its message.
+static void
+fail_as_seamed(const MsgPack& body)
+{
+	const auto& field = DocIndexer::seams.fail_on_field;
+	if (field.empty() || !body.is_map()) {
+		return;
+	}
+	if (auto it = body.find(field); it != body.end() && it.value().is_string()) {
+		THROW(ClientError, "{}", it.value().str_view());
+	}
+}
+
+
 // The prepare of a plain `index` object against `schema`, in a chore: DatabaseHandler::prepare once its schema is
 // fetched. `Schema::index` is CPU only here: no script (no call_script), and `seq` is never 0 (no lock_shard).
 std::tuple<std::string, engine::Document, MsgPack>
-prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq)
+prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::size_t seq, std::pmr::memory_resource* resource)
 {
+	fail_as_seamed(body);
 	const auto document_id = document_id_of(body);
 	take_op_type(body);
 	Data data;
 	inject_data(data, body);
-	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, placement.mint_seq(seq)));
+	auto prepared = engine::sync_wait(schema.index(body, document_id, placement, data, placement.mint_seq(seq), resource));
 	finish_prepared(prepared, data, UNKNOWN_REVISION);
 	return prepared;
 }
 
-}  // namespace
+
+thread_local Region::Lease* Region::lease_ = nullptr;
+
+
+Region::Lease::Lease(Region& region) noexcept : region_(region), outer_(lease_)
+{
+	lease_ = this;
+}
+
+
+Region::Lease::~Lease()
+{
+	assert(lease_ == this);   // released on the thread that took it, innermost first
+	lease_ = outer_;
+	if (end_ - at_ >= 64) {
+		std::lock_guard lk(region_.mutex_);
+		region_.tails_.emplace_back(at_, end_);
+	}
+}
+
+
+void*
+Region::block(std::size_t bytes)
+{
+	void* at = ::operator new(bytes);
+	blocks_.emplace_back(at, bytes);
+	taken_.fetch_add(bytes, std::memory_order_relaxed);
+	const auto live = live_bytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
+	for (auto peak = peak_bytes.load(std::memory_order_relaxed); live > peak && !peak_bytes.compare_exchange_weak(peak, live, std::memory_order_relaxed);) { }
+	return at;
+}
+
+
+std::pair<char*, char*>
+Region::take(std::size_t bytes)
+{
+	for (auto it = tails_.begin(); it != tails_.end(); ++it) {
+		if (static_cast<std::size_t>(it->second - it->first) >= bytes) {
+			const auto tail = *it;
+			tails_.erase(it);
+			return tail;
+		}
+	}
+	auto* at = static_cast<char*>(block(BLOCK));
+	return {at, at + BLOCK};
+}
+
+
+void*
+Region::do_allocate(std::size_t bytes, std::size_t align)
+{
+	assert(!sealed_.load(std::memory_order_relaxed));   // nothing allocates in a region after its swap (L1.5)
+	const auto bump = [bytes, align](std::pair<char*, char*>& span) -> void* {
+		if (span.first == nullptr) {
+			return nullptr;
+		}
+		auto* at = reinterpret_cast<char*>((reinterpret_cast<std::uintptr_t>(span.first) + align - 1) & ~(std::uintptr_t{align} - 1));
+		if (at > span.second || static_cast<std::size_t>(span.second - at) < bytes) {
+			return nullptr;
+		}
+		span.first = at + bytes;
+		return at;
+	};
+	if (lease_ != nullptr && &lease_->region_ == this) {
+		std::pair<char*, char*> span{lease_->at_, lease_->end_};
+		auto* at = bump(span);
+		if (at == nullptr) {
+			std::lock_guard lk(mutex_);
+			if (bytes + align > BLOCK) {
+				return block(bytes);   // a block of its own; the lease keeps its tail
+			}
+			span = take(bytes + align);   // the tail it leaves is smaller than this allocation
+			at = bump(span);
+		}
+		lease_->at_ = span.first;
+		lease_->end_ = span.second;
+		return at;
+	}
+	std::lock_guard lk(mutex_);
+	if (auto* at = bump(shared_)) {
+		return at;
+	}
+	if (bytes + align > BLOCK) {
+		return block(bytes);
+	}
+	shared_ = take(bytes + align);
+	return bump(shared_);
+}
+
+
+void
+Region::release() noexcept
+{
+	std::lock_guard lk(mutex_);
+	for (auto [at, bytes] : blocks_) {
+		::operator delete(at, bytes);
+	}
+	live_bytes.fetch_sub(taken_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+	blocks_.clear();
+	tails_.clear();
+	shared_ = {nullptr, nullptr};
+	taken_.store(0, std::memory_order_relaxed);
+}
 
 
 DocIndexer::~DocIndexer() = default;
@@ -3088,12 +3236,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 
 	// Prepares an object on the loop, reading the stored document as its prepare needs.
 	const auto prepare_inline = [this](Admitted& one) -> task::task<void> {
-		one.error = nullptr;   // a chore's failure in an earlier round is not this prepare's
+		one.fail(nullptr);   // a chore's failure in an earlier round is not this prepare's
 		one.prepared.reset();
 		try {
+			fail_as_seamed(*one.obj);
 			one.prepared.emplace(co_await db_handler.prepare_document(*one.obj, one.idx + 1));
 		} catch (...) {
-			one.error = std::current_exception();
+			one.fail(std::current_exception());
 		}
 	};
 
@@ -3321,11 +3470,11 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			} else {
 				write.doc = std::move(std::get<1>(*one.prepared));
 				if (term == NEW_NUMERIC_KEY) {   // of an index of one shard: the others' take the serial path
-					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(0) + serialize_length(1) + serialize_length(one.id_floor));
+					write.placement = {0, 1, one.id_floor};
 				} else if (n_shards > 1) {
 					// A new one goes to the shard its id's bucket names.
 					shard = id_shard(term, n_shards);
-					write.doc.add_value(DB_SLOT_SHARDS, serialize_length(shard) + serialize_length(n_shards));
+					write.placement = {shard, n_shards, 0};
 				}
 			}
 			if (!seen[shard].insert(term).second) {
@@ -3481,35 +3630,75 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// freed in a chore, as the run's are. Their new numeric ids go above `later`, the largest explicit numeric id of
 	// the objects after them that the indexer holds.
 	const auto apply_pending = [&](std::uint64_t later = 0) -> task::task<void> {
-		if (_pending.empty()) {
+		if (_pending.empty() && _region->taken() == 0) {
 			co_return;
 		}
+		// L1.1: the region rotates with the pending set, before the first co_await; it is released after them.
+#ifndef NDEBUG
+		for (const auto& one : run) {   // L1: a live document of the region is a pending one
+			assert(!one.prepared || std::get<1>(*one.prepared).moved_from() || std::get<1>(*one.prepared).resource() != _region.get());
+		}
+#endif
+		if (seams.at_swap) {
+			seams.at_swap(*this);
+		}
+		// The region is taken first, so it outlives its documents on every exit, an unwind included (N12).
+		auto region = std::exchange(_region, std::make_unique<Region>());
 		auto objs = std::exchange(_pending, {});
+		const auto swapped = region->taken();
+		region->seal();
+#ifndef NDEBUG
+		for (auto& one : objs) {   // D3.3: the apply never writes a pended document; its mutators assert it
+			if (one.prepared && !std::get<1>(*one.prepared).moved_from()) {
+				std::get<1>(*one.prepared).seal();
+			}
+		}
+#endif
+		_region_charged = 0;
 		_pending_terms.clear();
 		_pending_bytes = 0;
 		std::exception_ptr failed;
 		try {
-			co_await apply_range(objs, 0, objs.size(), later);
+			if (!objs.empty()) {
+				co_await apply_range(objs, 0, objs.size(), later);
+			}
 		} catch (...) {
 			failed = std::current_exception();
 		}
-		co_await chores.run(engine::ChoreClass::flush, [&objs] { objs.clear(); });
+		co_await chores.run(engine::ChoreClass::flush, [&objs, &region, swapped] {
+			objs.clear();
+			const auto grown = region->taken() - swapped;   // none: the apply never writes its documents (D3.3, L1.5)
+			for (auto seen = stats.largest_apply_growth.load(std::memory_order_relaxed); grown > seen && !stats.largest_apply_growth.compare_exchange_weak(seen, grown, std::memory_order_relaxed);) { }
+			region.reset();
+		});
 		if (failed) {
 			std::rethrow_exception(failed);
 		}
 	};
 
-	// A prepared object joins the pending writes, its parsed body left in `one`; true when they reached their bound.
-	// It counts what the write holds: its document, its key and its prepared body, whose zone holds at least the
-	// chunk a zone takes when it is made (its later chunks and its maps' key indexes are not counted).
+	// An object joins the pending writes, its parsed body left in `one`; true when they reached their bound. It is
+	// charged what it holds outside the region (D3, Limits): itself, its key, its prepared body's and its schema's
+	// first zone chunk, and its document when that is not in the region, whose growth `pend_range` charges.
 	const auto bound_seam = seams.pending_bytes.load(std::memory_order_relaxed);
 	const auto pending_bound = bound_seam != 0 ? bound_seam : PENDING_BYTES * std::max<std::size_t>(1, children);
 	const auto pend = [this, pending_bound](Admitted& one) {
-		if (const auto& term = one.term(); !one.error && !term.empty()) {
-			_pending_bytes += sizeof(Admitted) + std::get<1>(*one.prepared).held_bytes() + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE;
-			_pending_terms.insert(term);
+		const auto& term = one.term();
+		_pending_bytes += sizeof(Admitted) + engine::Document::heap_bytes(term) + MSGPACK_ZONE_CHUNK_SIZE * ((one.prepared ? 1 : 0) + (one.changed ? 1 : 0)) + one.error_bytes;
+		if (one.prepared) {
+			// L1.5: a document is the current region's or the heap's.
+			assert(std::get<1>(*one.prepared).resource() == _region.get() || std::get<1>(*one.prepared).resource() == std::pmr::get_default_resource());
+			if (const auto& doc = std::get<1>(*one.prepared); doc.resource() != _region.get()) {
+				_pending_bytes += doc.held_bytes();
+			}
 		}
-		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers});
+		if (!one.error && !term.empty()) {
+			const auto& doc = std::get<1>(*one.prepared);
+			// The key's view is the native object's (it stays in place) or the constant's, never the term's.
+			const auto key = static_cast<const engine::strata::StrataDocument&>(doc.native()).key();
+			assert(key == term || term == NEW_NUMERIC_KEY);
+			_pending_terms.insert(term == NEW_NUMERIC_KEY ? NEW_NUMERIC_KEY : key);
+		}
+		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers, 0, one.error_bytes});
 		return _pending_bytes >= pending_bound;
 	};
 
@@ -3561,7 +3750,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 
 	// The round's chores. They touch nothing loop-bound, so they overlap the apply of the objects before them.
 	const auto pull_round = [&](Round& round) -> task::task<void> {
+		auto* region = _region.get();   // L1.2: no swap runs during a round
 		const auto pull = [&] {
+			Region::Lease lease(*region);
 			std::size_t freed = 0;
 			for (auto k = round.free_next.fetch_add(1, std::memory_order_relaxed); k < round.free_to; k = round.free_next.fetch_add(1, std::memory_order_relaxed)) {
 				run[k].obj.reset();
@@ -3578,12 +3769,12 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 					return;
 				}
 				auto& one = run[j];
-				one.error = nullptr;
+				one.fail(nullptr);
 				one.prepared.reset();
 				try {
-					one.prepared.emplace(prepare_plain(own, placement, *one.obj, one.idx + 1));
+					one.prepared.emplace(prepare_plain(own, placement, *one.obj, one.idx + 1, region));
 				} catch (...) {
-					one.error = std::current_exception();
+					one.fail(std::current_exception());
 				}
 				one.changed = own.get_modified_schema();
 				if (one.changed) {
@@ -3597,6 +3788,9 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			}
 		};
 		std::vector<task::task<void>> pulls;
+		if (width > stats.widest_round.load(std::memory_order_relaxed)) {
+			stats.widest_round.store(width, std::memory_order_relaxed);
+		}
 		pulls.reserve(width);
 		for (std::size_t w = 0; w < width; ++w) {
 			pulls.push_back(chores.run(engine::ChoreClass::flush, pull));
@@ -3617,7 +3811,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			try {
 				offered = co_await offer_schema(&db_handler, round.snapshot, one.changed);
 			} catch (...) {
-				one.error = std::current_exception();   // the schema's write failure is this object's result
+				one.fail(std::current_exception());   // the schema's write failure is this object's result
 				offered = true;
 			}
 			if (!offered) {
@@ -3627,7 +3821,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 					try {
 						THROW(Error, "Cannot update schema while preparing: Too many retries");
 					} catch (...) {
-						one.error = std::current_exception();
+						one.fail(std::current_exception());
 					}
 				}
 			}
@@ -3639,7 +3833,13 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 	// bound starts. A schema's script reads each object's stored document: those objects are written one by one.
 	const auto apply_run = [&]() -> task::task<void> {
 		const auto pend_range = [&](std::size_t from, std::size_t to) {
-			bool full = false;
+			const auto taken = _region->taken();   // the region's growth since its last charge (Limits)
+			if (taken - _region_charged > stats.largest_round.load(std::memory_order_relaxed)) {
+				stats.largest_round.store(taken - _region_charged, std::memory_order_relaxed);
+			}
+			_pending_bytes += taken - _region_charged;
+			_region_charged = taken;
+			bool full = _pending_bytes >= pending_bound;
 			for (auto j = from; j < to; ++j) {
 				full = pend(run[j]) || full;
 			}
@@ -3652,9 +3852,19 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		if (plain) {
 			plain = co_await fetch(round, 0);
 		}
+		// L1.3: the objects past `stop` a chore prepared go while their region is the current one.
+		const auto drop_stragglers = [&](Round& round) {
+			std::size_t dropped = 0;
+			for (auto j = stop, end = std::min(round.next.load(), run.size()); j < end; ++j) {
+				dropped += run[j].prepared ? 1 : 0;
+				run[j].prepared.reset();
+			}
+			stats.stragglers.fetch_add(dropped, std::memory_order_relaxed);
+		};
 		if (plain) {
 			co_await pull_round(round);
 			stop = co_await accept(round);
+			drop_stragglers(round);
 		}
 		while (plain && stop < run.size()) {
 			plain = co_await fetch(round, stop);   // the schema the accepted objects left
@@ -3671,6 +3881,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			}
 			at = stop;
 			stop = co_await accept(round);
+			drop_stragglers(round);
 		}
 		// Under a schema's script the rest of the run is written one by one: `later[k]` is the largest explicit numeric
 		// id of run[stop + k] on, which each new numeric id written before them goes above.
@@ -3728,7 +3939,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 		Admitted one{*idx, std::move(obj), {}, {}, {}};
 		const auto key = co_await merge_key(*one.obj);
 		// Its read sees every earlier write of its id: a new id's document (no key yet) could be it too.
-		if (const bool new_pending = _pending_terms.contains(std::string(NEW_NUMERIC_KEY)); key.empty() || _pending_terms.contains(key) || new_pending) {
+		if (const bool new_pending = _pending_terms.contains(NEW_NUMERIC_KEY); key.empty() || _pending_terms.contains(key) || new_pending) {
 			// The pending new ids go above the id it names, but an update's (it applies to what the id names then).
 			const auto later = new_pending && !updates_an_id(*one.obj) ? co_await named_id(*one.obj) : 0;
 			co_await apply_pending(later);
@@ -3782,6 +3993,22 @@ size_t
 DocIndexer::pending_held_bytes() const noexcept
 {
 	return _pending_bytes;
+}
+
+
+void
+DocIndexer::for_each_pending(const std::function<void(const PendingView&)>& fn) const
+{
+	for (const auto& one : _pending) {
+		fn(PendingView{one.term(), one.prepared ? &std::get<1>(*one.prepared) : nullptr, one.prepared.has_value(), one.changed != nullptr, one.error_bytes});
+	}
+}
+
+
+size_t
+DocIndexer::admitted_size() noexcept
+{
+	return sizeof(Admitted);
 }
 
 
