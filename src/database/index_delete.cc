@@ -728,11 +728,18 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 		using Outcome = cluster::membership::RootRead::Outcome;
 		const auto began = std::chrono::steady_clock::now();
 		const auto ms = [began] { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count(); };
+		// An unknown answer is asked again by reading the record at the leader: the tombstone is replaced at the stamp
+		// read, so a second send applies only if the first did not, and a tombstone (or no record) read after it is
+		// this delete's own or a concurrent one's, deleted either way.
+		bool sent = false;
 		for (int attempt = 0; attempt < 16; ++attempt) {
 			auto read = co_await server->read(path, bound);
 			cluster::trace::root_write("delete node=", server->node(), " path=", path, " coordinator=", coordinator, " attempt=", attempt,
-				" read=", int(read.outcome), " ms=", ms());
+				" read=", int(read.outcome), " sent=", sent, " ms=", ms());
 			if (read.outcome == Outcome::unknown) {
+				if (sent) {
+					unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
+				}
 				unanswered(path, "the delete: nothing is deleted");   // before any step: no gate, drop or intent
 			}
 			if (!coordinator) {
@@ -740,11 +747,11 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
-				co_return false;   // no record, no stamp, no step: 404, and a create made meanwhile keeps everything
+				co_return sent;   // no record: erased past an unknown send, else 404 (a create made meanwhile keeps everything)
 			}
 			if (auto holders = cluster::tombstone_holders(read.record->attributes)) {
 				co_await nudge(pool, *server, path, *holders, bound);   // deleted already: its holders are asked again
-				co_return false;
+				co_return sent;
 			}
 			const auto holders = holders_of(*read.record);
 			if (holders.empty()) {
@@ -756,7 +763,8 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 			cluster::trace::root_write("delete node=", server->node(), " path=", path, " attempt=", attempt, " replace=", int(committed.outcome),
 				" ms=", ms());
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
-				unanswered(path, "the delete (its outcome is unknown: a retry deletes it or finds it deleted)");
+				sent = true;   // it may have committed: the next read tells
+				continue;
 			}
 			if (committed.outcome == cluster::membership::AttributesAnswer::Outcome::conflict) {
 				continue;
