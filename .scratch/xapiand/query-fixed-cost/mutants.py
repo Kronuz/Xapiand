@@ -3,7 +3,7 @@
 
   mutants.py TREE CHANGE
 
-Rewrites TREE's sources in place for CHANGE (accept, gates, summary, resolver); exit 1 when the text to undo is not
+Rewrites TREE's sources in place for CHANGE (accept, gates, summary, resolver, schema, missing); exit 1 when the text to undo is not
 found once. The test that must fail at each: tests/test_query_fixed_cost.cc.
 """
 
@@ -27,6 +27,14 @@ MUTANTS: dict[str, list[tuple[str, str, str]]] = {
     "resolver": [("src/index_resolver_lru.cc",
                   "\t\tif (it == resolve_index_lru.end()) {\n\t\t\treturn std::nullopt;\n\t\t}\n\t\tindex_settings = it->second;\n",
                   "\t\tif (true || it == resolve_index_lru.end()) {\n\t\t\treturn std::nullopt;\n\t\t}\n\t\tindex_settings = it->second;\n")],
+    # The read Schema found by index alone: a new version, or a recreated index, is read with the old one.
+    "schema": [("src/database/handler.cc",
+                "\t\tif (it != built.end() && it->second.schema->get_const_schema() == schema && it->second.origin == origin) {\n",
+                "\t\tif (it != built.end()) {\n")],
+    # A miss thrown again: the GET and HEAD answer through the error mapping.
+    "missing": [("src/database/handler.cc",
+                 "\tco_return 0;   // no shard holds it: a miss is a value, not a throw\n",
+                 "\tthrow engine::Error(engine::errc::doc_not_found, \"Document not found\");\n")],
 }
 
 
