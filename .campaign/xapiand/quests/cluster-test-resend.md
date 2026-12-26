@@ -25,8 +25,8 @@ keep a single send.
   prints `placed_as`'s reason; schema_deadline and restore_deadline take another stop when `cache_drops(holder)`
   moved during the measured call: a job `--for A3` running those cases 10 times each beside a CPU load (the
   explorer's E1 load, at most 30 minutes).
-- A4 No product 503 is masked: the parity DELETE cases (delete_leader_down, _writers, _removed, _twice) keep a
-  single send, since their 503 is N1 (shard_map.cc:415), a product quest of its own: `[artifact]`
+- A4 [artifact] No product 503 is masked: the parity DELETE cases (delete_leader_down, _writers, _removed, _twice) keep a
+  single send, since their 503 is N1 (shard_map.cc:415), a product quest of its own:
   `docs/dev/flakes.md` names the rule and the N1 exclusion.
 - A5 The suite passes: the build-test check at the landed code.
 
