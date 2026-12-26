@@ -18811,6 +18811,21 @@
       "closed": "acknowledged to detent's lead; xapiand stays pinned at consensus 9093b49 until a branch suite at its landed commit",
       "id": "msg-1483",
       "text": "detent:follower-read-availability changes consensus's ReadIndex read path (probe send/ack in the lease step, keepalives carry the newest probe; include/consensus/core.h, worker.h), which campaign check lists under consensus:rpc-lane that xapiand:consensus-spki-pin consumes. No wire format change intended; it lands after a correctness review."
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T07:35:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T07:35:16",
+      "by": "campaign",
+      "closed": "converge ruling recorded for query-fixed-cost; design re-check launched",
+      "id": "msg-1484",
+      "settles": {
+        "todo": "8a45b711"
+      },
+      "text": "to do, critical path first:\ntodo: converge query-fixed-cost (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge query-fixed-cost --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge query-fixed-cost --ruling TEXT`"
     }
   ],
   "pins": [
