@@ -18739,6 +18739,18 @@
       "closed": "pool.h and tests/test_group_prepare.cc are in indexing-allocations' file set",
       "id": "msg-1473",
       "text": "indexing-allocations S5b (D3.3) needs two headers outside the file set: src/database/pool.h (ShardEndpoint::write_document :281 and do_replace_term :419 take the placement argument and the PreparedWrite's record/id slot) and src/database/shard.h (SliceWrite gains its placement in place of DB_SLOT_SHARDS on the document; Shard::replace_document_term passes it). Please add both; I start with the in-set half (engine/shard.h's PreparedWrite, serialize_into, finalise's result) meanwhile."
+    },
+    {
+      "announced": {
+        "at": "2026-12-25T12:16:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-25T12:16:05",
+      "by": "indexing-allocations",
+      "closed": "pool.h and tests/test_group_prepare.cc are in indexing-allocations' file set",
+      "id": "msg-1475",
+      "text": "indexing-allocations, addendum to msg-1473: D3.3 also needs tests/test_group_prepare.cc (it prepares then calls doc.serialize(); with the apply never writing the document it moves to serialize_into(bytes, prepared)). msg-1474's ruling (a) noted; consensus is at bc89f1a."
     }
   ],
   "pins": [
