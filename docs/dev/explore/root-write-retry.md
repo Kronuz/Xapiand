@@ -145,8 +145,51 @@ happened; that changes what the placement method sends, so it is the owner's cal
 
 ## Recommended quest
 
-FILL
+The hunt rows' N1 is closed by root-write-not-leader: the flakes note's item 5 and its table row should say so and
+cite this note. What remains is one outcome, `unknown`, that no load here produced. It is a correctness gap, not a
+flake: a delete that committed answers 503, and a client that sends it again gets 404 (`run` reads the tombstone,
+index_delete.cc:740-743) for the delete it made.
+
+One quest, `delete-unknown-reread`, risk normal:
+
+1. Files: src/database/index_delete.cc (`run`, the prototype's change without the probes); docs/mechanisms/index-delete.md
+   (its unknown row, :131) and docs/design/one-delete.md:25 ("Unknown after sending: as today (503)") say the delete
+   reads the outcome within its deadline; a test.
+2. Invariant (the class): a root write conditioned on a stamp and answered unknown is read back before its caller
+   answers. Sites on master:
+   - the delete's tombstone, `run` (index_delete.cc:749-753): the prototype;
+   - the leave's ack, `leave` (index_delete.cc:672-676): it throws on unknown, though its loop reads the record again
+     at the top; a re-read whose tombstone no longer names this node is the ack applied;
+   - the schema save, `SchemasLRU` (src/database/schemas_lru.cc:439-442): unknown answers 503; a read whose record
+     holds the schema it sent, at a newer version, is the save applied.
+   - `move_schema` (src/cluster/server.cc:594-599) answers unknown as a refusal (false); it is background work whose
+     caller tries again, so it is listed, not changed.
+3. Test: a fault hook at the tombstone's answer, the probe's two modes, as the fails-without: at master's code 48 of
+   48 case runs fail (F0), at the prototype none (F1). The existing `index_delete::step` hook (index_delete.cc:376-381)
+   names steps, not answers; the hook belongs beside it.
+4. Behavior that changes, for the lead to rule: a delete whose first send was unknown answers 204 when its read finds
+   any tombstone or no record, so two racing deletes may both answer 204 (delete_twice accepts it; today one answers
+   404). No durability change: the write is the same compare-and-set, sent at most again at the stamp read.
+
+Open, outside the quest:
+
+1. `Status::unavailable` for an unknown placement write (shard_map.cc:496) against its meaning (rpc.h:79-85): the
+   owner's call (see Wire).
+2. A proposed write whose read-back shows its own commit is answered `conflict` (membership_root.cc:959-962, the
+   `failed` branch), so `run` answers 404 for its own delete. It never came here (no `failed` submit in R0); the
+   decided-refusal hunt row (membership_root.cc:883-894 at root-write-not-leader's round 2) is its sibling.
+3. Nothing unproposed should answer unknown: the closed root group (`RootRecords::run`, membership_root.cc:1479-1481)
+   and `root()` unknown (server.cc:839-840) never proposed, so they are `unplaced`. None came here either.
 
 ## Jobs
 
-FILL_JOBS
+| Job | What | Commit | Result |
+|---|---|---|---|
+| 261225-224256-0f7ead | R0: the loaded set, traced | Xapiand:92d1040b6 | 26 rounds; the four cases 26 of 26; 0 DELETE 503s |
+| 261225-224447-5a5a22 | R1: the same at the prototype | Xapiand:5a959dc24 | R1_JOB |
+| 261225-231227-cfca26 | P0: the same at master before root-write-not-leader, untraced (control) | Xapiand:59a2e9705 | P0_JOB |
+| 261225-225611-de3608 | F0: the four cases, 6 rounds per injected unknown | Xapiand:5dedda317 | 0 of 48 passed, 48 DELETE 503s |
+| 261225-225612-c7b5a0 | F1: the same at the prototype | Xapiand:550133519 | 48 of 48 passed |
+
+The prototype and probes are on branch explore/xapiand/root-write-retry (the base probe at
+explore/xapiand/root-write-retry-base-fault). Only this note lands.
