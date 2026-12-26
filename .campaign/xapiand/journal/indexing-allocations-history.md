@@ -194,3 +194,46 @@ Doing entries trimmed from the journal, oldest first.
 - S2: `_pending_terms` is `PendingKeys`, views of the native document's key (stable: `native_` is a unique_ptr held by
   the pending Admitted until `apply_pending`'s swap clears the set) or of `NEW_NUMERIC_KEY`; N19's assert in `pend`.
 - S2: `doc_field` names a field under 128 bytes on the stack.
+- Fix round after the correctness review (CHANGES B1, B2; the lead's Decision of 2026-12-25): merged origin/master
+  (Xapiand:9c4c95b2b, no file of the set); B1 part one, msgpack pinned at c3a7b36 (msgpack main's head, holds the map
+  pool; Xapiand:43078e009); B2, `test_seal_stored_blobs` (Xapiand:9d6194fcc) with its mutant b2-blobs-heap
+  (Xapiand:35ab8c11a, refs/heads/mutant/indexing-allocations/b2-blobs-heap: objects with a stored blob prepared on the
+  heap, so they skip the region); N2's placeholder filled (job 261224-075321-832763: 219.38 / 363.81).
+
+
+- S6 pin bump (2026-12-25): merged origin/master at Xapiand:cbe17c803 (campaign files only: MAP, hunt, state, the
+  prospect-merge-positions journal and review); prospect pinned at 00012a9 (prospect-merge-positions: one positions
+  reader per merge input, reopened per term; de44b66), Xapiand:7e7eb1639. strata b0d2321f, consensus bc89f1a,
+  msgpack c3a7b36 unchanged; prospect's own pins did not move (0113374..00012a9 touches no CMake file).
+
+## Rulings of S5, S5b and S1 (moved from the journal)
+
+- msg-2 (the S5b probe's caller list, to the lead): informational; no caller was outside the set, nothing changed.
+
+- msg-1473, msg-1475: granted (pool.h, shard.h, test_group_prepare.cc in the set); S5b started. The lead's later
+  message put tests/test_engine_strata.cc in the set too (answering my msg-1, the finalise hook's change).
+- S5b, D3.3: prepare writes nothing into the document. `WriteArgs::record`/`id_slot` carry the caller's changes
+  (`issue_id`, `stage_blobs`), `finalise` returns a record (`std::optional<std::string>`), and the handler's id
+  placement is `IdPlacement`, an argument of `replace_document_term`/`do_replace_term`/`SliceWrite`, so
+  `DB_SLOT_SHARDS` is never written. `Document::get_data()` returns a view (the record finalise reads, no copy).
+  `serialize_into` sizes the log form in a first pass and writes it in a second. The group-less write and
+  `engine::Shard::write` apply `Document::logged` (the log form on the heap), one mechanism with the group path.
+  The failed push's restore goes away: the document never changed, so a retry stages from it again.
+- S5b probes run at a commit-tree ref (wip/indexing-allocations/s5b) while S5a's evidence jobs are queued at
+  661c87eb5, so the head does not move past them.
+
+- S5a (2026-12-25): merged origin/master (Xapiand:4e2bd4d86's shutdown-applies-race) clean at Xapiand:17ce08d80.
+  Pins: strata b0d2321f (strata main's head, holds 159c2ff6 and b0d2321f), prospect 0113374 (main's head),
+  consensus 2aa14c6 (the lead's). D4's arrays come from the transaction's `view_storage`, not a member vector: it is
+  strata's one storage for views, kept across a run's refills and freed when the group idles, so an open group holds
+  none of it (design D4 edited). The restamp keeps its `Data` decode (rare: a key's version moved since prepare).
+  The pin bump is two commits, not one: two tests outside the file set (msg-1472) follow in the next.
+- msg-1472: the lead added tests/test_group_chunk.cc and test_restore_batch.cc; their change is Xapiand:205c4ea1d.
+- msg-1474 (lead ruled (a)): consensus stays at bc89f1a here; 2aa14c6 needs cert-ca-replace's identity.cc
+  (src/cluster/identity.cc:372, probe 261225-120638-e3dfbe failed there). Reverted at Xapiand:661c87eb5.
+- Probe 261225-120506-745130 shows cancelled: `campaign job submit` replaced it when I queued 120638 at the
+  next commit (the tool's "a --quest job cancels the quest's queued jobs it replaces"); I ran no cancel. From here
+  a new probe goes in only after the previous one ends.
+- S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
+  The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
+  (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.

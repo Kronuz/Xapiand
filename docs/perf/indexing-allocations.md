@@ -156,3 +156,25 @@ The logs rows that move: "apply: transaction build" 37.64 to 0.00, "apply: Strat
 b0d2321f). Bytes allocated per document, logs: 165,536 to 158,307. The count run's throughput is not a timing: the
 interposer runs under load.
 
+
+## A3's proof at the head (S1 and S6's pins: msgpack c3a7b36, prospect 00012a9)
+
+`tests/test_indexing_restructure_a3.py`, the design's Proof of A3: per corpus, three loads of 4 × 1000-document
+requests, each a plain server (peak RSS, sampled every 0.2 s) and one under count_interpose (allocations per document,
+the request path and the merges apart, `sites_all.py`'s "merge (background)" layer); master gets three plain loads.
+It exits 1 when a median passes its bar or the head's RSS median passes master's plus 2 × (P + R + `width` × B) per
+open indexer. Release, macOS x86_64, at Xapiand:122c88325 beside master b5655c269 (job 261225-163659-fa7a05: PASS):
+
+| Corpus | Load 1 | Load 2 | Load 3 | Median: request path + merges = all | Bar |
+|---|---|---|---|---|---|
+| logs, 200,000 documents | 47.48 | 47.56 | 47.82 | 44.07 + 3.45 = 47.56 | 59.0 |
+| wiki, 50,000 documents | 83.38 | 83.64 | 83.57 | 72.71 + 10.84 = 83.57 | 91.1 |
+
+| Corpus | Head peak RSS, median of 3 | Master's | Bound (master + 2 × (P + R + `width` × B)) |
+|---|---|---|---|
+| logs | 390 MiB (399,764 KiB) | 392 MiB (401,524 KiB) | master + 70.2 MiB (71,851 KiB; R 136,545 bytes) |
+| wiki | 446 MiB (456,212 KiB) | 396 MiB (405,032 KiB) | master + 109.5 MiB (112,157 KiB; R 1,426,365 bytes) |
+
+At mutant a3-without-pins (Xapiand:803808752: the head with 59d2f6a69's msgpack 1e9aaaf and prospect 0113374) the
+same job fails, 90.77 per C-logs document and 125.18 per C-wiki article (261225-163825-10dfbf). The pins take 43.21
+and 41.61 off. The regions' peak is the region tests' row (S3, above): the server exposes no region stats.

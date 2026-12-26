@@ -12,17 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Fix round after the correctness review (CHANGES B1, B2; the lead's Decision of 2026-12-25): merged origin/master
-  (Xapiand:9c4c95b2b, no file of the set); B1 part one, msgpack pinned at c3a7b36 (msgpack main's head, holds the map
-  pool; Xapiand:43078e009); B2, `test_seal_stored_blobs` (Xapiand:9d6194fcc) with its mutant b2-blobs-heap
-  (Xapiand:35ab8c11a, refs/heads/mutant/indexing-allocations/b2-blobs-heap: objects with a stored blob prepared on the
-  heap, so they skip the region); N2's placeholder filled (job 261224-075321-832763: 219.38 / 363.81).
-
-- S6 pin bump (2026-12-25): merged origin/master at Xapiand:cbe17c803 (campaign files only: MAP, hunt, state, the
-  prospect-merge-positions journal and review); prospect pinned at 00012a9 (prospect-merge-positions: one positions
-  reader per merge input, reopened per term; de44b66), Xapiand:7e7eb1639. strata b0d2321f, consensus bc89f1a,
-  msgpack c3a7b36 unchanged; prospect's own pins did not move (0113374..00012a9 touches no CMake file).
-
 - Converge round (the lead's 2026-12-25 converge ruling; reviews/indexing-allocations-architecture.md sections 2-4):
   merged origin/master at Xapiand:765d7ca33 (campaign files only). CI: harness/async_allowlist.tsv classifies the
   Region's four lock sections (one row, count 4) and :5's lock_shard count is 24 (Xapiand:bf29849bd; async_check
@@ -33,11 +22,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the placed record on the document), refs/heads/mutant/indexing-allocations/. The A3 proof as a pass/fail test,
   tests/test_indexing_restructure_a3.py (Xapiand:0dff4cd42). S7 is out of the quest (hunt row): not started.
 
+- Converge round, the surviving guard mutant (a1e606): root-caused (Rulings), no seal change. Merged origin/master at
+  Xapiand:6fad13df5 (docs/dev/explore and campaign files; no src, tests, CMake or harness file since 122c88325). New
+  mutant guard-finalise-in-encode (Xapiand:ba61647a3, refs/heads/mutant/indexing-allocations/: the slice's encode chore
+  writes finalise's record back, src/database/shard.cc:1845). Docs: design D3.3's finalise row names both sites, L1.5
+  item 5 the document seal, S3's row the two finalise mutants; perf doc, "A3's proof at the head".
+
 ## Next
 
-1. The converge round's jobs (Evidence): the A3 proof at the head and its fails-without at Xapiand:59d2f6a69; the
-   Debug seal runs and both guard mutants; ASan, the Release tests with digests and the identity harness, the suite;
-   CI at the pushed head. Then docs/perf/indexing-allocations.md's rows and State "ready for review at <head>".
+1. The two guard mutants' jobs (Evidence, last A3 row). When both abort: State "ready for review at <head>".
 
 ## Blocked on
 
@@ -69,7 +62,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3, S5b (D3.3, L1.5's seal, N20, N21; Xapiand:096faf984) | pending: 261225-132951-6c81eb (Release: engine, group, turn, replay tests, counted prepare/take at the bound, identity harness), 261225-132953-2b69da (Release region tests: no growth after a swap, peak at 2 x generation), 261225-132955-b481d2 (Debug, the seal's assert), 261225-132957-cc4939 (ASan), 261225-133007-18204b (`--fails-without` at mutant/indexing-allocations/s5b-shards-slot, Xapiand:272de93b6: the shards slot written on the pended document), 261225-133013-5b47bc (`--fails-without` at s5b-finalise-on-doc, Xapiand:b9ed5cc08: finalise's record set on the document, Debug), verify build-test 261225-133029-456278. Measurement 261225-133022-518999 (counts by layer, beside 261225-123724-0d4eba). Probes 261225-124903-84c92f (full Debug build: 641 of 643 targets, the one error mine), 261225-132645-b873a3 (seal runs pass: 120 issued ids each, growth 0) |
 | A3, fix round (B1 part one: msgpack c3a7b36; B2: test_seal_stored_blobs; Xapiand:9d6194fcc) | passed, all 8 (count 561b50: logs 47.72, wiki 94.44 per document): probe 261225-135216-eb299e (full Release test build at the pin, keep going; the blob and one-shard seal runs). Each waits on the probe (`--after`): 261225-135425-be1e6c (Release region tests, the blob seal on 1 and 2 shards included), 261225-135430-24eace (`--fails-without` at mutant b2-blobs-heap, Xapiand:35ab8c11a: test_seal_stored_blobs must FAIL its count of blob documents pended in the region), 261225-135455-34f2bf (Debug: the seal's assert, region tests, engine_strata, group_prepare, apply), 261225-135457-8a8fa7 (ASan: apply over the log form, engine_strata, group_prepare, region tests), 261225-135500-6a1b2c (Release: engine, group, turn, replay tests with their digests, the counted prepare/take cells, the identity harness), verify build-test 261225-135511-e77bbc. Measurement 261225-135502-561b50 (counts_all.sh, as 261225-123724-0d4eba ran it; beside it and the base 261223-114700-822810). The S5b row's jobs still queued run at Xapiand:59d2f6a69, before the merge and the pin: their results no longer count at the head |
 | A3, S6 pin bump (prospect 00012a9; Xapiand:7e7eb1639) | pending: probe 261225-155755-e9435e (passed: the slot's .deps at prospect 00012a9). After it: 261225-155815-d29f39 (Release: engine, group, turn, replay tests with their digests, the counted cells, the identity harness; 6a1b2c's command), 261225-155817-565371 (ASan: 8a8fa7's command), verify build-test 261225-155912-2dbf0e. Measurement 261225-155811-b99835 (counts_all.sh as 561b50, $JOB_REF_CH at Xapiand:ec4e6d937; out counts-s6) |
-| A3, converge round (Xapiand:122c88325: the A3 proof, the Debug seal guard, the allowlist) | pending: 261225-163659-fa7a05 (the A3 proof, tests/test_indexing_restructure_a3.py, both corpora, beside master b5655c269), 261225-163825-10dfbf (its `--fails-without` at mutant a3-without-pins, Xapiand:803808752: 59d2f6a69's msgpack 1e9aaaf and prospect 0113374 at the head), both after 261225-163639-7d35bd (master's Release server built in the slot's ref-MASTER). 261225-163724-fa9cde (Debug: the seal runs with the guard, engine_strata, group_prepare, apply), 261225-163730-a1e606 (`--fails-without` at guard-finalise-on-doc, Xapiand:8bce09e6b: Debug test_seal_one_shard must abort), 261225-163737-fe8a45 (`--fails-without` at guard-b2-placed-record, Xapiand:81064e577: Debug test_seal_stored_blobs must abort), 261225-163740-2577bf (ASan, 8a8fa7's command), 261225-163744-bdf40a (Release tests, digests, counted cells, identity harness; 6a1b2c's command), verify build-test 261225-163747-6f7dc1 (RelWithDebInfo ASSERTS=ON: the guard over the whole suite). Cancelled by the tool, not me: 261225-163703-94d80e (the proof's fails-without at 59d2f6a69 itself: "its test changed", the script is not at that commit) |
+| A3, converge round (Xapiand:122c88325: the A3 proof, the Debug seal guard, the allowlist) | passed: 261225-163659-fa7a05 (the A3 proof: logs median 47.56, bar 59.0; wiki 83.57, bar 91.1; RSS within master's plus the bound; docs/perf/indexing-allocations.md), 261225-163825-10dfbf (its `--fails-without` at mutant a3-without-pins, Xapiand:803808752: FAIL, 90.77 / 125.18), both after 261225-163639-7d35bd; 261225-163724-fa9cde (Debug: the seal runs with the guard, engine_strata, group_prepare, apply), 261225-163737-fe8a45 (`--fails-without` at guard-b2-placed-record, Xapiand:81064e577: aborted), 261225-163740-2577bf (ASan), 261225-163744-bdf40a (Release tests, digests, counted cells, identity harness), verify build-test 261225-163747-6f7dc1. Survived, not evidence: 261225-163730-a1e606 (guard-finalise-on-doc under test_seal_one_shard, whose slice path never reaches the mutant's line; Rulings). Cancelled by the tool, not me: 261225-163703-94d80e |
+| A3, the guard's finalise mutants (head Xapiand:6fad13df5, code as 122c88325) | pending: JOBS_HERE |
 | S1 design, B1 (msgpack:4da816d; design at Xapiand:e77070809) | landed as msgpack-map-pool (msgpack:c3a7b36); its row's jobs: 261224-194342-a548d2, 261224-194344-8604d6, 261224-194345-453015, 261224-194346-bec0e6, 261224-162908-08eab6 |
 Probes at Xapiand:f26cd00ee (the ruled count's commit): 261224-115641-14e836 (counted, Release), 261224-115642-3f6a4a, 261224-115644-b49fc9 (superseded by the rows above; not cancelled, the lead's rule).
 
@@ -87,6 +81,22 @@ D1-D5, L1-L5, Limits, steps S0-S6 at 282.0 / 418.0,
 article; the remainder; Decisions; Revision 1); no code.
 
 ## Rulings I made
+
+- Converge, the surviving mutant guard-finalise-on-doc (job 261225-163730-a1e606): the job's run never executes the
+  mutant's line; the seal is right. Not the lead's suspicion: take seals the region and each pended document
+  (handler.cc:3649-3656) before `apply_range` runs (:3664), so every apply write follows the seal. `finish`
+  (strata/shard.cc:651-656) runs finalise only when `args.finalise` is set. On the group's slice path (restore_slice's
+  prepare, src/database/shard.cc:1789, `deferred` set) `do_replace_term` leaves it unset (:1341-1346) and the encode
+  chore finalises into `prepared.record` (:1842-1846). test_seal_one_shard sends every pended write through the slice
+  (one shard: new numeric ids placed {0, 1, floor} and replaces by `shard_did`, handler.cc:3466-3473), so the mutant
+  is dead code there (8791 checks, no abort). Ruled (a) with no seal change: the write-back is a D3.3 violation on a
+  pended document wherever it runs, and the guard asserts it on every path that reaches it. Not (b): `finish` runs
+  after the swap, never before `pend`; the inline path's documents (`prepare_inline`, handler.cc:3962) are not
+  pended, so D3.3 does not cover them. Evidence: the same mutant under test_seal_two_shards, whose new numeric ids
+  take the serial path (`apply_serial`, :3620; `replace_document_term`, no `deferred`, finalise in `finish`), must
+  abort; the slice's site gets its own mutant, guard-finalise-in-encode, under test_seal_one_shard.
+- Converge: no rerun of the Debug guard run, ASan, the Release tests or the suite (fa9cde, 2577bf, bdf40a, 6f7dc1):
+  the head's code is 122c88325's (`git diff 122c88325 HEAD -- src tests CMakeLists.txt harness` is empty).
 
 - Converge, the A3 fails-without: the tool refuses a fails-without at 59d2f6a69 itself (the script is not there; job
   94d80e cancelled, "its test changed"), so the mutant is the head with 59d2f6a69's CMakeLists.txt (msgpack 1e9aaaf,
@@ -110,36 +120,6 @@ article; the remainder; Decisions; Revision 1); no code.
 - Fix round: the blob seal test runs on one shard and on two, every object (replaces too) with a stored blob of 13 to
   312 bytes; it reads each back through `dump_document` (the volume read) and its record's locator (placed, volume
   >= 1, no bytes left).
-- msg-2 (the S5b probe's caller list, to the lead): informational; no caller was outside the set, nothing changed.
-
-- msg-1473, msg-1475: granted (pool.h, shard.h, test_group_prepare.cc in the set); S5b started. The lead's later
-  message put tests/test_engine_strata.cc in the set too (answering my msg-1, the finalise hook's change).
-- S5b, D3.3: prepare writes nothing into the document. `WriteArgs::record`/`id_slot` carry the caller's changes
-  (`issue_id`, `stage_blobs`), `finalise` returns a record (`std::optional<std::string>`), and the handler's id
-  placement is `IdPlacement`, an argument of `replace_document_term`/`do_replace_term`/`SliceWrite`, so
-  `DB_SLOT_SHARDS` is never written. `Document::get_data()` returns a view (the record finalise reads, no copy).
-  `serialize_into` sizes the log form in a first pass and writes it in a second. The group-less write and
-  `engine::Shard::write` apply `Document::logged` (the log form on the heap), one mechanism with the group path.
-  The failed push's restore goes away: the document never changed, so a retry stages from it again.
-- S5b probes run at a commit-tree ref (wip/indexing-allocations/s5b) while S5a's evidence jobs are queued at
-  661c87eb5, so the head does not move past them.
-
-- S5a (2026-12-25): merged origin/master (Xapiand:4e2bd4d86's shutdown-applies-race) clean at Xapiand:17ce08d80.
-  Pins: strata b0d2321f (strata main's head, holds 159c2ff6 and b0d2321f), prospect 0113374 (main's head),
-  consensus 2aa14c6 (the lead's). D4's arrays come from the transaction's `view_storage`, not a member vector: it is
-  strata's one storage for views, kept across a run's refills and freed when the group idles, so an open group holds
-  none of it (design D4 edited). The restamp keeps its `Data` decode (rare: a key's version moved since prepare).
-  The pin bump is two commits, not one: two tests outside the file set (msg-1472) follow in the next.
-- msg-1472: the lead added tests/test_group_chunk.cc and test_restore_batch.cc; their change is Xapiand:205c4ea1d.
-- msg-1474 (lead ruled (a)): consensus stays at bc89f1a here; 2aa14c6 needs cert-ca-replace's identity.cc
-  (src/cluster/identity.cc:372, probe 261225-120638-e3dfbe failed there). Reverted at Xapiand:661c87eb5.
-- Probe 261225-120506-745130 shows cancelled: `campaign job submit` replaced it when I queued 120638 at the
-  next commit (the tool's "a --quest job cancels the quest's queued jobs it replaces"); I ran no cancel. From here
-  a new probe goes in only after the previous one ends.
-- S1 B1: grow-only buckets over free lists for arrays (D2.1): no state, the same count, a refill skips two rehashes.
-  The candidate is a new msgpack branch, quest/xapiand/msgpack-map-blocks-b-grow-only (4da816d); map-ownership.md
-  (on the block model's branch, msgpack:a1e93c8) is left as the bake-off's record, its :138-140 superseded by D2.1.
-
 - Revision 4: the group-less write applies from its log form (not a heap copy): one apply input for both paths; it
   runs only on pools without the server's groups (manager.cc:551), so A3's load never takes it.
 - Revision 4: `DB_SLOT_SHARDS` leaves the document (a placement argument), since its only reader is shard.cc:1216 and
