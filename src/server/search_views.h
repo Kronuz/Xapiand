@@ -268,4 +268,5 @@ namespace request_caches {
 std::size_t accept_sets_built() noexcept;   // Accept sets parsed and built from a header value
 std::size_t summaries_found() noexcept;     // latency summary children looked up in their family
 std::size_t quiet_passes() noexcept;        // reads that passed their gates at once, no delete pending
+std::size_t missing_by_value() noexcept;    // GET and HEAD lookups that found no document, answered without a throw
 }  // namespace request_caches

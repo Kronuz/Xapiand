@@ -186,6 +186,7 @@ part_of(const Request& /*request*/)
 // emitted through the library's ResponseWriter, which frames the bytes and applies the
 // negotiated Content-Encoding. Forward-declared here since prepare()/views call them above.
 static void write_status_response(Request& request, enum http_status status, const std::string& message = "", std::optional<engine::rev> current_version = std::nullopt);
+static void write_document_not_found(Request& request);
 static void write_http_response(Request& request, enum http_status status, const MsgPack& obj = MsgPack(), const std::string& location = "", const ct_type_t& ct_type = no_type);
 
 // The ~23 endpoint views lifted off HttpClient `this` (Leg 2 stage 3c-3). Their
@@ -1031,7 +1032,12 @@ document_exists_view(Request& request)
 	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a read creates no index
 	db_handler.routed_shard = shard;
 
-	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
+	const auto did = co_await db_handler.get_docid(request.path_parser.get_id());
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
+	co_await db_handler.get_document(did).validate();
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1813,6 +1819,9 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 
 	// Retrive document ID
 	auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2563,8 +2572,11 @@ retrieve_document_view(Request& request)
 	db_handler.routed_shard = shard;
 
 	// Retrive document ID
-	engine::docid did;
-	did = co_await db_handler.get_docid(id);
+	const auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2942,6 +2954,24 @@ write_status_response(Request& request, enum http_status status, const std::stri
 		response[VERSION_FIELD_NAME] = *current_version;  // a version conflict's: what to expect next, 0 for no document
 	}
 	write_http_response(request, status, response);
+}
+
+
+static std::atomic<std::size_t> missing_documents{0};
+
+std::size_t
+request_caches::missing_by_value() noexcept
+{
+	return missing_documents.load(std::memory_order_relaxed);
+}
+
+
+// What a lookup that found no document answers: the response its doc_not_found error maps to (catch_http_errors).
+static void
+write_document_not_found(Request& request)
+{
+	missing_documents.fetch_add(1, std::memory_order_relaxed);
+	write_status_response(request, HTTP_STATUS_NOT_FOUND, std::string(http_status_str(HTTP_STATUS_NOT_FOUND)) + ": Document not found");
 }
 
 

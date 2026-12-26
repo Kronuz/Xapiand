@@ -1046,6 +1046,9 @@ DatabaseHandler::dump_document(std::string_view document_id)
 	L_CALL("DatabaseHandler::dump_document()");
 
 	auto did = co_await get_docid(document_id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 	co_return co_await dump_document(did);
 }
 
@@ -2014,6 +2017,9 @@ DatabaseHandler::get_document(std::string_view document_id)
 
 	const auto term_id = co_await get_prefixed_term_id(document_id);
 	did = co_await get_docid_term(term_id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 	co_return Document(did, this);
 }
 
@@ -2024,6 +2030,9 @@ DatabaseHandler::get_document_term(const std::string& term_id)
 	L_CALL("DatabaseHandler::get_document_term({})", repr(term_id));
 
 	auto did = co_await get_docid_term(term_id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 	co_return Document(did, this);
 }
 
@@ -2115,7 +2124,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
 		std::rethrow_exception(eptr);
 	}
 
-	throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	co_return 0;   // no shard holds it: a miss is a value, not a throw
 }
 
 

@@ -502,6 +502,48 @@ void test_a_read_schema_is_built_once_per_version() {
 	CHECK_FALSE(has(user, "\"color\""));
 }
 
+
+// ---- change 6: not found by value ----
+
+// A GET or HEAD of an id no document has answers 404 by value, in the bytes the not-found throw answers with (a
+// docid no document has still raises it, from the shard's read); a write of a new id and the reads of the documents
+// that exist answer as before.
+void test_a_missing_document_answers_by_value() {
+	RunningNode node("query_fixed_cost_missing");
+	REQUIRE(node.ready());
+	Connection conn(node.port());
+	REQUIRE(ok(conn.call("PUT", "/miss/1?commit", R"({"user": "one"})")));
+
+	const auto missing = request_caches::missing_by_value();
+	const auto thrown = conn.call("GET", "/miss/&999");   // a docid: the shard's read raises doc_not_found
+	CHECK_EQ(thrown.status, 404);
+	CHECK_EQ(request_caches::missing_by_value(), missing);
+	const auto absent = conn.call("GET", "/miss/2");
+	CHECK_EQ(absent.status, 404);
+	CHECK_EQ(absent.header("Content-Type"), thrown.header("Content-Type"));
+	CHECK_EQ(absent.body, thrown.body);
+	CHECK(has(absent.body, "Not Found: Document not found"));
+	CHECK_EQ(request_caches::missing_by_value(), missing + 1);
+
+	const auto head_thrown = conn.call("HEAD", "/miss/&999");
+	const auto head_absent = conn.call("HEAD", "/miss/2");
+	CHECK_EQ(head_thrown.status, 404);
+	CHECK_EQ(head_absent.status, 404);
+	CHECK_EQ(head_absent.header("Content-Length"), head_thrown.header("Content-Length"));
+	CHECK_EQ(head_absent.header("Content-Type"), head_thrown.header("Content-Type"));
+	CHECK_EQ(request_caches::missing_by_value(), missing + 2);
+
+	CHECK_EQ(conn.call("GET", "/miss/1").status, 200);
+	CHECK_EQ(conn.call("HEAD", "/miss/1").status, 200);
+	REQUIRE(ok(conn.call("PUT", "/miss/2?commit", R"({"user": "two"})")));   // its lookup found none, by value
+	const auto written = conn.call("GET", "/miss/2");
+	CHECK_EQ(written.status, 200);
+	CHECK(has(written.body, "two"));
+	CHECK_EQ(conn.call("HEAD", "/miss/2").status, 200);
+	CHECK_EQ(request_caches::missing_by_value(), missing + 2);
+	CHECK_EQ(conn.call("GET", "/miss/").status, 200);   // the index's settings: its record is found
+}
+
 }  // namespace
 
 TEST_MAIN(
@@ -509,5 +551,6 @@ TEST_MAIN(
 	test_a_read_waits_out_a_pending_delete_and_passes_at_once_otherwise,
 	test_a_latency_summary_child_is_found_once_per_reactor,
 	test_a_read_resolves_from_the_cached_entry_across_its_lifecycle,
-	test_a_read_schema_is_built_once_per_version
+	test_a_read_schema_is_built_once_per_version,
+	test_a_missing_document_answers_by_value
 )
