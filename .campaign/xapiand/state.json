@@ -39667,7 +39667,39 @@
         "tests/test_engine_strata.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-25T23:48:12",
+          "ci": {
+            "carried": true,
+            "commit": "1d76670e6cfdea08ee1afd5fc68b09ff7a58dd8c",
+            "runs": [
+              51885647066
+            ]
+          },
+          "commit": "23e2430702dca1209476d127530fc971b0560603",
+          "criteria": {
+            "A3": "261225-204412-6c7121 (passed at c0b578800f64; only 1 merge from main since, none touching its files), 261225-204355-a223b2 (passed at c0b578800f64; only 1 merge from main since, none touching its files), 261225-204357-6f795d (passed at c0b578800f64; only 1 merge from main since, none touching its files), 261225-204406-5924b2 (passed at c0b578800f64; only 1 merge from main since, none touching its files), 261225-204359-75e669 (passed at c0b578800f64; only 1 merge from main since, none touching its files); fails without: 261224-120300-8a27c8, 261224-120314-c07542, 261224-120321-bc67d7, 261224-120331-6b3062, 261224-130344-8b42aa, 261224-130351-5cbe16, 261224-130358-457731, 261224-130405-c84b78, 261225-123703-6d3260, 261225-123709-52dbb6, 261225-133007-18204b, 261225-163737-fe8a45, 261225-191204-f4fbf0, 261225-192720-532263, 261225-192725-310a2a, 261225-204403-2d93aa, 261225-204410-9237f4"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "1d76670e6cfdea08ee1afd5fc68b09ff7a58dd8c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261225-204412-6c7121",
+              "level": "light",
+              "seconds": 1789.2,
+              "state": "done",
+              "what": "indexing-allocations check build-test at 1d76670e6cfd"
+            }
+          ],
+          "final": true,
+          "from": "4ce0082dca41db7ba24e1a35e44ddc60964db32d",
+          "reason": "",
+          "tested": "23e2430702dca1209476d127530fc971b0560603"
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
@@ -39684,6 +39716,18 @@
           "closed": "added tests/test_engine_strata.cc to the file set; send the full-build list in one message",
           "id": "msg-1",
           "text": "D3.3 changes engine::WriteArgs::finalise to return the record (it no longer touches the document): tests/test_engine_strata.cc:100 sets a finalise that adds a term to the document, so it needs the file set (the hook becomes a record change, checked on the stored data). A full test build may name more callers of prepare's old stamping; I will list them in one message after it."
+        },
+        {
+          "announced": {
+            "at": "2026-12-25T13:17:50",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "23e2430702dc",
+          "at": "2026-12-25T13:17:50",
+          "by": "indexing-allocations contributor",
+          "id": "msg-2",
+          "text": "Full-build caller list for D3.3 (probe 261225-124903-84c92f, Debug, every test target, keep going): 641 of 643 targets built; the one error was my own include in tests/test_indexing_restructure_region.cc. No caller outside the set: tests/test_engine_strata.cc (granted) was the only one."
         }
       ],
       "milestone": "first-release",
@@ -39691,9 +39735,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure) (split from indexing-throughput)",
-      "updated": "2026-12-25T22:02:15",
+      "updated": "2026-12-25T23:50:00",
       "worktree": "../Xapiand-wt/xapiand/indexing-allocations"
     },
     "indexing-restructure": {
