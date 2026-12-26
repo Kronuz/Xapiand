@@ -471,14 +471,15 @@ void test_a_read_schema_is_built_once_per_version() {
 	}
 	CHECK_EQ(DatabaseHandler::read_schemas_built(), built);   // every read shared its index's Schema
 
-	// A new field: the next read builds the new version once, and finds it.
+	// A new field: the next read builds the new version once, and finds it; the reads after share it.
 	REQUIRE(ok(conn.call("PUT", "/sch/2?commit", R"({"color": "blue", "size": 3})")));
-	CHECK_EQ(count("sch", "size:3"), 1);
-	CHECK(has(info(conn, "/sch/"), "\"size\""));
 	built = DatabaseHandler::read_schemas_built();
 	CHECK_EQ(count("sch", "size:3"), 1);
+	CHECK_EQ(DatabaseHandler::read_schemas_built(), built + 1);
+	CHECK(has(info(conn, "/sch/"), "\"size\""));
+	CHECK_EQ(count("sch", "size:3"), 1);
 	CHECK_EQ(count("sch", "color:blue"), 1);
-	CHECK_EQ(DatabaseHandler::read_schemas_built(), built);
+	CHECK_EQ(DatabaseHandler::read_schemas_built(), built + 1);
 
 	// `sch` deleted while `sch/user` lives, then recreated with `color` an integer.
 	CHECK_EQ(conn.call("DELETE", "/sch/").status, 204);

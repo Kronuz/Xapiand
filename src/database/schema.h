@@ -556,14 +556,24 @@ struct IndexPlan;
 
 // The values a document's walk collects for its slots (docs/design/indexing-allocations.md, D3.2): every value's bytes
 // in one buffer and a flat list of (slot, offset, size) over it, sorted and deduplicated per slot when the document
-// takes them. It keeps its capacity across the documents its schema prepares.
+// takes them. Its buffers are the thread's, lent for one walk, so the capacity outlives each schema.
 class SlotValues {
 public:
-	// Its buffers come from, and go back to, the thread's spare: a schema per prepare round keeps the capacity.
-	SlotValues() noexcept;
-	~SlotValues();
+	SlotValues() noexcept = default;
 	SlotValues(const SlotValues&) = delete;
 	SlotValues& operator=(const SlotValues&) = delete;
+
+	// Lends `values` the thread's spare buffers for one synchronous section (never across a co_await) and takes them
+	// back: outside a lease a SlotValues holds none of them, so a schema a cache keeps outlives no thread's spare.
+	class Lease {
+		SlotValues& values_;
+
+	public:
+		explicit Lease(SlotValues& values) noexcept;
+		~Lease();
+		Lease(const Lease&) = delete;
+		Lease& operator=(const Lease&) = delete;
+	};
 
 	// A collected value, as StringList::serialize reads one.
 	struct Value {
@@ -635,6 +645,7 @@ private:
 		std::string bytes;
 		std::vector<Entry> entries;
 		std::vector<Value> values;
+		bool lent = false;
 	};
 
 	static Buffers& spare() noexcept;
