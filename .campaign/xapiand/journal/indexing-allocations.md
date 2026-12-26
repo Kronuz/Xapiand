@@ -1,6 +1,6 @@
 # indexing-allocations: journal
 
-State: waiting on jobs 261225-163639-7d35bd 261225-163659-fa7a05 261225-163825-10dfbf 261225-163724-fa9cde 261225-163730-a1e606 261225-163737-fe8a45 261225-163740-2577bf 261225-163744-bdf40a 261225-163747-6f7dc1 (and S6's 261225-155811-b99835 261225-155817-565371 261225-155912-2dbf0e): the converge round at Xapiand:122c88325
+State: ready for review: the guard mutants' round at Xapiand:ef4d1b38a (code as 122c88325)
 Quest: .campaign/xapiand/quests/indexing-allocations.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
