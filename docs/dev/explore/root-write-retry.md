@@ -21,9 +21,9 @@ logged the DELETE 503; of 63 at a commit with it, none did. At the old rate, 0 o
 What master still answers as 503 is one outcome: a tombstone write that was proposed and whose outcome the root
 cannot read back, `unknown`. index_delete answers it at once (src/database/index_delete.cc:751-753), though the
 tombstone is a compare-and-set at the stamp read, so it can be read and, if absent, sent again. The prototype does
-that (Xapiand:5a959dc24, one function). Under the suite load the reproduction saw RESULT_R0 at master and RESULT_R1 at
-the prototype. With an unknown answer injected into each delete's first send, master failed RESULT_F0 and the
-prototype RESULT_F1.
+that (Xapiand:5a959dc24, one function). Under the suite load the reproduction saw no DELETE 503 at master in 26 rounds (no unknown
+outcome came), and RESULT_R1 at the prototype. With an unknown answer injected into each delete's first send, master
+failed 48 of 48 case runs with the 503 and the prototype passed 48 of 48.
 
 The fix changes no consensus or cluster wire message and no message's meaning: it is local to the coordinator's
 `index_delete::run`, reading with the existing placement `record` op and sending the existing `attributes` op again.
@@ -116,7 +116,20 @@ An unknown outcome is rare under the reproduction's load, so the mechanism is al
 tombstone send of each delete of a multi-node index answer unknown, after committing (`committed`) or without being
 sent (`lost`). The four cases ran 6 rounds per mode (`fault_job.sh 6`).
 
-TABLE_F
+| | F0 master's code (+trace, +fault) | F1 prototype (+trace, +fault) |
+|---|---|---|
+| commit; job | Xapiand:5dedda317; 261225-225611-de3608 | Xapiand:550133519; 261225-225612-c7b5a0 |
+| `committed`: case runs passed | 0 of 24 (each case 0 of 6) | 24 of 24 |
+| `lost`: case runs passed | 0 of 24 | 24 of 24 |
+| DELETE 503 "did not answer the delete" | 48 | 0 |
+| faults injected, `committed`; `lost` | 30; 30 | 29; 30 |
+| after `committed`: the read again | - | 29 tombstones: 204 |
+| after `lost`: the read again; the second send | - | 34 reads at the stamp; 24 applied, 4 conflicts (delete_twice's other delete won; read again, a tombstone) |
+
+Master answers each injected unknown 503 within 0.0-3.6 s (the leader_down case waits for the next leader first),
+and under `lost` the index then stays: the later checks find the deleted documents back. The prototype answers 204 in
+every run. A `lost` delete in delete_twice whose second read finds the other delete's tombstone answers 204, not
+404; the case accepts both.
 
 ## Wire
 
