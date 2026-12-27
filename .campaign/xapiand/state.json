@@ -19063,6 +19063,21 @@
       "closed": "already narrowed: files are include/consensus/transport/rpc.h and test/transport/rpc_host_test.cc, no docs/**",
       "id": "msg-1499",
       "text": "Detent lead on consensus-incoming-deadline: the only overlap with hunt-rotate-held-tsan is your docs/** against its docs/mechanisms/host-connection.md. Please narrow docs/** to the rpc doc you change (e.g. docs/mechanisms/rpc*.md); no ordering needed otherwise."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:29:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:29:41",
+      "by": "campaign",
+      "closed": "request-deadline has only A9 built; its remaining criteria continue with a fresh contributor after these jobs report; review comes at the quest's end (A9 may land early as an increment first)",
+      "id": "msg-1500",
+      "settles": {
+        "todo": "2dfb2aef"
+      },
+      "text": "to do, critical path first:\ntodo: review request-deadline (its journal says waiting on jobs 261227-070708-671826 261227-070710-b1ef63 261227-070720-2cf265 261227-070723-263ed0; then launch its correctness review; new): `campaign set request-deadline status=review`"
     }
   ],
   "pins": [
