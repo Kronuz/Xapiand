@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on jobs 261227-070641-4a6518 261227-070645-cdc274 261227-070647-0207e5 261227-070651-727ebe 261227-070655-389e3e 261227-070657-a77bab 261227-070704-36eef5 261227-070909-fa1823 261227-070909-930033 261227-070909-2356b6 261227-070910-c2dcd7 261227-070910-3452ee 261227-070910-0ac9b6
+State: ready for review at 3354f48a6
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,19 +12,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Round 12, the class (D18 is D16's one unit up): "an oracle counts only runs of a unit that contains it; no retry moves a unit's edge". Sites (architecture review section 2's table) and what each became:
-  1. :1549-1555 `rotate_aborted` against `want`: unchanged, now exact: one generation per rotating end, so `want` (1 at slow-stream's rotated receiver, `rotated_ends[0]`, else 0) is the whole count.
-  2. the void returns before :1471-1506: deleted; every generation runs every check (rotated, blob by value, settle, one CA, unverified 0 across settle, window).
-  3. `outside`: excludes every generation's stream span; one set per case (perf note says so; earlier rows keep their own-span definition).
-  4. `load.failures` over the case: unchanged, holds (no voided generation feeds it).
-  5. TIMEOUT 400: unchanged; no rerun adds a replacement (rotate-stall 2 generations, 119.5 s on CI; slow-stream 1).
-  6. `led` fixed once: re-found per generation and stream (`stall_leader`); `sender` stays (holds no copy, never leads).
-  7. stall-control's `one_retry(stream)`: a direct send, once; a 503 fails, named A9.
-  8. `retry-rule`: deleted, with its CTest entry and mutants; nothing left to test (`grep -n "one_retry\|record_retry\|voided"` on the file finds nothing).
+- Round 13, correctness review (CHANGES at 1a52ffe93), fixes at 5bf6a930f, master merged at 3354f48a6 (campaign files only):
+  - C1 (blocking): CaDriver's clock belongs to one term, named by its `full_at` (`term()`: `full_at` while `leads()`, else none). The record callback decides only if `term()` still equals the term that issued the read (ca_replace.cc tick's callback); a tick whose term differs from `term_` (off the lead, or re-elected between ticks) clears the clock first (`forget()`); `committed()` stamps `term_`. Class: "the driver acts only on a guard true when it acts". Sites: (1) the record callback's decide (the review's probe), (2) the same callback's `observe` start, `full` captured at the tick (a re-election during the read moves it), (3) the clock kept across a re-election between two ticks (no tick saw `!leads`: the old term's start, progress and `signed_` survived), (4) the advance callback: `committed(*after)` records a commit that happened, and the step's start is its answer time, which only lengthens the step; no decision, unchanged. Tests: unit `driver`'s `driver_terms`, one row per site 1-3 (advances 0 after the lead moved; advances 0, no read before the new `full_at`, `known` false after a re-election mid-read; `start` = the new term's `full_at` after a re-election between ticks). Mutants: record-guard-r13 c6c06cfe5 (FAIL :849, :859), tick-term-r13 90dcd32f4 (FAIL :862, :875), both checked locally.
+  - C2: `read_ca_file` returns `CaRead{file, refusal}`: `open(O_RDONLY|O_NONBLOCK|O_CLOEXEC)`, `fstat` S_ISREG, read capped at `ca_file_cap` (64 KiB); refusals `<path> does not read`, `is not a regular file`, `is larger than 64 KiB`, answered 400 by server.cc. Unit `newca`: missing, a directory, /dev/zero, a FIFO with no writer, cap + 1 refused; exactly the cap read. Allowlist row 114 re-anchored (5 hits); async_check --strict clean.
+  - C4: live reads each running node's `--local` once; a node that does not answer fails the check by name.
+  - C3: unchanged (the lead's ruling).
 
 ## Next
-1. Evidence round at the head (Evidence, round 12): slow-stream, rotate-stall, stall-control, their mutants, the suite.
-2. The design re-check of the converge ruling's code (the lead launches it), then correctness.
+1. Round 13 evidence at 3354f48a6: driver_terms and its two mutants, the C2 units, slow-stream and rotate-stall, the suite (Evidence, round 13).
+2. The lead's `campaign accept cert-ca-replace correctness --confirm C1=<suite job>`.
 
 ## Blocked on
 
