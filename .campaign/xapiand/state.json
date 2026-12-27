@@ -19019,6 +19019,26 @@
         "todo": "80b2e231"
       },
       "text": "to do, critical path first:\ntodo: converge cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:51:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:51:28",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1497",
+      "items": {
+        "request-deadline": "frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
+      },
+      "settles": {
+        "start": [
+          "request-deadline"
+        ]
+      },
+      "text": "set request-deadline: unlocks frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
     }
   ],
   "pins": [
@@ -57322,6 +57342,8 @@
     "request-deadline": {
       "accepted": {},
       "after": [],
+      "base": "6c26ac76372abee480403e5080aa2c9c65db33cc",
+      "branch": "quest/xapiand/request-deadline",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -57415,9 +57437,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T06:51:28"
+      "updated": "2026-12-27T06:51:32",
+      "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
       "accepted": {},
