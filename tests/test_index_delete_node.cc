@@ -36,6 +36,8 @@
 //   (N24, C3).
 // - The first token opens a closed node's port in place under writes, creates and deletes: every answer is 2xx, 404
 //   or 503 with Retry-After, and no acknowledged write is lost (one-delete D8).
+// - A root write answered unknown (the delete's tombstone, the leave's ack, the schema save) is read back before its
+//   caller answers, sent at most once more and never past its deadline (delete-unknown-reread).
 
 #include "test_harness.h"
 #include "utils_node.h"
@@ -48,6 +50,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -64,6 +67,7 @@
 
 #include <asio/post.hpp>
 
+#include "cluster/bounds.h"
 #include "cluster/control.h"
 #include "cluster/fan_out.h"
 #include "cluster/groups.h"
@@ -994,6 +998,320 @@ void test_an_absent_delete_keeps_a_create_made_meanwhile() {
 	CHECK(got.body.find("\"user\"") != std::string::npos);
 }
 
+// ---- A root write answered unknown is read back (delete-unknown-reread) ----
+
+// The fault seam on the root write `write` of index `index`: its first `faulted` sends answered unknown by `mode`. It
+// keeps each send's number and whether any was made at or past its deadline.
+class Faults {
+public:
+	Faults(std::string write, std::string index, index_delete::Fault mode, int faulted = 1) {
+		index_delete::fault = [this, write = std::move(write), index = std::move(index), mode, faulted](std::string_view w, std::string_view path, int send, std::chrono::steady_clock::time_point deadline) {
+			if (w != write || path != index) {
+				return index_delete::Fault::none;
+			}
+			std::lock_guard<std::mutex> lk(mtx_);
+			sends_.push_back(send);
+			late_ = late_ || std::chrono::steady_clock::now() >= deadline;
+			return static_cast<int>(sends_.size()) <= faulted ? mode : index_delete::Fault::none;
+		};
+	}
+	~Faults() { index_delete::fault = nullptr; }
+
+	std::vector<int> sends() const {
+		std::lock_guard<std::mutex> lk(mtx_);
+		return sends_;
+	}
+	bool late() const {
+		std::lock_guard<std::mutex> lk(mtx_);
+		return late_;
+	}
+
+private:
+	mutable std::mutex mtx_;
+	std::vector<int> sends_;
+	bool late_ = false;
+};
+
+std::string numbers(const std::vector<int>& sends) {
+	std::string out;
+	for (const auto send : sends) {
+		out += (out.empty() ? "" : ",") + std::to_string(send);
+	}
+	return "[" + out + "]";
+}
+
+using RootOutcome = cluster::membership::RootRead::Outcome;
+
+RootOutcome root_read(const std::string& index) {
+	return engine::sync_wait(XapiandManager::manager()->cluster_server->read(index, cluster::unrequested)).outcome;
+}
+
+// index_delete::run of `index` on the pool's control loop, waited for: its answer, or the error it raised.
+struct Ran {
+	std::optional<bool> answer;
+	std::string raised;
+};
+Ran run_delete(const std::string& index, cluster::WaitBound bound, bool coordinator) {
+	auto& pool = *XapiandManager::manager()->database_pool;
+	auto out = std::make_shared<Ran>();
+	auto ended = std::make_shared<std::atomic<bool>>(false);
+	pool.run_detached([](DatabasePool& pool, std::string index, cluster::WaitBound bound, bool coordinator, std::shared_ptr<Ran> out, std::shared_ptr<std::atomic<bool>> ended) -> task::task<void> {
+		try {
+			out->answer = co_await index_delete::run(pool, index, bound, {}, coordinator);
+		} catch (const engine::Error& error) {
+			out->raised = error.description();
+		} catch (const std::exception& exc) {
+			out->raised = exc.what();
+		}
+		ended->store(true);
+	}(pool, index, bound, coordinator, out, ended));
+	CHECK(eventually([&] { return ended->load(); }, 20s));
+	return *out;
+}
+
+// A DELETE whose tombstone answers unknown reads the record again: after `committed` it finds the tombstone and answers
+// 204, after `lost` it finds the record at the stamp and sends once more, at that stamp. Either way the index is gone,
+// its record erased by the leave, the tombstone sent at most twice and inside the request's deadline.
+void test_an_unknown_tombstone_is_read_back() {
+	CHECK(XapiandManager::manager()->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone
+	for (const auto mode : {index_delete::Fault::committed, index_delete::Fault::lost}) {
+		const std::string index = mode == index_delete::Fault::committed ? "tombcommitted" : "tomblost";
+		write_old(index);
+		Faults faults("tombstone", index, mode);
+		const auto deleted = call("DELETE", "/" + index + "/");
+		const auto sends = faults.sends();
+		std::fprintf(stderr, "  %s: DELETE %d, tombstone sends %s\n", index.c_str(), deleted.status, numbers(sends).c_str());
+		show("delete", deleted);
+		CHECK_EQ(deleted.status, 204);
+		CHECK(sends == (mode == index_delete::Fault::committed ? std::vector<int>{0} : std::vector<int>{0, 1}));
+		CHECK_FALSE(faults.late());
+		CHECK(root_read(index) == RootOutcome::absent);   // the leave, inline, erased it
+		CHECK_EQ(call("GET", "/" + index + "/1").status, 404);
+		CHECK_EQ(call("DELETE", "/" + index + "/").status, 404);
+	}
+}
+
+// A tombstone whose every send answers unknown is sent twice, never more, and the DELETE answers 503 naming the outcome
+// unknown; nothing was sent, so the index serves whole.
+void test_an_unknown_tombstone_is_sent_once_more() {
+	write_old("tombtwice");
+	Faults faults("tombstone", "tombtwice", index_delete::Fault::lost, 100);
+	const auto deleted = call("DELETE", "/tombtwice/");
+	const auto sends = faults.sends();
+	std::fprintf(stderr, "  DELETE %d (%s), tombstone sends %s\n", deleted.status, deleted.body.substr(0, 200).c_str(), numbers(sends).c_str());
+	CHECK_EQ(deleted.status, 503);
+	CHECK(deleted.body.find("outcome is unknown") != std::string::npos);
+	CHECK(sends == (std::vector<int>{0, 1}));
+	CHECK_FALSE(faults.late());
+	CHECK(root_read("tombtwice") == RootOutcome::present);
+	CHECK_EQ(call("GET", "/tombtwice/1").status, 200);
+}
+
+// A tombstone answered unknown is not sent again past the request's deadline: the read after its first send finds the
+// record at the stamp, the step before the second send outlasts the 2 s bound, and the delete raises not_available
+// with nothing sent again.
+void test_an_unknown_tombstone_is_not_sent_past_the_deadline() {
+	write_old("tomblate");
+	Faults faults("tombstone", "tomblate", index_delete::Fault::lost, 100);
+	const auto deadline = std::chrono::steady_clock::now() + 2s;
+	std::atomic<int> tombstonings{0};
+	index_delete::step = [&](std::string_view step) -> task::task<void> {
+		if (step == "tombstoning" && tombstonings++ == 1) {
+			std::this_thread::sleep_until(deadline + 100ms);   // the reactor held past the bound, after the read
+		}
+		co_return;
+	};
+	const auto ran = run_delete("tomblate", cluster::testing::Bounds::until(deadline), true);
+	index_delete::step = nullptr;
+	const auto sends = faults.sends();
+	CHECK_EQ(tombstonings.load(), 2);   // the second send's step: its read answered inside the bound
+	std::fprintf(stderr, "  the delete: %s, tombstone sends %s\n", ran.answer ? (*ran.answer ? "true" : "false") : ran.raised.c_str(), numbers(sends).c_str());
+	CHECK_FALSE(ran.answer.has_value());
+	CHECK(ran.raised.find("did not answer") != std::string::npos);
+	CHECK(sends == (std::vector<int>{0}));
+	CHECK(root_read("tomblate") == RootOutcome::present);
+	CHECK_EQ(call("GET", "/tomblate/1").status, 200);
+}
+
+// A leave whose ack answers unknown reads the record again. The DELETE's own leave, its ack `lost`, finds this node
+// still named and acks once more: the record is erased when the DELETE answers. A holder's leave (a relayed DELETE),
+// its ack `committed` on a tombstone a failed leave left, finds the record erased and answers that it left.
+void test_an_unknown_ack_is_read_back() {
+	CHECK(XapiandManager::manager()->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone its holders leave
+	{
+		write_old("acklost");
+		Faults faults("ack", "acklost", index_delete::Fault::lost);
+		const auto deleted = call("DELETE", "/acklost/");
+		const auto sends = faults.sends();
+		std::fprintf(stderr, "  acklost: DELETE %d, ack sends %s\n", deleted.status, numbers(sends).c_str());
+		CHECK_EQ(deleted.status, 204);
+		CHECK(sends == (std::vector<int>{0, 1}));
+		CHECK_FALSE(faults.late());
+		CHECK(root_read("acklost") == RootOutcome::absent);
+	}
+	write_old("ackcommitted");
+	index_delete::step = [](std::string_view step) -> task::task<void> {
+		if (step == "acking") {
+			throw engine::Error(engine::errc::internal, "the test: the leave fails before its ack");
+		}
+		co_return;
+	};
+	const auto deleted = call("DELETE", "/ackcommitted/");
+	index_delete::step = nullptr;
+	CHECK_EQ(deleted.status, 204);
+	CHECK(root_read("ackcommitted") == RootOutcome::present);   // the tombstone, naming this node
+	Faults faults("ack", "ackcommitted", index_delete::Fault::committed);
+	const auto ran = run_delete("ackcommitted", cluster::unrequested, false);
+	const auto sends = faults.sends();
+	std::fprintf(stderr, "  ackcommitted: the leave %s, ack sends %s\n", ran.answer ? (*ran.answer ? "true" : "false") : ran.raised.c_str(), numbers(sends).c_str());
+	CHECK(ran.answer == std::optional<bool>(true));
+	CHECK(sends == (std::vector<int>{0}));
+	CHECK_FALSE(faults.late());
+	CHECK(root_read("ackcommitted") == RootOutcome::absent);
+	CHECK_EQ(call("GET", "/ackcommitted/1").status, 404);
+}
+
+// A schema save answered unknown reads the record again: after `committed` the record holds the schema sent at a newer
+// version, the save made; after `lost` it is at the stamp sent and is sent once more. The write answers, its field in
+// the schema and its document read back.
+void test_an_unknown_schema_save_is_read_back() {
+	CHECK(XapiandManager::manager()->cluster_server->port() != 0);   // an open cluster: the schema is the root's record
+	for (const auto mode : {index_delete::Fault::committed, index_delete::Fault::lost}) {
+		const std::string index = mode == index_delete::Fault::committed ? "schemacommitted" : "schemalost";
+		write_old(index);
+		Faults faults("schema", index, mode);
+		const auto put = call("PUT", "/" + index + "/4?commit", R"({"added": 7})");
+		const auto sends = faults.sends();
+		std::fprintf(stderr, "  %s: PUT %d, schema sends %s\n", index.c_str(), put.status, numbers(sends).c_str());
+		show("write", put);
+		CHECK(ok(put));
+		CHECK(sends == (mode == index_delete::Fault::committed ? std::vector<int>{0} : std::vector<int>{0, 1}));
+		CHECK_FALSE(faults.late());
+		const auto got = call("GET", "/" + index + "/");
+		CHECK_EQ(got.status, 200);
+		CHECK(got.body.find("\"added\"") != std::string::npos);
+		CHECK(got.body.find("\"message\"") != std::string::npos);
+		CHECK_EQ(call("GET", "/" + index + "/4").status, 200);
+	}
+}
+
+// An ack whose every send answers unknown is sent twice, never more: the leave raises naming the ack, and the
+// tombstone stays. The DELETE's own leave logs it (the tombstone committed: 204); a holder's leave raises it.
+void test_an_unknown_ack_is_sent_once_more() {
+	write_old("acktwice");
+	Faults faults("ack", "acktwice", index_delete::Fault::lost, 100);
+	const auto deleted = call("DELETE", "/acktwice/");
+	std::fprintf(stderr, "  DELETE %d, ack sends %s\n", deleted.status, numbers(faults.sends()).c_str());
+	CHECK_EQ(deleted.status, 204);
+	CHECK(faults.sends() == (std::vector<int>{0, 1}));
+	CHECK(root_read("acktwice") == RootOutcome::present);   // the tombstone, still naming this node
+	const auto ran = run_delete("acktwice", cluster::unrequested, false);
+	const auto sends = faults.sends();
+	std::fprintf(stderr, "  the leave: %s, ack sends %s\n", ran.answer ? (*ran.answer ? "true" : "false") : ran.raised.c_str(), numbers(sends).c_str());
+	CHECK_FALSE(ran.answer.has_value());
+	CHECK(ran.raised.find("did not answer the leave's ack") != std::string::npos);
+	CHECK(sends == (std::vector<int>{0, 1, 0, 1}));
+	CHECK_FALSE(faults.late());
+	CHECK(root_read("acktwice") == RootOutcome::present);
+}
+
+// A DELETE whose tombstone committed and answered unknown, paused there while a holder's leave erases the record, and
+// for `anew` a write makes the index again: the read after it finds no record (204) or a record of another group (204,
+// nothing sent: the new index and its document stay). A re-send there deletes the new index.
+void test_an_unknown_tombstone_reads_the_delete_made() {
+	CHECK(XapiandManager::manager()->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone
+	for (const bool anew : {false, true}) {
+		const std::string index = anew ? "tombanew" : "tombgone";
+		write_old(index);
+		Faults faults("tombstone", index, index_delete::Fault::committed);
+		task::event reached;
+		task::event go;
+		index_delete::step = [&](std::string_view step) -> task::task<void> {
+			if (step == "unknown") {
+				reached.set();
+				co_await go;
+			}
+		};
+		Response deleted;
+		std::thread deleter([&] { deleted = call("DELETE", "/" + index + "/"); });
+		const bool paused = eventually([&] { return reached.is_set(); });
+		CHECK(paused);
+		if (paused) {
+			const auto left = run_delete(index, cluster::unrequested, false);   // the holder's leave: its ack erases the record
+			CHECK(left.answer == std::optional<bool>(true));
+			CHECK(root_read(index) == RootOutcome::absent);
+			if (anew) {
+				check_recreated(index);
+			}
+		}
+		go.set();
+		deleter.join();
+		index_delete::step = nullptr;
+		const auto sends = faults.sends();
+		std::fprintf(stderr, "  %s: DELETE %d, tombstone sends %s\n", index.c_str(), deleted.status, numbers(sends).c_str());
+		show("delete", deleted);
+		CHECK_EQ(deleted.status, 204);
+		CHECK(sends == (std::vector<int>{0}));
+		CHECK(root_read(index) == (anew ? RootOutcome::present : RootOutcome::absent));
+		const auto doc = call("GET", "/" + index + "/1");
+		show("the document", doc);
+		CHECK_EQ(doc.status, anew ? 200 : 404);
+	}
+}
+
+// A DELETE paused before its tombstone's send while a racing DELETE tombstones the index: its send, at the stamp it
+// read, conflicts, and the read after it finds the racing delete's tombstone (its leave failed), no record, or (`anew`)
+// a record a write made since. Each answers 204, nothing sent again; the new index and its document stay.
+void test_a_tombstone_that_conflicted_reads_the_delete_made() {
+	CHECK(XapiandManager::manager()->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone
+	for (const std::string meanwhile : {"tombstone", "absent", "anew"}) {
+		const std::string index = "raced" + meanwhile;
+		write_old(index);
+		Faults faults("tombstone", index, index_delete::Fault::none);   // counts the sends
+		std::atomic<int> tombstonings{0};
+		std::atomic<int> ackings{0};
+		std::atomic<int> unknowns{0};
+		task::event reached;
+		task::event go;
+		index_delete::step = [&](std::string_view step) -> task::task<void> {
+			if (step == "tombstoning" && tombstonings++ == 0) {
+				reached.set();
+				co_await go;
+			} else if (step == "acking" && meanwhile == "tombstone" && ackings++ == 0) {
+				throw engine::Error(engine::errc::internal, "the test: the racing delete's leave fails before its ack");
+			} else if (step == "unknown") {
+				++unknowns;
+			}
+		};
+		Response deleted;
+		std::thread deleter([&] { deleted = call("DELETE", "/" + index + "/"); });
+		const bool paused = eventually([&] { return reached.is_set(); });
+		CHECK(paused);
+		if (paused) {
+			const auto raced = call("DELETE", "/" + index + "/");
+			show("the racing delete", raced);
+			CHECK_EQ(raced.status, 204);
+			CHECK(root_read(index) == (meanwhile == "tombstone" ? RootOutcome::present : RootOutcome::absent));
+			if (meanwhile == "anew") {
+				check_recreated(index);
+			}
+		}
+		go.set();
+		deleter.join();
+		index_delete::step = nullptr;
+		const auto sends = faults.sends();
+		std::fprintf(stderr, "  %s: DELETE %d, tombstone sends %s\n", index.c_str(), deleted.status, numbers(sends).c_str());
+		show("delete", deleted);
+		CHECK_EQ(deleted.status, 204);
+		CHECK(sends == (std::vector<int>{0, 0}));   // the racing delete's, then this one's, which conflicted
+		CHECK_EQ(unknowns.load(), 0);   // a conflict, not an unknown answer
+		CHECK(root_read(index) == (meanwhile == "anew" ? RootOutcome::present : RootOutcome::absent));
+		const auto doc = call("GET", "/" + index + "/1");
+		show("the document", doc);
+		CHECK_EQ(doc.status, meanwhile == "anew" ? 200 : 404);
+	}
+}
+
 template <typename F>
 int run_child(F&& body, std::chrono::seconds limit = 120s) {
 	std::fflush(nullptr);
@@ -1431,6 +1749,14 @@ int main(int argc, char** argv) {
 		{"test_a_resumed_intent_keeps_a_later_group", test_a_resumed_intent_keeps_a_later_group},
 		{"test_a_write_after_a_failed_leave_is_never_dropped", test_a_write_after_a_failed_leave_is_never_dropped},
 		{"test_a_failure_before_the_drop_leaves_no_intent", [] { in_node(test_a_failure_before_the_drop_leaves_no_intent, "index_delete_predrop_data"); }},
+		{"test_an_unknown_tombstone_is_read_back", [] { in_node(test_an_unknown_tombstone_is_read_back, "index_delete_unknown_tombstone_data", true); }},
+		{"test_an_unknown_tombstone_is_sent_once_more", [] { in_node(test_an_unknown_tombstone_is_sent_once_more, "index_delete_unknown_twice_data", true); }},
+		{"test_an_unknown_tombstone_is_not_sent_past_the_deadline", [] { in_node(test_an_unknown_tombstone_is_not_sent_past_the_deadline, "index_delete_unknown_late_data", true); }},
+		{"test_an_unknown_ack_is_read_back", [] { in_node(test_an_unknown_ack_is_read_back, "index_delete_unknown_ack_data", true); }},
+		{"test_an_unknown_ack_is_sent_once_more", [] { in_node(test_an_unknown_ack_is_sent_once_more, "index_delete_unknown_ack_twice_data", true); }},
+		{"test_an_unknown_tombstone_reads_the_delete_made", [] { in_node(test_an_unknown_tombstone_reads_the_delete_made, "index_delete_unknown_made_data", true); }},
+		{"test_a_tombstone_that_conflicted_reads_the_delete_made", [] { in_node(test_a_tombstone_that_conflicted_reads_the_delete_made, "index_delete_conflicted_data", true); }},
+		{"test_an_unknown_schema_save_is_read_back", [] { in_node(test_an_unknown_schema_save_is_read_back, "index_delete_unknown_schema_data", true); }},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {

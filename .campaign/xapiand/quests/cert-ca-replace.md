@@ -71,6 +71,8 @@ Lead, 2026-12-25 (converge): ruling: Per the architecture review at Xapiand:df3a
 
 Lead, 2026-12-25 (correction, design review D17): the 12-25 converge ruling's "a stream slower than 1 s/MiB" is wrong. The drain_by abort takes every started call with more than drain_by (30 s) left at a rotation: a stream over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at 64 MiB; probe 261225-172219-7a1a70, case slow-stream). Deriving drain_by from the longest started call's deadline gives 4103 s (STORED_UPLOAD_LIMIT at 8 s + 1 s/MiB), settle 68.5 min per replacement, so it is not built; D17 waits on the owner (options in the journal's Blocked on).
 
+Lead, 2026-12-27 (converge): ruling: Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.

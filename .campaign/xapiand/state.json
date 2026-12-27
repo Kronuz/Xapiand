@@ -7,10 +7,10 @@
   ],
   "converge": {
     "cert-ca-replace": {
-      "at": 1798214411.6776252,
+      "at": 1798375850.940157,
       "base": {
         "correctness": 0,
-        "design": 5
+        "design": 8
       },
       "decisions": [
         {
@@ -29,11 +29,17 @@
           "at": "2026-12-25T10:00:12",
           "was": "converge cert-ca-replace: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cert-ca-replace design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "4d42bf69f48d9c396e1f70ee0431d0d4e9bff219",
+          "at": "2026-12-27T06:50:53",
+          "was": "converge cert-ca-replace: its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 0,
+      "evidence": 4,
       "ruling": {
-        "text": "Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it."
+        "text": "Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control."
       }
     },
     "cert-renewal": {
@@ -18953,6 +18959,86 @@
         "todo": "250f8bbf"
       },
       "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T04:52:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T04:52:42",
+      "by": "campaign",
+      "closed": "landed at cede5597f",
+      "id": "msg-1493",
+      "settles": {
+        "todo": "7300ff73"
+      },
+      "text": "to do, critical path first:\ntodo: land delete-unknown-reread (nothing keeps it from landing; new): `campaign land delete-unknown-reread`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T05:03:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T05:03:10",
+      "by": "campaign",
+      "closed": "waiting on its CI (ASan unit job) and arm64 dispatch at c266d20a5; land --merge-main when both are green",
+      "id": "msg-1494",
+      "settles": {
+        "todo": "548de67b"
+      },
+      "text": "to do, critical path first:\ntodo: finish master-rows-red (nothing moved it for 2 h: ready for review at 60e80dc02 (D237: freebsd.yml's .pkg ninja calls run -j 4; master merged at bf2e5c71b); A3 waits on CI here and the FreeBSD dispatch at this head (lead); to land: master changed 7 files since quest/xapiand/master-rows-red branched (e.g. docs/design/one-delete.md): merge master into it (`campaign land master-rows-red --merge-main`); new): `campaign land master-rows-red --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:11:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:11:16",
+      "by": "campaign",
+      "closed": "round 11's A2 mutant late-save-arm-at-r-r11 survived (c9b93e); a contributor is settling it first; the design re-check follows at its head",
+      "id": "msg-1495",
+      "settles": {
+        "todo": "fb3db812"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:26:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:26:54",
+      "by": "campaign",
+      "closed": "the converge ruling's design-lens re-check is running now at 10f7e8548 (round 11, D236); APPROVE accepts it; CHANGES goes to a fresh architect per the repeat rule",
+      "id": "msg-1496",
+      "settles": {
+        "todo": "80b2e231"
+      },
+      "text": "to do, critical path first:\ntodo: converge cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:51:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:51:28",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1497",
+      "items": {
+        "request-deadline": "frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
+      },
+      "settles": {
+        "start": [
+          "request-deadline"
+        ]
+      },
+      "text": "set request-deadline: unlocks frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
     }
   ],
   "pins": [
@@ -20879,7 +20965,10 @@
         "tests/cluster/test_cluster_node.cc",
         "src/cluster/membership_root.*",
         "src/cluster/node.*",
-        "tests/cluster/CMakeLists.txt"
+        "tests/cluster/CMakeLists.txt",
+        "CMakeLists.txt",
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_root_pin_index.cc"
       ],
       "history": [
         {
@@ -20908,12 +20997,11 @@
         "consensus-rotate"
       ],
       "provides": [],
-      "reason": "D236 answers D17; contributor resumes",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-27T02:57:30",
+      "updated": "2026-12-27T06:50:53",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
@@ -30720,19 +30808,55 @@
         "docs/design/one-delete.md",
         "docs/dev/explore/loaded-suite-flakes.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-27T04:53:12",
+          "ci": {
+            "commit": "387c3961c1ef789dad5052039a40f9bff70e4955",
+            "runs": [
+              52083604433
+            ]
+          },
+          "commit": "cede5597f4891332a22e8ef531414e14850163df",
+          "criteria": {
+            "A1": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023449-b2f6d0 (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023454-ae6563 (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-051844-a4f944, 261226-051846-158edc, 261226-051849-16bbf8, 261226-051852-e79913, 261226-051855-4f2c14, 261226-051858-7c2aaa, 261226-051900-4dcf58, 261226-051903-bc6bdb",
+            "A2": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-051906-dfc3bd, 261226-051909-ac377d",
+            "A3": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-030209-23bc07, 261226-051912-6c840a, 261226-051918-354b60, 261226-051920-651291",
+            "A4": "[artifact] docs/mechanisms/index-delete.md (unknown row; \"A root write answered unknown\"), docs/design/one-delete.md (Ownership row), docs/dev/explore/loaded-suite-flakes.md (item 5, the table row, the H1 paragraph) at Xapiand:a77af7e59",
+            "A5": "261227-015919-565aaa (passed at fcaecec21347; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "9fd96ce857139e2e6d7fd14cbbd38a09548d50e6",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-015919-565aaa",
+              "level": "light",
+              "seconds": 1777.8,
+              "state": "done",
+              "what": "delete-unknown-reread check build-test at 9fd96ce85713"
+            }
+          ],
+          "final": true,
+          "from": "af472193a9304f2d47f1197c96c5749cf949c7f0",
+          "reason": "",
+          "tested": "387c3961c1ef789dad5052039a40f9bff70e4955"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-26T13:22:22",
-      "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
+      "updated": "2026-12-27T04:54:00",
+      "worktree": ""
     },
     "dir-shared-lock": {
       "accepted": {
@@ -45543,18 +45667,52 @@
           "from": "5d4dbdea084dd0ab0ab39af3676106c01a9da7f2",
           "reason": "May land early: the A1 attribution doc and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's flakes entry; the FreeBSD lsof fix waits for cluster-flakes",
           "tested": "17e87ba91a4ee54a4043f666891741f4410dbbac"
+        },
+        {
+          "at": "2026-12-27T06:53:11",
+          "ci": {
+            "carried": true,
+            "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+            "runs": [
+              52084378602
+            ]
+          },
+          "commit": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919",
+          "criteria": {
+            "A1": "`docs/dev/platform-rows-red.md` (runs and log lines cited per row)",
+            "A2": "261227-033446-b9eb0c (passed at c266d20a5687; only 1 merge from main since, none touching its files), 261227-033449-9078d7 (passed at c266d20a5687; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at c266d20a5687 (carried to 78a1cd77be5e across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-033449-9078d7",
+              "level": "light",
+              "seconds": 1005.1,
+              "state": "done",
+              "what": "master-rows-red check suite at c266d20a5687"
+            }
+          ],
+          "final": true,
+          "from": "a19fdea69fbf6333db2cd64532ff1993263abe23",
+          "reason": "",
+          "tested": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919"
         }
       ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-27T02:53:45",
-      "worktree": "../Xapiand-wt/xapiand/master-rows-red"
+      "updated": "2026-12-27T06:53:30",
+      "worktree": ""
     },
     "memory-floor": {
       "accepted": {},
@@ -57218,6 +57376,8 @@
     "request-deadline": {
       "accepted": {},
       "after": [],
+      "base": "6c26ac76372abee480403e5080aa2c9c65db33cc",
+      "branch": "quest/xapiand/request-deadline",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -57234,8 +57394,6 @@
       ],
       "consumes": [],
       "files": [
-        "src/cluster/**",
-        "tests/cluster/**",
         "src/server/search_views.cc",
         "src/database/wide_search.*",
         "src/lua/processor.*",
@@ -57244,7 +57402,64 @@
         "src/engine/search.*",
         "docs/mechanisms/shard-rpc.md",
         "docs/mechanisms/distributed-search.md",
-        "docs/mechanisms/request-deadline.md"
+        "docs/mechanisms/request-deadline.md",
+        "src/cluster/wait_bound.*",
+        "tests/cluster/test_request_deadline*",
+        "tests/test_request_deadline*",
+        "src/cluster/deadline.h",
+        "src/cluster/departure.cc",
+        "src/cluster/departure.h",
+        "src/cluster/fan_out.h",
+        "src/cluster/groups.cc",
+        "src/cluster/groups.h",
+        "src/cluster/membership_admission.cc",
+        "src/cluster/membership_admission.h",
+        "src/cluster/reconcile.cc",
+        "src/cluster/reconcile.h",
+        "src/cluster/replica_calls.cc",
+        "src/cluster/replica_calls.h",
+        "src/cluster/rpc.cc",
+        "src/cluster/rpc.h",
+        "src/cluster/search.cc",
+        "src/cluster/search.h",
+        "src/cluster/search_host.cc",
+        "src/cluster/search_host.h",
+        "src/cluster/search_parts.h",
+        "src/cluster/shard_map.cc",
+        "src/cluster/shard_map.h",
+        "src/cluster/shard_map_view.cc",
+        "src/cluster/shard_map_view.h",
+        "src/cluster/stored_groups.h",
+        "src/cluster/tombstone.h",
+        "src/cluster/write_route.cc",
+        "src/cluster/write_route.h",
+        "tests/cluster/bounds.h",
+        "tests/cluster/fuzz_rpc_methods.cc",
+        "tests/cluster/fuzz_rpc_seed.cc",
+        "tests/cluster/harness_expect.py",
+        "tests/cluster/harness_selftest.py",
+        "tests/cluster/harness_stall.py",
+        "tests/cluster/hosts.h",
+        "tests/cluster/load_loop.sh",
+        "tests/cluster/nested_patterns.h",
+        "tests/cluster/rpc_pair.h",
+        "tests/cluster/rpc_samples.h",
+        "tests/cluster/stall_probe.py",
+        "tests/cluster/test_cluster_parity.py",
+        "tests/cluster/test_cluster_parity_parts.cc",
+        "tests/cluster/test_cluster_parity_placement.cc",
+        "tests/cluster/test_node.cc",
+        "tests/cluster/test_reconcile.cc",
+        "tests/cluster/test_replica_checkpoint.py",
+        "tests/cluster/test_root_admit_rate.cc",
+        "tests/cluster/test_root_close.py",
+        "tests/cluster/test_route.cc",
+        "tests/cluster/test_rpc.cc",
+        "tests/cluster/test_rpc_methods.cc",
+        "tests/cluster/test_search.cc",
+        "tests/cluster/test_shard_map.cc",
+        "tests/cluster/tsan_suppressions.cc",
+        "tests/cluster/test_cluster_process.py"
       ],
       "landed": [],
       "lenses": [
@@ -57257,9 +57472,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-21T16:40:41"
+      "updated": "2026-12-27T06:53:59",
+      "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
       "accepted": {},
