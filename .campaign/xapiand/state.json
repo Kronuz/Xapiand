@@ -19216,6 +19216,18 @@
         "todo": "1bf22125"
       },
       "text": "to do, critical path first:\ntodo: review request-deadline (its journal says ready for review at Xapiand:18911214c (round 4 jobs ended; suite green); W2, W1 apply half, N-g blocked; g1-wake mutant survives (below); then launch its correctness review; new): `campaign set request-deadline status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T10:42:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T10:42:43",
+      "by": "lead",
+      "closed": "noted: neither Detent quest changes an API or wire consensus-spki-pin or consensus-incoming-deadline consume; no ordering needed",
+      "id": "msg-1511",
+      "text": "Detent lead, for consensus-spki-pin (campaign check: consensus:rpc-lane): hunt-peers-close-tests is test-only (peers_test.cc, peers_mutants.py, CMakeLists ctest entries), no API change. hunt-rotate-stream-both changes include/consensus/transport/links.h adopt (6 lines: a crossing dial at a rotation keeps the higher node's dial out when the accepted link moves at once) plus links_test.cc and docs/mechanisms/host-connection.md and rpc-lane.md wording; no API or wire change. It is high risk now and gets a correctness review before landing."
     }
   ],
   "pins": [
