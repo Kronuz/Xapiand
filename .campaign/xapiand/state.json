@@ -27669,7 +27669,9 @@
     },
     "consensus-incoming-deadline": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "detent:hunt-rotate-held-tsan"
+      ],
       "base": "97f4b8774a01f77c88fc9ba2728084c647d8e180",
       "branch": "quest/xapiand/consensus-incoming-deadline",
       "checks": [
@@ -27703,7 +27705,7 @@
       "risk": "normal",
       "status": "active",
       "title": "rpc::Incoming carries the served call's computed deadline",
-      "updated": "2026-12-27T07:11:37",
+      "updated": "2026-12-27T08:48:21",
       "worktree": "../consensus-wt/xapiand/consensus-incoming-deadline"
     },
     "consensus-issuer-seconds": {
