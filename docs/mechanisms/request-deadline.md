@@ -39,3 +39,32 @@ bounds the waits before it, and one taken after bounds the rest:
 Tests: tests/cluster/test_request_deadline.py streams a blob over 11 s while a document with a new
 field changes the index's record 3 s in, at the copy's node (served in place) and at a node with
 no copy (relayed); both answer 2xx within the budget of the body's end.
+
+## Who states a bound
+
+Every API that waits on the cluster takes its caller's `cluster::WaitBound`, with no default:
+the caller says which deadline it waits under, and an API never makes its own.
+`XapiandManager::resolve_index_endpoints(endpoint, bound, ...)` is one; its call sites:
+
+| Call site | Bound | Why |
+|---|---|---|
+| search_views.cc `resolve_index_endpoints(request, ...)`, the `.xapiand/indexes` resolve of a settings view | `bound_of(request)` | a request's path |
+| wide_search.cc `resolve` | the search's bound | a request's path |
+| schemas_lru.cc, a foreign schema's read and save | the handler's bound | a request's path |
+| lua/processor.cc `read_foreign_script` | the request's bound | a request's path |
+| manager.cc `follow_record_impl` | the resolve's bound | a request's path |
+| index_delete.cc `run`, a node-local index's delete | the delete's bound | a request's path |
+| index_delete.cc `drop_rest`, the settings deletion | `unrequested` | the local steps past the first drop, unrequested |
+| index_resolver_lru.cc `save_shards`, `save_settings`, `load_settings` | `unrequested` | shared work under SingleFlight; `.xapiand/indexes` is node-local and asks no root |
+| manager.cc `SchemaMoves::attributes` | `unrequested` | the schema move of a first token |
+| handler.cc `restore_documents`, main.cc `resolve_index_endpoints` | `unrequested` | the command line's dump and restore |
+
+tests/test_request_deadline.cc checks that a call naming no bound does not compile.
+
+## Waits a request reaches
+
+| Wait | Source of its time |
+|---|---|
+| `wide_search::Pins::take`, a wide search's batch in the pins' line and at its head waiting for room | the request's deadline (`DatabaseHandler::search_batch` arms it as a token; past it the search answers 503) |
+| `ShardMap::found_here`, a placement's local founds one after another | the create's deadline: settled or past it, the rest answer unfounded at once |
+| `RpcWritePeers::forward_stream`, a streamed body forwarded to the leader | the request's deadline plus 1 s per MiB; a body that yields other than its length cancels the call |

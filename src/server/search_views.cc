@@ -1757,6 +1757,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 	auto id = std::string(request.endpoints.size() == 1 ? request.endpoints[0].path : unsharded_path(request.endpoints[0].path).first);
 	request.endpoints = co_await XapiandManager::resolve_index_endpoints(
 		Endpoint{".xapiand/indexes"},
+		bound_of(request),
 		query_field.writable);
 
 	DatabaseHandler db_handler(bound_of(request));
@@ -3131,8 +3132,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, bound_of(request), relayed);
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound_of(request), writable, settings, creates,
+																		   paths.size() == 1 ? recorded : nullptr, relayed);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}

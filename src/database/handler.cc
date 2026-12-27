@@ -1213,7 +1213,7 @@ DatabaseHandler::restore_documents(const Endpoint& endpoint, int fd)
 			if (!indexer && !batch.empty()) {
 				// Resolved as RESTORE resolves it: writable, the first object as its settings, which saves the
 				// index's settings and shard records in .xapiand/indexes before its documents are written.
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front(), true);
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true, &batch.front(), true);   // the command line's restore
 				if (endpoints.empty()) {
 					throw engine::Error(engine::errc::network, "Endpoint node not available");
 				}
@@ -1660,10 +1660,24 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 			first.push_back(i);
 		}
 	}
-	// A wide search's batch takes its place under the node's bound on pinned indexes before it pins them.
+	// A wide search's batch takes its place under the node's bound on pinned indexes before it pins them, waiting
+	// until the request's deadline at most (A8 W3).
 	wide_search::Pins::Hold hold;
 	if (endpoints.size() > search_batch_indexes()) {
-		hold = co_await wide_search::pins().take(first.size(), budget != nullptr ? budget->token() : task::cancel_token{});
+		auto token = turn_token();
+		std::optional<task::deadline<engine::Host>> expiry;
+		if (auto* host = engine::Host::current(); host != nullptr && bound_.requested()) {
+			expiry.emplace(*host, bound_.deadline(), token);
+			token = expiry->token();
+		}
+		try {
+			hold = co_await wide_search::pins().take(first.size(), std::move(token));
+		} catch (const task::cancelled&) {
+			if (expiry && expiry->expired()) {
+				throw engine::Error(engine::errc::not_available, "The search's indexes were not free to pin by the request's deadline");
+			}
+			throw;
+		}
 	}
 	std::vector<lock_shard> shards;
 	shards.reserve(first.size());

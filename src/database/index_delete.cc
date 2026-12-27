@@ -550,7 +550,7 @@ drop_rest(DatabasePool& pool, const index_delete::Intent& intent, bool first)
 		ids.insert(ids.end(), intent.keys.begin(), intent.keys.end());
 	}
 	// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
-	DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
+	DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, cluster::unrequested, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
 	for (const auto& id : ids) {
 		try {
 			co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -807,7 +807,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 
 	// A node-local index (or a pool with no cluster server): no record, the delete by path, inline under its gate.
 	std::vector<std::string> keys;
-	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false);
+	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound);
 	for (const auto& endpoint : endpoints) {
 		if (!endpoint.is_local()) {
 			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));

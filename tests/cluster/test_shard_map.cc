@@ -48,6 +48,7 @@
 //                     node is no member
 //   xapiand_cluster_test_shard_map [case [part]]
 
+#include "bounds.h"
 #include "cluster/groups.h"
 #include "cluster/replica_calls.h"
 #include "cluster/shard_map.h"
@@ -208,7 +209,7 @@ std::size_t count(const sp::shard& s, sp::role r) {
 	return static_cast<std::size_t>(std::count_if(s.members.begin(), s.members.end(), [&](const sp::member& m) { return m.role == r; }));
 }
 
-void test_place() {
+void place_records() {
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(root.add(n));
@@ -278,6 +279,14 @@ void test_place() {
 	CHECK_EQ(order.front(), 1u);  // this node first, node 2 (down) last
 	CHECK_EQ(order.back(), 2u);
 	std::printf("place: a %zu shards on {1,2,3}; b voters 2, witness 1; c short at 3 of rf 5\n", a->shards.size());
+}
+
+void founds_end_at_the_deadline();
+
+// Each in a root of its own.
+void test_place() {
+	place_records();
+	founds_end_at_the_deadline();
 }
 
 void test_join() {
@@ -518,6 +527,33 @@ struct HeldFounds final : cluster::ReplicaCalls {
 		return founds.size();
 	}
 };
+
+// A cluster of one founds its shards here one after another, and past the create's deadline it founds no more (S10):
+// the placement answers once the found it waits on does, holding nothing for the shards after it.
+void founds_end_at_the_deadline() {
+	using namespace std::chrono_literals;
+	Root root;
+	CHECK(root.add(1));
+	HeldFounds local;
+	std::atomic<int> placed{0};
+	std::atomic<bool> unfounded{false};
+	auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+	const auto deadline = std::chrono::steady_clock::now() + 1s;
+	map->place("many", 4, 1, 1, &local, cluster::testing::Bounds::until(deadline), [&](cluster::Placement p) {
+		unfounded = p.outcome == cluster::Placement::Outcome::unfounded;
+		++placed;
+	});
+	REQUIRE(until([&local] { return local.held() == 1; }, 5s));   // the first shard's found, held
+	std::this_thread::sleep_until(deadline + 100ms);
+	for (auto& done : local.take())
+		done(cluster::rpc::ReplicaAnswer::Outcome::ok);
+	CHECK(until([&placed] { return placed == 1; }, 2s));
+	CHECK_EQ(local.held(), std::size_t{0});   // no second found started past the deadline
+	CHECK(unfounded);
+	for (auto& done : local.take())
+		done({std::nullopt, cluster::rpc::Status::unavailable});
+	drain_loop(root.io);
+}
 
 // A map destroyed off its home loop while its handlers are pending, here after a quiesce answered their callers:
 // each one that runs after finds it gone and names nothing of it (docs/mechanisms/stop.md, "The shard map's life").

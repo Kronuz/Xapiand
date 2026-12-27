@@ -180,7 +180,7 @@ save_shards(const std::string& unsharded_normalized_path, size_t num_replicas_pl
 
 	if (shard.modified) {
 		Endpoint endpoint(".xapiand/indexes");
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 		assert(!endpoints.empty());
 		// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 		DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
@@ -228,7 +228,7 @@ save_settings(const std::string& unsharded_normalized_path, IndexSettings& index
 		if (!index_settings.shards[0].nodes.empty()) {
 			if (index_settings.modified) {
 				Endpoint endpoint(".xapiand/indexes");
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 				assert(!endpoints.empty());
 				// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 				DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
@@ -328,7 +328,7 @@ load_settings(const std::string& unsharded_normalized_path)
 		try {
 			IndexSettings index_settings;
 
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 			if(endpoints.empty()) {
 				continue;
 			}

@@ -212,7 +212,7 @@ public:
 
 	task::task<std::optional<std::string>> attributes(std::string index) override {
 		try {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index));
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested);
 			DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);   // the schema move: no request waits on it
 			co_return co_await schemas_.metadata_attributes(&handler);
 		} catch (const engine::Error& error) {
@@ -1780,7 +1780,7 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 			ids.push_back(strings::format("{}/.__{}", index, n));
 		}
 		// The resolve's bound; `.xapiand/indexes` is node-local, so its schema never asks the root.
-		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), bound, DB_OPEN | DB_WRITABLE);
+		DatabaseHandler db_handler(co_await resolve_index_endpoints(Endpoint{".xapiand/indexes"}, bound, true), bound, DB_OPEN | DB_WRITABLE);
 		for (const auto& id : ids) {
 			try {
 				co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -1832,7 +1832,7 @@ checked_settings(IndexResolverLRU& resolver, const std::string& index, const Msg
 
 
 task::task<Endpoints>
-XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, cluster::WaitBound bound, bool relayed)
+XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded_out, bool relayed)
 {
 	L_CALL("XapiandManager::resolve_index_endpoints_impl()");
 

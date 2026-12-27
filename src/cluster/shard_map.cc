@@ -956,6 +956,13 @@ ShardMap::found_here(std::shared_ptr<std::vector<std::pair<std::size_t, rpc::Fou
 	if (i == calls->size()) {
 		return;
 	}
+	if (*settled || rpc::Clock::now() >= deadline) {
+		// Settled or past its deadline, the placement founds no more here: the rest answer unfounded at once (S10).
+		for (; i < calls->size(); ++i) {
+			answered((*calls)[i].first, false);
+		}
+		return;
+	}
 	auto [s, request] = (*calls)[i];
 	found_at(self_, std::move(request), local, bound, deadline, settled, std::chrono::milliseconds(100),
 			 [this, calls, i, local, bound, deadline, settled, answered, s = s](bool ok) {
