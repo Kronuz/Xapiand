@@ -9,7 +9,12 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 A cancelled apply wait ends: `applied_at(index, token)` parked through the `wait_applied` test hook (a read behind a held apply waits in the Driver's probe, which already ends by its token: consensus driver.h:1156 settles a read only at `applied_index() >= read_index`, so `read_applied`'s own `applied_at` does not park today), cancelled, ends with `task::cancelled` within 100 ms, `reads_waiting() == 0`; with a mutant (the token not passed) it fails. The wait keeps its token so a later change to that ordering cannot leave a read unbounded (lead ruling 2026-12-27, option 1).
+Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
+needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
+(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
+(CI green at the landed commit) when no job can show it.
+
+- A1 A cancelled apply wait ends: `applied_at(index, token)` parked through the `wait_applied` test hook (a read behind a held apply waits in the Driver's probe, which already ends by its token: consensus driver.h:1156 settles a read only at `applied_index() >= read_index`, so `read_applied`'s own `applied_at` does not park today), cancelled, ends with `task::cancelled` within 100 ms, `reads_waiting() == 0`; with a mutant (the token not passed) it fails. The wait keeps its token so a later change to that ordering cannot leave a read unbounded (lead ruling 2026-12-27, option 1).
 - A2 Exactly once: a case that cancels while the apply reaches the index (both orders, repeated) checks each read resumes once, with either its answer or the cancelled error, and no waiter is left; TSan in CI shows no race (the suite and `ci:linux-tsan`).
 - A3 [ci] CI green at the landed commit on every platform strata runs.
 
