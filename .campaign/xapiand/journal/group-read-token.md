@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: ready for review at strata:8ff48815 (fix round 2: F1, F2, N2, N3)
+State: waiting on jobs 261227-111720-606e4d 261227-111722-a6736a 261227-111708-858376 261227-111711-6e0f1d 261227-111713-091e4c (round 2 at strata:8ff48815, pushed)
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -73,6 +73,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | 261227-092343-8e659a; fails without: 261227-092351-133c8d |
 | A2 | 261227-092347-8a4f52; CI suite and linux-tsan at strata:20fd03c8 (running) |
 | A3 | CI at 20fd03c8082b: running |
+| round 2 (F1) | read-registration 261227-111720-606e4d; fails without M2 (strata:6b1f3ff9): 261227-111722-a6736a |
+| round 2 (F2) | read-refusal 261227-111708-858376; fails without M3 (strata:bae37d1e): 261227-111711-6e0f1d |
+| round 2 suite | group_lifetime_test at 8ff48815: 261227-111713-091e4c |
 
 Job logs: 8e659a "read ended in 0.074 ms (0 parked in readers_), the apply wait in 0.078 ms";
 8a4f52 "1000 rounds, 413 woken by apply, 587 cancelled"; 133c8d (mutant) fails 4 checks of the
