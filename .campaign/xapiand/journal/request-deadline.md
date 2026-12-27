@@ -61,7 +61,10 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-1. Round 3 (this agent): required bounds in the widened tests and Shard (msg-1501); W1, W4 (take_turn at
+0. Run ends on round 3 jobs (>40 min queued). Done at 08:56: 261227-084213-6cd402 passed, 261227-084228-5b8f8a failed
+   without the fix as it must (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084424-f3fe68 passed. Next agent:
+   read the rest, fill Evidence, then G1 and W2 after the lead's design check, then the blocked tests and N-g.
+1. Round 3 (done, Xapiand:d226bc053): required bounds in the widened tests and Shard (msg-1501); W1, W4 (take_turn at
    min(turn_timeout, bound), caught_up under the bound's token, every caller names bound and token; msg-1502); N1 and
    S13's code (nudge: peer asks at min(bound, now + 5 s), this node's inline leave deduped through `leaving`); N-h's code
    (fan_view relays take what remains). Build, targeted tests, mutants.
