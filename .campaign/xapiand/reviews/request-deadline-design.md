@@ -215,3 +215,101 @@ and its self-test, and the A6 shape of the commit join and the proposal token.
 - No build or cluster run. The empty write token is read from code (search_views.cc:1335, handler.h:196,
   pool.cc:418, shard.cc:1261).
 - The correctness of each row's source of time, and the join's test (test_pool.cc), belong to the correctness lens.
+
+## Re-check (the architecture ruling's increment, Xapiand:6c0caedb5)
+
+Commit: 6c0caedb5
+Verdict: CHANGES
+Date: 2026-12-27
+
+Scope: `git diff 119abc032 6c0caedb5` (no change in src; the head 24a707cf1 differs only in the journal), against
+the converge ruling and reviews/request-deadline-architecture.md sections 3 and 4: the census, the restated claim,
+the new and corrected rows, D4, D5 (a), and the remainders.
+
+### Evidence I relied on
+
+- 261227-152518-3e12f5 (census at the code: 107 units, 37 waits, 91 uses, 161 rows, 0 failures) and its mutant
+  261227-152523-260b71 (the Placement row removed: `FAIL census: src/manager.cc:1871 ... named by 0 rows`).
+- 261227-152526-2adda7 (self-test, 24 cases, 0 failures) and 261227-152529-b3e735 (the same self-test against the
+  gate of 119abc032: the 7 new D4 and D5 cases FAIL).
+- 261227-152532-fa59b8 (the gate: 215 matches, 161 rows, exactly the two `open:` rows fail).
+- 261227-152531-d8a8ae (slip2 at this code: the D4 lambda cases and the D5 cases CAUGHT; 8 SLIPPED, all N7
+  spellings plus the in-place token change, nits under the ruling).
+
+### What I checked myself
+
+- The census enumerates by the compiler: it copies the pinned task, marks each primitive `[[deprecated("CENSUS:kind")]]`
+  (exact-text marks that abort setup when a pin bump moves them), and compiles every src unit from `ninja -t compdb`
+  with -fsyntax-only. All 105 src .cc files are in the compile database (107 units; two built twice). Its control
+  proves the spellings the gate misses. The task primitives it does not mark are not used in src (`task::group::join`)
+  or compose marked ones (`sync_wait`, `when_all`, awaiting a task).
+- Hiding a wait, as a job: 261227-154513-e48543 (census_hide.py) reruns the census's compile with columns.
+  1. No src line holds two uses of one kind today (0 lines), so the census's by-line key loses nothing at this code.
+  2. A second `co_await pending->done;` on node.cc:681's line: the compiler reports 3 waits in node.cc, the census
+     counts 2, and the gate adds no failure. It hides from both (N10).
+  3. The same wait on its own line under `#pragma clang diagnostic ignored "-Wdeprecated-declarations"`: the census
+     sees nothing, and the gate fails it (`co_await pending->done` names 2 waits). The net catches it.
+  4. By reading: no wait lies in a preprocessor branch the macOS build drops (the platform and XAPIAND_* branches of
+     the 11 files with both hold none), and src has no deprecation pragma (xapiand_colors.h:40 silences only
+     -Wvariadic-macros).
+- The leader path of the request-path `await_asio` rows (D6): `lookup_until` answers its caller only by the lookup's
+  end or the quiesce (shard_map.cc:336-357). On the root leader, `lookup_from` answers through `ShardMap::answer`
+  (shard_map.cc:379-391), which takes no deadline, into `RootRecords::run` (membership_root.cc:1478), with no timer,
+  and then `Group::applied`, whose `read_applied` takes no token (membership_root.cc:801-808), or `create_index`'s
+  proposal. `answer` also serves the remote askers' RPC (shard_map.cc:483).
+- The three corrected rows, read:
+  - The Lua lock (processor.cc:908-911): the token is the budget's, which is empty on a write, and the holder runs a
+    script under its limits. The row is true.
+  - The schemas_lru joiners (schemas_lru.cc:564-568, :816-820): on a write, the joiner ends with the leader's load,
+    or runs its own. The row is true (N12).
+  - The proposal (N9): now an exclusion plus a library's own quorum wait, the rule's fourth category.
+- http_relay.cc:89: the detached pump's `push` waits with `{}` until the view reads, or until `abandon()` after
+  `handle` returns (http_relay.cc:172, :197-198). The row is true. The pump's `from->read` after that is http's own
+  wait, which the census states it cannot see.
+- Remainders: `harness/async_check.py --strict` (local run on the tree) fails on exactly the journal's six allowlist
+  edits: search_views.cc:1219 unclassified, and async_allowlist.tsv:41, :83, :96, :131, :134 over their counts.
+  A3 is pending on N-g (the consensus pin), and A4 on the two open rows. The journal names the owner's W4 call with
+  its default (a). The census's CMake line is in the journal, and its registration is outside the file set.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D4 | no | gap | this branch | Closed. Each pattern match counts on its own line, so a wait inside a matched call's lambda is a line of its own. Self-test cases for membership_root.cc:745 and groups.cc:380 are caught, and so are slip2's four dynamic lambda cases. | 261227-152526-2adda7, fails without 261227-152529-b3e735; 261227-152531-d8a8ae; tests/test_request_deadline_waits.py:125-137 | none | the wait gate matches what it claims | round 6 (119abc032) |
+| D5 | no | gap | this branch | Closed as (a). `unrequested`, `await_asio`, asio timers armed with a duration, and an awaited `push` are matched, with a row each (each `unrequested` row names its runner) and a self-test case each. (b) is quest typed-waits. | 261227-152526-2adda7, fails without 261227-152529-b3e735; tests/test_request_deadline_waits.py:43-46 | none | the wait gate matches what it claims | round 4 (18911214c) |
+| D6 | yes | gap | this branch | The rows for the 9 request-path `await_asio` waits (shard_map.cc ×8, manager.cc:1871) name the lookup's bound. That holds only where a remote root answers. On the root leader the answer comes from `ShardMap::answer`, with no deadline: a root read whose `read_applied` takes no token, or a create's proposal. So the wait there ends by the root group, not by the request. The open row (note:225) and its carrier (journal, Blocked on, 2) cover only served RPCs (`rpc_entry`), so after the carrier lands the local leader path still has no bound, and the remainder list does not name it. | shard_map.cc:336-357, :379-391, :483; membership_root.cc:801-808, :1478-1494; note lines 240-244, 339, 225 | In this increment, docs only: the 9 rows add "on the root leader: the root's read or proposal (the open row)", and the open row and its carrier name the local path. `answer` takes the lookup's `until`, which arms the root read's token (a served RPC gets `rpc_entry`'s), and a create's quorum wait is strata's own. The carrier's test: a lookup on the root leader with its read probe held ends by its deadline. | a wait a request reaches that does not end by its bound | round 7 (rows added, 6c0caedb5) |
+| N10 | no | gap | this branch | The census keys a site by file and line, so a second use of one kind on a line that already holds one is not counted. The gate also counts one match per line, so such a wait hides from both. No src line holds one today. | 261227-154513-e48543 (h1_same_line: compiler 3 waits, census 2, gate 0 new failures; 0 duplicate lines in src); tests/test_request_deadline_census.py:139, :244 | Key sites by line and column, and add two awaits on one line to CONTROL, with CONTROL_WANTS event-await 4 as its fails-without. | the census lists every task wait | round 7 |
+| N11 | no | nit | this branch | The census's and the note's "cannot see" lists omit four limits. A call that leaves a src function's defaulted token is seen at the default, not at the call (pool.h:833/838/847/851/873, index_delete.h:211, single_flight.h:164); the gate's patterns cover those callers. Code in a preprocessor branch the build drops is not compiled. A use under a deprecation pragma is not reported (the gate caught the probe's case). Two uses of one kind on one line count once (N10). None of these holds a wait today. | 261227-154513-e48543 (h2_pragma); tests/test_request_deadline_census.py:12; note line 161 | Add them to both lists. | the census lists every task wait | |
+| N12 | no | nit | this branch | The schemas_lru joiner rows are true, but on a write the wait ends by another request's bound, the leader's. The rule's first category reads "a WaitBound", not its own request's. | note line 314; schemas_lru.cc:564-568 | Say it in the rule (a shared load's joiner, in its turn, ends with the leader's bound), or take N6's detached shape in typed-waits. | one shape per mechanism | |
+| N13 | no | nit | this branch | The journal's `add_test` line for the census would fail a GCC or non-Ninja build: it passes clang-only flags (-ferror-limit, -Wno-everything) and runs `ninja -t compdb`. | tests/test_request_deadline_census.py:176-190; journal, Blocked on | Register it only under a Clang compiler and the Ninja generator, and say so in the line. | | |
+| N14 | no | nit | this branch | A8 cites slip2 (261227-152531-d8a8ae), the reviewer's probe, which exits 1 while N7 slips remain. Under the ruling those slips are nits, so A8 can land only with a waive. | `campaign status request-deadline` (A8) | Cite slip2 in the journal as a probe, not as A8's evidence, or waive it with the ruling as the reason. | the remainders stated in the ruling are enforced | |
+| N7 | no | nit | this branch | Stands, as the ruling rates it: 8 shapes slip. Also, an asio timer declared (`asio::steady_timer t(io, d)`) or armed by `expires_from_now(` slips the D5 timer pattern. | 261227-152531-d8a8ae; tests/test_request_deadline_waits.py:45 | None now: the patterns are frozen, and typed-waits ends the class. | the wait gate matches what it claims | |
+| N8 | no | nit | this branch | Closed: A8 reads pending, and cites the census and the gate's jobs. | `campaign status request-deadline` | none | the remainders stated in the ruling are enforced | |
+| N9 | no | nit | this branch | Closed: the placement row is an exclusion, and the quorum wait is the rule's fourth category, a library's own wait. | note, shard_group.cc `group.propose(entry, level, cancel)` row | none | exclusion list | |
+| N5 | no | nit | this branch | Closed: the new ruling states no row count. | quest file, Decisions | none | | |
+| N1 | no | nit | this branch | Unchanged (part_of's per-part budget). | search_views.cc:177-183 | As before. | A6 | |
+| N2 | no | nit | main | Unchanged. | shard_map.h:141, shard_map.cc:681 | As before. | fixed bound on a request path | |
+| N3 | no | nit | main | Unchanged. | node.h:147, membership_root.h:226 | As before. | A6 | |
+| N6 | no | nit | this branch | Unchanged; see N12. | note, schemas_lru.cc rows | As before. | one shape per mechanism | |
+
+### Answers to the lead's questions
+
+1. Yes, by the compiler. The census marks the declarations of task's primitives and compiles every src unit, so
+   each use is reported in any spelling. Its one hiding route is a second use of one kind on a line that already
+   holds one (N10). It hid in 261227-154513-e48543, and no such line exists in src today. A pragma hid a wait from the
+   census, but the gate caught it. The remaining blind spots are unstated limits, not misses (N11).
+2. Every row I checked is true, with one exception: on the root leader, the 9 request-path `await_asio` rows do not
+   name their wait's real source of time (D6). That covers the Lua lock, the schemas_lru joiners, the proposal, the
+   6 other `await_asio` rows (joins ×2, check_boot, the signal pipe, the seed dial ×2) and http_relay.cc:89.
+3. D4 and D5 (a) are closed as specified, each with self-test cases that fail at the old gate. The N7 slips stay
+   nits.
+4. Honest, with one omission: A4's membership_root carrier covers served RPCs only, not a request's own lookup on
+   the root leader (D6). A3 N-g, the six allowlist edits (matched by a local async_check run), the CMake line (N13)
+   and the owner's W4 call with its default are stated in the journal.
+
+### Not run
+
+- No cluster run of D6: the leader path is read from code (shard_map.cc, membership_root.cc), not probed with a held
+  read probe.
+- The `await_asio` rows not on a request's path were read, not probed.
+- Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline design`.
