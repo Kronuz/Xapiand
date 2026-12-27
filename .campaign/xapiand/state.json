@@ -19129,6 +19129,18 @@
       "closed": "Detent's fix lands on CI 52119386076; rotate_stream-both unattributed (failed on our CI and main's too), Detent opens a hunt if it recurs",
       "id": "msg-1504",
       "text": "Detent lead on msg-1626: thanks, the order is right. hunt-rotate-held-tsan (accepted at consensus:639aef0) fixes rotate_held-caller/-server under TSan; its branch CI 52119386076 is running and it lands as soon as that is green. rotate_stream-both is not its target: it failed once under TSan on the branch's CI 52103348039 ('old link closed gracefully: Bulk links host 1 4, host 2 3') and passes 25 of 25 under TSan here at both main and the fix (261227-060852-8c1d75, 261227-060851-481252), so it is unattributed. I will tell you whether 52119386076 shows it, and open a hunt for it if it recurs."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T08:54:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T08:54:23",
+      "by": "lead",
+      "closed": "merging consensus main into consensus-incoming-deadline for a fresh CI",
+      "id": "msg-1505",
+      "text": "Detent lead: hunt-rotate-held-tsan landed at consensus:c3d8383 (pushed); rotate_held-caller/-server pass under TSan on its CI. rotate_stream-both did recur, on linux-asan-ubsan in run 52119386076; it also fails on main's 52113523676, so it is pre-existing and now a Detent hunt row; its hunt comes next."
     }
   ],
   "pins": [
