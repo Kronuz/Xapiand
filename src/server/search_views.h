@@ -260,3 +260,10 @@ bool needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field
 
 // What GET / answers: the node, its options and its state, reduced by the selector.
 MsgPack node_info(std::string_view selector);
+
+// What the request path built where it found nothing kept, and the reads that took the gates' fast path, for tests (tests/test_query_fixed_cost.cc).
+namespace request_caches {
+std::size_t summaries_found() noexcept;     // latency summary children looked up in their family
+std::size_t quiet_passes() noexcept;        // reads that passed their gates at once, no delete pending
+std::size_t missing_by_value() noexcept;    // GET and HEAD lookups that found no document, answered without a throw
+}  // namespace request_caches

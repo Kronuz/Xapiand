@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test.
+- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test. A call already started with more than `drain_by` (30 s) left at a rotation is aborted there and its client retries (D236, owner 2026-12-27); `drain_by` is not derived from the longest possible deadline.
 - A2 A node down during the replacement rejoins with the token flow: a cluster test.
 - A3 A replacement interrupted at each step (kill the driving node) completes or rolls back on restart, never leaving a node trusting neither CA: a cluster test per step.
 - A4 [artifact] docs/mechanisms/ca-replace.md: the lifecycle and its failure rows.
@@ -68,6 +68,8 @@ Lead, 2026-12-23 (converge): ruling: Link rotation is break-before-make on conse
 Lead, 2026-12-24 (converge): ruling: Per the architecture review (reviews/cert-ca-replace-architecture.md, Xapiand:fb5395db7): delete the node-side narrowing timer and the F4 table (D10-D13, N23); one clause at ca_replace.cc:67: resigning advances to settle only when every up member signed and drain_by plus one handshake deadline (35 s) has passed since progress_, so a node narrows at apply as approved at bc2f7d31d. The invariant: a CA leaves a node's trust only after every live link carrying a leaf under it has ended. Tests: unit driver rows on the fake clock, mutant settle-on-reports, rotate-stall with no settle hold, unverified 0 and rotate_aborted 0. F4 cause 2 is root-caused from that run before another design round; a split only if it is a group leader's rotation with a call in flight (the owner's call).; the count resets after a design-lens APPROVE reviewed after it.
 
 Lead, 2026-12-25 (converge): ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-25 (correction, design review D17): the 12-25 converge ruling's "a stream slower than 1 s/MiB" is wrong. The drain_by abort takes every started call with more than drain_by (30 s) left at a rotation: a stream over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at 64 MiB; probe 261225-172219-7a1a70, case slow-stream). Deriving drain_by from the longest started call's deadline gives 4103 s (STORED_UPLOAD_LIMIT at 8 s + 1 s/MiB), settle 68.5 min per replacement, so it is not built; D17 waits on the owner (options in the journal's Blocked on).
 
 ## May land early
 

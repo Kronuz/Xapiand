@@ -4,7 +4,8 @@
 """The server's startup running the cluster side (src/manager.cc start_cluster, src/cluster/server.h).
 
 single         an empty directory founds a cluster of one: HTTP port alone, no UDP socket for 10 s,
-               a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7)
+               a 0700 state directory and a 0600 local socket, membership routes 404 on HTTP (A7); first, with no
+               node, `resent` against a local stub: one resend after a 503 with Retry-After, never a second
 tokens         token create opens the cluster port, prints the run command and deletes ca.key; list and revoke
                manage tokens; refusals exit 1 naming them; no output or log holds a secret (A7)
 three          XAPIAND_TOKEN joins two nodes; a member ignores a token; revoked, malformed, expired,
@@ -58,6 +59,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import http.server
 import json
 import mmap
 import os
@@ -82,6 +84,7 @@ import urllib.request
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # tests/, for spawn_user
 import spawn_user
@@ -615,13 +618,14 @@ def secret_free(text: str, tokens: list[str], what: str) -> None:
     check(not leaked, f"{what} holds no token secret")
 
 
-def http_status(port: int, method: str, path: str, timeout: float = 5.0) -> tuple[int, str]:
+def http_status(port: int, method: str, path: str, timeout: float = 5.0) -> tuple[int, str, str]:
+    """`method` `path` with no body: the status, the Retry-After header ("" for none) and the body."""
     request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as r:
-            return r.status, r.read().decode(errors="replace")
+            return r.status, r.headers.get("Retry-After") or "", r.read().decode(errors="replace")
     except urllib.error.HTTPError as e:
-        return e.code, e.read().decode(errors="replace")
+        return e.code, e.headers.get("Retry-After") or "", e.read().decode(errors="replace")
 
 
 def nodes_view(port: int) -> tuple[set[str], list[str]] | None:
@@ -666,7 +670,9 @@ def root_grown(procs: list[Process], voters: int, seconds: float) -> bool:
 
 
 def test_single(binary: str, root: Path) -> None:
-    """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed."""
+    """A7: an empty directory founds a cluster of one on its HTTP port alone, and stays closed. First, with no node,
+    `resent`'s rule against a local stub (check_resent), since the token loop below uses it."""
+    check_resent()
     started = time.monotonic()
     node = Process(binary, root, "solo", [])
     try:
@@ -706,11 +712,12 @@ def test_single(binary: str, root: Path) -> None:
             ("DELETE", "/:cluster/tokens/1"),
         ):
             # A document DELETE creates the index it names (DB_CREATE_OR_OPEN): here it founds `:cluster/tokens`'
-            # shards. The server answers by its request budget (8 s, cluster/deadline.h); the client waits past it.
-            status, body = http_status(node.http, method, path, timeout=12.0)
+            # shards. The server answers by its request budget (8 s, cluster/deadline.h); the client waits past it,
+            # and resends once on the open-deadline's 503 with Retry-After.
+            status, body, note = resent(partial(http_status, node.http, method, path, timeout=12.0))
             check(
                 status in (404, 405) and not TOKEN.search(body),
-                f"HTTP {method} {path} from loopback is not served: 404 or 405 ({status})",
+                f"HTTP {method} {path} from loopback is not served: 404 or 405 ({status}{note})",
             )
         r = node.token("list")
         check(
@@ -1454,6 +1461,16 @@ def test_leader_changes(binary: str, root: Path, rounds: int = 20, copies_too: b
             node.stop()
 
 
+# A hot copy's refusal (M7): a `duplicate` answer before admission is asked again for duplicate_retry (2.5 s,
+# src/cluster/membership_node.h) from the first; the first needs the seed's dial and a keepalive's answer, the last
+# one more answer (DUPLICATE_REACH). Two of the copy's wakes run late: its first hello and its recheck timer.
+DUPLICATE_RETRY = 2.5
+DUPLICATE_REACH = 0.5
+ADMIT_LATE_WAKES = 2
+ADMITTING = re.compile(r"^[^\d\s]* ?(\d{14}\.\d{6}) .*?cluster: node \d+ admitting at the root leader$", re.MULTILINE)
+REFUSED_DUPLICATE = re.compile(r"^[^\d\s]* ?(\d{14}\.\d{6}) .*?cluster: refused: duplicate", re.MULTILINE)
+
+
 def test_admission(binary: str, root: Path) -> None:
     """A11 (M7) on one root: a hot copy exits `duplicate` and is never admitted; a backup older
     than one admission exits `stale` on every restart; kills at each step, each restarted at once,
@@ -1494,19 +1511,24 @@ def test_admission(binary: str, root: Path) -> None:
 
         # A hot copy beside the running original, without the journal host node2 opened once admitted.
         shutil.copytree(two.data, root / "copy", ignore=shutil.ignore_patterns("control.sock", "groups"))
+        began = time.monotonic()
         copy = start("copy")
-        hello = None
-        if until(lambda c=copy: "admitting" in c.text() or c.process.poll() is not None, 15.0, 0.01):
-            hello = time.monotonic()
         code = copy.exited(15.0)
-        took = time.monotonic() - hello if hello else -1.0
+        ended = time.monotonic()
         check(
             code not in (None, 0) and "refused: duplicate" in copy.text(),
             f"the hot copy exits {code} naming `duplicate`",
         )
-        # Its first hello goes as the seed answers; the refusal comes 2.5 s after it (the `retry` unit
-        # case) and the process exits at once, nothing opened.
-        check(0 <= took <= 3.0, f"the hot copy exits {took:.2f} s after it began admitting, within 3 s")
+        # Its first hello goes as the seed answers; the refusal comes 2.5 s after the first `duplicate` (the `retry`
+        # unit case) and the process exits at once, nothing opened. Measured by the copy's own line stamps.
+        admitting, refused = ADMITTING.search(copy.text()), REFUSED_DUPLICATE.search(copy.text())
+        took = stamp_of(refused.group(1)) - stamp_of(admitting.group(1)) if admitting and refused else float("inf")
+        late = ADMIT_LATE_WAKES * SLACK.worst(began, ended)
+        check(
+            0 <= took <= DUPLICATE_RETRY + DUPLICATE_REACH + late,
+            f"the hot copy is refused {took:.2f} s after it began admitting, by its line stamps (at most "
+            f"{DUPLICATE_RETRY + DUPLICATE_REACH:.1f} s and {ADMIT_LATE_WAKES} wakes of the host's slack, {late:.2f} s)",
+        )
         check(admitted2.search(copy.text()) is None, "the copy is never admitted")
         # It opens no group: not even the journal host, whose open would delay its first hello. The
         # pool makes the host's directory at start (its identity, for J1b's refusal); the host's open
@@ -2834,6 +2856,7 @@ def leaderless_save(binary: str, root: Path, label: str, method: str, body: str,
         stopped = [p for p in nodes if p is not holder]
         stops: list[str] = []
         held = False
+        status, text, took = 0, "", 0.0
         for _ in range(STOPS):
             check(until(cached, 20.0, 0.25), f"a PUT with no schema at {name} lands from its cache ({probe[0]})")
             for p in stopped:
@@ -2842,23 +2865,31 @@ def leaderless_save(binary: str, root: Path, label: str, method: str, body: str,
             # a silent leader ends at its 2 s, never asked twice).
             check(until(leaderless, 20.0, 0.25), f"{name} sees no root leader ({view[0]})")
             held = cached()
-            stops.append(f"{probe[0][:60]}; whole drops {cache_drops(holder)}")  # names what emptied the cache
+            drops = cache_drops(holder)
+            stops.append(f"{probe[0][:60]}; whole drops {drops}")  # names what emptied the cache
+            if held:
+                start = time.monotonic()
+                try:
+                    status, _, text = http_put(holder.http, f"/{index}/", body, timeout=40.0, method=method)
+                except OSError as e:
+                    status, text = 0, str(e)
+                took = time.monotonic() - start
+                print(f"{label}: {status} after {took * 1000:.0f} ms: {text[:300]}", flush=True)
+                # A whole drop during the call emptied the cache before the save: an unheld stop, so take another.
+                held = cache_drops(holder) == drops
+                if not held:
+                    stops.append(f"dropped during the {method} ({status}): whole drops {cache_drops(holder)}")
             if held:
                 break
             for p in stopped:
                 p.process.send_signal(signal.SIGCONT)
             root_leader(nodes)
         if not check(
-            held, f"{name}'s cache keeps {index}'s record with no root leader, in one of {STOPS} stops ({stops})"
+            held,
+            f"{name}'s cache keeps {index}'s record with no root leader through the {method}, in one of {STOPS} stops"
+            f" ({stops})",
         ):
             return
-        start = time.monotonic()
-        try:
-            status, _, text = http_put(holder.http, f"/{index}/", body, timeout=40.0, method=method)
-        except OSError as e:
-            status, text = 0, str(e)
-        took = time.monotonic() - start
-        print(f"{label}: {status} after {took * 1000:.0f} ms: {text[:300]}", flush=True)
         check(
             took > 4.0, f"the {method} reached the schema save, which waits for the root ({status} after {took:.1f} s)"
         )
@@ -3040,6 +3071,68 @@ def landed(call: Callable[[], tuple[int, str, str]], seconds: float = 15.0) -> t
 
     until(done, seconds, 0.0)
     return got
+
+
+B = TypeVar("B")
+
+
+def resent(call: Callable[[], tuple[int, str, B]]) -> tuple[int, B, str]:
+    """Calls `call` (status, Retry-After, body) once, and once more after sleeping a 503's Retry-After (an index still
+    opening at its request's deadline, a group still electing: R-P1). The last status and body, and the resend for
+    the check's message ("" for none). A 503 without Retry-After, or a second 503, is the answer the check fails."""
+    status, retry, body = call()
+    if status != 503 or not retry:
+        return status, body, ""
+    time.sleep(float(retry))
+    status, _, body = call()
+    return status, body, f", resent once after a 503 with Retry-After {retry}"
+
+
+def check_resent() -> None:
+    """`resent` against a local stub, no node: a 503 with Retry-After then 200 lands with one resend, after the
+    Retry-After; two 503s answer the second, sent twice; a 503 without Retry-After answers at once, sent once."""
+    scripts: dict[str, list[tuple[int, str]]] = {
+        "/ok/": [(200, "")],
+        "/once/": [(503, "1"), (200, "")],
+        "/twice/": [(503, "1"), (503, "1"), (200, "")],
+        "/bare/": [(503, ""), (200, "")],
+    }
+    sent = dict.fromkeys(scripts, 0)
+
+    class Stub(http.server.BaseHTTPRequestHandler):
+        def do_PUT(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            status, retry = scripts[self.path][min(sent[self.path], len(scripts[self.path]) - 1)]
+            sent[self.path] += 1
+            self.send_response(status)
+            if retry:
+                self.send_header("Retry-After", retry)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    stub = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=stub.serve_forever, name="stub", daemon=True).start()
+    port = stub.server_address[1]
+    try:
+        for path, status_wanted, sends, slept in (
+            ("/ok/", 200, 1, False),
+            ("/once/", 200, 2, True),
+            ("/twice/", 503, 2, True),
+            ("/bare/", 503, 1, False),
+        ):
+            began = time.monotonic()
+            status, _, note = resent(partial(http_put, port, path, "{}"))
+            took = time.monotonic() - began
+            check(
+                status == status_wanted and sent[path] == sends and (took >= 1.0) == slept and bool(note) == (sends == 2),
+                f"{path}: {status} after {sent[path]} send(s) in {took:.2f} s{note} (wanted {status_wanted}, {sends})",
+            )
+    finally:
+        stub.shutdown()
+        stub.server_close()
 
 
 def reads_value(p: Process, path: str, field: str, value: object, seconds: float = 10.0) -> tuple[bool, str]:
@@ -3283,7 +3376,7 @@ def leader_away(binary: str, root: Path, paused: bool) -> None:
             took = time.monotonic() - began
             check(ok, f"{p.name} ({role}) counts {docs} within 10 s of the node back (got {got[0]}, {took:.1f} s)")
         # The delete asks every holder first (index-delete.md), refusing one it finds unreachable.
-        status, said = http_status(bystander.http, "DELETE", f"/{index}/", 60.0)
+        status, _, said = http_status(bystander.http, "DELETE", f"/{index}/", 60.0)
         check(200 <= status < 300, f"a DELETE at {bystander.name} drops the index ({status} {said[:200]})")
         check(until(lambda: not shard_markers([back, *rest], index), 10.0, 0.25), "no node holds a shard of it after")
     finally:

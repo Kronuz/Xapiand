@@ -24,6 +24,7 @@
 #pragma once
 
 #include <cstdint>                                // for uint64_t
+#include <cstring>                                // for std::memcpy
 #include <limits>                                 // for std::numeric_limits
 #include <stddef.h>                               // for size_t
 #include <string>                                 // for string
@@ -56,10 +57,17 @@ inline constexpr size_t get_upper_bound(size_t length_prefix, size_t number_unio
 }
 
 
-// The field of the document that a field prefix and its type character name.
+// The field of the document that a field prefix and its type character name: a name that fits is built on the stack,
+// so naming a term's field allocates nothing (docs/design/indexing-allocations.md, L2).
 inline engine::FieldRef
 doc_field(engine::Document& doc, std::string_view field_prefix, char field_type, engine::FieldKind kind = engine::FieldKind::terms)
 {
+	char name[128];
+	if (field_prefix.size() < sizeof name) {
+		std::memcpy(name, field_prefix.data(), field_prefix.size());
+		name[field_prefix.size()] = field_type;
+		return doc.field(std::string_view(name, field_prefix.size() + 1), kind);
+	}
 	return doc.field(field_name(field_prefix, field_type), kind);
 }
 

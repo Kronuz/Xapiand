@@ -1,0 +1,61 @@
+--- a/http_asio.h
++++ b/http_asio.h
+@@ -47,6 +47,7 @@
+ 
+ #pragma once
+ 
++#include "qfc_probe.h"
+ #include <asio.hpp>
+ 
+ #include <algorithm>
+@@ -950,6 +951,7 @@
+ 			return -1;
+ 		};
+ 		for (;;) {
++			qfc::stamp(qfc::H_LOOP);
+ 			// A shutdown that arrived while the last request ran: its next read would not start.
+ 			if (stop.requested()) { co_return; }
+ 			const auto request_deadline = options && options->request_timeout.count() > 0
+@@ -969,7 +971,9 @@
+ 					}
+ 					const bool waiting = header_deadline == clock::time_point::max();
+ 					const auto until = std::min(request_deadline, waiting ? (ms(idle) ? clock::now() + idle : clock::time_point::max()) : header_deadline);
++					if (idle_wait) { qfc::stamp(qfc::H_WAIT); }
+ 					ReadResult r = co_await input->read_ahead(buffered, bounded(until, stop));
++					if (idle_wait) { qfc::begin(); qfc::stamp(qfc::H_READ); }
+ 					settle_read(r);
+ 					if (r.error || r.bytes == 0) { co_return; }
+ 					idle_wait = false;
+@@ -979,6 +983,7 @@
+ 				buffered.erase(0, used);
+ 				if (parser.errored()) { parse_failed(); co_return; }
+ 			}
++			qfc::stamp(qfc::H_HDRS);
+ 
+ 			if (parser.streaming()) {
+ 				// ---- STREAMED BODY: the handler runs while the feed reads the body ----
+@@ -1095,6 +1100,7 @@
+ 				buffered.erase(0, used);
+ 				if (parser.errored()) { parse_failed(); co_return; }
+ 			}
++			qfc::stamp(qfc::H_BODY);
+ 
+ 			if (request_deadline != clock::time_point::max() && clock::now() >= request_deadline) { co_return; }
+ 			Request request = parser.take();
+@@ -1115,13 +1121,16 @@
+ 				request.set_cancel_watch(input.get());
+ 				// A child task: declared after the request and writer, so a teardown that destroys
+ 				// this frame destroys the handler's first; otherwise it ends only by completing.
++				qfc::stamp(qfc::H_CALL);
+ 				try {
+ 					co_await handler->handle(request, writer);
+ 				} catch (...) {
+ 					map_handler_error(handler, request, writer, std::current_exception());
+ 				}
+ 			}
++			qfc::stamp(qfc::H_RET);
+ 			const int sent = send_reply(writer, keep_alive);
++			qfc::stamp(qfc::H_SENT);
+ 			if (sent == 0 || (sent < 0 && !co_await respond(writer, keep_alive, request_deadline))) { request.cancel(disconnected); co_return; }
+ 			admitted.reset();
+ 			if (!keep_alive || writer.wants_close()) { break; }

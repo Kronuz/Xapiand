@@ -95,10 +95,12 @@ struct Replica {
 	std::optional<prospect::transaction> apply(std::string_view bytes, std::uint64_t term, cs::EntryKind kind = cs::EntryKind::Command) {
 		const strata::group::entry e{++at, term, kind, bytes};
 		app->effects(state, e, *files);
-		auto t = app->transaction(state, e);
-		if (t) {
+		std::optional<prospect::transaction> t(std::in_place);
+		if (app->transaction(state, e, *t)) {
 			const auto v = index->apply(*t, {});
 			CHECK(v.result == ::strata::verdict::accepted);
+		} else {
+			t.reset();
 		}
 		app->advance(state, e);
 		return t;
@@ -370,12 +372,13 @@ void test_a_seal_reads_its_volume_in_bounded_pieces() {
 		const auto apply = [&](std::string_view bytes) {
 			const strata::group::entry e{++at, 1, cs::EntryKind::Command, bytes};
 			app.effects(state, e, files);
-			auto t = app.transaction(state, e);
-			if (t) {
-				CHECK(index.apply(*t, {}).result == ::strata::verdict::accepted);
+			prospect::transaction t;
+			const bool wrote = app.transaction(state, e, t);
+			if (wrote) {
+				CHECK(index.apply(t, {}).result == ::strata::verdict::accepted);
 			}
 			app.advance(state, e);
-			return t.has_value();
+			return wrote;
 		};
 		const std::uint64_t id = (1ull << 32) | 21;
 		const auto bytes = pattern(16 * bound + 7, 's');

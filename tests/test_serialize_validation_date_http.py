@@ -35,6 +35,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
+from test_cluster_process import resent
 
 BIN = os.path.abspath(sys.argv[1])
 PORT = int(os.environ.get("PORT", str(21000 + random.randrange(5000))))
@@ -49,17 +53,24 @@ if os.geteuid() == 0:
 failures = []
 
 
-def call(method, path, body=None):
+def send(method, path, body=None):
+    """The status, the Retry-After header ("" for none) and the decoded body."""
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=60)
     c.request(method, path, body=None if body is None else json.dumps(body),
               headers={"Content-Type": "application/json", "Accept": "application/json"})
     r = c.getresponse()
     raw = r.read()
     c.close()
+    retry = r.getheader("Retry-After") or ""
     try:
-        return r.status, (json.loads(raw) if raw else None)
+        return r.status, retry, (json.loads(raw) if raw else None)
     except ValueError:
-        return r.status, raw[:200].decode(errors="replace")
+        return r.status, retry, raw[:200].decode(errors="replace")
+
+
+def call(method, path, body=None):
+    status, _, js = send(method, path, body)
+    return status, js
 
 
 def check(ok, what, got=None):
@@ -80,8 +91,11 @@ def main():
             except OSError:
                 time.sleep(0.5)
         for n, value in enumerate(["2020-01-02", 86400, "1970-01-02"], start=1):
-            s, js = call("PUT", "/dates/%d?commit" % n, {"f": {"_date": value}})
-            check(s in (200, 201, 204), "PUT {_date: %r} is a success" % (value,), [s, js])
+            # The first PUT founds the index: resent once on the open-deadline's 503 with Retry-After.
+            s, js, note = resent(partial(send, "PUT", "/dates/%d?commit" % n, {"f": {"_date": value}}))
+            check(s in (200, 201, 204), f"PUT {{_date: {value!r}}} is a success{note}", [s, js])
+            if note:
+                print(f"  PUT {{_date: {value!r}}}: {s}{note}", flush=True)
             s, js = call("GET", "/dates/%d" % n)
             check(s == 200 and isinstance(js, dict) and js.get("f") is not None, "GET reads %r back" % (value,), [s, js])
         s, js = call("GET", "/dates/1")
