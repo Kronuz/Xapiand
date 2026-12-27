@@ -32,6 +32,10 @@ Latencies in seconds; "In" and "Out" are the load's writes and counts, the 64 Mi
 
 | Consensus | Job, run | Generation | Rotating | Stream | Window | In: calls, p50, p99, max | Out: calls, p50, p99, max |
 |---|---|---|---|---|---|---|---|
+| 9093b49 | a8ca8a, 1 | 2 | the receiver | 204 in 12.44 | 13.1 | 597, 0.004, 0.115, 0.379 | 1603, 0.004, 0.102, 0.180 |
+| 9093b49 | a8ca8a, 1 | 3 | the sender | 204 in 12.06 | 12.8 | 556, 0.004, 0.119, 0.331 | 3909, 0.004, 0.111, 0.379 |
+| 9093b49 | a8ca8a, 2 | 2 | the receiver | 204 in 12.17 | 12.9 | 528, 0.004, 0.125, 0.250 | 1647, 0.004, 0.097, 0.151 |
+| 9093b49 | a8ca8a, 2 | 3 | the sender | 204 in 12.24 | 13.0 | 560, 0.004, 0.099, 0.127 | 4025, 0.004, 0.105, 0.250 |
 | 9093b49 | 15e08b, 1 | 2 | the receiver | 204 in 12.08 | 12.8 | 680, 0.004, 0.039, 0.101 | 1802, 0.004, 0.010, 0.138 |
 | 9093b49 | 15e08b, 1 | 3 | the sender | 204 in 12.11 | 12.8 | 664, 0.005, 0.064, 0.084 | 4594, 0.004, 0.013, 0.138 |
 | 9093b49 | 15e08b, 2 | 2 | the receiver | 204 in 12.11 | 12.8 | 666, 0.005, 0.045, 0.056 | 1672, 0.005, 0.014, 0.074 |
@@ -43,7 +47,9 @@ Latencies in seconds; "In" and "Out" are the load's writes and counts, the 64 Mi
 | 2aa14c6 | 606c5e, 1 | 2 | the receiver | 503 (A9) in 12.56 | 13.3 | 28, 0.049, 7.040, 7.040 | 704, 0.042, 0.207, 0.355 |
 | 2aa14c6 | 606c5e, 1 | 3 | the sender | 204 | 13.0 | 29, 0.045, 7.309, 7.309 | 1518, 0.036, 0.215, 7.040 |
 
-Jobs: 261225-170035-15e08b (Xapiand:d40379329, the resend rule) and 261225-165821-32450e
+Jobs: 261225-174726-a8ca8a (Xapiand:016921c78, the generation rerun on a record-read 503; no
+generation voided, every node's cache drops empty before and after each stream),
+261225-170035-15e08b (Xapiand:d40379329, the resend rule) and 261225-165821-32450e
 (Xapiand:8fe3d75e1, before it) at consensus 9093b49; 261225-100509-606c5e (Xapiand:d5dc0c700) at
 2aa14c6. Every 9093b49 run read the blob back by value, refused none of its load (5538, 5384, 3191
 and 3856 calls), and ended with `rotate_aborted` 0 and `unverified` 0 at every node before each
@@ -62,11 +68,20 @@ log-full-turn.
 ## Make-before-break (N16)
 
 Make-before-break (consensus 9093b49) is in, and the trigger is unmet: the in-window p99 is 0.036
-to 0.244 s in all eight rotations, below 1 s (the outside p99 of the same runs is 0.010 to 0.196 s),
-and no call ended `timed_out`, refused or `rotate_aborted`. A started call with more than `drain_by`
-(30 s) left at the rotation is still aborted on the old link, inside its own deadline: a 64 MiB
-upload paced over 40 s (deadline 72 s) answered 504 `shard rpc: aborted` across the receiver's
-rotation and 204 with none (the design reviewer's probe 261225-172219-7a1a70); every 64 MiB upload
-slower than 0.47 s/MiB is in that set (docs/mechanisms/ca-replace.md, failure rows; D17, open).
+to 0.244 s in all twelve rotations, below 1 s (the outside p99 of the same runs is 0.010 to 0.196 s),
+and no call ended `timed_out`, refused or `rotate_aborted`.
+
+## The limit: calls that outlive `drain_by` (D236)
+
+A call already started with more than `drain_by` (30 s) left at a rotation is aborted on the old
+link at `drain_by`, inside its own deadline, and its client retries; `drain_by` is not derived from
+the longest deadline a call can hold (the owner's ruling, D236). A streamed write's deadline is 8 s
+plus 1 s per MiB, so an S MiB upload taking T seconds is aborted when T > 30 s, though with no
+rotation it lands while T < 8 + S: every upload over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at
+64 MiB) is in that set. The case is `slow-stream`: a 64 MiB upload paced over 40 s (deadline 72 s)
+across the receiver's rotation answers 504 `shard rpc: aborted` at drain_by, leaves no blob, counts
+`rotate_aborted` 1 at the receiver, and the client's one retry of the same stream lands and reads
+back (the design reviewer's probe 261225-172219-7a1a70 and 261225-174737-b93227 showed the abort
+and 204 with no rotation).
 
 Linux is not measured yet.

@@ -64,7 +64,9 @@ drain_by}` to `HostTransport::reload`, make-before-break (consensus 9093b49, its
 "Rotation: make-before-break"): each Bulk link's call table drains (started calls finish on the old
 link, aborted at `drain_by`) while its replacement dials under the new leaf at once, and calls placed
 during the rotation wait only for the replacement's hellos; Control links close gracefully and
-redial (its D5).
+redial (its D5). A call already started with more than `drain_by` (30 s) left at the rotation is
+aborted there and its client retries: `drain_by` is a fixed bound, not the longest deadline a call
+can hold (D236; failure rows).
 A trust write's reload does not rotate: adding a CA leaves every link verifying, and the settle
 reload aborts only links whose peer never renewed.
 
@@ -108,6 +110,10 @@ second 503 fails, and every other non-2xx (`rotate_aborted`, `not_connected`, an
 once (N16). Each case prints its retry count on every run and every node's
 `xapiand_cluster_cache_drops_total` before and after each stream (a rise is a view drop, not A9's
 lost record); with `CA_STALL_REPORT=PATH` the count is also in `PATH.txt`, which the A1 job prints.
+Process `slow-stream` is D236's limit: rotate-stall's receiver generation with the stream paced over
+40 s, so more than `drain_by` is left at the rotation; the stream answers 504 `aborted`, leaves no
+blob and counts `rotate_aborted` 1 at the receiver (0 elsewhere), and the client's one retry of the
+same stream lands and reads back by value.
 Process `retry-rule` checks the helper against a local fake server.
 
 ## The cut cell: a node that hears no root leader (F2)
@@ -283,5 +289,5 @@ generation and step, commits nothing. With every node down past its leaf's notAf
 | the leader killed or deposed mid-step | the step holds until the next leader's `full_at` | none: the next leader continues from the record |
 | a mint mid-replacement | 409 `in progress` | mint once settled |
 | a member the leader judges down is not waited for | if it rotated and still reaches a peer, its draining calls abort at that peer's settle reload, counted in `unverified` | none: as a deadline's cut; it reconnects under B |
-| a started call with more than `drain_by` (30 s, cert_renewal.h:76) left at a rotation | aborted on the old link: the caller gets 504 `shard rpc: aborted`, `rotate_aborted` above 0 in `--local`. A streamed write's deadline is 8 s plus 1 s per MiB (`request_budget`, deadline.h:42; write_route.cc:540), so an S MiB upload over T s is aborted when T > 30 s though it lands with no rotation while T < 8 + S: a 64 MiB upload slower than 0.47 s/MiB (probe 261225-172219-7a1a70: 64 MiB over 40 s, 504 across the receiver's rotation, 204 with none) | open (D17): the owner's call, the journal's Blocked on |
-| a node's rotation closes its Control links | a graceful close and a redial, no node gone (consensus 2aa14c6); in eight rotations at 9093b49 (`rotate-stall`, the shard's leader and the sender each rotating) 0 load calls answered `not_leader` (jobs 261225-170035-15e08b, 261225-165821-32450e; docs/perf/ca-replace-rotation-stall.md) | none |
+| a started call with more than `drain_by` (30 s, cert_renewal.h:76) left at a rotation | aborted on the old link: the caller gets 504 `shard rpc: aborted`, `rotate_aborted` above 0 in `--local`. A streamed write's deadline is 8 s plus 1 s per MiB (`request_budget`, deadline.h:42; write_route.cc:540), so an S MiB upload over T s is aborted when T > 30 s though it lands with no rotation while T < 8 + S: a 64 MiB upload slower than 0.47 s/MiB. `drain_by` is not derived from the longest deadline a call can hold | none: the accepted limit (D236); the client retries, and the retry crosses no rotation. Case `slow-stream`: 64 MiB over 40 s across the receiver's rotation answers 504 `aborted`, leaves no blob, counts `rotate_aborted` 1 there, and the retry lands |
+| a node's rotation closes its Control links | a graceful close and a redial, no node gone (consensus 2aa14c6); in twelve rotations at 9093b49 (`rotate-stall`, the shard's leader and the sender each rotating) 0 load calls answered `not_leader` (jobs 261225-174726-a8ca8a, 261225-170035-15e08b, 261225-165821-32450e; docs/perf/ca-replace-rotation-stall.md) | none |
