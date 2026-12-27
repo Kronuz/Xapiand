@@ -19201,6 +19201,21 @@
         "todo": "3a0f8af5"
       },
       "text": "to do, critical path first:\ntodo: resume consensus-incoming-deadline (its jobs ended: waiting on CI run 52114204693 (Kronuz/consensus) at consensus:5a6c7e8; A1 jobs done; new): `campaign status consensus-incoming-deadline`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T10:16:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T10:16:22",
+      "by": "campaign",
+      "closed": "round 5 is building the g1-wake seam and W2 with the lead's rulings; review after it",
+      "id": "msg-1510",
+      "settles": {
+        "todo": "1bf22125"
+      },
+      "text": "to do, critical path first:\ntodo: review request-deadline (its journal says ready for review at Xapiand:18911214c (round 4 jobs ended; suite green); W2, W1 apply half, N-g blocked; g1-wake mutant survives (below); then launch its correctness review; new): `campaign set request-deadline status=review`"
     }
   ],
   "pins": [
