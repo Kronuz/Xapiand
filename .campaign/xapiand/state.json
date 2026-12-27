@@ -55155,19 +55155,70 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-26T18:15:17",
+          "ci": {
+            "commit": "a24ce6b83bd300ca2d40bf2027e13aa525ddc7eb",
+            "runs": [
+              52016186978
+            ]
+          },
+          "commit": "6e8390f03fb7852cff29704a62a02ed2dfcbf51a",
+          "criteria": {
+            "A1": "`docs/design/query-fixed-cost.md` (the stage split, ranked changes, the fast path and resolver hit with their lifecycle table; corrected at aa6a0fc47 per the architecture review section 4: engine and CPU from `docs/perf/engine-stage-split.md`'s clean load, the dirty-load ratios dropped) and `docs/perf/query-fixed-cost.md`; the fixed-cost rows restated from the pb arm of r5's stage job (perf note, r5; clean load: server fixed 51.5-86.3 us per query; the cut of changes 1-5 measured at 3.4-7.3 us, predicted 10-15) and the r5 section of the perf note",
+            "A2": "261226-160436-2e43f0; fails without: 261224-221002-51af26, 261224-221005-4fcd4a, 261224-221009-a1fb74, 261226-001848-c5cc3d, 261226-104707-c95bde",
+            "A4": "261226-174227-46963a"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "a24ce6b83bd300ca2d40bf2027e13aa525ddc7eb",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261226-174227-46963a",
+              "level": "light",
+              "seconds": 937.1,
+              "state": "done",
+              "what": "query-fixed-cost check suite at a24ce6b83bd3"
+            }
+          ],
+          "final": true,
+          "from": "59635df4e1edc38ae31be82b8f29b37f93ee6e59",
+          "reason": "",
+          "tested": "68dcb1b0a8be6472e2747116a794ee4638587232",
+          "waived": {
+            "261226-160448-dabb70": "2 of 297 load flakes (test_index_delete_http foreign-schema race, stop_quorum_frozen), both 6 of 6 at this head (261226-164355-46a9d4) and at master (261226-164402-e39613); the suite rerun at this code passed 297: 261226-174227-46963a",
+            "261226-160452-f60621": "2 of 297 load flakes (test_index_delete_http foreign-schema race, stop_quorum_frozen), both 6 of 6 at this head (261226-164355-46a9d4) and at master (261226-164402-e39613); the suite rerun at this code passed 297: 261226-174227-46963a"
+          }
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-26T15:59:46",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "6e8390f03fb7",
+          "at": "2026-12-26T15:59:46",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead ruling 2026-12-26 on change 1: option (a), revert. The pre-stated r5 reading rule decides: change 1 cut its stage beyond its A/A on 1 of 4 C-wiki classes (and/search -1.0 vs 0.2). No weakening of A2. A fresh contributor reverts it as a new commit, keeping changes 2 and 4, and reruns the test, suite and identity jobs at the new head."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "C-wiki's sub-millisecond queries run at most 0.8x X: the per-request fixed cost",
-      "updated": "2026-12-26T18:09:24",
+      "updated": "2026-12-26T18:15:17",
       "worktree": "../Xapiand-wt/xapiand/query-fixed-cost"
     },
     "query-fixed-cost-server": {
