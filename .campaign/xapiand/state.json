@@ -57730,7 +57730,9 @@
         "tests/test_shutdown_applies.cc",
         "tests/test_wide_search.cc",
         "src/database/pool.h",
-        "src/database/shard_group.h"
+        "src/database/shard_group.h",
+        "tests/test_index_delete_node.cc",
+        "src/database/handler.h"
       ],
       "landed": [],
       "lenses": [
@@ -57745,7 +57747,7 @@
       "risk": "high",
       "status": "active",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T08:05:39",
+      "updated": "2026-12-27T08:53:29",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
