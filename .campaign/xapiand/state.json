@@ -18938,6 +18938,21 @@
         "todo": "d3b4eb48"
       },
       "text": "to do, critical path first:\ntodo: park master-rows-red (its journal waits on the owner: blocked on the owner's yes for freebsd.yml's .pkg job parallelism (A3's dispatch runs out of memory); A2 jobs passed (e680a7, 4a32b2) (lead); new): `campaign set master-rows-red status=blocked until=owner question=TEXT reason=owner`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T02:58:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T02:58:06",
+      "by": "campaign",
+      "closed": "cert-ca-replace's contributor is resuming its round after D236; the design re-check launches when it sets ready for review",
+      "id": "msg-1492",
+      "settles": {
+        "todo": "250f8bbf"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
     }
   ],
   "pins": [
