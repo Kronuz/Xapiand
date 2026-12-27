@@ -77,6 +77,8 @@ field if one exists, else a design note first.
 - The consensus transport's fail-fast on a failed dial is shared with Detent: a message to its lead,
   not this quest's code.
 
+Lead, 2026-12-27 (converge): ruling: Not a fix loop: rounds 1-5 each built distinct criteria (A9; A6, A8 W3, A5 S10-S12; A8 W4/W1/N1, A5 S13, A3 N-h; A8 G1, A4; G1 seam, W2), no criterion reworked twice. The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites are A4's table (docs/mechanisms/request-deadline.md, 77 rows, each with its source of time). The design that ends it: every deadline-taking API takes a required cluster::WaitBound with no default or self-made bound (A6), and the A8 grep gate (tests/test_request_deadline_waits.py, run in the suite) fails on any matched wait not in the table, so a new unbounded wait cannot land. Remaining: A3 N-g on consensus:ab917c9's Incoming::deadline (pin bump) and A4's two rows in cert-ca-replace's files, both mechanical once those land.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.

@@ -378,6 +378,24 @@
         "text": "records-view's six evidence rounds are not one defect class: (1) load reruns of cluster tests that fail before this branch too (delete_down, index_delete_http, multishard, delete_writers: hunt row, Xapiand:54fd25c82); (2) one design gap at the root's leader branch, fixed in shard_map.cc with root_read_handoff and its killed mutant m8 (4ef3a3); (3) the correctness review's G1, the design's own named tests M8-M11 not built, closed by tests only (ddd3015b7) with a fails-without job per transition. No mechanism changes in round 3; the view's design (records-view.md rev 2) stands. Lands on G1's four mutant jobs, the suite at the head, and A4's table."
       }
     },
+    "request-deadline": {
+      "at": 1798391659.695065,
+      "base": {
+        "correctness": 0,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-27T11:14:20",
+          "was": "converge request-deadline: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Not a fix loop: rounds 1-5 each built distinct criteria (A9; A6, A8 W3, A5 S10-S12; A8 W4/W1/N1, A5 S13, A3 N-h; A8 G1, A4; G1 seam, W2), no criterion reworked twice. The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites are A4's table (docs/mechanisms/request-deadline.md, 77 rows, each with its source of time). The design that ends it: every deadline-taking API takes a required cluster::WaitBound with no default or self-made bound (A6), and the A8 grep gate (tests/test_request_deadline_waits.py, run in the suite) fails on any matched wait not in the table, so a new unbounded wait cannot land. Remaining: A3 N-g on consensus:ab917c9's Incoming::deadline (pin bump) and A4's two rows in cert-ca-replace's files, both mechanical once those land.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "Not a fix loop: rounds 1-5 each built distinct criteria (A9; A6, A8 W3, A5 S10-S12; A8 W4/W1/N1, A5 S13, A3 N-h; A8 G1, A4; G1 seam, W2), no criterion reworked twice. The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites are A4's table (docs/mechanisms/request-deadline.md, 77 rows, each with its source of time). The design that ends it: every deadline-taking API takes a required cluster::WaitBound with no default or self-made bound (A6), and the A8 grep gate (tests/test_request_deadline_waits.py, run in the suite) fails on any matched wait not in the table, so a new unbounded wait cannot land. Remaining: A3 N-g on consensus:ab917c9's Incoming::deadline (pin bump) and A4's two rows in cert-ca-replace's files, both mechanical once those land."
+      }
+    },
     "stop-registry-task": {
       "at": 1798133721.284232,
       "base": {
@@ -58033,7 +58051,8 @@
       ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "milestone": "first-release",
       "needs": [
@@ -58044,7 +58063,7 @@
       "risk": "high",
       "status": "review",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T11:09:22",
+      "updated": "2026-12-27T11:14:20",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
