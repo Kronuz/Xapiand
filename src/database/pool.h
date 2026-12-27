@@ -275,8 +275,8 @@ class ShardEndpoint : public Endpoint
 	// A request's commit with a group: the group's checkpoint (D16), awaited from the request, under the turn.
 	task::task<bool> commit_group();
 	// The group's checkpoint in a turn of its own, for a proposer that holds the pin and no turn (ShardGroup's
-	// checkpoint_in_turn, T1).
-	task::task<void> checkpoint_in_turn();
+	// checkpoint_in_turn, T1): its turn waits until the turn timeout or the proposer's token.
+	task::task<void> checkpoint_in_turn(task::cancel_token cancel);
 
 	// A document write, under the turn: prepared on the engine, then applied by the group on every voter in log
 	// order (cluster-release D3) and acknowledged at quorum, or applied on the engine when the index has no group.
@@ -333,20 +333,22 @@ public:
 	// up with no peer; `any` is every other holder's, a request's COMMIT and FLUSH included.
 	enum class TurnUse { any, chore, shutdown };
 
-	// The index's turn, under the caller's pin: awaits the turn with a deadline of DB_TIMEOUT and answers
-	// engine::errc::busy when it does not come, or task::cancelled when `cancel` (the request's token) is requested first.
+	// The index's turn, under the caller's pin: awaits the turn until the pool's turn timeout (DB_TIMEOUT) or the
+	// request's deadline (`bound`'s, when requested), the earlier, and answers engine::errc::busy when it does not come,
+	// or task::cancelled when `cancel` (the request's token) is requested first.
 	// A write left unapplied by the last holder (ack=none) applies before the turn is answered, except for the
 	// autocommit's checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md),
 	// and the shutdown's. Once the group closed, the turn answers engine::errc::not_available.
-	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
+	task::task<Turn> take_turn(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use = TurnUse::any);
 
 	// Awaits until the index's group applied everything committed before the call (cluster-release D4: a
-	// linearizable read's barrier, an ack=none write's apply); nothing without a group.
-	task::task<void> caught_up();
+	// linearizable read's barrier, an ack=none write's apply); nothing without a group. The group's read ends by
+	// `bound` (engine::errc::not_available past it) or `cancel` (task::cancelled).
+	task::task<void> caught_up(cluster::WaitBound bound, task::cancel_token cancel);
 
 	// Awaits a refresh when something was applied since the last one, so a read sees it (a turn and a
 	// query chore); nothing otherwise.
-	task::task<void> fresh(int flags, task::cancel_token cancel = {});
+	task::task<void> fresh(int flags, cluster::WaitBound bound, task::cancel_token cancel);
 
 	// The engine, for a caller that holds a pin.
 	engine::Shard& engine();
@@ -355,7 +357,7 @@ public:
 	// that a commit already in flight covers joins it, unless that one's turn skipped the ack=none barrier this one
 	// takes. True when a commit made a new revision. `cancel` ends the wait for the turn (a FLUSH's request); `use` is
 	// the turn's (the autocommit's is `chore`).
-	task::task<bool> commit(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
+	task::task<bool> commit(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use = TurnUse::any);
 
 	// In a turn of its own: publishes the merges that finished and syncs their output when nothing else is
 	// uncommitted (no revision). True while a merge is still pending or its output unsynced (x-pool D8).

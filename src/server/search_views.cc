@@ -52,6 +52,7 @@
 #include "engine/host_asio.h"               // for engine::AsioHost
 #include "engine/census.h"                  // for ENGINE_CENSUS_REQUEST
 #include "engine/error.h"                   // for engine::Error
+#include "engine/host.h"                    // for engine::sleep_for
 #include "database/utils.h"                 // for query_field_t
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
@@ -1197,6 +1198,29 @@ relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>&
 }
 
 
+// A test's switch (XAPIAND_PART_VIEW_DELAY="K=MS"): a node serving shard K's part of an index's info view waits MS
+// milliseconds first, so a fan meets one slow shard (tests/cluster/test_request_deadline.py).
+static task::task<void>
+part_view_delay(std::size_t shard)
+{
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_PART_VIEW_DELAY");
+		std::pair<std::size_t, std::chrono::milliseconds> out{0, 0};
+		if (text != nullptr) {
+			char* end = nullptr;
+			out.first = std::strtoull(text, &end, 10);
+			if (end != nullptr && *end == '=') {
+				out.second = std::chrono::milliseconds(std::strtoull(end + 1, nullptr, 10));
+			}
+		}
+		return out;
+	}();
+	if (delay.second.count() != 0 && delay.first == shard) {
+		co_await engine::sleep_for(delay.second);   // on the host's timers
+	}
+}
+
+
 // An index view of an index the root records, asked of every shard (docs/mechanisms/distributed-search.md, "Index
 // views"): each shard's answer in shard order. The first shard that does not answer 2xx answers the request, with its
 // status and message, and nullopt says so.
@@ -1214,8 +1238,9 @@ fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, 
 		relay.path = hreq->path;
 		relay.query = hreq->query;
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		// Each shard's relay takes its share: one that never answers leaves the next its turn.
-		auto part = co_await relay_shard(shard, read, std::move(relay), {}, cluster::share(deadline, recorded.size() - k));
+		// Each shard's relay takes what remains: any shard's failure answers the request, so time kept for the shards
+		// after it serves no answer (A3 N-h).
+		auto part = co_await relay_shard(shard, read, std::move(relay), {}, deadline);
 		MsgPack answer;
 		if (!part.served.failure && !part.served.body.empty()) {
 			try {
@@ -1650,6 +1675,7 @@ info_view(Request& request)
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 	if (part) {
 		selector = {};   // a part answers whole: the receiving node selects from the merged info
+		co_await part_view_delay(*part);
 	}
 
 	request.processing = std::chrono::steady_clock::now();

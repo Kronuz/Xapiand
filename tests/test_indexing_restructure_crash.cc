@@ -139,7 +139,7 @@ struct Expected {
 // One shard's writes: A, checkpointed, then B with no checkpoint. `b_keys` gets B's keys in input order. Returns
 // whether every write was answered and the checkpoint ran.
 bool write_a_then_b(Node& node, const std::string& path, int flags, std::vector<Expected>& expected, std::vector<std::size_t>& b_keys) {
-	Shard shard(pin_index(node.pool, path, flags), flags);
+	Shard shard(pin_index(node.pool, path, flags), flags, {}, cluster::unrequested);
 	engine::sync_wait(shard.ready());
 	std::vector<SliceWrite> a(CHECKPOINTED);
 	for (std::size_t i = 0; i < CHECKPOINTED; ++i) {
@@ -165,7 +165,7 @@ bool write_a_then_b(Node& node, const std::string& path, int flags, std::vector<
 // Reads every key of one shard after the reopen. Returns how many of B's writes survived, and checks they are a
 // prefix of B's input order, each at its version, and that the checkpoint survived whole.
 std::size_t read_back(Node& node, const std::string& path, const std::vector<Expected>& expected, const std::vector<std::size_t>& b_keys) {
-	Shard shard(pin_index(node.pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin_index(node.pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	const auto read = [&](std::size_t i) -> std::optional<Expected> {
 		const auto did = engine::sync_wait(shard.written_key(key_of(i)));
 		if (did == 0) {

@@ -85,7 +85,7 @@ struct Corpus {
 		for (std::size_t i = 0; i < SHARDS; ++i) {
 			const std::string path = "wide_test_" + std::to_string(i) + ".db";
 			std::filesystem::remove_all(path);
-			shards.push_back(std::make_unique<Shard>(pin_index(pool, path, WRITE), WRITE));
+			shards.push_back(std::make_unique<Shard>(pin_index(pool, path, WRITE), WRITE, task::cancel_token{}, cluster::unrequested));
 			for (int j = 0; j < docs_in(i); ++j, ++n) {
 				engine::Document doc;
 				doc.set_key("k" + std::to_string(n));

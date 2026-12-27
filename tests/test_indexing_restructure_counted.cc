@@ -311,7 +311,7 @@ RunningNode& node() {
 constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT;
 
 Endpoints endpoints_of(const std::string& index) {
-	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true));
 }
 
 void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) {

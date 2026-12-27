@@ -187,7 +187,7 @@ public:
 
 private:
 	task::task<void> hold(ShardEndpoint& entry, int flags) {
-		auto turn = co_await entry.take_turn(flags);
+		auto turn = co_await entry.take_turn(flags, cluster::unrequested, {});
 		held_ = true;
 		co_await release_;
 	}
@@ -510,7 +510,7 @@ const std::shared_ptr<XapiandManager>& manager() {
 
 // The endpoints of an index, as a request resolves them.
 Endpoints endpoints_of(const std::string& path) {
-	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), true));
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), cluster::unrequested, true));
 }
 
 // A series of a /:metrics text; -1 when it is not there.
@@ -646,7 +646,7 @@ static void test_a_call_paused_before_claiming_the_metadata_load_loads_nothing()
 static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 	Watchdog watchdog("one settings load");
 	constexpr int N = 6;
-	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
+	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), cluster::unrequested, true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
 	apply_unrefreshed(shard, "settings_once_marker");
@@ -2080,7 +2080,7 @@ static void test_a_node_on_a_taken_port_ends_the_process() {
 static void test_the_control_loop_is_free_during_a_settings_load() {
 	Watchdog watchdog("slow settings load");
 	Pulse pulse;
-	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
+	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), cluster::unrequested, true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
 	apply_unrefreshed(shard, "slow_settings_marker");
@@ -2520,7 +2520,7 @@ static void test_a_read_names_the_shards_its_paths_parse_to() {
 	create_index("read_one", 1);
 	create_index("read_two", 2);
 	const auto read = [](const std::string& path) {
-		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), false));
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), cluster::unrequested, false));
 	};
 	const auto parsed = [](std::initializer_list<const char*> paths) {
 		Endpoints endpoints;
@@ -2544,7 +2544,7 @@ static void test_a_read_follows_a_shard_count_change() {
 	Watchdog watchdog("shard count change");
 	create_index("count_change", 2);
 	const auto read = [] {
-		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("count_change"), false));
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("count_change"), cluster::unrequested, false));
 	};
 	CHECK_EQ(read().size(), 2u);
 	CHECK_EQ(call("DELETE", "/count_change/").status, 204);
@@ -3299,7 +3299,7 @@ static std::vector<SegmentDocids> segment_docids(const Endpoint& endpoint) {
 static void merge_all(const Endpoint& endpoint) {
 	auto pin = pin_index(*manager()->database_pool, endpoint.path, WRITE_QUIET);
 	engine::sync_wait(use_index(pin, WRITE_QUIET).commit());
-	auto turn = engine::sync_wait(pin->take_turn(WRITE_QUIET));
+	auto turn = engine::sync_wait(pin->take_turn(WRITE_QUIET, cluster::unrequested, {}));
 	auto& index = A::index(pin.entry());
 	std::vector<std::uint64_t> ids;
 	for (const auto& segment : index.segments()) {

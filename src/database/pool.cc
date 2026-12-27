@@ -375,7 +375,7 @@ Turn::release() noexcept
  */
 
 task::task<Turn>
-ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
+ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::take_turn(({}))", readable_flags(flags));
 
@@ -384,7 +384,11 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 	task::async_mutex::guard guard;
 	int* held = nullptr;
 	if (auto* host = engine::Host::current()) {
-		const auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
+		// The pool's turn timeout, or the request's deadline when it comes first; `unrequested` work takes the timeout.
+		auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
+		if (bound.requested()) {
+			at = std::min(at, bound.deadline());
+		}
 		task::deadline<engine::Host> expiry(*host, at, cancel);
 		guard = co_await turn.lock(expiry.token());
 		if (auto* counters = host->counters()) {
@@ -417,7 +421,7 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 		}
 		if (!skips) {
 			try {
-				co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
+				co_await caught_up(bound, cancel);   // what this holder prepares or reads includes the last ack=none write
 			} catch (const std::exception& exc) {
 				L_WARNING("The index {} could not apply an ack=none write before its turn: {}", repr(to_string()), exc.what());
 				throw;
@@ -430,21 +434,34 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel, TurnUse use)
 
 
 task::task<void>
-ShardEndpoint::caught_up()
+ShardEndpoint::caught_up(cluster::WaitBound bound, task::cancel_token cancel)
 {
-	if (group_) {
-		co_await ::caught_up(*group_);
+	if (!group_) {
+		co_return;
+	}
+	// The group's read is a quorum probe: it ends by the request's deadline, or `unrequested`'s own.
+	std::optional<task::deadline<engine::Host>> expiry;
+	if (auto* host = engine::Host::current()) {
+		expiry.emplace(*host, bound.deadline(), cancel);
+	}
+	try {
+		co_await ::caught_up(*group_, expiry ? expiry->token() : std::move(cancel));
+	} catch (const task::cancelled&) {
+		if (expiry && expiry->expired()) {
+			throw engine::Error(engine::errc::not_available, "The index " + to_string() + " did not catch up with its group by the request's deadline");
+		}
+		throw;
 	}
 }
 
 
 task::task<void>
-ShardEndpoint::fresh(int flags, task::cancel_token cancel)
+ShardEndpoint::fresh(int flags, cluster::WaitBound bound, task::cancel_token cancel)
 {
 	if (!engine_->dirty()) {
 		co_return;
 	}
-	auto mine = co_await take_turn(flags, std::move(cancel));
+	auto mine = co_await take_turn(flags, bound, std::move(cancel));
 	if (engine_->dirty()) {
 		co_await engine_->refresh();
 	}
@@ -2356,7 +2373,7 @@ DatabasePool::flush(task::cancel_token cancel)
 			continue;   // closed since the snapshot: its close committed it
 		}
 		try {
-			co_await pinned->commit(DB_OPEN | DB_WRITABLE, cancel);
+			co_await pinned->commit(DB_OPEN | DB_WRITABLE, cluster::unrequested, cancel);   // FLUSH: its token, each turn its timeout
 		} catch (const engine::Error& error) {
 			L_WARNING("Flushing {} failed: {}", repr(slot.key), error.description());
 		}

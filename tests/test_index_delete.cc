@@ -159,7 +159,7 @@ IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
 }
 
 Shard use(DatabasePool& pool, const std::string& path, int flags = WRITE) {
-	return Shard(pin(pool, path, flags), flags);
+	return Shard(pin(pool, path, flags), flags, {}, cluster::unrequested);
 }
 
 void drop(DatabasePool& pool, const std::string& path) {

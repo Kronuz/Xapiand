@@ -105,7 +105,7 @@ test_a_status_raised_during_the_join_is_the_exit()
 	CHECK(ready);
 	auto manager = XapiandManager::manager();
 	if (ready) {
-		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("held"), true));
+		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("held"), cluster::unrequested, true));
 		{
 			DatabaseHandler handler(endpoints, cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 			engine::sync_wait(handler.index(MsgPack("1"), UNKNOWN_REVISION, true, MsgPack({{"n", 1}}), true, json_type));

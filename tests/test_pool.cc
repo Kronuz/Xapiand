@@ -184,7 +184,7 @@ IndexPin pin(DatabasePool& pool, const std::string& path, int flags = WRITE) {
 
 // A use of the index `entry` pins: a pin of its own, as lock_shard makes one.
 Shard use(const IndexPin& entry, int flags) {
-	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags);
+	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags, {}, cluster::unrequested);
 }
 
 // The slot of the index a pin holds, and its state in the catalog's snapshot (free when it has none).
@@ -232,7 +232,7 @@ private:
 	void wait_until_held() { eventually(held_); }
 
 	task::task<void> hold(ShardEndpoint& entry, int flags) {
-		auto turn = co_await entry.take_turn(flags);
+		auto turn = co_await entry.take_turn(flags, cluster::unrequested, {});
 		held_ = true;
 		co_await release_;
 	}
@@ -891,7 +891,7 @@ void test_stored_blobs_survive_a_kill() {
 		auto* group = shard.group();
 		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), uploaded.size(), 64 * 1024);
 		Pieces body(uploaded, 10000);
-		engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+		engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 		Data placeholder;
 		placeholder.update(ct_type_t("video/mp4"), 0, 0, uploaded.size());
 		placeholder.flush();
@@ -1118,10 +1118,63 @@ void test_a_turn_wait_times_out_with_busy() {
 	CHECK_EQ(engine::sync_wait(shard.add_document(make("Kb", "b"))).did, 1u);
 }
 
+// A8 W4: a request's turn wait ends by its deadline when that comes before the pool's turn timeout: busy (a 503) at
+// the deadline, not at the timeout, and the queue it left is whole.
+void test_a_turn_wait_ends_by_the_request_deadline() {
+	Watchdog watchdog("a turn wait ends by the request's deadline");
+	DatabasePool pool(control_loop(), 8);
+	pool.set_turn_timeout(10);
+	auto entry = pin(pool, fresh("busy_bound"));
+	Shard plain = use(entry, WRITE);
+	engine::sync_wait(plain.ready());
+	{
+		HoldTurn hold(entry.entry(), WRITE);
+		const auto start = std::chrono::steady_clock::now();
+		Shard shard(pin(pool, entry->path), WRITE, {}, cluster::testing::Bounds::until(start + 300ms));
+		Running running([&] { engine::sync_wait(shard.add_document(make("Ka", "a"))); });
+		running.join();
+		const auto waited = std::chrono::steady_clock::now() - start;
+		CHECK_TRUE(running.threw());
+		CHECK_TRUE(running.kind() == engine::errc::busy);
+		CHECK_GE(waited, 250ms);
+		CHECK_LT(waited, 5s);   // the turn timeout is 10 s
+	}
+	CHECK_EQ(engine::sync_wait(plain.add_document(make("Kb", "b"))).did, 1u);
+}
+
+// A8 W1: a catch-up with the group (a linearizable read's, the turn's after an ack=none write) runs the group's
+// quorum probe under the request's token: a request already gone answers cancelled, not a read.
+void test_a_group_catch_up_ends_at_the_request_token() {
+	Watchdog watchdog("a group catch-up ends at the request's token");
+	const auto journal = fresh("journal_caught_up");
+	const auto path = fresh("caught_up");
+	{
+		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
+		DatabasePool pool(control_loop(), 8);
+		pool.set_groups(journal_host);
+		auto entry = pin(pool, path);
+		Shard shard = use(entry, WRITE);
+		REQUIRE(shard.group() != nullptr);
+		engine::sync_wait(shard.add_document(make("Ka", "a")));
+		engine::sync_wait(entry->caught_up(cluster::unrequested, {}));   // a request still there is answered
+		task::cancel_source gone;
+		gone.request();
+		bool cancelled = false;
+		try {
+			engine::sync_wait(entry->caught_up(cluster::unrequested, gone.token()));
+		} catch (const task::cancelled&) {
+			cancelled = true;
+		}
+		CHECK_TRUE(cancelled);
+	}
+	std::filesystem::remove_all(journal);
+	std::filesystem::remove_all(path);
+}
+
 // A task that takes a second index's turn while it holds the first would deadlock; debug builds abort.
 task::task<void> two_turns(ShardEndpoint& first, ShardEndpoint& second) {
-	auto one = co_await first.take_turn(WRITE);
-	auto two = co_await second.take_turn(WRITE);
+	auto one = co_await first.take_turn(WRITE, cluster::unrequested, {});
+	auto two = co_await second.take_turn(WRITE, cluster::unrequested, {});
 }
 
 void test_a_task_holds_one_turn_at_most() {
@@ -1428,7 +1481,7 @@ void test_a_search_over_more_indexes_than_records_is_served() {
 	pool.set_readers_per_index(2);
 	std::vector<std::unique_ptr<Shard>> shards;
 	for (std::size_t i = 0; i < indexes; ++i) {
-		shards.push_back(std::make_unique<Shard>(pin(pool, fresh(("wide" + std::to_string(i)).c_str())), WRITE));
+		shards.push_back(std::make_unique<Shard>(pin(pool, fresh(("wide" + std::to_string(i)).c_str())), WRITE, task::cancel_token{}, cluster::unrequested));
 		engine::sync_wait(shards.back()->add_document(make("Ka", "a")));
 		engine::sync_wait(shards.back()->commit());
 	}
@@ -1501,7 +1554,7 @@ void test_a_finishing_pool_serves_an_open_index() {
 	engine::sync_wait(shard.add_document(make("Kb", "b")));
 	CHECK_TRUE(engine::sync_wait(shard.commit()));
 	CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
-	Shard again(pin(pool, open_path), WRITE);   // a new use of an open index is served
+	Shard again(pin(pool, open_path), WRITE, {}, cluster::unrequested);   // a new use of an open index is served
 	CHECK_EQ(engine::sync_wait(again.get_view(1))->data(), "a");
 	CHECK_TRUE(error_kind([&] { (void)pin(pool, closed_path); }) == engine::errc::not_available);
 	CHECK_EQ(one_catalog(pool).stats().opens, 2u);
@@ -1665,7 +1718,7 @@ ChildEnd in_child(const char* name, F&& body) {
 }
 
 task::task<void> take_and_drop(ShardEndpoint& entry) {
-	auto turn = co_await entry.take_turn(WRITE);
+	auto turn = co_await entry.take_turn(WRITE, cluster::unrequested, {});
 }
 
 // The lease: the index's turn is held, and a task waits for it, under a pin that outlives the pool.
@@ -2120,11 +2173,11 @@ void test_a_create_pin_passes_a_missing_index() {
 	CHECK_TRUE(state_of(pool, path) == strata::slot_state::failed);
 	CHECK_FALSE(std::filesystem::exists(path));
 	{
-		Shard create(pin(pool, path, WRITE), WRITE);   // inside the backoff: a create pin passes it
+		Shard create(pin(pool, path, WRITE), WRITE, {}, cluster::unrequested);   // inside the backoff: a create pin passes it
 		engine::sync_wait(create.add_document(make("Ka", "a")));
 		engine::sync_wait(create.commit());
 	}
-	Shard read(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard read(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(read.get_view(1))->data(), "a");
 	CHECK_EQ(one_catalog(pool).stats().opens, 1u);
 }
@@ -2151,7 +2204,7 @@ void test_a_pin_keeps_its_index_open() {
 	CHECK_TRUE(one_catalog(pool).begin_close(slot));
 	one_catalog(pool).wait_chores();
 	CHECK_TRUE(state_of(pool, path) == strata::slot_state::free);
-	Shard again(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard again(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(again.get_view(1))->data(), "a");
 	CHECK_EQ(one_catalog(pool).stats().opens, 2u);
 }
@@ -2192,7 +2245,7 @@ void test_flush_commits_every_index() {
 	const auto a_path = fresh("flush_a"), b_path = fresh("flush_b");
 	engine::rev a_before, b_before;
 	{
-		Shard a(pin(pool, a_path), WRITE), b(pin(pool, b_path), WRITE);
+		Shard a(pin(pool, a_path), WRITE, {}, cluster::unrequested), b(pin(pool, b_path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(a.add_document(make("Ka", "a")));
 		engine::sync_wait(b.add_document(make("Kb", "b")));
 		a_before = a.engine().revision();
@@ -2200,7 +2253,7 @@ void test_flush_commits_every_index() {
 		CHECK_TRUE(a.endpoint().is_modified());
 	}
 	engine::sync_wait(pool.flush());
-	Shard a(pin(pool, a_path), WRITE), b(pin(pool, b_path), WRITE);
+	Shard a(pin(pool, a_path), WRITE, {}, cluster::unrequested), b(pin(pool, b_path), WRITE, {}, cluster::unrequested);
 	CHECK_EQ(a.engine().revision(), a_before + 1);
 	CHECK_EQ(b.engine().revision(), b_before + 1);
 	CHECK_FALSE(a.endpoint().is_modified());
@@ -2216,12 +2269,12 @@ void test_the_shutdown_commits_through_the_entry() {
 	engine::rev before;
 	{
 		DatabasePool pool(control_loop(), 8);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		before = shard.engine().revision();
 	}
 	DatabasePool pool(control_loop(), 8);
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(shard.engine().revision(), before + 1);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 }
@@ -2252,7 +2305,7 @@ void test_a_resident_commit_on_an_owed_index_lets_it_close() {
 	CHECK_TRUE(one_catalog(pool).begin_close(slot));
 	one_catalog(pool).wait_chores();
 	CHECK_TRUE(state_of(pool, path) == strata::slot_state::free);
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(shard.engine().revision(), revision);
 }
 
@@ -2277,7 +2330,7 @@ void test_join_waits_for_every_pin() {
 	CHECK_TRUE(pool->join(5s));
 	pool.reset();
 	DatabasePool after(control_loop(), 8);
-	Shard shard(pin(after, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(after, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 }
 
@@ -2287,7 +2340,7 @@ void test_a_failed_use_hands_its_pin_back() {
 	Watchdog watchdog("a failed use hands its pin back");
 	DatabasePool pool(control_loop(), 8);
 	const auto path = fresh("reopen");
-	Shard shard(pin(pool, path), WRITE);
+	Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 	engine::sync_wait(shard.add_document(make("Ka", "a")));
 	engine::sync_wait(shard.commit());
 	const auto* before = &shard.endpoint();
@@ -2313,7 +2366,7 @@ void test_a_repin_after_a_reopen_is_not_a_use() {
 	Watchdog watchdog("a re-pin is not a use");
 	DatabasePool pool(control_loop(), 8);
 	const auto path = fresh("repin_use");
-	Shard shard(pin(pool, path), WRITE);
+	Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 	engine::sync_wait(shard.add_document(make("Ka", "a")));
 	engine::sync_wait(shard.commit());
 	const auto freq = [&] { return IndexCatalog::freq_of(one_catalog(pool).word_of(0)); };
@@ -2327,7 +2380,7 @@ void test_a_repin_after_a_reopen_is_not_a_use() {
 	}
 	CHECK_TRUE(engine::sync_wait(shard.reopen()));
 	CHECK_EQ(freq(), used);   // the re-pin adds no use
-	Shard next(pin(pool, path), WRITE);
+	Shard next(pin(pool, path), WRITE, {}, cluster::unrequested);
 	CHECK_EQ(freq(), used + 1);   // a request's own pin does
 }
 
@@ -2362,7 +2415,7 @@ void test_a_cold_pin_reads_what_the_log_replays() {
 	const auto journal = fresh("cold_replay_journal");
 	{
 		FaultyIndexes indexes(fs, journal);
-		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		engine::sync_wait(shard.add_document(make("Kb", "b")));   // logged, not committed
@@ -2370,7 +2423,7 @@ void test_a_cold_pin_reads_what_the_log_replays() {
 	}
 	fs.clear_faults();
 	FaultyIndexes indexes(fs, journal);
-	Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 	CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
 	CHECK_EQ(one_catalog(indexes.pool).stats().opens, 1u);
@@ -2385,7 +2438,7 @@ void test_a_fenced_index_is_replaced_and_replays_its_log() {
 	const auto path = fresh("fenced");
 	FaultyIndexes indexes(fs, fresh("fenced_journal"));
 	{
-		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
@@ -2394,7 +2447,7 @@ void test_a_fenced_index_is_replaced_and_replays_its_log() {
 		fs.clear_faults();
 		shard.release();   // the use ends: it hands its pin back
 	}
-	Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(indexes.pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
 	CHECK_EQ(one_catalog(indexes.pool).stats().replaces, 1u);
 	CHECK_EQ(one_catalog(indexes.pool).stats().opens, 2u);
@@ -2435,7 +2488,7 @@ void test_the_id_counter_persists_replays_and_advances() {
 	std::map<std::uint64_t, std::string> written;   // id -> n
 	{
 		FaultyIndexes indexes(fs, journal);
-		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		written[issue(shard, "a")] = "a";
 		written[issue(shard, "b")] = "b";
 		engine::sync_wait(shard.replace_document_term(numeric_key(10), numbered(10, "ten")));
@@ -2445,7 +2498,7 @@ void test_the_id_counter_persists_replays_and_advances() {
 	}
 	{
 		FaultyIndexes indexes(fs, journal);   // a clean reopen: the counter comes from the commit
-		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		written[issue(shard, "d")] = "d";
 		written[issue(shard, "e")] = "e";   // logged, not committed
 		fs.add_fault({kronuz::faultlab::op::sync});   // the shutdown's checkpoint fails
@@ -2453,7 +2506,7 @@ void test_the_id_counter_persists_replays_and_advances() {
 	fs.clear_faults();
 	{
 		FaultyIndexes indexes(fs, journal);   // the journal replays d and e, past the committed counter
-		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED);
+		Shard shard(pin(indexes.pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		written[issue(shard, "f")] = "f";
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		const std::map<std::uint64_t, std::string> expected{{1, "a"}, {2, "b"}, {10, "ten"}, {11, "c"}, {12, "d"}, {13, "e"}, {14, "f"}};
@@ -2488,7 +2541,7 @@ void test_the_turns_end_publishes_a_finished_merge() {
 	REQUIRE(index.merges_pending() > 0);
 	const auto end = std::chrono::steady_clock::now() + 10s;
 	while (index.merges_pending() != 0 && std::chrono::steady_clock::now() < end) {
-		{ auto turn = engine::sync_wait(entry->take_turn(WRITE)); }
+		{ auto turn = engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {})); }
 		std::this_thread::sleep_for(5ms);
 	}
 	CHECK_EQ(index.merges_pending(), 0u);
@@ -2515,7 +2568,7 @@ void test_the_commit_chore_commits_nothing_when_nothing_was_applied() {
 	pool.finish();
 	CHECK_TRUE(pool.join());
 	DatabasePool next(control_loop(), 8);
-	Shard shard(pin(next, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(next, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(shard.engine().revision(), revision);   // the shutdown's commit made none either
 }
 
@@ -2576,7 +2629,7 @@ void test_a_root_destroyed_while_it_waits_for_a_pin_releases_it() {
 		loop.host.spawn([](DatabasePool& pool, std::string path) -> task::task<void> {
 			auto pinned = co_await pool.pin_chore(Endpoint(path));
 			if (pinned) {
-				co_await pinned->commit(DB_OPEN | DB_WRITABLE);
+				co_await pinned->commit(DB_OPEN | DB_WRITABLE, cluster::unrequested, {});
 			}
 		}(pool, path));
 		loop.reactor.io().run_for(std::chrono::microseconds(k * 40));
@@ -2839,7 +2892,7 @@ void test_the_autocommit_comes_back_while_a_merge_is_pending() {
 	}
 	CHECK_FALSE(pending);
 	{
-		auto turn = engine::sync_wait(entry->take_turn(WRITE));
+		auto turn = engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));
 		CHECK_EQ(index.merges_pending(), 0u);
 		CHECK_FALSE(index.merge_output_unsynced());
 	}
@@ -2875,7 +2928,7 @@ void test_the_sweep_closes_only_an_unpinned_index() {
 	{
 		DatabasePool pool(control_loop(), 8);
 		{
-			Shard shard(pin(pool, idle_path), WRITE);
+			Shard shard(pin(pool, idle_path), WRITE, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Kb", "b")));
 			engine::sync_wait(shard.commit());
 		}
@@ -2884,14 +2937,14 @@ void test_the_sweep_closes_only_an_unpinned_index() {
 	}
 	DatabasePool pool(control_loop(), 8, 0, engine::default_readers_per_index, fast_sweep());
 	{
-		Shard shard(pin(pool, held_path), WRITE);
+		Shard shard(pin(pool, held_path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		engine::sync_wait(shard.commit());
 	}
 	std::optional<Shard> held;
-	held.emplace(pin(pool, held_path, DB_OPEN), DB_OPEN);   // a use that holds its pin
+	held.emplace(pin(pool, held_path, DB_OPEN), DB_OPEN, task::cancel_token{}, cluster::unrequested);   // a use that holds its pin
 	{
-		Shard shard(pin(pool, idle_path), WRITE);
+		Shard shard(pin(pool, idle_path), WRITE, {}, cluster::unrequested);
 		CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "b");
 	}
 	CHECK_TRUE(until([&] { return state_of(pool, idle_path) == strata::slot_state::free; }));
@@ -2914,7 +2967,7 @@ void test_the_shutdown_commits_an_uncommitted_write() {
 	{
 		DatabasePool pool(control_loop(), 8);
 		{
-			Shard shard(pin(pool, path, flags), flags);
+			Shard shard(pin(pool, path, flags), flags, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Ka", "a")));
 			before = shard.engine().revision();
 			CHECK_TRUE(shard.endpoint().is_modified());
@@ -2924,7 +2977,7 @@ void test_the_shutdown_commits_an_uncommitted_write() {
 		CHECK_EQ(one_catalog(pool).stats().shutdown_commits, 1u);
 	}
 	DatabasePool pool(control_loop(), 8);
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(shard.engine().revision(), before + 1);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 }
@@ -2951,7 +3004,7 @@ void test_the_sweeps_close_syncs_a_merges_output() {
 		gate.let_go();
 		{
 			// wait_merges() is the index's own merge completion: it waits for the background merges and publishes them.
-			auto turn = engine::sync_wait(entry->take_turn(WRITE));
+			auto turn = engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));
 			index.wait_merges();
 			REQUIRE(index.merges_pending() == 0);
 			REQUIRE(index.merge_output_unsynced());
@@ -2959,7 +3012,7 @@ void test_the_sweeps_close_syncs_a_merges_output() {
 	}
 	CHECK_TRUE(until([&] { return state_of(pool, path) == strata::slot_state::free; }, 10s));
 	CHECK_GE(one_catalog(pool).stats().merge_commits, 1u);
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(shard.engine().revision(), revision);
 	CHECK_EQ(static_cast<std::size_t>(engine::sync_wait(shard.engine_for_read())->doc_count()), written);
 }
@@ -3000,7 +3053,7 @@ void test_a_groups_merge_output_syncs_through_its_checkpoint() {
 			REQUIRE(index.merges_pending() > 0);
 			CHECK_TRUE(engine::sync_wait(shard.commit()));
 			gate.let_go();
-			auto turn = engine::sync_wait(entry->take_turn(WRITE));
+			auto turn = engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));
 			index.wait_merges();
 			REQUIRE(index.merges_pending() == 0);
 			REQUIRE(index.merge_output_unsynced());
@@ -3061,7 +3114,7 @@ void test_a_write_to_a_demoted_index_applies_after_one_promote() {
 		CHECK_TRUE(static_cast<bool>(resident));
 		auto& index = A::index(resident.entry());
 		CHECK_TRUE(index.promote_owed());
-		Shard shard(std::move(resident), WRITE);
+		Shard shard(std::move(resident), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
 		CHECK_FALSE(index.promote_owed());   // promoted once, by the write's chore
 		CHECK_EQ(index.unleased_maps(), 0u);
@@ -3069,7 +3122,7 @@ void test_a_write_to_a_demoted_index_applies_after_one_promote() {
 		CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
 	}
 	CHECK_EQ(one_catalog(pool).stats().wakes_posted, wakes);   // the write's own promote, not a wake
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(static_cast<std::size_t>(engine::sync_wait(shard.engine_for_read())->doc_count()), 2u);
 }
 
@@ -3156,7 +3209,7 @@ void test_the_hostless_path_and_the_catalog_never_share_an_index() {
 		CHECK_TRUE(refused([&] { (void)pin(pool, path, DB_OPEN); }));
 	}
 	DatabasePool pool(control_loop(), 8);
-	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(static_cast<std::size_t>(engine::sync_wait(shard.engine_for_read())->doc_count()), 1u);
 }
 
@@ -3244,18 +3297,18 @@ void test_a_reopen_aborts_an_upload_left_open() {
 		std::optional<ChunkedUpload> upload;
 		std::uint64_t term = 0;
 		{
-			Shard shard(pin(pool, path), WRITE);
+			Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Ka", "a")));
 			auto* group = shard.group();
 			REQUIRE(group != nullptr);
 			upload.emplace(engine::sync_wait(next_chunked_id(*group)), 5000, 4096);
 			Pieces body(std::string(5000, 'u'), 1000);
-			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), *upload, body));
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), *upload, body));
 			term = chunked_term(upload->id());
 			CHECK_TRUE(engine::sync_wait(shard.commit()));   // the sweep closes only a committed index
 		}
 		CHECK_TRUE(until([&] { return state_of(pool, path) == strata::slot_state::free; }));   // closed, its record kept
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		auto* group = shard.group();
 		REQUIRE(group != nullptr);
 		CHECK_EQ(engine::sync_wait(next_chunked_id(*group)) >> 32, term);   // the reopen resumed the term
@@ -3306,7 +3359,7 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint() {
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		CHECK_FALSE(shard.endpoint().is_modified());
@@ -3317,7 +3370,7 @@ void test_an_aborted_upload_frees_its_volume_at_the_next_writes_checkpoint() {
 		Leaver body(1 << 20, 3);
 		bool left = false;
 		try {
-			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 		} catch (const std::runtime_error&) {
 			left = true;   // the chunks proposed so far, then the abort
 		}
@@ -3348,7 +3401,7 @@ void test_an_idle_shards_retired_volume_goes_at_its_reopen() {
 			DatabasePool pool(control_loop(), 8);
 			pool.set_groups(journal_host);
 			{
-				Shard shard(pin(pool, path), WRITE);
+				Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 				engine::sync_wait(shard.add_document(make("Ka", "a")));
 				CHECK_TRUE(engine::sync_wait(shard.commit()));
 				before = files_named(path, "vol-");
@@ -3357,7 +3410,7 @@ void test_an_idle_shards_retired_volume_goes_at_its_reopen() {
 				ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
 				Leaver body(1 << 20, 3);
 				try {
-					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 				} catch (const std::runtime_error&) {
 				}
 				CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
@@ -3372,7 +3425,7 @@ void test_an_idle_shards_retired_volume_goes_at_its_reopen() {
 		{
 			DatabasePool pool(control_loop(), 8);
 			pool.set_groups(journal_host);
-			Shard shard(pin(pool, path), WRITE);
+			Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 			CHECK_TRUE(until([&] { return files_named(path, "vol-") == before; }));
 			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 		}
@@ -3392,7 +3445,7 @@ void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		const auto before = files_named(path, "vol-");
@@ -3401,7 +3454,7 @@ void test_the_catalogs_commit_keeps_a_freed_volume_owed() {
 		ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 8 << 20);
 		Leaver body(1 << 20, 3);
 		try {
-			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 		} catch (const std::runtime_error&) {
 		}
 		CHECK_TRUE(until([&] { return shard.endpoint().is_modified(); }));
@@ -3434,7 +3487,7 @@ void test_a_groups_catalog_commit_schedules_commit_group() {
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
@@ -3481,7 +3534,7 @@ void test_a_full_log_waiter_fails_when_its_group_closes() {
 		pool.set_groups(journal_host);
 		constexpr std::size_t bound = 2 * COMMAND_ENTRY_BYTES;
 		pool.log_bytes(bound);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		auto* group = shard.group();
 		REQUIRE(group != nullptr);
@@ -3500,7 +3553,7 @@ void test_a_full_log_waiter_fails_when_its_group_closes() {
 		{
 			ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), 4 * bound);
 			Pieces body(noise(4 * bound, 21), 256 << 10);
-			kind = error_kind([&] { engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body)); });
+			kind = error_kind([&] { engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body)); });
 		}
 		closer.join();
 		CHECK_GE(checkpoints.load(), 1);   // the upload met the full log and waited on a checkpoint
@@ -3529,7 +3582,7 @@ void test_closes_past_the_workers_end() {
 			A::patience(pool, 20s);
 			pool.set_groups(journal_host);
 			for (const auto& path : paths) {
-				Shard shard(pin(pool, path), WRITE);
+				Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 				engine::sync_wait(shard.add_document(make("Kc", "sealed by the close")));
 			}
 		}
@@ -3547,7 +3600,7 @@ void test_closes_past_the_workers_end() {
 		DatabasePool pool(control_loop(), 8, 2);
 		pool.set_groups(journal_host);
 		for (const auto& path : paths) {
-			Shard shard(pin(pool, path), WRITE);
+			Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "sealed by the close");
 		}
 	}
@@ -3569,7 +3622,7 @@ void test_concurrent_uploads_into_one_shard_all_stream() {
 		pool.set_groups(journal_host);
 		constexpr std::size_t bound = 4 * COMMAND_ENTRY_BYTES;
 		pool.log_bytes(bound);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		auto* group = shard.group();
 		REQUIRE(group != nullptr);
@@ -3580,11 +3633,11 @@ void test_concurrent_uploads_into_one_shard_all_stream() {
 		std::vector<std::thread> threads;
 		for (std::size_t u = 0; u < uploads; ++u) {
 			threads.emplace_back([&, u] {
-				Shard mine(pin(pool, path), WRITE);
+				Shard mine(pin(pool, path), WRITE, {}, cluster::unrequested);
 				ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), size);
 				Pieces body(noise(size, static_cast<std::uint32_t>(100 + u)), 256 << 10);
 				try {
-					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+					engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 				} catch (const engine::Error& error) {
 					std::fprintf(stderr, "  upload %zu was refused: %s\n", u, error.description().c_str());
 					++refused;
@@ -3690,7 +3743,7 @@ void test_a_log_past_its_bound_checkpoints_instead_of_refusing() {
 		const auto up_refused = error_of([&] {
 			ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), uploaded.size());
 			Pieces body(uploaded, 256 * 1024);
-			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
 			Data placeholder;
 			placeholder.update(ct_type_t("video/mp4"), 0, 0, uploaded.size());
 			placeholder.flush();
@@ -3784,8 +3837,8 @@ void test_a_checkpoint_holds_the_turn() {
 		const auto up_refused = error_of([&] {
 			ChunkedUpload upload(engine::sync_wait(next_chunked_id(*group)), uploaded.size());
 			Pieces body(uploaded, 256 * 1024);
-			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned), upload, body));
-			engine::sync_wait(propose_abort(group_proposer(*group, Proposer::pinned), upload.id()));
+			engine::sync_wait(propose_upload(group_proposer(*group, Proposer::pinned, {}), upload, body));
+			engine::sync_wait(propose_abort(group_proposer(*group, Proposer::pinned, {}), upload.id()));
 		}).second;
 		CHECK_EQ(up_refused, std::string());
 		CHECK_FALSE(slow.load());   // the upload's checkpoint at the full log ran
@@ -3819,7 +3872,7 @@ void test_an_index_inside_the_journal_is_refused() {
 		}
 		CHECK(listing() == before);
 		const auto sibling = fresh("journal_insidex");   // a name that starts like the journal's is an index
-		Shard shard(pin(pool, sibling), WRITE);
+		Shard shard(pin(pool, sibling), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 	}
@@ -3833,7 +3886,7 @@ std::pair<std::string, std::string> blob_index(const std::string& journal, const
 	cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 	DatabasePool pool(control_loop(), 8);
 	pool.set_groups(journal_host);
-	Shard shard(pin(pool, path), WRITE);
+	Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 	Data data;
 	data.update(ct_type_t("application/octet-stream"), -1, 0, 0, blob);
 	data.flush();
@@ -3879,7 +3932,7 @@ void test_an_index_without_its_journal_refuses_and_keeps_its_volumes() {
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		const auto [type, read] = stored_blob(shard, 1, "application/octet-stream");
 		CHECK(read == blob);
 	}
@@ -3993,7 +4046,7 @@ void test_another_spelling_of_the_journal_is_refused() {
 		CHECK(tree_of(journal) == before);
 		const auto outside = fresh("journal_spelling_outside");
 		{
-			Shard shard(pin(pool, outside), WRITE);
+			Shard shard(pin(pool, outside), WRITE, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Ka", "a")));
 			CHECK_TRUE(engine::sync_wait(shard.commit()));
 		}
@@ -4019,7 +4072,7 @@ void test_an_index_older_than_its_journal_refuses() {
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
-		Shard shard(pin(pool, path), WRITE);
+		Shard shard(pin(pool, path), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Kj2", "j2")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 	}
@@ -4105,12 +4158,12 @@ void test_a_clean_close_writes_nothing() {
 	{
 		ClosingNode node(fs, journal);
 		{
-			Shard shard(pin(*node.pool, written, LOGGED), LOGGED);
+			Shard shard(pin(*node.pool, written, LOGGED), LOGGED, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Ka", "a")));
 			CHECK_TRUE(engine::sync_wait(shard.commit()));
 		}
 		{
-			Shard shard(pin(*node.pool, empty, LOGGED), LOGGED);
+			Shard shard(pin(*node.pool, empty, LOGGED), LOGGED, {}, cluster::unrequested);
 		}
 		nothing(node.close_all());
 		CHECK_EQ(node.host.stop(), 2u);
@@ -4118,11 +4171,11 @@ void test_a_clean_close_writes_nothing() {
 	for (int round = 0; round < 2; ++round) {   // a new host each round: each open elects, lazily
 		ClosingNode node(fs, journal);
 		{
-			Shard shard(pin(*node.pool, written, DB_OPEN), DB_OPEN);
+			Shard shard(pin(*node.pool, written, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 		}
 		{
-			Shard shard(pin(*node.pool, empty, DB_OPEN), DB_OPEN);
+			Shard shard(pin(*node.pool, empty, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 		}
 		nothing(node.close_all());
 		CHECK_EQ(node.host.stop(), 2u);
@@ -4142,12 +4195,12 @@ void test_many_clean_closes_write_nothing() {
 	{
 		ClosingNode node(fs, journal);
 		for (int i = 0; i < N; i += 2) {   // half written, half never
-			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED);
+			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED, {}, cluster::unrequested);
 			engine::sync_wait(shard.add_document(make("Ka", "a")));
 			CHECK_TRUE(engine::sync_wait(shard.commit()));
 		}
 		for (int i = 1; i < N; i += 2) {
-			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED);
+			Shard shard(pin(*node.pool, paths[i], LOGGED), LOGGED, {}, cluster::unrequested);
 		}
 		const auto w = node.close_all();
 		CHECK_EQ(w.syncs, 0u);
@@ -4156,7 +4209,7 @@ void test_many_clean_closes_write_nothing() {
 	}
 	ClosingNode node(fs, journal);
 	for (int i = 0; i < N; ++i) {
-		Shard shard(pin(*node.pool, paths[i], DB_OPEN), DB_OPEN);
+		Shard shard(pin(*node.pool, paths[i], DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 		if (i % 2 == 0) {
 			CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 		}
@@ -4190,7 +4243,7 @@ bool dirty_close(cluster::Groups& host, const std::string& journal, const std::s
 	auto pool = std::make_unique<DatabasePool>(control_loop(), 8);
 	pool->set_groups(host);
 	{
-		Shard shard(pin(*pool, path, LOGGED), LOGGED);
+		Shard shard(pin(*pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
@@ -4323,7 +4376,7 @@ void test_a_reopen_after_a_staged_close_keeps_its_write() {   // no Watchdog, as
 				DatabasePool pool(control_loop(), 8);
 				pool.set_groups(host);
 				{
-					Shard shard(pin(pool, path, LOGGED), LOGGED);
+					Shard shard(pin(pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 					engine::sync_wait(shard.add_document(make("Ka", "a")));
 					CHECK_TRUE(engine::sync_wait(shard.commit()));
 				}
@@ -4333,7 +4386,7 @@ void test_a_reopen_after_a_staged_close_keeps_its_write() {   // no Watchdog, as
 			auto pool = std::make_unique<DatabasePool>(control_loop(), 8);
 			pool->set_groups(host);
 			{
-				Shard shard(pin(*pool, path, LOGGED), LOGGED);
+				Shard shard(pin(*pool, path, LOGGED), LOGGED, {}, cluster::unrequested);
 				engine::sync_wait(shard.add_document(make("Kc", "c")));   // acknowledged, not committed
 			}
 			if (closed_again) {
@@ -4377,6 +4430,8 @@ int main(int argc, char** argv) {
 		{"test_a_read_with_nothing_to_refresh_takes_no_turn", test_a_read_with_nothing_to_refresh_takes_no_turn},
 		{"test_the_autocommit_task_takes_the_turn", test_the_autocommit_task_takes_the_turn},
 		{"test_a_turn_wait_times_out_with_busy", test_a_turn_wait_times_out_with_busy},
+		{"test_a_turn_wait_ends_by_the_request_deadline", test_a_turn_wait_ends_by_the_request_deadline},
+		{"test_a_group_catch_up_ends_at_the_request_token", test_a_group_catch_up_ends_at_the_request_token},
 		{"test_a_task_holds_one_turn_at_most", test_a_task_holds_one_turn_at_most},
 		{"test_a_commit_joins_the_one_in_flight", test_a_commit_joins_the_one_in_flight},
 		{"test_a_commit_not_covered_does_not_share_the_outcome", test_a_commit_not_covered_does_not_share_the_outcome},

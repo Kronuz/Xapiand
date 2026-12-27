@@ -17,6 +17,11 @@ relayed  the blob at a node that holds no copy, which streams it to the copy's n
 
   test_request_deadline.py XAPIAND_BINARY [ROUNDS [HOGS]]
 
+fan      an index's info view of two shards at one copy each, whose first shard's part takes FAN_SLOW seconds to
+         serve (XAPIAND_PART_VIEW_DELAY, src/server/search_views.cc), more than half the budget: fan_view's relays
+         each take what remains, so the view answers whole at every node (an equal share would cut the first at
+         half the budget and answer 504)
+
 The harness is test_cluster_process.py's; the cluster and the stream are test_replica_checkpoint.py's.
 """
 
@@ -43,6 +48,28 @@ REQUEST_SECONDS = rc.REQUEST_SECONDS  # the request's budget (request_budget, sr
 STREAM_SECONDS = 11.0  # the blob's upload, past the budget
 CHANGE_AFTER = 3.0  # the record's change, mid-body
 SIZES = {"served": 4 << 20, "relayed": 8 << 20}  # relayed: under the forward's 1 s per MiB
+FAN_SLOW = 5.0  # the first shard's part of the info view: past half the budget, within it
+os.environ["XAPIAND_PART_VIEW_DELAY"] = f"0={int(FAN_SLOW * 1000)}"  # every node inherits it
+
+
+def fan(nodes: list[t.Process]) -> None:
+    """An info view of a two-shard index answers whole at every node though its first shard's part is slow."""
+    index = "fan"
+    settings = '{"_settings":{"number_of_shards":2,"number_of_replicas":0}}'
+    st, body = t.landed(lambda: t.http_put(nodes[0].http, f"/{index}/", settings), 30.0)
+    t.check(200 <= st < 300, f"fan: created ({st} {body[:160]})")
+    for k in range(4):
+        st, body = t.landed(lambda k=k: t.http_put(nodes[0].http, f"/{index}/d{k}", '{"x": 1}'), 60.0)
+        t.check(200 <= st < 300, f"fan: a write lands ({st} {body[:120]})")
+    for p in nodes:
+        start = time.monotonic()
+        st, body = t.http_get(p.http, f"/{index}/:info", timeout=30.0)
+        took = time.monotonic() - start
+        t.check(
+            st == 200 and took < REQUEST_SECONDS,
+            f"fan: the info view at {p.name} answers {st} in {took:.1f} s (its first shard's part takes {FAN_SLOW:g} s, "
+            f"within {REQUEST_SECONDS:g} s): {body[:160]}",
+        )
 
 
 def blob(index: str, case: str, at: t.Process, other: t.Process, holder: t.Process) -> None:
@@ -86,6 +113,9 @@ def test_request_deadline(binary: str, root: Path) -> None:
     nodes: list[t.Process] = []
     try:
         if not rc.start(binary, root, nodes):
+            return
+        fan(nodes)
+        if os.environ.get("REQUEST_DEADLINE_CASES") == "fan":
             return
         index = "late"
         _, holder = rc.create(nodes, index, 1)

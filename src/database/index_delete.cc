@@ -478,7 +478,7 @@ namespace {
 
 using NodeId = std::uint64_t;
 
-constexpr auto nudge_deadline = std::chrono::seconds(5);
+constexpr auto nudge_deadline = std::chrono::seconds(5);   // a peer's ask past a request's bound: `unrequested`'s
 
 cluster::Server*
 cluster_of(const std::string& path)
@@ -693,39 +693,49 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 	throw engine::Error(engine::errc::not_available, strings::format("The leave of index {} kept conflicting at the root", repr(path)));
 }
 
-// Each holder asked to leave at once, this node inline, no gate held; each answers or passes the deadline.
+std::mutex leaving_mtx;
+std::set<std::string, std::less<>> leaving;   // the paths a leave of this node runs for, detached or inline, under leaving_mtx
+
+// Each holder asked to leave at once, this node inline, no gate held; each answers by `bound`, a peer's ask by 5 s at
+// most. This node's leave runs once per path: while one runs (met's, another request's) the nudge leaves it to it.
 task::task<void>
 nudge(DatabasePool& pool, cluster::Server& server, const std::string& path, const std::vector<NodeId>& holders, cluster::WaitBound bound)
 {
 	std::vector<task::task<void>> asks;
+	const auto deadline = std::min(bound.deadline(), std::chrono::steady_clock::now() + nudge_deadline);
 	for (const auto node : holders) {
 		if (node == server.node()) {
+			{
+				std::lock_guard<std::mutex> lk(leaving_mtx);
+				if (!leaving.insert(path).second) {
+					continue;
+				}
+			}
 			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path, cluster::WaitBound bound) -> task::task<void> {
 				try {
 					co_await leave(pool, server, path, bound);
 				} catch (...) {
 					L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 				}
+				std::lock_guard<std::mutex> lk(leaving_mtx);
+				leaving.erase(path);
 			}(pool, server, path, bound));
 		} else if (server.up(node)) {
-			asks.push_back([](cluster::Server& server, NodeId node, std::string path) -> task::task<void> {
+			asks.push_back([](cluster::Server& server, NodeId node, std::string path, std::chrono::steady_clock::time_point deadline) -> task::task<void> {
 				cluster::rpc::Relayed relay;
 				relay.verb = "DELETE";
 				relay.path = "/" + path + "/";
 				const auto home = task::current();
-				auto asked = co_await server.ask(node, cluster::rpc::Method::forward_write, relay.encode(), cluster::rpc::Clock::now() + nudge_deadline);
+				auto asked = co_await server.ask(node, cluster::rpc::Method::forward_write, relay.encode(), deadline);
 				co_await task::schedule_on{home};
 				if (asked.failure) {
 					L_INFO("Node {} did not leave index {} when asked ({}): it leaves at its next start or request", node, repr(path), asked.failure->message());
 				}
-			}(server, node, path));
+			}(server, node, path, deadline));
 		}
 	}
 	co_await task::when_all(std::move(asks));
 }
-
-std::mutex leaving_mtx;
-std::set<std::string, std::less<>> leaving;   // the paths a detached leave runs for, under leaving_mtx
 
 }  // namespace
 

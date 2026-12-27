@@ -314,7 +314,7 @@ private:
 // The index's endpoints, created as a write's request creates them.
 Endpoints endpoints_of(const std::string& index) {
 	Endpoints endpoints;
-	for (const auto& endpoint : engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true, nullptr, true))) {
+	for (const auto& endpoint : engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true, nullptr, true))) {
 		endpoints.add(endpoint);
 	}
 	return endpoints;

@@ -771,7 +771,7 @@ static void test_a_restores_writes_share_their_log_entries() {
 		const std::string index = kind == Kind::update ? "entries_update" : kind == Kind::plain ? "entries_plain" : "entries_numeric";
 		create_index(index, 1);
 		CHECK_EQ(http_call("RESTORE", "/" + index + "/?commit", lines(1, 10, kind), "application/x-ndjson") / 100, 2);   // the schema exists after it
-		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+		const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true));
 		auto pin = engine::sync_wait(XapiandManager::manager()->database_pool->pin(Endpoint(endpoints[0].path), DB_WRITABLE, cluster::unrequested));
 		auto* group = pin.entry().group();
 		CHECK(group != nullptr);
@@ -1391,7 +1391,7 @@ static void test_each_chunk_of_a_streamed_restore_starts_light() {
 static void test_a_restores_results_are_freed_as_one_buffer() {
 	constexpr int objects = 2000;
 	CHECK_EQ(http_call("RESTORE", "/results/?commit", R"({"_id":"r0","n":0})" "\n", "application/x-ndjson") / 100, 2);   // the schema exists
-	const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("results"), true));
+	const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("results"), cluster::unrequested, true));
 	query_field_t query_field;
 	std::optional<DocIndexer> indexer;
 	indexer.emplace(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT, true, true, query_field, engine::inline_chores());

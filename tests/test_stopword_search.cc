@@ -130,7 +130,7 @@ endpoints_of(const std::vector<std::string>& indexes)
 {
 	Endpoints endpoints;
 	for (const auto& index : indexes) {
-		const auto one = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+		const auto one = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true));
 		for (const auto& endpoint : one) {
 			endpoints.add(endpoint);
 		}

@@ -106,7 +106,7 @@ void test_a_crashed_index_reopens_at_its_last_commit() {
 	const pid_t child = ::fork();
 	if (child == 0) {
 		DatabasePool pool(control_loop(), 8);
-		Shard shard(pin_index(pool, path, WRITE), WRITE);
+		Shard shard(pin_index(pool, path, WRITE), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("Ka", "a")));
 		engine::sync_wait(shard.add_document(make("Kb", "b")));
 		const bool committed = engine::sync_wait(shard.commit());
@@ -118,7 +118,7 @@ void test_a_crashed_index_reopens_at_its_last_commit() {
 	CHECK_EQ(::waitpid(child, &status, 0), child);
 	CHECK_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	DatabasePool pool(control_loop(), 8);
-	Shard shard(pin_index(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin_index(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(doc_count(shard), 2u);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "a");
 	CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
@@ -132,7 +132,7 @@ void test_a_missing_index_is_not_found_and_not_made() {
 	CHECK_FALSE(std::filesystem::exists(path));
 	CHECK_TRUE(pin_error(pool, path, DB_OPEN) == engine::errc::not_found);   // after the negative entry too
 	{
-		Shard shard(pin_index(pool, path, WRITE), WRITE);
+		Shard shard(pin_index(pool, path, WRITE), WRITE, {}, cluster::unrequested);
 		CHECK_EQ(doc_count(shard), 0u);
 	}
 	CHECK_TRUE(std::filesystem::is_directory(std::filesystem::path(path) / "strata"));
@@ -162,7 +162,7 @@ void test_an_evicted_index_reopens_at_its_last_commit() {
 		}
 		evict(pool, std::move(held), path);
 	}
-	Shard shard(pin_index(pool, path, DB_OPEN), DB_OPEN);
+	Shard shard(pin_index(pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(doc_count(shard), 2u);
 	CHECK_EQ(engine::sync_wait(shard.get_view(2))->data(), "b");
 	CHECK_EQ(pool.catalog(path).stats().opens, 3u);
@@ -177,7 +177,7 @@ void test_a_wide_pool_spreads_keys_over_its_partitions() {
 	std::vector<std::string> paths;
 	for (int i = 0; i < keys; ++i) {
 		paths.push_back(fresh(("wide" + std::to_string(i)).c_str()));
-		Shard shard(pin_index(pool, paths.back(), WRITE), WRITE);
+		Shard shard(pin_index(pool, paths.back(), WRITE), WRITE, {}, cluster::unrequested);
 		engine::sync_wait(shard.add_document(make("K" + std::to_string(i), std::to_string(i))));
 		CHECK_TRUE(engine::sync_wait(shard.commit()));
 	}
@@ -197,7 +197,7 @@ void test_a_wide_pool_spreads_keys_over_its_partitions() {
 	auto& home = pool.catalog(paths[5]);
 	const auto before = home.stats().opens;
 	evict(pool, pin_index(pool, paths[5], DB_OPEN), paths[5]);
-	Shard shard(pin_index(pool, paths[5], DB_OPEN), DB_OPEN);
+	Shard shard(pin_index(pool, paths[5], DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 	CHECK_EQ(engine::sync_wait(shard.get_view(1))->data(), "5");
 	CHECK_EQ(home.stats().opens, before + 1);
 }
