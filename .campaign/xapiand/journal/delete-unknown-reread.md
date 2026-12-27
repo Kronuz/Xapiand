@@ -32,7 +32,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. Wait for the 17 jobs in State (`campaign wait --quest delete-unknown-reread`); each `--fails-without` job must fail at its mutant,
-   the head jobs and build-test 261226-051925-1e94ad must pass. The probe passed at the head's code. Then request review.
+   the head jobs and build-test 261227-015919-565aaa must pass. The probe passed at the head's code. Then request review.
 
 ## Blocked on
 
@@ -49,15 +49,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261226-051838-8a3b8f (parity delete cases x6, committed), 261226-051841-438924 (x6, lost), 261226-051835-6739f4 (node cases: unknown, conflicted); fails without: 261226-051844-a4f944, 261226-051846-158edc (parity at mutant/tombstone), 261226-051849-16bbf8 (tombstone), 261226-051852-e79913 (absent), 261226-051855-4f2c14 (anew), 261226-051858-7c2aaa (raced-absent), 261226-051900-4dcf58 (raced-tombstone), 261226-051903-bc6bdb (raced-anew): pending |
-| A2 | 261226-051835-6739f4 (node cases); fails without: 261226-051906-dfc3bd (mutant/ack), 261226-051909-ac377d (mutant/schema): pending |
-| A3 | 261226-051835-6739f4 (node cases); fails without: 261226-051912-6c840a (mutant/once-more), 261226-051918-354b60 (mutant/ack-twice), 261226-051920-651291 (mutant/deadline): pending |
+| A1 | 261227-023449-b2f6d0 (parity delete cases x6, committed), 261227-023454-ae6563 (x6, lost), 261227-023443-0f6588 (node cases: unknown, conflicted); fails without: 261226-051844-a4f944, 261226-051846-158edc (parity at mutant/tombstone), 261226-051849-16bbf8 (tombstone), 261226-051852-e79913 (absent), 261226-051855-4f2c14 (anew), 261226-051858-7c2aaa (raced-absent), 261226-051900-4dcf58 (raced-tombstone), 261226-051903-bc6bdb (raced-anew): pending |
+| A2 | 261227-023443-0f6588 (node cases); fails without: 261226-051906-dfc3bd (mutant/ack), 261226-051909-ac377d (mutant/schema): pending |
+| A3 | 261227-023443-0f6588 (node cases); fails without: 261226-051912-6c840a (mutant/once-more), 261226-051918-354b60 (mutant/ack-twice), 261226-051920-651291 (mutant/deadline): pending |
 | A4 | [artifact] docs/mechanisms/index-delete.md (unknown row; "A root write answered unknown"), docs/design/one-delete.md (Ownership row), docs/dev/explore/loaded-suite-flakes.md (item 5, the table row, the H1 paragraph) at Xapiand:a77af7e59 |
-| A5 | 261226-051925-1e94ad (build-test): pending |
+| A5 | 261227-015919-565aaa (build-test): pending |
 
 Mutants: refs/heads/mutant/delete-unknown-reread/{tombstone,absent,anew,raced-absent,raced-tombstone,raced-anew,ack,schema,once-more,ack-twice,deadline}, remade at Xapiand:1bcda77a2, each with one fix undone (made by ~/.scratch/xapiand/delete-unknown-reread/mutants.py, plumbing only).
 Examined: probe 261226-001053-8ab512 (timed out in the fresh slot's full build, no result); probe
-261226-004401-fbfbae (passed); probe 261226-032356-fdb510 (passed, exit 0, at Xapiand:6cde0e7ca, the head's code); old jobs 261226-030118-81aed2 .. 261226-030220-f31e6d, 261226-030203-f4c737, 261226-030209-23bc07 (ran the old code; superseded).
+261226-004401-fbfbae (passed); probe 261226-032356-fdb510 (passed, exit 0, at Xapiand:6cde0e7ca, the head's code); old jobs 261227-023438-b22b3c .. 261226-030220-f31e6d, 261226-030203-f4c737, 261226-030209-23bc07 (ran the old code; superseded).
 
 ## Result
 
