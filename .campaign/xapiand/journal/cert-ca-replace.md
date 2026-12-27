@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on jobs 261227-114008-7deae7 261227-114009-2ac55b 261227-114009-65bf06 261227-114010-9725d6 261227-114010-216394 261227-114011-109083 261227-114011-e4a626 261227-114012-96eac3 261227-114012-418756 261227-114030-9c3e5f 261227-114037-c963e1 261227-114044-7fa7df
+State: ready for review at 0c027124e (round 14 jobs ended: all pass or fail as they must, except stall-control 261227-114012-418756, the A9 record-read 503 the architecture ruling accepts; CI 52146683499's TSan unit rerun pending, same A9 case)
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -8,9 +8,6 @@ status` reads State and the first step under Next. State is one of: working, wai
 ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
-
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - Round 13, correctness review (CHANGES at 1a52ffe93), fixes at 5bf6a930f, master merged at 3354f48a6 (campaign files only):
   - C1 (blocking): CaDriver's clock belongs to one term, named by its `full_at` (`term()`: `full_at` while `leads()`, else none). The record callback decides only if `term()` still equals the term that issued the read (ca_replace.cc tick's callback); a tick whose term differs from `term_` (off the lead, or re-elected between ticks) clears the clock first (`forget()`); `committed()` stamps `term_`. Class: "the driver acts only on a guard true when it acts". Sites: (1) the record callback's decide (the review's probe), (2) the same callback's `observe` start, `full` captured at the tick (a re-election during the read moves it), (3) the clock kept across a re-election between two ticks (no tick saw `!leads`: the old term's start, progress and `signed_` survived), (4) the advance callback: `committed(*after)` records a commit that happened, and the step's start is its answer time, which only lengthens the step; no decision, unchanged. Tests: unit `driver`'s `driver_terms`, one row per site 1-3 (advances 0 after the lead moved; advances 0, no read before the new `full_at`, `known` false after a re-election mid-read; `start` = the new term's `full_at` after a re-election between ticks). Mutants: record-guard-r13 c6c06cfe5 (FAIL :849, :859), tick-term-r13 90dcd32f4 (FAIL :862, :875), both checked locally.
