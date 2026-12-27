@@ -34,8 +34,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261227-071610-e492b4 (lane-only at 5a6c7e8); fails-without: 261227-071613-dc0056 (raw timeout_ms mutant), 261227-071615-4fa200 (now() mutant) |
-| A2 | ci:macos-arm64, ci:linux-asan-ubsan (run 52114204693, queued on shared runners) |
-| A3 | CI at 5a6c7e8 |
+| A2 | `ci:macos-arm64`, `ci:linux-asan-ubsan` (run 52126054323 at consensus:b6a9f50, green; its first linux-tsan attempt failed only rotate_stream-both, pre-existing on main, Detent's hunt row, and passed on rerun) |
+| A3 | CI run 52126054323 at b6a9f50, green |
 
 ## Result
 
