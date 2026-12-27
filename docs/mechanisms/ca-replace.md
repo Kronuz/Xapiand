@@ -218,6 +218,14 @@ reads the committed cluster record and decides with `CaClock`, on the leader's s
 - **The start** of a step is its commit when this leader committed it (`committed()`), else this
   leader's `full_at` (its election plus `down_after` intervals). Nothing is decided before
   `full_at`, so a new leader never advances on an empty table. An election only lengthens a step.
+- **The term**: the clock belongs to one term, named by its `full_at` (the keepalive table's
+  election). The guard (this node leads, its table exists, `full_at` passed) is checked at each
+  tick and again when the record read answers: the read confirms the lead by a quorum probe and
+  then waits for the chore, so it can answer after the lead moved and Membership dropped its table,
+  when every other member reads as not up and `resigning` would wait for no one. An answer from an
+  ended term decides nothing; a tick in a new term (off the lead, or re-elected between ticks)
+  clears the clock first. Unit `driver` (`driver_terms`): a read answered after the lead moved,
+  after a re-election before its `full_at`, and a re-election between ticks.
 - **Progress** is the last time an up member was first seen with `signed` = G during the step.
 - **Reports** come from the keepalive table (`Membership::ca_heard`, the last `trusts` and
   `signed` per node since this leader's election, cleared at each election); the leader counts
@@ -242,7 +250,11 @@ reads the committed cluster record and decides with `CaClock`, on the leader's s
 reason (`new_ca`): the key not the certificate's, not self-signed, not CA:TRUE with keyCertSign, no
 subjectKeyIdentifier, not P-256, not valid now, notAfter less than one certificate lifetime away,
 or the key of a CA in the bundle. Refusals: 409 `in progress` (naming G, the step and the members
-behind), 503 off the leader, 400 for the file, 409 at a closed cluster of one.
+behind), 503 off the leader, 400 for the file, 409 at a closed cluster of one. The leader's control
+socket reads FILE (`read_ca_file`) only if it is a regular file of at most 64 KiB, opened
+non-blocking: a FIFO, a device or a directory answers 400 `<path> is not a regular file`, a
+larger file `<path> is larger than 64 KiB`, and one that does not open or read `<path> does not
+read`.
 
 **Test switches** (test builds only, `XAPIAND_CLUSTER_TEST_SWITCHES`):
 `XAPIAND_CLUSTER_CA_DEADLINE` (seconds, both deadlines), `XAPIAND_CLUSTER_CA_WINDOW_MS` (W fixed,

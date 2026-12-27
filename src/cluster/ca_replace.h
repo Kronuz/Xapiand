@@ -339,6 +339,9 @@ class CaDriver {
 	void arm();
 	void tick();
 	void decided(const ClusterRecord& r);
+	// This leader's term, its full_at; nullopt off the lead. The clock belongs to one term.
+	std::optional<Clock::time_point> term() const;
+	void forget();
 
 	asio::steady_timer timer_;
 	Options options_;
@@ -347,6 +350,7 @@ class CaDriver {
 	bool running_ = false, busy_ = false, leading_ = false, known_ = false;
 	std::optional<std::pair<std::pair<std::uint64_t, CaStep>, Clock::time_point>> committed_;  // a commit here: its step and time
 	std::vector<std::uint64_t> behind_, left_;
+	std::optional<Clock::time_point> term_;  // the term clock_ and committed_ belong to
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
@@ -355,8 +359,15 @@ struct CaFile {
 	std::string name;
 	std::string text;
 };
-// Reads `path` on the calling thread (the control socket's, never a loop); nullopt when it does not read.
-std::optional<CaFile> read_ca_file(const std::filesystem::path& path);
+// Reads `path` on the calling thread (the control socket's, never a loop): a regular file of at most
+// `ca_file_cap` bytes (one certificate and its key are under 2 KiB). Else no file, and `refusal`
+// names the path and why: it does not read, is not a regular file, or is larger than the cap.
+inline constexpr std::size_t ca_file_cap = 64 * 1024;
+struct CaRead {
+	std::optional<CaFile> file;
+	std::string refusal;
+};
+CaRead read_ca_file(const std::filesystem::path& path);
 // D11: the CA a replacement adds, generated (P-256, ten years, as founding) or the one in `file`
 // (one certificate and its key, PEM); `refusal` names why not, and the entry is then empty.
 struct NewCa {

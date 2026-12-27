@@ -480,8 +480,12 @@ def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool =
             " revoked" in listed.stdout or "\trevoked" in listed.stdout,
             f"the token made before is revoked ({listed.stdout.strip()})",
         )
-        rotated = sum(int((local(p) or {}).get("rotated", 0)) for p in c.running())  # type: ignore[arg-type]
-        unverified = sum(int((local(p) or {}).get("unverified", 0)) for p in c.running())  # type: ignore[arg-type]
+        locals_ = {p.name: local(p) for p in c.running()}
+        unread = sorted(name for name, got in locals_.items() if got is None)
+        check(not unread, f"every running node answers --local (unread: {unread})")
+        read = [got for got in locals_.values() if got is not None]
+        rotated = sum(int(got.get("rotated", 0)) for got in read)  # type: ignore[arg-type]
+        unverified = sum(int(got.get("unverified", 0)) for got in read)  # type: ignore[arg-type]
         check(rotated > 0 and unverified == 0, f"links rotated ({rotated}) and none closed unverified ({unverified})")
         shutil.copy(c.state("node2") / "ca.pem", old / "ca.pem")  # this end trusts B: node1 judges the A leaf
         got = dial_as(c.ports["node1"], old, id2, c.cluster)

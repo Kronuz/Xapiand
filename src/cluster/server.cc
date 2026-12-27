@@ -430,9 +430,13 @@ struct Server::Impl {
 			}
 			// The operator's file is read here, on the socket's thread, so no loop reads a file.
 			std::optional<CaFile> ca;
-			if (file && !(ca = read_ca_file(*file))) {
-				done({400, "refused: " + file->string() + " does not read\n"});
-				return;
+			if (file) {
+				auto read = read_ca_file(*file);
+				if (!read.file) {
+					done({400, "refused: " + read.refusal + "\n"});
+					return;
+				}
+				ca = std::move(read.file);
 			}
 			ca_hold("begin", [this, node, ca = std::move(ca), done = std::move(done)]() mutable {
 				node->at_home([this, node, ca = std::move(ca), done = std::move(done)]() mutable {

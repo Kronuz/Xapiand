@@ -22,11 +22,15 @@
 
 #include "cluster/ca_replace.h"
 
+#include <cerrno>   // for errno, EINTR
 #include <cstdlib>  // for std::getenv
 #include <ctime>    // for std::time_t
 #include <fstream>  // for std::ifstream
-#include <sstream>  // for std::ostringstream
 #include <thread>   // for std::this_thread::sleep_for
+
+#include <fcntl.h>     // for open, O_RDONLY, O_NONBLOCK, O_CLOEXEC
+#include <sys/stat.h>  // for fstat, S_ISREG
+#include <unistd.h>    // for read, close
 
 #include <openssl/bio.h>
 #include <openssl/evp.h>
@@ -179,10 +183,21 @@ void CaDriver::arm() {
 }
 
 void CaDriver::committed(const ClusterRecord& r) {
+	term_ = hooks_.full_at();  // this leader just committed: the clock is its term's
 	committed_.emplace(std::pair(r.ca_generation, r.step()), Clock::now());
 	clock_.observe(r.ca_generation, r.step(), committed_->second);
 	known_ = true;
 	behind_.clear();
+}
+
+std::optional<CaDriver::Clock::time_point> CaDriver::term() const {
+	return hooks_.leads() ? hooks_.full_at() : std::nullopt;
+}
+
+void CaDriver::forget() {
+	leading_ = known_ = false;  // a later election starts from its own full_at
+	committed_.reset();
+	clock_ = CaClock{};
 }
 
 CaDriver::Status CaDriver::status() const {
@@ -199,28 +214,28 @@ CaDriver::Status CaDriver::status() const {
 }
 
 void CaDriver::tick() {
-	const bool leads = hooks_.leads();
-	if (!leads) {
-		leading_ = known_ = false;  // a later election starts from its own full_at
-		committed_.reset();
-		clock_ = CaClock{};
+	const auto term = this->term();
+	if (!term || term != term_)
+		forget();  // off the lead, or a later election (one between ticks too)
+	term_ = term;
+	if (!term) {
 		arm();
 		return;
 	}
 	leading_ = true;
-	const auto full = hooks_.full_at();
-	if (busy_ || !full || Clock::now() < *full) {
+	if (busy_ || Clock::now() < *term) {
 		arm();
 		return;
 	}
 	busy_ = true;
-	hooks_.record([this, alive = alive_, full = *full](std::optional<ClusterRecord> r) {
+	hooks_.record([this, alive = alive_, term = *term](std::optional<ClusterRecord> r) {
 		if (!*alive)
 			return;
 		busy_ = false;
-		if (r && !r->cas.empty()) {
+		// The read can answer after the lead moved: decide only in the term that issued it.
+		if (r && !r->cas.empty() && this->term() == term) {
 			const auto here = std::pair(r->ca_generation, r->step());
-			clock_.observe(here.first, here.second, committed_ && committed_->first == here ? committed_->second : full);
+			clock_.observe(here.first, here.second, committed_ && committed_->first == here ? committed_->second : term);
 			known_ = true;
 			decided(*r);
 		}
@@ -305,15 +320,36 @@ std::string ca_refusal(X509* cert, EVP_PKEY* key, const ClusterRecord& current, 
 
 } // namespace
 
-std::optional<CaFile> read_ca_file(const std::filesystem::path& path) {
-	std::ifstream in(path, std::ios::binary);
-	if (!in)
-		return std::nullopt;
-	std::ostringstream text;
-	text << in.rdbuf();
-	if (in.bad())
-		return std::nullopt;
-	return CaFile{path.string(), text.str()};
+CaRead read_ca_file(const std::filesystem::path& path) {
+	const auto refused = [&](std::string_view why) { return CaRead{std::nullopt, path.string() + " " + std::string(why)}; };
+	// O_NONBLOCK: opening a FIFO returns at once, so fstat refuses it rather than blocking the socket's thread.
+	const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return refused("does not read");
+	struct Close {
+		int fd;
+		~Close() { ::close(fd); }
+	} const close{fd};
+	struct stat st {};
+	if (::fstat(fd, &st) != 0)
+		return refused("does not read");
+	if (!S_ISREG(st.st_mode))
+		return refused("is not a regular file");
+	std::string text;
+	char chunk[4096];
+	for (;;) {
+		const auto n = ::read(fd, chunk, sizeof chunk);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n < 0)
+			return refused("does not read");
+		if (n == 0)
+			break;
+		if (text.size() + std::size_t(n) > ca_file_cap)
+			return refused("is larger than " + std::to_string(ca_file_cap / 1024) + " KiB");
+		text.append(chunk, std::size_t(n));
+	}
+	return CaRead{CaFile{path.string(), std::move(text)}, {}};
 }
 
 NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<CaFile>& file, const ClusterRecord& current,

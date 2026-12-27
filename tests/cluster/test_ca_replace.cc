@@ -62,10 +62,13 @@
 #include <openssl/evp.h>   // for EVP_EncodeBlock
 #include <openssl/x509.h>  // for i2d_X509, d2i_X509
 #include <fstream>     // for std::ofstream, std::ifstream
+#include <functional>  // for std::function
 #include <iterator>    // for std::istreambuf_iterator
 #include <memory>      // for std::unique_ptr
 #include <set>         // for std::set
+#include <thread>      // for std::this_thread::sleep_for
 #include <vector>      // for std::vector
+#include <sys/stat.h>  // for mkfifo
 #include <unistd.h>    // for getpid
 
 #include <asio/io_context.hpp>
@@ -780,6 +783,100 @@ void test_cut() {
 // D1's driver on a fake steady clock (N12): trusting waits for every member, down ones included,
 // until its deadline from the start; resigning for every up node, until its deadline from the last
 // progress; a new step restarts both.
+// CaDriver on fake hooks, a 1 ms tick: the guard (leads, full_at) holds when it acts, not only when it
+// read. A lead lost with its keepalive table makes every other member read as down (C1).
+struct FakeLead {
+	using C = cluster::CaDriver::Clock;
+	asio::io_context home;
+	bool leads = true;
+	std::optional<C::time_point> full = C::now() - std::chrono::hours(1);  // the term: its full_at
+	std::vector<cluster::CaMember> members{{1, true, {2, 2}}, {2, true, {2, 1}}};
+	std::function<void(std::optional<ClusterRecord>)> pending;
+	int advances = 0;
+	std::unique_ptr<cluster::CaDriver> d;
+	FakeLead() {
+		cluster::CaDriver::Options o;
+		o.interval = std::chrono::milliseconds(1);
+		o.drained = std::chrono::milliseconds(1);
+		o.trusting = o.resigning = std::chrono::hours(2);
+		cluster::CaDriver::Hooks h;
+		h.leads = [this] { return leads; };
+		h.full_at = [this] { return full; };
+		h.members = [this] { return members; };
+		h.record = [this](std::function<void(std::optional<ClusterRecord>)> done) { pending = std::move(done); };
+		h.advance = [this](std::uint64_t, CaStep, std::function<void(std::optional<ClusterRecord>)> done) {
+			++advances;
+			done(std::nullopt);
+		};
+		h.log = [](bool, const std::string&) {};
+		d = std::make_unique<cluster::CaDriver>(home.get_executor(), o, h);
+		d->start();
+	}
+	~FakeLead() { d->stop(); }
+	void run_for(std::chrono::milliseconds t) {
+		home.restart();
+		home.run_for(t);
+	}
+	// Runs ticks until a record read is in flight.
+	bool until_read() {
+		for (int i = 0; !pending && i != 1000; ++i)
+			run_for(std::chrono::milliseconds(1));
+		return bool(pending);
+	}
+	void answer(const ClusterRecord& r) {
+		std::exchange(pending, nullptr)(r);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));  // past `drained`
+	}
+};
+
+void driver_terms() {
+	using C = FakeLead::C;
+	ClusterRecord r;
+	r.cas = {{"b", "bk"}, {"a", ""}};
+	r.ca_generation = 2;
+	CHECK(r.step() == CaStep::resigning);
+	const std::vector<cluster::CaMember> lost{{1, true, {2, 2}}, {2, false, {2, 1}}};  // no table: node 2 not up
+	{  // the lead moves while the read runs, its table with it: nothing advances
+		FakeLead f;
+		CHECK(f.until_read());
+		f.answer(r);  // node 2 up and not signed under G
+		CHECK_EQ(f.advances, 0);
+		CHECK(f.until_read());
+		f.leads = false;
+		f.full.reset();
+		f.members = lost;
+		f.answer(r);
+		CHECK_EQ(f.advances, 0);
+	}
+	{  // a later election while the read runs: a new term, not yet full, decides nothing
+		FakeLead f;
+		CHECK(f.until_read());
+		f.answer(r);
+		CHECK(f.until_read());
+		f.full = C::now() + std::chrono::hours(1);
+		f.members = lost;
+		f.answer(r);
+		CHECK_EQ(f.advances, 0);
+		f.run_for(std::chrono::milliseconds(5));
+		CHECK(!f.pending);            // before its full_at no read is issued
+		CHECK(!f.d->status().known);  // and the earlier term's clock is gone
+	}
+	{  // a later election between two ticks: the step starts again at the new term's full_at
+		FakeLead f;
+		const auto first = *f.full;
+		CHECK(f.until_read());
+		f.answer(r);
+		CHECK(f.d->status().start == first);
+		const auto second = C::now() - std::chrono::milliseconds(1);
+		f.full = second;
+		CHECK(f.until_read());
+		f.answer(r);
+		CHECK(f.d->status().known);
+		CHECK(f.d->status().start == second);
+		CHECK_EQ(f.advances, 0);
+	}
+}
+
 void test_driver() {
 	using C = cluster::CaClock::Clock;
 	using cluster::CaAdvance;
@@ -860,6 +957,7 @@ void test_driver() {
 	// settled: nothing to drive.
 	k.observe(2, CaStep::settled, t1);
 	CHECK(k.decide(m, t1 + std::chrono::hours(9), T, T, B).advance == CaAdvance::none);
+	driver_terms();
 }
 
 // D11's CA file checks, by message; a generated CA is a fresh key.
@@ -898,7 +996,7 @@ void test_errors() {
 	r.cas = {{f.a.certificate, f.a.key}};
 	r.ca_generation = 1;
 	write(dir / "ca-file.pem", f.b.certificate + f.a.key);
-	CHECK(!cluster::new_ca(f.cluster, cluster::read_ca_file(dir / "ca-file.pem"), r, std::chrono::seconds(86400)).refusal.empty());
+	CHECK(!cluster::new_ca(f.cluster, cluster::read_ca_file(dir / "ca-file.pem").file, r, std::chrono::seconds(86400)).refusal.empty());
 	CHECK(clean("new_ca refused"));
 	ERR_raise(ERR_LIB_X509, X509_R_CERT_ALREADY_IN_HASH_TABLE);  // an error from before is kept
 	(void)cluster::issuer_index(a.get(), both);
@@ -922,7 +1020,7 @@ void test_newca() {
 	CHECK(made.entry.certificate != r.cas[0].certificate);
 	const auto refused = [&](const std::string& text, std::string_view why) {
 		write(dir / "ca-file.pem", text);
-		const auto got = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem"), r, day);
+		const auto got = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem").file, r, day);
 		CHECK(got.refusal.find(why) != std::string::npos);
 		if (got.refusal.find(why) == std::string::npos)
 			std::fprintf(stderr, "  refusal: %s (wanted %s)\n", got.refusal.c_str(), std::string(why).c_str());
@@ -935,10 +1033,26 @@ void test_newca() {
 	const auto short_lived = ct::found_ca(cluster_id, "Xapiand cluster", std::chrono::hours(1));
 	refused(ct::certificate_pem(short_lived.certificate.get()) + ct::key_pem(short_lived.key.get()), "less than one certificate lifetime");
 	write(dir / "ca-file.pem", ct::certificate_pem(b.certificate.get()) + ct::key_pem(b.key.get()));
-	const auto ok = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem"), r, day);
+	const auto ok = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem").file, r, day);
 	CHECK(ok.refusal.empty());
 	CHECK_EQ(ok.entry.certificate, ct::certificate_pem(b.certificate.get()));
-	CHECK(!cluster::read_ca_file(dir / "missing.pem"));  // the route refuses it as `does not read`
+	// The route answers 400 with the refusal; nothing blocks the socket's thread or reads past the cap.
+	const auto read_refusal = [](const std::filesystem::path& path, std::string_view why) {
+		const auto got = cluster::read_ca_file(path);
+		CHECK(!got.file);
+		CHECK_EQ(got.refusal, path.string() + " " + std::string(why));
+	};
+	read_refusal(dir / "missing.pem", "does not read");
+	read_refusal(dir, "is not a regular file");
+	read_refusal("/dev/zero", "is not a regular file");
+	const auto fifo = dir / "ca-fifo";
+	CHECK(::mkfifo(fifo.c_str(), 0600) == 0);
+	read_refusal(fifo, "is not a regular file");  // no writer: open would block without O_NONBLOCK
+	write(dir / "ca-file.pem", std::string(cluster::ca_file_cap + 1, 'x'));
+	read_refusal(dir / "ca-file.pem", "is larger than 64 KiB");
+	write(dir / "ca-file.pem", std::string(cluster::ca_file_cap, 'x'));
+	const auto at_cap = cluster::read_ca_file(dir / "ca-file.pem");
+	CHECK(at_cap.file && at_cap.file->text.size() == cluster::ca_file_cap && at_cap.refusal.empty());
 	std::filesystem::remove_all(dir);
 }
 
