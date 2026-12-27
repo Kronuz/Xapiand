@@ -19258,6 +19258,21 @@
         "todo": "59657eca"
       },
       "text": "to do, critical path first:\ntodo: resume consensus-incoming-deadline (its jobs ended: waiting on CI run 52126054323 (Kronuz/consensus) at consensus:b6a9f50 (main merged); its linux-tsan failed only rotate_stream-both, pre-existing on main (Detent hunt row), rerun by the lead; A1 jobs done; new): `campaign status consensus-incoming-deadline`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T11:08:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T11:08:35",
+      "by": "campaign",
+      "closed": "status review; correctness review launched; A1-A3/A9 reruns queued",
+      "id": "msg-1514",
+      "settles": {
+        "todo": "494080c7"
+      },
+      "text": "to do, critical path first:\ntodo: review request-deadline (its journal says ready for review at Xapiand:0bec7a579 (round 5 jobs ended: runs passed, three mutants FAIL; suite green); then launch its correctness review; new): `campaign set request-deadline status=review`"
     }
   ],
   "pins": [
