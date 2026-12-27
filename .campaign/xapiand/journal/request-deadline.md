@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: round 2 passed at Xapiand:3aa85b810 (A6, A8 W3, A5 S10-S12); next round 3 (a fresh agent); A6's suite and A8 W1/W4 wait on msg-1501, msg-1502
+State: round 3: blocked on lead: design check of the lifecycle table (docs/mechanisms/request-deadline.md "The index gate's waits end", G1); W1, W4, N1, S13, N-h code building
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -61,30 +61,29 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-1. Round 2 passed (Evidence). Mutant branches mutant/request-deadline/{a6-default,w3-room,s10-chain,s11-count}.
-2. Round 3: A8 W1, W4 (need pool.h, shard_group.h: msg-1502), W2 (settings loads under the requester's token: a
-   detached load, D208's shape; design first), G1 and N1 (index_delete; G1 adds a gate event: lifecycle table first),
-   A5 S13, A3 N-h (fan_view: each relay takes what remains; needs a slow-shard hook for its test), A4's table, A3 N-g.
+1. Round 3 (this agent): required bounds in the widened tests and Shard (msg-1501); W1, W4 (take_turn at
+   min(turn_timeout, bound), caught_up under the bound's token, every caller names bound and token; msg-1502); N1 and
+   S13's code (nudge: peer asks at min(bound, now + 5 s), this node's inline leave deduped through `leaving`); N-h's code
+   (fan_view relays take what remains). Build, targeted tests, mutants.
+2. G1: lifecycle table in docs/mechanisms/request-deadline.md "The index gate's waits end": design check first.
+3. W2: SingleFlight's leader runs the load inline, so a token covers joiners only; D208's shape needs a detached leader
+   (a new state for the flight): lifecycle table and design check before code.
+4. Tests still to write: N1/S13 (tests/test_index_delete_node.cc, outside the set), N-h (a slow-shard seam and a
+   cluster case), A3 N-g against consensus-incoming-deadline.
 
 ## Blocked on
 
-- A6's suite: making the bound required breaks 16 test calls outside the set (msg-1501): tests/test_clean_close_status.cc,
-  test_indexing_restructure_counted.cc, test_indexing_restructure_region.cc, test_loop_yield.cc,
-  test_memory_floor_restore.cc, test_more_like_this.cc, test_node.cc, test_query_fixed_cost.cc,
-  test_query_floor_count.cc, test_stopword_search.cc: each `resolve_index_endpoints(e, ...)` gains `cluster::unrequested`
-  as its 2nd argument. The same class, Shard's defaulted bound (src/database/shard.h:93, used only by tests): `Shard(IndexPin pin,
-  int flags_, task::cancel_token cancel_, cluster::WaitBound bound_)` with no defaults, and `{}, cluster::unrequested` in tests/pool_support.h,
-  test_blocking_guard.cc, test_cheap_reopen.cc, test_engine_error.cc, test_index_delete.cc,
-  test_indexing_restructure_crash.cc, test_pool.cc, test_reactor_requests.cc, test_shutdown_applies.cc,
-  test_wide_search.cc.
-- A8 W1/W4 (msg-1502): src/database/pool.h (`caught_up(task::cancel_token)`, `take_turn` with the caller's WaitBound,
-  deadline `min(turn_timeout, bound)`, `checkpoint_in_turn(task::cancel_token)`), src/database/shard_group.h
-  (`caught_up(ShardGroup&, task::cancel_token)` into `read_applied`; the `checkpoint_in_turn` function takes the
-  proposer's token), src/database/shard.h.
-- New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it): this round's
-  checks run inside registered cases (route `bounds`, shard_map `place`) instead.
-- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) is in progress; the consensus pin bump in the root
-  CMakeLists.txt waits for it to land, and cert-ca-replace holds that file now.
+- N1/S13 tests: their cluster fixture (a node with a cluster server, `index_delete::gone`, `met`) is
+  tests/test_index_delete_node.cc, outside the set: widen it.
+- W1's apply half: strata `group::read_applied` passes its token to the quorum probe only; `applied_at` waits with none
+  (a strata change; noted under "Open" in the mechanism note). Options: strata takes the token there (recommended), or
+  the A4 table lists it as an exclusion (local apply at a leader).
+- New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
+- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands first; the consensus pin bump in the root
+  CMakeLists.txt waits for it and for cert-ca-replace, which holds that file.
+- src/database/handler.h:412 still declares `group_proposer(ShardGroup&, Proposer)`, now defined nowhere: the definition
+  takes the request's token (`group_proposer(ShardGroup&, Proposer, task::cancel_token)`, declared in shard_group.h).
+  Exact change: delete handler.h:410-412 (the comment and the old declaration).
 
 ## Evidence
 
