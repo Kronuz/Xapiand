@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: round 3 ready for review at Xapiand:d226bc053 (A8 W1, W4; A5 S13 and A8 N1 code; A3 N-h); G1 and W2 blocked on lead: design check of their lifecycle tables
+State: ready for review at d226bc053446 (round 3: A8 W1, W4; A5 S13 and A8 N1 code; A3 N-h). G1 and W2 wait on the lead's design check of their lifecycle tables
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
