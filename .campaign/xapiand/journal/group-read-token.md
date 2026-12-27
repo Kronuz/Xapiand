@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: waiting on CI run 52143768891 at strata:8ff48815 (round 2 jobs passed; pushed)
+State: ready for review at 8ff488150cb4 (round 2 jobs passed; A1's job rerun at the head by the lead; CI run 52143768891)
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
