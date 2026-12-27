@@ -21216,7 +21216,7 @@
     "cert-ca-replace": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-27T10:34:54",
+          "at": "2026-12-27T13:33:15",
           "base": "c88c9b872db84cddc4afab35af0313fd0baf306e",
           "blobs": {
             "CMakeLists.txt": "100644:02cf8d172ace77f05bc6cd649c02f1f5eb754696",
@@ -21248,13 +21248,13 @@
             "src/opts.cc": "100644:7aaa272350650eae9e39b676420522ec78a8d156",
             "tests/cluster/CMakeLists.txt": "100644:583963f2cb21aa8c11314a6941134cc3a20e8252",
             "tests/cluster/test_ca_replace.cc": "100644:84dc05bfe29b5d7da6074205a81bcb29bd41afeb",
-            "tests/cluster/test_ca_replace.py": "100644:af7200d3a34e9cf92ca3155af4f2303e57e2cc2d",
+            "tests/cluster/test_ca_replace.py": "100644:8167c0628070ed4cbfa79c07ba3dbfc4186300a0",
             "tests/cluster/test_cert_renewal.cc": "100644:094c4f3e4eec4090bb0e9f79441a1bb63c1b076d",
             "tests/cluster/test_cluster_node.cc": "100644:74b0676c8caa6fcb6a1c4928e6a35d867be942f4",
             "tests/cluster/test_root_pin_index.cc": "100644:3fa6ed7b06910a073e39dff66344b29eee36f52d"
           },
           "by": "review",
-          "commit": "6ce39faeb8253d4774f60f2bdbfa33e4fa0bc2ad",
+          "commit": "36acf9746b6b9e3fa0deab5c55a25665a4122f46",
           "criteria": "e644433b2f5376d7",
           "diffs": {
             "CMakeLists.txt": "0f25459c6ac603ba",
@@ -21286,7 +21286,7 @@
             "src/opts.cc": "6f04e6f4b2082a5d",
             "tests/cluster/CMakeLists.txt": "4c69c51e3976368a",
             "tests/cluster/test_ca_replace.cc": "185a8cd3a3f7808d",
-            "tests/cluster/test_ca_replace.py": "b34f93659f933661",
+            "tests/cluster/test_ca_replace.py": "d4b7df3bd2b4cbc3",
             "tests/cluster/test_cert_renewal.cc": "c1da86c7a4c28286",
             "tests/cluster/test_cluster_node.cc": "b2e2b17f13ad0010",
             "tests/cluster/test_root_pin_index.cc": "e986d2e024edc9e1"
@@ -21296,14 +21296,14 @@
               "jobs": [
                 {
                   "cmd": "ctest --test-dir build --output-on-failure --no-tests=error -R '^cluster_ca_replace_(record|directory|keepalive|bundle|save|sign|founder|rules|trust|renewal|driver|newca|errors)$'",
-                  "commit": "1102327cd0dfa85f710781da53d59581bbedcfa3",
+                  "commit": "7ab08cb4756b3715e926049682b3b00a6ac17b84",
                   "exit": 0,
                   "host": "kronuz",
-                  "job": "261227-091014-56a765",
+                  "job": "261227-114008-7deae7",
                   "level": "light",
-                  "seconds": 1.8,
+                  "seconds": 2.1,
                   "state": "done",
-                  "what": "A1: ca_replace units (driver_terms C1, newca C2 refusals) at round 13"
+                  "what": "A1: ca_replace units (driver_terms C1, newca C2 refusals) at round 13 at 7ab08cb4756b"
                 }
               ],
               "kind": "defect",
@@ -21474,7 +21474,7 @@
       "risk": "high",
       "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-27T10:34:54",
+      "updated": "2026-12-27T13:33:15",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
