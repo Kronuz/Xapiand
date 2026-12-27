@@ -36817,19 +36817,15 @@
         "design",
         "durability"
       ],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [],
-      "parked": "2026-12-23T04:11:23",
       "provides": [],
-      "reason": "park condition met (request checkpoints kept, Xapiand:49d498507); rerun the design model at master after indexing-table's speed table; unpark only if it predicts more than the A/A spread",
+      "reason": "D234: after the release",
       "repo": "../strata",
       "risk": "high",
-      "status": "blocked",
+      "status": "planned",
       "title": "Concurrent commits in one index group share one device flush",
-      "until": [
-        "indexing-table"
-      ],
-      "updated": "2026-12-24T05:49:18",
+      "updated": "2026-12-27T02:51:20",
       "worktree": "../strata-wt/xapiand/group-commit-flush"
     },
     "group-core": {
