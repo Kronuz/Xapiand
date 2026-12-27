@@ -18998,6 +18998,21 @@
         "todo": "fb3db812"
       },
       "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:26:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:26:54",
+      "by": "campaign",
+      "closed": "the converge ruling's design-lens re-check is running now at 10f7e8548 (round 11, D236); APPROVE accepts it; CHANGES goes to a fresh architect per the repeat rule",
+      "id": "msg-1496",
+      "settles": {
+        "todo": "80b2e231"
+      },
+      "text": "to do, critical path first:\ntodo: converge cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
     }
   ],
   "pins": [
