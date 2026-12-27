@@ -27934,9 +27934,45 @@
         "include/consensus/transport/rpc.h",
         "test/transport/rpc_host_test.cc"
       ],
-      "journal": "../Xapiand-wt/xapiand/consensus-incoming-deadline",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-27T11:07:08",
+          "ci": {
+            "carried": true,
+            "commit": "b6a9f506e15a3ca33549e134d050e1640acf328c",
+            "runs": [
+              52126054323
+            ]
+          },
+          "commit": "ab917c96864af7a7814ad59e69e5e2523da62be0",
+          "criteria": {
+            "A1": "261227-071610-e492b4 (passed at 5a6c7e821b39; only 2 merges from main since, none touching its files); fails without: 261227-071613-dc0056, 261227-071615-4fa200",
+            "A2": "`ci:macos-arm64`, `ci:linux-asan-ubsan` (run 52126054323 at consensus:b6a9f50, green; its first linux-tsan attempt failed only rotate_stream-both, pre-existing on main, Detent's hunt row, and passed on rerun)",
+            "A3": "CI green at b6a9f506e15a (carried to ab917c96864a across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "b6a9f506e15a3ca33549e134d050e1640acf328c",
+              "state": "done"
+            },
+            {
+              "check": "asan",
+              "ci": "ci:linux-asan-ubsan",
+              "commit": "b6a9f506e15a3ca33549e134d050e1640acf328c",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "64270bb303c329aba604f88432f18d776a5e47e1",
+          "reason": "",
+          "tested": "ab917c96864af7a7814ad59e69e5e2523da62be0"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -27944,10 +27980,10 @@
       ],
       "repo": "../consensus",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "rpc::Incoming carries the served call's computed deadline",
-      "updated": "2026-12-27T08:48:21",
-      "worktree": "../consensus-wt/xapiand/consensus-incoming-deadline"
+      "updated": "2026-12-27T11:07:10",
+      "worktree": ""
     },
     "consensus-issuer-seconds": {
       "accepted": {},
