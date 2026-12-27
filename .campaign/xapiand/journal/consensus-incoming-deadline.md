@@ -1,6 +1,6 @@
 # consensus-incoming-deadline: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/consensus-incoming-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Code at consensus:5a6c7e8: Incoming::deadline (rpc.h), computed before accept, c.deadline set from it; lane-only case checks 1 s and 10 s calls against the 2 s cap. Mutants (scratch, off-branch): raw timeout_ms consensus:77045847, now() consensus:f4cfec81.
 
 ## Next
 
-1. <step>
+1. Submit A1 (+ fails-without at both mutants) and A2 jobs; push; verify CI.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +43,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- A1 asks for a fake clock; rpc_host_test.cc runs the host on the real clock (the fake-clock lane tests are rpc_test.cc, outside this quest's file set). The test bounds the deadline instead: [start + span - 0.5 s, handler's clock + span]; the raw-timeout mutant fails the 10 s call's upper bound, the now() mutant fails the lower bound.
+- No new ctest case (CMakeLists.txt is outside the file set): the check runs inside the existing lane-only case, whose host 2 sets max_call_deadline = 2 s.
