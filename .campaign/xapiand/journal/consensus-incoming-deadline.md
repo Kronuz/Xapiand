@@ -1,6 +1,6 @@
 # consensus-incoming-deadline: journal
 
-State: waiting on jobs 261227-071610-e492b4 261227-071613-dc0056 261227-071615-4fa200 and CI on consensus:5a6c7e8 (pushed)
+State: waiting on CI run 52114204693 (Kronuz/consensus) at consensus:5a6c7e8; A1 jobs done
 Quest: .campaign/xapiand/quests/consensus-incoming-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Wait for the three jobs and CI (macos-arm64, linux-asan-ubsan); run `campaign verify consensus-incoming-deadline --for A2` once CI is green.
+1. When CI run 52114204693 is green (macos-arm64, linux-asan-ubsan), cite ci:macos-arm64 and ci:linux-asan-ubsan for A2 and CI for A3. main moved (peers.h etc.): merge it with git if the lead asks.
 
 ## Blocked on
 
@@ -34,10 +34,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261227-071610-e492b4 (lane-only at 5a6c7e8); fails-without: 261227-071613-dc0056 (raw timeout_ms mutant), 261227-071615-4fa200 (now() mutant) |
-| A2 | CI suite checks (macos-arm64, linux-asan-ubsan), verify queued |
+| A2 | ci:macos-arm64, ci:linux-asan-ubsan (run 52114204693, queued on shared runners) |
 | A3 | CI at 5a6c7e8 |
 
 ## Result
+
+rpc::Incoming gains `Clock::time_point deadline` (rpc.h): the served call's timeout_ms capped by max_call_deadline, anchored at receipt, before any `late` extension. Lane::called computes it before the accept callback and sets c.timeout/c.deadline from the same value. No wire change. Test: lane-only case (rpc_host_test.cc). A1 jobs: 261227-071610-e492b4 passes; fails at the raw-timeout mutant (261227-071613-dc0056: the 10 s call gets 10000 ms, not 2000) and at the now() mutant (261227-071615-4fa200: 0 ms). CI pending.
 
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed
