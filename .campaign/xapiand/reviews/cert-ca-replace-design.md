@@ -750,3 +750,136 @@ Scripts are under `.scratch/xapiand/review-cert-ca-replace-design/`:
 - Linux was not run, as in the perf note.
 - The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
   design`.
+
+## Re-check (round 11, D236, Xapiand:10f7e8548)
+
+Commit: 10f7e8548
+Verdict: CHANGES
+Date: 2026-12-27
+
+### Evidence I relied on
+
+- The branch's own changes are 2e06141c4 and 10f7e8548, diffed against the master merge
+  fcd899e50. The settle clause in `CaClock::decide` (ca_replace.cc:48-75) is unchanged this round:
+  the ca_replace.cc diff touches only `ca_wait` and `new_ca`.
+- slow-stream passed in 261227-033433-c4b03f (with stall-control and retry-rule). It failed at
+  mutant drain-by-long, which sets `drain_by` to 120 s (261227-033526-a222cf, commit 1edbc4fb9),
+  with `node1 counts the stream's abort (0 -> 0)`, `unverified` 1 at node2 across settle, and the
+  final `rotate_aborted` check failing.
+- rotate-stall x2 is 261227-033614-8e0696. Its `$JOB_OUT/stall-report-{1,2}.json[.txt]` show
+  retries 0, no voided generation, every stream 204, in-window p99 0.029-0.047 s and cache drops
+  empty before and after each stream. retry-rule passed in c4b03f and failed at
+  no-unit-retry-r11 (261227-033522-25a447).
+- The four driver mutants failed on the rows they target:
+  - trusting-up-only (34db1d) at test_ca_replace.cc:795-800.
+  - settle-without-signed (12a673) at :821, :824 and :857-858.
+  - deadline-from-start (0e6b60) at :821.
+  - settle-on-reports-r11 (9b7b35) at :831, :834, :844 and :846.
+- save-due-from-r (a3257c976, 261227-061555-4cc8e2) failed late-save: node3's leaf was still
+  under A at settled(B), signed 1, and node1 had `unverified` 2.
+- live-file passed in 9c74d3. That is the `--ca FILE` path end to end through `read_ca_file`.
+- CI at the branch head 947cf8e0e, run 52089115010, is red. In job "Build + unit + smoke" (ID
+  161063421221), ctest failed `cluster_ca_replace_process_slow-stream`, the only failure of
+  334 tests. That is D18 below. The log is kept at
+  `.scratch/xapiand/review-cert-ca-replace-design/ci-52089115010.log`.
+
+### What I checked myself
+
+No new probe jobs. I read the diffs, the round-11 job logs and the CI run's failed-job log. The
+test file as reviewed is kept at
+`.scratch/xapiand/review-cert-ca-replace-design/test_ca_replace.py.10f7e8548`.
+
+### Answers to the five risks
+
+1. **D17 under D236: the limit is tested and stated, but the case fails on CI (D18).**
+   - slow-stream checks the four things D236 accepts, at test_ca_replace.py:1444-1471: the 504
+     `aborted`, the blob's 404, `rotate_aborted` +1 at the receiver, and the client's one retry
+     landing and reading back by value.
+   - At drain-by-long the stream still answers 504 `aborted` at 40 s, but by a different path:
+     settle's narrowing cuts the old link at 35 s, giving node2 `unverified` 1. The 504 check alone
+     therefore does not tell the two apart. The `rotate_aborted` delta does, and it fails at the
+     mutant, so the case catches it.
+   - The limit is stated plainly in all three docs:
+     - mechanisms ca-replace.md: the Link rotation paragraph (:67-69), the tests paragraph
+       (:113-116) and failure row :292.
+     - perf ca-replace-rotation-stall.md: "The limit: calls that outlive `drain_by` (D236)".
+     - design ca-replace.md: row :531.
+   - The case-level check is wrong when a generation is voided, which is D18. On Linux CI the
+     client's retry in generation 2 answered the record-read 503. The generation was voided and
+     generation 3 reran, and its own per-generation check passed (`node1 counts the stream's abort
+     (1 -> 2)`). The final check then wants node1 = 1 (test_ca_replace.py:1549-1555) and got 2.
+2. **D16 is closed at the head.**
+   - The unit is the generation. A record-read 503 voids it and a fresh replacement runs with its
+     own window, load set and bound (:1382-1471, one_retry :1182-1197).
+   - The retry count is printed on every run and written to `CA_STALL_REPORT`.
+   - retry-rule's rows "503 then 204" and "503 twice" fail at no-unit-retry.
+   - 8e0696: 4 generations, 0 voided, 0 retries.
+3. **The settle clause, its rows and its mutants are right.**
+   - resigning waits for every up member's `signed` and `drained` (35 s) after the last first
+     sighting (`progress_`), or `resigning` after `progress_`.
+   - The rows cover each branch:
+     - trusting waits for down members.
+     - A stale report holds trusting.
+     - Down members are skipped in resigning.
+     - Progress moves the deadline once per node.
+     - The bound counts from the last first sighting.
+     - A new leader counts the bound from its own sighting.
+     - A deadline shorter than the bound settles at the deadline.
+   - Each mutant fails on its own rows (see Evidence).
+   - The deadline-settle path ignores `drained`, which is safe only because `resigning` (10 min)
+     is above `drained`. That holds by value, not by code (N32).
+4. **`read_ca_file`'s handoff is safe.**
+   - The bytes are owned by value (`std::optional<CaFile>`). They are moved through `ca_hold`'s
+     retries on the control thread (`control->after`) and through `at_home` into
+     `Node::ca_replace`, and the answer posts back via `control->post` (server.cc:431-447).
+   - The unreadable case answers 400 before any hold or loop, with the same text as before.
+   - A concurrent command reads its own file on the same socket thread, so the reads are serial.
+     It is then refused at Node::ca_replace's step check (409 `in progress`) or at the root's
+     `ca_begin`, as before this round. The move does not change that race.
+   - `node` is captured raw as in every other route.
+   - Non-blocking: the read is unbounded (ca_replace.cc:308-317, `text << in.rdbuf()`), so a FIFO or
+     a huge path stalls the control socket, though not a loop (N33).
+5. **The late-save reasoning is right.**
+   - The deleted callback `evaluate` (cert_renewal.cc:509, mutant 81903350d) runs `invariant` and
+     then `cut`.
+   - `invariant` (:212-228) reads `applied_`, `leaf_`, `state_` and `times_`, never
+     `loaded_bundle_`. `cut` (:232) returns unless `down_`, and late-save's victim is never down.
+   - The handler's own `evaluate` at :524 runs after `leaf_` (:517) and `arm` (:519), in the same
+     post. Deleting :509 is therefore equivalent for late-save.
+   - save-due-from-r replaces :518's reset with `true_since_ = times_->renew` after `arm`, where
+     `times_` is already the new leaf's (arm sets it, :336). So `at = min(R + due, R) = R`. Every
+     later `invariant` keeps `true_since_`, which only a not-due result resets (:218), so no
+     invariant run brings the round earlier. It is cut at the invariant's event, the right site, and
+     4cc8e2 fails as it should.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D16 | no | defect | this branch | Closed. The generation is the measured unit, and a record-read 503 voids it and reruns a fresh replacement. Retries are printed on every run. | test_ca_replace.py:1382-1471, :1182-1197; 8e0696 (retries 0, 0 voided); retry-rule c4b03f and 25a447 at no-unit-retry-r11 | none | a resend counted as the rotation's proof | round 9 (d40379329) |
+| D17 | no | gap | this branch | Closed by D236. A1 states the limit, slow-stream asserts it (504 `aborted`, blob 404, `rotate_aborted` +1 at the receiver, the retry lands and reads back) and fails at drain-by-long. The three docs state it plainly. | c4b03f; a222cf (1edbc4fb9); mechanisms ca-replace.md:67-69, :113-116, :292; perf note "The limit"; design :531 | none | calls outliving `drain_by` | |
+| D18 | yes | defect | this branch | slow-stream's case-level check counts only one abort, so a voided generation fails the case. With `aborts` each generation aborts its stream once at the receiver, voided ones included. The final check wants exactly 1 at the receiver (test_ca_replace.py:1551). On CI, generation 2's client retry answered the record-read 503 (voided at :1464), generation 3 reran and passed its own check (`1 -> 2`), and the case failed `rotate_aborted 1 at node1 and 0 elsewhere ({'node1': 2, ...})`. CI is red at the head. | CI run 52089115010, job 161063421221 (`.scratch/xapiand/review-cert-ca-replace-design/ci-52089115010.log`, slow-stream at line 5844 on); test_ca_replace.py:1444-1471, :1549-1555 | Count the expected aborts per generation. Each generation that reached the abort check adds 1 at its rotating node, voided ones included, and the final check is `aborted == expected`. Alternatively, check "+1 at the rotating node, +0 elsewhere" per generation and drop the case total for `aborts`. Test: factor the expectation into a pure helper and add a retry-rule row "aborted generation voided at its retry, then a counted one", which wants 2 at the receiver. It fails at the current rule (want 1). | per-case totals across a voided generation (the void rule's accounting; D16's mechanism, a different invariant) | round 11 (10f7e8548) |
+| N29 | no | nit | this branch | Closed. mechanisms ca-replace.md:84 cites host_transport.h:1857 and :2126. | mechanisms :84 | none | | |
+| N30 | no | nit | this branch | Closed. design :532 and :644 are marked superseded by make-before-break at 9093b49. | design :532, :644 | none | | |
+| N31 | no | nit | this branch | When the client's retry voids a slow-stream generation, the voided record's `drops` were measured before the retry (`drops_after` at :1431; record at :1468). On CI, node1's `lead` drop happened during the retry, and the voided record shows none. | ci-52089115010.log: generation 3's drops before = `{'node1': {'lead': 1}}`; test_ca_replace.py:1431, :1459-1468 | Measure the drops again after the retry, for the voided record. | | |
+| N32 | no | nit | this branch | Settle's bound `CaDriver::Options::drained` is a literal 30 s + 5 s (ca_replace.h:307), not derived from `Renewal::Options::drain_by` (cert_renewal.h:76). Nothing enforces `resigning` ≥ `drained` either. a222cf shows the coupling: raising `drain_by` alone turns the drain abort into a settle cut (node2 `unverified` 1). | ca_replace.h:305-307; cert_renewal.h:76; a222cf log | One source: derive `drained` from `drain_by` plus the handshake deadline where Node builds both options (node.cc:340-350). | | |
+| N33 | no | nit | this branch | `read_ca_file` reads the whole file with no bound on the control socket's thread. A FIFO or a huge path stalls the control socket, though no loop. The route's 400 `does not read` is checked only at unit level (test_ca_replace.cc:941). | ca_replace.cc:308-317; server.cc:431-435 | Optional: cap the read (a CA file is a few KiB) and refuse past it. The operator is trusted. | | |
+| N34 | no | nit | this branch | stall-control (no rotation) failed in suite d6b746: both streams 503 `not_leader`, with `/stall/`'s leader off node1 before the first stream (`lead` 1 at node1 and node3). The control assumes the shard's leader stays put under suite load. | 261227-033619-d6b746 log, Test #310 | Re-find the shard's leader before each stream, or count it as the void rule does. The lead's waive covers this run. | | |
+| N27 | no | nit | this branch | Unchanged: Timed's load is serial across nodes. | 8e0696 reports (704-743 in-window calls) | As before. | | |
+
+### Not run
+
+- No probe job ran. D18 is root-caused from the CI log and the code at :1549-1555: the generation's
+  own check passed and the case total failed, so no rerun is needed to show it.
+- CI's root-leader move in run 52089115010 is not attributed. Generation 2 was led by node1 and
+  generation 3 by node2. node1 logged `this node (1) up -> suspect -> down -> up` at 11:41:48, 14 s
+  after generation 2 settled (11:41:34.8) and during the client's retry. The 40-line log tails
+  cannot attribute it. The load refused none of its 12576 calls through the case, so A1 held in
+  that run. The next CI or slow-stream run shows whether it repeats near a settle.
+- CI's other two red jobs were not examined:
+  - "Unit tests under ASan + UBSan" hit the 2 h cap, as at 5c4b66424. Master's run 52097737254 had
+    the same job still running past 2 h.
+  - "Functional E2E (docs)" ended its Build step with exit 143 after 4 minutes. Master's E2E passed.
+- Linux was not run locally. CI is the only Linux evidence, as above.
+- The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
+  design`.

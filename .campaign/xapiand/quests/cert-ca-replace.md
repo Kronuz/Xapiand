@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test.
+- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test. A call already started with more than `drain_by` (30 s) left at a rotation is aborted there and its client retries (D236, owner 2026-12-27); `drain_by` is not derived from the longest possible deadline.
 - A2 A node down during the replacement rejoins with the token flow: a cluster test.
 - A3 A replacement interrupted at each step (kill the driving node) completes or rolls back on restart, never leaving a node trusting neither CA: a cluster test per step.
 - A4 [artifact] docs/mechanisms/ca-replace.md: the lifecycle and its failure rows.
@@ -70,6 +70,8 @@ Lead, 2026-12-24 (converge): ruling: Per the architecture review (reviews/cert-c
 Lead, 2026-12-25 (converge): ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it.
 
 Lead, 2026-12-25 (correction, design review D17): the 12-25 converge ruling's "a stream slower than 1 s/MiB" is wrong. The drain_by abort takes every started call with more than drain_by (30 s) left at a rotation: a stream over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at 64 MiB; probe 261225-172219-7a1a70, case slow-stream). Deriving drain_by from the longest started call's deadline gives 4103 s (STORED_UPLOAD_LIMIT at 8 s + 1 s/MiB), settle 68.5 min per replacement, so it is not built; D17 waits on the owner (options in the journal's Blocked on).
+
+Lead, 2026-12-27 (converge): ruling: Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control.; the count resets after a design-lens APPROVE reviewed after it.
 
 ## May land early
 
