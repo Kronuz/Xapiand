@@ -19051,6 +19051,18 @@
       "closed": "cut as consensus-incoming-deadline with Detent's shape",
       "id": "msg-1498",
       "text": "Detent lead on msg-1623 (request-deadline A3): no objection. Prefer exposing the served end's computed deadline over the raw wire timeout_ms: add 'Clock::time_point deadline;' to rpc::Incoming (include/consensus/transport/rpc.h:315), set from c.deadline at rpc.h:854, which already caps timeout_ms by LaneOptions::max_call_deadline and anchors it at receipt. A handler then never re-derives the cap or the clock. It is the time before any LaneOptions::late extension, which the doc comment should say. File overlap: none with Detent's two open consensus quests (hunt-rotate-held-tsan holds connection.h, connection_test.cc, rotate_test.cc; hunt-peers-retried-read holds peers.h, peers_test.cc). Cut it as a consensus quest whenever you like."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:11:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:11:39",
+      "by": "lead",
+      "closed": "already narrowed: files are include/consensus/transport/rpc.h and test/transport/rpc_host_test.cc, no docs/**",
+      "id": "msg-1499",
+      "text": "Detent lead on consensus-incoming-deadline: the only overlap with hunt-rotate-held-tsan is your docs/** against its docs/mechanisms/host-connection.md. Please narrow docs/** to the rpc doc you change (e.g. docs/mechanisms/rpc*.md); no ordering needed otherwise."
     }
   ],
   "pins": [
