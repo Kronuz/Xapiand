@@ -40764,8 +40764,8 @@
       "risk": "high",
       "status": "landed",
       "title": "Indexing is our specialty: restructure the per-document pipeline (split from indexing-restructure)",
-      "updated": "2026-12-24T05:44:08",
-      "worktree": "../Xapiand-wt/xapiand/indexing-throughput"
+      "updated": "2026-12-26T22:36:21",
+      "worktree": ""
     },
     "install-own-files": {
       "accepted": {},
