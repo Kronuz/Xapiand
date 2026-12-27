@@ -243,5 +243,27 @@ wide, though: one pass read sb2 108 us above sb. So the repeat shows no regressi
 spread. It does not show that the 2.0 us stamped cut of changes 1-5 (change 1 included) reaches and/count's wall. Every other query cell reads no
 regression in both jobs. The floor is faster by 21-58 us at p50, depending on the job.
 
-C-logs, stated beside (not gating): stage 261226-113036-a95a96 and wall 261226-114817-f4b57f are pending. They rerun
-261226-104733-2f28ba and 261226-104737-2e21ae, which hit their 10-minute bound (exit 124).
+C-logs, stated beside (not gating). Stage 261226-113036-a95a96 reruns 261226-104733-2f28ba, which hit its
+10-minute bound (exit 124). It ran at 0852760b7, changes 1-6 with change 1 still in. Totals in stamped us (pa - pb,
+A/A pb2 - pb):
+
+| class | pb | pa | pa - pb | A/A | reading |
+|---|---|---|---|---|---|
+| floor | 108.8 | 116.5 | +7.8 | +9.4 | no cut |
+| range_time/count | 8,196.2 | 8,289.4 | +93.2 | +49.6 | no cut |
+| range_time/search | 14,044.1 | 14,209.5 | +165.4 | +130.4 | no cut |
+| range_size/count | 6,615.0 | 6,684.6 | +69.6 | -22.8 | no cut |
+| range_size/search | 11,444.7 | 10,883.3 | -561.4 | -403.2 | cut proved |
+| term_range/count | 349.2 | 313.6 | -35.6 | -15.1 | cut proved |
+| term_range/search | 1,057.9 | 1,069.4 | +11.5 | -19.6 | no cut |
+| sort_time/search | 48,511.0 | 47,738.4 | -772.6 | +359.7 | cut proved |
+| sort_size/search | 32,300.7 | 32,038.7 | -261.9 | -600.8 | no cut |
+| agg_histogram/search | 76,638.6 | 75,253.8 | -1,384.8 | -1,705.1 | no cut |
+| agg_terms/search | 85,532.0 | 81,683.8 | -3,848.2 | -988.8 | cut proved |
+| agg_stats/search | 66,934.4 | 65,482.9 | -1,451.4 | -1,365.2 | cut proved |
+
+On C-logs the engine stage is milliseconds and its pass-to-pass spread is wider than the whole fixed cost, so the
+totals carry no reading of the 5-60 us this quest cuts; the "cut proved" totals are engine noise past a smaller A/A.
+The floor's own band was thin (63-120 requests a pass), and its +7.8 sits inside its +9.4 A/A. The per-stage rows
+carry the signal: on agg_stats/search the latency summary goes 6.2 to 1.7 us (-4.5; A/A +0.7) and the schema stage
+22.7 to 19.6 us (-3.1; A/A -1.8). Wall 261226-114817-f4b57f, the rerun of 261226-104737-2e21ae, is still queued.
