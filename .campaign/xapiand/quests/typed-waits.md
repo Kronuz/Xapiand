@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's source waits only through src/wait.h, whose waits take an `Until` made from a `cluster::WaitBound` (or a named local exclusion), so the compiler rejects a wait with no bound; the regex wait gate, its self-test and its table are deleted. Design: reviews/request-deadline-architecture.md section 3 (Xapiand:c806f3fa7); about 65 sites in 25 files; no task library change. After the release unless the owner pulls it in (D233).
 
 ## Acceptance criteria
 
@@ -14,21 +14,23 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 src/wait.h with the types of the architecture review's section 3, a compile test that every unbounded shape (the 16 of probe 261227-144303-9cb478) fails to compile, and its mutant.
+- A2 Every site the census (tests/test_request_deadline_census.py) lists is moved; the census expects none outside src/wait.h.
+- A3 The names rule in async_check replaces the regex gate; the gate, its self-test and its table are deleted.
+- A4 The site tests and their mutants from request-deadline still pass and still kill.
+- A5 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Internal API src/wait.h only; no task library, format or wire change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+Lead 2026-12-27 from the architecture review: after the release by default (D233); the owner may pull it in. Task library changes T1/T2: not needed (owner's call if ever).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+src/wait.h with its compile test, before any site moves.
 
 ## Tasks
 
