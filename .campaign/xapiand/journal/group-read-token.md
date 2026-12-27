@@ -25,6 +25,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
+- Answered (lead, 2026-12-27): option 1. Premise verified at consensus driver.h:1156; A1 now names the apply wait via `wait_applied` (quest file amended on master). Land on CI green.
+
 Lead: the quest's premise. At strata's consensus pin (consensus:f6bc2785), `Driver::read` itself
 completes only once consensus's applied index reaches the read index (driver.h `settle`, Kind::read:
 `w.applied_index() >= *x->read_index`), and consensus's applied index is strata's own report,
