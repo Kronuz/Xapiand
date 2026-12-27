@@ -19306,6 +19306,21 @@
         "todo": "a028befd"
       },
       "text": "to do, critical path first:\ntodo: converge request-deadline (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge request-deadline --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T11:24:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T11:24:13",
+      "by": "campaign",
+      "closed": "correctness already accepted at 8ff4881 (F1, F2 confirmed); waits only on CI 52143768891",
+      "id": "msg-1516",
+      "settles": {
+        "todo": "da39e223"
+      },
+      "text": "to do, critical path first:\ntodo: review group-read-token (its journal says ready for review at 8ff488150cb4 (round 2 jobs passed; A1's job rerun at the head by the lead; CI run 52143768891); then launch its correctness review; required probes, the last round's Not run: correctness: Whole suite and TSan locally (CI's at 20fd03c8). No test destroys a parked frame (N3). Refusal racing a cancel from two threads (F2's case is sequential; the claim under `mu_` makes the order the only variable). The mutant slots review-grt-m1, -m1a, -m2 and -m3 under ~/.scratch/campaign/jobs/slots can be pruned. This review ran as a subagent, not as a titled session.; new): `campaign set group-read-token status=review`"
     }
   ],
   "pins": [
