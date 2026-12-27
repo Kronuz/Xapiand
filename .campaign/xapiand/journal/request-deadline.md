@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:6c0caedb5 (round 7, the converge increment)
+State: waiting on jobs 261227-152518-3e12f5 261227-152523-260b71 261227-152526-2adda7 261227-152529-b3e735 261227-152531-d8a8ae 261227-152532-fa59b8 (round 7 at Xapiand:6c0caedb5)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -33,7 +33,9 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 1. Round 7 at Xapiand:6c0caedb5: local runs passed (census 37 waits, 0 failures; gate 215 matches, 161 rows, only the
    two open rows fail; self-test 24 cases). Mutants: mutant/request-deadline/census-hide (the Placement row removed),
-   gate-r6 (the gate of 119abc032). Jobs: Evidence.
+   gate-r6 (the gate of 119abc032). Jobs: census 261227-152518-3e12f5, its mutant 261227-152523-260b71; self-test
+   261227-152526-2adda7, its mutant 261227-152529-b3e735; probes slip2 261227-152531-d8a8ae, gate
+   261227-152532-fa59b8.
 
 ## Blocked on
 
@@ -72,10 +74,10 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 | A1 | 261227-110921-911ac7 (lead's rerun at 285d9c5b6). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
 | A2 | 261227-110921-911ac7. Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
 | A3 | not met: N-g blocked (Blocked on). N-h: 261227-110921-a1b598; fails without: 261227-084256-2b8225 at nh-share |
-| A4 | not met: the gate fails on its two open rows (ruling 3). Round 6: self-test 261227-115202-1af678; fails without: 261227-115205-7ae2c2 (gate-old); the gate as a probe 261227-115206-de17e5 (exactly the two open rows fail) |
+| A4 | not met: the gate fails on its two open rows (ruling 3). Round 7: self-test 261227-152526-2adda7; fails without: 261227-152529-b3e735 (gate-r6); the gate as a probe 261227-152532-fa59b8. Round 6: self-test 261227-115202-1af678; fails without: 261227-115205-7ae2c2 (gate-old); the gate as a probe 261227-115206-de17e5 (exactly the two open rows fail) |
 | A5 | S10, S11: 261227-084424-f3fe68; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4, 261227-104123-e1e219; fails without: 261227-093024-4b3f73. S12: TSan in CI |
 | A6 | round 6: 261227-115208-982261. 261227-104118-e56583; fails without: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
-| A8 | round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
+| A8 | round 7: census 261227-152518-3e12f5, fails without 261227-152523-260b71 (census-hide); gate self-test 261227-152526-2adda7, fails without 261227-152529-b3e735 (gate-r6); slip2 probe 261227-152531-d8a8ae. Round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
 | A9 | 261227-110921-a1b598, 261227-110922-9eaac5; fails without: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
