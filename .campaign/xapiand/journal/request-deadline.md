@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review (round 2: A6, A8 W3, A5 S10-S12 at Xapiand:3aa85b810); round 1 (A9) passed
+State: waiting on jobs 261227-075258-3053cf 261227-075300-13b816 261227-075302-d1f37d 261227-075305-7c8a9f 261227-075307-80fd97 261227-075310-d1504e (round 2 at Xapiand:3aa85b810)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -98,9 +98,9 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 | A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; passed). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
-| A5 | <no evidence yet> |
-| A6 | <no evidence yet> |
-| A8 | <no evidence yet> |
+| A5 | S10, S11: 261227-075300-13b816 (shard_map place, route bounds; pending); fails without: 261227-075307-80fd97 (s10-chain), 261227-075310-d1504e (s11-count) (pending). S12: TSan in CI. S13: round 3 |
+| A6 | 261227-075258-3053cf (test_request_deadline, static; pending); fails without: 261227-075302-d1f37d (a6-default, pending). Suite blocked on msg-1501 |
+| A8 | W3: 261227-075258-3053cf (pending); fails without: 261227-075305-7c8a9f (w3-room, pending). W1, W2, W4, G1, N1: round 3 |
 | A9 | 261227-070708-671826 (test_request_deadline.py, passed); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, passed); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival, `FAIL: relayed: a 8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body` |
 | A7 | <CI at the head> |
 
