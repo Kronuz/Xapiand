@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:0bec7a579 (round 5 jobs ended: runs passed, three mutants FAIL; suite green)
+State: ready for review at Xapiand:119abc032 (round 6: R1 R2 R3 R5 R6 D1-D3)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -10,63 +10,58 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 ## Doing
 
-- Round 2: master merged. A6: `resolve_index_endpoints(endpoint, bound, writable, ...)`, the bound required, every
-  caller names one (table in docs/mechanisms/request-deadline.md "Who states a bound"); test
-  tests/test_request_deadline.cc (static_asserts: no call without a bound compiles). A8 W3: `Pins::take`'s head waits
-  for room under its token; `search_batch` arms the token at the request's deadline (503 past it); test
-  test_request_deadline.cc `test_the_head_of_the_pins_line_leaves_at_its_token`. A5 S10: `found_here` stops at
-  `*settled` or the deadline, the rest answer unfounded; test test_shard_map.cc `place` (founds_end_at_the_deadline,
-  HeldFounds). S11: `forward_stream` counts bytes, cancels on a mismatch with `length()`; test test_route.cc `bounds`
-  (Misread). S12: `StreamedBody::resume(fn)` under `mutex_`.
+- Round 6 (reviews request-deadline-correctness R1-R7, request-deadline-design D1-D3; lead rulings 1-8):
+  - R2: the detached save holds the index's gate for its life: `save_gate` (src/index_resolver_lru.cc), an `enter`
+    the requester takes before it posts the save, passed into `save_and_publish`'s frame. Test
+    tests/test_index_delete_node.cc `test_a_delete_waits_for_a_settings_save_in_flight`; mutant r2-gate.
+  - R1/D1/D2/D3: tests/test_request_deadline_waits.py widened (statements joined across lines; event, future and
+    SingleFlight names from their declarations; `->`, lock() with no token, `.get()`, sleeps, proposals); each row
+    names exactly one statement or states `×N`; an `open:` row fails. Self-test
+    tests/test_request_deadline_waits_selftest.py (the reviewers' 7 new-file and 5 existing-file slips, a row made
+    open, the R1 completions matched); mutant gate-old restores the old patterns. 156 matches, 113 rows; the gate
+    fails on exactly the two open rows (ruling 3).
+  - shard.cc's commit join (R1, D208's class): `ShardEndpoint::commit` joins by `turn_deadline(bound)` and its token
+    (per-joiner wakes, as SingleFlight's); `turn_deadline` factored out of take_turn. Test tests/test_pool.cc
+    `test_a_joined_commit_ends_by_the_request_deadline`; mutant r1-join.
+  - R5: `propose_entry` passes its token to `group.propose`; in-turn proposals carry the turn holder's token
+    (`turn_cancel_`, `propose_in_turn`), and a cancelled placement sets `unapplied_`. No test: see Rulings.
+  - R3: tests/test_node.cc `test_a_settings_reload_past_its_bound_answers_busy`; mutant r3-reload.
+  - R6: counts per row; `*ready` row reworded. R7: one sentence per SingleFlight shape in the note. R4: hunt row
+    (lead), untouched. N4 relabeled.
 
 ## Next
 
-1. Round 5 (this run, lead's rulings 1-6): g1-wake seam `index_delete::counted` in `IndexGates::remove` and test
-   test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once (the old g1-wake mutant fails it
-   locally: `FAIL test_index_delete.cc:1271`); W2: `SingleFlight::join` (detached work, every caller a waiter by its
-   own token), settings load, reload and save detached, the resolve's bound threaded through
-   `resolve_index_settings(path, bound, ...)`; two node tests, mutants w2-load and w2-save fail them locally; W1
-   recorded met (ruling 3); no-gate pattern fixed. Then the round's jobs and one suite.
-2. Round 5 jobs ended at 0bec7a579: G1 eb0c4d, W2 d63c78, SingleFlight 633758, A6 e56583, gate df095d, delete node
-   tests e1e219 passed; mutants failed with FAIL lines: cc34a4 g1-wake2 (`FAIL test_index_delete.cc:1271:
-   CHECK(second_ms.load() < 1000)`), 7536b9 w2-load (`FAIL test_node.cc:771: CHECK(first.busy)`), 0e8a90 w2-save
-   (`FAIL test_node.cc:797: CHECK(outcome.busy)`). Suite e52ca0 passed (at d734c8d91, the journal commit on 0bec7a579).
-   No-gate (ruling 4): the pattern applies now; its test passing at the mutant is pre-existing (Blocked on).
-3. Not rerun (lead: only what the new code touches): A1, A2, A3 N-h, A9's jobs ran at d226bc053; the suite at the
-   head covers them unless the lead wants their own reruns.
+1. Round 6 code at Xapiand:119abc032; local runs passed (joined commit, settings, delete during a save). Mutants: mutant/request-deadline/r2-gate, r3-reload, r1-join, gate-old. Jobs, suite, push.
 
 ## Blocked on
 
-- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands after Detent's TSan fix (lead ruling 6).
-- A4's two open rows, held by cert-ca-replace (lead ruling 5); the exact changes once the set widens:
-  1. src/cluster/server.cc:360 `route(ControlRequest r, done)`: `until = now() + 5 s` becomes the HTTP request's
+- A3 N-g: consensus-incoming-deadline landed at consensus:ab917c9 (`rpc::Incoming::deadline`); the consensus pin
+  in the root CMakeLists.txt is held by cert-ca-replace. Then: the pin bump, and `WaitBound::rpc_entry(call)`
+  (src/cluster/deadline.h) takes `call.deadline`. A3 is not met until then.
+- A4: the gate fails on its two open rows until cert-ca-replace lands and the lead widens the set (ruling 3); the
+  exact changes:
+  1. src/cluster/server.cc `route(ControlRequest r, done)`: `until = now() + 5 s` becomes the HTTP request's
      bound: `ControlRequest` gains `cluster::WaitBound bound`, set from `bound_of(request)` where the HTTP side
-     dispatches a control route, and `route` takes `until = r.bound.deadline()`; the row becomes "the request's
-     deadline".
-  2. src/cluster/membership_root.cc:745 (the root's scan) and :808 (`applied`): `group->read_applied(fn)` takes a
-     token, `group->read_applied(fn, token)`: an RPC's reads arm it at `WaitBound::rpc_entry(call)`'s deadline
-     (threaded from the membership RPC that asks), the repair loop's scan passes its loop's stop token; the row
-     becomes "the asker's deadline, as a token".
-- No-gate's test does not catch its mutant, pre-existing: at this head 261227-104124-79c736 (pattern applies, `ok
-  test_a_write_during_a_delete_waits_for_it`), and at master ff75da620 the same mutant on the delete's own gate line
-  261227-110220-d21234 (`ok`, the test passes; master's script pattern meets the leave's line first, so it never
-  applied there: 261227-105721-361d26 "not applied"). The write during the delete waits behind something other
-  than the gate (likely the delete's tombstone). F2 is index-delete's: its test wants a write path that meets no
-  tombstone (a node-local index, or the gate's own unit test); the lead's call.
+     dispatches a control route, and `route` takes `until = r.bound.deadline()`.
+  2. src/cluster/membership_root.cc (the root's scan and `applied`): `group->read_applied(fn, token)`: an RPC's reads
+     arm it at `WaitBound::rpc_entry(call)`'s deadline, the repair loop's scan passes its loop's stop token.
+- No-gate's test does not catch its mutant, pre-existing: 261227-104124-79c736 at this quest, 261227-110220-d21234
+  at master ff75da620 (`ok`); the write during the delete waits behind its tombstone, not the gate. F2 is
+  index-delete's; the lead's call.
 - New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 3: 261227-084416-56bf3e passed (route attributes_deadline, at d226bc053). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
-| A2 | round 3: 261227-084416-56bf3e passed (route and search rf1_share). Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
-| A3 | N-h: 261227-084249-0d8bdc passed (test_request_deadline.py at d226bc053); fails without: 261227-084256-2b8225 at nh-share `FAIL: fan: the info view at node2 answers 504 in 4.0 s`. N-g: blocked |
-| A4 | round 5: 261227-104121-df095d. Round 4: 261227-093030-0bc9ae (tests/test_request_deadline_waits.py: 114 matches, 77 rows, 0 failures locally); the table in docs/mechanisms/request-deadline.md "Every wait the gate matches"; closure-first review pending |
-| A5 | S10, S11: 261227-084424-f3fe68 passed; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4 (node tests); fails without: 261227-093024-4b3f73 (s13-join Xapiand:766594808). S12: TSan in CI |
-| A6 | round 5: 261227-104118-e56583 (settings resolves too). 261227-084303-f9dbfb passed (test_request_deadline at d226bc053); fails without at the head: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
-| A8 | round 5 (all ended as they must): G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4 (g1-wake2 FAIL); W2 261227-104100-d63c78, fails without 261227-104103-7536b9 (w2-load FAIL), 261227-104106-0e8a90 (w2-save FAIL); SingleFlight 261227-104116-633758; delete node 261227-104123-e1e219; gate 261227-104121-df095d; suite 261227-104126-e52ca0. W1: met (ruling 3). Round 4: G1: 261227-093010-016303 passed; fails without: 261227-093016-d38c02 (g1-write Xapiand:95788607f, FAIL), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc, FAIL); g1-wake 261227-093013-8b5d08 survived (no seam then). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82 |
-| A9 | round 3: 261227-084249-0d8bdc and 261227-084430-772b15 passed; fails without at the head: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
+| A1 | 261227-110921-911ac7 (lead's rerun at 285d9c5b6). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
+| A2 | 261227-110921-911ac7. Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
+| A3 | not met: N-g blocked (Blocked on). N-h: 261227-110921-a1b598; fails without: 261227-084256-2b8225 at nh-share |
+| A4 | not met: the gate fails on its two open rows (ruling 3). Round 6 gate and self-test: pending |
+| A5 | S10, S11: 261227-084424-f3fe68; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4, 261227-104123-e1e219; fails without: 261227-093024-4b3f73. S12: TSan in CI |
+| A6 | 261227-104118-e56583; fails without: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
+| A8 | round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6 (R1, R2, R3, R5): pending |
+| A9 | 261227-110921-a1b598, 261227-110922-9eaac5; fails without: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
 ## Result
@@ -74,6 +69,20 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 <pending>
 
 ## Rulings I made
+
+- Round 6, R2: the save's gate is an `enter` the requester takes before it posts the save (with its bound), not one
+  the detached work takes: a work posted late would enter after a delete that ran meanwhile. The requester holds the
+  path's write already, so the enter is immediate; the hold lives in `save_and_publish`'s frame (a shared_ptr: the
+  flight's load is copied).
+- Round 6, gate: matching is per statement (a line joined while a parenthesis is open, 8 lines at most); a matched
+  statement must be named by exactly one row; future names come from the same file's declarations (a global set
+  matched unique_ptr `.get()`s), events and SingleFlights from any file's; an event name followed by `(` is a call.
+  SingleFlight declarations are found in every declarator form; the declaration itself is not a row.
+- Round 6, commit join: it waits as a turn would (`turn_deadline(bound)`, the turn timeout or the request's
+  deadline, and its token), so the join and the turn share one bound; past it busy, as the turn's.
+- Round 6, R5: the token is the turn holder's own (`cancel`, the request's), not a deadline: the placement is a
+  local append whose cancel leaves the outcome unknown, so `unapplied_` makes the next holder catch up. No test:
+  no seam outside consensus holds a placement, and strata's quorum wait after it takes no token.
 
 - Round 5, g1-wake: the seam is a second `index_delete::Seam`, `counted`, awaited once per gate delete after its count
   and before its first check (a no-op unset); the test holds the delete there past its 200 ms deadline while a write
