@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-070708-671826 261227-070710-b1ef63 261227-070720-2cf265 261227-070723-263ed0
+State: ready for review (round 2: A6, A8 W3, A5 S10-S12 at Xapiand:3aa85b810); round 1 (A9) passed
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -46,39 +46,62 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1: A9. Code at search_views.cc (deadline_of, read_chunk, index_streamed_blob) and deadline.h comments;
-  test tests/cluster/test_request_deadline.py (served and relayed blobs over 11 s with the record changed 3 s in;
-  the deterministic form of probe 261224-131934-416027); test_replica_checkpoint.py's stream case without its
-  re-cache write. Code Xapiand:1387941cb, note Xapiand:c5d45c8db; mutant
-  mutant/request-deadline/a9-from-arrival (Xapiand:cefd40814: the three product lines reverted, the test kept).
-  No local run: the local build was stopped to leave the machine to the jobs, which build the same.
+- Round 1 (A9): passed. Code Xapiand:1387941cb, note Xapiand:c5d45c8db; jobs 261227-070708-671826, 261227-070710-b1ef63
+  pass; mutant mutant/request-deadline/a9-from-arrival (Xapiand:cefd40814) job 261227-070720-2cf265 `FAIL: relayed: a
+  8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body, within 8 s: ... The root did not answer the record
+  of index 'late'`.
+- Round 2: master merged. A6: `resolve_index_endpoints(endpoint, bound, writable, ...)`, the bound required, every
+  caller names one (table in docs/mechanisms/request-deadline.md "Who states a bound"); test
+  tests/test_request_deadline.cc (static_asserts: no call without a bound compiles). A8 W3: `Pins::take`'s head waits
+  for room under its token; `search_batch` arms the token at the request's deadline (503 past it); test
+  test_request_deadline.cc `test_the_head_of_the_pins_line_leaves_at_its_token`. A5 S10: `found_here` stops at
+  `*settled` or the deadline, the rest answer unfounded; test test_shard_map.cc `place` (founds_end_at_the_deadline,
+  HeldFounds). S11: `forward_stream` counts bytes, cancels on a mismatch with `length()`; test test_route.cc `bounds`
+  (Misread). S12: `StreamedBody::resume(fn)` under `mutex_`.
 
 ## Next
 
-1. Read the four jobs (each builds from a fresh slot, over 40 min in all, so this run ended on them); A9's row
-   when they pass (a test bug: fix, resubmit).
-2. Round 2 (a fresh agent): A3 N-h, A5 S10-S12, A6 in-set callers, A8 W3, each with a mutant; A4's table grows
-   with A8 in docs/mechanisms/request-deadline.md.
+1. Round 2's jobs (code Xapiand:3aa85b810; local runs passed, and each mutant failed locally): mutants
+   mutant/request-deadline/a6-default (Xapiand:3a18e410e, `static assertion failed ... FAIL: resolve_index_endpoints
+   makes its own bound`), w3-room (Xapiand:670d4a9b7, `FAIL test_request_deadline.cc:76: CHECK(cancelled)`),
+   s10-chain (Xapiand:5525f35ea, `FAIL test_shard_map.cc:550`), s11-count (Xapiand:3f1f1aaa0, `terminating ...
+   logic_error: shard rpc: push past the stream's total`).
+2. Round 3: A8 W1, W4 (need pool.h, shard_group.h: msg-1502), W2 (settings loads under the requester's token: a
+   detached load, D208's shape; design first), G1 and N1 (index_delete; G1 adds a gate event: lifecycle table first),
+   A5 S13, A3 N-h (fan_view: each relay takes what remains; needs a slow-shard hook for its test), A4's table, A3 N-g.
 
 ## Blocked on
 
-Nothing for A9. For later criteria (exact changes listed in Design): files outside the set (http_relay.cc,
-search_views.h, index_delete.{h,cc}, pool.cc, shard.cc, shard_group.cc, index_resolver_lru.cc, handler.cc,
-main.cc, docs/mechanisms/shard-groups.md "One request deadline" says "from its arrival"), and A3 N-g's consensus
-lane accessor (an API addition in a library Detent shares; no wire change).
+- A6's suite: making the bound required breaks 16 test calls outside the set (msg-1501): tests/test_clean_close_status.cc,
+  test_indexing_restructure_counted.cc, test_indexing_restructure_region.cc, test_loop_yield.cc,
+  test_memory_floor_restore.cc, test_more_like_this.cc, test_node.cc, test_query_fixed_cost.cc,
+  test_query_floor_count.cc, test_stopword_search.cc: each `resolve_index_endpoints(e, ...)` gains `cluster::unrequested`
+  as its 2nd argument. The same class, Shard's defaulted bound (src/database/shard.h:93, used only by tests): `Shard(IndexPin pin,
+  int flags_, task::cancel_token cancel_, cluster::WaitBound bound_)` with no defaults, and `{}, cluster::unrequested` in tests/pool_support.h,
+  test_blocking_guard.cc, test_cheap_reopen.cc, test_engine_error.cc, test_index_delete.cc,
+  test_indexing_restructure_crash.cc, test_pool.cc, test_reactor_requests.cc, test_shutdown_applies.cc,
+  test_wide_search.cc.
+- A8 W1/W4 (msg-1502): src/database/pool.h (`caught_up(task::cancel_token)`, `take_turn` with the caller's WaitBound,
+  deadline `min(turn_timeout, bound)`, `checkpoint_in_turn(task::cancel_token)`), src/database/shard_group.h
+  (`caught_up(ShardGroup&, task::cancel_token)` into `read_applied`; the `checkpoint_in_turn` function takes the
+  proposer's token), src/database/shard.h.
+- New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it): this round's
+  checks run inside registered cases (route `bounds`, shard_map `place`) instead.
+- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) is in progress; the consensus pin bump in the root
+  CMakeLists.txt waits for it to land, and cert-ca-replace holds that file now.
 
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261227-070723-263ed0 (route attributes_deadline, at the head; pending). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` (cluster journal, round 92); not rerun here |
-| A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; pending). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
+| A1 | 261227-070723-263ed0 (route attributes_deadline, at the head; passed). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` (cluster journal, round 92); not rerun here |
+| A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; passed). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
 | A6 | <no evidence yet> |
 | A8 | <no evidence yet> |
-| A9 | 261227-070708-671826 (test_request_deadline.py, pending); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, pending); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival (pending) |
+| A9 | 261227-070708-671826 (test_request_deadline.py, passed); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, passed); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival, `FAIL: relayed: a 8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body` |
 | A7 | <CI at the head> |
 
 ## Result
@@ -86,6 +109,12 @@ lane accessor (an API addition in a library Detent shares; no wire change).
 <pending>
 
 ## Rulings I made
+
+- A6: the bound moves to the second parameter, `resolve_index_endpoints(endpoint, bound, writable, ...)`, as
+  `DatabaseHandler(endpoints, bound, flags)` has it; a defaulted parameter cannot precede it.
+- A6's fails-without is compile-time: static_asserts in tests/test_request_deadline.cc, whose message carries FAIL.
+- S12 has no plain mutant: its defect is a data race, which TSan in CI shows; the fix is the method under `mutex_`.
+- S11's mismatch answers the call's failure as `Fault::cancelled` (504, unknown outcome), the conservative answer.
 
 - A9's test is a new file (tests/cluster/test_request_deadline.py), not only the checkpoint case: without the
   re-cache write that case meets the miss only when a notice lands after the leader's last read, so it cannot
