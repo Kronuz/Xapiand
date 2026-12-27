@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: blocked on lead: the quest's premise (Blocked on: options 1-3); round 1's jobs passed, CI running at strata:20fd03c8
+State: waiting on CI at strata:20fd03c8 (premise answered: option 1); round 1's jobs passed
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
