@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: ready for review at 20fd03c8082b
+State: waiting on jobs 261227-092343-8e659a 261227-092347-8a4f52 261227-092351-133c8d
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -58,7 +58,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | job 261227-092343-8e659a (follower-read-cancel at strata:20fd03c8); fails-without job 261227-092351-133c8d at mutant strata:7587f7e7 (applied_at drops its token) |
+| A2 | job 261227-092347-8a4f52 (read-race 1000 rounds); CI suite and linux-tsan at strata:20fd03c8 (pushed; `campaign verify --for A2` queued) |
+| A3 | CI green at the landed commit |
 
 ## Result
 
