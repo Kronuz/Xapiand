@@ -898,7 +898,7 @@ void test_errors() {
 	r.cas = {{f.a.certificate, f.a.key}};
 	r.ca_generation = 1;
 	write(dir / "ca-file.pem", f.b.certificate + f.a.key);
-	CHECK(!cluster::new_ca(f.cluster, dir / "ca-file.pem", r, std::chrono::seconds(86400)).refusal.empty());
+	CHECK(!cluster::new_ca(f.cluster, cluster::read_ca_file(dir / "ca-file.pem"), r, std::chrono::seconds(86400)).refusal.empty());
 	CHECK(clean("new_ca refused"));
 	ERR_raise(ERR_LIB_X509, X509_R_CERT_ALREADY_IN_HASH_TABLE);  // an error from before is kept
 	(void)cluster::issuer_index(a.get(), both);
@@ -922,7 +922,7 @@ void test_newca() {
 	CHECK(made.entry.certificate != r.cas[0].certificate);
 	const auto refused = [&](const std::string& text, std::string_view why) {
 		write(dir / "ca-file.pem", text);
-		const auto got = cluster::new_ca(cluster_id, dir / "ca-file.pem", r, day);
+		const auto got = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem"), r, day);
 		CHECK(got.refusal.find(why) != std::string::npos);
 		if (got.refusal.find(why) == std::string::npos)
 			std::fprintf(stderr, "  refusal: %s (wanted %s)\n", got.refusal.c_str(), std::string(why).c_str());
@@ -935,9 +935,10 @@ void test_newca() {
 	const auto short_lived = ct::found_ca(cluster_id, "Xapiand cluster", std::chrono::hours(1));
 	refused(ct::certificate_pem(short_lived.certificate.get()) + ct::key_pem(short_lived.key.get()), "less than one certificate lifetime");
 	write(dir / "ca-file.pem", ct::certificate_pem(b.certificate.get()) + ct::key_pem(b.key.get()));
-	const auto ok = cluster::new_ca(cluster_id, dir / "ca-file.pem", r, day);
+	const auto ok = cluster::new_ca(cluster_id, cluster::read_ca_file(dir / "ca-file.pem"), r, day);
 	CHECK(ok.refusal.empty());
 	CHECK_EQ(ok.entry.certificate, ct::certificate_pem(b.certificate.get()));
+	CHECK(!cluster::read_ca_file(dir / "missing.pem"));  // the route refuses it as `does not read`
 	std::filesystem::remove_all(dir);
 }
 

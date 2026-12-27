@@ -428,9 +428,15 @@ struct Server::Impl {
 				});
 				return;
 			}
-			ca_hold("begin", [this, node, file, done = std::move(done)]() mutable {
-				node->at_home([this, node, file, done = std::move(done)]() mutable {
-					node->ca_replace(file, [this, done = std::move(done)](int code, std::string text) mutable {
+			// The operator's file is read here, on the socket's thread, so no loop reads a file.
+			std::optional<CaFile> ca;
+			if (file && !(ca = read_ca_file(*file))) {
+				done({400, "refused: " + file->string() + " does not read\n"});
+				return;
+			}
+			ca_hold("begin", [this, node, ca = std::move(ca), done = std::move(done)]() mutable {
+				node->at_home([this, node, ca = std::move(ca), done = std::move(done)]() mutable {
+					node->ca_replace(std::move(ca), [this, done = std::move(done)](int code, std::string text) mutable {
 						control->post([this, code, text = std::move(text), done = std::move(done)]() mutable {
 							ca_hold("answer", [code, text = std::move(text), done = std::move(done)]() mutable {
 								done({code, (code == 200 ? "" : "refused: ") + text + "\n"});

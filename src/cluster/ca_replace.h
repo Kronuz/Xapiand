@@ -350,13 +350,20 @@ class CaDriver {
 	std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
-// D11: the CA a replacement adds, generated (P-256, ten years, as founding) or read from `file`
+// An operator's CA file (`--ca FILE`) as read: its name, for refusals, and its bytes.
+struct CaFile {
+	std::string name;
+	std::string text;
+};
+// Reads `path` on the calling thread (the control socket's, never a loop); nullopt when it does not read.
+std::optional<CaFile> read_ca_file(const std::filesystem::path& path);
+// D11: the CA a replacement adds, generated (P-256, ten years, as founding) or the one in `file`
 // (one certificate and its key, PEM); `refusal` names why not, and the entry is then empty.
 struct NewCa {
 	CaEntry entry;
 	std::string refusal;
 };
-NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<std::filesystem::path>& file, const ClusterRecord& current,
+NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<CaFile>& file, const ClusterRecord& current,
 			 std::chrono::seconds lifetime);
 // D11's `cluster ca` text: the generation, the step and since when, each CA, the members behind.
 std::string describe_ca(const ClusterRecord& r, const CaDriver::Status& s, const std::vector<CaMember>& members);

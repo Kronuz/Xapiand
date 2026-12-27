@@ -614,7 +614,7 @@ void Node::ca_status(std::function<void(std::optional<std::string>)> done) {
 	});
 }
 
-void Node::ca_replace(std::optional<std::filesystem::path> file, std::function<void(int, std::string)> done) {
+void Node::ca_replace(std::optional<CaFile> file, std::function<void(int, std::string)> done) {
 	if (!root_ || !ca_driver_ || root_->leader() != options_.node) {
 		done(503, "this node does not lead the root group");
 		return;

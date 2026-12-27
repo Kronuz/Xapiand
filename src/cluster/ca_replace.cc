@@ -141,13 +141,15 @@ void ca_at([[maybe_unused]] const std::filesystem::path& state, [[maybe_unused]]
 #endif
 }
 
-void ca_wait(const std::filesystem::path& state, std::string_view point) {
+void ca_wait([[maybe_unused]] const std::filesystem::path& state, [[maybe_unused]] std::string_view point) {
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
 	if (!ca_held(state, point))
 		return;
 	ca_at(state, point);
 	while (ca_held(state, point))
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	ca_at(state, {});
+#endif
 }
 
 CaDriver::CaDriver(asio::any_io_executor home, Options options, Hooks hooks)
@@ -303,7 +305,18 @@ std::string ca_refusal(X509* cert, EVP_PKEY* key, const ClusterRecord& current, 
 
 } // namespace
 
-NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<std::filesystem::path>& file, const ClusterRecord& current,
+std::optional<CaFile> read_ca_file(const std::filesystem::path& path) {
+	std::ifstream in(path, std::ios::binary);
+	if (!in)
+		return std::nullopt;
+	std::ostringstream text;
+	text << in.rdbuf();
+	if (in.bad())
+		return std::nullopt;
+	return CaFile{path.string(), text.str()};
+}
+
+NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<CaFile>& file, const ClusterRecord& current,
 			 std::chrono::seconds lifetime) {
 	const OpensslErrors scope;  // an operator's file refused at the root leader's loop
 	NewCa out;
@@ -312,26 +325,19 @@ NewCa new_ca(const kronuz::consensus::Identity& cluster, const std::optional<std
 		out.entry = {ct::certificate_pem(ca.certificate.get()), ct::key_pem(ca.key.get())};
 		return out;
 	}
-	std::ifstream in(*file, std::ios::binary);
-	if (!in) {
-		out.refusal = file->string() + " does not read";
-		return out;
-	}
-	std::ostringstream text;
-	text << in.rdbuf();
-	const auto all = text.str();
+	const auto& all = file->text;
 	if (count_of(all, "-----BEGIN CERTIFICATE-----") != 1 || count_of(all, "PRIVATE KEY-----") != 2) {
-		out.refusal = file->string() + " holds no one certificate and one private key";
+		out.refusal = file->name + " holds no one certificate and one private key";
 		return out;
 	}
 	std::unique_ptr<X509, void (*)(X509*)> cert(PEM_read_bio_X509(Bio(all).p, nullptr, nullptr, nullptr), X509_free);
 	std::unique_ptr<EVP_PKEY, void (*)(EVP_PKEY*)> key(PEM_read_bio_PrivateKey(Bio(all).p, nullptr, nullptr, nullptr), EVP_PKEY_free);
 	if (!cert || !key) {
-		out.refusal = file->string() + " holds no one certificate and one private key";
+		out.refusal = file->name + " holds no one certificate and one private key";
 		return out;
 	}
 	if (auto why = ca_refusal(cert.get(), key.get(), current, lifetime); !why.empty()) {
-		out.refusal = file->string() + ": " + why;
+		out.refusal = file->name + ": " + why;
 		return out;
 	}
 	out.entry = {ct::certificate_pem(cert.get()), ct::key_pem(key.get())};

@@ -194,7 +194,7 @@ class Node {
 	// On the home loop, at the root leader (ca-replace.md D11): `cluster ca`'s text, nullopt elsewhere;
 	// a replacement begun with `file`'s CA or a generated one, as a status and a text.
 	void ca_status(std::function<void(std::optional<std::string>)> done);
-	void ca_replace(std::optional<std::filesystem::path> file, std::function<void(int, std::string)> done);
+	void ca_replace(std::optional<CaFile> file, std::function<void(int, std::string)> done);
 	// On the home loop, at the root leader: the committed cluster record, nullopt elsewhere.
 	void ca_record(std::function<void(std::optional<ClusterRecord>)> done);
 	// From a thread that is none of its loops: `cluster ca --local`, the loaded state's text.
