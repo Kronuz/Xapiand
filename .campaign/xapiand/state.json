@@ -7,10 +7,10 @@
   ],
   "converge": {
     "cert-ca-replace": {
-      "at": 1798214411.6776252,
+      "at": 1798375850.940157,
       "base": {
         "correctness": 0,
-        "design": 5
+        "design": 8
       },
       "decisions": [
         {
@@ -29,11 +29,17 @@
           "at": "2026-12-25T10:00:12",
           "was": "converge cert-ca-replace: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cert-ca-replace design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "4d42bf69f48d9c396e1f70ee0431d0d4e9bff219",
+          "at": "2026-12-27T06:50:53",
+          "was": "converge cert-ca-replace: its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 0,
+      "evidence": 4,
       "ruling": {
-        "text": "Per the architecture review at Xapiand:df3abb825: F4 is closed with no new mechanism. Cause 1 is closed by the driver's settle clause (Xapiand:514dbff43). Cause 2 was a master bug, closed by log-full-turn (Xapiand:48b4bec4e: on_checkpoint runs on the chore, shard_group.cc:882-885). N16 stays, so any rotate_aborted call fails A1. The drain_by abort is a failure row only for calls that outlive drain_by (a stream slower than 1 s/MiB, write_route.cc:540); make-before-break for those is the owner's later call and does not block. Merge master, then rerun rotate-stall and the no-rotation control; their result decides it."
+        "text": "Architecture review Xapiand:4d42bf69f: delete the void-and-rerun rule (one_retry, both void branches, the retry-rule case) from test_ca_replace.py. Each stall case runs only the generations its parameters name; its measured streams are sent once and a record-read 503 fails them (request-deadline's A9). slow-stream's client retry goes through master's resent. D18's case-wide abort total then holds as written. Product code at 10f7e8548 unchanged. Tests: slow-stream fails at drain-by-long; rotate-stall fails at stall-drain-5s and settle-on-reports; stall-control is a control."
       }
     },
     "cert-renewal": {
@@ -20975,7 +20981,7 @@
       "risk": "high",
       "status": "review",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-27T06:19:22",
+      "updated": "2026-12-27T06:50:53",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
