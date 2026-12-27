@@ -31,7 +31,11 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 ## Next
 
-1. Round 6 code at Xapiand:119abc032; local runs passed (joined commit, settings, delete during a save). Mutants: mutant/request-deadline/r2-gate, r3-reload, r1-join, gate-old. Jobs, suite, push.
+1. Round 6 code at Xapiand:119abc032 (journal heads after it). Local runs passed: joined commit, settings (reload
+   included), delete during a held save, the gate (156 matches, 113 rows, only the two open rows fail), the self-test
+   (17 cases). Locally gate-old fails the self-test with 9 FAIL lines. Mutants: mutant/request-deadline/r2-gate,
+   r3-reload, r1-join, gate-old (made by ~/.scratch/xapiand/request-deadline/mutant.py). Pushed. Run ended on the
+   jobs in State (over 40 min of builds): a fresh agent reads them, cites them, sets State.
 
 ## Blocked on
 
