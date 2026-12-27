@@ -19378,6 +19378,21 @@
         "todo": "8f13b19b"
       },
       "text": "to do, critical path first:\ntodo: converge request-deadline (its ruling waits for a design-lens APPROVE reviewed after it (`accept request-deadline design` and land wait for it), and a blocking design finding of class 'the wait gate fails on every new wait' again, after an earlier round's (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge request-deadline --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T14:36:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T14:36:58",
+      "by": "campaign",
+      "closed": "waits on the owner's --no-ci call (A9 stall-control red in CI TSan twice); TSan job rerun again meanwhile",
+      "id": "msg-1521",
+      "settles": {
+        "todo": "99264878"
+      },
+      "text": "to do, critical path first:\ntodo: finish cert-ca-replace (nothing moved it for 65 min: ready for review at 0c027124e (round 14 jobs ended: all pass or fail as they must, except stall-control 261227-114012-418756, the A9 record-read 503 the architecture ruling accepts; CI 52146683499's TSan unit rerun pending, same A9 case); to land: criteria without evidence at 36acf9746b6b: A1 (A1: 261227-114012-418756 failed (exit 8) at the code of 36acf9746b6b: a commit that changes that code clears it, or the lead's `land --waive 261227-114012-418756 --reason R`; `campaign status cert-ca-replace` lists them); new): `campaign status cert-ca-replace`"
     }
   ],
   "pins": [
