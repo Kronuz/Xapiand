@@ -49,3 +49,65 @@ Doing entries trimmed from the journal, oldest first.
   search always carries a budget (handler.cc:1593, outside).
 - A7: CI at the landed head.
 
+- Round 6 (reviews request-deadline-correctness R1-R7, request-deadline-design D1-D3; lead rulings 1-8):
+  - R2: the detached save holds the index's gate for its life: `save_gate` (src/index_resolver_lru.cc), an `enter`
+    the requester takes before it posts the save, passed into `save_and_publish`'s frame. Test
+    tests/test_index_delete_node.cc `test_a_delete_waits_for_a_settings_save_in_flight`; mutant r2-gate.
+  - R1/D1/D2/D3: tests/test_request_deadline_waits.py widened (statements joined across lines; event, future and
+    SingleFlight names from their declarations; `->`, lock() with no token, `.get()`, sleeps, proposals); each row
+    names exactly one statement or states `×N`; an `open:` row fails. Self-test
+    tests/test_request_deadline_waits_selftest.py (the reviewers' 7 new-file and 5 existing-file slips, a row made
+    open, the R1 completions matched); mutant gate-old restores the old patterns. 156 matches, 113 rows; the gate
+    fails on exactly the two open rows (ruling 3).
+  - shard.cc's commit join (R1, D208's class): `ShardEndpoint::commit` joins by `turn_deadline(bound)` and its token
+    (per-joiner wakes, as SingleFlight's); `turn_deadline` factored out of take_turn. Test tests/test_pool.cc
+    `test_a_joined_commit_ends_by_the_request_deadline`; mutant r1-join.
+  - R5: `propose_entry` passes its token to `group.propose`; in-turn proposals carry the turn holder's token
+    (`turn_cancel_`, `propose_in_turn`), and a cancelled placement sets `unapplied_`. No test: see Rulings.
+  - R3: tests/test_node.cc `test_a_settings_reload_past_its_bound_answers_busy`; mutant r3-reload.
+  - R6: counts per row; `*ready` row reworded. R7: one sentence per SingleFlight shape in the note. R4: hunt row
+    (lead), untouched. N4 relabeled.
+
+## Rulings, rounds 1-4
+
+- A6: the bound moves to the second parameter, `resolve_index_endpoints(endpoint, bound, writable, ...)`, as
+  `DatabaseHandler(endpoints, bound, flags)` has it; a defaulted parameter cannot precede it.
+- A6's fails-without is compile-time: static_asserts in tests/test_request_deadline.cc, whose message carries FAIL.
+- S12 has no plain mutant: its defect is a data race, which TSan in CI shows; the fix is the method under `mutex_`.
+- S11's mismatch answers the call's failure as `Fault::cancelled` (504, unknown outcome), the conservative answer.
+
+- A9's test is a new file (tests/cluster/test_request_deadline.py), not only the checkpoint case: without the
+  re-cache write that case meets the miss only when a notice lands after the leader's last read, so it cannot
+  fail deterministically; the new test changes the record mid-body and so does.
+- The relayed case streams 8 MiB over 11 s: the forward's call deadline is the request's plus 1 s per MiB, fixed
+  at the call's first frame, so a relayed stream slower than about 1 MiB/s plus 8 s still answers 504 at the
+  forwarder. That ceiling is SN1's (A8's table), not A9's.
+- W4: `take_turn(flags, bound, cancel, use)` waits until `min(now + turn_timeout, bound.deadline())` for a requested
+  bound and the turn timeout alone for `unrequested` (its own bound for a turn is the timeout: tests and config set it
+  above 30 s). Callers with no request (autocommit, settle_merges, shutdown close, FLUSH) pass `unrequested`.
+- W1: `caught_up(bound, cancel)` arms the bound as a token into `read_applied`; past it `not_available`. Only the quorum
+  probe takes it; strata's `applied_at` does not (Blocked on).
+- G1: `IndexGates(timers)` arms each waiter's deadline on the pool's control loop, so a gate taken on a thread with
+  no host (a request's reactor) still ends by its bound; tests build the gates on their own ControlLoop.
+- G1: past its token a waiter acquires when the gate is free at that moment (the check under `mtx_` comes first);
+  else a write, an entered write or a pass only stops waiting, and a delete leaves as `release` does.
+- G1: schemas_lru's foreign gates take the handler's bound and no token (the handler carries none); search_views'
+  pass_gates takes `bound_of(request)` and http's cancel token; a requested leave's gate its bound, a detached one's
+  none.
+- N1, S13 tests use the delete's own seams, not `replica_step` (which only founds and joins await: a leave runs
+  neither): S13 holds the delete's leave at `index_delete::step` "acking"; N1 records each peer ask's deadline through
+  a new seam `index_delete::asking`, called before the ask.
+- A4's gate is a script, tests/test_request_deadline_waits.py: every src line its patterns match is named by a row
+  (file plus a text of its line) and every row names a line; declarations, definition heads and L_CALL lines are not
+  waits. Rows say "not a request's" with their runner for membership, start and shutdown waits.
+- W4 pinned proposer: `checkpoint_in_turn(token)` waits by the turn timeout and the request's token, no deadline: an
+  upload's chunks stream in the client's time (A9). The token travels through `group_proposer(group, proposer, token)`,
+  declared in shard_group.h because handler.h is outside the set; in-turn proposers pass `{}` (no turn wait).
+- N1/S13: `nudge`'s peer asks at `min(bound.deadline(), now + 5 s)`. Round 3 skipped this node's leave when one ran,
+  which broke test_a_write_during_a_delete_waits_for_it (the write answered 503 at once instead of waiting for the
+  delete). Round 4: this node's leave is one SingleFlight per path (`leaves`, `leave_once`): met, reconcile and a
+  nudge start or join it, a nudge's join ends by the request's deadline (an Expiry token); met still returns at once
+  while one runs (`leaving`). A peer's ask (run with coordinator false, a relayed DELETE) runs its own leave: R6's
+  test_a_stale_leave_keeps_a_recreated_index needs two leaves, which the ack's stamp orders.
+- N-h: each fan_view relay takes what remains (the journal's design); test seam XAPIAND_PART_VIEW_DELAY="K=MS" delays
+  the serving of shard K's info part.

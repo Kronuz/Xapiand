@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-115146-825718 261227-115149-f420c7 261227-115151-ce89e0 261227-115154-c4116a 261227-115156-e0e10d 261227-115159-a16760 261227-115202-1af678 261227-115205-7ae2c2 261227-115206-de17e5 261227-115208-982261 261227-115217-8b0cf8 (round 6 at Xapiand:119abc032)
+State: ready for review at Xapiand:6c0caedb5 (round 7, the converge increment)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -10,32 +10,30 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 ## Doing
 
-- Round 6 (reviews request-deadline-correctness R1-R7, request-deadline-design D1-D3; lead rulings 1-8):
-  - R2: the detached save holds the index's gate for its life: `save_gate` (src/index_resolver_lru.cc), an `enter`
-    the requester takes before it posts the save, passed into `save_and_publish`'s frame. Test
-    tests/test_index_delete_node.cc `test_a_delete_waits_for_a_settings_save_in_flight`; mutant r2-gate.
-  - R1/D1/D2/D3: tests/test_request_deadline_waits.py widened (statements joined across lines; event, future and
-    SingleFlight names from their declarations; `->`, lock() with no token, `.get()`, sleeps, proposals); each row
-    names exactly one statement or states `×N`; an `open:` row fails. Self-test
-    tests/test_request_deadline_waits_selftest.py (the reviewers' 7 new-file and 5 existing-file slips, a row made
-    open, the R1 completions matched); mutant gate-old restores the old patterns. 156 matches, 113 rows; the gate
-    fails on exactly the two open rows (ruling 3).
-  - shard.cc's commit join (R1, D208's class): `ShardEndpoint::commit` joins by `turn_deadline(bound)` and its token
-    (per-joiner wakes, as SingleFlight's); `turn_deadline` factored out of take_turn. Test tests/test_pool.cc
-    `test_a_joined_commit_ends_by_the_request_deadline`; mutant r1-join.
-  - R5: `propose_entry` passes its token to `group.propose`; in-turn proposals carry the turn holder's token
-    (`turn_cancel_`, `propose_in_turn`), and a cancelled placement sets `unapplied_`. No test: see Rulings.
-  - R3: tests/test_node.cc `test_a_settings_reload_past_its_bound_answers_busy`; mutant r3-reload.
-  - R6: counts per row; `*ready` row reworded. R7: one sentence per SingleFlight shape in the note. R4: hunt row
-    (lead), untouched. N4 relabeled.
+- Round 7, the converge ruling's increment (reviews/request-deadline-architecture.md section 4, items 1-5), no
+  change in src:
+  1. Claim: the note's gate section and the gate's docstring say the gate is a regression net (matched lines and
+     rows agree, an `open:` row fails, nothing about a wait written another way); completeness is the census's.
+  2. tests/test_request_deadline_census.py: the architect's census.py made a test. EXPECTED counts by kind and file
+     (37 waits: 13 event awaits, 5 locks, 4 sleeps, 15 `await_asio`; 40 empty tokens, 8 deadline tokens, 2 armed
+     deadlines, 4 cancel callbacks); each wait must lie on a matched line one row names; the task include path comes
+     from the build's commands; its scratch is BUILD/request_deadline_census. Rows: the 15 `await_asio`, the relay's
+     push (pattern `co_await .*push(`), every `unrequested` line (D5) and each asio timer: 113 rows to 161.
+  3. Rows made true: lua `resident_lock.lock(token)` an exclusion (the turn token is empty on a write); the
+     schemas_lru joiners end with the leader's load on a write; the proposal (N9) a local append (exclusion) plus a
+     library's own quorum wait. The rule's fourth category: a library's own wait, its end named.
+  4. D4: `matches` reports each pattern match on its own line (one per line); a row names the matched lines whose
+     statement from that line on holds its key. Rekeyed: node.cc `return r.get()` (was hidden in its joined
+     statement), membership_node.cc interval ×3, shard.cc's chore turn and autocommit commit. D5 (a): `unrequested`,
+     `await_asio`, `steady_timer>(` with a duration, `expires_after(`/`expires_at(`. Self-test: 7 new cases (two
+     D4 lambdas, unrequested on a request path, two asio timers, `await_asio`, an awaited push); 24 cases. Patterns
+     frozen.
 
 ## Next
 
-1. Round 6 code at Xapiand:119abc032 (journal heads after it). Local runs passed: joined commit, settings (reload
-   included), delete during a held save, the gate (156 matches, 113 rows, only the two open rows fail), the self-test
-   (17 cases). Locally gate-old fails the self-test with 9 FAIL lines. Mutants: mutant/request-deadline/r2-gate,
-   r3-reload, r1-join, gate-old (made by ~/.scratch/xapiand/request-deadline/mutant.py). Pushed. Run ended on the
-   jobs in State (over 40 min of builds): a fresh agent reads them, cites them, sets State.
+1. Round 7 at Xapiand:6c0caedb5: local runs passed (census 37 waits, 0 failures; gate 215 matches, 161 rows, only the
+   two open rows fail; self-test 24 cases). Mutants: mutant/request-deadline/census-hide (the Placement row removed),
+   gate-r6 (the gate of 119abc032). Jobs: Evidence.
 
 ## Blocked on
 
@@ -53,6 +51,19 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
   at master ff75da620 (`ok`); the write during the delete waits behind its tombstone, not the gate. F2 is
   index-delete's; the lead's call.
 - New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
+- owner: W4 shutdown guarantee. tests/test_node.cc:1470 fails on master's code here (261227-145011-7ce57c, CI
+  52148059944): the turn wait ends at the request's deadline, not the 30 s turn timeout. Lead's default (a): the
+  deadline holds during a stop too; untouched this round.
+- harness/async_allowlist.tsv (cert-ca-replace's set), for async_check --strict: a new row
+  `src/server/search_views.cc	sleep	engine::sleep_for\(delay\.second\)	allow	1	a test's switch
+  (XAPIAND_PART_VIEW_DELAY): unset no sleep; set, the part view's delay on the host's timers`; counts +1 on five
+  rows: :41 shard.cc mutex 6 to 7 (the commit join's leave, shard.cc:961), :83 single_flight.h 3 to 4 (`join`),
+  :96 write_route.cc `queued(mutex_)` 3 to 4 (S12), :131 index_delete.cc `lk(mtx_)` 9 to 10 (G1's leave), :134
+  `lk(leaving_mtx)` 2 to 3 (S13's leaves).
+- The census in the suite: CMakeLists.txt is outside the set. The line, beside sortable_xlang's:
+  `add_test(NAME request_deadline_census COMMAND ${Python3_EXECUTABLE} -I
+  "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_census.py" "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")`
+  (clang, Ninja; about 7 min on 4 cores), and the gate and its self-test likewise. Until then A8's job runs it.
 
 ## Evidence
 
@@ -74,6 +85,15 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 ## Rulings I made
 
+- Round 7, census: only the six wait kinds need a row; empty tokens, armed deadlines, deadline tokens and cancel
+  callbacks are counted (EXPECTED), and the wait an empty token feeds has the row (the architect's 9). A new empty
+  token fails the count until EXPECTED moves.
+- Round 7, http_relay.cc:89: a row needs a matched line, so the gate matches an awaited `push(` (one site in src);
+  the other `->push(` calls are not awaited. A name, like `read_applied(`, added before the freeze.
+- Round 7, D4: a match's key text is its statement from the match's line on, so a key on a continuation line still
+  names it and a wait inside a lambda is not named by the call's row.
+- Round 7, N9: the rule's fourth category, "a library's own wait, ended by that library's mechanism, named", for
+  strata's quorum wait; the placement is an exclusion.
 - Round 6, R2: the save's gate is an `enter` the requester takes before it posts the save (with its bound), not one
   the detached work takes: a work posted late would enter after a delete that ran meanwhile. The requester holds the
   path's write already, so the enter is immediate; the hold lives in `save_and_publish`'s frame (a shared_ptr: the
@@ -107,44 +127,4 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
   read only once applied >= read index; strata reports applied after its apply). Note: request-deadline.md "The
   apply after a read's probe".
 
-- A6: the bound moves to the second parameter, `resolve_index_endpoints(endpoint, bound, writable, ...)`, as
-  `DatabaseHandler(endpoints, bound, flags)` has it; a defaulted parameter cannot precede it.
-- A6's fails-without is compile-time: static_asserts in tests/test_request_deadline.cc, whose message carries FAIL.
-- S12 has no plain mutant: its defect is a data race, which TSan in CI shows; the fix is the method under `mutex_`.
-- S11's mismatch answers the call's failure as `Fault::cancelled` (504, unknown outcome), the conservative answer.
-
-- A9's test is a new file (tests/cluster/test_request_deadline.py), not only the checkpoint case: without the
-  re-cache write that case meets the miss only when a notice lands after the leader's last read, so it cannot
-  fail deterministically; the new test changes the record mid-body and so does.
-- The relayed case streams 8 MiB over 11 s: the forward's call deadline is the request's plus 1 s per MiB, fixed
-  at the call's first frame, so a relayed stream slower than about 1 MiB/s plus 8 s still answers 504 at the
-  forwarder. That ceiling is SN1's (A8's table), not A9's.
-- W4: `take_turn(flags, bound, cancel, use)` waits until `min(now + turn_timeout, bound.deadline())` for a requested
-  bound and the turn timeout alone for `unrequested` (its own bound for a turn is the timeout: tests and config set it
-  above 30 s). Callers with no request (autocommit, settle_merges, shutdown close, FLUSH) pass `unrequested`.
-- W1: `caught_up(bound, cancel)` arms the bound as a token into `read_applied`; past it `not_available`. Only the quorum
-  probe takes it; strata's `applied_at` does not (Blocked on).
-- G1: `IndexGates(timers)` arms each waiter's deadline on the pool's control loop, so a gate taken on a thread with
-  no host (a request's reactor) still ends by its bound; tests build the gates on their own ControlLoop.
-- G1: past its token a waiter acquires when the gate is free at that moment (the check under `mtx_` comes first);
-  else a write, an entered write or a pass only stops waiting, and a delete leaves as `release` does.
-- G1: schemas_lru's foreign gates take the handler's bound and no token (the handler carries none); search_views'
-  pass_gates takes `bound_of(request)` and http's cancel token; a requested leave's gate its bound, a detached one's
-  none.
-- N1, S13 tests use the delete's own seams, not `replica_step` (which only founds and joins await: a leave runs
-  neither): S13 holds the delete's leave at `index_delete::step` "acking"; N1 records each peer ask's deadline through
-  a new seam `index_delete::asking`, called before the ask.
-- A4's gate is a script, tests/test_request_deadline_waits.py: every src line its patterns match is named by a row
-  (file plus a text of its line) and every row names a line; declarations, definition heads and L_CALL lines are not
-  waits. Rows say "not a request's" with their runner for membership, start and shutdown waits.
-- W4 pinned proposer: `checkpoint_in_turn(token)` waits by the turn timeout and the request's token, no deadline: an
-  upload's chunks stream in the client's time (A9). The token travels through `group_proposer(group, proposer, token)`,
-  declared in shard_group.h because handler.h is outside the set; in-turn proposers pass `{}` (no turn wait).
-- N1/S13: `nudge`'s peer asks at `min(bound.deadline(), now + 5 s)`. Round 3 skipped this node's leave when one ran,
-  which broke test_a_write_during_a_delete_waits_for_it (the write answered 503 at once instead of waiting for the
-  delete). Round 4: this node's leave is one SingleFlight per path (`leaves`, `leave_once`): met, reconcile and a
-  nudge start or join it, a nudge's join ends by the request's deadline (an Expiry token); met still returns at once
-  while one runs (`leaving`). A peer's ask (run with coordinator false, a relayed DELETE) runs its own leave: R6's
-  test_a_stale_leave_keeps_a_recreated_index needs two leaves, which the ack's stamp orders.
-- N-h: each fan_view relay takes what remains (the journal's design); test seam XAPIAND_PART_VIEW_DELAY="K=MS" delays
-  the serving of shard K's info part.
+- Rounds 1-4: request-deadline-history.md, "Rulings, rounds 1-4".
