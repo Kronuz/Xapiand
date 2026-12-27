@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:0bec7a579 (round 5: g1-wake seam, W2 detached settings work, W1 met)
+State: waiting on jobs 261227-104055-eb0c4d 261227-104058-cc34a4 261227-104100-d63c78 261227-104103-7536b9 261227-104106-0e8a90 261227-104116-633758 261227-104118-e56583 261227-104121-df095d 261227-104123-e1e219 261227-104124-79c736 261227-104126-e52ca0 (round 5 at Xapiand:0bec7a579)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -27,7 +27,11 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
    own token), settings load, reload and save detached, the resolve's bound threaded through
    `resolve_index_settings(path, bound, ...)`; two node tests, mutants w2-load and w2-save fail them locally; W1
    recorded met (ruling 3); no-gate pattern fixed. Then the round's jobs and one suite.
-2. Answer msg ids `campaign brief` lists, if any.
+2. Round 5 jobs: G1 eb0c4d, fails-without cc34a4 (g1-wake2 Xapiand:fe913da09); W2 d63c78, fails-without 7536b9
+   (w2-load Xapiand:144679f20), 0e8a90 (w2-save Xapiand:aa38707df); SingleFlight units 633758; A6 e56583; gate
+   df095d; delete node tests e1e219; no-gate probe 79c736 (must show a FAIL line, not "not applied"); suite e52ca0.
+3. Not rerun (lead: only what the new code touches): A1, A2, A3 N-h, A9's jobs ran at d226bc053; the suite at the
+   head covers them unless the lead wants their own reruns.
 
 ## Blocked on
 
@@ -50,10 +54,10 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 | A1 | round 3: 261227-084416-56bf3e passed (route attributes_deadline, at d226bc053). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
 | A2 | round 3: 261227-084416-56bf3e passed (route and search rf1_share). Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
 | A3 | N-h: 261227-084249-0d8bdc passed (test_request_deadline.py at d226bc053); fails without: 261227-084256-2b8225 at nh-share `FAIL: fan: the info view at node2 answers 504 in 4.0 s`. N-g: blocked |
-| A4 | round 4: 261227-093030-0bc9ae (tests/test_request_deadline_waits.py: 114 matches, 77 rows, 0 failures locally); the table in docs/mechanisms/request-deadline.md "Every wait the gate matches"; closure-first review pending |
+| A4 | round 5: 261227-104121-df095d. Round 4: 261227-093030-0bc9ae (tests/test_request_deadline_waits.py: 114 matches, 77 rows, 0 failures locally); the table in docs/mechanisms/request-deadline.md "Every wait the gate matches"; closure-first review pending |
 | A5 | S10, S11: 261227-084424-f3fe68 passed; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4 (node tests); fails without: 261227-093024-4b3f73 (s13-join Xapiand:766594808). S12: TSan in CI |
-| A6 | 261227-084303-f9dbfb passed (test_request_deadline at d226bc053); fails without at the head: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
-| A8 | G1: 261227-093010-016303 passed; fails without: 261227-093016-d38c02 (g1-write Xapiand:95788607f, FAIL), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc, FAIL); g1-wake 261227-093013-8b5d08 survived (Blocked on). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82. W2, W1 apply half: blocked |
+| A6 | round 5: 261227-104118-e56583 (settings resolves too). 261227-084303-f9dbfb passed (test_request_deadline at d226bc053); fails without at the head: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
+| A8 | round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4 (g1-wake2); W2 261227-104100-d63c78, fails without 261227-104103-7536b9 (w2-load), 261227-104106-0e8a90 (w2-save); SingleFlight 261227-104116-633758; gate 261227-104121-df095d; suite 261227-104126-e52ca0. W1: met (ruling 3). Round 4: G1: 261227-093010-016303 passed; fails without: 261227-093016-d38c02 (g1-write Xapiand:95788607f, FAIL), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc, FAIL); g1-wake 261227-093013-8b5d08 survived (no seam then). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82 |
 | A9 | round 3: 261227-084249-0d8bdc and 261227-084430-772b15 passed; fails without at the head: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
