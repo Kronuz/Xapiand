@@ -3,9 +3,9 @@
 What a renewal's link rotation (make-before-break since consensus 9093b49; break-before-make
 before it, design D9) costs the calls between nodes while a large streaming write crosses the
 rotating link. Case: `test_ca_replace.py rotate-stall` (A1,
-N16). It fails on any refused, 5xx or `timed_out` call and on `rotate_aborted` above 0 (a record-read 503 with
-Retry-After voids the generation, which reruns with a fresh replacement; a second 503 fails); an
-in-window p99 above 1 s, or a call `timed_out` by its own shorter deadline, opens the
+N16). It fails on any refused, 5xx or `timed_out` call and on `rotate_aborted` above 0; each
+generation runs once and its stream is sent once, so a record-read 503 fails it too (named as
+request-deadline's A9 until A9 lands); an in-window p99 above 1 s, or a call `timed_out` by its own shorter deadline, opens the
 make-before-break follow-up instead (the lead's ruling, N16).
 
 ## Setup
@@ -21,7 +21,8 @@ shard's leader (the stream's receiver), generation 3 the sender.
 The window is from the hold's release (the save and its rotating reload follow within
 milliseconds) to the stream's answer plus 1 s: consensus logs no line at the redial, so the
 stream's end bounds the drain. Calls inside are those placed in the window; outside, those placed
-before the stream started or 5 s after its answer. `CA_STALL_REPORT=PATH` writes every run's
+in no generation's stream span (1 s before the stream started to 5 s after its answer), one set
+per case. The rows below, at code 10f7e8548 and before, count only their own generation's span. `CA_STALL_REPORT=PATH` writes every run's
 numbers and each in-window call (offset from the release, seconds, kind, node, status).
 
 ## Results
@@ -80,7 +81,7 @@ plus 1 s per MiB, so an S MiB upload taking T seconds is aborted when T > 30 s, 
 rotation it lands while T < 8 + S: every upload over 22 MiB slower than 30/S s/MiB (0.47 s/MiB at
 64 MiB) is in that set. The case is `slow-stream`: a 64 MiB upload paced over 40 s (deadline 72 s)
 across the receiver's rotation answers 504 `shard rpc: aborted` at drain_by, leaves no blob, counts
-`rotate_aborted` 1 at the receiver, and the client's one retry of the same stream lands and reads
+`rotate_aborted` 1 at the receiver, and the client's retry of the same stream, through `resent`, lands and reads
 back (the design reviewer's probe 261225-172219-7a1a70 and 261225-174737-b93227 showed the abort
 and 204 with no rotation).
 

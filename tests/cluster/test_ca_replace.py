@@ -33,14 +33,13 @@ rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation 
                before each generation and after its settle (F4); CA_STALL_REPORT=PATH writes the
                latencies in and out of each window (A1, docs/perf/ca-replace-rotation-stall.md)
 stall-control  rotate-stall's cluster, load and two 64 MiB streams with no replacement (no rotation): both land, the
-               load meets no refusal; a failure here is not the rotation's (F4 cause 2's control). A record-read
-               503 with Retry-After runs the measured unit once more: stall-control's stream, rotate-stall's
-               generation (a fresh replacement); a second fails. Each case prints its retries and cache drops
-retry-rule     that rule against a local fake server, no cluster
+               load meets no refusal; a failure here is not the rotation's (F4 cause 2's control). Every measured
+               stream is sent once: a record-read 503 fails its case, named as request-deadline's A9 with its
+               Retry-After and cache drops. Each stream finds /stall/'s leader anew and prints the cache drops
 slow-stream    rotate-stall's generation 2 with the stream paced over 40 s, inside its own 72 s deadline: more than
                drain_by (30 s) left at the receiver's rotation, it is aborted there (504 `shard rpc: aborted`,
-               no blob, rotate_aborted 1 at the receiver), and the client's one retry, the same stream, lands and
-               reads back (A1's stated limit, D236)
+               no blob, rotate_aborted 1 at the receiver), and the client's retry, the same stream through
+               `resent` (a second 503 fails), lands and reads back (A1's stated limit, D236)
 
   test_ca_replace.py XAPIAND_BINARY CASE
 """
@@ -60,10 +59,8 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_cluster_process as tcp
@@ -1171,31 +1168,13 @@ def put_streamed(
         conn.close()
 
 
-def record_retry(code: int, body: str, retry: float | None) -> bool:
-    """The record read's try-again: a 503 carrying Retry-After with schemas_lru.cc's `record_schema` text, which
-    answers any root non-answer (request-deadline's A9 under load among them)."""
-    return (
-        code == 503 and retry is not None and re.search(r"The root's record of .* is not available", body) is not None
-    )
-
-
-T = TypeVar("T")
-
-
-def one_retry(unit: Callable[[bool], tuple[T, float | None]], tag: str, retries: list[str]) -> T:
-    """The measured unit once more after a record-read 503 (docs/mechanisms/ca-replace.md, the F4 tests): `unit(last)`
-    runs the whole unit afresh and returns its outcome with, unless `last`, that answer's Retry-After instead of
-    checking it (None: the unit checked its answer). The retry runs with `last`, so a second 503 fails. Each retry
-    is printed and kept in `retries`."""
-    outcome, retry = unit(False)
-    if retry is None:
-        return outcome
-    retries.append(f"{tag}: once more after Retry-After {retry:g} s")
-    print(f"  {retries[-1]}", flush=True)
-    time.sleep(retry)
-    outcome, again = unit(True)
-    assert again is None, "the last run checks its answer"
-    return outcome
+def a9(code: int, body: str, retry: float | None) -> str:
+    """A stream check's attribution: a 503 carrying Retry-After with schemas_lru.cc's `record_schema` text, which
+    answers any root non-answer, is request-deadline's A9 (master's) unless the rotation caused it. A measured stream
+    is sent once, so it fails the case until A9 lands (docs/dev/flakes.md, the `resent` rule)."""
+    if code == 503 and retry is not None and re.search(r"The root's record of .* is not available", body):
+        return f"; the record read's 503, Retry-After {retry:g} s: request-deadline's A9"
+    return ""
 
 
 def cache_drops(c: Cluster) -> dict[str, dict[str, int]]:
@@ -1204,16 +1183,9 @@ def cache_drops(c: Cluster) -> dict[str, dict[str, int]]:
     return {p.name: tcp.cache_drops(p) for p in c.running()}
 
 
-def retry_summary(case: str, retries: list[str], report: dict[str, object] | None = None) -> None:
-    """The retry count, printed on every run and, with CA_STALL_REPORT=PATH, written to PATH.txt (the job's log
-    shows it on a pass, where ctest prints no case output)."""
-    lines = [f"{case}: retries {len(retries)}", *(f"  {r}" for r in retries)]
-    print("\n".join(lines), flush=True)
-    if out := os.environ.get("CA_STALL_REPORT"):
-        Path(out + ".txt").write_text("\n".join(lines) + "\n")
-        if report is not None:
-            report["retries"] = retries
-            Path(out).write_text(json.dumps(report, indent=1) + "\n")
+def latencies(calls: list[tuple[float, float, str, str, int]]) -> dict[str, float | int]:
+    xs = [x[1] for x in calls]
+    return {"calls": len(xs), "p50": percentile(xs, 0.5), "p99": percentile(xs, 0.99), "max": max(xs, default=0.0)}
 
 
 def streamed_digest(path: str, size: int, chunk: int = 1 << 16) -> str:
@@ -1279,10 +1251,18 @@ def percentile(xs: list[float], q: float) -> float:
     return xs[min(len(xs) - 1, int(q * len(xs)))]
 
 
-def stall_setup(c: Cluster) -> tuple[str, str, Timed]:
-    """rotate-stall's cluster: four nodes, /stall/ with 1 shard at 2 copies, its leader, a sender holding no copy, and
-    the timed load running quiet. Its 64 MiB streams cross the shard's 16 MiB log bound, so they also test the
-    replicas' checkpoints (docs/mechanisms/shard-checkpoint.md); stall-control runs them with no rotation."""
+def stall_leader(c: Cluster) -> str:
+    """/stall/'s group leader now: the node whose log names the highest term leading it. Found again at each stream
+    and generation, since the leader can move under a loaded suite (N34)."""
+    terms = tcp.led_terms(c.running(), "stall")
+    check(bool(terms), f"a node leads /stall/'s group ({terms})")
+    return max(terms, key=lambda n: terms[n])
+
+
+def stall_setup(c: Cluster) -> tuple[str, Timed]:
+    """rotate-stall's cluster: four nodes, /stall/ with 1 shard at 2 copies, a sender holding no copy (so never its
+    leader), and the timed load running quiet. Its 64 MiB streams cross the shard's 16 MiB log bound, so they also test
+    the replicas' checkpoints (docs/mechanisms/shard-checkpoint.md); stall-control runs them with no rotation."""
     c.up()
     c.index()
     settings = json.dumps({"_settings": {"number_of_shards": 1, "number_of_replicas": 1}})
@@ -1290,15 +1270,13 @@ def stall_setup(c: Cluster) -> tuple[str, str, Timed]:
     check(200 <= code < 300, f"PUT /stall/ (1 shard rf 2) answers {code} ({body[:160]})")
     code, body = tcp.landed(lambda: tcp.http_put(c.nodes["node1"].http, "/stall/warm", '{"text": "warm"}'), 60.0)
     check(200 <= code < 300, f"a write lands in /stall/ ({code} {body[:160]})")
-    terms = tcp.led_terms(list(c.nodes.values()), "stall")
-    check(bool(terms), f"a node leads /stall/'s group ({terms})")
-    led = max(terms, key=lambda n: terms[n]) if terms else "node2"
+    led = stall_leader(c)
     sender = next(n for n in c.nodes if n != led and not (c.nodes[n].data / "stall" / "group").exists())
     load = Timed(c)
     load.start()
     quiet_load(load)
     load.calls.clear()
-    return led, sender, load
+    return sender, load
 
 
 def recache(c: Cluster, tag: str, *names: str) -> None:
@@ -1315,37 +1293,30 @@ def recache(c: Cluster, tag: str, *names: str) -> None:
 
 
 def test_stall_control(binary: str, root: Path) -> None:
-    """rotate-stall with no replacement: its two 64 MiB streams land and read back by value, the load meets no
-    refusal. rotate-stall's control: what fails here fails without a rotation."""
+    """rotate-stall with no replacement: its two 64 MiB streams, each sent once, land and read back by value, the load
+    meets no refusal. rotate-stall's control: what fails here fails without a rotation."""
     c = Cluster(binary, root, 4, verbose=True)
-    retries: list[str] = []
     try:
-        led, sender, load = stall_setup(c)
+        sender, load = stall_setup(c)
         size, pace = 64 << 20, 12.0
         for g in (1, 2):
+            led = stall_leader(c)
             recache(c, f"c{g}", led, sender)
-
-            def stream(last: bool, g: int = g) -> tuple[None, float | None]:
-                """The unit is the stream: sent again whole on a record-read 503."""
-                drops = cache_drops(c)
-                started = time.time()
-                code, body, answered, retry = put_streamed(
-                    c.nodes[sender].http, f"/stall/big{g}", size, pace, threading.Event()
-                )
-                print(
-                    f"  stream {g} {sender} -> {led}: {code} in {answered - started:.1f} s; cache drops "
-                    f"{drops} -> {cache_drops(c)}",
-                    flush=True,
-                )
-                if not last and record_retry(code, body, retry):
-                    return None, retry
-                check(
-                    200 <= code < 300,
-                    f"stream {g}: the 64 MiB stream from {sender} to {led}'s shard lands ({code} {body[:200]})",
-                )
-                return None, None
-
-            one_retry(stream, f"stream {g}", retries)
+            drops = cache_drops(c)
+            started = time.time()
+            code, body, answered, retry = put_streamed(
+                c.nodes[sender].http, f"/stall/big{g}", size, pace, threading.Event()
+            )
+            after = cache_drops(c)
+            print(
+                f"  stream {g} {sender} -> {led}: {code} in {answered - started:.1f} s; cache drops {drops} -> {after}",
+                flush=True,
+            )
+            check(
+                200 <= code < 300,
+                f"stream {g}: the 64 MiB stream from {sender} to {led}'s shard lands, sent once "
+                f"({code} {body[:200]}{a9(code, body, retry)}; cache drops {drops} -> {after})",
+            )
             st, digest = blob_digest(c.nodes[led].http, f"/stall/big{g}")
             check(
                 st == 200 and digest == streamed_digest(f"/stall/big{g}", size),
@@ -1357,7 +1328,6 @@ def test_stall_control(binary: str, root: Path) -> None:
             f"no write or search refused, 5xx or timed out of {len(load.calls)} ({load.failures[:10]})",
         )
     finally:
-        retry_summary("stall-control", retries)
         c.stop()
 
 
@@ -1365,31 +1335,31 @@ def test_rotate_stall(
     binary: str, root: Path, pace: float = 12.0, sender_too: bool = True, aborts: bool = False
 ) -> None:
     """A1 `rotate-stall` (D7, N16): a 64 MiB blob streamed from a node into a shard led at another, while one end's
-    renewal rotates its links (a hold releases the save once the first MiB went): the stream lands, no call refused,
-    5xx, timed out or rotate_aborted; the latencies in and out of each rotation window, for the perf note.
+    renewal rotates its links (a hold releases the save once the first MiB went): the stream, sent once, lands, no
+    call refused, 5xx, timed out or rotate_aborted; the latencies in and out of each rotation window, for the perf
+    note. Generation 2 rotates the shard's leader (the receiver), generation 3 the sender, each once.
     `slow-stream` (`aborts`, D236) paces the stream over 40 s, within its own deadline (8 s + 1 s/MiB, 72 s), across
     the receiver's rotation only: with more than drain_by (30 s) left it is aborted at drain_by, leaves no blob and
-    counts one rotate_aborted at the receiver; the client's one retry of the same stream lands."""
+    counts one rotate_aborted at the receiver; the client's retry of the same stream, through `resent`, lands."""
     c = Cluster(binary, root, 4, verbose=True)
-    report: dict[str, object] = {"runs": [], "voided": []}
-    retries: list[str] = []
-    generations = [1]
+    report: dict[str, object] = {"runs": []}
+    runs: list[dict[str, object]] = report["runs"]  # type: ignore[assignment]
+    spans: list[tuple[float, float]] = []
+    rotated_ends: list[str] = []
     try:
-        led, sender, load = stall_setup(c)
+        sender, load = stall_setup(c)
 
         def unverified() -> dict[str, object]:
             return {p.name: (local(p) or {}).get("unverified") for p in c.running()}
 
-        def one(rotating: str, last: bool) -> tuple[None, float | None]:
-            """The unit is the generation: a record-read 503 voids it, and a fresh replacement rotates the same end
-            with its own window, load set and bound."""
-            generations[0] += 1
-            generation = generations[0]
+        def one(generation: int, receiver: bool) -> None:
             seen = unverified()
             check(
                 all(v == 0 for v in seen.values()),
                 f"generation {generation}: unverified 0 at every node before it ({seen})",
             )
+            rotating = stall_leader(c) if receiver else sender
+            rotated_ends.append(rotating)
             hold(c, rotating, "save")
             replace(c)
             check(
@@ -1407,6 +1377,7 @@ def test_rotate_stall(
                 until(others_signed, 90.0, 0.5),
                 f"generation {generation}: every node but {rotating} signed under B first",
             )
+            led = stall_leader(c)
             recache(c, str(generation), led, sender)
             first = threading.Event()
             size = 64 << 20
@@ -1427,26 +1398,21 @@ def test_rotate_stall(
             released = time.time()
             put.join(pace + 150.0)
             code, body, answered, retry = answer[0] if answer else (0, "no answer", time.time(), None)
-            text = body[:200]
+            spans.append((started - 1.0, answered + 5.0))
             drops_after = cache_drops(c)
+            text = f"{code} {body[:200]}{a9(code, body, retry)}; cache drops {drops} -> {drops_after}"
             print(
-                f"  generation {generation}: stream {code} in {answered - started:.1f} s; cache drops {drops} -> "
-                f"{drops_after}",
+                f"  generation {generation}: stream {sender} -> {led} ({rotating} rotating) {code} in "
+                f"{answered - started:.1f} s; cache drops {drops} -> {drops_after}",
                 flush=True,
             )
-            if not last and record_retry(code, body, retry):
-                s = settled_at(c, generation, 120.0)
-                check(s.get("step") == "settled", f"generation {generation} (voided) settles ({s.get('text')})")
-                report["voided"].append(  # type: ignore[union-attr]
-                    {"generation": generation, "rotating": rotating, "stream": text, "drops": [drops, drops_after]}
-                )
-                return None, retry
+            resend = ""
             if aborts:
                 # D236: a started call with more than drain_by left at a rotation is aborted there; its client retries.
                 check(
                     code == 504 and "aborted" in body,
                     f"generation {generation}: the paced stream, more than drain_by left at {rotating}'s rotation, "
-                    f"is aborted at drain_by ({code} {text})",
+                    f"is aborted at drain_by ({text})",
                 )
                 st, _ = blob_digest(c.nodes[led].http, f"/stall/big{generation}")
                 check(st == 404, f"generation {generation}: the aborted stream leaves no blob ({st})")
@@ -1455,23 +1421,23 @@ def test_rotate_stall(
                     now_aborted == aborted_before + 1,
                     f"generation {generation}: {rotating} counts the stream's abort ({aborted_before} -> {now_aborted})",
                 )
-                # The window and its load sets stay the aborted stream's: the retry crosses no rotation.
-                code, body, retried, retry = put_streamed(
-                    c.nodes[sender].http, f"/stall/big{generation}", size, pace, threading.Event()
+
+                # The client's retry, unmeasured: it crosses no rotation, and the window stays the aborted stream's.
+                def again() -> tuple[int, str, tuple[int, str, float, float | None]]:
+                    r = put_streamed(c.nodes[sender].http, f"/stall/big{generation}", size, pace, threading.Event())
+                    return r[0], f"{r[3]:g}" if r[3] is not None else "", r
+
+                code, (_, body, retried, retry), resend = tcp.resent(again)
+                text = f"{code} {body[:200]}{a9(code, body, retry)}"
+                print(
+                    f"  generation {generation}: the client's retry {code} in {retried - answered:.1f} s{resend}",
+                    flush=True,
                 )
-                text = body[:200]
-                print(f"  generation {generation}: the client's retry {code} in {retried - answered:.1f} s", flush=True)
-                if not last and record_retry(code, body, retry):
-                    s = settled_at(c, generation, 120.0)
-                    check(s.get("step") == "settled", f"generation {generation} (voided) settles ({s.get('text')})")
-                    report["voided"].append(  # type: ignore[union-attr]
-                        {"generation": generation, "rotating": rotating, "stream": text, "drops": [drops, drops_after]}
-                    )
-                    return None, retry
             check(
                 200 <= code < 300,
                 f"generation {generation}: the 64 MiB stream from {sender} to {led}'s shard lands "
-                f"across {rotating}'s rotation{', retried once' if aborts else ''} ({code} {text})",
+                + (f"on the client's retry{resend}" if aborts else f"across {rotating}'s rotation, sent once")
+                + f" ({text})",
             )
             after = local(c.nodes[rotating]) or {}
             check(
@@ -1505,9 +1471,8 @@ def test_rotate_stall(
                 f"generation {generation}: the window ({window:.1f} s) within the stream's rest ({remaining:.1f} s) plus a dial",
             )
             inside = [x for x in load.calls if released <= x[0] <= answered + 1.0]
-            outside = [x for x in load.calls if x[0] < started - 1.0 or x[0] > answered + 5.0]
-            report["runs"].append(
-                {  # type: ignore[union-attr]
+            runs.append(
+                {
                     "generation": generation,
                     "rotating": rotating,
                     "sender": sender,
@@ -1517,97 +1482,37 @@ def test_rotate_stall(
                     "stream_status": code,
                     "stream_s": round(answered - started, 3),
                     "cache_drops": [drops, drops_after],
-                    "inside": {
-                        "calls": len(inside),
-                        "p50": percentile([x[1] for x in inside], 0.5),
-                        "p99": percentile([x[1] for x in inside], 0.99),
-                        "max": max((x[1] for x in inside), default=0.0),
-                    },
-                    "outside": {
-                        "calls": len(outside),
-                        "p50": percentile([x[1] for x in outside], 0.5),
-                        "p99": percentile([x[1] for x in outside], 0.99),
-                        "max": max((x[1] for x in outside), default=0.0),
-                    },
+                    "inside": latencies(inside),
                     "raw_inside": [[round(x[0] - released, 3), round(x[1], 4), x[2], x[3], x[4]] for x in inside],
                 }
             )
             print(
-                f"  generation {generation}: {json.dumps({k: v for k, v in report['runs'][-1].items() if k != 'raw_inside'})}",
+                f"  generation {generation}: {json.dumps({k: v for k, v in runs[-1].items() if k != 'raw_inside'})}",
                 flush=True,
-            )  # type: ignore[index]
-            return None, None
+            )
 
-        one_retry(partial(one, led), f"rotating {led}", retries)
+        one(2, receiver=True)
         if sender_too:
-            one_retry(partial(one, sender), f"rotating {sender}", retries)
+            one(3, receiver=False)
         load.finish()
+        # Outside: every load call placed in no generation's stream span (started - 1 s to its answer + 5 s).
+        report["outside"] = latencies([x for x in load.calls if not any(a <= x[0] <= b for a, b in spans)])
+        print(f"  outside every stream: {json.dumps(report['outside'])}", flush=True)
         check(
             not load.failures,
             f"no write or search refused, 5xx or timed out of {len(load.calls)} ({load.failures[:10]})",
         )
         aborted = {p.name: (local(p) or {}).get("rotate_aborted") for p in c.running()}
         # slow-stream: the receiver's one abort is the stream's (D236); any other is a load call's.
-        want = {p.name: int(aborts and p.name == led) for p in c.running()}
+        want = {p.name: int(aborts and p.name == rotated_ends[0]) for p in c.running()}
         check(
             aborted == want,
-            f"rotate_aborted {'1 at ' + led + ' and 0 elsewhere' if aborts else '0 at every node'} ({aborted})",
+            f"rotate_aborted {'1 at ' + rotated_ends[0] + ' and 0 elsewhere' if aborts else '0 at every node'} ({aborted})",
         )
     finally:
-        retry_summary("rotate-stall", retries, report)
+        if out := os.environ.get("CA_STALL_REPORT"):
+            Path(out).write_text(json.dumps(report, indent=1) + "\n")
         c.stop()
-
-
-def test_retry_rule(binary: str, root: Path) -> None:
-    """The stall cases' retry rule on a local fake server (no cluster): a record-read 503 with Retry-After runs the
-    unit once more, afresh and as the last; a second one stands; any other answer runs it once."""
-    import http.server
-
-    record = "Service Unavailable: The root's record of 'stall' is not available; try again shortly"
-    answers: list[tuple[int, str | None, str]] = []
-
-    class Fake(http.server.BaseHTTPRequestHandler):
-        def do_PUT(self) -> None:
-            self.rfile.read(int(self.headers["Content-Length"]))
-            code, retry, message = answers.pop(0)
-            body = json.dumps({"status": code, "message": message}).encode()
-            self.send_response(code)
-            if retry is not None:
-                self.send_header("Retry-After", retry)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *args: object) -> None:
-            pass
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        rows = [
-            ("503 then 204", [(503, "1", record), (204, None, "")], 204, 2, 1),
-            ("503 twice", [(503, "1", record), (503, "1", record)], 503, 2, 1),
-            ("503 without Retry-After", [(503, None, record)], 503, 1, 0),
-            ("another 503", [(503, "1", "shard rpc: not_leader")], 503, 1, 0),
-            ("504 aborted", [(504, None, "shard rpc: aborted")], 504, 1, 0),
-        ]
-        for name, queued, want, runs, retried in rows:
-            answers[:] = queued
-            calls: list[bool] = []
-            retries: list[str] = []
-
-            def unit(last: bool, calls: list[bool] = calls) -> tuple[int, float | None]:
-                calls.append(last)
-                code, body, _, retry = put_streamed(server.server_address[1], "/x", 1 << 20, 0.0, threading.Event())
-                return code, retry if not last and record_retry(code, body, retry) else None
-
-            got = one_retry(unit, name, retries)
-            check(
-                got == want and len(calls) == runs and len(retries) == retried and calls[-1] == (runs == 2),
-                f"{name}: answer {got}, {len(calls)} run(s) (the last as the last: {calls}), {len(retries)} retry",
-            )
-    finally:
-        server.shutdown()
 
 
 def main() -> int:
@@ -1633,7 +1538,6 @@ def main() -> int:
         "cold-resigning": partial(test_cold, step="resigning"),
         "rotate-stall": test_rotate_stall,
         "stall-control": test_stall_control,
-        "retry-rule": test_retry_rule,
         "slow-stream": partial(test_rotate_stall, pace=40.0, sender_too=False, aborts=True),
     }
     if case not in cases:

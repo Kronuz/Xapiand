@@ -528,7 +528,7 @@ voters (no kill) loses the lead; the two others elect and continue from the reco
 | a member down for good, not retired | `trusting` lasts its 10 min, the warning names it | retire it (`DELETE /:cluster/nodes/N`) |
 | a token older than the node's CA | rounds answer `ca`, a warning naming both pins | run with a current token |
 | the root loses quorum mid-replacement | `cluster ca` answers 503; the step holds | restore quorum or salvage (M9); the next leader continues |
-| a call outlives the rotation's `drain_by` (30 s) | `rotate_aborted` above 0, that call `aborted` | none: the client retries (D236, A1's stated limit; process `slow-stream`); `drain_by` is not derived from the longest deadline |
+| a call outlives the rotation's `drain_by` (30 s) | `rotate_aborted` above 0, that call `aborted` | none: the client retries (D236, A1's stated limit; process `slow-stream`, its retry through the suite's `resent`); `drain_by` is not derived from the longest deadline |
 | calls queue behind a rotation's drain (break-before-make, D9; superseded by make-before-break, consensus 9093b49) | latency during the rotation, up to the slowest started call plus one dial; a call whose deadline is shorter ends `timed_out` unsent | A1 `rotate-stall` reports it; make-before-break if its numbers rule it (D9) |
 | a copy-path certificate outside the node's bundle (C5) | not saved, a warning; the round backs off | none needed: the next round goes through a leader |
 | at 100k nodes, renewals past the leader's rate | join-pool refusals, backoff; `resigning` lasts longer than W | the measurement's W; the index if it rules one |
@@ -559,8 +559,9 @@ until `settled(B)` commits (after it, only at nodes a deadline left behind).
   `docs/perf/ca-replace-rotation-stall.md` (committed with the run's raw latencies): the p50, p99 and
   max latency of the writes and searches between nodes inside the rotation window (Drain sent to
   the redial's link established, from `rotated`'s log line) and outside it, the window's length,
-  and the count of calls queued in it. Checks: the streaming write answered `ok` and its documents
-  searchable; 0 refused, 5xx or `timed_out` calls; `rotate_aborted` 0; each window shorter than the
+  and the count of calls queued in it. Each run is sent once, never resent: a record-read 503
+  (request-deadline's A9, master's) fails the case and is attributed until A9 lands. Checks: the
+  streaming write answered `ok` and its documents searchable; 0 refused, 5xx or `timed_out` calls; `rotate_aborted` 0; each window shorter than the
   streaming write's remaining time plus 5 s (one `dial`). Mutant: the rotation's `drain_by` at
   consensus's default 5 s with the stream throttled by switch to last 10 s: the write ends
   `aborted` and `rotate_aborted` is 1, so the 30 s bound is load-bearing.

@@ -100,21 +100,19 @@ Tests: unit `driver` (fake steady clock: every up member signed at t gives no ad
 it from its own sight; the deadline row unchanged), mutant `settle-on-reports` (the clause removed).
 Process `rotate-stall`, with no settle hold: the stream lands across either end's rotation,
 `unverified` 0 at every node before each replacement and after its settle, `rotate_aborted` 0.
-`stall-control` runs the same streams with no replacement. A 503 carrying Retry-After from the
-record read (`record_schema`, schemas_lru.cc, which answers any root non-answer; request-deadline's
-A9 under load among them) gives the measured unit one more run, through one helper (`one_retry`):
-in stall-control the unit is the stream, sent again whole; in rotate-stall it is the generation,
-voided and run again with a fresh replacement rotating the same end, its own window, load set and
-bound, so a stream that crossed no rotation never passes. The second run checks every answer, so a
-second 503 fails, and every other non-2xx (`rotate_aborted`, `not_connected`, any refusal) fails at
-once (N16). Each case prints its retry count on every run and every node's
-`xapiand_cluster_cache_drops_total` before and after each stream (a rise is a view drop, not A9's
-lost record); with `CA_STALL_REPORT=PATH` the count is also in `PATH.txt`, which the A1 job prints.
+`stall-control` runs the same streams with no replacement. Each case runs only the generations its
+parameters name (rotate-stall 2, slow-stream 1), and every measured stream is sent once: any non-2xx
+fails the case at once (N16), `rotate_aborted`, `not_connected` and any refusal included. A 503
+carrying Retry-After from the record read (`record_schema`, schemas_lru.cc, which answers any root
+non-answer) fails it too, named in the check as request-deadline's A9 with its Retry-After and
+every node's `xapiand_cluster_cache_drops_total` before and after the stream (a rise is a view
+drop, not A9's lost record); until A9 lands, such a run is attributed and waived, never resent
+(docs/dev/flakes.md, the `resent` rule). Each stream finds `/stall/`'s leader anew.
 Process `slow-stream` is D236's limit: rotate-stall's receiver generation with the stream paced over
 40 s, so more than `drain_by` is left at the rotation; the stream answers 504 `aborted`, leaves no
-blob and counts `rotate_aborted` 1 at the receiver (0 elsewhere), and the client's one retry of the
-same stream lands and reads back by value.
-Process `retry-rule` checks the helper against a local fake server.
+blob and counts `rotate_aborted` 1 at the receiver (0 elsewhere), and the client's retry of the
+same stream, unmeasured and through master's `resent` (a second 503 fails), lands and reads back by
+value.
 
 ## The cut cell: a node that hears no root leader (F2)
 
