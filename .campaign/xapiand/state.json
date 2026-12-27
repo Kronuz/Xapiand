@@ -379,21 +379,27 @@
       }
     },
     "request-deadline": {
-      "at": 1798391659.695065,
+      "at": 1798405394.9224691,
       "base": {
-        "correctness": 0,
-        "design": 0
+        "correctness": 1,
+        "design": 2
       },
       "decisions": [
         {
           "at": "2026-12-27T11:14:20",
           "was": "converge request-deadline: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
           "what": "ruling: Not a fix loop: rounds 1-5 each built distinct criteria (A9; A6, A8 W3, A5 S10-S12; A8 W4/W1/N1, A5 S13, A3 N-h; A8 G1, A4; G1 seam, W2), no criterion reworked twice. The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites are A4's table (docs/mechanisms/request-deadline.md, 77 rows, each with its source of time). The design that ends it: every deadline-taking API takes a required cluster::WaitBound with no default or self-made bound (A6), and the A8 grep gate (tests/test_request_deadline_waits.py, run in the suite) fails on any matched wait not in the table, so a new unbounded wait cannot land. Remaining: A3 N-g on consensus:ab917c9's Incoming::deadline (pin bump) and A4's two rows in cert-ca-replace's files, both mechanical once those land.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "c806f3fa77ac0dd3ea9573dc44bf91364293892d",
+          "at": "2026-12-27T15:03:16",
+          "was": "converge request-deadline: its ruling waits for a design-lens APPROVE reviewed after it (`accept request-deadline design` and land wait for it), and a blocking design finding of class 'the wait gate fails on every new wait' again, after an earlier round's (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Architecture review Xapiand:c806f3fa7: The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites at this code are A4's table, and their completeness is shown by the compiler, not by patterns: the census (tests/test_request_deadline_census.py; reviews/request-deadline-architecture.md, job 261227-145225-2d1e1a) lists every task wait and every empty token in src, and each has a row. The wait gate is a regression net: it fails when the table and the tree disagree on a statement its patterns match and claims nothing about a wait written another way; \"a new unbounded wait cannot land\" is withdrawn. One increment lands here with no change in src: the claim restated, the census committed, rows for the 15 `await_asio` waits and the relay's push, three rows made true, D4 and D5 (a) fixed with their self-test cases. After it a shape that slips the patterns is a nit; a wait in src with no row is blocking. The design that ends the class is quest typed-waits (after the release, D233): src waits only through src/wait.h, whose waits take an `Until` made from a `WaitBound`, so the compiler rejects a wait with no bound; it deletes this gate. Remaining here: A3 N-g, A4's two open rows, the allowlist rows, and the owner's call on test_node.cc:1470.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6,
+      "evidence": 7,
       "ruling": {
-        "text": "Not a fix loop: rounds 1-5 each built distinct criteria (A9; A6, A8 W3, A5 S10-S12; A8 W4/W1/N1, A5 S13, A3 N-h; A8 G1, A4; G1 seam, W2), no criterion reworked twice. The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites are A4's table (docs/mechanisms/request-deadline.md, 77 rows, each with its source of time). The design that ends it: every deadline-taking API takes a required cluster::WaitBound with no default or self-made bound (A6), and the A8 grep gate (tests/test_request_deadline_waits.py, run in the suite) fails on any matched wait not in the table, so a new unbounded wait cannot land. Remaining: A3 N-g on consensus:ab917c9's Incoming::deadline (pin bump) and A4's two rows in cert-ca-replace's files, both mechanical once those land."
+        "text": "Architecture review Xapiand:c806f3fa7: The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites at this code are A4's table, and their completeness is shown by the compiler, not by patterns: the census (tests/test_request_deadline_census.py; reviews/request-deadline-architecture.md, job 261227-145225-2d1e1a) lists every task wait and every empty token in src, and each has a row. The wait gate is a regression net: it fails when the table and the tree disagree on a statement its patterns match and claims nothing about a wait written another way; \"a new unbounded wait cannot land\" is withdrawn. One increment lands here with no change in src: the claim restated, the census committed, rows for the 15 `await_asio` waits and the relay's push, three rows made true, D4 and D5 (a) fixed with their self-test cases. After it a shape that slips the patterns is a nit; a wait in src with no row is blocking. The design that ends the class is quest typed-waits (after the release, D233): src waits only through src/wait.h, whose waits take an `Until` made from a `WaitBound`, so the compiler rejects a wait with no bound; it deletes this gate. Remaining here: A3 N-g, A4's two open rows, the allowlist rows, and the owner's call on test_node.cc:1470."
       }
     },
     "stop-registry-task": {
@@ -58423,7 +58429,7 @@
       "risk": "high",
       "status": "review",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T14:18:59",
+      "updated": "2026-12-27T15:03:16",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
