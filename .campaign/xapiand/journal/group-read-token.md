@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: waiting on CI at strata:20fd03c8 (premise answered: option 1); round 1's jobs passed
+State: ready for review at strata:8ff48815 (fix round 2: F1, F2, N2, N3)
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,6 +17,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Local, quiet light: whole group_lifetime_test ok (11 s); read-race 1000 rounds: 422 woken by
   apply, 578 cancelled; mutant (strata:7587f7e7, ref refs/mutants/group-read-token/applied-at-token)
   fails 4 checks of follower-read-cancel and read-race's round 0.
+
+- Fix round 2 at strata:8ff48815 (review CHANGES): F1 case `read-registration` (already-requested
+  token: wait ends at once, task::cancelled, never parked; mutant M2 strata:6b1f3ff9, ref
+  refs/mutants/group-read-token/M2). F2 case `read-refusal` (parked wait, fence refuses it, token
+  requested before the resume runs: ends once with cs::fenced, readers_ empty; mutant M3
+  strata:bae37d1e). Locally M2 fails 3 checks; M3 segfaults (the stale `linked` unlinks from the
+  cleared readers_: UB, no FAIL line possible before it). N2 (await_resume clears `handle`) and N3
+  (destructor unlinks under mu_ before resetting the callback) done; N1, N4 left alone.
+  Class: one claim per waiter (wake, refusal, cancel); sites: wake_readers, fail_waiters,
+  cancelled(), destructor, registration: read-race, read-refusal, read-registration cover them.
 
 ## Next
 
