@@ -30722,19 +30722,55 @@
         "docs/design/one-delete.md",
         "docs/dev/explore/loaded-suite-flakes.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-27T04:53:12",
+          "ci": {
+            "commit": "387c3961c1ef789dad5052039a40f9bff70e4955",
+            "runs": [
+              52083604433
+            ]
+          },
+          "commit": "cede5597f4891332a22e8ef531414e14850163df",
+          "criteria": {
+            "A1": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023449-b2f6d0 (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023454-ae6563 (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-051844-a4f944, 261226-051846-158edc, 261226-051849-16bbf8, 261226-051852-e79913, 261226-051855-4f2c14, 261226-051858-7c2aaa, 261226-051900-4dcf58, 261226-051903-bc6bdb",
+            "A2": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-051906-dfc3bd, 261226-051909-ac377d",
+            "A3": "261227-023438-b22b3c (passed at fcaecec21347; only 1 merge from main since, none touching its files), 261227-023443-0f6588 (passed at fcaecec21347; only 1 merge from main since, none touching its files); fails without: 261226-030209-23bc07, 261226-051912-6c840a, 261226-051918-354b60, 261226-051920-651291",
+            "A4": "[artifact] docs/mechanisms/index-delete.md (unknown row; \"A root write answered unknown\"), docs/design/one-delete.md (Ownership row), docs/dev/explore/loaded-suite-flakes.md (item 5, the table row, the H1 paragraph) at Xapiand:a77af7e59",
+            "A5": "261227-015919-565aaa (passed at fcaecec21347; only 1 merge from main since, none touching its files)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "9fd96ce857139e2e6d7fd14cbbd38a09548d50e6",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-015919-565aaa",
+              "level": "light",
+              "seconds": 1777.8,
+              "state": "done",
+              "what": "delete-unknown-reread check build-test at 9fd96ce85713"
+            }
+          ],
+          "final": true,
+          "from": "af472193a9304f2d47f1197c96c5749cf949c7f0",
+          "reason": "",
+          "tested": "387c3961c1ef789dad5052039a40f9bff70e4955"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "A root write answered unknown is read back before its caller answers (the delete, the leave's ack, the schema save)",
-      "updated": "2026-12-26T13:22:22",
-      "worktree": "../Xapiand-wt/xapiand/delete-unknown-reread"
+      "updated": "2026-12-27T04:54:00",
+      "worktree": ""
     },
     "dir-shared-lock": {
       "accepted": {
