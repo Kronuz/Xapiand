@@ -55281,7 +55281,7 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [
         "query-fixed-cost",
         "cert-ca-replace"
@@ -55291,7 +55291,7 @@
       "risk": "high",
       "status": "planned",
       "title": "query-fixed-cost's server-dependent halves: change 2's second condition and change 4's Server::shards skip",
-      "updated": "2026-12-26T09:22:54"
+      "updated": "2026-12-27T02:51:04"
     },
     "query-fixed-cost-table": {
       "accepted": {},
