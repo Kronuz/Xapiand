@@ -55,7 +55,8 @@ the caller says which deadline it waits under, and an API never makes its own.
 | manager.cc `follow_record_impl` | the resolve's bound | a request's path |
 | index_delete.cc `run`, a node-local index's delete | the delete's bound | a request's path |
 | index_delete.cc `drop_rest`, the settings deletion | `unrequested` | the local steps past the first drop, unrequested |
-| index_resolver_lru.cc `save_shards`, `save_settings`, `load_settings` | `unrequested` | shared work under SingleFlight; `.xapiand/indexes` is node-local and asks no root |
+| index_resolver_lru.cc `save_shards`, `save_settings`, `load_settings` | `unrequested` | detached work no one request owns (below); `.xapiand/indexes` is node-local and asks no root |
+| manager.cc `resolve_index_endpoints_impl`, `follow_record_impl`, `checked_settings`, into `IndexResolverLRU::resolve_index_settings(path, bound, ...)` | the resolve's bound | a request's path: its waits on the settings' read and save |
 | manager.cc `SchemaMoves::attributes` | `unrequested` | the schema move of a first token |
 | handler.cc `restore_documents`, main.cc `resolve_index_endpoints` | `unrequested` | the command line's dump and restore |
 
@@ -69,7 +70,7 @@ tests/test_request_deadline.cc checks that a call naming no bound does not compi
 | `ShardMap::found_here`, a placement's local founds one after another | the create's deadline: settled or past it, the rest answer unfounded at once |
 | `RpcWritePeers::forward_stream`, a streamed body forwarded to the leader | the request's deadline plus 1 s per MiB; a body that yields other than its length cancels the call |
 | `ShardEndpoint::take_turn`, an index's turn (src/database/pool.cc) | the pool's turn timeout (DB_TIMEOUT, 30 s) or the request's deadline, the earlier; past it `busy` (a 503). `unrequested` work (the autocommit, the shutdown's close, FLUSH) takes the timeout alone. Every caller names its bound and token: a `Shard`'s are its request's |
-| `ShardEndpoint::caught_up`, the group's quorum probe of a linearizable read, a refresh, and the turn after an ack=none write | the request's deadline, as a token into `read_applied` (`driver().read`): past it `not_available` (a 503). The apply that follows the probe (strata's `applied_at`) takes no token: see "Open" below |
+| `ShardEndpoint::caught_up`, the group's quorum probe of a linearizable read, a refresh, and the turn after an ack=none write | the request's deadline, as a token into `read_applied` (`driver().read`): past it `not_available` (a 503). The apply that follows the probe never parks: see "The apply after a read's probe" below |
 | `nudge`, this node's leave of a tombstone a write meets | one leave runs per path (`leaves`, a SingleFlight); a write that meets the tombstone while it runs joins it by the request's deadline, then reads the root. A peer's ask to leave (a relayed DELETE) runs its own leave: the ack's stamp orders the two |
 | `nudge`, a peer holder's ask to leave | min(the request's deadline, 5 s) |
 | `checkpoint_in_turn`, the turn a pinned proposer (an upload's chunks) takes for a checkpoint of a full log | the turn timeout and the request's token: the chunks stream in the client's time, before the deadline starts |
@@ -100,30 +101,41 @@ again on a fresh event, never on a set one. A 503 here never follows a committed
 is taken before any step of a delete (index-delete.md, "The delete intent").
 
 Tests (tests/test_index_delete.cc): a PUT behind a delete whose wait ends proceeds at once, not at
-its own deadline; a write behind a held delete answers 503 at its deadline and leaves `size()` as
+its own deadline; the same when the delete wakes past its deadline with no token callback run for it
+(the test seam `index_delete::counted` holds it after its count, so only the leave's own wake can
+wake the write); a write behind a held delete answers 503 at its deadline and leaves `size()` as
 before; a pass the same.
 
 ## Shared settings loads and saves (A8 W2, D208's shape)
 
-D208: shared work is `unrequested`; each requester waits under its own token. `settings_loads`
-(index_resolver_lru.cc) is a SingleFlight whose first caller runs the load inline, so a token can end
-a joiner's wait only: the leader's wait is the load itself, `unrequested` (a turn's 30 s behind a held
-`.xapiand/indexes`). D208's shape makes the load a flight's own work, run detached, and every caller,
-the first included, a joiner:
+D208: shared work is `unrequested`; each requester waits under its own token. An index's settings
+are read and saved by work detached from every request (`SingleFlight::join`, src/single_flight.h):
+the first requester posts the work to the pool's control loop and every requester, that one
+included, waits for it by its own bound (`bounded` in index_resolver_lru.cc: a token at the bound's
+deadline on the requester's host). Past its bound a requester answers 503 with Retry-After (`busy`);
+the work goes on to its end and publishes into the cache. Three flights take this shape:
 
-| State \ event | a requester arrives | the work ends (value or error) | a requester's token ends | the pool stops |
+- `settings_loads`, keyed by the index: a first use's read, shared by every use that misses the cache
+  meanwhile (D11's one read).
+- `settings_own`, keyed by a number per flight: a request's own reload (after a version conflict) and
+  its own save (`save_and_publish`: `save_settings` with its `save_shards`, then the cache). A save is
+  per request content, so no other request joins it.
+
+A requester answered 503 may still see its save land: the save runs to its end, stores the settings
+in the cache (unless an invalidation ran after the request's read), and a retry finds them saved.
+A token ends only its own requester's wait, never the shared work.
+
+| State \ event | a requester arrives | the work ends (value or error) | a requester's bound or token ends | the pool stops |
 |---|---|---|---|---|
-| none | the probe's cached value, no flight; else flying(1): the work starts detached (`unrequested`) | (none) | (none) | (none) |
-| flying(k) | joins: flying(k+1) | the value published to the cache first, then every joiner wakes with it; the flight is erased: none | that joiner leaves with 503 (busy, Retry-After) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's pins and turns end by their own tokens; its joiners wake with its error |
+| none | `settings_loads`: the probe's cached value as the work's, else flying(1), the work posted detached (`unrequested`); `settings_own`: always flying(1) | (none) | (none) | (none) |
+| flying(k) | `settings_loads` only: joins, flying(k+1) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
 
-What is watched: each joiner's own wake, set by the work's end or its token's callback. What a
-lookup answers: the probe the cache; `flights_` the running work. The leader-cancelled path
-(`Abandoned`, a joiner loading again) goes: no requester's token ends the work.
-
-`save_settings` (and its `save_shards`) is not shared: a PUT that places an index's shards saves its
-own settings, which its request applied, inline under `unrequested`. Under D208 it is detached work
-its requester waits for under its own token, and a PUT that leaves answers 503 while the save
-finishes; a retry finds the settings saved. Both are blocked (the journal's "Blocked on").
+What is watched: each waiter's own wake, set by the work's end or its token's callback. What a
+lookup answers: the probe the cache; `flights_` the running work. With no control loop (the
+shutdown, past `set_control(nullptr)`) the first requester runs the work inline, as `run`'s leader
+does. Tests (tests/test_node.cc): a first use whose bound passes while its load is held answers 503
+by its bound and a use that joined still gets the settings, read once; a save held past its
+request's bound answers 503 by it and the settings are saved afterwards.
 
 ## Every wait the gate matches (A4, A8)
 
@@ -195,7 +207,7 @@ or an RPC's path (its runner named), or is an exclusion: a holder doing bounded 
 | src/database/shard_group.cc | `cv.wait(lk` | `run_blocking` off the loop | exclusion: the caller's thread waits for local work (reviews' W4 list) |
 | src/database/shard_group.cc | `driver().state(` | a group's state read | exclusion: local CPU, no wait |
 | src/database/shard_group.cc | `group.read_applied([&]` | an open's catch-up and ready point | not a request's: the catalog's open (D208), each requester's pin waits by its token |
-| src/database/shard_group.cc | `read_applied([](prospect::index&)` | `caught_up` (W1) | the request's token; strata's `applied_at` takes it with group-read-token |
+| src/database/shard_group.cc | `read_applied([](prospect::index&)` | `caught_up` (W1) | the request's token into the probe; the apply after it never parks (below) |
 | src/database/replica_list.cc | `cv_.wait(` | the replica list's writer and checkpoint | exclusion: bounded local I/O (reviews' W4 list) |
 | src/database/schemas_lru.cc | `metadata_loads.run(` | a schema's shared read | a joiner its request's token; the leader's load its request's bound |
 | src/database/schemas_lru.cc | `foreign_loads.run(` | a foreign schema's shared read | a joiner its request's token; the leader's load its request's bound |
@@ -205,7 +217,8 @@ or an RPC's path (its runner named), or is an exclusion: a holder doing bounded 
 | src/engine/host.h | `now() + d_` | a task's sleep | its caller's duration |
 | src/engine/host.h | `cv_.wait` | the blocking host's idle loop | not a request's: a scheduler thread with nothing to run |
 | src/engine/strata/shard.cc | `now() + core.drain_timeout` | a close's drain of reader views | exclusion: bounded local work, the drain timeout |
-| src/index_resolver_lru.cc | `settings_loads.run(` | the shared settings load (W2) | blocked: no token; the shape above |
+| src/index_resolver_lru.cc | `settings_loads.join(` | the shared settings load (W2) | detached `unrequested` work; each requester its own bound, as a token |
+| src/index_resolver_lru.cc | `settings_own.join(` | a request's own settings reload or save (W2) | detached `unrequested` work; the requester its bound, as a token |
 | src/lua/processor.cc | `resident_lock.lock(token)` | a script's cached state | the request's token |
 | src/lua/processor.cc | `resident_lock.lock(task::cancel_token{})` | a script's cached state, tried | no wait: a try |
 | src/manager.cc | `task::current().now() +` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
@@ -220,8 +233,11 @@ Open rows, outside this quest's files:
 - src/cluster/membership_root.cc's directory reads (`applied`, the root's scan) call `read_applied`
   with no token: the membership's RPCs that reach them end by their askers' deadlines only.
 
-## Open
+## The apply after a read's probe (A8 W1)
 
-- strata's `group::read_applied` hands the token to the quorum probe only; its `applied_at` (the
-  replica's apply up to the read index) waits with none. At a leader that is local apply work; at a
-  follower it waits for entries from the leader. A token there is a strata change.
+strata's `group::read_applied` hands the request's token to the quorum probe (`driver().read`), and
+its `applied_at` (the replica's apply up to the read index) takes none. That apply is no wait: the
+consensus driver settles a read only once `applied_index() >= read_index` (consensus driver.h, the
+read's settle), and strata reports an entry applied only after its own apply, so `applied_at` finds
+the index applied when the probe answers and never parks. strata's group-read-token adds a token
+there as a guard only; W1 is met by the token `caught_up` passes.

@@ -591,9 +591,9 @@ XapiandManager::~XapiandManager() noexcept
 
 
 task::task<IndexSettings>
-XapiandManager::resolve_index_settings(std::string_view normalized_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
+XapiandManager::resolve_index_settings(std::string_view normalized_path, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
 {
-	return manager(true)->resolve_index_settings_impl(normalized_path, writable, settings, reload, rebuild, clear);
+	return manager(true)->resolve_index_settings_impl(normalized_path, bound, writable, settings, reload, rebuild, clear);
 }
 
 
@@ -1739,11 +1739,11 @@ XapiandManager::ready_to_end(bool notify)
 
 
 task::task<IndexSettings>
-XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
+XapiandManager::resolve_index_settings_impl(std::string_view normalized_path, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
 {
 	L_CALL("XapiandManager::resolve_index_settings_impl()");
 
-	return index_settings_resolver->resolve_index_settings(normalized_path, writable, settings, reload, rebuild, clear);
+	return index_settings_resolver->resolve_index_settings(normalized_path, bound, writable, settings, reload, rebuild, clear);
 }
 
 
@@ -1770,7 +1770,7 @@ recorded_endpoints(const Endpoint& endpoint, const std::string& index, std::size
 task::task<void>
 XapiandManager::follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound)
 {
-	const auto local = co_await index_settings_resolver->resolve_index_settings(index, false, nullptr, false, false, false);
+	const auto local = co_await index_settings_resolver->resolve_index_settings(index, bound, false, nullptr, false, false, false);
 	if (local.num_shards == shards && local.saved) {
 		co_return;
 	}
@@ -1798,7 +1798,7 @@ XapiandManager::follow_record_impl(const std::string& index, std::size_t shards,
 			{ "number_of_replicas", copies > 0 ? copies - 1 : 0 },
 		} },
 	});
-	co_await index_settings_resolver->resolve_index_settings(index, true, &follow, false, false, false);
+	co_await index_settings_resolver->resolve_index_settings(index, bound, true, &follow, false, false, false);
 }
 
 
@@ -1817,11 +1817,11 @@ recorded_shards(cluster::IndexShards read, const std::string& index)
 // The settings a writable resolve makes of an index's current ones for a request, or its refusal; writes nothing. The
 // current ones are the record's when the root names it (a loaded index of its count), else this node's.
 static task::task<IndexSettings>
-checked_settings(IndexResolverLRU& resolver, const std::string& index, const MsgPack* settings, const std::vector<cluster::ShardReplicas>& recorded)
+checked_settings(IndexResolverLRU& resolver, const std::string& index, cluster::WaitBound bound, const MsgPack* settings, const std::vector<cluster::ShardReplicas>& recorded)
 {
 	IndexSettings current;
 	if (recorded.empty()) {
-		current = co_await resolver.resolve_index_settings(index, false, nullptr, false, false, false);
+		current = co_await resolver.resolve_index_settings(index, bound, false, nullptr, false, false, false);
 	} else {
 		current.loaded = true;
 		current.num_shards = recorded.size();
@@ -1855,7 +1855,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, cluster::
 	}
 	IndexSettings requested;
 	if ((writable || creates) && clustered) {
-		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+		requested = co_await checked_settings(*index_settings_resolver, index, bound, settings, recorded);
 	}
 	if (creates && clustered) {
 		// The create's coordinator (docs/design/shard-group-host/join-leave.md, "Where the coordinator runs"): the
@@ -1887,7 +1887,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, cluster::
 			// request is checked against it before anything follows it.
 			recorded = recorded_shards(co_await cluster_server->shards(index, deadline), index);
 			if (!recorded.empty()) {
-				(void)co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+				(void)co_await checked_settings(*index_settings_resolver, index, bound, settings, recorded);
 			}
 		}
 	}
@@ -1900,7 +1900,7 @@ XapiandManager::resolve_index_endpoints_impl(const Endpoint& endpoint, cluster::
 	if (cached) {
 		endpoints = std::move(*cached);
 	} else {
-		endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+		endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, bound, writable, settings);
 	}
 	if (!recorded.empty()) {
 		endpoints = recorded_endpoints(endpoint, index, recorded.size());

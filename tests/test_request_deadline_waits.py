@@ -30,7 +30,7 @@ PATTERNS = [
     r"take_turn\(",
     r"now\(\) \+",
 ]
-# SingleFlight joins: `NAME.run(` for every SingleFlight that src declares, found from the type.
+# SingleFlight joins: `NAME.run(` and `NAME.join(` for every SingleFlight that src declares, found from the type.
 FLIGHT = re.compile(r"SingleFlight<.*>\s+(\w+)\s*;")
 COMMENT = re.compile(r"^\s*(//|\*|/\*)")
 # A declaration or a definition's head names a wait without waiting; a log line names one in its text.
@@ -45,7 +45,7 @@ def sources(root: Path) -> list[Path]:
 
 def matches(root: Path) -> list[tuple[str, int, str]]:
     flights = sorted({m.group(1) for p in sources(root) for m in FLIGHT.finditer(p.read_text(errors="replace"))})
-    joins = [rf"\b({'|'.join(flights)})\.run\("] if flights else []
+    joins = [rf"\b({'|'.join(flights)})\.(run|join)\("] if flights else []
     gate = re.compile("|".join(f"(?:{p})" for p in PATTERNS + joins))
     found = []
     for path in sources(root):

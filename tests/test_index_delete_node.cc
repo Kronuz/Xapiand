@@ -543,7 +543,7 @@ void test_a_settings_load_across_a_delete_caches_nothing() {
 		co_return;
 	};
 	// A reload (a resolve's retry after a version conflict) reads the settings as they are, while they are cached.
-	std::thread reader([&] { engine::sync_wait(resolver.resolve_index_settings("stset", false, nullptr, true, false, false)); });
+	std::thread reader([&] { engine::sync_wait(resolver.resolve_index_settings("stset", cluster::unrequested, false, nullptr, true, false, false)); });
 	CHECK(eventually([&] { return reached.is_set(); }));
 	const auto deleted = call("DELETE", "/stset/");
 	reader.join();

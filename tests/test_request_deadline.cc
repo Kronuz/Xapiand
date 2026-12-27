@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "cluster/deadline.h"
@@ -46,6 +47,12 @@ concept resolves = requires(Args&&... args) { XapiandManager::resolve_index_endp
 static_assert(resolves<const Endpoint&, cluster::WaitBound>, "FAIL: resolve_index_endpoints takes the caller's bound");
 static_assert(!resolves<const Endpoint&>, "FAIL: resolve_index_endpoints makes its own bound when the caller names none");
 static_assert(!resolves<const Endpoint&, bool>, "FAIL: resolve_index_endpoints makes its own bound when the caller names none");
+
+template <typename... Args>
+concept settles = requires(Args&&... args) { XapiandManager::resolve_index_settings(std::forward<Args>(args)...); };
+static_assert(settles<std::string_view, cluster::WaitBound>, "FAIL: resolve_index_settings takes the caller's bound");
+static_assert(!settles<std::string_view>, "FAIL: resolve_index_settings waits on its read and save with no bound");
+static_assert(!settles<std::string_view, bool>, "FAIL: resolve_index_settings waits on its read and save with no bound");
 
 task::scheduler_ref on(task::inline_scheduler& scheduler) { return task::scheduler_ref::of(scheduler); }
 

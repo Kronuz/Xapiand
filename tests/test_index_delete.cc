@@ -1232,6 +1232,50 @@ void test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once() {
 	CHECK_EQ(gates.size(), 0u);
 }
 
+// A8 G1: a delete that wakes past its deadline (held at `counted`, so no token callback ran for it) leaves and wakes
+// the write that queued behind it meanwhile: the write takes the gate at once, not at its own deadline.
+void test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once() {
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto first = engine::sync_wait(gates.write("k", cluster::unrequested, {}));
+	std::atomic<bool> held{false};
+	std::atomic<bool> go{false};
+	index_delete::counted = [&](std::string_view) -> task::task<void> {
+		held = true;
+		while (!go.load()) {
+			std::this_thread::sleep_for(10ms);   // the delete's own thread, under sync_wait
+		}
+		co_return;
+	};
+	std::atomic<bool> removal_busy{false};
+	std::thread remover([&] { removal_busy = busy([&] { engine::sync_wait(gates.remove("k", until(200ms), {})); }); });
+	while (!held.load()) {
+		std::this_thread::sleep_for(10ms);
+	}
+	std::atomic<bool> second_busy{false};
+	std::atomic<std::int64_t> second_ms{-1};
+	IndexGates::hold later;
+	std::chrono::steady_clock::time_point woken;
+	std::thread writer([&] {
+		second_busy = busy([&] { later = engine::sync_wait(gates.write("k", until(3s), {})); });
+		second_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - woken).count();
+	});
+	std::this_thread::sleep_for(500ms);   // the write waits behind the counted delete, whose deadline passes
+	woken = std::chrono::steady_clock::now();
+	go = true;
+	remover.join();
+	writer.join();
+	index_delete::counted = nullptr;
+	CHECK_TRUE(removal_busy.load());   // the write that holds it kept the delete out past its deadline
+	CHECK_FALSE(second_busy.load());   // the delete's leave woke the write
+	CHECK_LT(second_ms.load(), 1000);  // at the leave, not at its own deadline (3 s)
+	CHECK_EQ(gates.size(), 1u);
+	CHECK_TRUE(gates.quiet());
+	later.release();
+	first.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
 // A8 G1: a write behind a delete that holds the gate answers busy at its deadline and leaves the gate as it was.
 void test_a_gate_wait_of_a_write_ends_by_its_deadline() {
 	ControlLoop loop;
@@ -2029,6 +2073,7 @@ int main(int argc, char** argv) {
 		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
 		{"test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once", test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once},
+		{"test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once", test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once},
 		{"test_a_gate_wait_of_a_write_ends_by_its_deadline", test_a_gate_wait_of_a_write_ends_by_its_deadline},
 		{"test_a_gate_wait_of_a_pass_ends_by_its_deadline", test_a_gate_wait_of_a_pass_ends_by_its_deadline},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},

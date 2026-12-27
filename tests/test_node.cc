@@ -76,6 +76,7 @@
 #include "reserved/schema.h"        // for RESERVED_SCHEMA
 #include "xapiand_strings.hh"       // for strings::format
 #include "database/shard.h"
+#include "cluster/bounds.h"         // for cluster::testing::Bounds
 #include "cluster/deadline.h"       // for std::chrono::seconds(6)
 #include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
@@ -658,12 +659,12 @@ static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&] {
-				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once"));
+				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once", cluster::unrequested));
 				(void)settings;
 				++done;
 			});
 		}
-		CHECK(eventually([&] { return manager()->index_settings_resolver->waiting() == N - 1; }));
+		CHECK(eventually([&] { return manager()->index_settings_resolver->waiting() == N; }));   // the first one too
 		CHECK_EQ(manager()->index_settings_resolver->loads() - loads_before, 1u);
 		CHECK_EQ(done.load(), 0);
 	}
@@ -692,7 +693,7 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 	std::vector<std::thread> threads;
 	for (int i = 0; i < N; ++i) {
 		threads.emplace_back([&] {
-			auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_paused"));
+			auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_paused", cluster::unrequested));
 			(void)settings;
 			++done;
 		});
@@ -706,6 +707,99 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 	resolver.before_settings_claim = nullptr;
 	CHECK_EQ(done.load(), N);
 	CHECK_EQ(resolver.loads() - loads_before, 1u);   // the paused call read nothing
+}
+
+// A8 W2: the outcome of `fn`, timed: whether it answered busy (a 503 with Retry-After), and when.
+struct Timed {
+	bool busy = false;
+	std::chrono::steady_clock::duration took{};
+};
+
+template <typename F>
+static Timed timed(F&& fn) {
+	Timed outcome;
+	const auto start = std::chrono::steady_clock::now();
+	try {
+		fn();
+	} catch (const engine::Error& error) {
+		outcome.busy = error.kind == engine::errc::busy;
+		if (!outcome.busy) { throw; }
+	}
+	outcome.took = std::chrono::steady_clock::now() - start;
+	return outcome;
+}
+
+// Sets `gate` once `done` holds or after `limit`: a held seam that a wait which never ends cannot keep forever.
+static std::thread releaser(task::event& gate, const std::atomic<bool>& done, std::chrono::milliseconds limit = 3s) {
+	return std::thread([&gate, &done, limit] {
+		const auto until = std::chrono::steady_clock::now() + limit;
+		while (!done.load() && std::chrono::steady_clock::now() < until) {
+			std::this_thread::sleep_for(10ms);
+		}
+		gate.set();
+	});
+}
+
+// A8 W2: a first use whose bound passes while the shared settings load it started is held answers busy by its bound;
+// the load is no one use's, so a later use that joined it gets its settings, read once.
+static void test_a_first_use_of_index_settings_leaves_the_load_by_its_bound() {
+	Watchdog watchdog("settings load by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	const auto loads_before = resolver.loads();
+	const auto joined_before = resolver.joined();
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_store = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> first_done{false};
+	auto release = releaser(gate, first_done);
+	Timed first;
+	std::thread first_use([&] {
+		first = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_load_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms))); });
+		first_done = true;
+	});
+	CHECK(eventually([&] { return reached.load(); }));   // the first use's load is held
+	std::atomic<bool> second_done{false};
+	std::thread second_use([&] {
+		(void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_load_held", cluster::unrequested));
+		second_done = true;
+	});
+	CHECK(eventually([&] { return resolver.joined() - joined_before == 1; }));
+	first_use.join();
+	CHECK_TRUE(first.busy);                   // by its bound (0.8 s), not at the load's end (3 s)
+	CHECK_LT(first.took, 2s);
+	release.join();
+	second_use.join();
+	resolver.before_settings_store = nullptr;
+	CHECK_TRUE(second_done.load());           // the load went on without the first use
+	CHECK_EQ(resolver.loads() - loads_before, 1u);
+}
+
+// A8 W2: a write whose settings save is held past its bound answers busy by it; the save is detached from it, so it
+// still lands, and the settings are saved and cached afterwards.
+static void test_a_settings_save_past_its_bound_answers_busy_and_lands() {
+	Watchdog watchdog("settings save by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_save = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> done{false};
+	auto release = releaser(gate, done);
+	const auto outcome = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_save_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms), true)); });
+	done = true;
+	release.join();
+	CHECK_TRUE(reached.load());
+	CHECK_TRUE(outcome.busy);                 // by its bound (0.8 s), not at the save's end (3 s)
+	CHECK_LT(outcome.took, 2s);
+	CHECK(eventually([&] {                    // the save went on to its end: a later read finds it saved
+		return engine::sync_wait(XapiandManager::resolve_index_settings("w2_save_held", cluster::unrequested)).saved;
+	}));
+	resolver.before_settings_save = nullptr;
 }
 
 // Late uses are served from the cache and load nothing.
@@ -2091,7 +2185,7 @@ static void test_the_control_loop_is_free_during_a_settings_load() {
 		HoldTurn hold(entry.entry(), WRITE);
 		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](std::atomic<bool>& resolved) -> task::task<void> {
-			co_await XapiandManager::resolve_index_settings("slow_settings");
+			co_await XapiandManager::resolve_index_settings("slow_settings", cluster::unrequested);
 			resolved = true;
 		}(resolved));
 		CHECK(eventually([&] { return manager()->index_settings_resolver->loads() >= 1; }));
@@ -2504,12 +2598,12 @@ static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	Watchdog watchdog("stale shard count");
 	create_index("stale_count", 3);
 	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, cluster::unrequested));
-	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
+	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", cluster::unrequested));
 	CHECK_EQ(settings.num_shards, 2u);
 	CHECK_EQ(settings.num_replicas_plus_master, 1u);
 	CHECK(settings.saved);
 	CHECK_EQ(endpoints_of("stale_count").size(), 2u);
-	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", false, nullptr, true));
+	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", cluster::unrequested, false, nullptr, true));
 	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
 }
 
@@ -4098,7 +4192,7 @@ static void test_a_new_index_gets_the_replicas_asked_below_and_above_the_default
 		if (asked) {
 			settings = MsgPack({{ "_settings", MsgPack({{ "number_of_shards", static_cast<int>(opts.num_shards) }, { "number_of_replicas", *asked }}) }});
 		}
-		auto result = engine::sync_wait(XapiandManager::resolve_index_settings(path, false, settings ? &*settings : nullptr));
+		auto result = engine::sync_wait(XapiandManager::resolve_index_settings(path, cluster::unrequested, false, settings ? &*settings : nullptr));
 		std::vector<size_t> sizes;
 		for (const auto& shard : result.shards) {
 			sizes.push_back(shard.nodes.size());
@@ -4646,6 +4740,8 @@ int main(int argc, char** argv) {
 		{"test_a_call_paused_before_claiming_the_metadata_load_loads_nothing", test_a_call_paused_before_claiming_the_metadata_load_loads_nothing},
 		{"test_concurrent_first_uses_of_index_settings_load_them_once", test_concurrent_first_uses_of_index_settings_load_them_once},
 		{"test_a_call_paused_before_claiming_the_settings_load_loads_nothing", test_a_call_paused_before_claiming_the_settings_load_loads_nothing},
+		{"test_a_first_use_of_index_settings_leaves_the_load_by_its_bound", test_a_first_use_of_index_settings_leaves_the_load_by_its_bound},
+		{"test_a_settings_save_past_its_bound_answers_busy_and_lands", test_a_settings_save_past_its_bound_answers_busy_and_lands},
 		{"test_a_cached_schema_is_not_loaded_again", test_a_cached_schema_is_not_loaded_again},
 		{"test_a_cluster_schema_change_replaces_the_record_not_the_shards", test_a_cluster_schema_change_replaces_the_record_not_the_shards},
 		{"test_concurrent_cluster_schema_changes_both_land", test_concurrent_cluster_schema_changes_both_land},

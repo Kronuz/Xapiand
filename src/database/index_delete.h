@@ -164,6 +164,10 @@ private:
 };
 inline Seam step;
 
+// Test seam: awaited by a delete's gate wait with its path once it counts itself (later writes wait behind it) and
+// before its first check, so a test holds it awake past its deadline.
+inline Seam counted;
+
 // Test seam: called with each peer holder a nudge asks to leave and the ask's deadline, before the ask (a holder down
 // is not asked).
 inline std::function<void(std::uint64_t node, std::chrono::steady_clock::time_point deadline)> asking;

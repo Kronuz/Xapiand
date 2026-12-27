@@ -217,7 +217,7 @@ private:
 	bool is_running_loop() const { return _running_loop.load(std::memory_order_relaxed); }
 
 
-	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
+	task::task<IndexSettings> resolve_index_settings_impl(std::string_view normalized_slashed_path, cluster::WaitBound bound, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
 	task::task<Endpoints> resolve_index_endpoints_impl(const Endpoint& endpoint, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool creates, std::vector<cluster::ShardReplicas>* recorded, bool relayed);
 	task::task<void> follow_record_impl(const std::string& index, std::size_t shards, std::size_t copies, cluster::WaitBound bound);
 	void invalidate_settings_impl(const std::string& uri);
@@ -282,7 +282,9 @@ public:
 		_manager.reset();
 	}
 
-	static task::task<IndexSettings> resolve_index_settings(std::string_view normalized_path, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
+	// `bound`, required: the caller's, as resolve_index_endpoints' below; its waits on the settings' read and save end
+	// by it.
+	static task::task<IndexSettings> resolve_index_settings(std::string_view normalized_path, cluster::WaitBound bound, bool writable = false, const MsgPack* settings = nullptr, bool reload = false, bool rebuild = false, bool clear = false);
 
 	// `creates`: the request creates the index when it is missing, so a cluster places it at the root first.
 	// `recorded`, when given: the root record's shards the endpoints came from (empty with no record, or no cluster).

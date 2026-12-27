@@ -237,6 +237,7 @@ IndexGates::remove(std::string path, cluster::WaitBound bound, task::cancel_toke
 		++entries_[path].removers;
 		removes_.fetch_add(1, std::memory_order_acq_rel);
 	}
+	co_await index_delete::counted(path);
 	std::shared_ptr<task::event> wake;
 	for (;;) {
 		std::shared_ptr<task::event> wait;
