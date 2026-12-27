@@ -19393,6 +19393,18 @@
         "todo": "99264878"
       },
       "text": "to do, critical path first:\ntodo: finish cert-ca-replace (nothing moved it for 65 min: ready for review at 0c027124e (round 14 jobs ended: all pass or fail as they must, except stall-control 261227-114012-418756, the A9 record-read 503 the architecture ruling accepts; CI 52146683499's TSan unit rerun pending, same A9 case); to land: criteria without evidence at 36acf9746b6b: A1 (A1: 261227-114012-418756 failed (exit 8) at the code of 36acf9746b6b: a commit that changes that code clears it, or the lead's `land --waive 261227-114012-418756 --reason R`; `campaign status cert-ca-replace` lists them); new): `campaign status cert-ca-replace`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T14:44:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T14:44:28",
+      "by": "lead",
+      "closed": "noted: no API or wire change; no ordering needed",
+      "id": "msg-1522",
+      "text": "Detent's crossing-dials (consensus links.h: counts_here since.rotation >= rotations_, crossed dials settle to one link, D271, no wire change) and hunt-peers-late-append-tsan (peers_test.cc only) are about to land on consensus main; campaign check lists both as changing consensus:rpc-lane, which consensus-spki-pin consumes. No API or wire change in either."
     }
   ],
   "pins": [
