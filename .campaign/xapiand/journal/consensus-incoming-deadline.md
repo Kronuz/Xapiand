@@ -1,6 +1,6 @@
 # consensus-incoming-deadline: journal
 
-State: ready for review
+State: waiting on jobs 261227-071610-e492b4 261227-071613-dc0056 261227-071615-4fa200 and CI on consensus:5a6c7e8 (pushed)
 Quest: .campaign/xapiand/quests/consensus-incoming-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,7 +16,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Submit A1 (+ fails-without at both mutants) and A2 jobs; push; verify CI.
+1. Wait for the three jobs and CI (macos-arm64, linux-asan-ubsan); run `campaign verify consensus-incoming-deadline --for A2` once CI is green.
 
 ## Blocked on
 
@@ -33,7 +33,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261227-071610-e492b4 (lane-only at 5a6c7e8); fails-without: 261227-071613-dc0056 (raw timeout_ms mutant), 261227-071615-4fa200 (now() mutant) |
+| A2 | CI suite checks (macos-arm64, linux-asan-ubsan), verify queued |
+| A3 | CI at 5a6c7e8 |
 
 ## Result
 
