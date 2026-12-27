@@ -18908,6 +18908,21 @@
         ]
       },
       "text": "query-fixed-cost landed: unlocks query-fixed-cost-table; speed-floor (until query-fixed-cost, engine-stage-split, retired-segments-linger met: `campaign set speed-floor status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T18:16:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T18:16:10",
+      "by": "campaign",
+      "closed": "query-fixed-cost-table parked on the owner's pending release-scope answer",
+      "id": "msg-1490",
+      "settles": {
+        "todo": "c0011a50"
+      },
+      "text": "to do, critical path first:\ntodo: start query-fixed-cost-table (launchable; new): `campaign start query-fixed-cost-table`, or park it with a reason"
     }
   ],
   "pins": [
