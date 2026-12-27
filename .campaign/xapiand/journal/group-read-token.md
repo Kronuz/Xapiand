@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: waiting on jobs 261227-092343-8e659a 261227-092347-8a4f52 261227-092351-133c8d
+State: blocked on lead: the quest's premise (Blocked on: options 1-3); round 1's jobs passed, CI running at strata:20fd03c8
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,8 +20,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Jobs: A1 head + mutant, A2 read-race; push; `campaign verify group-read-token --for A2`.
-2. The lead rules on "Blocked on" below; the round is evidenced for option 1 either way.
+1. The lead rules on "Blocked on" below; under option 1 the round is evidenced, CI pending.
+2. Pushed strata:20fd03c8; CI (suite macos-arm64, linux-tsan) running: check `campaign brief`.
 
 ## Blocked on
 
@@ -58,15 +58,21 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | job 261227-092343-8e659a (follower-read-cancel at strata:20fd03c8); fails-without job 261227-092351-133c8d at mutant strata:7587f7e7 (applied_at drops its token) |
-| A2 | job 261227-092347-8a4f52 (read-race 1000 rounds); CI suite and linux-tsan at strata:20fd03c8 (pushed; `campaign verify --for A2` queued) |
-| A3 | CI green at the landed commit |
+| A1 | 261227-092343-8e659a; fails without: 261227-092351-133c8d |
+| A2 | 261227-092347-8a4f52; CI suite and linux-tsan at strata:20fd03c8 (running) |
+| A3 | CI at 20fd03c8082b: running |
+
+Job logs: 8e659a "read ended in 0.074 ms (0 parked in readers_), the apply wait in 0.078 ms";
+8a4f52 "1000 rounds, 413 woken by apply, 587 cancelled"; 133c8d (mutant) fails 4 checks of the
+apply wait, while its read_applied half passes: the probe, not readers_, holds the read.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+strata:20fd03c8: `applied_at(index, token)`; the waiter's readers_ entry is the claim (wake,
+refusal or cancel posts the one resume); `reads_waiting()`; test hook `wait_applied`. How it works:
+strata docs/mechanisms/replication-group.md, "A linearizable read". Open: the premise ruling
+(Blocked on); install activation stores applied_ without wake_readers (moot while the wait never
+parks; the next entry's wake covers it).
 
 ## Rulings I made
 
