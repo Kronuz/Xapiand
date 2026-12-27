@@ -37802,6 +37802,8 @@
     "group-read-token": {
       "accepted": {},
       "after": [],
+      "base": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+      "branch": "quest/xapiand/group-read-token",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -37822,6 +37824,7 @@
         "test/group/lifetime_test.cc",
         "docs/mechanisms/replication-group.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/group-read-token",
       "landed": [],
       "lenses": [
         "correctness"
@@ -37833,9 +37836,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata group::read_applied's apply wait ends by its token",
-      "updated": "2026-12-27T08:53:10"
+      "updated": "2026-12-27T08:53:18",
+      "worktree": "../strata-wt/xapiand/group-read-token"
     },
     "group-sim": {
       "accepted": {},
