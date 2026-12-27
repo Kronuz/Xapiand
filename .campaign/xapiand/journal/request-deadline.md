@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-075258-3053cf 261227-075300-13b816 261227-075302-d1f37d 261227-075305-7c8a9f 261227-075307-80fd97 261227-075310-d1504e (round 2 at Xapiand:3aa85b810)
+State: round 2 passed at Xapiand:3aa85b810 (A6, A8 W3, A5 S10-S12); next round 3 (a fresh agent); A6's suite and A8 W1/W4 wait on msg-1501, msg-1502
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -61,11 +61,7 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-1. Round 2's jobs (code Xapiand:3aa85b810; local runs passed, and each mutant failed locally): mutants
-   mutant/request-deadline/a6-default (Xapiand:3a18e410e, `static assertion failed ... FAIL: resolve_index_endpoints
-   makes its own bound`), w3-room (Xapiand:670d4a9b7, `FAIL test_request_deadline.cc:76: CHECK(cancelled)`),
-   s10-chain (Xapiand:5525f35ea, `FAIL test_shard_map.cc:550`), s11-count (Xapiand:3f1f1aaa0, `terminating ...
-   logic_error: shard rpc: push past the stream's total`).
+1. Round 2 passed (Evidence). Mutant branches mutant/request-deadline/{a6-default,w3-room,s10-chain,s11-count}.
 2. Round 3: A8 W1, W4 (need pool.h, shard_group.h: msg-1502), W2 (settings loads under the requester's token: a
    detached load, D208's shape; design first), G1 and N1 (index_delete; G1 adds a gate event: lifecycle table first),
    A5 S13, A3 N-h (fan_view: each relay takes what remains; needs a slow-shard hook for its test), A4's table, A3 N-g.
@@ -98,9 +94,9 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 | A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; passed). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
-| A5 | S10, S11: 261227-075300-13b816 (shard_map place, route bounds; pending); fails without: 261227-075307-80fd97 (s10-chain), 261227-075310-d1504e (s11-count) (pending). S12: TSan in CI. S13: round 3 |
-| A6 | 261227-075258-3053cf (test_request_deadline, static; pending); fails without: 261227-075302-d1f37d (a6-default, pending). Suite blocked on msg-1501 |
-| A8 | W3: 261227-075258-3053cf (pending); fails without: 261227-075305-7c8a9f (w3-room, pending). W1, W2, W4, G1, N1: round 3 |
+| A5 | S10, S11: 261227-075300-13b816 (shard_map place, route bounds; passed); fails without: 261227-075307-80fd97 (s10-chain, `FAIL test_shard_map.cc:550`), 261227-075310-d1504e (s11-count, `logic_error: shard rpc: push past the stream's total`, ctest failed). S12: TSan in CI. S13: round 3 |
+| A6 | 261227-075258-3053cf (test_request_deadline, static; passed); fails without: 261227-075957-7d64ce (a6-default, `FAIL test_request_deadline.cc: its static_asserts refuse ...`; 261227-075302-d1f37d failed only because the compiler's line was not a FAIL line). Suite blocked on msg-1501 |
+| A8 | W3: 261227-075258-3053cf (passed); fails without: 261227-075305-7c8a9f (w3-room, `FAIL test_request_deadline.cc:76: CHECK(cancelled)`). W1, W2, W4, G1, N1: round 3 |
 | A9 | 261227-070708-671826 (test_request_deadline.py, passed); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, passed); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival, `FAIL: relayed: a 8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body` |
 | A7 | <CI at the head> |
 
