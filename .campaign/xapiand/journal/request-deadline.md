@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-084213-6cd402 261227-084228-5b8f8a 261227-084243-ef8acb 261227-084249-0d8bdc 261227-084256-2b8225 261227-084303-f9dbfb 261227-084416-56bf3e 261227-084424-f3fe68 261227-084430-772b15 (round 3 at Xapiand:d226bc053); G1 and W2 wait on the lead's design check of their lifecycle tables
+State: ready for review at Xapiand:18911214c (round 4: G1, N1/S13 tests, A4 gate; W2, W1 apply half, N-g blocked)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -61,32 +61,38 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-0. Run ends on round 3 jobs (>40 min queued). Done at 08:56: 261227-084213-6cd402 passed, 261227-084228-5b8f8a failed
-   without the fix as it must (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084424-f3fe68 passed. Next agent:
-   read the rest, fill Evidence, then G1 and W2 after the lead's design check, then the blocked tests and N-g.
-1. Round 3 (done, Xapiand:d226bc053): required bounds in the widened tests and Shard (msg-1501); W1, W4 (take_turn at
-   min(turn_timeout, bound), caught_up under the bound's token, every caller names bound and token; msg-1502); N1 and
-   S13's code (nudge: peer asks at min(bound, now + 5 s), this node's inline leave deduped through `leaving`); N-h's code
-   (fan_view relays take what remains). Build, targeted tests, mutants.
-2. G1: lifecycle table in docs/mechanisms/request-deadline.md "The index gate's waits end": design check first.
-3. W2: SingleFlight's leader runs the load inline, so a token covers joiners only; D208's shape needs a detached leader
-   (a new state for the flight): lifecycle table and design check before code.
-4. Tests still to write: N1/S13 (tests/test_index_delete_node.cc, outside the set), N-h (a slow-shard seam and a
-   cluster case), A3 N-g against consensus-incoming-deadline.
+0. Round 4 (this run): G1 built (gates take bound and token, the lead's table; three tests, three mutants); N1 and S13
+   tests on the delete's seams (index_delete::step, new index_delete::asking) with mutants; handler.h's stale
+   `group_proposer` deleted; A4's table closure-first with its gate tests/test_request_deadline_waits.py; W2's table
+   written, the build blocked (below); A6 and A9 mutants re-made at the head; then `campaign verify`.
+1. Round 3's jobs still pending at d226bc053: 261227-084249-0d8bdc, 261227-084256-2b8225, 261227-084416-56bf3e,
+   261227-084430-772b15: read them when they end; never rerun.
+2. After the blocks clear: W2 (SingleFlight with detached work; detached save), W1's apply half (strata pin bump),
+   N-g (consensus-incoming-deadline), the two open rows of A4's table.
 
 ## Blocked on
 
-- N1/S13 tests: their cluster fixture (a node with a cluster server, `index_delete::gone`, `met`) is
-  tests/test_index_delete_node.cc, outside the set: widen it.
-- W1's apply half: strata `group::read_applied` passes its token to the quorum probe only; `applied_at` waits with none
-  (a strata change; noted under "Open" in the mechanism note). Options: strata takes the token there (recommended), or
-  the A4 table lists it as an exclusion (local apply at a leader).
+- W2 (A8): D208's shape needs the flight's work detached, so the first caller joins like the others under its own
+  token; SingleFlight's leader runs the load inline (src/single_flight.h, outside the set). Lifecycle table in
+  docs/mechanisms/request-deadline.md "Shared settings loads and saves". Options: (a) widen the set to
+  src/single_flight.h and tests/test_single_flight* and build the table as written: settings_loads runs its load
+  detached, every caller joins with its token (recommended); (b) A4 lists `settings_loads.run(` as an exclusion
+  (local `.xapiand/indexes` read), which the lead's ruling forbids unless the holder is bounded local I/O (it is
+  not: it waits a turn behind other holders). `save_settings`/`save_shards` is per request content, not shared: a
+  shape D208 does not settle. Options: (1) the save runs detached `unrequested`, its PUT waits under its token and
+  answers 503 past it, the save finishes and a retry finds it saved (recommended); (2) keep it inline under the
+  turn's 30 s as an exclusion. Both a lead ruling.
+- W1's apply half: waits on group-read-token (strata `read_applied`'s `applied_at` takes the token) and the strata
+  pin bump, which waits with the consensus bump for cert-ca-replace to free the root CMakeLists.txt.
+- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands after Detent's TSan fix; no ref to build the
+  use site against yet. The consensus pin bump waits as above.
+- A4's open rows (outside the set): src/cluster/server.cc's control routes bound their asks by a fixed 5 s;
+  src/cluster/membership_root.cc's directory reads call `read_applied` with no token. Options: widen the set or a
+  follow-up quest (recommended: a follow-up, membership is not a request path's data).
+- tests/test_index_delete_mutants.sh (outside the set) `no-gate` matches `gates().remove(path)`, which no line has
+  since leave's gate (it already matched two lines): it reports "not applied". Its pattern wants
+  `remove(path, bound, cancel)`.
 - New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
-- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands first; the consensus pin bump in the root
-  CMakeLists.txt waits for it and for cert-ca-replace, which holds that file.
-- src/database/handler.h:412 still declares `group_proposer(ShardGroup&, Proposer)`, now defined nowhere: the definition
-  takes the request's token (`group_proposer(ShardGroup&, Proposer, task::cancel_token)`, declared in shard_group.h).
-  Exact change: delete handler.h:410-412 (the comment and the old declaration).
 
 ## Evidence
 
@@ -125,10 +131,27 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
   above 30 s). Callers with no request (autocommit, settle_merges, shutdown close, FLUSH) pass `unrequested`.
 - W1: `caught_up(bound, cancel)` arms the bound as a token into `read_applied`; past it `not_available`. Only the quorum
   probe takes it; strata's `applied_at` does not (Blocked on).
+- G1: `IndexGates(timers)` arms each waiter's deadline on the pool's control loop, so a gate taken on a thread with
+  no host (a request's reactor) still ends by its bound; tests build the gates on their own ControlLoop.
+- G1: past its token a waiter acquires when the gate is free at that moment (the check under `mtx_` comes first);
+  else a write, an entered write or a pass only stops waiting, and a delete leaves as `release` does.
+- G1: schemas_lru's foreign gates take the handler's bound and no token (the handler carries none); search_views'
+  pass_gates takes `bound_of(request)` and http's cancel token; a requested leave's gate its bound, a detached one's
+  none.
+- N1, S13 tests use the delete's own seams, not `replica_step` (which only founds and joins await: a leave runs
+  neither): S13 holds the delete's leave at `index_delete::step` "acking"; N1 records each peer ask's deadline through
+  a new seam `index_delete::asking`, called before the ask.
+- A4's gate is a script, tests/test_request_deadline_waits.py: every src line its patterns match is named by a row
+  (file plus a text of its line) and every row names a line; declarations, definition heads and L_CALL lines are not
+  waits. Rows say "not a request's" with their runner for membership, start and shutdown waits.
 - W4 pinned proposer: `checkpoint_in_turn(token)` waits by the turn timeout and the request's token, no deadline: an
   upload's chunks stream in the client's time (A9). The token travels through `group_proposer(group, proposer, token)`,
   declared in shard_group.h because handler.h is outside the set; in-turn proposers pass `{}` (no turn wait).
-- N1/S13: one change in `nudge`: peer asks at `min(bound.deadline(), now + 5 s)`, and this node's inline leave goes
-  through the `leaving` set, so a leave already running (met's or another request's) is not run again.
+- N1/S13: `nudge`'s peer asks at `min(bound.deadline(), now + 5 s)`. Round 3 skipped this node's leave when one ran,
+  which broke test_a_write_during_a_delete_waits_for_it (the write answered 503 at once instead of waiting for the
+  delete). Round 4: this node's leave is one SingleFlight per path (`leaves`, `leave_once`): met, reconcile and a
+  nudge start or join it, a nudge's join ends by the request's deadline (an Expiry token); met still returns at once
+  while one runs (`leaving`). A peer's ask (run with coordinator false, a relayed DELETE) runs its own leave: R6's
+  test_a_stale_leave_keeps_a_recreated_index needs two leaves, which the ack's stamp orders.
 - N-h: each fan_view relay takes what remains (the journal's design); test seam XAPIAND_PART_VIEW_DELAY="K=MS" delays
   the serving of shard K's info part.
