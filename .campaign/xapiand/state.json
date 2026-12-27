@@ -19243,6 +19243,21 @@
         "todo": "dae7af9b"
       },
       "text": "to do, critical path first:\ntodo: resume group-read-token (its jobs ended: waiting on CI at strata:20fd03c8 (premise answered: option 1); round 1's jobs passed; new): `campaign status group-read-token`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T11:03:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T11:03:26",
+      "by": "campaign",
+      "closed": "CI rerun green; landing",
+      "id": "msg-1513",
+      "settles": {
+        "todo": "59657eca"
+      },
+      "text": "to do, critical path first:\ntodo: resume consensus-incoming-deadline (its jobs ended: waiting on CI run 52126054323 (Kronuz/consensus) at consensus:b6a9f50 (main merged); its linux-tsan failed only rotate_stream-both, pre-existing on main (Detent hunt row), rerun by the lead; A1 jobs done; new): `campaign status consensus-incoming-deadline`, or park it with a reason"
     }
   ],
   "pins": [
