@@ -1,55 +1,15 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:18911214c (round 4 jobs ended; suite green); W2, W1 apply half, N-g blocked; g1-wake mutant survives (below)
+State: ready for review at Xapiand:0bec7a579 (round 5: g1-wake seam, W2 detached settings work, W1 met)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
-## Design (one paragraph per criterion; sites at master 6c26ac763)
+## Design
 
-- A1, A2 (moved back to cluster by D205): already on master. `ShardMap::replace_attributes(..., deadline)`
-  (shard_map.cc:607, shard_map.h:130) and the shares `possible(...)` (write_route.cc:298) and `waits`
-  (search.cc:201); tests test_search.cc:755 `rf1_share`, test_shard_map.cc. Evidence here is their tests rerun
-  at this head; no code.
-- A9 (this round): the deadline counts from when the body is complete. `deadline_of` =
-  `max(begins, received) + request_budget` (search_views.cc:163); `Request::received` is set at dispatch
-  (buffered: the body is already whole) and again at a streamed body's eof (`Request::read_chunk`,
-  search_views.cc:~4065); `index_streamed_blob` re-bounds its handler after `upload_stored` with
-  `db_handler.part(bound_of(request))` (search_views.cc:~1268), so the record read in `index_uploaded`
-  (schemas_lru.cc record_schema, `stamped`) has the budget. The other named sites (shard_map.cc:143-146 erase,
-  schemas_lru.cc:398-400 unavailable) are correct as they are: the cache erase is right, only the bound was
-  wrong. A relayed stream's serving node gets the same (its Request's read_chunk eof). The forwarder's forward
-  call keeps `deadline + 1 s per MiB` (write_route.cc:540): the lane fixes a call's deadline at its first
-  frame, so that ceiling stays (SN1, A8's table). A9 is self-contained: it can land alone.
-- A3 N-g (forwarded deadline): the existing wire field is the lane Call frame's `timeout_ms` (consensus
-  transport/rpc.h:49, :791, :852): the serving lane already holds the forwarder's deadline as `c.deadline`, but
-  `lane::Incoming` does not expose it. Mechanism: the lane exposes it (Incoming gains `deadline`, a consensus API
-  change, no wire change), `rpc::ServerCall::deadline()` (rpc.h/.cc), `WaitBound::rpc_entry(call)` =
-  `min(call.deadline(), now + request_budget)` (deadline.h), and HttpRelay gives the relayed Request that bound
-  (http_relay.cc, search_views.h: outside the set). Blocked on: see below.
-- A3 N-h (fan_view): any shard's failure answers the request (search_views.cc:1203-1230), so a later shard
-  has no use for time an earlier one leaves: each relay takes what remains, `deadline` (search_views.cc:1217),
-  not `share(deadline, n - k)`. Test: a fan whose first shard needs more than D/n answers whole; mutant restores
-  the equal share.
-- A4: docs/mechanisms/request-deadline.md, the grep table (every wait: site, source of time), built with A8's
-  gate definition (design fourth check W4).
-- A5: S10 `found_here` (shard_map.cc:952-963) stops chaining once `*settled` or past `deadline`; test on
-  `replica_step` holding the second found (test_shard_map.cc). S11 `forward_stream` (write_route.cc:538-575)
-  counts bytes and cancels on a mismatch with `length()`; S12 `StreamedBody::resume` cleared through a method
-  under `mutex_` (write_route.cc:392-403). S13 `gone()` is index_delete.cc:639-757: outside the set.
-- A6: `XapiandManager::resolve_index_endpoints` defaults `bound = cluster::unrequested` (manager.h:292); the
-  bound becomes required. Callers in the set: manager.cc:215, :1783, wide_search.cc:117; outside: main.cc:743,
-  index_resolver_lru.cc:183, :231.
-- A8: G1 and N1 are index_delete.{h,cc}; W1 pool.cc:390-403, shard_group.cc:1069-1075, shard.cc; W2
-  index_resolver_lru.cc:186, :326, :650; W4 pool.cc:370, shard.cc:681, :691; all outside the set. W3
-  `wide_search::Pins::take` (wide_search.cc:45-65) is in the set: wait for `room` under the token, and a wide
-  search always carries a budget (handler.cc:1593, outside).
-- A7: CI at the landed head.
+Each criterion's mechanism and sites: docs/mechanisms/request-deadline.md (the how-it-works note); the round 1 design
+paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-history.md.
 
 ## Doing
 
-- Round 1 (A9): passed. Code Xapiand:1387941cb, note Xapiand:c5d45c8db; jobs 261227-070708-671826, 261227-070710-b1ef63
-  pass; mutant mutant/request-deadline/a9-from-arrival (Xapiand:cefd40814) job 261227-070720-2cf265 `FAIL: relayed: a
-  8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body, within 8 s: ... The root did not answer the record
-  of index 'late'`.
 - Round 2: master merged. A6: `resolve_index_endpoints(endpoint, bound, writable, ...)`, the bound required, every
   caller names one (table in docs/mechanisms/request-deadline.md "Who states a bound"); test
   tests/test_request_deadline.cc (static_asserts: no call without a bound compiles). A8 W3: `Pins::take`'s head waits
@@ -61,46 +21,26 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-0. Round 4 (this run): G1 built (gates take bound and token, the lead's table; three tests, three mutants); N1 and S13
-   tests on the delete's seams (index_delete::step, new index_delete::asking) with mutants; handler.h's stale
-   `group_proposer` deleted; A4's table closure-first with its gate tests/test_request_deadline_waits.py; W2's table
-   written, the build blocked (below); A6 and A9 mutants re-made at the head; then `campaign verify`.
-1. Round 4's jobs all ended at 18911214c: every run passed, every mutant failed with a FAIL line except g1-wake
-   (261227-093013-8b5d08 passed: equivalent, see Blocked on). Suite 261227-093104-65bf82 GREEN. Round 3's four
-   pending jobs passed (0d8bdc, 56bf3e, 772b15) or failed as they must (2b8225).
-2. After the blocks clear: W2 (SingleFlight with detached work; detached save), W1's apply half (strata pin bump),
-   N-g (consensus-incoming-deadline), the two open rows of A4's table.
+1. Round 5 (this run, lead's rulings 1-6): g1-wake seam `index_delete::counted` in `IndexGates::remove` and test
+   test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once (the old g1-wake mutant fails it
+   locally: `FAIL test_index_delete.cc:1271`); W2: `SingleFlight::join` (detached work, every caller a waiter by its
+   own token), settings load, reload and save detached, the resolve's bound threaded through
+   `resolve_index_settings(path, bound, ...)`; two node tests, mutants w2-load and w2-save fail them locally; W1
+   recorded met (ruling 3); no-gate pattern fixed. Then the round's jobs and one suite.
+2. Answer msg ids `campaign brief` lists, if any.
 
 ## Blocked on
 
-- G1's wake mutant (the lead asked for one): g1-wake (Xapiand:3ed26b927) drops the leaving delete's own wake, and
-  test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once still passes (261227-093013-8b5d08), because the delete's
-  token callback already sets the entry's shared event as it expires, which wakes the writes behind it. The leave's
-  wake covers only the race where the deadline passes while the delete is awake (between a wake and its relock), which
-  no test can force without a seam. Options: (a) a test seam in IndexGates::remove between its count and its first
-  check, so a test holds the delete awake past its deadline and the mutant fails (recommended, small); (b) accept the
-  mutant as equivalent under every schedule a test forces, the table's row stated.
-
-- W2 (A8): D208's shape needs the flight's work detached, so the first caller joins like the others under its own
-  token; SingleFlight's leader runs the load inline (src/single_flight.h, outside the set). Lifecycle table in
-  docs/mechanisms/request-deadline.md "Shared settings loads and saves". Options: (a) widen the set to
-  src/single_flight.h and tests/test_single_flight* and build the table as written: settings_loads runs its load
-  detached, every caller joins with its token (recommended); (b) A4 lists `settings_loads.run(` as an exclusion
-  (local `.xapiand/indexes` read), which the lead's ruling forbids unless the holder is bounded local I/O (it is
-  not: it waits a turn behind other holders). `save_settings`/`save_shards` is per request content, not shared: a
-  shape D208 does not settle. Options: (1) the save runs detached `unrequested`, its PUT waits under its token and
-  answers 503 past it, the save finishes and a retry finds it saved (recommended); (2) keep it inline under the
-  turn's 30 s as an exclusion. Both a lead ruling.
-- W1's apply half: waits on group-read-token (strata `read_applied`'s `applied_at` takes the token) and the strata
-  pin bump, which waits with the consensus bump for cert-ca-replace to free the root CMakeLists.txt.
-- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands after Detent's TSan fix; no ref to build the
-  use site against yet. The consensus pin bump waits as above.
-- A4's open rows (outside the set): src/cluster/server.cc's control routes bound their asks by a fixed 5 s;
-  src/cluster/membership_root.cc's directory reads call `read_applied` with no token. Options: widen the set or a
-  follow-up quest (recommended: a follow-up, membership is not a request path's data).
-- tests/test_index_delete_mutants.sh (outside the set) `no-gate` matches `gates().remove(path)`, which no line has
-  since leave's gate (it already matched two lines): it reports "not applied". Its pattern wants
-  `remove(path, bound, cancel)`.
+- A3 N-g: consensus-incoming-deadline (`rpc::Incoming::deadline`) lands after Detent's TSan fix (lead ruling 6).
+- A4's two open rows, held by cert-ca-replace (lead ruling 5); the exact changes once the set widens:
+  1. src/cluster/server.cc:360 `route(ControlRequest r, done)`: `until = now() + 5 s` becomes the HTTP request's
+     bound: `ControlRequest` gains `cluster::WaitBound bound`, set from `bound_of(request)` where the HTTP side
+     dispatches a control route, and `route` takes `until = r.bound.deadline()`; the row becomes "the request's
+     deadline".
+  2. src/cluster/membership_root.cc:745 (the root's scan) and :808 (`applied`): `group->read_applied(fn)` takes a
+     token, `group->read_applied(fn, token)`: an RPC's reads arm it at `WaitBound::rpc_entry(call)`'s deadline
+     (threaded from the membership RPC that asks), the repair loop's scan passes its loop's stop token; the row
+     becomes "the asker's deadline, as a token".
 - New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
 
 ## Evidence
@@ -122,6 +62,25 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 <pending>
 
 ## Rulings I made
+
+- Round 5, g1-wake: the seam is a second `index_delete::Seam`, `counted`, awaited once per gate delete after its count
+  and before its first check (a no-op unset); the test holds the delete there past its 200 ms deadline while a write
+  queues behind it, so only the leave's own wake can wake the write.
+- Round 5, W2: one mechanism, `SingleFlight::join(key, load, probe, post, token)`: the first caller posts the work to
+  the pool's control loop (`DatabasePool::post_detached`), every caller waits by its own token; with no loop the first
+  caller runs it inline (shutdown). The work's `Lead` is its parameter, so a frame destroyed unrun still ends the
+  flight. `run` keeps its inline leader for schemas_lru and the leave.
+- Round 5, W2: a save is per request content, so it is a flight of its own (`settings_own`, keyed by a number): no
+  other request joins it. A reload (after a version conflict) is the same: it wants the settings as they are now.
+  The save's work stores into the cache (with the request's epoch), so a request answered 503 still sees it land.
+- Round 5, W2: `resolve_index_settings` and `IndexResolverLRU::resolve_index_endpoints` take a required
+  `cluster::WaitBound` (A6's class); manager passes the resolve's bound, tests `unrequested`; test_request_deadline.cc
+  asserts no call without one compiles. The requester's token is `task::deadline` on its host, as pool.pin's; past it
+  `busy` (503 Retry-After).
+- Round 5, W2: `waiting()` counts a join's first caller too: test_concurrent_first_uses waits for N, not N - 1.
+- W1 (lead ruling 3): met by the token `caught_up` passes; the apply after the probe never parks (consensus settles a
+  read only once applied >= read index; strata reports applied after its apply). Note: request-deadline.md "The
+  apply after a read's probe".
 
 - A6: the bound moves to the second parameter, `resolve_index_endpoints(endpoint, bound, writable, ...)`, as
   `DatabaseHandler(endpoints, bound, flags)` has it; a defaulted parameter cannot precede it.
