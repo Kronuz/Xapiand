@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 """The wait gate's self-test: each shape the gate claims to catch, added to src in memory, fails it.
 
-A case adds one unbounded wait to a copy of src (a new file, or a second wait on a line an existing row names) or
-changes the note, and runs the gate's check: the case is caught when the check fails with a failure the tree as it is
+A case adds one unbounded wait to a copy of src (a new file, a second wait on a line an existing row names, or a wait
+inside the lambda of a matched statement) or changes the note, and runs the gate's check: the case is caught when the check fails with a failure the tree as it is
 does not have. A case the gate passes prints FAIL. Also checks that the gate matches the RPC completions it once
 missed (reviews/request-deadline-correctness.md R1).
 
@@ -55,6 +55,45 @@ CASES = [
         "src/database/shard.cc",
         "\tauto p = co_await pool_->pin(key, task::cancel_token{});\n",
     ),
+    (
+        "search_views.cc: a request's resolve under cluster::unrequested (D5)",
+        "src/server/search_views.cc",
+        "\tauto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested);\n",
+    ),
+    (
+        "a new file: an asio timer armed with a fixed 5 s (D5)",
+        NEW,
+        (
+            "\tauto timer = std::make_shared<asio::steady_timer>(io, std::chrono::seconds(5));\n"
+            "\ttimer->async_wait([timer](const std::error_code&) {});\n"
+        ),
+    ),
+    (
+        "a new file: an asio timer rearmed by expires_after (D5)",
+        NEW,
+        "\ttimer_.expires_after(std::chrono::seconds(5));\n",
+    ),
+    (
+        "a new file: an asio completion awaited (D5)",
+        NEW,
+        "\tauto v = co_await task::await_asio<void(int)>([&](auto done) { post(done); });\n",
+    ),
+    ("a new file: a body's push awaited with an empty token", NEW, "\tco_await to->push(std::move(chunk), {});\n"),
+]
+# (case, file, the text of the line a wait goes after, the wait): a wait inside a matched statement's lambda (D4).
+INSIDE = [
+    (
+        "membership_root.cc: a wait inside read_applied's lambda (D4)",
+        "src/cluster/membership_root.cc",
+        "auto records = co_await group->read_applied([this](index_type& ix) {",
+        "\t\t\t\tco_await *probe_event;",
+    ),
+    (
+        "groups.cc: a wait inside on_node_gone's lambda (D4)",
+        "src/cluster/groups.cc",
+        "t.on_node_gone(l->index, [this, l](NodeId node) {",
+        "\t\t\t\tco_await *probe_event;",
+    ),
 ]
 # The RPC completions the gate must match (R1): a file and a text of the statement.
 MATCHED = [
@@ -68,6 +107,15 @@ def with_wait(files: dict[str, str], rel: str, text: str) -> dict[str, str]:
     out = dict(files)
     body = out.get(rel, '#include "task.hh"\n')
     out[rel] = body + "\ntask::task<void>\nprobe_unbounded()\n{\n" + text + "}\n"
+    return out
+
+
+def inside(files: dict[str, str], rel: str, after: str, text: str) -> dict[str, str]:
+    lines = files[rel].split("\n")
+    at = [i for i, line in enumerate(lines) if after in line]
+    assert len(at) == 1, f"{rel} holds {len(at)} lines with {after!r}"
+    out = dict(files)
+    out[rel] = "\n".join(lines[: at[0] + 1] + [text] + lines[at[0] + 1 :])
     return out
 
 
@@ -102,6 +150,8 @@ def main() -> int:
 
     for name, rel, text in CASES:
         caught(name, with_wait(files, rel, text), note)
+    for name, rel, after, text in INSIDE:
+        caught(name, inside(files, rel, after, text), note)
     caught("the note: a row made open", files, opened(note))
     found = gate.matches(files)
     for rel, text in MATCHED:
@@ -110,7 +160,7 @@ def main() -> int:
         else:
             print(f"FAIL not matched by the gate: {rel} `{text}`")
             slipped += 1
-    print(f"{len(CASES) + 1 + len(MATCHED)} cases, {slipped} failures")
+    print(f"{len(CASES) + len(INSIDE) + 1 + len(MATCHED)} cases, {slipped} failures")
     return 1 if slipped else 0
 
 

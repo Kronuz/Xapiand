@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # Copyright © 2026 Germán Méndez Bravo (Kronuz)
 # SPDX-License-Identifier: MIT
-"""The wait gate (A4, A8; docs/mechanisms/request-deadline.md "Every wait the gate matches").
+"""The wait gate (A4, A8; docs/mechanisms/request-deadline.md "Every wait the gate matches"): a regression net.
 
-Every statement of src that the gate's patterns match must be named by exactly one row of the note's table, and each
-row must name as many statements as it states: a row is `| file | `key` | ... |` (one statement of `file` that
-contains `key`) or `| file | `key` ×N | ... |` (N of them). A statement is a line joined with its continuation lines
-while a parenthesis is open. A row whose source of time is `open:` fails: a wait no bound ends yet. A new wait, a
-second wait on a row's key, or a row whose wait moved or went prints FAIL. tests/test_request_deadline_waits_selftest.py
-checks that the gate catches each shape it claims.
+Every line of src that the gate's patterns match must be named by exactly one row of the note's table, and each row
+must name as many lines as it states: a row is `| file | `key` | ... |` (one matched line of `file` whose statement,
+from that line on, contains `key`) or `| file | `key` ×N | ... |` (N of them). A statement is a line joined with its
+continuation lines while a parenthesis is open; each pattern match in it counts on its own line, so a wait inside a
+lambda argument is a line of its own. A row whose source of time is `open:` fails: a wait no bound ends yet. A new
+matched line, a second one on a row's key, or a row whose line moved or went prints FAIL. It says nothing about a wait
+written another way: the inventory of every task wait and empty token in src is the compiler's,
+tests/test_request_deadline_census.py. tests/test_request_deadline_waits_selftest.py checks each shape it claims.
 
   test_request_deadline_waits.py [ROOT]
 """
@@ -19,9 +21,10 @@ import re
 import sys
 from pathlib import Path
 
-# The gate (reviews/cluster-design.md, "Converge ruling fourth check", W4): event awaits, async_mutex locks,
-# condition-variable and future waits, sleeps, SingleFlight joins, catalog pins, read_applied and driver calls,
-# proposals, take_turn, and deadlines built as `now() +`.
+# The patterns (reviews/cluster-design.md "Converge ruling fourth check" W4; reviews/request-deadline-design.md D5):
+# event awaits, async_mutex locks, condition-variable and future waits, sleeps, SingleFlight joins, catalog pins,
+# read_applied and driver calls, proposals, take_turn, deadlines built as `now() +`, `unrequested` named, asio
+# completions awaited, asio timers armed, a body's push awaited. Frozen: quest typed-waits replaces the gate.
 PATTERNS = [
     r"co_await \*",  # an awaitable through a pointer
     r"co_await \*?\w+(?:(?:->|\.)\w+)+\s*;",  # an event through a member
@@ -37,6 +40,10 @@ PATTERNS = [
     r"(?:\.|->)propose\(",
     r"take_turn\(",
     r"now\(\)\s*\+",
+    r"\bunrequested\b",  # A6's request-free bound, named on any path (D5)
+    r"\bawait_asio\b",  # an asio completion awaited
+    r"steady_timer>\([^()]*,|(?:\.|->)expires_(?:after|at)\(",  # an asio timer armed with a duration (D5)
+    r"co_await .*(?:\.|->)push\(",  # a body's push, awaited
 ]
 # Names src declares whose uses are waits, in every declarator form: events (`co_await NAME`), futures
 # (`NAME.get()`), SingleFlights (`NAME.run(`, `NAME.join(`).
@@ -76,8 +83,8 @@ def depth_of(code: str) -> int:
     return bare.count("(") - bare.count(")")
 
 
-def statements(text: str) -> list[tuple[int, str]]:
-    """Each line that is not a comment, joined with its continuation lines while a parenthesis is open."""
+def statements(text: str) -> list[tuple[int, list[str]]]:
+    """Each line that is not a comment, with its continuation lines while a parenthesis is open: (first line, parts)."""
     lines = text.splitlines()
     out = []
     i = 0
@@ -94,7 +101,7 @@ def statements(text: str) -> list[tuple[int, str]]:
             more = code_of(lines[i])
             depth += depth_of(more)
             parts.append(more.strip())
-        out.append((first + 1, " ".join(parts)))
+        out.append((first + 1, parts))
         i += 1
     return out
 
@@ -116,12 +123,17 @@ def gate_of(files: dict[str, str], text: str) -> re.Pattern[str]:
 
 
 def matches(files: dict[str, str]) -> list[tuple[str, int, str]]:
+    """Each line a pattern match lies on, as (file, line, the statement from that line on): one wait per line."""
     found = []
     for rel, text in files.items():
         gate = gate_of(files, text)
-        for n, statement in statements(text):
-            if not NOT_A_WAIT.match(statement) and gate.search(statement):
-                found.append((rel, n, statement.strip()))
+        for n, parts in statements(text):
+            statement = " ".join(parts)
+            if NOT_A_WAIT.match(statement):
+                continue
+            ends = [len(" ".join(parts[: k + 1])) for k in range(len(parts))]
+            hit = sorted({next(k for k, end in enumerate(ends) if m.start() < end) for m in gate.finditer(statement)})
+            found += [(rel, n + k, " ".join(parts[k:]).strip()) for k in hit]
     return found
 
 
@@ -136,19 +148,29 @@ def rows(note: str) -> tuple[list[tuple[str, str, int, str]], list[str]]:
     return table, []
 
 
-def check(files: dict[str, str], note: str) -> tuple[list[str], int, int]:
-    """The gate's failures over `files` and `note`, with its count of matches and of rows."""
-    found = matches(files)
+def named(
+    files: dict[str, str], note: str
+) -> tuple[list[tuple[str, int, str, list[int]]], list[tuple[str, str, int, str]], list[str]]:
+    """Each matched line with the indexes of the rows that name it, the table, and the note's own failures."""
     table, failures = rows(note)
+    found = [
+        (rel, n, text, [i for i, (file, key, _, _) in enumerate(table) if file == rel and key in text])
+        for rel, n, text in matches(files)
+    ]
+    return found, table, failures
+
+
+def check(files: dict[str, str], note: str) -> tuple[list[str], int, int]:
+    """The gate's failures over `files` and `note`, with its count of matched lines and of rows."""
+    found, table, failures = named(files, note)
     named_by = [0] * len(table)
-    for rel, n, statement in found:
-        named = [i for i, (file, key, _, _) in enumerate(table) if file == rel and key in statement]
-        if not named:
-            failures.append(f"FAIL {rel}:{n}: a wait the table does not name: {statement}")
-        elif len(named) > 1:
-            keys = ", ".join(f"`{table[i][1]}`" for i in named)
-            failures.append(f"FAIL {rel}:{n}: named by {len(named)} rows ({keys}): {statement}")
-        for i in named:
+    for rel, n, text, by in found:
+        if not by:
+            failures.append(f"FAIL {rel}:{n}: a wait the table does not name: {text}")
+        elif len(by) > 1:
+            keys = ", ".join(f"`{table[i][1]}`" for i in by)
+            failures.append(f"FAIL {rel}:{n}: named by {len(by)} rows ({keys}): {text}")
+        for i in by:
             named_by[i] += 1
     for i, (file, key, count, source) in enumerate(table):
         if named_by[i] != count:
