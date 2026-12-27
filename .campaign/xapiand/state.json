@@ -18953,6 +18953,21 @@
         "todo": "250f8bbf"
       },
       "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T04:52:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T04:52:42",
+      "by": "campaign",
+      "closed": "landed at cede5597f",
+      "id": "msg-1493",
+      "settles": {
+        "todo": "7300ff73"
+      },
+      "text": "to do, critical path first:\ntodo: land delete-unknown-reread (nothing keeps it from landing; new): `campaign land delete-unknown-reread`"
     }
   ],
   "pins": [
