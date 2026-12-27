@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test.
+- A1 CA replacement re-signs every live node without a cluster-wide outage (writes and searches between nodes never refused during it): a cluster test. A call already started with more than `drain_by` (30 s) left at a rotation is aborted there and its client retries (D236, owner 2026-12-27); `drain_by` is not derived from the longest possible deadline.
 - A2 A node down during the replacement rejoins with the token flow: a cluster test.
 - A3 A replacement interrupted at each step (kill the driving node) completes or rolls back on restart, never leaving a node trusting neither CA: a cluster test per step.
 - A4 [artifact] docs/mechanisms/ca-replace.md: the lifecycle and its failure rows.
