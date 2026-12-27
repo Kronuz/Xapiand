@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-115146-825718 to 261227-115217-8b0cf8 (round 6 at Xapiand:119abc032)
+State: waiting on jobs 261227-115146-825718 261227-115149-f420c7 261227-115151-ce89e0 261227-115154-c4116a 261227-115156-e0e10d 261227-115159-a16760 261227-115202-1af678 261227-115205-7ae2c2 261227-115206-de17e5 261227-115208-982261 261227-115217-8b0cf8 (round 6 at Xapiand:119abc032)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
