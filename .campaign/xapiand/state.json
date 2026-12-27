@@ -19186,6 +19186,21 @@
         "todo": "520bff7f"
       },
       "text": "to do, critical path first:\ntodo: answer group-read-token (its journal waits on the lead: blocked on lead: the quest's premise (Blocked on: options 1-3); round 1's jobs passed, CI running at strata:20fd03c8; it asks: - Answered (lead, 2026-12-27): option 1. Premise verified at consensus driver.h:1156; A1 now names the apply wait via `wait_applied` (quest file amended on master). Land on CI green.; new): `campaign status group-read-token`, answer it (`campaign message group-read-token TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T10:00:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T10:00:48",
+      "by": "campaign",
+      "closed": "rerunning the CI's pre-existing rotate_stream-both flake; State updated",
+      "id": "msg-1509",
+      "settles": {
+        "todo": "3a0f8af5"
+      },
+      "text": "to do, critical path first:\ntodo: resume consensus-incoming-deadline (its jobs ended: waiting on CI run 52114204693 (Kronuz/consensus) at consensus:5a6c7e8; A1 jobs done; new): `campaign status consensus-incoming-deadline`, or park it with a reason"
     }
   ],
   "pins": [
