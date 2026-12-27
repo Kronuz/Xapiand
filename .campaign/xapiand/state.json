@@ -20893,11 +20893,12 @@
         "consensus-rotate"
       ],
       "provides": [],
+      "reason": "D236 answers D17; contributor resumes",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-25T17:40:32",
+      "updated": "2026-12-27T02:57:30",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
