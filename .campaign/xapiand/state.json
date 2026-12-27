@@ -27540,6 +27540,8 @@
     "consensus-incoming-deadline": {
       "accepted": {},
       "after": [],
+      "base": "97f4b8774a01f77c88fc9ba2728084c647d8e180",
+      "branch": "quest/xapiand/consensus-incoming-deadline",
       "checks": [
         {
           "cmd": "ci:macos-arm64",
@@ -27560,6 +27562,7 @@
         "test/transport/rpc*_test.cc",
         "docs/**"
       ],
+      "journal": "../Xapiand-wt/xapiand/consensus-incoming-deadline",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -27569,9 +27572,10 @@
       ],
       "repo": "../consensus",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "rpc::Incoming carries the served call's computed deadline",
-      "updated": "2026-12-27T07:10:48"
+      "updated": "2026-12-27T07:11:26",
+      "worktree": "../consensus-wt/xapiand/consensus-incoming-deadline"
     },
     "consensus-issuer-seconds": {
       "accepted": {},
