@@ -157,15 +157,16 @@ static task::task<MsgPack> retrieve_database(Request& request, const query_field
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
-// The request's one deadline, from its arrival (docs/mechanisms/shard-groups.md, "One request deadline"): every wait on
-// its path takes a share of what remains.
+// The request's one deadline (docs/mechanisms/request-deadline.md): request_budget from when its body is complete,
+// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. Every
+// wait on its path takes a share of what remains.
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
-	return request.begins + cluster::request_budget;
+	return std::max(request.begins, request.received) + cluster::request_budget;
 }
 
-// The bound of the waits the request makes: its deadline. A relayed part's is its own, from its arrival here.
+// The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
 cluster::WaitBound
 bound_of(const Request& request)
 {
@@ -1266,6 +1267,7 @@ index_streamed_blob(Request& request, DatabaseHandler& db_handler, const MsgPack
 {
 	RequestChunks body(request);
 	auto blob = co_await db_handler.upload_stored(document_id, request.content_length, body);
+	db_handler.part(bound_of(request));   // the body is complete: the work after it takes the deadline from its end
 	co_return co_await db_handler.index_uploaded(document_id, version, ct_type, blob, false);
 }
 
@@ -4060,6 +4062,7 @@ Request::read_chunk(std::string& chunk)
 		co_return true;
 	}
 	if (ec == asio::error::eof) {
+		received = std::chrono::steady_clock::now();   // the body is complete: deadline_of counts from here
 		co_return false;
 	}
 	if (ec == asio::error::operation_aborted) {

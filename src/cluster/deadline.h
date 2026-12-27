@@ -37,7 +37,7 @@ namespace rpc {
 class ServerCall;   // an RPC's served call (src/cluster/rpc.h)
 }
 
-// A request's deadline at its receiving node, from its arrival: the root reads, the placement, the forwards and the
+// A request's deadline at its receiving node, from its body's end (its arrival when buffered): the root reads, the placement, the forwards and the
 // search's asks share it, and past it the request answers. Below a client's 10 s.
 inline constexpr std::chrono::seconds request_budget{8};
 
@@ -49,7 +49,7 @@ struct Bounds;
 
 }  // namespace cluster
 
-// The bound of an HTTP request's waits: its deadline, request_budget from its arrival (search_views.cc).
+// The bound of an HTTP request's waits: its deadline, request_budget from its body's end (search_views.cc).
 cluster::WaitBound bound_of(const Request& request);
 // The bound of one relayed part, request_budget from now, made once at the relayer where the part starts
 // (search_views.cc).
