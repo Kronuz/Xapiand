@@ -55,7 +55,8 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Next
 
-1. Read the four jobs; A9's row when they pass (a test bug: fix, resubmit).
+1. Read the four jobs (each builds from a fresh slot, over 40 min in all, so this run ended on them); A9's row
+   when they pass (a test bug: fix, resubmit).
 2. Round 2 (a fresh agent): A3 N-h, A5 S10-S12, A6 in-set callers, A8 W3, each with a mutant; A4's table grows
    with A8 in docs/mechanisms/request-deadline.md.
 
