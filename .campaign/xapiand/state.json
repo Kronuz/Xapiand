@@ -19363,6 +19363,21 @@
         "todo": "c56671c6"
       },
       "text": "to do, critical path first:\ntodo: resume cert-ca-replace (its journal waits on jobs 261227-114008-7deae7, 261227-114009-2ac55b, 261227-114009-65bf06, 261227-114010-9725d6, 261227-114010-216394, 261227-114011-109083, 261227-114011-e4a626, 261227-114012-96eac3, 261227-114012-418756, 261227-114030-9c3e5f, 261227-114037-c963e1 and 261227-114044-7fa7df, which ended (done, failed) 17 min ago; new): `campaign status cert-ca-replace`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T14:31:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T14:31:54",
+      "by": "campaign",
+      "closed": "stopped the gate round; fresh architect (Fable) writing reviews/request-deadline-architecture.md; ruling follows it",
+      "id": "msg-1520",
+      "settles": {
+        "todo": "8f13b19b"
+      },
+      "text": "to do, critical path first:\ntodo: converge request-deadline (its ruling waits for a design-lens APPROVE reviewed after it (`accept request-deadline design` and land wait for it), and a blocking design finding of class 'the wait gate fails on every new wait' again, after an earlier round's (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge request-deadline --ruling TEXT`"
     }
   ],
   "pins": [
