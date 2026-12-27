@@ -3109,9 +3109,12 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
 		co_return deleted;
 	}
+	// Each gate's wait ends by the request's deadline (503 with Retry-After) or its token.
+	const auto bound = bound_of(request);
+	const task::cancel_token token = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
 	for (auto& path : paths) {
 		if (!writes) {
-			co_await gates.pass(path);
+			co_await gates.pass(path, bound, token);
 			continue;
 		}
 		if (index_path::reserved(path)) {
@@ -3119,7 +3122,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		}
 		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
 		if (!held) {
-			request.gate_holds.push_back(co_await gates.write(std::move(path)));
+			request.gate_holds.push_back(co_await gates.write(std::move(path), bound, token));
 		}
 	}
 	co_return deleted;

@@ -1702,6 +1702,66 @@ void test_a_failure_before_the_drop_leaves_no_intent() {
 	CHECK_EQ(intents_left(), 0);
 }
 
+// ---- A8 N1, A5 S13: a nudge ends by the request's bound ----
+
+// A8 N1: a nudge asks each peer holder to leave by the request's deadline when it comes before the ask's own 5 s.
+void test_a_nudge_asks_its_peers_by_the_request_deadline() {
+	auto& pool = *XapiandManager::manager()->database_pool;
+	auto& server = *XapiandManager::manager()->cluster_server;
+	std::mutex mtx;
+	std::vector<std::chrono::steady_clock::time_point> asked;
+	index_delete::asking = [&](std::uint64_t, std::chrono::steady_clock::time_point deadline) {
+		std::lock_guard lk(mtx);
+		asked.push_back(deadline);
+	};
+	const auto start = std::chrono::steady_clock::now();
+	const auto deadline = start + 1s;
+	engine::sync_wait(index_delete::gone(pool, "nudged", {server.node() + 1}, cluster::testing::Bounds::until(deadline)));
+	const auto took = std::chrono::steady_clock::now() - start;
+	index_delete::asking = nullptr;
+	std::lock_guard lk(mtx);
+	CHECK_EQ(asked.size(), 1u);
+	CHECK(!asked.empty() && asked[0] <= deadline);   // the request's, not the ask's own 5 s
+	CHECK(took < 3s);
+}
+
+// A5 S13: a write that meets a tombstone while this node's leave of it runs (the delete's own, held at its ack) joins
+// that leave by its deadline: one leave per path, not one per request, and the write runs once the leave ends.
+void test_a_write_meeting_a_tombstone_runs_no_second_leave() {
+	auto* manager = XapiandManager::manager().get();
+	CHECK(manager->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone its holders leave
+	auto& pool = *manager->database_pool;
+	write_old("deduped");
+	std::atomic<int> ackings{0};
+	auto held = std::make_shared<task::event>();
+	index_delete::step = [&ackings, held](std::string_view step) -> task::task<void> {
+		if (step == "acking") {
+			++ackings;
+			co_await *held;
+		}
+	};
+	Response deleted;
+	std::thread deleter([&] { deleted = call("DELETE", "/deduped/"); });
+	CHECK(eventually([&] { return ackings.load() == 1; }, 10s));   // the delete's leave holds the tombstone
+	std::thread releaser([held] {   // the delete's leave acks 1 s into the write's wait
+		std::this_thread::sleep_for(1s);
+		held->set();
+	});
+	const auto start = std::chrono::steady_clock::now();
+	const auto put = call("PUT", "/deduped/9", R"({"user": "new"})");
+	const auto took = std::chrono::steady_clock::now() - start;
+	show("write", put);
+	CHECK_EQ(ackings.load(), 1);   // no second leave
+	CHECK(ok(put));                // it waited for the leave it joined, then wrote
+	CHECK(took >= 900ms && took < 5s);
+	releaser.join();
+	deleter.join();
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	index_delete::step = nullptr;
+	CHECK(eventually([&] { return pool.detached() == 0; }, 20s));
+}
+
 // A node in a child, for a case that runs in it; `open`: its cluster port open.
 void in_node(void (*fn)(), const char* dir, bool open) {
 	const int code = run_child([&] {
@@ -1738,6 +1798,8 @@ int main(int argc, char** argv) {
 		{"test_a_cluster_of_one_has_no_leaves", [] { in_node(test_a_cluster_of_one_has_no_leaves, "index_delete_one_data"); }},
 		{"test_the_leaves_end_at_the_server_stop", [] { in_node(test_the_leaves_end_at_the_server_stop, "index_delete_stop_data"); }},
 		{"test_a_leave_the_root_does_not_answer_ends_logged", [] { in_node(test_a_leave_the_root_does_not_answer_ends_logged, "index_delete_unasked_data", true); }},
+		{"test_a_nudge_asks_its_peers_by_the_request_deadline", [] { in_node(test_a_nudge_asks_its_peers_by_the_request_deadline, "index_delete_nudged_data", true); }},
+		{"test_a_write_meeting_a_tombstone_runs_no_second_leave", [] { in_node(test_a_write_meeting_a_tombstone_runs_no_second_leave, "index_delete_deduped_data", true); }},
 		{"test_a_replica_call_that_fails_answers_internal", [] { in_node(test_a_replica_call_that_fails_answers_internal, "index_delete_failing_data", true); }},
 		{"test_the_first_token_under_load_loses_no_write", test_the_first_token_under_load_rounds},
 		{"test_two_founders_of_a_replica_both_answer", [] { in_node(test_two_founders_of_a_replica_both_answer, "index_delete_two_founders_data"); }},

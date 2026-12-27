@@ -64,6 +64,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "cluster/bounds.h"
+#include "cluster/deadline.h"
 #include "cluster/groups.h"
 #include "completion/posix.h"
 
@@ -1099,17 +1101,18 @@ void test_a_path_being_deleted_is_not_created() {
 // A write a request learns of while it holds another gate (a foreign schema's index) enters past a delete that only
 // awaits the path, so no cycle of waits can close, and waits while a delete holds it.
 void test_an_entered_write_waits_only_for_a_holding_delete() {
-	IndexGates gates;
-	auto first = engine::sync_wait(gates.write("e"));
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto first = engine::sync_wait(gates.write("e", cluster::unrequested, {}));
 	std::atomic<bool> removing{false};
 	IndexGates::hold removal;
 	std::thread remover([&] {
-		removal = engine::sync_wait(gates.remove("e"));
+		removal = engine::sync_wait(gates.remove("e", cluster::unrequested, {}));
 		removing = true;
 	});
 	std::this_thread::sleep_for(100ms);
 	CHECK_FALSE(removing.load());
-	auto entered = engine::sync_wait(gates.enter("e"));   // the delete only awaits it: no wait
+	auto entered = engine::sync_wait(gates.enter("e", cluster::unrequested, {}));   // the delete only awaits it: no wait
 	first.release();
 	std::this_thread::sleep_for(100ms);
 	CHECK_FALSE(removing.load());   // the entered write holds it too
@@ -1120,7 +1123,7 @@ void test_an_entered_write_waits_only_for_a_holding_delete() {
 	std::atomic<bool> second{false};
 	IndexGates::hold later;
 	std::thread enterer([&] {
-		later = engine::sync_wait(gates.enter("e"));
+		later = engine::sync_wait(gates.enter("e", cluster::unrequested, {}));
 		second = true;
 	});
 	std::this_thread::sleep_for(100ms);
@@ -1137,14 +1140,15 @@ void test_an_entered_write_waits_only_for_a_holding_delete() {
 // a read that comes while a delete holds or awaits it waits for its end, other indexes are not held, and a gate is
 // there only while something holds or awaits it.
 void test_a_gate_orders_writes_and_a_delete() {
-	IndexGates gates;
-	auto first = engine::sync_wait(gates.write("g"));
-	auto other = engine::sync_wait(gates.write("h"));
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto first = engine::sync_wait(gates.write("g", cluster::unrequested, {}));
+	auto other = engine::sync_wait(gates.write("h", cluster::unrequested, {}));
 	CHECK_EQ(gates.size(), 2u);
 	std::atomic<bool> removing{false};
 	IndexGates::hold removal;
 	std::thread remover([&] {
-		removal = engine::sync_wait(gates.remove("g"));
+		removal = engine::sync_wait(gates.remove("g", cluster::unrequested, {}));
 		removing = true;
 	});
 	std::this_thread::sleep_for(100ms);
@@ -1153,15 +1157,15 @@ void test_a_gate_orders_writes_and_a_delete() {
 	std::atomic<bool> passed{false};
 	IndexGates::hold later;
 	std::thread writer([&] {
-		later = engine::sync_wait(gates.write("g"));
+		later = engine::sync_wait(gates.write("g", cluster::unrequested, {}));
 		second = true;
 	});
 	std::thread reader([&] {
-		engine::sync_wait(gates.pass("g"));
+		engine::sync_wait(gates.pass("g", cluster::unrequested, {}));
 		passed = true;
 	});
-	engine::sync_wait(gates.pass("h"));   // another index's read passes
-	auto third = engine::sync_wait(gates.write("h"));   // and its writes
+	engine::sync_wait(gates.pass("h", cluster::unrequested, {}));   // another index's read passes
+	auto third = engine::sync_wait(gates.write("h", cluster::unrequested, {}));   // and its writes
 	std::this_thread::sleep_for(100ms);
 	CHECK_FALSE(second.load());   // a waiting delete stops new writes
 	CHECK_FALSE(passed.load());   // and reads
@@ -1179,6 +1183,94 @@ void test_a_gate_orders_writes_and_a_delete() {
 	later.release();
 	other.release();
 	third.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
+// A8 G1: a request's bound at a gate, test_a_gate_wait_* below: `until` is a request's deadline, as bound_of makes it.
+cluster::WaitBound until(std::chrono::steady_clock::duration in) {
+	return cluster::testing::Bounds::until(std::chrono::steady_clock::now() + in);
+}
+
+// Whether `fn` threw engine::Error busy (a 503 with Retry-After).
+template <typename F>
+bool busy(F&& fn) {
+	try {
+		fn();
+	} catch (const engine::Error& error) {
+		return error.kind == engine::errc::busy;
+	}
+	return false;
+}
+
+// A8 G1: a write waiting behind a delete whose own wait ends (its deadline, while a write still drains the gate) runs
+// at once: the delete's leave wakes it, so it does not sleep to its own deadline and answer a false 503.
+void test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once() {
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto first = engine::sync_wait(gates.write("d", cluster::unrequested, {}));
+	const auto start = std::chrono::steady_clock::now();
+	std::atomic<bool> removal_busy{false};
+	std::thread remover([&] { removal_busy = busy([&] { engine::sync_wait(gates.remove("d", until(300ms), {})); }); });
+	std::this_thread::sleep_for(100ms);   // the delete awaits the gate: later writes wait behind it
+	std::atomic<bool> second{false};
+	std::atomic<std::int64_t> second_ms{0};
+	IndexGates::hold later;
+	std::thread writer([&] {
+		later = engine::sync_wait(gates.write("d", until(10s), {}));
+		second_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+		second = true;
+	});
+	remover.join();
+	CHECK_TRUE(removal_busy.load());
+	writer.join();
+	CHECK_TRUE(second.load());
+	CHECK_LT(second_ms.load(), 2000);   // at the delete's leave (0.3 s), not at its own deadline (10 s)
+	CHECK_EQ(gates.size(), 1u);         // the two writes hold it; the delete left nothing
+	CHECK_TRUE(gates.quiet());
+	later.release();
+	first.release();
+	CHECK_EQ(gates.size(), 0u);
+}
+
+// A8 G1: a write behind a delete that holds the gate answers busy at its deadline and leaves the gate as it was.
+void test_a_gate_wait_of_a_write_ends_by_its_deadline() {
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto removal = gates.claim("w");
+	std::thread releaser([&] {   // a wait that never ends would take the gate here, after the delete
+		std::this_thread::sleep_for(3s);
+		removal.release();
+	});
+	const auto start = std::chrono::steady_clock::now();
+	const bool answered = busy([&] { engine::sync_wait(gates.write("w", until(300ms), {})); });
+	const auto waited = std::chrono::steady_clock::now() - start;
+	CHECK_TRUE(answered);
+	CHECK_GE(waited, 250ms);
+	CHECK_LT(waited, 2s);
+	CHECK_EQ(gates.size(), 1u);   // the delete's, as before
+	CHECK_TRUE(gates.deleting("w"));
+	releaser.join();
+	CHECK_EQ(gates.size(), 0u);
+}
+
+// A8 G1: a read's pass behind a delete that holds the gate answers busy at its deadline and leaves the gate as it was.
+void test_a_gate_wait_of_a_pass_ends_by_its_deadline() {
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	auto removal = gates.claim("p");
+	std::thread releaser([&] {
+		std::this_thread::sleep_for(3s);
+		removal.release();
+	});
+	const auto start = std::chrono::steady_clock::now();
+	const bool answered = busy([&] { engine::sync_wait(gates.pass("p", until(300ms), {})); });
+	const auto waited = std::chrono::steady_clock::now() - start;
+	CHECK_TRUE(answered);
+	CHECK_GE(waited, 250ms);
+	CHECK_LT(waited, 2s);
+	CHECK_EQ(gates.size(), 1u);
+	CHECK_FALSE(gates.quiet());
+	releaser.join();
 	CHECK_EQ(gates.size(), 0u);
 }
 
@@ -1936,6 +2028,9 @@ int main(int argc, char** argv) {
 		{"test_a_gate_orders_writes_and_a_delete", test_a_gate_orders_writes_and_a_delete},
 		{"test_a_path_being_deleted_is_not_created", test_a_path_being_deleted_is_not_created},
 		{"test_an_entered_write_waits_only_for_a_holding_delete", test_an_entered_write_waits_only_for_a_holding_delete},
+		{"test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once", test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once},
+		{"test_a_gate_wait_of_a_write_ends_by_its_deadline", test_a_gate_wait_of_a_write_ends_by_its_deadline},
+		{"test_a_gate_wait_of_a_pass_ends_by_its_deadline", test_a_gate_wait_of_a_pass_ends_by_its_deadline},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
 		{"test_an_intent_needs_its_groups", test_an_intent_needs_its_groups},

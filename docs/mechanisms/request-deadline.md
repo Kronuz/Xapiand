@@ -70,13 +70,16 @@ tests/test_request_deadline.cc checks that a call naming no bound does not compi
 | `RpcWritePeers::forward_stream`, a streamed body forwarded to the leader | the request's deadline plus 1 s per MiB; a body that yields other than its length cancels the call |
 | `ShardEndpoint::take_turn`, an index's turn (src/database/pool.cc) | the pool's turn timeout (DB_TIMEOUT, 30 s) or the request's deadline, the earlier; past it `busy` (a 503). `unrequested` work (the autocommit, the shutdown's close, FLUSH) takes the timeout alone. Every caller names its bound and token: a `Shard`'s are its request's |
 | `ShardEndpoint::caught_up`, the group's quorum probe of a linearizable read, a refresh, and the turn after an ack=none write | the request's deadline, as a token into `read_applied` (`driver().read`): past it `not_available` (a 503). The apply that follows the probe (strata's `applied_at`) takes no token: see "Open" below |
+| `nudge`, this node's leave of a tombstone a write meets | one leave runs per path (`leaves`, a SingleFlight); a write that meets the tombstone while it runs joins it by the request's deadline, then reads the root. A peer's ask to leave (a relayed DELETE) runs its own leave: the ack's stamp orders the two |
+| `nudge`, a peer holder's ask to leave | min(the request's deadline, 5 s) |
 | `checkpoint_in_turn`, the turn a pinned proposer (an upload's chunks) takes for a checkpoint of a full log | the turn timeout and the request's token: the chunks stream in the client's time, before the deadline starts |
 
 ## The index gate's waits end (A8 G1)
 
 `IndexGates::write`, `enter`, `remove` and `pass` take the request's bound and token; past the
-bound a waiter answers 503 with Retry-After (`busy`). `unrequested` waits (a start's pending delete,
-a leave) arm no deadline. The table extends the gate's (index-delete.md, "The index gate") with one
+bound a waiter answers 503 with Retry-After (`busy`). `unrequested` waits (a detached leave, a
+start's) arm no deadline: they wait out the writes, which end by their own bounds. The deadline's timer
+runs on the pool's control loop (`IndexGates(timers)`), so a gate taken off any loop arms it. The table extends the gate's (index-delete.md, "The index gate") with one
 column: a waiter's bound ends, by its deadline or its token.
 
 | State \ event | a waiting write, entered write or pass ends | a waiting delete ends |
@@ -99,6 +102,123 @@ is taken before any step of a delete (index-delete.md, "The delete intent").
 Tests (tests/test_index_delete.cc): a PUT behind a delete whose wait ends proceeds at once, not at
 its own deadline; a write behind a held delete answers 503 at its deadline and leaves `size()` as
 before; a pass the same.
+
+## Shared settings loads and saves (A8 W2, D208's shape)
+
+D208: shared work is `unrequested`; each requester waits under its own token. `settings_loads`
+(index_resolver_lru.cc) is a SingleFlight whose first caller runs the load inline, so a token can end
+a joiner's wait only: the leader's wait is the load itself, `unrequested` (a turn's 30 s behind a held
+`.xapiand/indexes`). D208's shape makes the load a flight's own work, run detached, and every caller,
+the first included, a joiner:
+
+| State \ event | a requester arrives | the work ends (value or error) | a requester's token ends | the pool stops |
+|---|---|---|---|---|
+| none | the probe's cached value, no flight; else flying(1): the work starts detached (`unrequested`) | (none) | (none) | (none) |
+| flying(k) | joins: flying(k+1) | the value published to the cache first, then every joiner wakes with it; the flight is erased: none | that joiner leaves with 503 (busy, Retry-After) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's pins and turns end by their own tokens; its joiners wake with its error |
+
+What is watched: each joiner's own wake, set by the work's end or its token's callback. What a
+lookup answers: the probe the cache; `flights_` the running work. The leader-cancelled path
+(`Abandoned`, a joiner loading again) goes: no requester's token ends the work.
+
+`save_settings` (and its `save_shards`) is not shared: a PUT that places an index's shards saves its
+own settings, which its request applied, inline under `unrequested`. Under D208 it is detached work
+its requester waits for under its own token, and a PUT that leaves answers 503 while the save
+finishes; a retry finds the settings saved. Both are blocked (the journal's "Blocked on").
+
+## Every wait the gate matches (A4, A8)
+
+The gate is tests/test_request_deadline_waits.py: every line of src its patterns match (event awaits,
+async_mutex locks, condition-variable and future waits, SingleFlight joins, catalog pins,
+read_applied and driver calls, take_turn, `now() +` deadlines; reviews/cluster-design.md "Converge
+ruling fourth check" W4) is named by a row, keyed by its file and a text of its line, and every row
+names a line. Each row's wait ends by a WaitBound or a token made from one, or is not on a request's
+or an RPC's path (its runner named), or is an exclusion: a holder doing bounded local CPU or I/O.
+
+| File | Key | Wait | Source of its time |
+|---|---|---|---|
+| src/cluster/deadline.h | `now() + budget_` | `unrequested`'s deadline | 30 s from each wait's start: work no request waits on |
+| src/cluster/deadline.h | `now() + request_budget` | `rpc_entry`, an RPC's bound | request_budget from the RPC's arrival (A3 N-g: the forwarder's deadline, once consensus exposes it) |
+| src/server/search_views.cc | `now() + cluster::request_budget` | `part_of`, a relayed part's bound | request_budget from where the part starts |
+| src/cluster/departure.cc | `rpc::Method::departure` | a departure notice | not a request's: the membership's, 4 intervals |
+| src/cluster/joins.cc | `rpc::Method::join` | a join's ask | not a request's: a joining node's, 10 s |
+| src/cluster/node.cc | `rpc::Method::ping` | a peer probe | not a request's: the membership's probe interval |
+| src/cluster/membership_node.cc | `options_.timing.interval` | keepalives and probes | not a request's: the membership's interval |
+| src/cluster/membership_node.cc | `options_.dial` | a peer dial | not a request's: the dial timeout |
+| src/cluster/identity.cc | `certificate_lifetime()` | a certificate's expiry | no wait: a validity time |
+| src/cluster/identity.cc | `steady_clock::now() +` | `join_cluster`'s retries | not a request's: the command line's join, its own limit |
+| src/cluster/server.cc | `admission_changed.wait_for(` | a start waiting for admission | not a request's: the start's, 100 ms slices until it stops |
+| src/cluster/server.cc | `now() + std::chrono::seconds(5)` | a control route (`/:cluster/tokens`) | open: a fixed 5 s on an HTTP request's path (below) |
+| src/cluster/groups.cc | `strata->driver().` | the consensus driver's state read and frame delivery | exclusion: local CPU, no wait |
+| src/cluster/membership_root.cc | `loop->driver().state(` | the membership group's state | exclusion: local CPU, no wait |
+| src/cluster/membership_root.cc | `driver().dropped(` | the membership group's dropped frames | exclusion: local CPU, no wait |
+| src/cluster/membership_root.cc | `driver().change_membership(` | the root's repair step | not a request's: the root's repair loop |
+| src/cluster/membership_root.cc | `driver().transfer_leadership(` | the root's repair step | not a request's: the root's repair loop |
+| src/cluster/membership_root.cc | `group->read_applied(` | the membership directory's read at its leader | open: no token (below) |
+| src/cluster/membership_root.cc | `f.wait()` | the root records' close | not a request's: the shutdown's, which has no deadline there |
+| src/cluster/membership_root.cc | `f.wait_until(deadline)` | the root records' close | not a request's: the shutdown's deadline |
+| src/cluster/shard_map.cc | `now() + backoff >= until` | a placement's retry | the request's deadline (A1) |
+| src/cluster/shard_map.cc | `now() + ask_bound, until` | a placement's ask | min(ask bound, the request's deadline) |
+| src/cluster/shard_map.cc | `wait_until(until + late_answer)` | a blocking lookup's thread | the request's deadline, plus the answer's grace once it passed |
+| src/cluster/shard_map.cc | `now() + backoff >= deadline` | a found's retry (S10) | the create's deadline |
+| src/cluster/write_route.cc | `co_await *ready` | the next chunk of a streamed body | the client's time (A9), the request's token |
+| src/cluster/write_route.cc | `co_await *started` | a forward's call posted to its loop | exclusion: local CPU, a post |
+| src/cluster/write_route.cc | `co_await *step` | a forward's credit from the leader | the call's deadline: the request's plus 1 s per MiB (S11) |
+| src/control_plane.h | `now() + period_` | a control-plane task's period | not a request's: the control plane's loop |
+| src/control_plane.h | `co_await wake` | a control-plane task's period | not a request's: the control plane's loop |
+| src/database/handler.cc | `now() + PREPARE_SLICE` | a bulk prepare's slice | exclusion: local CPU, no wait |
+| src/database/index_delete.cc | `co_await *wait` | an index gate's waiter (G1) | the request's deadline and token: busy past it; `unrequested` its token |
+| src/database/index_delete.cc | `now() + nudge_deadline` | a nudge's peer ask (N1) | min(the request's deadline, 5 s) |
+| src/database/index_delete.cc | `leaves.run(` | this node's leave of a path, joined (S13) | a joiner the request's deadline, as a token; the leave itself its starter's bound (a detached one `unrequested`) |
+| src/database/lock.h | `pool.pin(` | a handler's shard pin | the handler's bound, as the pin's token (D208) |
+| src/database/shard.cc | `pool_->pin(` | a Shard's pin | the Shard's bound, as the pin's token (D208) |
+| src/database/pool.cc | `pin_request(key, use, intent` | a request's catalog pin | the request's bound, as the pin's token (D208) |
+| src/database/pool.cc | `strata::open_intent::resident, cancel)` | a request's resident pre-pin | the request's token |
+| src/database/pool.cc | `strata::open_intent::resident, std::move(cancel))` | a chore's pin (`pin_chore`) | its caller's token: chores, FLUSH, the autocommit |
+| src/database/pool.cc | `pin_chore(Endpoint(slot.key), cancel)` | FLUSH's pins | FLUSH's token |
+| src/database/pool.cc | `pin_request(path, false` | a stored replica's wake | not a request's: a frame's wake, run detached |
+| src/database/pool.cc | `pin_request(key, false` | a drop's end | exclusion: a delete past its first drop runs its local steps to their end (`unrequested`, the intent's finisher) |
+| src/database/pool.cc | `pin_chore(Endpoint(slot.key)))` | the shutdown's closes | not a request's: the shutdown's |
+| src/database/pool.cc | `now() + CLOSE_TURN_TRY` | the shutdown's turn try | not a request's: the shutdown's |
+| src/database/pool.cc | `state.cv.wait` | the pool's destruction and join | not a request's: the shutdown's |
+| src/database/pool.h | `now() + timeout` | the pool's join | not a request's: the shutdown's |
+| src/database/pool.cc | `now() + std::chrono::duration_cast` | a turn's wait (W4) | min(the turn timeout, the request's deadline); `unrequested` the timeout |
+| src/database/pool.cc | `turn.lock(` | a turn's wait (W4) | the same, as a token; with no host, the caller's token |
+| src/database/pool.cc | `take_turn(flags, bound` | a refresh's turn (`fresh`) | its request's bound and token |
+| src/database/pool.cc | `nanoseconds(delay_ns)` | the catalog's timer | no wait: strata's timer, armed |
+| src/database/shard.cc | `endpoint().take_turn(flags, bound, cancel)` | a Shard's turn | the Shard's request bound and token |
+| src/database/shard.cc | `take_turn(flags, bound, std::move(cancel), use)` | a commit's turn | its caller's bound and token |
+| src/database/shard.cc | `TurnUse::shutdown` | the shutdown's close | not a request's: `unrequested`, the shutdown's token |
+| src/database/shard.cc | `take_turn(DB_WRITABLE, cluster::unrequested, std::move(cancel))` | a pinned proposer's checkpoint turn | the turn timeout and the request's token (the chunks stream in the client's time) |
+| src/database/shard.cc | `TurnUse::chore` | the merges' settle | not a request's: the chore's, `unrequested` |
+| src/database/shard.cc | `now() + slice` | an apply's or restore's slice | exclusion: local CPU, no wait |
+| src/database/shard.cc | `pool.pin_chore(endpoint)` | the autocommit's pin | not a request's: the autocommit's |
+| src/database/shard_group.cc | `cv.wait(lk` | `run_blocking` off the loop | exclusion: the caller's thread waits for local work (reviews' W4 list) |
+| src/database/shard_group.cc | `driver().state(` | a group's state read | exclusion: local CPU, no wait |
+| src/database/shard_group.cc | `group.read_applied([&]` | an open's catch-up and ready point | not a request's: the catalog's open (D208), each requester's pin waits by its token |
+| src/database/shard_group.cc | `read_applied([](prospect::index&)` | `caught_up` (W1) | the request's token; strata's `applied_at` takes it with group-read-token |
+| src/database/replica_list.cc | `cv_.wait(` | the replica list's writer and checkpoint | exclusion: bounded local I/O (reviews' W4 list) |
+| src/database/schemas_lru.cc | `metadata_loads.run(` | a schema's shared read | a joiner its request's token; the leader's load its request's bound |
+| src/database/schemas_lru.cc | `foreign_loads.run(` | a foreign schema's shared read | a joiner its request's token; the leader's load its request's bound |
+| src/database/schemas_lru.cc | `now() + 10s` | a schema dump's expiry mark | no wait: a debug listing |
+| src/database/wide_search.cc | `line_.lock(token)` | the pins' line (W3) | the request's deadline, as a token |
+| src/database/wide_search.cc | `co_await *room` | the line's head waiting for room (W3) | the request's deadline, as a token |
+| src/engine/host.h | `now() + d_` | a task's sleep | its caller's duration |
+| src/engine/host.h | `cv_.wait` | the blocking host's idle loop | not a request's: a scheduler thread with nothing to run |
+| src/engine/strata/shard.cc | `now() + core.drain_timeout` | a close's drain of reader views | exclusion: bounded local work, the drain timeout |
+| src/index_resolver_lru.cc | `settings_loads.run(` | the shared settings load (W2) | blocked: no token; the shape above |
+| src/lua/processor.cc | `resident_lock.lock(token)` | a script's cached state | the request's token |
+| src/lua/processor.cc | `resident_lock.lock(task::cancel_token{})` | a script's cached state, tried | no wait: a try |
+| src/manager.cc | `task::current().now() +` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
+| src/manager.cc | `now() + std::chrono::seconds(30)` | the start's index registration | not a request's: the start's |
+| src/manager.cc | `SHUTDOWN_GRACE_MIN` | the shutdown's quiesce | not a request's: the shutdown's |
+| src/shutdown_wait.h | `cv.wait_until(` | the shutdown's waits | not a request's: the shutdown's deadline |
+| src/single_flight.h | `co_await *wake` | a SingleFlight joiner | its own token |
+
+Open rows, outside this quest's files:
+- src/cluster/server.cc's control routes (`/:cluster/tokens`) bound their asks by a fixed 5 s, not
+  the request's WaitBound.
+- src/cluster/membership_root.cc's directory reads (`applied`, the root's scan) call `read_applied`
+  with no token: the membership's RPCs that reach them end by their askers' deadlines only.
 
 ## Open
 

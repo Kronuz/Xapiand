@@ -43,6 +43,10 @@
 
 class DatabasePool;
 
+namespace engine {
+class Host;
+}
+
 namespace kronuz::journal {
 class PosixIO;
 }
@@ -50,7 +54,8 @@ class PosixIO;
 
 // A gate per index path, there only while something holds or awaits it: a write holds it shared, a delete
 // exclusive. A waiting delete stops new writes, so writes cannot starve it; a read holds nothing and only waits
-// while a delete holds or awaits its path.
+// while a delete holds or awaits its path. A waiter ends by its bound's deadline (busy, a 503) or its token
+// (docs/mechanisms/request-deadline.md, "The index gate's waits end"); an `unrequested` one by its token alone.
 class IndexGates {
 public:
 	class hold {
@@ -73,17 +78,21 @@ public:
 		bool exclusive_ = false;
 	};
 
+	// The deadlines' timers run on `timers` (the pool's control loop).
+	explicit IndexGates(engine::Host& timers) noexcept : timers_(timers) {}
+	engine::Host& timers() const noexcept { return timers_; }
+
 	// Held by a write to the index at `path`, from before its resolve to the end of its request.
-	task::task<hold> write(std::string path);
+	task::task<hold> write(std::string path, cluster::WaitBound bound, task::cancel_token cancel);
 	// Held by a write a request learns of while it holds another gate (a foreign schema's index): it waits only while
 	// a delete holds `path`, never behind one that awaits it, so it cannot close a cycle of waits.
-	task::task<hold> enter(std::string path);
+	task::task<hold> enter(std::string path, cluster::WaitBound bound, task::cancel_token cancel);
 	// Held by a delete of the index at `path`, once the writes that hold it have ended.
-	task::task<hold> remove(std::string path);
+	task::task<hold> remove(std::string path, cluster::WaitBound bound, task::cancel_token cancel);
 	// Held by a delete at once, where nothing can hold the gate yet (a start's pending delete).
 	hold claim(std::string path);
 	// Waits while a delete holds or awaits `path`: a read sees the index before the delete or after it.
-	task::task<void> pass(std::string_view path);
+	task::task<void> pass(std::string_view path, cluster::WaitBound bound, task::cancel_token cancel);
 	// Whether no delete holds or awaits any gate: a read passes every gate at once (pass's first load).
 	bool quiet() const noexcept { return removes_.load(std::memory_order_acquire) == 0; }
 
@@ -102,6 +111,7 @@ private:
 		bool idle() const noexcept { return writers == 0 && removers == 0 && !removing; }
 	};
 
+	engine::Host& timers_;
 	mutable std::mutex mtx_;
 	std::map<std::string, entry, std::less<>> entries_;   // under mtx_
 	std::atomic<std::size_t> removes_{0};                  // deletes holding or awaiting a gate; read by pass()
@@ -111,6 +121,9 @@ private:
 	static std::shared_ptr<task::event> waiting(entry& e);
 	// Takes `e`'s event for the caller to set once the lock is released (under mtx_).
 	static std::shared_ptr<task::event> changed(entry& e) noexcept;
+	// Awaits `wait`, `path`'s event, until it is set or `token` is requested: the token's callback takes the event from
+	// the entry while it is still the entry's and sets it, so the entry's other waiters wake and wait on a fresh one.
+	task::task<void> await(std::string_view path, std::shared_ptr<task::event> wait, const task::cancel_token& token);
 };
 
 
@@ -150,6 +163,10 @@ private:
 	std::shared_ptr<Fn> fn_;
 };
 inline Seam step;
+
+// Test seam: called with each peer holder a nudge asks to leave and the ask's deadline, before the ask (a holder down
+// is not asked).
+inline std::function<void(std::uint64_t node, std::chrono::steady_clock::time_point deadline)> asking;
 
 // Test seam: asked at each send of a root write conditioned on a stamp (`tombstone`, a delete's; `ack`, a leave's;
 // `schema`, a schema save) with its index's path, the send's number in its write (0 first) and its deadline:
@@ -193,8 +210,8 @@ task::task<bool> run(DatabasePool& pool, const std::string& path, cluster::WaitB
 // leave per path at a time.
 void met(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders);
 
-// Asks `path`'s tombstone `holders` to leave and waits for their answers (each within the nudge's 5 s), then reads the
-// record: true once the tombstone is gone. It never sleeps: a request's reactor has no timers.
+// Asks `path`'s tombstone `holders` to leave and waits for their answers (each by `bound`, a peer's ask by 5 s at most;
+// this node's leave only when none runs here already), then reads the record: true once the tombstone is gone. It never sleeps: a request's reactor has no timers.
 task::task<bool> gone(DatabasePool& pool, const std::string& path, const std::vector<std::uint64_t>& holders, cluster::WaitBound bound);
 
 // A start's leaves: every index whose tombstone names this node, retried each second for 30 s while the root does not

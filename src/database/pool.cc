@@ -952,7 +952,8 @@ DatabasePool::DatabasePool(engine::AsioHost& timers, size_t database_pool_size, 
 	buffered_docs_cap_(0),
 	readers_per_index_(readers_per_index),
 	detached_(0),
-	log_bytes_(LOG_BYTES)
+	log_bytes_(LOG_BYTES),
+	gates_(timers)
 {
 	WorkPool::Options options;
 	options.threads = work_threads;
