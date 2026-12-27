@@ -1,6 +1,6 @@
 # cert-ca-replace: journal
 
-State: waiting on jobs 261227-061555-4cc8e2
+State: ready for review at 10f7e8548
 Quest: .campaign/xapiand/quests/cert-ca-replace.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,9 +16,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Round 11 follow-up (lead's task, 2026-12-27: late-save passed at its mutant, c9b93e): case (a), the mutant is equivalent. `late-save-arm-at-r-r11` (81903350d) deletes the reload callback's `evaluate` (cert_renewal.cc:509), but Renewal::save's home handler runs `evaluate(options_.now())` itself at cert_renewal.cc:524, right after `arm(tls)` (:519) and in the same handler, before the reload's callback: the invariant (:212-228) sees the new leaf_ (:517, under A) against the applied resigning bundle and waits at true_since_ + due (true_since_ reset by the save, :518), due < W (10 s floor), inside the 20 s resigning deadline. The callback's evaluate only re-runs that with the loaded bundle, which the invariant does not read (only cut() reads loaded_bundle_, and late-save's victim is never down). A third path: each newer directory's trust() (node.cc:259 -> cert_renewal.cc:202) evaluates again at the same step, keeping true_since_. Line 524 was there when e901804ab was cut (95267128d, 2026-12-23 17:34, before e901804ab at 20:43; e901804ab^ has it), so that mutant was equivalent from its cut; no job at e901804ab is on record (the jobs directory and journal history hold none), only Next's claim "late-save fails". New mutant at the carrier, `save-due-from-r` a3257c976 (branch mutant/xapiand/cert-ca-replace/save-due-from-r, plumbing): the save starts the invariant's clock at the new leaf's R (`true_since_ = times_->renew` after `arm`, in place of the reset), so every evaluate at that step (:524, :509, each directory's) arms at R. Local run (quiet light, worktree build, .scratch/xapiand/cert-ca-replace/late-save-mut.log): 4 FAIL lines, settled(B) committed at the resigning deadline 21.9 s after the save with node3's leaf under A, signed 1 (members row (True, 2, 1)), pair check broken. No code or test changed.
 
 ## Next
-1. After 261227-061555-4cc8e2 (late-save at mutant save-due-from-r, A2 fails-without) passes: State "ready for review at 10f7e8548", push.
-2. A1's two failed suite runs (d6b746, 6fa518, both at the code of 10f7e8548) are known flakes (Evidence): the lead's `land --waive` for each, 0346a5 passed at the same code.
-3. The design re-check (the lead launches it) looks at the converge ruling's code: the settle clause in CaClock::decide (ca_replace.cc:48-75) with its unit rows and the four driver mutants, slow-stream as D236's test, and read_ca_file's move off the home loop.
+1. A1's two failed suite runs (d6b746, 6fa518, both at the code of 10f7e8548) are known flakes (Evidence): the lead's `land --waive` for each, 0346a5 passed at the same code.
+2. The design re-check (the lead launches it) looks at the converge ruling's code: the settle clause in CaClock::decide (ca_replace.cc:48-75) with its unit rows and the four driver mutants, slow-stream as D236's test, and read_ca_file's move off the home loop.
 
 ## Blocked on
 
@@ -50,7 +49,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | at code 10f7e8548: ca_replace units 261227-033429-615f00; live, live-file 261227-033431-9c74d3; stall-control, retry-rule, slow-stream (D236) 261227-033433-c4b03f; rotate-stall x2 261227-033614-8e0696; suite (build-test) 261227-050406-0346a5; fails without: 261227-033446-34db1d, 261227-033450-12a673, 261227-033454-0e6b60, 261227-033458-9b7b35, 261227-033502-277ff4, 261227-033506-d1fab3, 261227-033510-8fb842, 261227-033514-cf7d30, 261227-033518-212115, 261227-033522-25a447, 261227-033526-a222cf, 261227-033530-890dcb |
-| A2 | 261227-033435-86fbc3 (unit cut, blip, down-during, down-before, late-save, at code 10f7e8548); fails without: 261227-033534-d5ed3b, 261227-033538-f2ed19, 261227-033542-daab6a, 261227-061555-4cc8e2 (late-save at save-due-from-r, pending) |
+| A2 | 261227-033435-86fbc3 (unit cut, blip, down-during, down-before, late-save, at code 10f7e8548); fails without: 261227-033534-d5ed3b, 261227-033538-f2ed19, 261227-033542-daab6a, 261227-061555-4cc8e2 (late-save at save-due-from-r: 3 FAIL lines, settled at the deadline with node3 under A, signed 1) |
 | A3 | 261227-033437-545e1c, 261227-033440-0cbc82, 261227-033442-458aee; fails without: 261227-033550-0c3c61, 261227-033553-9a4b27, 261227-033557-137db8 |
 | A4 | docs/mechanisms/ca-replace.md (the bundle, the node, the driver, the routes, the kill points, the failure rows), at fe1ed57ed |
 
