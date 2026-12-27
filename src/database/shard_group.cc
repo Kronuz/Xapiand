@@ -1062,7 +1062,7 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(entry, level));
+			out.emplace(co_await shard_group.group.propose(entry, level, cancel));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {

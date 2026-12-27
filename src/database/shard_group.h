@@ -371,6 +371,7 @@ engine::errc refusal_kind(kronuz::consensus::RejectReason reason) noexcept;
 // consensus's reason (a 503); any other refusal (too large, a duplicate request) is a proposer's bug, errc::internal.
 // A proposer in the turn that leaves a checkpoint owed pays it before it answers (L1). A pinned proposer's turn for the
 // checkpoint waits until the pool's turn timeout or `cancel`, its request's token (a stream's chunks: the client's time).
+// The placement waits by `cancel` too (task::cancelled: the entry may still land); the quorum wait after it is consensus's.
 task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer, task::cancel_token cancel);
 
 // Proposes to `shard_group` from any scheduler (propose_entry) as `proposer`, in the shard's turn or holding only its

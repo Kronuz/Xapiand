@@ -777,6 +777,28 @@ static void test_a_first_use_of_index_settings_leaves_the_load_by_its_bound() {
 	CHECK_EQ(resolver.loads() - loads_before, 1u);
 }
 
+// A8 W2 (R3): a reload (a resolve's retry after a version conflict) whose read is held past its bound answers busy by
+// it; the read is detached from it, so it still ends.
+static void test_a_settings_reload_past_its_bound_answers_busy() {
+	Watchdog watchdog("settings reload by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_store = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> done{false};
+	auto release = releaser(gate, done);
+	const auto outcome = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_reload_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms), false, nullptr, true)); });
+	done = true;
+	release.join();
+	resolver.before_settings_store = nullptr;
+	CHECK_TRUE(reached.load());
+	CHECK_TRUE(outcome.busy);                 // by its bound (0.8 s), not at the read's end (3 s)
+	CHECK_LT(outcome.took, 2s);
+}
+
 // A8 W2: a write whose settings save is held past its bound answers busy by it; the save is detached from it, so it
 // still lands, and the settings are saved and cached afterwards.
 static void test_a_settings_save_past_its_bound_answers_busy_and_lands() {
@@ -4741,6 +4763,7 @@ int main(int argc, char** argv) {
 		{"test_concurrent_first_uses_of_index_settings_load_them_once", test_concurrent_first_uses_of_index_settings_load_them_once},
 		{"test_a_call_paused_before_claiming_the_settings_load_loads_nothing", test_a_call_paused_before_claiming_the_settings_load_loads_nothing},
 		{"test_a_first_use_of_index_settings_leaves_the_load_by_its_bound", test_a_first_use_of_index_settings_leaves_the_load_by_its_bound},
+		{"test_a_settings_reload_past_its_bound_answers_busy", test_a_settings_reload_past_its_bound_answers_busy},
 		{"test_a_settings_save_past_its_bound_answers_busy_and_lands", test_a_settings_save_past_its_bound_answers_busy_and_lands},
 		{"test_a_cached_schema_is_not_loaded_again", test_a_cached_schema_is_not_loaded_again},
 		{"test_a_cluster_schema_change_replaces_the_record_not_the_shards", test_a_cluster_schema_change_replaces_the_record_not_the_shards},

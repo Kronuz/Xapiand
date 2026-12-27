@@ -29,6 +29,7 @@
 #include "database/pool.h"        // for DatabasePool::post_detached
 #include "database/utils.h"       // for UNKNOWN_REVISION
 #include "engine/host.h"          // for engine::Host
+#include "index_path.h"           // for index_path::internal
 #include "manager.h"              // XapiandManager::resolve_index_endpoints
 #include "opts.h"                 // for opts::*
 #include "reserved/schema.h"      // RESERVED_*
@@ -503,6 +504,20 @@ post_detached(task::task<void>& work)
 }
 
 
+// The gate of the index at `path` a settings save holds (docs/mechanisms/index-delete.md): entered, as a write a request
+// learns of holds it, so it waits only while a delete holds the path (busy past `bound`), and at once where the
+// request holds the path's gate already. None with no pool (a test's resolver).
+static task::task<IndexGates::hold>
+save_gate(const std::string& path, const cluster::WaitBound& bound)
+{
+	const auto& manager = XapiandManager::manager();
+	if (!manager || !manager->database_pool || index_path::internal(path)) {
+		co_return IndexGates::hold{};
+	}
+	co_return co_await manager->database_pool->gates().enter(path, bound, {});
+}
+
+
 // A request's wait on detached settings work, `wait(token)`, ended by its bound: busy (a 503 with Retry-After) past
 // the deadline, the work going on. `unrequested` arms no token: the work's own waits bound it.
 template <typename Wait>
@@ -529,8 +544,9 @@ bounded(const cluster::WaitBound& bound, std::string_view path, std::string_view
 // Saves the settings of an index and puts them in the cache, as the call that saves them would, before its flight
 // ends: a request answered busy while it runs finds them saved.
 task::task<IndexSettings>
-IndexResolverLRU::save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch)
+IndexResolverLRU::save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch, std::shared_ptr<IndexGates::hold> gate)
 {
+	(void)gate;   // held to this frame's end
 	if (before_settings_save) {
 		co_await before_settings_save();
 	}
@@ -784,11 +800,13 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, clust
 
 	if (!index_settings.shards.empty()) {
 		if (writable && !index_settings.saved) {
-			// The save runs to its end detached; this request waits for it by its bound, and the save stores them.
+			// The save runs to its end detached; this request waits for it by its bound, and the save stores them. The
+			// save holds the index's gate for its own life, so a delete waits for a save in flight.
+			auto gate = std::make_shared<IndexGates::hold>(co_await save_gate(unsharded_normalized_path, bound));
 			index_settings = co_await bounded(bound, unsharded_normalized_path, "settings save", [&](const task::cancel_token& token) {
 				return settings_own.join(
 					++own_,
-					[this, path = unsharded_normalized_path, unsaved = index_settings, epoch] { return save_and_publish(path, unsaved, epoch); },
+					[this, path = unsharded_normalized_path, unsaved = index_settings, epoch, gate] { return save_and_publish(path, unsaved, epoch, gate); },
 					[] { return std::optional<IndexSettings>(); },
 					post_detached, token);
 			});

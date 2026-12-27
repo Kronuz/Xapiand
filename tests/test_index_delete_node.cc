@@ -554,6 +554,38 @@ void test_a_settings_load_across_a_delete_caches_nothing() {
 	check_recreated("stset");
 }
 
+// A8 W2 (R2): a first write whose detached settings save is held answers 503 by its deadline; the save holds the
+// index's gate for its own life, so a delete then waits for it, runs after it, and leaves no settings behind.
+void test_a_delete_waits_for_a_settings_save_in_flight() {
+	auto& resolver = *XapiandManager::manager()->index_settings_resolver;
+	std::atomic<bool> reached{false};
+	task::event release;
+	resolver.before_settings_save = [&]() -> task::task<void> {
+		reached = true;
+		co_await release;
+	};
+	const auto put = call("PUT", "/w2race/1", R"({"user": "old"})");   // answers by its deadline, the save held
+	show("write", put);
+	CHECK_TRUE(reached.load());
+	CHECK_EQ(put.status, 503);
+	std::atomic<bool> ended{false};
+	Response deleted;
+	std::thread deleter([&] {
+		deleted = call("DELETE", "/w2race/");
+		ended = true;
+	});
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(ended.load());   // the delete waits for the save in flight
+	resolver.before_settings_save = nullptr;
+	release.set();
+	deleter.join();
+	show("delete", deleted);
+	CHECK_EQ(deleted.status, 204);
+	XapiandManager::invalidate_settings("w2race");   // the settings as stored, not as cached
+	CHECK_EQ(call("GET", "/.xapiand/indexes/w2race").status, 404);
+	CHECK_EQ(call("GET", "/w2race/").status, 404);
+}
+
 // ---- F3 ----
 
 const char* const crash_dir = "index_delete_crash_data";
@@ -1787,6 +1819,7 @@ int main(int argc, char** argv) {
 		{"test_a_write_during_a_delete_waits_for_it", [] { in_node(test_a_write_during_a_delete_waits_for_it, "index_delete_race_data"); }},
 		{"test_a_schema_load_across_a_delete_caches_nothing", [] { in_node(test_a_schema_load_across_a_delete_caches_nothing, "index_delete_schema_data"); }},
 		{"test_a_settings_load_across_a_delete_caches_nothing", [] { in_node(test_a_settings_load_across_a_delete_caches_nothing, "index_delete_settings_data"); }},
+		{"test_a_delete_waits_for_a_settings_save_in_flight", [] { in_node(test_a_delete_waits_for_a_settings_save_in_flight, "index_delete_settings_save_data"); }},
 		{"test_a_foreign_schema_save_during_a_delete_waits_for_it", [] { in_node(test_a_foreign_schema_save_during_a_delete_waits_for_it, "index_delete_foreign_data"); }},
 		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (closed)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data"); }},
 		{"test_a_foreign_save_into_a_tombstoned_index_is_refused (open)", [] { in_node(test_a_foreign_save_into_a_tombstoned_index_is_refused, "index_delete_tombstoned_save_data", true); }},

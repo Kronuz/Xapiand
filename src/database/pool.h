@@ -65,6 +65,7 @@
 #include "prospect/index.hh"    // for prospect::index
 #include "strata/core/catalog.hh"          // for strata::catalog
 #include "strata/core/resource_budget.hh"  // for strata::resource_budget
+#include "strata/group/answer.hh"   // for strata::group::answer, strata::group::ack
 #include "task.hh"              // for task::task, task::async_mutex, task::event
 
 // <sys/sysctl.h> (strata's resource budget, outside Linux) defines MIN and MAX, which Xapiand's enums name.
@@ -95,6 +96,7 @@ class ReplicaList;
 bool node_local(std::string_view index);
 
 class ChunkedUpload;
+struct Command;
 struct CommandWrite;
 struct DeferredWrite;
 
@@ -291,6 +293,17 @@ class ShardEndpoint : public Endpoint
 	// A write answered at its placement (ack=none) has not applied yet: whoever takes the turn next waits until the
 	// group applied it, so a prepare or a written read sees it. Under the turn.
 	bool unapplied_ = false;
+	// The turn holder's token (its request's), set by take_turn: its proposals' placements end by it. Under the turn.
+	task::cancel_token turn_cancel_;
+	// A command proposed in the turn under its holder's token (an upload's final entry when `upload`), or an entry
+	// encoded already (a RESTORE batch's); a placement that token ended may still land, so the turn's next holder
+	// waits for the group's apply, as after an ack=none write.
+	task::task<strata::group::answer> propose_in_turn(const Command& command, strata::group::ack level, ChunkedUpload* upload = nullptr);
+	task::task<strata::group::answer> propose_in_turn(std::string entry, strata::group::ack level);
+	task::task<strata::group::answer> placed_in_turn(task::task<strata::group::answer> proposing);
+	// When a turn, or the commit flight a caller joins instead, stops waiting: the pool's turn timeout from now, or
+	// `bound`'s deadline when requested and earlier.
+	std::chrono::steady_clock::time_point turn_deadline(const cluster::WaitBound& bound) const;
 
 public:
 	// leadership() reads by ensure_ready(), and a seam that moves the term a slice reads before it proposes (tests only).

@@ -34,6 +34,7 @@
 #include <memory>                             // for std::shared_ptr
 
 #include "cluster/deadline.h"                 // for cluster::WaitBound
+#include "database/index_delete.h"            // for IndexGates::hold
 #include "endpoint.h"                         // for Endpoint
 #include "lru.h"                              // for lru::lru
 #include "msgpack.h"                          // for MsgPack, object::object
@@ -131,8 +132,9 @@ private:
 	std::atomic<std::uint64_t> own_{0};
 
 	task::task<IndexSettings> load_and_publish(const std::string& unsharded_normalized_path);
-	// Saves `index_settings` and puts them in the cache (refused once an invalidation ran after `epoch`).
-	task::task<IndexSettings> save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch);
+	// Saves `index_settings` and puts them in the cache (refused once an invalidation ran after `epoch`), holding the
+	// index's `gate` until it ends.
+	task::task<IndexSettings> save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch, std::shared_ptr<IndexGates::hold> gate);
 	std::optional<IndexSettings> cached_settings(const std::string& unsharded_normalized_path);
 	// Bumped by each invalidation; a call that read before the bump puts nothing in the cache
 	// (docs/mechanisms/index-delete.md).

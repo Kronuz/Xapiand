@@ -374,6 +374,18 @@ Turn::release() noexcept
  *                                                             |_|
  */
 
+std::chrono::steady_clock::time_point
+ShardEndpoint::turn_deadline(const cluster::WaitBound& bound) const
+{
+	// `unrequested` work takes the timeout alone.
+	auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
+	if (bound.requested()) {
+		at = std::min(at, bound.deadline());
+	}
+	return at;
+}
+
+
 task::task<Turn>
 ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use)
 {
@@ -384,12 +396,7 @@ ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token
 	task::async_mutex::guard guard;
 	int* held = nullptr;
 	if (auto* host = engine::Host::current()) {
-		// The pool's turn timeout, or the request's deadline when it comes first; `unrequested` work takes the timeout.
-		auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
-		if (bound.requested()) {
-			at = std::min(at, bound.deadline());
-		}
-		task::deadline<engine::Host> expiry(*host, at, cancel);
+		task::deadline<engine::Host> expiry(*host, turn_deadline(bound), cancel);
 		guard = co_await turn.lock(expiry.token());
 		if (auto* counters = host->counters()) {
 			held = &counters->turns;
@@ -408,6 +415,7 @@ ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token
 		++*held;
 	}
 	Turn taken(std::move(guard), held, index_);
+	turn_cancel_ = cancel;
 	if (group_closed_) {
 		throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is closing: its group closed");
 	}

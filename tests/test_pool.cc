@@ -1231,6 +1231,38 @@ void test_a_commit_joins_the_one_in_flight() {
 	CHECK_EQ(revision_of(s1), revision + 2);
 }
 
+// A8 (R1, D208's class): a request's commit that joins another holder's commit in flight waits for it by its own bound,
+// as a turn would: busy (a 503) at its deadline, the commit in flight going on to its end.
+void test_a_joined_commit_ends_by_the_request_deadline() {
+	Watchdog watchdog("a joined commit ends by the request's deadline");
+	DatabasePool pool(control_loop(), 8);
+	pool.set_turn_timeout(10);
+	auto entry = pin(pool, fresh("joined_bound"));
+	auto& gate = gate_chores(entry.entry());
+	Shard s1 = use(entry, WRITE);
+	engine::sync_wait(s1.add_document(make("Ka", "a")));
+	const auto revision = revision_of(s1);
+	gate.arm();
+	Running first([&] { engine::sync_wait(s1.commit()); });
+	CHECK_TRUE(eventually(gate.entered_flag()));
+	const auto start = std::chrono::steady_clock::now();
+	Shard s2(pin(pool, entry->path), WRITE, {}, cluster::testing::Bounds::until(start + 300ms));
+	Running joined([&] { engine::sync_wait(s2.commit()); });   // its write is covered: it joins
+	while (!joined.done() && std::chrono::steady_clock::now() < start + 3s) {
+		std::this_thread::sleep_for(2ms);
+	}
+	const auto waited = std::chrono::steady_clock::now() - start;
+	gate.release();
+	first.join();
+	joined.join();
+	CHECK_TRUE(joined.threw());
+	CHECK_TRUE(joined.kind() == engine::errc::busy);
+	CHECK_GE(waited, 250ms);
+	CHECK_LT(waited, 2s);              // by its deadline, not at the commit's end
+	CHECK_FALSE(first.threw());        // the commit in flight went on
+	CHECK_EQ(revision_of(s1), revision + 1);
+}
+
 // The rule behind the join is a position: a commit joins the one in flight only if that commit covers its writes. A write
 // that lands after the commit began is not covered, so it does not share the commit's outcome, failure included.
 void test_a_commit_not_covered_does_not_share_the_outcome() {
@@ -4434,6 +4466,7 @@ int main(int argc, char** argv) {
 		{"test_a_group_catch_up_ends_at_the_request_token", test_a_group_catch_up_ends_at_the_request_token},
 		{"test_a_task_holds_one_turn_at_most", test_a_task_holds_one_turn_at_most},
 		{"test_a_commit_joins_the_one_in_flight", test_a_commit_joins_the_one_in_flight},
+		{"test_a_joined_commit_ends_by_the_request_deadline", test_a_joined_commit_ends_by_the_request_deadline},
 		{"test_a_commit_not_covered_does_not_share_the_outcome", test_a_commit_not_covered_does_not_share_the_outcome},
 		{"test_a_failed_commit_reaches_only_the_joined_waiters", test_a_failed_commit_reaches_only_the_joined_waiters},
 		{"test_owed_flushes_do_not_reorder_writers", test_owed_flushes_do_not_reorder_writers},
