@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-152518-3e12f5 261227-152523-260b71 261227-152526-2adda7 261227-152529-b3e735 261227-152531-d8a8ae 261227-152532-fa59b8 (round 7 at Xapiand:6c0caedb5)
+State: ready for review at Xapiand:6c0caedb5 (round 7, the converge increment; its jobs ended as expected)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -35,7 +35,10 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
    two open rows fail; self-test 24 cases). Mutants: mutant/request-deadline/census-hide (the Placement row removed),
    gate-r6 (the gate of 119abc032). Jobs: census 261227-152518-3e12f5, its mutant 261227-152523-260b71; self-test
    261227-152526-2adda7, its mutant 261227-152529-b3e735; probes slip2 261227-152531-d8a8ae, gate
-   261227-152532-fa59b8.
+   261227-152532-fa59b8. All ended as expected: census 0 failures (37 waits, 91 uses, 161 rows); census-hide
+   `FAIL census: src/manager.cc:1871 await-asio-no-token: a wait named by 0 rows`; self-test 24 cases, 0 failures;
+   gate-r6 7 FAIL lines (the D4 and D5 cases); slip2 8 SLIPPED, all N7 spellings (nits under the ruling), its D4
+   lambda and D5 cases caught; the gate fails only on the two open rows.
 
 ## Blocked on
 
