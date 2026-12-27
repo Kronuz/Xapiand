@@ -45667,18 +45667,52 @@
           "from": "5d4dbdea084dd0ab0ab39af3676106c01a9da7f2",
           "reason": "May land early: the A1 attribution doc and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's flakes entry; the FreeBSD lsof fix waits for cluster-flakes",
           "tested": "17e87ba91a4ee54a4043f666891741f4410dbbac"
+        },
+        {
+          "at": "2026-12-27T06:53:11",
+          "ci": {
+            "carried": true,
+            "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+            "runs": [
+              52084378602
+            ]
+          },
+          "commit": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919",
+          "criteria": {
+            "A1": "`docs/dev/platform-rows-red.md` (runs and log lines cited per row)",
+            "A2": "261227-033446-b9eb0c (passed at c266d20a5687; only 1 merge from main since, none touching its files), 261227-033449-9078d7 (passed at c266d20a5687; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at c266d20a5687 (carried to 78a1cd77be5e across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-033449-9078d7",
+              "level": "light",
+              "seconds": 1005.1,
+              "state": "done",
+              "what": "master-rows-red check suite at c266d20a5687"
+            }
+          ],
+          "final": true,
+          "from": "a19fdea69fbf6333db2cd64532ff1993263abe23",
+          "reason": "",
+          "tested": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919"
         }
       ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-27T02:53:45",
-      "worktree": "../Xapiand-wt/xapiand/master-rows-red"
+      "updated": "2026-12-27T06:53:30",
+      "worktree": ""
     },
     "memory-floor": {
       "accepted": {},
