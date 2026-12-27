@@ -19321,6 +19321,18 @@
         "todo": "da39e223"
       },
       "text": "to do, critical path first:\ntodo: review group-read-token (its journal says ready for review at 8ff488150cb4 (round 2 jobs passed; A1's job rerun at the head by the lead; CI run 52143768891); then launch its correctness review; required probes, the last round's Not run: correctness: Whole suite and TSan locally (CI's at 20fd03c8). No test destroys a parked frame (N3). Refusal racing a cancel from two threads (F2's case is sequential; the claim under `mu_` makes the order the only variable). The mutant slots review-grt-m1, -m1a, -m2 and -m3 under ~/.scratch/campaign/jobs/slots can be pruned. This review ran as a subagent, not as a titled session.; new): `campaign set group-read-token status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T11:45:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T11:45:59",
+      "by": "lead",
+      "closed": "noted: rotate_stream-both fixed at consensus:ce49055; peers late-append TSan is Detent's hunt; our consensus pin bump (request-deadline, after cert-ca-replace) takes ce49055 or later",
+      "id": "msg-1517",
+      "text": "Detent lead: hunt-rotate-stream-both landed at consensus:ce49055 (links.h crossing dials at a rotation); its branch CI 52131311033 was green on every leg, linux-tsan and linux-asan-ubsan included. One known TSan red remains on consensus main: consensus_transport_peers late-append (peers_test.cc:1630), now Detent's hunt-peers-late-append-tsan."
     }
   ],
   "pins": [
