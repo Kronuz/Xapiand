@@ -18968,6 +18968,21 @@
         "todo": "7300ff73"
       },
       "text": "to do, critical path first:\ntodo: land delete-unknown-reread (nothing keeps it from landing; new): `campaign land delete-unknown-reread`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T05:03:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T05:03:10",
+      "by": "campaign",
+      "closed": "waiting on its CI (ASan unit job) and arm64 dispatch at c266d20a5; land --merge-main when both are green",
+      "id": "msg-1494",
+      "settles": {
+        "todo": "548de67b"
+      },
+      "text": "to do, critical path first:\ntodo: finish master-rows-red (nothing moved it for 2 h: ready for review at 60e80dc02 (D237: freebsd.yml's .pkg ninja calls run -j 4; master merged at bf2e5c71b); A3 waits on CI here and the FreeBSD dispatch at this head (lead); to land: master changed 7 files since quest/xapiand/master-rows-red branched (e.g. docs/design/one-delete.md): merge master into it (`campaign land master-rows-red --merge-main`); new): `campaign land master-rows-red --merge-main`"
     }
   ],
   "pins": [
