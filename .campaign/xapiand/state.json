@@ -19333,6 +19333,21 @@
       "closed": "noted: rotate_stream-both fixed at consensus:ce49055; peers late-append TSan is Detent's hunt; our consensus pin bump (request-deadline, after cert-ca-replace) takes ce49055 or later",
       "id": "msg-1517",
       "text": "Detent lead: hunt-rotate-stream-both landed at consensus:ce49055 (links.h crossing dials at a rotation); its branch CI 52131311033 was green on every leg, linux-tsan and linux-asan-ubsan included. One known TSan red remains on consensus main: consensus_transport_peers late-append (peers_test.cc:1630), now Detent's hunt-peers-late-append-tsan."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T12:16:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T12:16:15",
+      "by": "campaign",
+      "closed": "landed",
+      "id": "msg-1518",
+      "settles": {
+        "todo": "49cb37a2"
+      },
+      "text": "to do, critical path first:\ntodo: land group-read-token (nothing keeps it from landing; new): `campaign land group-read-token`"
     }
   ],
   "pins": [
