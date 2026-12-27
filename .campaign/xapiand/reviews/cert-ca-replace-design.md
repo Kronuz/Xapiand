@@ -883,3 +883,158 @@ test file as reviewed is kept at
 - Linux was not run locally. CI is the only Linux evidence, as above.
 - The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
   design`.
+
+## Re-check (the void-and-rerun ruling, Xapiand:1a52ffe93)
+
+Commit: 1a52ffe93
+Verdict: APPROVE
+Date: 2026-12-27
+
+### Evidence I relied on
+
+- Scope. `git diff 10f7e8548 1a52ffe93` is the ruling's commit 71ab66c3c plus a master merge.
+  - 71ab66c3c touches only tests/cluster/test_ca_replace.py, tests/cluster/CMakeLists.txt and the
+    three docs.
+  - `git diff --stat 10f7e8548 1a52ffe93 -- src/cluster` is empty, so the product code is round 11's.
+  - The merge is clean: `git merge-tree --write-tree 71ab66c3c 54a3e5269` gives tree 2949e2ae9,
+    which is 1a52ffe93's own tree.
+  - The evidence commit 662de5d77 and the head 61151bfb4 differ from 1a52ffe93 only in the journal.
+- Round 12 jobs at 662de5d77 (code 1a52ffe93). All 13 have ended.
+  - Passed: slow-stream 4a6518, rotate-stall x2 0207e5, stall-control a77bab, units fa1823, live and
+    live-file 930033, A2 2356b6, A3 c2dcd7, 3452ee and 0ac9b6.
+  - The suite 36eef5 passed 333 of 333 tests (334 less retry-rule), including rotate-stall (121.6 s),
+    slow-stream (120.0 s) and stall-control (52.0 s).
+- 0207e5's reports (`$JOB_OUT/stall-report-{1,2}.json`). In both runs generation 2 rotated node3 and
+  streamed to leader node3, and generation 3 rotated node2 (the sender) into node3. Every stream got
+  204, in-window p99 was 0.039-0.052 s, cache drops were empty, and outside p99 was 0.026 and 0.031 s.
+- The three re-cut mutants are one-line commits whose parent is 1a52ffe93. Each fails on its own rows
+  (risk 4).
+- `ruff check` and `ruff format --check` are clean on test_ca_replace.py at the head.
+
+### What I checked myself
+
+No probe jobs. The checks were the diffs, the mutant and pass logs under
+`~/.scratch/campaign/jobs/<id>/a1/`, master's `resent` (test_cluster_process.py:3114-3123) and the
+CI run at the head. The E2E job log is kept at
+`.scratch/xapiand/review-cert-ca-replace-design/ci-52113412843-e2e.log`.
+
+### Answers to the four risks
+
+1. **All 8 class sites are closed, and the case total holds.** `grep -n "one_retry\|record_retry\|voided"`
+   on the file finds nothing. tests/cluster/CMakeLists.txt:154 no longer lists retry-rule, and
+   nothing under docs/ names retry-rule or no-unit-retry. Each site at the head
+   (test_ca_replace.py):
+   1. **`rotate_aborted` against `want` (:1506-1511) is exact.**
+      - rotate-stall runs `one(2)` then `one(3)` (:1494-1496), and slow-stream runs `one(2)` only.
+      - Nothing calls `one` again, so `want` (1 at `rotated_ends[0]` for slow-stream, else 0) counts
+        every abort the case can make.
+      - The final check fails at drain-by-long (cdc274 log :1039) and at stall-drain-5s (727ebe
+        :1063), and holds in 4a6518 and 0207e5.
+   2. **No early return is left in `one` (:1355-1492).** Every generation runs the rest of its
+      checks:
+      - rotated (:1443-1447);
+      - the blob read back by value;
+      - settle, and one CA after it;
+      - `unverified` 0 across settle;
+      - the window bound.
+   3. **`outside` (:1499)** now excludes every recorded stream span (`spans`, :1401) and is one set
+      per case. The perf note says the rows at 10f7e8548 and earlier used each generation's own span.
+      One remainder is a reported number with no gate (N35).
+   4. **`load.failures` (:1501-1504)** holds, as before. No generation is voided.
+   5. **TIMEOUT 400 (CMakeLists.txt:156)** has room: rotate-stall ran 120-122 s and slow-stream
+      118-120 s locally, and no path adds a replacement.
+   6. **The leader is found again.** `stall_leader` (:1254-1259) is called per generation (:1361,
+      :1380) and per control stream (:1303). The sender is fixed and holds no copy (:1274). One gap
+      in the receiver generation is non-blocking (N35).
+   7. **stall-control (:1295-1330)** sends each stream once and checks it directly (:1315-1319).
+   8. **`retry-rule`** is gone, with its CTest entry and its `cases` row.
+
+   The only resend left is slow-stream's client retry, through `tcp.resent` (:1425-1435). The case
+   does not measure it, and no case-wide oracle counts it:
+   - It crosses no rotation, so it adds no `rotate_aborted`.
+   - It is not a load call, so `load.failures` does not see it.
+   - Its outcome is checked once, by value (:1436-1441, and the read-back).
+
+   So no rerun path is left that adds a unit the oracle does not contain.
+2. **No criterion's proof is weaker.**
+   - Only the test's own retry machinery was deleted. retry-rule tested a helper that no longer
+     exists, and its mutant 25a447 rightly leaves A1's row.
+   - Sending each measured stream once makes rotate-stall and stall-control stricter: a 503 fails at
+     :1436-1441 and :1315-1319.
+   - Failing on a record-read 503 is the honest outcome. It is what docs/dev/flakes.md:262-276
+     requires for a defect with its own quest: A9 is request-deadline's, narrowed to its own files
+     (54a3e5269).
+   - The check text carries `a9()`'s label (:1171-1177) with the Retry-After and both cache-drop
+     samples (:1318, :1403).
+   - The docs state it:
+     - mechanisms ca-replace.md:103-110 ("sent once ... attributed and waived, never resent");
+     - perf ca-replace-rotation-stall.md:6-8;
+     - design ca-replace.md:562-563.
+   - Non-blocking: the label names A9 outright, though rotate-stall is the one case where the
+     rotation itself can cause a root non-answer (N36).
+3. **slow-stream keeps D236's proof.** All four checks run, in order:
+   - 504 `aborted` on the first answer (:1411-1416, `text` carries `a9()`);
+   - the blob is 404 (:1417-1418);
+   - `rotate_aborted` is +1 at the rotating receiver (:1419-1423), and the case total is exact (:1507);
+   - the retry, through `resent`, answers 2xx (:1436-1442) and reads back by value.
+
+   `resent` resends once after a 503 with Retry-After (test_cluster_process.py:3118-3123). `again`
+   passes the Retry-After as `f"{r[3]:g}"`, and `put_streamed` gives None for a non-numeric value, so
+   a bare 503 or a second 503 is the answer, and it fails :1436-1442. 4a6518 and the suite's slow-stream
+   passed.
+
+   At drain-by-long (cdc274) the first answer is still a 504 at 40 s, now from settle's cut. The
+   delta rows tell it apart:
+   - `node3 counts the stream's abort (0 -> 0)` (:1017);
+   - `unverified` 1 at node2 across settle (:1034);
+   - the case total `{'node3': 0, ...}` (:1039).
+
+   The retry still landed (204), as it should.
+4. **Each re-cut mutant fails on its own rows.**
+   - drain-by-long-r12 (82d746027, cert_renewal.h:76 `drain_by` set to 120 s, job cdc274) prints
+     3 FAIL lines: the abort count (:1017), `unverified` 1 at node2 across settle (:1034) and the
+     final `rotate_aborted` (:1039).
+   - stall-drain-5s-r12 (c64b79d5c, `drain_by` set to 5 s, job 727ebe) prints 5 FAIL lines. Both
+     streams fail "lands ... sent once" with 504 `shard rpc: aborted` (:1015, :1043), both blobs
+     read 404 (:1017, :1045), and `rotate_aborted` 0 fails with node1 1 and node2 1 (:1063).
+   - settle-on-reports-r12 (99ad6e470, ca_replace.cc:69's clause removed, job 389e3e) prints
+     7 FAIL lines. The target is `unverified` above 0 across settle: generation 2 has node2 1
+     (:1031), generation 3 starts at node2 1 (:1034), and generation 3 has node2 1 and node3 1
+     (:1059). Both streams are also aborted (:1016, :1044), since settle's narrowing cuts the
+     draining link.
+
+### Earlier findings, kept by ID
+
+D16, D17, N29 and N30 stay closed as in round 11. D18 and N31 are closed this round. N32, N33 and
+N27 are unchanged product or perf nits, which the ruling left alone. N34 is closed, with one
+remainder (N35).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D18 | no | defect | this branch | Closed by deleting the rule. Each stall case runs only its named generations, so the case-wide `rotate_aborted` total is exact as written. No path reruns a generation or a measured stream. | test_ca_replace.py:1494-1496, :1506-1511; grep for `one_retry\|record_retry\|voided` finds nothing; 4a6518, 0207e5, suite 36eef5; fails at cdc274 (:1039) and 727ebe (:1063) | none | an oracle counts runs of a unit it does not contain | round 11 (10f7e8548) |
+| N31 | no | nit | this branch | Closed. There are no voided records. Each stream's check and the per-generation record carry both drops samples, taken before and after the stream. | :1391, :1402-1403, :1484 | none | | |
+| N32 | no | nit | this branch | Unchanged: `drained` is still a literal, not derived from `drain_by`. The ruling holds product code. | ca_replace.h:305-307; cert_renewal.h:76 | As in round 11. | | |
+| N33 | no | nit | this branch | Unchanged: `read_ca_file`'s read is unbounded. | ca_replace.cc:308-317 | As in round 11 (optional). | | |
+| N34 | no | nit | this branch | Closed. /stall/'s leader is found before each control stream and at each generation, and the control passed alone (a77bab) and in the suite (36eef5). | :1254-1259, :1303, :1361, :1380 | none | | |
+| N35 | no | gap | this branch | rotate-stall's receiver generation picks `rotating` from the leader at its start (:1361) and finds `led` again before the stream (:1380), but never checks that they are the same node. If /stall/'s leader moves in between (N34's event, under suite load), the stream crosses no rotation, and "lands across {rotating}'s rotation" still passes. The same exposure existed before this round, through the leader fixed at setup. This round's evidence is not affected: 0207e5 shows node3 -> node3 in both runs. Also slow-stream's client retry (40 s) is not in `spans`, so its load calls count as "outside" (a printed number with no gate). | :1361, :1380, :1436-1441, :1401, :1499; 0207e5 reports | `check(led == rotating)` when `receiver`, plus an `led` read after the answer, so a move fails as a move. Add the retry's span to `spans`. | | |
+| N36 | no | nit | this branch | `a9()` labels every record-read 503 "request-deadline's A9", though its docstring says "unless the rotation caused it". In rotate-stall the rotation can cause a root non-answer: the 12-27 architecture review attributes 606c5e's 503 to the rotation (D14). The perf note's table still marks 606c5e "503 (A9)". A waiver that reads only the label could waive a rotation-caused failure. | :1171-1177; docs/perf/ca-replace-rotation-stall.md, the 606c5e rows | Word it "a record-read 503 (A9 or the rotation: attribute before waiving)", and mark 606c5e's row "503 (the rotation's, D14)". | | |
+| N27 | no | nit | this branch | Unchanged: Timed's load is serial across nodes. | 0207e5 reports | As before. | | |
+
+### Not run
+
+- CI at the head (run 52113412843, at 61151bfb4) was not terminal at 14:06Z.
+  - ThreadSanitizer and AddressSanitizer + UBSan passed.
+  - "Build + unit + smoke" was still in its Build step, so the Linux slow-stream, D18's original
+    platform, has no result yet. "Unit tests under TSan" and "Unit tests under ASan + UBSan" were
+    running.
+  - "Functional E2E (docs)" failed in its Build step at 13:15:32Z, at [241/349] with no compile
+    error: `The runner has received a shutdown signal` and exit 143. That is round 11's shape, and
+    master's E2E passed in 52111441780 and 52097737254.
+
+  The landing waits on CI. The lead attributes E2E's second runner shutdown on this branch.
+- No Linux run of the stall cases locally. A record-read 503 on Linux now fails the case and is
+  waived naming A9, by design.
+- The session is a subagent of the lead, not a session titled `xapiand · reviewer cert-ca-replace
+  design`.
