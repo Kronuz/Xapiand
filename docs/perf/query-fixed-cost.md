@@ -266,4 +266,7 @@ On C-logs the engine stage is milliseconds and its pass-to-pass spread is wider 
 totals carry no reading of the 5-60 us this quest cuts; the "cut proved" totals are engine noise past a smaller A/A.
 The floor's own band was thin (63-120 requests a pass), and its +7.8 sits inside its +9.4 A/A. The per-stage rows
 carry the signal: on agg_stats/search the latency summary goes 6.2 to 1.7 us (-4.5; A/A +0.7) and the schema stage
-22.7 to 19.6 us (-3.1; A/A -1.8). Wall 261226-114817-f4b57f, the rerun of 261226-104737-2e21ae, is still queued.
+22.7 to 19.6 us (-3.1; A/A -1.8). Wall 261226-114817-f4b57f, the rerun of 261226-104737-2e21ae, compares master 3f22590d2 with the F1-fixed head
+b28ed336e (change 1 still in) under the same pre-stated rule: all 24 cells (12 classes, p50 and p99) read no
+regression. The floor moves +4.0 us at p50 (A/A 27.0) and +10.5 at p99 (A/A 66.0); every query class's A/A is
+hundreds to thousands of us, so this row bounds regressions and shows no cut.
