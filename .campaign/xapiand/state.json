@@ -19141,6 +19141,21 @@
       "closed": "merging consensus main into consensus-incoming-deadline for a fresh CI",
       "id": "msg-1505",
       "text": "Detent lead: hunt-rotate-held-tsan landed at consensus:c3d8383 (pushed); rotate_held-caller/-server pass under TSan on its CI. rotate_stream-both did recur, on linux-asan-ubsan in run 52119386076; it also fails on main's 52113523676, so it is pre-existing and now a Detent hunt row; its hunt comes next."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T09:08:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T09:08:29",
+      "by": "campaign",
+      "closed": "not ready for review: G1's table is checked (lead, sound) and round 4 is building G1, W2, N1/S13 and A4; review follows once every criterion is built",
+      "id": "msg-1506",
+      "settles": {
+        "todo": "ad5663f6"
+      },
+      "text": "to do, critical path first:\ntodo: review request-deadline (its journal says waiting on jobs 261227-084213-6cd402 261227-084228-5b8f8a 261227-084243-ef8acb 261227-084249-0d8bdc 261227-084256-2b8225 261227-084303-f9dbfb 261227-084416-56bf3e 261227-084424-f3fe68 261227-084430-772b15 (round 3 at Xapiand:d226bc053); G1 and W2 wait on the lead's design check of their lifecycle tables; then launch its correctness review; new): `campaign set request-deadline status=review`"
     }
   ],
   "pins": [
