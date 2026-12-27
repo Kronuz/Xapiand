@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: waiting on jobs 261226-051835-6739f4 261226-051838-8a3b8f 261226-051841-438924 261226-051844-a4f944 261226-051846-158edc 261226-051849-16bbf8 261226-051852-e79913 261226-051855-4f2c14 261226-051858-7c2aaa 261226-051900-4dcf58 261226-051903-bc6bdb 261226-051906-dfc3bd 261226-051909-ac377d 261226-051912-6c840a 261226-051918-354b60 261226-051920-651291 261226-051925-1e94ad
+State: ready to land; master merged at 838c1cfd6 (index_delete.h: master's step Seam kept under this branch's comment), gate checks rerun there before landing
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
