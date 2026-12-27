@@ -70,7 +70,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261227-092343-8e659a; fails without: 261227-092351-133c8d |
+| A1 | 261227-112128-3f44cc; fails without: 261227-092351-133c8d |
 | A2 | 261227-092347-8a4f52; CI suite and linux-tsan at strata:20fd03c8 (running) |
 | A3 | CI run 52143768891 at 8ff48815: running (20fd03c8's 52129717275 was green) |
 | round 2 note | M2 failed 3 checks (exit 1); M3 segfaults (exit 139): the stale `linked` unlinks from a cleared readers_, UB before any FAIL line can print |
