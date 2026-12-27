@@ -3,8 +3,8 @@
 live           four nodes (three root voters), a 3-shard rf 2 index written and searched at every node through a
                replacement with a generated CA: no write or search refused, the pair check throughout, every node's
                node.pem under B and ca.pem B alone, no ca.key at the founder, every old token revoked, a mint during
-               trusting answered 409, an A-signed node.pem's dial closed after 0 bytes, unverified and rotate_aborted 0,
-               rotated above 0 (A1)
+               trusting answered 409, an A-signed node.pem's TLS 1.2 dial refused unknown ca and a B-signed one's
+               completed, unverified and rotate_aborted 0, rotated above 0 (A1)
 live-file      the same with `--ca FILE`, an operator's P-256 CA (A1)
 baseline       live's cluster and load for 25 s with no replacement: what the load meets without one
 blip           node4 stopped just before `ca replace`, back 5 s later with no token, W 0: resigning commits only after
@@ -54,6 +54,8 @@ import os
 import re
 import shutil
 import signal
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -64,7 +66,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_cluster_process as tcp
-from test_cluster_process import CLUSTER_ID, Process, check, dial_as, free_port, root_grown, until
+from test_cluster_process import CLUSTER_ID, Process, check, free_port, root_grown, until
 
 LIFETIME = 600  # seconds: no routine renewal inside a case
 DEADLINE = 60  # seconds: both of the driver's deadlines, by switch (down-before, late-save: 20)
@@ -135,6 +137,22 @@ class Cluster:
 def node_id(p: Process) -> int:
     found = re.search(r"(?:joined cluster [0-9a-f]{32} as node|founded cluster [0-9a-f]{32} as node) (\d+)", p.text())
     return int(found.group(1)) if found else (1 if p.name == "node1" else 0)
+
+
+def tls12_verdict(port: int, state: Path) -> str:
+    """A TLS 1.2 handshake to the cluster port with the identity in `state` (ca.pem, node.pem, node.key):
+    `handshaken`, else how it ended. TLS 1.2's acceptor judges the dialer's leaf before its Finished, so a
+    refusal ends the handshake with the acceptor's alert; TLS 1.3's can land after the dialer's first write."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_verify_locations(str(state / "ca.pem"))
+    ctx.load_cert_chain(str(state / "node.pem"), str(state / "node.key"))
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as raw, ctx.wrap_socket(raw):
+            return "handshaken"
+    except (ssl.SSLError, OSError) as e:
+        return f"error {type(e).__name__}: {e}"
 
 
 def cli(p: Process, *args: str) -> subprocess.CompletedProcess[str]:
@@ -394,7 +412,6 @@ def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool =
         old.mkdir()
         for f in ("node.pem", "node.key"):
             shutil.copy(c.state("node2") / f, old / f)
-        id2 = node_id(c.nodes["node2"])
         args: list[str] = []
         if with_file:
             ca = root / "operator-ca"
@@ -488,11 +505,10 @@ def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool =
         unverified = sum(int(got.get("unverified", 0)) for got in read)  # type: ignore[arg-type]
         check(rotated > 0 and unverified == 0, f"links rotated ({rotated}) and none closed unverified ({unverified})")
         shutil.copy(c.state("node2") / "ca.pem", old / "ca.pem")  # this end trusts B: node1 judges the A leaf
-        got = dial_as(c.ports["node1"], old, id2, c.cluster)
-        check(
-            got == "closed after 0 bytes" or "unknown ca" in got,
-            f"node2's A-signed node.pem dials node1: refused in TLS or closed after 0 bytes ({got})",
-        )
+        got = tls12_verdict(c.ports["node1"], old)
+        check("unknown ca" in got, f"node2's A-signed node.pem dials node1: refused in TLS, unknown ca ({got})")
+        got = tls12_verdict(c.ports["node1"], c.state("node2"))
+        check(got == "handshaken", f"control: node2's B-signed node.pem completes TLS with node1 ({got})")
         del token
     finally:
         c.stop()
@@ -1118,19 +1134,27 @@ def test_cold(binary: str, root: Path, step: str) -> None:
 
         check(until(linked, 60.0, 0.5), "every node loads a leaf under its bundle")
         bundles: list[str] = []
+        judged = 0
 
         def settled() -> bool:
+            nonlocal judged
+            # Bundles read before a record that is not settled yet: a node narrows at its apply of settled,
+            # so a bundle read after the record settled shows nothing about the steps before it.
+            seen = {p.name: local(p) or {} for p in c.running()}
             s = status(c)
             if s.get("generation") == 2 and s.get("step") == "settled":
                 return True
-            for p in c.running():
-                got = local(p) or {}
-                if got and len(got.get("bundle", [])) != 2:  # type: ignore[arg-type]
-                    bundles.append(f"{p.name} {got.get('bundle')}")
+            if s.get("ok") and s.get("generation") == 2:
+                judged += 1
+                narrowed = [n for n, got in seen.items() if got and len(got.get("bundle", [])) != 2]  # type: ignore[arg-type]
+                bundles.extend(f"{n} {seen[n].get('bundle')}" for n in narrowed)
             return False
 
         check(until(settled, 180.0, 0.5), f"the record settles after the cold start ({time.time() - started:.1f} s)")
-        check(not bundles, f"every node loads [B, A] until settle ({bundles[:3]})")
+        check(
+            judged > 0 and not bundles,
+            f"every node loads [B, A] until settle ({judged} rounds judged: {bundles[:3]})",
+        )
         pairs.settled.set()
         pairs.finish()
         check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
