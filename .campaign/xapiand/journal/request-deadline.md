@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at d226bc053446 (round 3: A8 W1, W4; A5 S13 and A8 N1 code; A3 N-h). G1 and W2 wait on the lead's design check of their lifecycle tables
+State: waiting on jobs 261227-084213-6cd402 261227-084228-5b8f8a 261227-084243-ef8acb 261227-084249-0d8bdc 261227-084256-2b8225 261227-084303-f9dbfb 261227-084416-56bf3e 261227-084424-f3fe68 261227-084430-772b15 (round 3 at Xapiand:d226bc053); G1 and W2 wait on the lead's design check of their lifecycle tables
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -89,14 +89,14 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261227-070723-263ed0 (route attributes_deadline, at the head; passed). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` (cluster journal, round 92); not rerun here |
-| A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; passed). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
-| A3 | <no evidence yet> |
+| A1 | round 3: 261227-084416-56bf3e (route attributes_deadline, at d226bc053). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619`; not rerun here |
+| A2 | round 3: 261227-084416-56bf3e (route and search rf1_share). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
+| A3 | N-h: 261227-084249-0d8bdc (test_request_deadline.py, fan case and A9 cases); fails without: 261227-084256-2b8225 at mutant/request-deadline/nh-share (Xapiand:64b4d9a4b, fan only). Local run: 200 at every node in 5.0 s. N-g: not built (consensus-incoming-deadline) |
 | A4 | <no evidence yet> |
-| A5 | S10, S11: 261227-075300-13b816 (shard_map place, route bounds; passed); fails without: 261227-075307-80fd97 (s10-chain, `FAIL test_shard_map.cc:550`), 261227-075310-d1504e (s11-count, `logic_error: shard rpc: push past the stream's total`, ctest failed). S12: TSan in CI. S13: round 3 |
-| A6 | 261227-075258-3053cf (test_request_deadline, static; passed); fails without: 261227-075957-7d64ce (a6-default, `FAIL test_request_deadline.cc: its static_asserts refuse ...`; 261227-075302-d1f37d failed only because the compiler's line was not a FAIL line). Suite blocked on msg-1501 |
-| A8 | W3: 261227-075258-3053cf (passed); fails without: 261227-075305-7c8a9f (w3-room, `FAIL test_request_deadline.cc:76: CHECK(cancelled)`). W1, W2, W4, G1, N1: round 3 |
-| A9 | 261227-070708-671826 (test_request_deadline.py, passed); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, passed); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival, `FAIL: relayed: a 8 MiB blob over 11.0 s at node2 answers 503 0.0 s after its body` |
+| A5 | S10, S11: 261227-084424-f3fe68 (rerun at d226bc053); fails without: 261227-075307-80fd97 (s10-chain, `FAIL test_shard_map.cc:550`), 261227-075310-d1504e (s11-count). S12: TSan in CI. S13: code in d226bc053 (nudge), test blocked (test_index_delete_node.cc) |
+| A6 | 261227-084303-f9dbfb (test_request_deadline at d226bc053); fails without: 261227-075957-7d64ce (a6-default). Suite: once every criterion is built |
+| A8 | W3: 261227-084303-f9dbfb; fails without: 261227-075305-7c8a9f (w3-room). W4, W1: 261227-084213-6cd402 (test_pool test_a_turn_wait*, test_a_group_catch_up*); fails without: 261227-084228-5b8f8a (w4-bound Xapiand:c10278c73), 261227-084243-ef8acb (w1-token Xapiand:c5f6b0daa). N1: code in d226bc053, test blocked. G1, W2: design check |
+| A9 | round 3: 261227-084249-0d8bdc (test_request_deadline.py), 261227-084430-772b15 (test_replica_checkpoint.py); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival |
 | A7 | <CI at the head> |
 
 ## Result
