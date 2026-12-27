@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:18911214c (round 4: G1, N1/S13 tests, A4 gate; W2, W1 apply half, N-g blocked)
+State: waiting on jobs 261227-093010-016303 261227-093013-8b5d08 261227-093016-d38c02 261227-093019-ca748a 261227-093021-7835a4 261227-093024-4b3f73 261227-093027-4119aa 261227-093030-0bc9ae 261227-093053-17f57b 261227-093056-522807 261227-093104-65bf82 (round 4 at Xapiand:18911214c); W2, W1 apply half, N-g blocked
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -98,14 +98,14 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 | Criterion | Evidence |
 |---|---|
-| A1 | round 3: 261227-084416-56bf3e (route attributes_deadline, at d226bc053). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619`; not rerun here |
-| A2 | round 3: 261227-084416-56bf3e (route and search rf1_share). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
-| A3 | N-h: 261227-084249-0d8bdc (test_request_deadline.py, fan case and A9 cases); fails without: 261227-084256-2b8225 at mutant/request-deadline/nh-share (Xapiand:64b4d9a4b, fan only). Local run: 200 at every node in 5.0 s. N-g: not built (consensus-incoming-deadline) |
-| A4 | <no evidence yet> |
-| A5 | S10, S11: 261227-084424-f3fe68 (rerun at d226bc053); fails without: 261227-075307-80fd97 (s10-chain, `FAIL test_shard_map.cc:550`), 261227-075310-d1504e (s11-count). S12: TSan in CI. S13: code in d226bc053 (nudge), test blocked (test_index_delete_node.cc) |
-| A6 | 261227-084303-f9dbfb (test_request_deadline at d226bc053); fails without: 261227-075957-7d64ce (a6-default). Suite: once every criterion is built |
-| A8 | W3: 261227-084303-f9dbfb; fails without: 261227-075305-7c8a9f (w3-room). W4, W1: 261227-084213-6cd402 (test_pool test_a_turn_wait*, test_a_group_catch_up*); fails without: 261227-084228-5b8f8a (w4-bound Xapiand:c10278c73), 261227-084243-ef8acb (w1-token Xapiand:c5f6b0daa). N1: code in d226bc053, test blocked. G1, W2: design check |
-| A9 | round 3: 261227-084249-0d8bdc (test_request_deadline.py), 261227-084430-772b15 (test_replica_checkpoint.py); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival |
+| A1 | round 3: 261227-084416-56bf3e passed (route attributes_deadline, at d226bc053). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
+| A2 | round 3: 261227-084416-56bf3e passed (route and search rf1_share). Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
+| A3 | N-h: 261227-084249-0d8bdc passed (test_request_deadline.py at d226bc053); fails without: 261227-084256-2b8225 at nh-share `FAIL: fan: the info view at node2 answers 504 in 4.0 s`. N-g: blocked |
+| A4 | round 4: 261227-093030-0bc9ae (tests/test_request_deadline_waits.py: 114 matches, 77 rows, 0 failures locally); the table in docs/mechanisms/request-deadline.md "Every wait the gate matches"; closure-first review pending |
+| A5 | S10, S11: 261227-084424-f3fe68 passed; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4 (node tests); fails without: 261227-093024-4b3f73 (s13-join Xapiand:766594808). S12: TSan in CI |
+| A6 | 261227-084303-f9dbfb passed (test_request_deadline at d226bc053); fails without at the head: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
+| A8 | G1: 261227-093010-016303; fails without: 261227-093013-8b5d08 (g1-wake Xapiand:3ed26b927), 261227-093016-d38c02 (g1-write Xapiand:95788607f), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82. W2, W1 apply half: blocked |
+| A9 | round 3: 261227-084249-0d8bdc and 261227-084430-772b15 passed; fails without at the head: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
 ## Result
