@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review
+State: waiting on jobs 261227-070708-671826 261227-070710-b1ef63 261227-070720-2cf265 261227-070723-263ed0
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -49,14 +49,15 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 - Round 1: A9. Code at search_views.cc (deadline_of, read_chunk, index_streamed_blob) and deadline.h comments;
   test tests/cluster/test_request_deadline.py (served and relayed blobs over 11 s with the record changed 3 s in;
   the deterministic form of probe 261224-131934-416027); test_replica_checkpoint.py's stream case without its
-  re-cache write. Next: local build and run, then the mutant branch and the jobs.
+  re-cache write. Code Xapiand:1387941cb, note Xapiand:c5d45c8db; mutant
+  mutant/request-deadline/a9-from-arrival (Xapiand:cefd40814: the three product lines reverted, the test kept).
+  No local run: the local build was stopped to leave the machine to the jobs, which build the same.
 
 ## Next
 
-1. Build locally (quiet light), run test_request_deadline.py; commit; mutant branch reverting the three code lines.
-2. Submit: A9 at head (test_request_deadline.py, test_replica_checkpoint.py), fails-without at the mutant.
-3. docs/mechanisms/request-deadline.md (A9's section first; A4's table grows with A8).
-4. A3 N-h, A5 S10-S12, A6 in-set callers, A8 W3.
+1. Read the four jobs; A9's row when they pass (a test bug: fix, resubmit).
+2. Round 2 (a fresh agent): A3 N-h, A5 S10-S12, A6 in-set callers, A8 W3, each with a mutant; A4's table grows
+   with A8 in docs/mechanisms/request-deadline.md.
 
 ## Blocked on
 
@@ -69,14 +70,14 @@ lane accessor (an API addition in a library Detent shares; no wire change).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
+| A1 | 261227-070723-263ed0 (route attributes_deadline, at the head; pending). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` (cluster journal, round 92); not rerun here |
+| A2 | 261227-070723-263ed0 (route and search rf1_share, at the head; pending). Fails-without from cluster round 92: cluster-r92-s1w Xapiand:16994ee2d `FAIL test_route.cc:598`, cluster-r92-s1s Xapiand:bbe2954cb `FAIL test_search.cc:766`; not rerun here |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
 | A6 | <no evidence yet> |
 | A8 | <no evidence yet> |
-| A9 | <no evidence yet> |
+| A9 | 261227-070708-671826 (test_request_deadline.py, pending); 261227-070710-b1ef63 (test_replica_checkpoint.py, stream case without its re-cache write, pending); fails without: 261227-070720-2cf265 at mutant/request-deadline/a9-from-arrival (pending) |
 | A7 | <CI at the head> |
 
 ## Result
