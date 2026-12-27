@@ -19102,6 +19102,21 @@
       "closed": "widened request-deadline with the 23 named files",
       "id": "msg-1502",
       "text": "request-deadline A8 W1/W4 (follow-up to msg-1501): the fixes change three headers outside the set: src/database/pool.h (ShardEndpoint::caught_up(task::cancel_token), take_turn taking the caller's cluster::WaitBound so its deadline is min(turn_timeout, bound), checkpoint_in_turn(task::cancel_token)), src/database/shard_group.h (caught_up(ShardGroup&, task::cancel_token) passed to read_applied; the checkpoint_in_turn std::function gains the proposer's token), src/database/shard.h (Shard's required bound, msg-1501). Please add these three with msg-1501's tests."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T08:47:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T08:47:26",
+      "by": "campaign",
+      "closed": "nothing to resume: built, waiting on consensus CI run 52114204693 (in progress); the lead lands it when green",
+      "id": "msg-1503",
+      "settles": {
+        "todo": "f6b77ac5"
+      },
+      "text": "to do, critical path first:\ntodo: resume consensus-incoming-deadline (its jobs ended: waiting on CI run 52114204693 (Kronuz/consensus) at consensus:5a6c7e8; A1 jobs done; new): `campaign status consensus-incoming-deadline`, or park it with a reason"
     }
   ],
   "pins": [
