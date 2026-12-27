@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
