@@ -1,6 +1,6 @@
 # consensus-incoming-deadline: journal
 
-State: waiting on CI run 52114204693 (Kronuz/consensus) at consensus:5a6c7e8; A1 jobs done
+State: waiting on CI run 52126054323 (Kronuz/consensus) at consensus:b6a9f50 (main merged); its linux-tsan failed only rotate_stream-both, pre-existing on main (Detent hunt row), rerun by the lead; A1 jobs done
 Quest: .campaign/xapiand/quests/consensus-incoming-deadline.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
