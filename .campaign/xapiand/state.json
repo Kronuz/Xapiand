@@ -18983,6 +18983,21 @@
         "todo": "548de67b"
       },
       "text": "to do, critical path first:\ntodo: finish master-rows-red (nothing moved it for 2 h: ready for review at 60e80dc02 (D237: freebsd.yml's .pkg ninja calls run -j 4; master merged at bf2e5c71b); A3 waits on CI here and the FreeBSD dispatch at this head (lead); to land: master changed 7 files since quest/xapiand/master-rows-red branched (e.g. docs/design/one-delete.md): merge master into it (`campaign land master-rows-red --merge-main`); new): `campaign land master-rows-red --merge-main`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:11:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:11:16",
+      "by": "campaign",
+      "closed": "round 11's A2 mutant late-save-arm-at-r-r11 survived (c9b93e); a contributor is settling it first; the design re-check follows at its head",
+      "id": "msg-1495",
+      "settles": {
+        "todo": "fb3db812"
+      },
+      "text": "to do, critical path first:\ntodo: review cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it; its jobs ended: launch its design review; new): `campaign set cert-ca-replace status=review`"
     }
   ],
   "pins": [
