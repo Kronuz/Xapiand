@@ -215,3 +215,47 @@ the commit of the test, TSan and suite jobs, differs from the head only in the j
 | N4 | no | gap | open | CI's "Build + unit + smoke" row at the head was lost to a runner shutdown mid-compile (exit 143), not to a test. Local suite 2a58fb (same src) passed 297/297. The same row is also red on master at 2d5c8fbc0 and e50280421 (cause not read). Rerun the row before landing. | CI 51977834289 job 160707288328, log lines 3353-3355 |
 
 Not run: no new probes. The jobs above answer all three questions, and I left nothing running.
+
+
+## Re-check: change 1 reverted (Commit a24ce6b83bd300ca2d40bf2027e13aa525ddc7eb)
+
+Commit: a24ce6b83bd300ca2d40bf2027e13aa525ddc7eb
+Verdict: APPROVE
+
+Scope: only the revert (`git diff 0852760b7 HEAD -- src tests`, 3 files). No rebuild; evidence is the head's jobs: test 261226-160436-2e43f0, suite 261226-174227-46963a (297 passed), identity vs master 261226-171149-c986ce (wiki) and 261226-171151-2550f3 (logs).
+
+### Question 1: search_views equals master except the kept changes
+
+- `git diff master HEAD -- src/server/search_views.{cc,h}` holds only kept mechanisms, and nothing of change 1:
+  - change 3's per-reactor summary cache (cc:349-385, the `emit_via_writer` call near cc:402, `summaries_found` in the .h);
+  - change 6's by-value miss (`write_document_not_found` cc:187 and cc:2907-2922; the `did == 0` branches at cc:983, cc:1769, cc:2523; `missing_by_value` in the .h);
+  - change 2's gate fast path (`quiet_gate_passes` cc:3017-3024, the `gates.quiet()` return at cc:3079; `quiet_passes` in the .h).
+- Master's Accept code is back in full, so nothing is half-removed:
+  - `#include <unordered_map>` is gone and the `http::AcceptCache` include comment is restored (cc:68);
+  - `accept_set_t accept_set` is a plain member (.h:129);
+  - the `static http::AcceptCache` branch is in `process_header` (cc:525-551, `static http::AcceptCache` at cc:531);
+  - the default set is built inline in `dispatch_request` (cc:736-741);
+  - `get_accepted(request.accept_set, ...)` (cc:2533) and `get_acceptable_type` read the member directly (cc:3562-3570).
+- `grep` finds no `accept_sets_built`, `accepts()`, `build_accept_set`, `accept_set_of` or `default_accept_set` under src or tests.
+
+### Question 2: the test lost only change 1's test
+
+- The diff of tests/test_query_fixed_cost.cc deletes one block: `test_an_accept_value_is_built_once_per_reactor` and its section comment, plus its line in `TEST_MAIN`.
+- The file defines 6 tests and `TEST_MAIN` registers the same 6 (test:552-559): gates, latency summary, resolver, schema build, schema identity on a thread that exits, missing document by value. Each is unchanged, so every remaining check still runs.
+- Test 261226-160436-2e43f0 passed at the head.
+
+### Question 3: other changed paths
+
+- `git diff --name-only 0852760b7 HEAD` outside the three files above lists docs/design/query-fixed-cost.md, docs/perf/query-fixed-cost.md, `.campaign/xapiand/**` and `.scratch/xapiand/query-fixed-cost/harness/**` only. There is no other product code. The merge of master (a10b518f0) changes no file under src or tests.
+
+### Findings
+
+| ID | Blocking | Kind | Status | Finding | Evidence |
+|---|---|---|---|---|---|
+| R1 | no | check | closed | The revert removes only change 1's mechanism and leaves nothing half-removed. | search_views.cc:531, 736, 2533, 3562-3570; .h:129 |
+| R2 | no | check | closed | The test file lost only change 1's test; the other 6 tests all run. | test:552-559 |
+| R3 | no | check | closed | Paths changed since 0852760b7 are docs, campaign state and the tracked harness only, besides the revert. | `git diff --name-only 0852760b7 HEAD` |
+
+N4 of the earlier section (rerun CI's "Build + unit + smoke" row before landing) stays open and is unchanged by this re-check.
+
+Not run: no new probes; I left nothing running.
