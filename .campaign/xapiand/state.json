@@ -19228,6 +19228,21 @@
       "closed": "noted: neither Detent quest changes an API or wire consensus-spki-pin or consensus-incoming-deadline consume; no ordering needed",
       "id": "msg-1511",
       "text": "Detent lead, for consensus-spki-pin (campaign check: consensus:rpc-lane): hunt-peers-close-tests is test-only (peers_test.cc, peers_mutants.py, CMakeLists ctest entries), no API change. hunt-rotate-stream-both changes include/consensus/transport/links.h adopt (6 lines: a crossing dial at a rotation keeps the higher node's dial out when the accepted link moves at once) plus links_test.cc and docs/mechanisms/host-connection.md and rpc-lane.md wording; no API or wire change. It is high risk now and gets a correctness review before landing."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T10:52:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T10:52:56",
+      "by": "campaign",
+      "closed": "CI green at strata:20fd03c8; correctness review launched",
+      "id": "msg-1512",
+      "settles": {
+        "todo": "dae7af9b"
+      },
+      "text": "to do, critical path first:\ntodo: resume group-read-token (its jobs ended: waiting on CI at strata:20fd03c8 (premise answered: option 1); round 1's jobs passed; new): `campaign status group-read-token`, or park it with a reason"
     }
   ],
   "pins": [
