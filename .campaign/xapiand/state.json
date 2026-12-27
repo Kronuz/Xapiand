@@ -72551,6 +72551,40 @@
       "updated": "2026-11-17T02:52:51",
       "worktree": "../journal-wt/xapiand/turn-seal"
     },
+    "typed-waits": {
+      "accepted": {},
+      "after": [
+        "request-deadline"
+      ],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/wait.h",
+        "src/**",
+        "tests/**",
+        "harness/**",
+        "docs/mechanisms/request-deadline.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "src waits only through src/wait.h; the compiler rejects a wait with no bound",
+      "updated": "2026-12-27T15:03:41"
+    },
     "uinteger-radix-family": {
       "accepted": {},
       "after": [],
