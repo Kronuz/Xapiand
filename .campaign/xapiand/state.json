@@ -55320,12 +55320,18 @@
       "needs": [
         "query-fixed-cost"
       ],
+      "parked": "2026-12-26T18:16:40",
       "provides": [],
+      "question": "Move query-fixed-cost-table, query-fixed-cost-server and group-commit-flush to post-release?",
+      "reason": "owner's release-scope question (2026-12-26); starts only if he keeps it in the release",
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "blocked",
       "title": "The query-fixed-cost final table on master: C-logs agg cells at 0.8x X, C-wiki classes stated (split from query-fixed-cost)",
-      "updated": "2026-12-26T08:58:48"
+      "until": [
+        "owner"
+      ],
+      "updated": "2026-12-26T18:16:40"
     },
     "query-floor": {
       "accepted": {
