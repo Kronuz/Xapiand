@@ -1,6 +1,6 @@
 # group-read-token: journal
 
-State: waiting on jobs 261227-111720-606e4d 261227-111722-a6736a 261227-111708-858376 261227-111711-6e0f1d 261227-111713-091e4c (round 2 at strata:8ff48815, pushed)
+State: waiting on CI run 52143768891 at strata:8ff48815 (round 2 jobs passed; pushed)
 Quest: .campaign/xapiand/quests/group-read-token.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -72,7 +72,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | 261227-092343-8e659a; fails without: 261227-092351-133c8d |
 | A2 | 261227-092347-8a4f52; CI suite and linux-tsan at strata:20fd03c8 (running) |
-| A3 | CI at 20fd03c8082b: running |
+| A3 | CI run 52143768891 at 8ff48815: running (20fd03c8's 52129717275 was green) |
+| round 2 note | M2 failed 3 checks (exit 1); M3 segfaults (exit 139): the stale `linked` unlinks from a cleared readers_, UB before any FAIL line can print |
 | round 2 (F1) | read-registration 261227-111720-606e4d; fails without M2 (strata:6b1f3ff9): 261227-111722-a6736a |
 | round 2 (F2) | read-refusal 261227-111708-858376; fails without M3 (strata:bae37d1e): 261227-111711-6e0f1d |
 | round 2 suite | group_lifetime_test at 8ff48815: 261227-111713-091e4c |
