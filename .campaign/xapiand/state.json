@@ -38222,11 +38222,46 @@
         "test/group/lifetime_test.cc",
         "docs/mechanisms/replication-group.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/group-read-token",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-27T12:16:37",
+          "ci": {
+            "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+            "runs": [
+              52143768891
+            ]
+          },
+          "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+          "criteria": {
+            "A1": "261227-112128-3f44cc; fails without: 261227-092351-133c8d",
+            "A2": "261227-111708-858376, 261227-111713-091e4c, 261227-111720-606e4d; fails without: 261227-111711-6e0f1d, 261227-111722-a6736a",
+            "A3": "CI green at 8ff488150cb4"
+          },
+          "evidence": [
+            {
+              "check": "suite",
+              "ci": "ci:macos-arm64",
+              "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+              "state": "done"
+            },
+            {
+              "check": "tsan",
+              "ci": "ci:linux-tsan",
+              "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "reason": "",
+          "tested": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [
@@ -38234,10 +38269,10 @@
       ],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "strata group::read_applied's apply wait ends by its token",
-      "updated": "2026-12-27T11:25:33",
-      "worktree": "../strata-wt/xapiand/group-read-token"
+      "updated": "2026-12-27T12:16:47",
+      "worktree": ""
     },
     "group-sim": {
       "accepted": {},
