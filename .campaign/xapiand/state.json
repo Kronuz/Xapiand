@@ -18923,6 +18923,21 @@
         "todo": "c0011a50"
       },
       "text": "to do, critical path first:\ntodo: start query-fixed-cost-table (launchable; new): `campaign start query-fixed-cost-table`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T02:52:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T02:52:48",
+      "by": "campaign",
+      "closed": "D237 answered master-rows-red's question (-j 4, 60e80dc02); unparked, not parked",
+      "id": "msg-1491",
+      "settles": {
+        "todo": "d3b4eb48"
+      },
+      "text": "to do, critical path first:\ntodo: park master-rows-red (its journal waits on the owner: blocked on the owner's yes for freebsd.yml's .pkg job parallelism (A3's dispatch runs out of memory); A2 jobs passed (e680a7, 4a32b2) (lead); new): `campaign set master-rows-red status=blocked until=owner question=TEXT reason=owner`"
     }
   ],
   "pins": [
