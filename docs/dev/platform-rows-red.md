@@ -9,7 +9,7 @@ Xapiand:973056022 unless a commit is named.
 | `t10_lua` | arm64 | Xapiand:19bb39afc (51197208722); not red again in the 6 later runs that reached it | light GET p99 35.1 ms beside the flood against a limit of 33.5 ms, `harness/lua_bounds.py:556,582-583` | runner noise against the row's harness margin |
 | `t1_census` | arm64 | Xapiand:d8c7f219c (51216585271); red in every run since | the transition pool's threads `Xapiand:T00..` (`src/database/pool.cc:888`) are outside the census `ALLOW` (`harness/gate7c_rows.sh:31`) | row's harness (its allow list) |
 | `t2_stored_asan` | arm64 | Xapiand:d8c7f219c (51216585271); red in every run since | a left upload's volume is unlinked one checkpoint later (strata:74963c8), and the row counts volumes 3 s after the client leaves with no write after it (`harness/stored_stream.sh:83-93`) | row's harness |
-| `cluster_process_single`, `_tokens`, `_removed` (ctest) | FreeBSD | Xapiand:3590e8599 (49949176618); the cause landed at Xapiand:4a96ee389, whose run died building | `sockets()` runs `lsof` off Linux (`tests/cluster/test_cluster_process.py:443-444`) as `nobody`; the VM has no `lsof` and root's PATH ends in `/root/bin` | runner (no `lsof`), met by a harness that assumes it |
+| `cluster_process_single`, `_tokens`, `_removed` (ctest) | FreeBSD | Xapiand:3590e8599 (49949176618); the cause landed at Xapiand:4a96ee389, whose run died building | `sockets()` runs `lsof` off Linux (`tests/cluster/test_cluster_process.py:443-444`) as `nobody`; the VM has no `lsof` and root's PATH ends in `/root/bin` | runner (no `lsof`), met by a harness that assumes it; fixed: `sockets()` reads `sockstat` on FreeBSD (Xapiand:8168a082f), its parsing checked from a captured listing (Xapiand:17cb50970) |
 
 ## arm64 history
 
@@ -172,6 +172,12 @@ The quest's file set is `docs/dev/platform-rows-red.md` today. The fixes below n
    ports and UDP sockets of one PID). It runs as `nobody` and checks the same ports and UDP count. File:
    `tests/cluster/test_cluster_process.py`. The other option is to install `lsof` in the VM
    (`.github/workflows/freebsd.yml:71`). That is a workflow change and needs the owner's yes.
+
+   Done: the FreeBSD branch of `sockets()` runs `sockstat -46 -l -P tcp` for the listening ports and `sockstat -46 -P udp`
+   for the UDP count of the PID (Xapiand:8168a082f), the same ports and count the `lsof` branch reports; macOS keeps
+   `lsof`. The parsing is `sockstat_rows` and `sockstat_ports`, and `test_single` runs `check_sockstat_parse` first, which
+   reads a captured listing (tcp4, tcp6 with a colon-bearing host, udp, another PID's rows, unattributed rows) on every
+   platform (Xapiand:17cb50970). The FreeBSD runner's own proof is the landing's master run.
 
 None of the recommended fixes edits a workflow file. The FreeBSD rows run only on master pushes (`freebsd.yml:58`),
 so the landing's master run is their proof.

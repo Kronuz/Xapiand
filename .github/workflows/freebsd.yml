@@ -134,8 +134,9 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX=/usr/local \
               -DASIO_INCLUDE_DIR=/usr/local/include
-            ninja -C build
-            DESTDIR="$PWD/stage" ninja -C build install
+            # -j 4: the VM's memory; unbounded, membership_root.cc's compile runs it out (D237).
+            ninja -C build -j 4
+            DESTDIR="$PWD/stage" ninja -C build -j 4 install
             # FreeBSD versions can't carry '-'; map 1.0.0-alpha.1 -> 1.0.0.alpha.1.
             case "$TAG" in
               v[0-9]*) VER=$(echo "${TAG#v}" | tr '-' '.') ;;

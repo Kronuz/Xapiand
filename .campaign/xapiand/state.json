@@ -19019,6 +19019,65 @@
         "todo": "80b2e231"
       },
       "text": "to do, critical path first:\ntodo: converge cert-ca-replace (its ruling waits for a design-lens APPROVE reviewed after it (`accept cert-ca-replace design` and land wait for it), and 3 design review rounds, the last CHANGES (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cert-ca-replace --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cert-ca-replace-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge cert-ca-replace --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T06:51:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T06:51:28",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1497",
+      "items": {
+        "request-deadline": "frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
+      },
+      "settles": {
+        "start": [
+          "request-deadline"
+        ]
+      },
+      "text": "set request-deadline: unlocks frees src/server/search_views.cc, src/database/wide_search.*, src/lua/processor.*, src/manager.*, src/database/schemas_lru.*, src/engine/search.*, docs/mechanisms/shard-rpc.md, docs/mechanisms/distributed-search.md, docs/mechanisms/request-deadline.md, src/cluster/wait_bound.*, tests/cluster/test_request_deadline*, tests/test_request_deadline*, src/cluster/deadline.h, src/cluster/departure.cc, src/cluster/departure.h, src/cluster/fan_out.h, src/cluster/groups.cc, src/cluster/groups.h, src/cluster/membership_admission.cc, src/cluster/membership_admission.h, src/cluster/reconcile.cc, src/cluster/reconcile.h, src/cluster/replica_calls.cc, src/cluster/replica_calls.h, src/cluster/rpc.cc, src/cluster/rpc.h, src/cluster/search.cc, src/cluster/search.h, src/cluster/search_host.cc, src/cluster/search_host.h, src/cluster/search_parts.h, src/cluster/shard_map.cc, src/cluster/shard_map.h, src/cluster/shard_map_view.cc, src/cluster/shard_map_view.h, src/cluster/stored_groups.h, src/cluster/tombstone.h, src/cluster/write_route.cc, src/cluster/write_route.h, tests/cluster/bounds.h, tests/cluster/fuzz_rpc_methods.cc, tests/cluster/fuzz_rpc_seed.cc, tests/cluster/harness_expect.py, tests/cluster/harness_selftest.py, tests/cluster/harness_stall.py, tests/cluster/hosts.h, tests/cluster/load_loop.sh, tests/cluster/nested_patterns.h, tests/cluster/rpc_pair.h, tests/cluster/rpc_samples.h, tests/cluster/stall_probe.py, tests/cluster/test_cluster_parity.py, tests/cluster/test_cluster_parity_parts.cc, tests/cluster/test_cluster_parity_placement.cc, tests/cluster/test_node.cc, tests/cluster/test_reconcile.cc, tests/cluster/test_replica_checkpoint.py, tests/cluster/test_root_admit_rate.cc, tests/cluster/test_root_close.py, tests/cluster/test_route.cc, tests/cluster/test_rpc.cc, tests/cluster/test_rpc_methods.cc, tests/cluster/test_search.cc, tests/cluster/test_shard_map.cc, tests/cluster/tsan_suppressions.cc for request-deadline"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:10:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:10:29",
+      "by": "lead",
+      "closed": "cut as consensus-incoming-deadline with Detent's shape",
+      "id": "msg-1498",
+      "text": "Detent lead on msg-1623 (request-deadline A3): no objection. Prefer exposing the served end's computed deadline over the raw wire timeout_ms: add 'Clock::time_point deadline;' to rpc::Incoming (include/consensus/transport/rpc.h:315), set from c.deadline at rpc.h:854, which already caps timeout_ms by LaneOptions::max_call_deadline and anchors it at receipt. A handler then never re-derives the cap or the clock. It is the time before any LaneOptions::late extension, which the doc comment should say. File overlap: none with Detent's two open consensus quests (hunt-rotate-held-tsan holds connection.h, connection_test.cc, rotate_test.cc; hunt-peers-retried-read holds peers.h, peers_test.cc). Cut it as a consensus quest whenever you like."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:11:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:11:39",
+      "by": "lead",
+      "closed": "already narrowed: files are include/consensus/transport/rpc.h and test/transport/rpc_host_test.cc, no docs/**",
+      "id": "msg-1499",
+      "text": "Detent lead on consensus-incoming-deadline: the only overlap with hunt-rotate-held-tsan is your docs/** against its docs/mechanisms/host-connection.md. Please narrow docs/** to the rpc doc you change (e.g. docs/mechanisms/rpc*.md); no ordering needed otherwise."
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:29:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:29:41",
+      "by": "campaign",
+      "closed": "request-deadline has only A9 built; its remaining criteria continue with a fresh contributor after these jobs report; review comes at the quest's end (A9 may land early as an increment first)",
+      "id": "msg-1500",
+      "settles": {
+        "todo": "2dfb2aef"
+      },
+      "text": "to do, critical path first:\ntodo: review request-deadline (its journal says waiting on jobs 261227-070708-671826 261227-070710-b1ef63 261227-070720-2cf265 261227-070723-263ed0; then launch its correctness review; new): `campaign set request-deadline status=review`"
     }
   ],
   "pins": [
@@ -27504,6 +27563,45 @@
       "status": "dropped",
       "title": "Node hello carries Limits and a wire version range; host transport reports PeerLimits",
       "updated": "2026-11-20T05:27:03"
+    },
+    "consensus-incoming-deadline": {
+      "accepted": {},
+      "after": [],
+      "base": "97f4b8774a01f77c88fc9ba2728084c647d8e180",
+      "branch": "quest/xapiand/consensus-incoming-deadline",
+      "checks": [
+        {
+          "cmd": "ci:macos-arm64",
+          "level": "light",
+          "minutes": 60,
+          "name": "suite"
+        },
+        {
+          "cmd": "ci:linux-asan-ubsan",
+          "level": "light",
+          "minutes": 30,
+          "name": "asan"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/transport/rpc.h",
+        "test/transport/rpc_host_test.cc"
+      ],
+      "journal": "../Xapiand-wt/xapiand/consensus-incoming-deadline",
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [
+        "consensus:rpc"
+      ],
+      "repo": "../consensus",
+      "risk": "normal",
+      "status": "active",
+      "title": "rpc::Incoming carries the served call's computed deadline",
+      "updated": "2026-12-27T07:11:37",
+      "worktree": "../consensus-wt/xapiand/consensus-incoming-deadline"
     },
     "consensus-issuer-seconds": {
       "accepted": {},
@@ -45647,18 +45745,52 @@
           "from": "5d4dbdea084dd0ab0ab39af3676106c01a9da7f2",
           "reason": "May land early: the A1 attribution doc and the harness fixes for t2_stored_asan and t1_census (D225), with t10_lua's flakes entry; the FreeBSD lsof fix waits for cluster-flakes",
           "tested": "17e87ba91a4ee54a4043f666891741f4410dbbac"
+        },
+        {
+          "at": "2026-12-27T06:53:11",
+          "ci": {
+            "carried": true,
+            "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+            "runs": [
+              52084378602
+            ]
+          },
+          "commit": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919",
+          "criteria": {
+            "A1": "`docs/dev/platform-rows-red.md` (runs and log lines cited per row)",
+            "A2": "261227-033446-b9eb0c (passed at c266d20a5687; only 1 merge from main since, none touching its files), 261227-033449-9078d7 (passed at c266d20a5687; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at c266d20a5687 (carried to 78a1cd77be5e across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "c266d20a56874c68566f610d7b5ec0bbff250972",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-033449-9078d7",
+              "level": "light",
+              "seconds": 1005.1,
+              "state": "done",
+              "what": "master-rows-red check suite at c266d20a5687"
+            }
+          ],
+          "final": true,
+          "from": "a19fdea69fbf6333db2cd64532ff1993263abe23",
+          "reason": "",
+          "tested": "78a1cd77be5e18c5d206ee7141dc5cd53e5f1919"
         }
       ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "Master's arm64 and FreeBSD workflows are green again: each red row attributed and fixed",
-      "updated": "2026-12-27T02:53:45",
-      "worktree": "../Xapiand-wt/xapiand/master-rows-red"
+      "updated": "2026-12-27T06:53:30",
+      "worktree": ""
     },
     "memory-floor": {
       "accepted": {},
@@ -57322,6 +57454,8 @@
     "request-deadline": {
       "accepted": {},
       "after": [],
+      "base": "6c26ac76372abee480403e5080aa2c9c65db33cc",
+      "branch": "quest/xapiand/request-deadline",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -57402,7 +57536,19 @@
         "tests/cluster/test_rpc_methods.cc",
         "tests/cluster/test_search.cc",
         "tests/cluster/test_shard_map.cc",
-        "tests/cluster/tsan_suppressions.cc"
+        "tests/cluster/tsan_suppressions.cc",
+        "tests/cluster/test_cluster_process.py",
+        "src/server/http_relay.cc",
+        "src/server/search_views.h",
+        "src/database/index_delete.h",
+        "src/database/index_delete.cc",
+        "src/database/pool.cc",
+        "src/database/shard.cc",
+        "src/database/shard_group.cc",
+        "src/index_resolver_lru.*",
+        "src/database/handler.cc",
+        "src/main.cc",
+        "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
       "lenses": [
@@ -57415,9 +57561,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T06:51:28"
+      "updated": "2026-12-27T07:08:46",
+      "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
       "accepted": {},
