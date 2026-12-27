@@ -110,3 +110,108 @@ caught.
   (shard_group.cc:889), and the RPC completions are bounded by their required deadline arguments. A correctness
   probe could confirm that the commit join never outlasts the turn holder's checkpoint.
 - The correctness of each row's stated source of time: the correctness lens.
+
+## Re-check (fix round, Xapiand:119abc032)
+
+Commit: 119abc032
+Verdict: CHANGES
+Date: 2026-12-27
+
+Scope: `git diff 0bec7a579 119abc032` (the head 3bfa98c5d differs only in the journal), D1-D3 and N1-N6, the gate
+and its self-test, and the A6 shape of the commit join and the proposal token.
+
+### Evidence I relied on
+
+- 261227-115202-1af678 (self-test passes) and 261227-115205-7ae2c2 (gate-old fails it): the self-test's 13 cases
+  and 3 RPC completions are caught by this gate and not by round 5's.
+- 261227-115206-de17e5: the gate at this code fails exactly on the two `open:` rows.
+- `campaign status request-deadline`: A3 and A4 pending, A8 met; "to land" lists A4's failed gate job.
+
+### What I checked myself
+
+- slip.py (round 1) cannot run against this gate: its baseline now fails (the open rows), so every case would read
+  CAUGHT, and `matches()` takes a dict of files. slip2.py (same directory) supersedes it: it runs the gate's
+  `check()` in memory, like the self-test, and counts a case as caught only when it adds a failure the tree lacks.
+  It holds round 1's 12 cases and 2 controls, and 15 new ones.
+- 261227-142412-49aa90 (slip2.py at 119abc032): failed, as a probe that finds slips does. Baseline 156 matches,
+  113 rows, 2 failures (the open rows). The 12 round-1 cases are all CAUGHT, both controls too, and so is a seventh
+  `loop->driver().state(` on a ×6 row. These SLIPPED:
+  1. Two of four waits inserted inside an existing matched statement's lambda argument:
+     groups.cc:380 (`t.on_node_gone(l->index, [this, l](NodeId node) {`) and membership_root.cc:745
+     (`co_await group->read_applied([this](index_type& ix) {`). `statements()` (test_request_deadline_waits.py:79-99)
+     joins lines while a parenthesis is open, up to 8 lines, so a lambda body passed as an argument becomes part of
+     the outer statement. `check()` (:139-158) counts one wait per statement, so a second wait inside it adds
+     nothing. The other two cases sat under an `if (...) {` line, where depth is 0 at the brace, and were caught.
+  2. `cluster::unrequested` named by a request handler (search_views.cc, a `resolve_index_endpoints` call): a fresh
+     30 s per wait (deadline.h:86) on a request path. No pattern matches `unrequested`. The table's only row for it,
+     deadline.h `now() + budget_`, claims "work no request waits on", and nothing checks that claim at a call site.
+  3. An asio timer armed with a fixed 5 s (`std::make_shared<asio::steady_timer>(io, 5 s)` then `async_wait`).
+     This is src's own callback sleep on a request path (shard_map.cc:417 and :996, ShardMap's retry backoff), and
+     the gate's comment claims sleeps.
+  4. Spelling variants of claimed shapes:
+     - an event bound to a local reference (`auto& ev = state->done; co_await ev;`);
+     - `co_await (*e);` (src has `co_await (*held.lock)`, search_host.cc:512);
+     - a stored `m.lock()` awaitable;
+     - `co_await` ending a line;
+     - a `std::async` future's `get()`;
+     - a `std::future<int>&`'s `get()` (FUTURE, :44, needs whitespace right after `>`);
+     - a 5 s deadline built from a saved `now()`, not spelled `now() +`.
+  5. An existing bound changed in place: pool.cc `turn.lock(expiry.token())` made `turn.lock(task::cancel_token{})`
+     passes, because the row's key `turn.lock(` ×2 leaves out the bound.
+  261227-142406-c2d1ee is the same probe piped through `tee`, so its exit status is lost. Cite 49aa90.
+- D3, read in state: A4 is pending, and landing waits on its failed gate job (de17e5) or an explicit
+  `land --waive`. A3 is pending on N-g. The journal's "Blocked on" names the carriers: the pin bump after
+  cert-ca-replace releases CMakeLists.txt, and the exact edits for server.cc's control route and membership_root's
+  `read_applied`. A8 reads met on unit-test jobs (982261, ce89e0, 825718), but its text includes the grep gate, and
+  that gate fails.
+- A6, read by hand:
+  - The commit join (shard.cc:946-972) waits by `turn_deadline(bound)` and the caller's token. `bound` is
+    `commit`'s required argument, and `unrequested` takes the turn timeout alone (pool.cc:378-386), so the shape
+    holds. Its row is shard.cc `co_await *wake`.
+  - The proposals: `propose` and `propose_upload_command` lost their defaults (shard.cc:1141, :1151). Every
+    `propose_entry`/`group_proposer` call names a token (handler.cc:723/751, shard.cc:1144/1157/1261/1268), and
+    `group.propose` takes it (shard_group.cc:1065). The turn holder's token is member state set by the one turn
+    acquisition (pool.cc:418), so it is always the current holder's.
+  - For document writes that token is empty: write_document_view, update_document_view and write_database_view arm
+    `task::budget script_budget(REQUEST_SLICE, {}, ...)` (search_views.cc:1335, :1443, :1906), and `turn_token()`
+    returns the budget's token (handler.h:196). The placement is ended by nothing of the request's. The lead's R5
+    ruling treats it as a local append, which makes it an exclusion. The row (note, shard_group.cc
+    `group.propose(entry, level, cancel)`) instead names the token as its source of time.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D1 | no | gap | this branch | Closed. The seven new-file shapes are caught, and the five waits in src have rows: shard.cc `co_await *wake` (now bounded by the join's deadline), and node.cc and write_route.cc completions checked by the self-test's MATCHED list. | 261227-142412-49aa90 (r1 cases CAUGHT); 261227-115202-1af678, fails without 261227-115205-7ae2c2; tests/test_request_deadline_waits.py:25-45; tests/test_request_deadline_waits_selftest.py:28-64 | none | the wait gate fails on every new wait | round 4 (18911214c) |
+| D2 | no | gap | this branch | Closed. Each row names exactly one statement or `×N`, and a mismatch fails. The five existing-file seconds and a ×6 row's seventh are caught. | 261227-142412-49aa90; tests/test_request_deadline_waits.py:143-155 | none | the wait gate fails on every new wait | round 4 (18911214c) |
+| D3 | no | gap | this branch | Closed. An `open:` row fails the gate (:156-157), so A4 reads pending and landing waits on its failed job or an explicit waive. A3 is pending on N-g, and the journal's "Blocked on" names both carriers and their edits. A8's state is N8. | `campaign status request-deadline`; 261227-115206-de17e5; journal, Blocked on | none | the remainders stated in the ruling are enforced | |
+| D4 | yes | gap | this branch | The statement joiner hides waits. A lambda body passed as an argument is joined into its call's statement, and `check()` counts one wait per statement. A wait inside the lambda of an existing matched call therefore adds nothing. This is the codebase's common shape: SingleFlight `run` loads and `read_applied` lambdas. | 261227-142412-49aa90 (groups.cc:380, membership_root.cc:745 SLIPPED); tests/test_request_deadline_waits.py:79-99, :143-152 | Count every pattern match in a statement, each by its own line, not one match per statement. Alternatively, end a join at a `{` that opens a block inside the parentheses. Add a self-test case: a wait inserted into membership_root.cc:745's lambda. | the wait gate fails on every new wait | round 6 (the joiner, 119abc032) |
+| D5 | yes | gap | this branch | Two routes to a fresh or fixed bound on a request path are outside the patterns. One is `cluster::unrequested` named on a request path: A6's one request-free maker, whose "no request waits on it" the table claims only at deadline.h. The other is an asio timer armed with a fixed duration, src's callback sleep (shard_map.cc:417, :996). Both pass the gate. | 261227-142412-49aa90 (r2 unrequested, asio timer SLIPPED); src/cluster/deadline.h:86; tests/test_request_deadline_waits.py:25-40 | (a) Match every `unrequested` use, each row naming its runner as the "Who states a bound" table does, and match asio timer arming (`steady_timer>(` with a duration, `expires_after(`, `expires_at(`). Add self-test cases from slip2.py. (b) For the lexical class as a whole (N7 too): make the unbounded local forms fail to compile in Xapiand. A wrapper or a check would reject `async_mutex::lock()` with no token and an event awaited with none, which is A6's shape applied to local waits. That reaches into task, so it is the owner's call. | the wait gate fails on every new fixed or fresh bound | round 4 (18911214c) |
+| N1 | no | nit | this branch | Partly addressed. The note now states `part_of`'s per-part budget (note line 37, the search_views.cc `now() + cluster::request_budget` row). A6's text still says "no self-made bound", and `part_of` still ignores its request (search_views.cc:180). | search_views.cc:177-183 | Name it in A6 as the one bound made by design, or drop the parameter. | A6 | |
+| N2 | no | nit | main | Unchanged. The row states it. | shard_map.h:141, shard_map.cc:681 | Keep, or bound the grace by the loop's liveness. | fixed bound on a request path | |
+| N3 | no | nit | main | Unchanged: node.h:147 and membership_root.h:226 still default to `time_point::max()`. | node.h:147, membership_root.h:226 | Note the scope in A6's section. | A6 | |
+| N4 | no | nit | this branch | Closed: pool.cc `pin_request(key, false` now reads "not a request's: the intent's finisher". | note, pool.cc rows | none | exclusion list | |
+| N5 | no | nit | this branch | The ruling text (quest file, Decisions) still counts 77 rows. The gate now counts 113 rows and 156 matches. | 261227-142412-49aa90 baseline line | Update the count when the ruling is next restated. | | |
+| N6 | no | nit | this branch | Stated, not unified: the note gives each SingleFlight shape a sentence, and the schemas_lru rows still run the leader's load under the leader's bound. | note, schemas_lru.cc rows | Consider D208's detached shape there. | one shape per mechanism | |
+| N7 | no | nit | this branch | Spelling variants of claimed shapes slip: an event through a local reference, `co_await (*e)`, a stored lock awaitable, `co_await` at a line's end, `std::async` and by-reference futures, and a deadline from a saved `now()`. So does a bound changed in place on a key that leaves the bound out (pool.cc `turn.lock(` ×2). | 261227-142412-49aa90 (r2 SLIPPED cases) | Add the cheap ones (FUTURE from `&` declarators and `= std::async(`, `co_await (`, a statement ending in `co_await` joined to the next line). Give rows keys that include the bound argument. D5 (b) ends the class. | the wait gate fails on every new wait | |
+| N8 | no | nit | this branch | A8 reads met on unit-test jobs, but its text includes the grep gate, and that gate fails on the two open rows (de17e5). Landing is held by A4, so nothing lands early; the state is still mislabeled. | `campaign status request-deadline` (A8 met); 261227-115206-de17e5 | Cite the gate job under A8 too, so A8 reads pending with A4. | the remainders stated in the ruling are enforced | |
+| N9 | no | nit | this branch | The propose row names the turn holder's token as the placement's source of time. For every document write that token is empty (search_views.cc:1335/1443/1906, handler.h:196), so nothing of the request's ends the placement. The lead's R5 ruling (a local append) makes it an exclusion, and the quorum wait after it is a fourth category that the note's rule (request-deadline.md lines 162-165) does not list. | note, shard_group.cc `group.propose(entry, level, cancel)` row; journal, Rulings, round 6 R5 | Relabel the placement an exclusion (a local append). State the quorum wait's category in the rule, or record it as an owner decision. | exclusion list | |
+
+### Answers to the lead's questions
+
+1. D1, D2 and D3 are closed at the lines above. All twelve round-1 slips are caught. New slips still pass. Two are
+   blocking: waits nested in a matched statement's lambda (D4, a gap this round's joiner created), and the
+   `unrequested` and asio-timer routes to a fresh or fixed bound (D5). The rest are spelling variants (N7).
+2. Yes, for landing. A4 cannot read met while an `open:` row exists, A3 waits on N-g, and both carriers are named
+   with their edits. The one mislabel left is A8, which reads met (N8). It is not blocking, because A4 holds the
+   landing.
+3. N1 is partly addressed, N4 is closed, and N2, N3, N5 and N6 stand as before. The commit join keeps A6's shape:
+   a required bound through `turn_deadline(bound)`. The proposals keep it in signature: no default, and every caller
+   names a token. For document writes, though, the token is empty by design, so the propose row overstates its
+   source of time (N9).
+
+### Not run
+
+- No build or cluster run. The empty write token is read from code (search_views.cc:1335, handler.h:196,
+  pool.cc:418, shard.cc:1261).
+- The correctness of each row's source of time, and the join's test (test_pool.cc), belong to the correctness lens.
