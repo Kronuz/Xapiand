@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261227-093010-016303 261227-093013-8b5d08 261227-093016-d38c02 261227-093019-ca748a 261227-093021-7835a4 261227-093024-4b3f73 261227-093027-4119aa 261227-093030-0bc9ae 261227-093053-17f57b 261227-093056-522807 261227-093104-65bf82 (round 4 at Xapiand:18911214c); W2, W1 apply half, N-g blocked
+State: ready for review at Xapiand:18911214c (round 4 jobs ended; suite green); W2, W1 apply half, N-g blocked; g1-wake mutant survives (below)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -65,12 +65,21 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
    tests on the delete's seams (index_delete::step, new index_delete::asking) with mutants; handler.h's stale
    `group_proposer` deleted; A4's table closure-first with its gate tests/test_request_deadline_waits.py; W2's table
    written, the build blocked (below); A6 and A9 mutants re-made at the head; then `campaign verify`.
-1. Round 3's jobs still pending at d226bc053: 261227-084249-0d8bdc, 261227-084256-2b8225, 261227-084416-56bf3e,
-   261227-084430-772b15: read them when they end; never rerun.
+1. Round 4's jobs all ended at 18911214c: every run passed, every mutant failed with a FAIL line except g1-wake
+   (261227-093013-8b5d08 passed: equivalent, see Blocked on). Suite 261227-093104-65bf82 GREEN. Round 3's four
+   pending jobs passed (0d8bdc, 56bf3e, 772b15) or failed as they must (2b8225).
 2. After the blocks clear: W2 (SingleFlight with detached work; detached save), W1's apply half (strata pin bump),
    N-g (consensus-incoming-deadline), the two open rows of A4's table.
 
 ## Blocked on
+
+- G1's wake mutant (the lead asked for one): g1-wake (Xapiand:3ed26b927) drops the leaving delete's own wake, and
+  test_a_gate_wait_behind_a_delete_that_leaves_runs_at_once still passes (261227-093013-8b5d08), because the delete's
+  token callback already sets the entry's shared event as it expires, which wakes the writes behind it. The leave's
+  wake covers only the race where the deadline passes while the delete is awake (between a wake and its relock), which
+  no test can force without a seam. Options: (a) a test seam in IndexGates::remove between its count and its first
+  check, so a test holds the delete awake past its deadline and the mutant fails (recommended, small); (b) accept the
+  mutant as equivalent under every schedule a test forces, the table's row stated.
 
 - W2 (A8): D208's shape needs the flight's work detached, so the first caller joins like the others under its own
   token; SingleFlight's leader runs the load inline (src/single_flight.h, outside the set). Lifecycle table in
@@ -104,7 +113,7 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 | A4 | round 4: 261227-093030-0bc9ae (tests/test_request_deadline_waits.py: 114 matches, 77 rows, 0 failures locally); the table in docs/mechanisms/request-deadline.md "Every wait the gate matches"; closure-first review pending |
 | A5 | S10, S11: 261227-084424-f3fe68 passed; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4 (node tests); fails without: 261227-093024-4b3f73 (s13-join Xapiand:766594808). S12: TSan in CI |
 | A6 | 261227-084303-f9dbfb passed (test_request_deadline at d226bc053); fails without at the head: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
-| A8 | G1: 261227-093010-016303; fails without: 261227-093013-8b5d08 (g1-wake Xapiand:3ed26b927), 261227-093016-d38c02 (g1-write Xapiand:95788607f), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82. W2, W1 apply half: blocked |
+| A8 | G1: 261227-093010-016303 passed; fails without: 261227-093016-d38c02 (g1-write Xapiand:95788607f, FAIL), 261227-093019-ca748a (g1-pass Xapiand:4ea0dc1dc, FAIL); g1-wake 261227-093013-8b5d08 survived (Blocked on). N1: 261227-093021-7835a4; fails without: 261227-093027-4119aa (n1-fixed Xapiand:c28f4a6a8). W3: 261227-084303-f9dbfb; fails without 261227-075305-7c8a9f. W4, W1 probe: 261227-084213-6cd402 passed; fails without: 261227-084228-5b8f8a (`FAIL test_pool.cc:1140: CHECK(waited < 5s)`), 261227-084243-ef8acb (w1-token, `FAIL ../tests/test_pool.cc:1168: CHECK(cancelled)`). Gate: 261227-093030-0bc9ae. Suite: 261227-093104-65bf82. W2, W1 apply half: blocked |
 | A9 | round 3: 261227-084249-0d8bdc and 261227-084430-772b15 passed; fails without at the head: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
