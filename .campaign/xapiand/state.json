@@ -57459,7 +57459,18 @@
         "tests/cluster/test_search.cc",
         "tests/cluster/test_shard_map.cc",
         "tests/cluster/tsan_suppressions.cc",
-        "tests/cluster/test_cluster_process.py"
+        "tests/cluster/test_cluster_process.py",
+        "src/server/http_relay.cc",
+        "src/server/search_views.h",
+        "src/database/index_delete.h",
+        "src/database/index_delete.cc",
+        "src/database/pool.cc",
+        "src/database/shard.cc",
+        "src/database/shard_group.cc",
+        "src/index_resolver_lru.*",
+        "src/database/handler.cc",
+        "src/main.cc",
+        "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
       "lenses": [
@@ -57474,7 +57485,7 @@
       "risk": "high",
       "status": "active",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T06:53:59",
+      "updated": "2026-12-27T07:08:46",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
