@@ -19348,6 +19348,21 @@
         "todo": "49cb37a2"
       },
       "text": "to do, critical path first:\ntodo: land group-read-token (nothing keeps it from landing; new): `campaign land group-read-token`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T13:29:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T13:29:17",
+      "by": "campaign",
+      "closed": "jobs read; journal State set; correctness re-accepted; waits on CI rerun",
+      "id": "msg-1519",
+      "settles": {
+        "todo": "c56671c6"
+      },
+      "text": "to do, critical path first:\ntodo: resume cert-ca-replace (its journal waits on jobs 261227-114008-7deae7, 261227-114009-2ac55b, 261227-114009-65bf06, 261227-114010-9725d6, 261227-114010-216394, 261227-114011-109083, 261227-114011-e4a626, 261227-114012-96eac3, 261227-114012-418756, 261227-114030-9c3e5f, 261227-114037-c963e1 and 261227-114044-7fa7df, which ended (done, failed) 17 min ago; new): `campaign status cert-ca-replace`, read them, or park it with a reason"
     }
   ],
   "pins": [
