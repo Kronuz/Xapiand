@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:0bec7a579 (round 5 jobs ended: runs passed, three mutants FAIL; suite green); no-gate probe at master 261227-105721-361d26 pending
+State: ready for review at Xapiand:0bec7a579 (round 5 jobs ended: runs passed, three mutants FAIL; suite green)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -31,8 +31,7 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
    tests e1e219 passed; mutants failed with FAIL lines: cc34a4 g1-wake2 (`FAIL test_index_delete.cc:1271:
    CHECK(second_ms.load() < 1000)`), 7536b9 w2-load (`FAIL test_node.cc:771: CHECK(first.busy)`), 0e8a90 w2-save
    (`FAIL test_node.cc:797: CHECK(outcome.busy)`). Suite e52ca0 passed (at d734c8d91, the journal commit on 0bec7a579).
-   No-gate (ruling 4): the pattern applies now, but its test passes at the mutant (79c736: `ok
-   test_a_write_during_a_delete_waits_for_it`); probe 361d26 runs the same at master to attribute it (below).
+   No-gate (ruling 4): the pattern applies now; its test passing at the mutant is pre-existing (Blocked on).
 3. Not rerun (lead: only what the new code touches): A1, A2, A3 N-h, A9's jobs ran at d226bc053; the suite at the
    head covers them unless the lead wants their own reruns.
 
@@ -48,11 +47,12 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
      token, `group->read_applied(fn, token)`: an RPC's reads arm it at `WaitBound::rpc_entry(call)`'s deadline
      (threaded from the membership RPC that asks), the repair loop's scan passes its loop's stop token; the row
      becomes "the asker's deadline, as a token".
-- No-gate's test does not catch its mutant at this head (79c736 exit 0): the write during the delete still waits,
-  most likely behind the delete's tombstone (round 4's leave joins), not the gate. Probe 261227-105721-361d26 runs the
-  mutant at master ff75da620: FAIL there means this quest's leave hides it (then the F2 test needs a second write path
-  that meets no tombstone, e.g. a node-local index, the lead's call since F2 is index-delete's); exit 0 means
-  pre-existing.
+- No-gate's test does not catch its mutant, pre-existing: at this head 261227-104124-79c736 (pattern applies, `ok
+  test_a_write_during_a_delete_waits_for_it`), and at master ff75da620 the same mutant on the delete's own gate line
+  261227-110220-d21234 (`ok`, the test passes; master's script pattern meets the leave's line first, so it never
+  applied there: 261227-105721-361d26 "not applied"). The write during the delete waits behind something other
+  than the gate (likely the delete's tombstone). F2 is index-delete's: its test wants a write path that meets no
+  tombstone (a node-local index, or the gate's own unit test); the lead's call.
 - New test cases in tests/cluster register in tests/cluster/CMakeLists.txt (cert-ca-replace holds it).
 
 ## Evidence
