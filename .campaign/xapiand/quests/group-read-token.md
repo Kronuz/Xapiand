@@ -5,7 +5,7 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+`strata::group::read_applied(fn, token)` hands its token to both of its waits: the Driver's quorum probe (already) and `applied_at(ready.index)` (include/strata/group/group.hh:416, the replica's apply up to the read index), which today waits with none. A cancelled token wakes an `applied_waiter` parked in `readers_`: under `mu_` it leaves `readers_` (only its own entry) and resumes on its home scheduler with `task::cancelled`, the same error the probe gives, never running `fn`. A wake that races the cancel resumes exactly once. At a follower this wait is for entries from the leader, so without it a request past its deadline holds the read. xapiand's request-deadline (A8 W1) consumes it: its `caught_up` passes the request's token.
 
 ## Acceptance criteria
 
@@ -14,21 +14,21 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 A cancelled read leaves the apply wait: a lifetime_test case parks a `read_applied` at a follower whose apply is held behind the read index, cancels its token, and checks it ends with the cancelled error within 100 ms, `fn` never ran, and `readers_` no longer holds it; with a mutant (the token not passed to `applied_at`) it fails.
+- A2 Exactly once: a case that cancels while the apply reaches the index (both orders, repeated) checks each read resumes once, with either its answer or the cancelled error, and no waiter is left; TSan in CI shows no race (the suite and `ci:linux-tsan`).
+- A3 [ci] CI green at the landed commit on every platform strata runs.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Provides `strata:group`: `read_applied(F, task::cancel_token = {})` unchanged in signature; its token now also ends the apply wait. `applied_at(cs::Index, task::cancel_token = {})` gains the token. Additive: no format or wire change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+Lead 2026-12-27: request-deadline's A8 requires every request-reachable wait to end by its bound; a follower's apply wait is not a bounded local holder, so it cannot be an exclusion row.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
