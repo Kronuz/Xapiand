@@ -1,6 +1,6 @@
 # delete-unknown-reread: journal
 
-State: ready to land; master merged at 838c1cfd6 (index_delete.h: master's step Seam kept under this branch's comment), gate checks rerun there before landing
+State: ready for review at 838c1cfd6338 (master merged: index_delete.h keeps master's step Seam under this branch's comment); gate checks rerun there before landing
 Quest: .campaign/xapiand/quests/delete-unknown-reread.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
