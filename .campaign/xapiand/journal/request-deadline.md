@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: round 3: blocked on lead: design check of the lifecycle table (docs/mechanisms/request-deadline.md "The index gate's waits end", G1); W1, W4, N1, S13, N-h code building
+State: round 3 ready for review at Xapiand:d226bc053 (A8 W1, W4; A5 S13 and A8 N1 code; A3 N-h); G1 and W2 blocked on lead: design check of their lifecycle tables
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design (one paragraph per criterion; sites at master 6c26ac763)
@@ -117,3 +117,15 @@ Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 - The relayed case streams 8 MiB over 11 s: the forward's call deadline is the request's plus 1 s per MiB, fixed
   at the call's first frame, so a relayed stream slower than about 1 MiB/s plus 8 s still answers 504 at the
   forwarder. That ceiling is SN1's (A8's table), not A9's.
+- W4: `take_turn(flags, bound, cancel, use)` waits until `min(now + turn_timeout, bound.deadline())` for a requested
+  bound and the turn timeout alone for `unrequested` (its own bound for a turn is the timeout: tests and config set it
+  above 30 s). Callers with no request (autocommit, settle_merges, shutdown close, FLUSH) pass `unrequested`.
+- W1: `caught_up(bound, cancel)` arms the bound as a token into `read_applied`; past it `not_available`. Only the quorum
+  probe takes it; strata's `applied_at` does not (Blocked on).
+- W4 pinned proposer: `checkpoint_in_turn(token)` waits by the turn timeout and the request's token, no deadline: an
+  upload's chunks stream in the client's time (A9). The token travels through `group_proposer(group, proposer, token)`,
+  declared in shard_group.h because handler.h is outside the set; in-turn proposers pass `{}` (no turn wait).
+- N1/S13: one change in `nudge`: peer asks at `min(bound.deadline(), now + 5 s)`, and this node's inline leave goes
+  through the `leaving` set, so a leave already running (met's or another request's) is not run again.
+- N-h: each fan_view relay takes what remains (the journal's design); test seam XAPIAND_PART_VIEW_DELAY="K=MS" delays
+  the serving of shard K's info part.
