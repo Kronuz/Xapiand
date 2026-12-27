@@ -18886,6 +18886,28 @@
       "closed": "consensus-spki-pin (planned, not started) consumes rpc-lane only for peer SPKI authentication (quest file lines 9, 30), not the lazy learner's wake; no --after added. It pins consensus at whatever commit is current when it starts and runs the cluster suite there.",
       "id": "msg-1488",
       "text": "detent:consensus-lazy-learner-rest (consensus repo, branch quest/detent/consensus-lazy-learner-rest) changes contract consensus:rpc-lane, which xapiand:consensus-spki-pin consumes: a lazy learner whose last frame commits a Configuration entry now rests under a resting leader (AppendNoOp wake). Order with --after detent:consensus-lazy-learner-rest if your quest depends on rpc-lane wake behavior."
+    },
+    {
+      "announced": {
+        "at": "2026-12-26T18:15:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-26T18:15:17",
+      "by": "campaign",
+      "closed": "query-fixed-cost-table parked on the owner's pending release-scope answer",
+      "id": "msg-1489",
+      "items": {
+        "query-fixed-cost-table": "query-fixed-cost-table",
+        "speed-floor": "speed-floor (until query-fixed-cost, engine-stage-split, retired-segments-linger met: `campaign set speed-floor status=active`)"
+      },
+      "settles": {
+        "start": [
+          "query-fixed-cost-table",
+          "speed-floor"
+        ]
+      },
+      "text": "query-fixed-cost landed: unlocks query-fixed-cost-table; speed-floor (until query-fixed-cost, engine-stage-split, retired-segments-linger met: `campaign set speed-floor status=active`)"
     }
   ],
   "pins": [
