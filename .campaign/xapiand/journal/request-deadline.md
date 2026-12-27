@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:6c0caedb5 (round 7, the converge increment; its jobs ended as expected)
+State: ready for review at Xapiand:9999c01c8 (round 8: the design re-check's D6, N10-N14; docs and tests, no src)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -9,6 +9,14 @@ Each criterion's mechanism and sites: docs/mechanisms/request-deadline.md (the h
 paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-history.md.
 
 ## Doing
+
+- Round 8, the design re-check of 6c0caedb5 (reviews/request-deadline-design.md, last section), no change in src:
+  D6: the 6 request-path `await_asio` rows (9 waits) say the lookup's bound holds where a remote root answers; on the
+  root leader `ShardMap::answer` takes no deadline and the root group ends the wait. The open rows' text (note, the
+  `read_applied` row and "Open rows") covers that path, and so does the carrier below (item 2). N10: the census keys a
+  site by file, line and column; its control has a line with two awaits (CONTROL_WANTS event-await 5). N11: four limits
+  in the note and the census's docstring. N12: the rule's first category names a shared load's joiner on a write.
+  N13: the `add_test` line (below) is for Clang and Ninja only. N14: A8 cites slip2 as a probe.
 
 - Round 7, the converge ruling's increment (reviews/request-deadline-architecture.md section 4, items 1-5), no
   change in src:
@@ -51,7 +59,12 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
      bound: `ControlRequest` gains `cluster::WaitBound bound`, set from `bound_of(request)` where the HTTP side
      dispatches a control route, and `route` takes `until = r.bound.deadline()`.
   2. src/cluster/membership_root.cc (the root's scan and `applied`): `group->read_applied(fn, token)`: an RPC's reads
-     arm it at `WaitBound::rpc_entry(call)`'s deadline, the repair loop's scan passes its loop's stop token.
+     arm it at `WaitBound::rpc_entry(call)`'s deadline, the repair loop's scan passes its loop's stop token. And a
+     request's own lookup on the root leader (D6): `ShardMap::answer` (src/cluster/shard_map.cc:379-391) takes the
+     lookup's `until` and arms the root read's token with it (`RootRecords::run`, then `Group::applied`; a served RPC's
+     token is `rpc_entry`'s); a create's quorum wait is strata's own. Test, built with the open rows (tests/cluster
+     registers in CMakeLists, cert-ca-replace's): a lookup on the root leader with its read probe held ends by its
+     deadline.
 - No-gate's test does not catch its mutant, pre-existing: 261227-104124-79c736 at this quest, 261227-110220-d21234
   at master ff75da620 (`ok`); the write during the delete waits behind its tombstone, not the gate. F2 is
   index-delete's; the lead's call.
@@ -65,10 +78,13 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
   rows: :41 shard.cc mutex 6 to 7 (the commit join's leave, shard.cc:961), :83 single_flight.h 3 to 4 (`join`),
   :96 write_route.cc `queued(mutex_)` 3 to 4 (S12), :131 index_delete.cc `lk(mtx_)` 9 to 10 (G1's leave), :134
   `lk(leaving_mtx)` 2 to 3 (S13's leaves).
-- The census in the suite: CMakeLists.txt is outside the set. The line, beside sortable_xlang's:
-  `add_test(NAME request_deadline_census COMMAND ${Python3_EXECUTABLE} -I
-  "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_census.py" "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")`
-  (clang, Ninja; about 7 min on 4 cores), and the gate and its self-test likewise. Until then A8's job runs it.
+- The census in the suite: CMakeLists.txt is outside the set. The line, beside sortable_xlang's, only under a Clang
+  compiler and the Ninja generator (it passes clang-only flags and runs `ninja -t compdb`; a GCC or non-Ninja build
+  skips it): `if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_GENERATOR STREQUAL "Ninja")
+  add_test(NAME request_deadline_census COMMAND ${Python3_EXECUTABLE} -I
+  "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_census.py" "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")
+  endif()`
+  (about 7 min on 4 cores), and the gate and its self-test likewise. Until then A8's job runs it.
 
 ## Evidence
 
@@ -80,7 +96,7 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 | A4 | not met: the gate fails on its two open rows (ruling 3). Round 7: self-test 261227-152526-2adda7; fails without: 261227-152529-b3e735 (gate-r6); the gate as a probe 261227-152532-fa59b8. Round 6: self-test 261227-115202-1af678; fails without: 261227-115205-7ae2c2 (gate-old); the gate as a probe 261227-115206-de17e5 (exactly the two open rows fail) |
 | A5 | S10, S11: 261227-084424-f3fe68; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4, 261227-104123-e1e219; fails without: 261227-093024-4b3f73. S12: TSan in CI |
 | A6 | round 6: 261227-115208-982261. 261227-104118-e56583; fails without: 261227-093053-17f57b (a6-default Xapiand:14c685349) |
-| A8 | round 7: census 261227-152518-3e12f5, fails without 261227-152523-260b71 (census-hide); gate self-test 261227-152526-2adda7, fails without 261227-152529-b3e735 (gate-r6); slip2 probe 261227-152531-d8a8ae. Round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
+| A8 | round 8: <jobs below>. Round 7: census 261227-152518-3e12f5, fails without 261227-152523-260b71 (census-hide); gate self-test 261227-152526-2adda7, fails without 261227-152529-b3e735 (gate-r6); the slip2 probe 261227-152531-d8a8ae is a probe, not evidence (it exits 1 while N7's slips remain, nits under the ruling). Round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
 | A9 | 261227-110921-a1b598, 261227-110922-9eaac5; fails without: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d) |
 | A7 | <CI at the head> |
 
