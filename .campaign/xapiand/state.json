@@ -38113,7 +38113,65 @@
       "updated": "2026-11-20T05:26:11"
     },
     "group-read-token": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-27T11:21:38",
+          "base": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
+          "blobs": {
+            "docs/mechanisms/replication-group.md": "100644:3af666b877d042372cd93f10e4f233e0ad497203",
+            "include/strata/group/group.hh": "100644:8ecff2f384f80f700a25cf7fa9bd8bd1e6c675c8",
+            "test/group/lifetime_test.cc": "100644:e0411047c99192daa337cd2d3bb1ffed0d483daf"
+          },
+          "by": "review",
+          "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+          "criteria": "4a1bf2e73923e106",
+          "diffs": {
+            "docs/mechanisms/replication-group.md": "e99fac0baf118a77",
+            "include/strata/group/group.hh": "0c5d9efb59375bc7",
+            "test/group/lifetime_test.cc": "729822464ccc16e2"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "build/group_lifetime_test read-registration",
+                  "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261227-111720-606e4d",
+                  "level": "light",
+                  "seconds": 0.5,
+                  "state": "done",
+                  "what": "build/group_lifetime_test read-registration at 8ff488150cb4"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "build/group_lifetime_test read-refusal",
+                  "commit": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "job": "261227-111708-858376",
+                  "level": "light",
+                  "seconds": 1.4,
+                  "state": "done",
+                  "what": "build/group_lifetime_test read-refusal at 8ff488150cb4"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "738bb56b2c61ebd44766c228ef265c3779830de8",
+          "reviewed": "20fd03c8082b5554d04b082d145d5f52b08e7ecf",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "b0d2321f3dc5347ebfedc64b4fe65547766ede58",
       "branch": "quest/xapiand/group-read-token",
@@ -38151,7 +38209,7 @@
       "risk": "high",
       "status": "active",
       "title": "strata group::read_applied's apply wait ends by its token",
-      "updated": "2026-12-27T08:53:18",
+      "updated": "2026-12-27T11:21:38",
       "worktree": "../strata-wt/xapiand/group-read-token"
     },
     "group-sim": {
