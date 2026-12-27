@@ -1,0 +1,393 @@
+diff -ru a/http_lib/http_asio.h b/http_lib/http_asio.h
+--- a/http_lib/http_asio.h
++++ b/http_lib/http_asio.h
+@@ -47,6 +47,7 @@
+ 
+ #pragma once
+ 
++#include "qfc_probe.h"
+ #include <asio.hpp>
+ #include <asio/experimental/concurrent_channel.hpp>
+ #include <asio/experimental/awaitable_operators.hpp>
+@@ -649,6 +650,7 @@
+ 			return ms(inactivity) ? std::min(request_deadline, clock::now() + inactivity) : request_deadline;
+ 		};
+ 		for (;;) {
++			qfc::stamp(qfc::H_LOOP);
+ 			const auto request_deadline = options && options->request_timeout.count() > 0
+ 				? clock::now() + options->request_timeout
+ 				: clock::time_point::max();
+@@ -660,7 +662,10 @@
+ 				if (buffered.empty()) {
+ 					const bool waiting = header_deadline == clock::time_point::max();
+ 					const auto until = std::min(request_deadline, waiting ? (ms(idle) ? clock::now() + idle : clock::time_point::max()) : header_deadline);
++					const bool idle_wait = waiting && buffered.empty();
++					if (idle_wait) { qfc::stamp(qfc::H_WAIT); }
+ 					std::size_t n = co_await input->read(asio::buffer(tmp), until);
++					if (idle_wait) { qfc::begin(); qfc::stamp(qfc::H_READ); }
+ 					if (n == 0) { co_return; }
+ 					if (waiting && ms(header)) { header_deadline = clock::now() + header; }
+ 					buffered.append(tmp, n);
+@@ -669,6 +674,7 @@
+ 				buffered.erase(0, used);
+ 				if (parser.errored()) { co_return; }
+ 			}
++			qfc::stamp(qfc::H_HDRS);
+ 
+ 			if (parser.streaming()) {
+ 				// ---- CONCURRENT PULL STREAMING ----
+@@ -764,6 +770,7 @@
+ 				buffered.erase(0, used);
+ 				if (parser.errored()) { co_return; }
+ 			}
++			qfc::stamp(qfc::H_BODY);
+ 
+ 			if (std::chrono::steady_clock::now() >= request_deadline) { co_return; }
+ 			Request request = parser.take();
+@@ -790,6 +797,7 @@
+ 						offload_active = false;
+ 					}
+ 				} else {
++					qfc::stamp(qfc::H_CALL);
+ 					handler->handle(request, writer);   // inline on the reactor
+ 				}
+ 			} catch (...) {
+@@ -802,6 +810,7 @@
+ 				}
+ 			}
+ 
++			qfc::stamp(qfc::H_RET);
+ 			if (writer.is_deferred()) {
+ 				if (!co_await write_response(socket, writer, keep_alive, input)) { co_return; }
+ 			} else {
+@@ -809,6 +818,7 @@
+ 				std::array<asio::const_buffer, 2> buffers{asio::buffer(head), writer.has_body() ? asio::buffer(writer.body()) : asio::const_buffer{}};
+ 				if (co_await write_with_progress(socket, buffers, inactivity, request_deadline) != ReplySettlement::Written) { co_return; }
+ 			}
++			qfc::stamp(qfc::H_SENT);
+ 			if (!keep_alive || writer.wants_close()) { break; }
+ 		}
+ 	} catch (const RequestRejected& error) {
+diff -ru a/src/database/handler.cc b/src/database/handler.cc
+--- a/src/database/handler.cc
++++ b/src/database/handler.cc
+@@ -68,6 +68,7 @@
+ 
+ #ifdef XAPIAND_LUA
+ #include "lua/processor.h"                  // for lua namespace
++#include "qfc_probe.h"
+ #endif
+ 
+ 
+@@ -1007,6 +1008,7 @@
+ 	L_CALL("DatabaseHandler::get_mset({}, {})", repr(strings::join(query_field.query, " & ")), qdsl ? repr(qdsl->to_string()) : "null");
+ 
+ 	schema = get_schema();
++	qfc::stamp(qfc::M_SCHEMA);
+ 
+ 	engine::doccount first = query_field.offset;
+ 	engine::doccount maxitems = query_field.limit;
+@@ -1028,6 +1030,7 @@
+ 	L_DEBUG("qdsl: {}", qdsl_query.to_string());
+ 
+ 	query = query_object.get_query(qdsl_query);
++	qfc::stamp(qfc::M_DSL);
+ 	L_DEBUG("query: {}", query.description());
+ 
+ 	if (qdsl && qdsl->find(RESERVED_QUERYDSL_OFFSET) != qdsl->end()) {
+@@ -1151,6 +1154,7 @@
+ 
+ 	// The engine reads the text of the query here, once, before any database is checked out.
+ 	auto prepared = engine::prepare(query);
++	qfc::stamp(qfc::M_PREP);
+ 	return match(*prepared, first, maxitems, check_at_least, sorter, collapse_key, collapse_max, percent_threshold, weight_threshold, order, aggs, fuzzy, nearest);
+ }
+ 
+@@ -1207,6 +1211,7 @@
+ 	engine::SearchResult result;
+ 
+ 	auto shards = manager->database_pool->checkout(endpoints, flags);
++	qfc::stamp(qfc::M_PIN);
+ 	try {
+ 		for (int t = DB_RETRIES; t >= 0; --t) {
+ 			try {
+@@ -1220,11 +1225,13 @@
+ 						if (error.kind != engine::errc::not_found) { throw; }
+ 					}
+ 				}
++				qfc::stamp(qfc::M_ENG);
+ 				if (engines.empty()) {
+ 					break;  // nothing to search -> empty result
+ 				}
+ 
+ 				result = engine::sync_wait(engine::search(engines, request));
++				qfc::stamp(qfc::M_SRCH);
+ 				break;
+ 			} catch (const QueryParserError& exc) {
+ 				THROW(ClientError, exc.what());
+@@ -1286,6 +1293,7 @@
+ 	assert(!document_id.empty());
+ 
+ 	schema = get_schema();
++	qfc::stamp(qfc::D_SCHEMA);
+ 
+ 	std::string unprefixed_term_id;
+ 	auto spc_id = schema->get_data_id();
+@@ -1307,6 +1315,7 @@
+ 	if (spc_id.get_ctype() == 'N' && sortable_unserialise(unprefixed_term_id) == 0) {
+ 		THROW(ClientError, "Document id 0 is reserved for numeric ids [{}]", repr(document_id.to_string()));
+ 	}
++	qfc::stamp(qfc::D_TERM);
+ 	return prefixed(unprefixed_term_id, spc_id.prefix(), spc_id.get_ctype());
+ }
+ 
+@@ -1472,10 +1481,12 @@
+ 	size_t shard_num = 0;
+ 	for (auto& endpoint : endpoints) {
+ 		lock_shard lk_shard(endpoint, flags);
++		qfc::stamp(qfc::D_PIN);
+ 
+ 		for (int t = DB_RETRIES; t >= 0; --t) {
+ 			try {
+ 				auto shard_did = engine::sync_wait(lk_shard->engine().find_key(term));
++				qfc::stamp(qfc::D_FIND);
+ 				if (shard_did != 0) {
+ 					did = (shard_did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
+ 					return did;
+@@ -1502,6 +1513,7 @@
+ 		std::rethrow_exception(eptr);
+ 	}
+ 
++	qfc::stamp(qfc::D_THROW);
+ 	throw engine::Error(engine::errc::doc_not_found, "Document not found");
+ }
+ 
+diff -ru a/src/server/search_views.cc b/src/server/search_views.cc
+--- a/src/server/search_views.cc
++++ b/src/server/search_views.cc
+@@ -83,6 +83,7 @@
+ #include "xapiand_strings.hh"                       // for strings::from_delta
+ #include "system.hh"                        // for check_compiler, check_OS, check_architecture
+ #include "engine/xapian/convert.h"              // for engine::xapian::version
++#include "qfc_probe.h"
+ 
+ 
+ // #undef L_DEBUG
+@@ -311,6 +312,7 @@
+ 			{"status", std::to_string(static_cast<int>(status))},
+ 		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+ 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
++	qfc::stamp(qfc::X_METRIC);
+ 
+ 	writer.status(static_cast<int>(status));
+ 
+@@ -344,6 +346,7 @@
+ 	writer.write(body);
+ 	writer.end();
+ 	request.response_size += body.size();
++	qfc::stamp(qfc::X_EMIT);
+ }
+ 
+ 
+@@ -1814,13 +1817,16 @@
+ retrieve_document_view(Request& request)
+ {
+ 	L_CALL("retrieve_document_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	auto id = request.path_parser.get_id();
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_ID);
++	qfc::stamp(qfc::X_QF);
+ 	if (resolve_index_endpoints(request, query_field) > 1) {
+ 		THROW(ClientError, "Method can only be used with single indexes");
+ 	}
++	qfc::stamp(qfc::X_RES);
+ 
+ 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+ 
+@@ -1833,6 +1839,7 @@
+ 	} else {
+ 		db_handler.reset(request.endpoints, DB_OPEN);
+ 	}
++	qfc::stamp(qfc::X_OPEN);
+ 
+ 	// Retrive document ID
+ 	engine::docid did;
+@@ -1926,11 +1933,14 @@
+ search_view(Request& request)
+ {
+ 	L_CALL("search_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	std::string selector_string_holder;
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
++	qfc::stamp(qfc::X_QF);
+ 	resolve_index_endpoints(request, query_field);
++	qfc::stamp(qfc::X_RES);
+ 
+ 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+ 
+@@ -1951,10 +1961,12 @@
+ 		if (request.body_view().empty()) {
+ 			mset_tuple = db_handler.get_mset(query_field, nullptr, nullptr);
+ 		} else {
++			qfc::stamp(qfc::X_OPEN);
+ 			auto& decoded_body = request.decoded_body();
+ 			if (!decoded_body.is_map()) {
+ 				THROW(ClientError, "Invalid request body");
+ 			}
++			qfc::stamp(qfc::X_BODY);
+ 
+ 			AggregationMatchSpy aggs(decoded_body, db_handler.get_schema());
+ 
+@@ -1969,6 +1981,7 @@
+ 			}
+ 
+ 			mset_tuple = db_handler.get_mset(query_field, &decoded_body, &aggs);
++			qfc::stamp(qfc::X_MSET);
+ 			aggregations = aggs.get_aggregation().at(RESERVED_AGGS_AGGREGATIONS);
+ 		}
+ 	} catch (const engine::Error& error) {
+@@ -2042,6 +2055,7 @@
+ 
+ 		hits.append(hit_obj);
+ 	}
++	qfc::stamp(qfc::X_HITS);
+ 
+ 	request.ready = std::chrono::steady_clock::now();
+ 	auto took = std::chrono::duration_cast<std::chrono::nanoseconds>(request.ready - request.processing).count();
+@@ -2052,6 +2066,7 @@
+ 	} else {
+ 		obj[RESPONSE_TOOK] = took / 1e9;
+ 	}
++	qfc::stamp(qfc::X_OBJ);
+ 
+ 	write_http_response(request, HTTP_STATUS_OK, obj);
+ 
+@@ -2079,9 +2094,12 @@
+ count_view(Request& request)
+ {
+ 	L_CALL("count_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
++	qfc::stamp(qfc::X_QF);
+ 	resolve_index_endpoints(request, query_field);
++	qfc::stamp(qfc::X_RES);
+ 
+ 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
+ 
+@@ -2099,11 +2117,14 @@
+ 		if (request.body_view().empty()) {
+ 			mset_tuple = db_handler.get_mset(query_field, nullptr, nullptr);
+ 		} else {
++			qfc::stamp(qfc::X_OPEN);
+ 			auto& decoded_body = request.decoded_body();
+ 			if (!decoded_body.is_map()) {
+ 				THROW(ClientError, "Invalid request body");
+ 			}
++			qfc::stamp(qfc::X_BODY);
+ 			mset_tuple = db_handler.get_mset(query_field, &decoded_body, nullptr);
++			qfc::stamp(qfc::X_MSET);
+ 		}
+ 	} catch (const engine::Error& error) {
+ 		if (error.kind != engine::errc::not_found) { throw; }
+@@ -2123,6 +2144,7 @@
+ 	obj[RESPONSE_TOTAL] = mset.estimated;
+ 
+ 	request.ready = std::chrono::steady_clock::now();
++	qfc::stamp(qfc::X_OBJ);
+ 
+ 	write_http_response(request, HTTP_STATUS_OK, obj);
+ }
+@@ -2732,6 +2754,7 @@
+ 
+ 	try {
+ 		auto result = serialize_response(obj, resolved_ct_type, request.indented, (int)status >= 400);
++		qfc::stamp(qfc::X_SER);
+ 		emit_response(request, status, HTTP_STATUS_RESPONSE | HTTP_HEADER_RESPONSE | HTTP_BODY_RESPONSE | HTTP_CONTENT_TYPE_RESPONSE, result.first, location, result.second);
+ 	} catch (const SerialisationError& exc) {
+ 		if (status == HTTP_STATUS_NOT_ACCEPTABLE) {
+@@ -2788,11 +2811,13 @@
+ 	L_TIMED_VAR(log, std::chrono::seconds(10),
+ 		"Request taking too long...",
+ 		"Request took too long!");
++	qfc::stamp(qfc::X_CTOR);
+ }
+ 
+ 
+ Request::~Request() noexcept
+ {
++	qfc::stamp(qfc::X_DTOR0);
+ 	// Balance the in-flight count taken in the constructor (see there).
+ 	if (auto manager = XapiandManager::manager()) {
+ 		manager->http_clients.fetch_sub(1);
+@@ -2819,6 +2844,7 @@
+ 	} catch (...) {
+ 		L_EXC("Unhandled exception in destructor");
+ 	}
++	qfc::stamp(qfc::X_DTOR1);
+ }
+ 
+ 
+@@ -3075,6 +3101,7 @@
+ std::unique_ptr<http::RequestExtension>
+ SearchService::create_extension(const http::Request& /*hreq*/)
+ {
++	qfc::stamp(qfc::X_EXT);
+ 	// Allocate Xapiand's per-request state as the http::Request's extension. It is
+ 	// populated in handle() (which runs guarded by the connection's error backstop),
+ 	// because that setup -- process_header()'s Accept parsing + method override -- can
+@@ -3103,6 +3130,7 @@
+ void
+ SearchService::handle(const http::Request& hreq, http::ResponseWriter& response)
+ {
++	qfc::stamp(qfc::X_HDL);
+ 	Request& request = hreq.ext<Request>();   // the extension create_extension() built
+ 	ENGINE_CENSUS_REQUEST(census_request, hreq.method, hreq.target);
+ 	request.http_req = &hreq;                 // the source of truth for every HTTP fact
+@@ -3138,6 +3166,7 @@
+ 	for (const auto& kv : hreq.headers) {
+ 		process_header(request, kv.first, kv.second);
+ 	}
++	qfc::stamp(qfc::X_HDRS);
+ 
+ 	request.atom_ending = true;
+ 	request.atom_ended = true;
+@@ -3147,7 +3176,9 @@
+ 	// Dispatch, then feed the body (if not streamed) and run the selected view.
+ 	// Xapian/ClientError exceptions propagate to the connection, which calls
+ 	// SearchService::on_error() -- the app's error-to-status mapping.
+-	if (dispatch_request(request) == 0 && request.view != nullptr) {
++	const bool dispatched = dispatch_request(request) == 0;
++	qfc::stamp(qfc::X_DISP);
++	if (dispatched && request.view != nullptr) {
+ 		// A FULL request reads its body straight from http_req (via body_view() /
+ 		// decoded_body()) -- no copy. A buffered streamed request (a whole-DB RESTORE
+ 		// under the buffer path) feeds append() once, which parses the chunks into the
+@@ -3167,6 +3198,7 @@
+ 	if (request.closing) {
+ 		response.set_close();
+ 	}
++	qfc::stamp(qfc::X_HEND);
+ }
+ 
+ 
+@@ -3178,6 +3210,7 @@
+ void
+ SearchService::on_error(std::exception_ptr error, const http::Request& hreq, http::ResponseWriter& response)
+ {
++	qfc::stamp(qfc::X_ERR);
+ 	Request& request = hreq.ext<Request>();
+ 
+ 	auto http_errors = catch_http_errors([&]{ std::rethrow_exception(error); return 0; });
+@@ -3192,6 +3225,7 @@
+ 	if (request.closing) {
+ 		response.set_close();
+ 	}
++	qfc::stamp(qfc::X_ERRD);
+ }
+ 
+ 
