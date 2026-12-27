@@ -27559,8 +27559,7 @@
       "consumes": [],
       "files": [
         "include/consensus/transport/rpc.h",
-        "test/transport/rpc*_test.cc",
-        "docs/**"
+        "test/transport/rpc_host_test.cc"
       ],
       "journal": "../Xapiand-wt/xapiand/consensus-incoming-deadline",
       "landed": [],
@@ -27574,7 +27573,7 @@
       "risk": "normal",
       "status": "active",
       "title": "rpc::Incoming carries the served call's computed deadline",
-      "updated": "2026-12-27T07:11:26",
+      "updated": "2026-12-27T07:11:37",
       "worktree": "../consensus-wt/xapiand/consensus-incoming-deadline"
     },
     "consensus-issuer-seconds": {
