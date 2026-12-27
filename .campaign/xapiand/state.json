@@ -20879,7 +20879,10 @@
         "tests/cluster/test_cluster_node.cc",
         "src/cluster/membership_root.*",
         "src/cluster/node.*",
-        "tests/cluster/CMakeLists.txt"
+        "tests/cluster/CMakeLists.txt",
+        "CMakeLists.txt",
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_root_pin_index.cc"
       ],
       "history": [
         {
@@ -20908,12 +20911,11 @@
         "consensus-rotate"
       ],
       "provides": [],
-      "reason": "D236 answers D17; contributor resumes",
       "repo": ".",
       "risk": "high",
       "status": "active",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-27T02:57:30",
+      "updated": "2026-12-27T03:37:55",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
