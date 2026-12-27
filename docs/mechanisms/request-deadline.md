@@ -158,9 +158,14 @@ src unit against a copy of the pinned task library whose wait primitives (an eve
 `sleep_for`, `sleep_until`, `await_asio`) and makers of an empty token, armed deadlines and cancel callbacks are marked
 deprecated, so each use is a warning at its file and line, in any spelling. It fails when a file's count of a kind
 differs from its expected counts, and when a wait it lists lies on no line that one row of this table names. An empty
-token is counted, and the wait it feeds has a row. It cannot see a use inside a standard template, a library's own
-waits (strata's `propose` and `read_applied`, the catalog's pin, consensus's driver, http's `read` and `push`), the
-standard library's blocking waits (harness/async_check.py, in CI) or a time point built by hand.
+token is counted, and the wait it feeds has a row. A site is a file, line and column, so two waits on one line are two
+sites. It cannot see a use inside a standard template, a library's own waits (strata's `propose` and `read_applied`,
+the catalog's pin, consensus's driver, http's `read` and `push`), the standard library's blocking waits
+(harness/async_check.py, in CI) or a time point built by hand. It also cannot see:
+- A call that leaves a src function's defaulted token (`pool.h`, `index_delete.h:211`, `single_flight.h:164`): the
+  empty token is seen at the default, not at the call; the gate's patterns cover those callers.
+- Code in a preprocessor branch the build drops: it is not compiled (none holds a wait today).
+- A use under a deprecation pragma: the compiler reports nothing (src has none; the gate matches such a line).
 
 The gate, tests/test_request_deadline_waits.py, is a regression net over this table: every line of src its patterns
 match (event awaits, async_mutex locks, condition-variable and future waits, sleeps, SingleFlight joins, catalog pins,
@@ -176,7 +181,8 @@ shape the gate claims to src in memory (a new file's shapes, a second wait on fi
 matched statements' lambdas, `unrequested` on a request's path, an asio timer and completion, a body's push, a row
 made open) and fails when the gate passes one.
 
-Each row's wait ends by a WaitBound or a token made from one; or is not on a request's or an RPC's path, its runner
+Each row's wait ends by a WaitBound or a token made from one (a shared load's joiner on a write has an empty token
+of its own and ends with the leader's load, by the leader's bound); or is not on a request's or an RPC's path, its runner
 named (a row for `unrequested` names who runs it); or is an exclusion, a holder doing bounded local CPU or I/O; or is
 a library's own wait, ended by that library's mechanism, which the row names.
 
@@ -222,7 +228,7 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/membership_root.cc | `driver().dropped(` | the membership group's dropped frames | exclusion: local CPU, no wait |
 | src/cluster/membership_root.cc | `driver().change_membership(` | the root's repair step | not a request's: the root's repair loop |
 | src/cluster/membership_root.cc | `driver().transfer_leadership(` | the root's repair step | not a request's: the root's repair loop |
-| src/cluster/membership_root.cc | `group->read_applied(` ×2 | the membership directory's read at its leader | open: no token (below) |
+| src/cluster/membership_root.cc | `group->read_applied(` ×2 | the membership directory's read at its leader | open: no token (below): an RPC's read and a request's own lookup on the root leader |
 | src/cluster/membership_root.cc | `f.wait()` | the root records' close | not a request's: the shutdown's, which has no deadline there |
 | src/cluster/membership_root.cc | `f.wait_until(deadline)` | the root records' close | not a request's: the shutdown's deadline |
 | src/cluster/membership_root.cc | `milliseconds(10)` | the root records' open, waiting for a leader | not a request's: the start's |
@@ -237,11 +243,11 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/shard_map.cc | `now() + backoff >= deadline` | a found's retry (S10) | the create's deadline |
 | src/cluster/shard_map.cc | `future.get()` | a blocking lookup's answer | no wait: ready once `wait_until` answered |
 | src/cluster/shard_map.cc | `make_shared<asio::steady_timer>(home_, backoff)` ×2 | a lookup's and a found's retry backoff (`again`, `found_at`) | the request's deadline: no retry is armed past it (`now() + backoff >=`) |
-| src/cluster/shard_map.cc | `await_asio<void(std::optional<sp::namespace_record>)>` ×2 | a record's lookup (`record`) and a create's (`create`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it |
-| src/cluster/shard_map.cc | `await_asio<void(membership::RootRead)>` ×2 | a stamped record read (`stamped`) and a record read (`read`), on a request's path | `stamped`: its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; `read`: the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it |
-| src/cluster/shard_map.cc | `await_asio<void(membership::AttributesAnswer)>` | an attributes replace (`replace_attributes`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it |
-| src/cluster/shard_map.cc | `await_asio<void(std::optional<std::vector<std::string>>)>` ×2 | a node's tombstones (`tombstones`) and an index list (`paths`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it |
-| src/cluster/shard_map.cc | `await_asio<void(IndexShards)>` | an index's shards (`shards`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it |
+| src/cluster/shard_map.cc | `await_asio<void(std::optional<sp::namespace_record>)>` ×2 | a record's lookup (`record`) and a create's (`create`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/cluster/shard_map.cc | `await_asio<void(membership::RootRead)>` ×2 | a stamped record read (`stamped`) and a record read (`read`), on a request's path | `stamped`: its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; `read`: the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/cluster/shard_map.cc | `await_asio<void(membership::AttributesAnswer)>` | an attributes replace (`replace_attributes`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/cluster/shard_map.cc | `await_asio<void(std::optional<std::vector<std::string>>)>` ×2 | a node's tombstones (`tombstones`) and an index list (`paths`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/cluster/shard_map.cc | `await_asio<void(IndexShards)>` | an index's shards (`shards`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
 | src/cluster/write_route.cc | `co_await *ready` | the next chunk of a streamed body | the client's time (A9); no token: it ends when the body ends or its call fails (`body->fail()`), by the call's deadline at the latest |
 | src/cluster/write_route.cc | `co_await *started` | a forward's call posted to its loop | exclusion: local CPU, a post |
 | src/cluster/write_route.cc | `co_await *step` | a forward's credit from the leader | the call's deadline: the request's plus 1 s per MiB (S11) |
@@ -336,7 +342,7 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/manager.cc | `resolve_index_endpoints(Endpoint(index), cluster::unrequested)` | a schema move's resolve (`SchemaMoves::attributes`) | not a request's: the closed node's schema move |
 | src/manager.cc | `DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN)` | a schema move's handler | not a request's: the closed node's schema move |
 | src/manager.cc | `await_asio<void(asio::error_code, std::size_t)>` | the signal loop's pipe read | not a request's: the signal loop, until the pipe closes or the read is cancelled at the shutdown |
-| src/manager.cc | `await_asio<void(cluster::Placement)>` | a create's placement (`place_index`), on a request's path | the create's bound, handed to `place_index` (`ShardMap::place`: one deadline for the placement, its retries included), whose answer completes it |
+| src/manager.cc | `await_asio<void(cluster::Placement)>` | a create's placement (`place_index`), on a request's path | the create's bound, handed to `place_index` (`ShardMap::place`: one deadline for the placement, its retries included), whose answer completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
 | src/shutdown_wait.h | `cv.wait_until(` | the shutdown's waits | not a request's: the shutdown's deadline |
 | src/single_flight.h | `co_await *wake` | a SingleFlight joiner | its own token |
 | src/cluster/control.cc | `sleep_for(std::chrono::milliseconds(1))` | the control socket's stop, an answer handed in before it | not a request's: the stop's, 1 s at most |
@@ -348,7 +354,13 @@ Open rows, outside this quest's files, fail the gate until they close (A4 is not
 - src/cluster/server.cc's control routes (`/:cluster/tokens`) bound their asks by a fixed 5 s, not
   the request's WaitBound.
 - src/cluster/membership_root.cc's directory reads (`applied`, the root's scan) call `read_applied`
-  with no token: the membership's RPCs that reach them end by their askers' deadlines only.
+  with no token: the membership's RPCs that reach them end by their askers' deadlines only. A request's
+  own lookup on the root leader reaches them too: `ShardMap::lookup_from` answers through
+  `ShardMap::answer` (shard_map.cc), which takes no deadline, into `RootRecords::run` and `Group::applied`
+  (or a create's proposal), so the `await_asio` waits of the table above end by the root group there, not
+  by the request. The closing change: `answer` takes the lookup's `until` and arms the root read's token
+  with it (a served RPC's gets `rpc_entry`'s); a create's quorum wait is strata's own. Its test: a lookup
+  on the root leader with its read probe held ends by its deadline.
 
 ## The apply after a read's probe (A8 W1)
 

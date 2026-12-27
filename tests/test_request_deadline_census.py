@@ -9,8 +9,10 @@ from the build tree's own commands: each use is a warning at its file and line, 
 file's count of a kind differs from EXPECTED, when a wait it lists lies on no line of the note's table that one row
 names (the wait gate's rows, tests/test_request_deadline_waits.py), when a unit does not compile, or when its control
 (each kind in the spellings the text gate misses) is not reported as written. A new site updates EXPECTED, and a new
-wait takes a row with its source of time. It cannot see a use inside a standard template, a library's own waits, the
-standard library's blocking waits (harness/async_check.py) or a time point built by hand.
+wait takes a row with its source of time. A site is a file, line and column. It cannot see a use inside a standard
+template, a library's own waits, the standard library's blocking waits (harness/async_check.py), a time point built
+by hand, a src function's defaulted token (seen at the default, not at the call: pool.h, index_delete.h:211,
+single_flight.h:164), code in a preprocessor branch the build drops, or a use under a deprecation pragma.
 
   test_request_deadline_census.py [ROOT [BUILD]] [--jobs N]      BUILD (default ROOT/build) is configured with Ninja
 """
@@ -121,6 +123,7 @@ task::task<void> control(task::event& e, std::shared_ptr<task::event> p, task::a
 	auto stored = m.lock();
 	auto g = co_await
 		stored;
+	co_await e; co_await e;
 	auto g2 = co_await m.lock(task::cancel_token{});
 	(void)co_await task::sleep_for(std::chrono::seconds(5), {});
 	task::cancel_callback leave(task::cancel_token{}, [] {});
@@ -128,7 +131,7 @@ task::task<void> control(task::event& e, std::shared_ptr<task::event> p, task::a
 }
 """
 CONTROL_WANTS = {
-    "event-await": 3,
+    "event-await": 5,
     "lock-no-token": 1,
     "lock-token": 1,
     "sleep": 1,
@@ -136,7 +139,7 @@ CONTROL_WANTS = {
     "cancel-callback": 1,
     "await-asio-no-token": 1,
 }
-WARN = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):\d+: (?:warning|error): .*CENSUS:(?P<kind>[\w-]+)")
+WARN = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):(?P<col>\d+): (?:warning|error): .*CENSUS:(?P<kind>[\w-]+)")
 
 
 def marked(task: Path, out: Path) -> Path:
@@ -199,8 +202,8 @@ def run(args: list[str], cwd: str) -> str:
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False).stderr
 
 
-def census(root: Path, build: Path, jobs: int) -> tuple[dict[tuple[str, int], set[str]], list[str]]:
-    """Each site of src by (file, line) with its kinds, and the census's own failures."""
+def census(root: Path, build: Path, jobs: int) -> tuple[dict[tuple[str, int, int], set[str]], list[str]]:
+    """Each site of src by (file, line, column) with its kinds, and the census's own failures."""
     compdb = json.loads(
         subprocess.run(["ninja", "-C", str(build), "-t", "compdb"], capture_output=True, text=True, check=True).stdout
     )
@@ -216,17 +219,17 @@ def census(root: Path, build: Path, jobs: int) -> tuple[dict[tuple[str, int], se
     pool_unit = next(e for e in units if e["file"].endswith("src/database/pool.cc"))
     err = run(syntax_only(pool_unit["command"], task, str(control)), pool_unit["directory"])
     sites = {
-        (m.group("kind"), m.group("line"))
+        (m.group("kind"), m.group("line"), m.group("col"))
         for line in err.splitlines()
         if (m := WARN.match(line)) and m.group("file").endswith("census_control.cc")
     }
     got: dict[str, int] = {}
-    for kind, _ in sites:
+    for kind, _, _ in sites:
         got[kind] = got.get(kind, 0) + 1
     if got != CONTROL_WANTS:
         failures.append(f"FAIL census control: the compiler reported {got}, not {CONTROL_WANTS}")
 
-    found: dict[tuple[str, int], set[str]] = {}
+    found: dict[tuple[str, int, int], set[str]] = {}
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         futures = {pool.submit(run, syntax_only(e["command"], task), e["directory"]): e for e in units}
         for f in concurrent.futures.as_completed(futures):
@@ -241,7 +244,7 @@ def census(root: Path, build: Path, jobs: int) -> tuple[dict[tuple[str, int], se
                     except ValueError:
                         continue
                     if rel.startswith("src/"):
-                        found.setdefault((rel, int(m.group("line"))), set()).add(m.group("kind"))
+                        found.setdefault((rel, int(m.group("line")), int(m.group("col"))), set()).add(m.group("kind"))
     return found, failures
 
 
@@ -254,10 +257,10 @@ def main() -> int:
     root = Path(args.root).resolve()
     build = Path(args.build).resolve() if args.build else root / "build"
     found, failures = census(root, build, args.jobs)
-    text = {rel: (root / rel).read_text(errors="replace").splitlines() for rel, _ in found}
+    text = {rel: (root / rel).read_text(errors="replace").splitlines() for rel, _, _ in found}
 
     by_kind: dict[str, dict[str, list[int]]] = {}
-    for (rel, n), kinds in sorted(found.items()):
+    for (rel, n, _), kinds in sorted(found.items()):
         for kind in kinds:
             by_kind.setdefault(kind, {}).setdefault(rel, []).append(n)
     for kind in sorted(set(by_kind) | set(EXPECTED)):
@@ -282,7 +285,7 @@ def main() -> int:
     failures += note_failures
     rows_of = {(rel, n): by for rel, n, _, by in matched}
     waits = 0
-    for (rel, n), kinds in sorted(found.items()):
+    for (rel, n, _), kinds in sorted(found.items()):
         for kind in sorted(kinds & set(WAITS)):
             waits += 1
             by = rows_of.get((rel, n))
