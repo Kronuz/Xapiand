@@ -30,10 +30,6 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 **F4 cause 2**: master's, closed by log-full-turn (Xapiand:48b4bec4e), merged at 322e33ee5 (the lead's converge ruling 2026-12-25; architecture review Xapiand:df3abb825). The round-7 attribution chain is this journal's Blocked on at da623a20e and the f4c2 scratch logs; its two fix candidates were unproven and are dropped.
 
-**root-pin-index's rate**: landed; per_member set (Rulings).
-
-**Consensus hardening**: landed in consensus 2aa14c6 (`ERR_clear_error()` before each SSL call in Connection), pinned at 4ad153c22.
-
 Edits outside the file set, built ahead as assigned (the lead widens the set when indexing-throughput and root-write-not-leader land): step 1's `CMakeLists.txt` (the consensus pin), `src/cluster/membership_root.h`/`.cc` (step 3 adds `ca_begin`, `ca_advance` and the mint refusal mid-replacement), `tests/cluster/test_cluster_node.cc` (one line; F1 round: state_files' undecodable block); `tests/cluster/CMakeLists.txt` (step 1's target; step 2 adds `rules trust renewal`, step 3 `driver newca` and the `cluster_ca_replace_process_*` cases, F1 round `errors`).
 
 ## Open findings
@@ -71,17 +67,12 @@ Rounds 1-7's evidence paragraphs (local runs, probes, F2/F4 diagnostics) are in 
 - msg-4 (node.* and tests/cluster/CMakeLists.txt to stop-registry-task): it landed and master is merged; the edits stayed on this branch and the files are back in the set.
 - msg-5 (D9 ruling): done in rounds 5-7: the cut cell fires once per down episode at the first moment the whole condition holds; unit `cut` and its pending-round variant; mutant `cut-edge-only` 1d4bda28e (its `--fails-without` is in Next 4).
 - msg-6 (renewal rate to root-pin-index): done in round 6: test_ca_replace_rate.cc dropped at the merge, `per_member` 1.1 ms from the indexed rate (Rulings, round 6).
-
 - Lead's message (2026-12-25, design re-check rulings D16, D17, N29, no id): D16 done (016921c78, Doing round 10), N29 and N30 done, D17 stopped at the bound (Blocked on, 4103 s); decider and A1 round queued at 016921c78.
-
 - Lead's ruling (2026-12-25, record-read 503, no id): done at d40379329 (Doing, round 9); attribution to A9 accepted; schemas_lru.cc untouched; decider rerun at the new head. The "For the lead" item is closed by it.
 - Lead's message (2026-12-25, stall-control 1d95d1, no id): attributed to A9 with evidence (Evidence, round 9); loaded-suite-flakes' note read, its files untouched.
-
 - Lead's resume (2026-12-25, converge ruling, no id): merged (Doing, round 8); rotate-stall and the control queued as jobs at the merged head; A9 re-cached in the test, not fixed; evidence round after their result.
-
 - Lead's message (2026-12-24, architecture ruling, no id): done in order. 1. The node-side narrow was never committed; the worktree draft is reverted (scratch patch only). 2. docs/design/ca-replace.md's settle sentence corrected, plus its two other settle-timing claims (the step table row and "Keep the old"); the mechanisms note's F4 section is the clause with its failure row (a member judged down). 3. The clause, unit `driver` rows, mutant `settle-on-reports`, switch XAPIAND_CLUSTER_CA_DRAINED_MS (5 s for every case but live, live-file, rotate-stall). 4. rotate-stall with no settle hold and the gates: fails on cause 2, which is a group leader's rotation with a call in flight at generation 2 (and the sender's at 3): stopped and Blocked on. `--for` jobs wait for the lead's ruling.
 - msg-8 (key-check mutant survived): the state_files damage (one base64 character) fails d2i_X509 before the key check, so the check went unexercised. Unit `bundle` gains a CA whose point is moved off the curve (it parses, its key does not decode): refused naming ca.pem; at the mutant it fails (:316). Mutant re-cut at head as key-check-head (eafe4ab1b); its `--fails-without` job waits for ready for review.
-
 - msg-9 (rotate-stall's stream 504 aborted at both rotations, a not_leader write: cause 2 or new?): reproduced at consensus 2aa14c6. The load's not_leader refusals are gone (0 of 2280), so cause 2 is closed for the load. The stream still fails, from a new cause: F4 cause 1 (the settle's trust write aborts the draining link, `unverified` 0 -> 1 at the abort). Cause 2, a not_leader at a rotation, is still open. Open findings has F4; cause 1 is ruled (a) by the lead, and cause 2 is Next 1.
 - msg-7 (crash-K5's pair check failed at 6605e33cf): crash-K5 passed at 4ad153c22 (consensus 2aa14c6) locally, pair check 11 samples, one run; probe 261224-090753-089e16 repeats it. Not attributed: one pass does not prove the cause was cause 2.
 - msg-8 (key-check mutant survived): not done this session (assigned the pin step only); Next 1 carries it.
