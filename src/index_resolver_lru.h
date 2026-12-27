@@ -97,6 +97,11 @@ public:
 
 	task::task<IndexSettings> resolve_index_settings(std::string_view normalized_slashed_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear);
 	task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings);
+	// A read's endpoints from the cache, with no frame and no copy of the settings: nullopt where the cache holds no
+	// settings for the index, the index is internal or the request names settings; resolve_index_endpoints then reads.
+	std::optional<Endpoints> cached_endpoints(const Endpoint& endpoint, const MsgPack* settings);
+	// Reads cached_endpoints answered, for tests (tests/test_query_fixed_cost.cc).
+	std::uint64_t read_hits() const noexcept { return read_hits_.load(std::memory_order_relaxed); }
 
 	void invalidate_settings(const std::string& uri);
 
@@ -108,7 +113,9 @@ public:
 private:
 	// The map's lock guards O(log n) lookups and inserts and is never held across a read (D11).
 	std::mutex resolve_index_lru_mtx;
-	lru::aging_lru<std::string, IndexSettings> resolve_index_lru;
+	// Each entry is replaced whole or erased, never changed in place: a hit shares it.
+	lru::aging_lru<std::string, std::shared_ptr<const IndexSettings>> resolve_index_lru;
+	std::atomic<std::uint64_t> read_hits_{0};
 
 	// Concurrent first uses of an index await one read of its settings, which puts them in the cache before it ends.
 	SingleFlight<std::string, IndexSettings> settings_loads;

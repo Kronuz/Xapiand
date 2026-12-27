@@ -27,3 +27,8 @@ None.
 
 - Lead, 2026-12-25: the harness settles merges even after merges-settle-at-stop lands: C7 asks
   every system's merges settled before timing.
+- Lead, 2026-12-26 (architecture review Xapiand:6b77e9b8d, section 4): restored as release scope from
+  closing-benchmark A16, which is blocked until after the release. A segment count holds still for the
+  40 s between a merge and its commit and `settle_merges` returns after 5 s of stillness, so `segments()`
+  reports what the engine knows (`merges_pending()`, `merge_output_unsynced()`, src/database/shard.cc:1040).
+  When it lands, the 60 s stop hold (stopdelay.py) is deleted.

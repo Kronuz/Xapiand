@@ -273,7 +273,11 @@ public:
 	explicit DatabaseHandler(cluster::WaitBound bound);
 	DatabaseHandler(const Endpoints& endpoints_, cluster::WaitBound bound, int flags_ = 0, std::shared_ptr<std::unordered_set<std::string>> context_ = nullptr);
 
+	// A read (no `obj`, not writable) shares the Schema its thread built over the same cached schema version; any other
+	// call builds its own, which it may change.
 	task::task<std::shared_ptr<Schema>> get_schema(const MsgPack* obj = nullptr);
+	// The read Schemas built and kept for sharing, in every thread.
+	static std::uint64_t read_schemas_built() noexcept;
 
 	void reset(const Endpoints& endpoints_, int flags_ = 0, const std::shared_ptr<std::unordered_set<std::string>>& context_ = nullptr);
 
@@ -345,10 +349,12 @@ public:
 	task::task<void> set_metadata(const std::string& key, const std::string& value, bool commit = false);
 	task::task<void> set_metadata(std::string_view key, std::string_view value, bool commit = false);
 
-	// By id the document is a handle: it reads the index when its data is asked for.
+	// By id the document is a handle: it reads the index when its data is asked for. By a term, the document must
+	// exist (errc::doc_not_found otherwise).
 	Document get_document(engine::hitid did);
 	task::task<Document> get_document(std::string_view document_id);
 	task::task<Document> get_document_term(const std::string& term);
+	// The docid of the document with the id or term, 0 when none has it.
 	task::task<engine::docid> get_docid(std::string_view document_id);
 	task::task<engine::docid> get_docid_term(const std::string& term);
 	// get_docid_term() as a write places a document: each shard as its writes left it, in its turn, flushing none.
