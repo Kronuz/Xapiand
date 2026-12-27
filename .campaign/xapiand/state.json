@@ -19078,6 +19078,18 @@
         "todo": "2dfb2aef"
       },
       "text": "to do, critical path first:\ntodo: review request-deadline (its journal says waiting on jobs 261227-070708-671826 261227-070710-b1ef63 261227-070720-2cf265 261227-070723-263ed0; then launch its correctness review; new): `campaign set request-deadline status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-27T07:35:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-27T07:35:39",
+      "by": "request-deadline contributor",
+      "closed": "widened request-deadline with the 23 named files",
+      "id": "msg-1501",
+      "text": "request-deadline A6 needs a file-set widen (test callers only, mechanical): making resolve_index_endpoints' bound a required 2nd parameter breaks 16 calls in tests/test_clean_close_status.cc, test_indexing_restructure_counted.cc, test_indexing_restructure_region.cc, test_loop_yield.cc, test_memory_floor_restore.cc, test_more_like_this.cc, test_node.cc, test_query_fixed_cost.cc, test_query_floor_count.cc, test_stopword_search.cc (each gains cluster::unrequested as its 2nd argument). The same class, Shard's defaulted bound (src/database/shard.h:93, used only by tests), needs src/database/shard.h plus tests/pool_support.h, test_blocking_guard.cc, test_cheap_reopen.cc, test_engine_error.cc, test_index_delete.cc, test_indexing_restructure_crash.cc, test_pool.cc, test_reactor_requests.cc, test_shutdown_applies.cc, test_wide_search.cc. Please widen with these; until then the A6 round cannot build its tests. Journal Blocked on has the exact change."
     }
   ],
   "pins": [
