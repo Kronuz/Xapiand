@@ -197,7 +197,7 @@ IndexGates::claim(std::string path)
 task::task<void>
 IndexGates::pass(std::string_view path)
 {
-	while (removes_.load(std::memory_order_acquire) != 0) {
+	while (!quiet()) {
 		std::shared_ptr<task::event> wait;
 		{
 			std::lock_guard<std::mutex> lk(mtx_);
@@ -373,7 +373,7 @@ remove_intent(const std::string& file)
 task::task<void>
 at(std::string_view step)
 {
-	if (index_delete::step) {
+	if (index_delete::step) {   // no seam's frame when no test set one
 		co_await index_delete::step(step);
 	}
 }

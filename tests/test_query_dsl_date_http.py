@@ -24,6 +24,7 @@
 Usage: test_query_dsl_date_http.py BINARY   (boots a node on a free port and a fresh data directory)
 """
 import http.client, json, os, shutil, subprocess, sys, tempfile, time
+from functools import partial
 
 binary = os.path.abspath(sys.argv[1])
 work = tempfile.mkdtemp(prefix="dsl-date-")
@@ -35,7 +36,7 @@ if os.geteuid() == 0:
     os.chown(work, pw.pw_uid, pw.pw_gid)
     as_user = ["--uid", str(pw.pw_uid), "--gid", str(pw.pw_gid)]
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
-from test_cluster_process import free_port  # below the ephemeral range: no connect takes it first
+from test_cluster_process import free_port, resent  # free_port: below the ephemeral range, no connect takes it first
 
 port = free_port()
 node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D", os.path.join(work, "data")] + as_user,
@@ -43,13 +44,27 @@ node = subprocess.Popen([binary, "--port", str(port), "--name", "dsldate", "-D",
 failures = 0
 
 
-def call(method, path, body=None):
+def send(method, path, body=None):
+    """The status, the Retry-After header ("" for none) and the body."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     conn.request(method, path, body=body, headers={"Content-Type": "application/json"})
     resp = conn.getresponse()
     data = resp.read()
     conn.close()
-    return resp.status, data
+    return resp.status, resp.getheader("Retry-After") or "", data
+
+
+def call(method, path, body=None):
+    status, _, data = send(method, path, body)
+    return status, data
+
+
+def put(path, doc):
+    """A PUT that founds or writes an index: resent once on the open-deadline's 503 with Retry-After."""
+    status, data, note = resent(partial(send, "PUT", path, json.dumps(doc)))
+    if note:
+        print(f"PUT {path} -> {status}{note}")
+    assert status < 300, f"{status}{note}: {data[:160]!r}"
 
 
 def search(query, index="dsl"):
@@ -82,8 +97,7 @@ try:
         "2": {"d": "2021-05-06", "dt": "2021-05-06T11:45:00", "t": "11:45:00", "td": "+01:02:03"},
     }
     for i, doc in docs.items():
-        status, _ = call("PUT", "/dsl/%s?commit" % i, json.dumps(doc))
-        assert status < 300, status
+        put("/dsl/%s?commit" % i, doc)
 
     # A1: each operator finds its document, by a field.
     check("d  _date", {"d": {"_date": "2020-01-02"}}, 200, ["1"])
@@ -99,8 +113,7 @@ try:
         "3": {"h": {"_type": "time", "_index": "global", "_value": "12:00:00"}},
         "4": {"k": {"_type": "timedelta", "_index": "global", "_value": "+12:00:00"}},
     }.items():
-        status, _ = call("PUT", "/gl/%s?commit" % i, json.dumps(doc))
-        assert status < 300, status
+        put("/gl/%s?commit" % i, doc)
     check("global _datetime (control)", {"_datetime": "2020-01-02"}, 200, ["1"], index="gl")
     check("global _date", {"_date": "2020-01-02"}, 200, ["1"], index="gl")
     check("global _time", {"_time": "10:30:00"}, 200, ["1"], index="gl")

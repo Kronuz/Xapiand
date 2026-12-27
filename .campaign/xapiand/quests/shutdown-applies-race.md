@@ -28,6 +28,14 @@ Consumes strata's write lease and catalog close contract (index.hh:998-1003); ch
 
 - Lead, 2026-12-24: a master defect, in the release (a shutdown data race). It lands after stop-registry-task, which holds src/database/pool.cc. The fix is the catch-up's order, not a lease taken around the read.
 
+- Lead, 2026-12-25: option B, the order A4 names: turns, group catch-up, close_group, then the close
+  chore; a catch-up alone leaves a follower racing its remote leader's appends through Stop 3
+  (manager.cc:1517). src/database/shard.cc joins the file set (close_group run once, commit_blocking on a
+  closed group); the faultlab link for tests/test_shutdown_applies* is on master (one guarded list in
+  CMakeLists.txt). The early close while other pins are live (the group_chores_off swap) is the lifecycle
+  table's first row. The other chore-scope transitions off the group's chore (run_wake, run_demote, the
+  sweep and bound closes, run_replace, run_stuck_retry) are a hunt row, not this quest.
+
 ## May land early
 
 The A1 test alone (it fails at master, so it lands with the fix).

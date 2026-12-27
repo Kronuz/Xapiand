@@ -85,6 +85,7 @@ After that, the writable resolve refuses nothing new: the follow makes this node
 | strict, no `_settings`, index not loaded | 412 | `apply_settings`, writable: at the check before the place |
 | a `number_of_shards` other than the loaded or recorded index's | 400 | `apply_settings`, at the check before the place (a recorded index: against the record) |
 | settings for a `.xapiand/...` index | 400 | `resolve_index_settings`; a node-local index is never placed |
+| a relayed write (it names a group) at an index the root's record lacks | 503 | `resolve_index_endpoints_impl`, before the check: its `relayed` bit, set by the view's relay path only |
 
 Failures that are not settings refusals come after the place: a settings save that fails, and a refusal of the
 request's schema (a strict index's untyped field answers 412). Each leaves the record and this node's settings,

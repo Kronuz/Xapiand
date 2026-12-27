@@ -1,18 +1,26 @@
 # cert-ca-replace review: architecture
 
-Commit: Xapiand:6620153dc (consensus:2aa14c6 as pinned)
-Verdict: delete the node-side narrowing timer (the F4 table and its rule, D10 to D13) and rule instead that CaDriver commits settle one rotation bound after the last progress, so a node narrows at apply as approved at Xapiand:bc2f7d31d; F4 cause 2 is root-caused before another round
-Date: 2026-12-24
+Commit: Xapiand:da623a20e (with master at Xapiand:18100397e)
+Verdict: rule F4 closed with no new mechanism: cause 1 by the settle clause (Xapiand:514dbff43), cause 2 as master's (log-full-turn, Xapiand:48b4bec4e); keep N16, so a `rotate_aborted` call still fails A1, and state the drain_by abort as a failure row only for calls outliving drain_by; merge master and rerun rotate-stall plus the no-rotation control, which decide it
+Date: 2026-12-25
 
 A fresh agent on the strongest model writes this when a converge item opens again after a decision.
 It reads the whole history: the quest file, every review round, the journal, the rulings and their
 design checks. The lead's next `campaign converge` cites this file's commit.
 
-Read: the quest file with every Lead note, the five rounds of `cert-ca-replace-design.md`, the
-journal and its history, `docs/mechanisms/ca-replace.md` and `docs/design/ca-replace.md` at
-Xapiand:6620153dc, `src/cluster/cert_renewal.cc`, `ca_replace.{h,cc}` and `node.cc` there, and
-consensus:2aa14c6 `links.h` and `host_transport.h`. Everything below is by reading. No build and
-no job ran. One fact reading cannot settle is named in section 3 (F4 cause 2).
+Read: the quest file and every Lead note, all rounds of `cert-ca-replace-design.md`, the previous
+architecture review (Xapiand:fb5395db7), the journal at Xapiand:da623a20e, the branch's 40
+commits, and log-full-turn's quest, journal and landed diff (Xapiand:aa8ff4f52..48b4bec4e) with
+master's `src/database/shard_group.cc`, `shard.cc` and `src/cluster/write_route.cc`.
+
+Ran one probe three times, the journal's no-rotation control (`nostall.py`: 4 nodes, `/stall/` with 1 shard at
+2 copies, two 64 MiB streams paced over 12 s each from a node holding no copy into the leader, no
+CA replacement). It used log-full-turn's own build (`Xapiand-wt/xapiand/log-full-turn/build`,
+RelWithDebInfo, ASSERTS on, built 2026-12-25 01:09 with the owed-checkpoint code; it predates
+c5d168cba, the chore-cache lock fix, which this control does not reach). Script and logs:
+`.scratch/xapiand/review-cert-ca-replace-architecture/` (`run-nostall.sh`, `nostall.py`,
+`nostall-lft*.log`). No job: the merged head does not exist yet, and building it is the lead's
+next step.
 
 ## 1. The blocking rows
 
@@ -21,167 +29,149 @@ The last rounds' blocking rows, one line per round, counted by cause:
 | Round | Introduced by the previous fix | Same class, new site | New | Proof gap | Already on main |
 |---|---|---|---|---|---|
 | 1, design (Xapiand:d0d04c164, CHANGES) | 0 | 0 | 4 (D1 to D4) | 2 (D5, D6) | 0 |
-| 2, re-check (Xapiand:8203997c6, CHANGES) | 2 (D7 by D2's fix, D8 by D3 and N3's fix) | 0 | 0 | 0 | 0 |
-| 3, the converge round (Xapiand:bc2f7d31d, APPROVE) | 0 | 0 | 0 | 0 | 0 |
-| 4, F2 the cut cell (Xapiand:c058c0b9a, CHANGES) | 0 | 1 (D9: the third trigger of D3 and D8's invariant, after runtime and start) | 0 | 0 | 0 |
-| 5, F4 the narrowing write (Xapiand:6620153dc, CHANGES) | 3 (D10 and D11 are rows the table added, D13 is the timer the ruling added) | 1 (D12) | 0 | 0 | 0 |
+| 2, re-check (Xapiand:8203997c6, CHANGES) | 2 (D7, D8) | 0 | 0 | 0 | 0 |
+| 3, converge round (Xapiand:bc2f7d31d, APPROVE) | 0 | 0 | 0 | 0 | 0 |
+| 4, F2 the cut cell (Xapiand:c058c0b9a, CHANGES) | 0 | 1 (D9) | 0 | 0 | 0 |
+| 5, F4 the narrowing write (Xapiand:6620153dc, CHANGES) | 3 (D10, D11, D13) | 1 (D12) | 0 | 0 | 0 |
+| 6, the driver's settle clause (Xapiand:514dbff43, probe rotate-stall, no review) | 0: `unverified` 0 at every node across each settle, three local runs | 0 | 0 | 0 | 1 (F4 cause 2, unattributed then) |
+| 7, attribution (Xapiand:211152cb9, probes, no review) | 0 | 0 | 1 (unit `cut`'s stale timer expiry, `Renewal::wait`, fixed with mutant `stale-expiry`) | 0 | 1 (F4 cause 2: a replica that does not lead never checkpointed; log-full-turn's A1 reproduced it with no CA code) |
+| this review's control (log-full-turn's build, no rotation) | 0 | 0 | 0 | 0 | 1 (request-deadline's A9: the first stream's 503 "The root's record of 'stall' is not available", see section 3) |
 
-After round 1, seven blocking rows: five made by the fix before them, two more sites of a class
-already found, none new, none on main. Two probe failures drove rounds 4 and 5 and are not review
-rows: F2 (a node cut through settle) and F4 (rotate-stall's stream). F4 is itself made by an
-earlier fix: round 2's ruling for D7 lets an old link drain up to `drain_by`, and the design still
-says the settle reload "finds nothing to abort" (section 2).
+The driver's clause, the previous architecture review's design, added no row: cause 1 closed on its
+first run. Everything since is master's. F4 cause 2 was a master bug from its first sighting
+(rounds 4 to 7): it reproduced with no rotation and needs two copies, not a CA.
 
 ## 2. The invariant the current shape cannot hold
 
-A CA leaves a node's trust only after every live link that carries a leaf under it, from a member
-that has renewed, has ended. The record steps on the loaded leaf, the links lag it, and the ruling
-makes each node guess its peers' lag from its own apply time.
+The shape holds "a rotation never aborts a call that ends within `drain_by`". It cannot hold "a
+rotation never aborts a call that ends within its own deadline", and nothing in this quest needs it
+to.
 
-1. **Settle steps on `signed`, which is the loaded leaf.** A save's rotating reload reports once
-   every loop applied it (`cert_renewal.cc:500-504`, consensus `host_transport.h:552-568`), and
-   `CaClock::decide` settles as soon as no up member is behind (`ca_replace.cc:59-68`).
-2. **The link carries the old leaf for longer.** The rotation only starts the drain
-   (`host_transport.h:1276-1286`); the link ends when its started calls end, or at `drain_by`
-   (`:1671`, `:1949-1953`), 30 s for Xapiand. A handshake in flight at the reload becomes a link
-   that drains from its own start (`:1258-1262`).
-3. **The design states the opposite.** `docs/design/ca-replace.md:338-341`: "once every up node
-   reports `signed = G` every link is B-signed at both ends and the settle reload finds nothing to
-   abort". That held for round 1's `retire`, which closed at once. It stopped holding when D2's
-   fix and D7's ruling made the link drain, and round 3 approved it unwalked.
-4. **So the narrow meets a draining link.** Settle commits 0.36 to 0.72 s after the last save (the
-   journal's pin round), each node writes the applied bundle at once (`cert_renewal.cc:196-198`),
-   and `Links::reload` aborts the link whose peer chain no longer verifies (consensus
-   `links.h:155-163`). That is F4 cause 1.
+1. **Cause 2 ends at its mechanism on master.** The stall was a turn held across a wait on a peer
+   that could not answer: `checkpoint` awaited `read_applied` for `on_checkpoint` under the shard's
+   turn, and the follower's read probe rode on appends that its full log refused, since a replica
+   that does not lead never checkpointed. log-full-turn removes both halves:
+   - `src/database/shard_group.cc:882-885`: `on_checkpoint` runs on the group's chore, under the
+     caller's turn, with no `read_applied`. No peer is awaited under the turn.
+   - `src/database/shard_group.cc:463-465` and `:929-942` (`ShardApplication::advance` to
+     `LogMeasure::counted`), with `owes()` at `shard_group.h:253` and the owed autocommit at
+     `shard.cc:625-633`: every replica counts what it applies and owes a checkpoint past half the
+     bound, at any role. The follower's log no longer fills, so the probe is acknowledged.
 
-The ruling holds the invariant at each node, with an in-memory timer counted from that node's
-apply. Its timing argument is right for a trust write: a peer's rotation precedes its report, the
-commit and this node's apply, so apply + `drain_by` is past the peer's drain. But a node does not
-know when its peers rotated, and it loads a bundle by more paths than the rule names:
+   The LogFull path (`shard_group.cc:1059`, `:1075`) still takes the turn through
+   `checkpoint_in_turn` (`shard.cc:994-998`), but what it then awaits is local (strata's publication,
+   then the chore), and the leader's cut does not wait for a lagging follower, which is installed
+   from the bundle (`docs/mechanisms/shard-checkpoint.md:127-128`). StreamedBody's pause
+   (`write_route.cc:71-78`, resumed at `:115-117`) was the consequence: the view stops reading only while the propose
+   does not resume. The stall is not moved, it is gone; the control shows it (section 3).
+2. **The drain bound is a constant, but the calls it bounds are not.** A streamed forward's deadline
+   grows one second per MiB (`write_route.cc:540`), and `drain_by` is 30 s
+   (`cert_renewal.h:76`). A healthy stream sent slower than its size over 30 s is aborted by every
+   rotation on its link, at the rotating end, counted in `rotate_aborted`. The note already has the
+   row (`docs/mechanisms/ca-replace.md:272`). rotate-stall's stream (64 MiB in 12 s, released after
+   the first MiB) sits inside the bound by construction, so the test cannot see this.
+3. **No finite `drain_by` closes item 2 under break-before-make.** A longer drain holds the calls
+   queued for the redial (keepalives, pings, forwards) for as long, which is the f4c2 run's other
+   symptom: the root judged the sender down. Only make-before-break, the consensus follow-up of D7,
+   holds both. That is the trade D7 ruled, with N16's trigger to reopen it.
 
-| Path that loads a bundle | Where | Under the one rule |
-|---|---|---|
-| a directory applies at runtime | `cert_renewal.cc:196-198` | covered |
-| the first directory after a start | same, after `node.cc:246` | D10: the table's own exception broke it |
-| a directory replaces a pending narrow | same | D11: the table's own exception broke it |
-| a directory after a missed settle | same | D12: no row |
-| a restart rereads `ca.pem` | `start()` | D13: the timer is gone |
-| a trust write ends, or a save ends, and the applied bundle is not the file's | `cert_renewal.cc:312-313`, `:521-522` | no row: each writes at once today |
-| a round's save | `cert_renewal.cc:474-484`, loaded at `:504` | no row, and outside the rule: its bundle is the applied directory's, so a round saved while a narrow is pending loads [B] at once |
-
-The save path is reachable when a leaf's R falls inside the 30 s (the tests' 12 s and 30 s
-lifetimes) or a node renews at settled with a leaf under A. The rule says "a trust write", so the
-next check would add that row, and the one after it the two rewrite sites. The fix does not end
-the class, because the class is "every path by which a node loads a bundle", times every node
-state. The fact the paths need, when the peers' links ended, exists in one place: the root leader's
-`progress_`, the last time an up member was first seen `signed = G` (`ca_replace.cc:64-65`).
+So the lead's proposed invariant is right as a liveness bound and wrong as an acceptance rule.
+"drain_by bounds any such call, and the settle never counts that link as progress" is what the
+clause at `ca_replace.cc:60-71` (branch) holds: settle waits 35 s past the last first sight of `signed = G`,
+and a drain ends or aborts within 30 s plus a handshake. But "by design (504 aborted at the rotating
+end)" must not become a pass. N16 makes any `rotate_aborted` call fail A1, and A1's outcome says
+writes between nodes are never refused during the replacement. A 504 in rotate-stall is a failure
+to attribute, not the bound working.
 
 ## 3. The design that ends it
 
-Delete the node-side timer and hold the order where the step is decided.
+No deletion and no new mechanism. The loop is over once the ruling says what each cause was.
 
-**Delete.** "The narrowing trust write (F4)" (`docs/mechanisms/ca-replace.md:68-89`), the one rule,
-D13's row, and journal Next 1's build. Nothing of it is committed at Xapiand:6620153dc, so the
-revert costs the table and whatever the contributor has drafted since. The node's rule returns to
-the one approved at Xapiand:bc2f7d31d: `ca.pem` follows the directory's bundle, at apply, by every
-path in the table above.
+**Rule.**
 
-**Rule.** `resigning` advances when every up member reports `signed = G` and the rotation bound has
-passed since the last progress; the deadline path is unchanged. The bound is the life of a stale
-link, `drain_by` plus one handshake deadline (30 s + 5 s; `docs/design/ca-replace.md:672`,
-consensus `connection.h:58`), from the same constants the node passes to `Reload`. It is one clause
-at `ca_replace.cc:67`, on state that exists: `progress_`, the leader's steady clock, and `signed_`,
-which each election clears, so a new leader counts the bound again from its own first sight of
-each report. An election only lengthens the step, as N12 ruled. No format, no consensus change, no
-node state, and nothing to persist or lose.
+1. F4's class is "a call that cannot end, held on a draining link". The drain's abort at `drain_by`
+   is its liveness bound, and the settle clause at Xapiand:514dbff43 keeps the narrow behind it.
+   That closes cause 1, with its fails-without at mutant `settle-on-reports` (Xapiand:0b747b4f0,
+   the mutant, not the fix; the proposed ruling cites the mutant as the fix).
+2. Cause 2 was master's, a replica that does not lead never checkpointing. It is closed by
+   log-full-turn at Xapiand:48b4bec4e, `shard_group.cc:882-885` and `:929-942`.
+3. N16 stands unchanged: rotate-stall fails on any refused, 5xx or `rotate_aborted` call. A call
+   that outlives `drain_by` is the failure row at `ca-replace.md:272`, which names the cause (a
+   stream slower than its size over 30 s, deadline 1 s/MiB) and is accepted under break-before-make.
+   Whether that row stays as is or opens make-before-break before the first release is the owner's
+   call. It narrows nothing that exists today, since only a CA replacement rotates.
 
-Why it holds: a report follows its rotation's start on every loop, the leader sees it later still,
-and every node applies settle after the commit. So at every apply, by any path, each renewed
-member's old links ended or were aborted at `drain_by` by the end that sent Drain, counted in
-`rotate_aborted`. Settle then means "no live link of a renewed member carries a leaf under A",
-which is what the design's sentence claimed.
+**The control.** At log-full-turn's build, with no rotation:
 
-| Finding | Under this rule |
-|---|---|
-| D10, a restart mid-`resigning` | the node's first directory is settled only after the bound: nothing drains |
-| D11, `ca replace` right after settle | [C, B] drops A after settle(G), so after the bound |
-| D12, a missed settle, then `trusting` G+1 | the same order: G+1 follows settle(G) |
-| D13, the timer lost on restart | no timer. A node that hears no directory trusts A until it hears one, as approved before F4; A's key is erased at `resigning` |
-| N23, N24 | no row to add; the bound names its consensus constants |
-| the save path, the rewrite sites | they load the record's bundle, which already waited |
+- Run 1 (`nostall-lft.log`): stream 1 answered 503 "The root's record of 'stall' is not available"
+  at 12.0 s. Stream 2 landed, 204 in 12.0 s, which is 64 MiB through a 2-copy shard, four times the
+  16 MiB bound. Stream 1's 503 is request-deadline's A9 (log-full-turn's Decision of 2026-12-24 and
+  `test_replica_checkpoint.py:299-303`): a record notice after the last read makes the post-body
+  read ask the root under a deadline that counts the upload. It is not the turn: the 503 text is the
+  record's, not "its turn did not come", and the stream took the pace, not 62 to 72 s.
+- Runs 2 and 3 (`nostall-lft2.log`, `nostall-lft3.log`), with a write at both ends before each
+  stream, as log-full-turn's test does: all four streams landed, 204 in 12.4, 12.4, 12.2 and
+  12.7 s, which is the 12 s pace. 256 MiB went through the 2-copy shard with no stall.
 
-**What it costs.**
+At the branch's base the same control failed both streams (journal: 504 `timed_out` after 72 s,
+then 503 "its turn did not come in time" at 62.3 s).
 
-1. Every replacement's `resigning` lasts 35 s longer, and A, its key erased, is trusted that long
-   by every node (the ruling: 30 s per node). `cluster ca` should name the wait.
-2. Every process case that settles runs 35 s longer unless a test switch shortens the bound;
-   `rotate-stall` and `live` keep the real one.
-3. A member the leader judges down is not waited for. If it rotated and can still reach a peer, its
-   draining calls abort at settle, counted in `unverified`. The ruling covered that case; here it
-   is one failure row beside the deadline's cuts.
+**The tests that decide it**, at the merged head (master merged, the `tests/cluster/CMakeLists.txt`
+conflict resolved):
 
-**The alternatives, and why not.**
+1. rotate-stall twice, gated as N16 says: both generations' streams land, `rotate_aborted` 0,
+   `unverified` 0 across each settle, 0 refused in the load. The in-window p99 goes in the perf note
+   for N16's trigger.
+2. The no-rotation control once, beside it, from the quest's own test file (the control belongs in
+   `test_ca_replace.py` as a case, not in scratch).
+3. Mutant `settle-on-reports` fails rotate-stall with `unverified` above 0. That is the
+   fails-without for cause 1, which until now was shown only by the unit `driver` rows and local
+   runs.
 
-| Design | Cost |
-|---|---|
-| the ruling's one rule, at each node | holds for trust writes; needs the save path, the two rewrite sites, start and restart as rows, each with a unit row and a mutant; `trusts` lags the applied directory by 30 s, which G+1's `trusting` then waits on |
-| a node reports `signed` once its drain ended (journal option b) | the same order as the driver's clause, but needs a consensus callback and a pin round |
-| consensus spares a draining link at reload | a consensus quest and a third pin round (the first two each surfaced a finding: F1 cause 2, F4); the peer end has no drain deadline (`host_transport.h:1671` arms it only where Drain was sent), so it needs a new timer there; it weakens "after a reload no link has an unverified chain", the deadline cut's backstop |
-| a record with a retiring CA and a due time | record v4, a directory key, and a due time compared across nodes' clocks (N12's class) or a fourth step. `resigning` with every up member signed already is that state (`cluster ca` prints `trusted until settled`), and the leader's steady clock holds the due time |
-
-**The tests that prove it.**
-
-1. Unit `driver` (`tests/cluster/test_ca_replace.cc`, `test_driver`, fake steady clock): every up
-   member signed at t gives no advance at t + bound - 1 ms and settle at t + bound; a member first
-   seen later moves the bound; after `observe` with a new start the bound counts from that
-   leader's first sight; the deadline row is unchanged.
-2. Mutant `settle-on-reports` (the clause removed, which is `decide` at Xapiand:6620153dc): it
-   fails the unit rows and `rotate-stall`. The local pin round already shows the head failing
-   `rotate-stall` with `unverified` 0 to 1 at the abort; job 261224-090753-089e16 at
-   Xapiand:4ad153c22 is the record, still queued.
-3. Process `rotate-stall`: the stream lands at both generations, with `unverified` 0 at every node
-   read before and after each settle (N25) and `rotate_aborted` 0.
-
-**The fact reading cannot settle: F4 cause 2.** `rotate-stall` has never passed, under any shape.
-The one run that held settle past the stream, which is what both this rule and the ruling do,
-failed differently: `not_leader: 1` at the receiver's rotation, and a stream that did not finish
-its drain in 30 s at the sender's (`docs/perf/ca-replace-rotation-stall.md`). Its holds stopped
-the driver, so it is confounded. With the clause no hold is needed: the first `rotate-stall` run
-at it is the clean experiment. Until it passes or cause 2 is attributed to a `file:line`, no
-design here is proven, the ruling's included.
+A 503 from the record (A9) in rotate-stall is master's and attributed as such. Re-cache before the
+stream, as log-full-turn's test does, with a comment naming A9, rather than wait for
+request-deadline. Any other failure goes to the design review with its no-rotation control run the
+same day, not to an instance fix.
 
 ## 4. What lands now and what splits
 
-Lands now, in this order, on the quest's branch:
+Lands now, on the quest's branch, in order:
 
-1. Stop the node-side narrow build; drop the F4 section from the mechanisms note and correct
-   `docs/design/ca-replace.md:338-341`.
-2. The driver's clause, its unit rows and the mutant; CaDriver's `resigning` row in the note; the
-   down-member failure row.
-3. `rotate-stall` with no settle hold and the `unverified` gate. If it passes, cause 1 is closed
-   and cause 2 was the load's, fixed at consensus:2aa14c6.
-4. If it fails, cause 2 is root-caused (the journal's Next 1: the group, the term, the
-   `file:line`) before any fix or ruling. A failing probe blocks until then.
-5. The remaining A1 to A3 cases with `--for`, the mutants with `--fails-without`, and the code
-   review, which is the first round to check F2's built cell (D9's unit rows exist; their probe
-   jobs carry no `--for`).
+1. Merge master: log-full-turn and the consensus pin by indexing-allocations, which the quest's
+   Decision of 2026-12-25 puts first. CMakeLists.txt then leaves the file set.
+2. rotate-stall with the A9 re-cache and the no-rotation case, then the section 3 runs. In the
+   same commit, correct `docs/mechanisms/ca-replace.md:273`. Its row says a rotation's Control close
+   deposes the node's groups ("consensus reports a graceful Control close as a node gone"), but the
+   pin at Xapiand:4ad153c22 (consensus 2aa14c6) ended that. Rewrite the row from the rerun's
+   `not_leader` count, which should be 0.
+3. The evidence round already listed in the journal's Next 2 to 4: A1 `live`, `live-file`,
+   `rotate-stall`; A2 `blip`, `down-during`, `down-before`, `late-save`; A3's crash, partition,
+   quorum-loss and cold cases with `--for`; every built mutant with `--fails-without`; the three
+   driver mutants not yet built.
+4. Then the correctness review, which has not run, and green CI. CI at the head is red today.
 
 Splits, or does not open:
 
-- If cause 2 is a group leader's rotation with a call in flight, it is consensus's or the
-  router's, and its own quest. Whether A1's stream gate (N16) then holds this quest or moves with
-  that one by `--split` is the owner's call, since it narrows what A1 shows. Decide it after
-  step 3's run, not before.
-- The consensus exemption, the retiring-CA record and a persisted due time: not opened.
-- Make-before-break: not opened. N16's trigger is not met (in-window p99 0.030 s and 0.007 s).
-- `per_member` from root-pin-index stays its own item (journal Next 2).
+- **The database side is done.** log-full-turn landed. Nothing of `src/database/` enters this
+  quest's set.
+- **A3's crash matrix stays.** Its cases are built (K1 to K6, crash-save, the partitions,
+  quorum-loss-trusting, the cold cases). Several have passed locally, and splitting them would ship
+  a CA replacement with no proof that a crash never leaves a node trusting neither CA, which is the
+  quest's safety claim. Split A3 by `--split` only if one of its cases then fails on a cause
+  outside the file set.
+- **Make-before-break: not opened.** N16's trigger is unmet (in-window p99 0.030 s and 0.007 s).
+  The slow-stream row of section 2 is the owner's to weigh for it.
+- **request-deadline's A9 is master's.** The quest neither waits for it nor fixes it. Note that this
+  quest's file set holds request-deadline (`campaign status`). Landing cert-ca-replace releases it.
+- consensus-drain-feed: closed, refuted, as the quest Decision says. Its five stream cases stay in
+  consensus as regression coverage.
 
 ## 5. Process causes
 
 | Cause | Where it shows | The change that stops it |
 |---|---|---|
-| The ruling added mechanism before asking whether an existing one holds the invariant | F4's options in the journal were the node, the node plus consensus, and consensus; the driver, which owns the step's guard and already keeps `progress_`, was not among them | a ruling on a lifecycle first names the guard that decides the step and whether a clause there closes the finding; the converge questions are answered in the ruling's text |
-| A fix was ruled and design-checked while its proving probe was half attributed | F4 cause 2 is open; `rotate-stall`, named as the fails-without test, has never passed, and the one run past cause 1 failed | no ruling and no design check on a failing probe until every cause has a `file:line` (review.md rule 3); the lead asks for the clean run first |
-| The converge ruling's own stop was not applied | "a further finding of these classes is settled by an executable model, not a rewrite"; F2 and F4 each got a text table and a design check (rounds 4 and 5, both CHANGES, no job behind either) | a lifecycle goes to review as unit rows on the frozen clock with their mutants; the reviewer checks the rows that run |
-| A claim that depended on a re-ruled primitive was not re-walked | `docs/design/ca-replace.md:338-341` outlived D2's fix and D7's ruling; round 3 walked the five drain steps, not the sentences that cite them | when a ruling changes a primitive's timing, the fix round greps the design for every claim that names it, and the re-check lists them |
-| Rows beyond the ruling went into the checked table | the start exception and the supersede row were the contributor's, and were D10 and D11 | the journal flagged them, which is right; the lead rules on such rows before the check, or they go in marked as proposals |
+| A failing probe went to fixes and rulings before a control without the quest's mechanism | rotate-stall failed from round 4. The no-rotation control, which showed in one run that no CA was involved, came in round 7, after consensus-drain-feed was opened on a premise it then refuted | when a probe fails, its first follow-up is the same load with the quest's mechanism switched off. A failure that reproduces is "Already on main", and goes to a hunt row or a quest that day |
+| The test crossed another mechanism's limit without saying so | a 64 MiB stream into a 2-copy shard is four times the 16 MiB log bound, so rotate-stall tested replica checkpointing as much as rotation | a load that crosses a limit owned elsewhere names that limit in its docstring and carries its control case from the start |
+| Attribution stopped at the edge of the file set | the journal named `read_applied` under the turn and two fix candidates, both to release the turn. log-full-turn showed the waiting side was the follower, and that releasing the turn was not the fix | when the trail leaves the file set, the contributor stops at the last proven `file:line` and the lead opens the owner's quest, as happened here. The journal's candidates are marked unproven, not recommended |
+| A proposed ruling turned a failing check into expected behavior | "drain_by bounds any such call by design (504 aborted at the rotating end)" reads as if a `rotate_aborted` call passes, against N16 | a ruling that changes what a gate accepts quotes the gate it changes, and is the owner's call when it narrows a criterion |
+| The ruling cited a mutant as the fix | "settle-on-reports 0b747b4f0" is the mutant; the clause is Xapiand:514dbff43 | rulings cite the fix commit and its fails-without commit by name |

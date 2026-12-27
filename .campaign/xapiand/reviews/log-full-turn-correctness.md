@@ -1,94 +1,82 @@
-# log-full-turn review: correctness
+# log-full-turn review: correctness, round 9
 
-Commit: Xapiand:dbdfaa30fcf272ffbc5e814e3d47880c24bc20bf
-Verdict: CHANGES
-Date: 2026-12-24
+Commit: Xapiand:c5d168cba19216fb6e9f1dd20b50b252a2adbe34
+Verdict: APPROVE
+Date: 2026-12-25
+Earlier rounds: this file at Xapiand:137a5c639 (dbdfaa30f, CHANGES; accepted at 589f863d9 with confirms).
 
-Scope: the code at Xapiand:d6aa064c0 (head dbdfaa30f, journal only past it): `git diff master...quest/xapiand/log-full-turn
--- src tests docs`, against strata 153f0d02 and consensus bc89f1a in the worktree's .deps. Lens correctness, carrying the
-durability questions the lead named (1-5).
+Scope: `git diff 589f863d9 c5d168cba -- . ':!.campaign'` (shard_group.{h,cc}, harness/async_allowlist.tsv,
+tests/test_log_full_turn.cc, docs/mechanisms/shard-checkpoint.md), the fix for CI run 51714119940's hang at 589f863d9.
+Branch head b222c30fe (journal only past c5d168cba).
 
 ## Evidence I relied on
 
-- 261224-135944-c77081 (A2 at the head, pass) with 261224-135946-688569 (no-owe mutant, fails as it must): every replica
-  checkpoints past half under 40 MiB of documents and a 40 MiB stream in 4 s, the retained-log check bites.
-- 261224-135948-852770 (D1's moved case, pass) with 261224-135951-101a73 (no-D1 mutant, fails: "consensus call rejected",
-  the ex-leader closes with 8.8 MB owed).
-- 261224-135954-f9b13b (A1: the head's test over the base's src, fails as it must).
-- 261224-140002-991cf7 (TSan: test_shard_group, test_pool, both cluster cases, pass): the chore-side `owe`,
-  `committer_commit` from the chore and loop, `peak_bytes`, the on_checkpoint hop raced under TSan with no report.
-- 261224-140004-4d9a21 (build-test, failed only cluster_server_root_write_handoff; see question 5).
+- 261225-013445-ba960e (done, exit 0, at 00e893acf: code c5d168cba): test_log_full_turn incl.
+  `test_a_checkpoint_takes_no_host_lock_on_the_loop` ("OK: 29 checks passed") and test_shard_group (156 checks).
+- 261225-013448-ab1b84 (done, exit 1, at mutant ac45f8e4e): prints `FAIL: a checkpoint deadlocked with Groups::holds`.
+  `git diff c5d168cba ac45f8e4e -- . ':!.campaign'` touches only shard_group.{h,cc} and restores them to 589f863d9, so
+  the mutant is the base's src with the new test: the test fails at the base.
+- The contributor's `sample` of that failing test at the base, .scratch/xapiand/log-full-turn/ci-hang/fix/base-sample.txt
+  in the worktree: `Xapiand:JL` at sample:49-51 (`checkpoint(ShardGroup&)` shard_group.cc:884 -> `Groups::chore`
+  groups.cc:232 -> `std::mutex::lock`), the asker at sample:387 (`Groups::holds` groups.cc:207, on_loop). That is the
+  cycle the journal names, not another stall.
+- 261225-013555-4c3294 (done, exit 0): `async_check --strict`, "unclassified 0", allow 537.
+- CI run 51714119940's failed logs (fetched to .scratch/xapiand/log-full-turn-review/ci-base-failed.log in the
+  worktree): async_check failed on `pool.cc [mutex] /./ covers 8 hit(s), the row allows 5` and the two shard.cc
+  `[sleep] unclassified` hits, which the two new rows answer; ASan ctest failed only test_index_delete_http, a setup PUT
+  unanswered (test_index_delete_http.py:165 -> 68 -> 53, `getresponse`), the symptom of a stopped JL.
 
 ## What I checked myself
 
-By reading, with file:line below, and one probe job:
+By reading and grep; no probe job (the open questions are the queued jobs below, which landing already waits for).
 
-- 261224-154359-84e4d5 (queued at writing): A2's test at the head with the first owed checkpoint turn per process
-  failing once with a non-busy exception (the class `caught_up` raises on a lost lead). Scripts:
-  `.scratch/xapiand/review-log-full-turn/{owed-latch.patch,build.sh,run.sh}`; build.sh restores pool.cc after the
-  build so the slot stays clean. It shows what the latch (C1) costs once the follower's log fills: a pass means a
-  merge's commit rescued it in both cases, a fail is the A1 stall coming back. C1 stands on file:line either way; the
-  fix's test must pass this probe (or its in-tree equivalent).
-- Question 5, by the build graph: `xapiand_cluster_test_server` (tests/cluster/CMakeLists.txt:74-80) links
-  `xapiand_cluster_server` (src/cluster/CMakeLists.txt:35-37: membership_root.cc, node.cc, shard_map.cc, the cluster
-  node/route/membership/rpc libraries, strata::group). None of them, nor test_cluster_node.cc, includes a `database/`
-  header, and `git diff 7aa5fb300 dbdfaa30f -- src tests CMakeLists.txt` touches only src/database/{pool,shard,
-  shard_group}.{h,cc} and test_replica_checkpoint.py. The failing binary is the same source at base and head.
-
-## Answers to the named risks
-
-1. **No durable claim the leader's log does not back.** A cut is at most `applied_`, and `applied_ <= durable commit`
-   (consensus core.h:1032-1035, InvalidCheckpoint otherwise); an Applied past the durable commit fences
-   (core.h:1115-1118); a follower truncates only from `replace_from`, above the committed prefix (core.h:1710-1716, the
-   leader throws on a conflicting committed prefix). So a non-leader's checkpoint cuts committed, applied entries only.
-   D1's skip changes only *where* the ex-leader cuts (possibly before its own ack=none entries applied), never past
-   its commit; those entries stay in the retained log and `unapplied_` stays set for the next holder that leads. Lead
-   change mid-checkpoint: the capture, syncs and publication are role-free (strata group.hh:1449-1499). Restore
-   (install): consensus refuses Busy while one is pending (core.h:1033), a seal voided by it publishes nothing
-   (group.hh:1407-1410, 1460). Crash mid-checkpoint: the last bundle and the whole log stand; the measure is not
-   persisted and the replay recounts it through `advance` (shard_group.cc:463-465), then `settled()` at the open's end
-   (shard.cc:615) re-fires an owed checkpoint. The measure is conservative: `applied_*` is read before the capture
-   (shard_group.cc:876-882), so entries applied in between are cut but stay counted. A user COMMIT or FLUSH at an
-   ex-leader (handler.cc:2544, pool.cc:2174) now checkpoints without the barrier; the group's log, not the
-   checkpoint, holds those entries' durability, so nothing acknowledged is lost.
-2. **The D1 skip** (pool.cc:390-398) skips `caught_up()` only when `unapplied_` is set, the turn is a checkpoint's
-   (`commit()`, `settle_merges`, `checkpoint_in_turn`: shard.cc:862, 926, 936) and the replica does not lead at the check
-   (`leadership_here`, term 0 unless Role::Leader, shard_group.cc:771-782). It does not clear `unapplied_`, so every
-   later read or write turn still pays the barrier. The checkpoint's refresh (`on_checkpoint`) shows what applied, which
-   is committed (point 1), so no reader sees an undecided state. `fresh()` returning before `take_turn` when the view
-   is clean (pool.cc:413-418) is master's and unchanged.
-3. **on_checkpoint on the chore**: one hop to `groups->chore(group)` (shard_group.cc:885, 956-959), the thread that
-   applies and checkpoints, between two items, under the caller's turn; chore items and `advance` are synchronous and
-   take no turn, so neither deadlock nor reorder against apply. Off the chore: `settled()` runs on the chore or the
-   loop and calls `owe()`, which touches only atomics and `committer_commit` (run_detached), as app.freed's
-   `schedule_autocommit` does at master. `closes_notice` reads the driver's state on the loop by run_blocking from the
-   close payload, beside `close_blocking`, which needs the same. TSan 991cf7 is clean over these paths.
-4. **XAPIAND_AUTOCOMMIT_DELAY_MS** is read once (shard.cc:2298-2306); unset or unparsable is 0 and `autocommit` skips
-   the branch (shard.cc:2312). Only the moved case sets it, from its nodes' start, and pops it (test_replica_checkpoint.py:346,
-   409). It masks no ordering bug in what it tests: it only keeps the RESTORE's own autocommit from clearing
-   `unapplied_` while a leader is up, which is the state D1 needs. It does keep the moved case off the path where the
-   owed autocommit fires at once at a leader with `unapplied_` and loses the lead during the barrier: that path is C1,
-   and nothing covers it.
-5. **cluster_server_root_write_handoff cannot be caused by this change**: its binary has no source this quest changes
-   (above), so no checkpoint of a shard group runs in it. It is master's flake (hunt candidate, row M1). The x40 probes
-   261224-142905-33a5c4 (head, running) and 261224-142913-ca1f98 (base, queued) had not ended; they measure the rate and
-   do not change this answer.
+1. Lifetime of the cached scheduler. The ref points at `Groups::chores_[group % chores_.size()]->scheduler`
+   (groups.cc:234; owner `std::vector<std::unique_ptr<Chore>> chores_`, groups.h:209). The chores are made once, in
+   `open_locked` (groups.cc:160-162), which returns at once when `host_` is set (groups.cc:146) and throws once
+   `stopped_` (groups.cc:152); `host_` is assigned only at groups.cc:157 and reset only in `stop()` (groups.cc:459), and
+   `chores_` is cleared only there (groups.cc:458). `shard_chores_` is fixed at construction (groups.cc:123), so the
+   id's chore never changes: a close, reopen, delete or leave of the group maps the id to the same Chore, and a reopen
+   builds a new ShardGroup that reads it again off-loop (shard.cc:615). Only Stop 4 destroys it, and `database_pool.reset()`
+   (manager.cc:1676) destroys every ShardGroup before `cluster_groups->stop()` (manager.cc:1688). The cache widens no
+   lifetime: the same ref was already held by strata's group (shard_group.cc:920, before and after) and by the shard's
+   GroupChores (shard.cc:782), and the strata loop the group's member refers to is reset earlier in the same stop
+   (groups.cc:453). Member order is right: `chore_scheduler` (shard_group.h:274) is declared before `group`
+   (shard_group.h:275), which reads it in its initializer.
+2. The sweep. Every reader of `open_mutex_` (groups.cc:179, 186, 199, 220, 226, 232, 344, 400, 420, 574) and every call
+   to them outside groups.cc (grep of `open|opened|holds|loop_of|chore|bind|unbind|stop|delete_group`): shard.cc:615 ctor
+   and shard.cc:695 (the open, off-loop), pool.cc:1281/1294/1302/1694 (WorkPool), node.cc:171/618/638 (start, stop),
+   membership_root.cc:614-615 and 1228 (the root's open; 1228 runs after `blocking()` on the loop at 1224, so off-loop),
+   manager.cc:1688. None runs on a group loop or a chore once shard_group.cc:884 reads the cache. The only lock besides
+   `open_mutex_` held across one of these waits is `placing_mtx_[at]` (pool.cc:1267, across `holds()` at 1281/1294/1302);
+   it is taken nowhere else and `place_replica` asserts `!must_not_block()` (pool.cc:1266), so no loop takes it.
+   `stop()` also joins the chore threads under `open_mutex_` (groups.cc:457-458, ~Chore groups.cc:94-98); no chore code
+   reads an `open_mutex_` reader after the fix, so that wait is clear too. The journal's table omits
+   membership_root.cc:1228 and `placing_mtx_`; both are clear (N1).
+3. The test reproduces the base's cycle (013448 with the sample above) and passes at the fix (013445). Its thread
+   asks `holds()` without pause, the same lock-then-on_loop shape as the pool's open and drop (pool.cc:1281-1302, 1694);
+   a hang ends in `std::_Exit(1)` after 60 s, so the base fails rather than hanging the suite.
+4. The rows. `measures_mtx_` (3 hits, pool.cc:1040, 1052, 1062): map find/emplace/erase, and `settle()`
+   (shard_group.cc:953-956, `owes()` shard_group.h:253) reads and exchanges atomics; no I/O, await or call out.
+   shard.cc `sleep` (2 hits, shard.cc:941, 2399): 941 runs only when `XAPIAND_SKIPPED_FLIGHT_HOLD_MS` is set
+   (shard.cc:883-886) and only for `TurnUse::chore`, which only `autocommit` passes (shard.cc:2424); 2399 only when
+   the autocommit delay switch is set; both `co_await task::sleep_for` in a spawned task, so a suspension, not a
+   blocked thread. Both rows are honest.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|
-| C1 | yes | defect | this branch | An owed checkpoint whose autocommit ends before its checkpoint, for a non-busy reason, latches `owed` with nothing scheduled, and a replica that does not lead never owes again. `owed` is cleared only by `settled()` (shard_group.cc:948), run only inside `checkpoint()` (:893) and at the open (shard.cc:615); `counted()` fires `owe` only when `owed` was clear (shard_group.cc:939). The owed autocommit's `commit()` takes the turn before its try (shard.cc:862): at a replica that leads with `unapplied_` set, `caught_up()` (pool.cc:395) raises consensus's raw `rejected` when the lead is lost during the read (core.h:807 refuses pending reads NotLeader; shard_group.cc:1110-1125 does not map it). `autocommit` counts only errc::busy as pending (shard.cc:2330), so `autocommit_and_rearm` does not re-arm (handler.cc:4126-4131). The ex-leader then follows with its log past half and `owed` set: no apply schedules a checkpoint again, and only an unrelated merge output's commit, a freed file or a user's COMMIT/FLUSH can rescue it (a stream's chunks make no merges). With two copies its log fills and the A1 stall returns, permanently. The A3 table has no row for this exit ("the leader changes: `owed` and the task stand"). | file:line above; the no-D1 mutant 101a73 shows the same terminal state (raw "consensus call rejected", log left owed); probe 261224-154359-84e4d5 measures the cost | Every end of the owed autocommit leaves the scheduler armed: a failure before or in the checkpoint clears `owed` and re-arms debounced while `owes()` holds (one place, e.g. the autocommit's error path, or `owed` settled by the owed task's end rather than by `checkpoint()`); a table row for it. Test (fails without): the owed checkpoint's first turn fails once with a non-busy error (a test switch, as the probe's patch does), and A2's case still passes with both copies' logs cut. | the owed checkpoint always runs or stays scheduled | "" |
-| C2 | no | defect | this branch | A failed checkpoint while owed re-fires at once: `settled()` calls `owe()` → `committer_commit` with no debounce (shard_group.cc:946-951, shard.cc:603). A failure that persists spins turn, capture and rejection, one L_INFO and one L_WARNING per round: e.g. a follower whose install is pending (`busy()` = `install_`, core.h:252, 1033; strata rethrows a Busy with no flight at once, group.hh:1488-1492). It ends when the install activates (the overcounted measure then publishes nothing fresh and the cut rises) or the index is fenced and replaced. | file:line | The same fix as C1: a failed owed checkpoint retries on the debounce (`schedule_autocommit`), a published one that left `owes()` true at once. | the owed checkpoint always runs or stays scheduled | "" |
-| N1 | no | nit | this branch | `closes_notice` adds a blocking loop round trip and an L_INFO line to every group close in production (shard.cc:733, shard_group.cc:1002-1015), for the test's observable; with many indexes per host that is one more loop hop per close. | file:line | Keep, or emit the same line only at L_INFO when the log is past a threshold. Owner's call. | | |
-| M1 | no | gap | main | cluster_server_root_write_handoff failed once in 4d9a21 ("replace unknown at node 2 in 2001 ms", test_cluster_node.cc:2319), in a binary that is the same source at base and head. | 261224-140004-4d9a21 log; build graph above | Hunt row for the lead (33a5c4 and ca1f98 give its rate). | | |
+| N1 | no | nit | this branch | The journal's sweep table omits two sites it covers: membership_root.cc:1228 (`holds()` in the root's open, off-loop) and `placing_mtx_` held across `holds()` (pool.cc:1267 -> 1281/1294/1302). Both are clear by reading. | file:line | a row each in the journal's sweep | no group loop takes a lock held across a wait on it | "" |
+| N2 | no | nit | this branch | The `measures_mtx_` row says "atomics only"; `measure_open`'s `emplace` (pool.cc:1044) also allocates the key's string. O(log n), no I/O: still honest. | pool.cc:1040-1046 | optional wording | allowlist rows | "" |
 
 ## Not run
 
-- Probe 261224-154359-84e4d5 had not started (queued behind the x40 handoff probes in the quest's slot); its result
-  sizes C1's consequence and is the rerun the fix's test must match.
-- The x40 handoff probes 261224-142905-33a5c4 and 261224-142913-ca1f98 had not ended; question 5 does not depend on them.
-- No live reproduction of the lead lost during the owed autocommit's barrier (C1's natural trigger); the probe
-  injects the same exception class at the same site instead.
-- C2's spin was not run; its trigger (an owed follower whose install is pending) is argued from consensus and strata.
-- CI at dbdfaa30f was running; platforms are CI's.
+- The confirmations that the CI hang is this cycle at full scale are queued, not done at writing: 261225-013540-df0d1d
+  (ASan+UBSan e2e+tls, CI's step), 261225-013556-01963c (test_index_delete_http x5), the TSan jobs 261225-013522-36e879,
+  013524-02ce0d, 013527-2d7056 (running), 013801-6e7e5b, build-test 261225-013537-6d9711, A1/A2's 013451-483a5b and
+  013453-be0ede, and CI run 51749052145 at 8ed0bc42d (in progress). Landing waits for them; one that fails is a new
+  finding for this lens, not covered by this APPROVE.
+- CI run 51714119940's "Functional E2E (docs)" job stopped in its build (`ninja: build stopped: interrupted`, exit 143,
+  03:25 UTC); I did not root-cause it. It is not this diff's code (a build interruption), and CI at the new head shows
+  whether it repeats.
+- I did not check the 60 s budget of the new test under TSan beyond 013527-2d7056, still running.

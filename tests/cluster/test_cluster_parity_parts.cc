@@ -224,7 +224,8 @@ void stale_asks_answer_does_not_hold() {
 }
 
 // A relay names the group its sender placed: a node whose record names no such group (a stale map's relay; here an
-// index no record holds) answers 503 and creates nothing, never placing or creating the index itself.
+// index no record holds) answers 503 and creates nothing, never placing or creating the index itself, nor saving its
+// settings: a relay whose record reads absent (deleted, or left, before its resolve) writes nothing.
 void stale_relays_create_nothing() {
 	cluster::rpc::Relayed relay;
 	relay.verb = "PUT";
@@ -237,6 +238,7 @@ void stale_relays_create_nothing() {
 		CHECK_FALSE(served.failure.has_value());
 		CHECK_EQ(served.answer.status, 503);
 		CHECK_FALSE(std::filesystem::exists("pr"));
+		CHECK_EQ(call("GET", "/.xapiand/indexes/pr"), 404);   // no settings saved
 	}
 }
 

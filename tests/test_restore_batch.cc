@@ -82,8 +82,8 @@ struct Replica {
 		const strata::group::entry e{++at, 1, cs::EntryKind::Command, bytes};
 		app->effects(state, e, *files);
 		::strata::verdict v;
-		if (const auto t = app->transaction(state, e)) {
-			v = index->apply(*t, {});
+		if (prospect::transaction t; app->transaction(state, e, t)) {
+			v = index->apply(t, {});
 		}
 		app->advance(state, e);
 		return v;

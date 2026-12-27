@@ -25,9 +25,13 @@
 
 #include <algorithm>              // for std::move
 #include <array>                  // for std::array
+#include <atomic>                 // for std::atomic
 #include <cassert>                // for assert
+#include <chrono>                 // for std::chrono::milliseconds
 #include <cstdint>                // for std::uint64_t
+#include <cstdlib>                // for std::getenv, std::strtoull
 #include <exception>              // for std::exception_ptr
+#include <stdexcept>              // for std::runtime_error
 #include <functional>             // for std::function
 #include <limits>                 // for std::numeric_limits
 #include <mutex>                  // for std::lock_guard
@@ -40,6 +44,7 @@
 #include "database/pool.h"        // for ShardEndpoint
 #include "database/restore_batch.h" // for RestoreBatcher, restore_results
 #include "cluster/groups.h"       // for cluster::Groups
+#include "cluster/server.h"       // for cluster::Server::stopping
 #include "database/shard_group.h" // for ShardGroup, GroupMarker
 #include "database/handler.h"     // for committer
 #include "database/utils.h"       // for DB_SLOT_VERSION
@@ -285,14 +290,13 @@ patch_version(std::string_view object, std::uint64_t version, std::string& out)
 }
 
 
-// Completes a document the engine is about to write: embeds its new version in the stored data, compressing the
-// record once, and clears the shards slot. The version is patched into the packed object; the MsgPack tree edits
-// the objects patch_version leaves to it (and all of them under the test seam).
-static void
-finalise_write(engine::Document& doc, engine::WriteResult& info)
+// The record a write stores (D3.3): `record` with the write's new version embedded, the record compressed once;
+// none when it stays as it is. The version is patched into the packed object; the MsgPack tree edits the objects
+// patch_version leaves to it (and all of them under the test seam).
+static std::optional<std::string>
+finalise_write(std::string_view record, const engine::WriteResult& info)
 {
-	Data data(doc.get_data());
-	doc.add_value(DB_SLOT_SHARDS, "");  // remove shards slot
+	Data data{std::string(record)};
 	const auto* main_locator = data.get("");
 	const bool raw = main_locator != nullptr && main_locator->type == Locator::Type::inplace;   // prepare leaves it raw
 	std::string patched;
@@ -306,7 +310,7 @@ finalise_write(engine::Document& doc, engine::WriteResult& info)
 			break;
 		case Patched::absent:
 			if (!raw) {
-				return;
+				return std::nullopt;
 			}
 			data.update("", std::string(main_locator->data()));
 			break;
@@ -320,14 +324,14 @@ finalise_write(engine::Document& doc, engine::WriteResult& info)
 				data_modified = true;
 			}
 			if (!data_modified && !raw) {
-				return;
+				return std::nullopt;
 			}
 			data.set_obj(data_obj);
 			break;
 		}
 	}
 	data.flush();
-	doc.set_data(data.serialize());
+	return data.serialize();
 }
 
 
@@ -375,6 +379,9 @@ ShardEndpoint::outstanding()
 ShardEndpoint::~ShardEndpoint()
 {
 	at_end::assert_none("ShardEndpoint", outstanding());
+	if (group_) {
+		database_pool.measure_closed(path, *group_);   // an open that failed past its listing
+	}
 }
 
 
@@ -458,13 +465,14 @@ ShardEndpoint::note_failure(const engine::Error& error) noexcept
 // The largest id a float `_id` holds with every integer below it: 2^53.
 inline constexpr std::uint64_t MAX_FLOAT_ID = std::uint64_t{1} << 53;
 
-// Writes an issued numeric id into a new document: its stored `_id` (in its placeholder's type), its id slot and its
-// key, which is the one a PUT of that id names (an integer's and an equal float's are one), so the log and the stored
-// data carry the id too. The record stays raw for finalise_write to compress once.
+// An issued numeric id's changes to a new document, as the write's arguments (D3.3): its stored `_id` (in its
+// placeholder's type) in `args.record`, its id slot, and its key, returned, which is the one a PUT of that id names
+// (an integer's and an equal float's are one), so the log and the stored data carry the id too. The record stays
+// raw for finalise_write to compress once.
 static std::string
-issue_id(engine::Document& doc, std::uint64_t issued)
+issue_id(const engine::Document& doc, std::uint64_t issued, engine::WriteArgs& args)
 {
-	Data data(doc.get_data());
+	Data data{std::string(doc.get_data())};
 	auto obj = data.get_obj();
 	if (auto it = obj.find(ID_FIELD_NAME); it != obj.end()) {
 		auto& value = it.value();
@@ -486,12 +494,10 @@ issue_id(engine::Document& doc, std::uint64_t issued)
 		}
 		data.set_obj(obj, false);
 		data.flush();
-		doc.set_data(data.serialize());
+		args.record = data.serialize();
 	}
-	auto key = numeric_key(issued);
-	doc.set_key(key);
-	doc.add_value(DB_SLOT_ID, Serialize::positive(issued));  // the id slot's value, as index_item gives it
-	return key;
+	args.id_slot = Serialize::positive(issued);  // the id slot's value, as index_item gives it
+	return numeric_key(issued);
 }
 
 
@@ -525,7 +531,31 @@ holds_state(kronuz::journal::IO& directory, prospect::index& index)
 	return index.applied().index != 0 || has_bundle_files(directory);
 }
 
+
+// The debounce's own call (committer_commit), run on the control loop that posted it.
+task::task<void>
+fire_autocommit(Endpoint endpoint)
+{
+	committer_commit(std::move(endpoint));
+	co_return;
+}
+
 }  // namespace
+
+
+// Schedules the owed checkpoint's autocommit (docs/mechanisms/shard-checkpoint.md), never on the caller's thread:
+// `now` posted to the control loop, else on the debounce. A refusal means the stop began (the control cleared, the
+// debounce stopped): it schedules nothing, and the close checkpoints what applied.
+static void
+owe_autocommit(DatabasePool& pool, const Endpoint& endpoint, bool now)
+{
+	if (!now) {
+		(void)XapiandManager::schedule_autocommit(endpoint);
+		return;
+	}
+	auto fire = fire_autocommit(endpoint);
+	(void)pool.post_detached(fire);
+}
 
 
 // The open's work (open_payload, x-pool D6), in the catalog's open chore with the slot `opening`: nobody else is on
@@ -590,6 +620,15 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			modified.store(true);
 			XapiandManager::schedule_autocommit(*this);
 		};
+		group_->owe = [this](bool now) {
+			// Past half the log's bound, at any role: the autocommit, whose end owes it again while the log is past half
+			// (docs/mechanisms/shard-checkpoint.md).
+			L_INFO("The index {} owes a checkpoint: {} bytes and {} entries applied past its last", repr(to_string()),
+				group_->log_bytes(), group_->log_entries());
+			applied_.fetch_add(1);
+			modified.store(true);
+			owe_autocommit(database_pool, *this, now);
+		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
 		try {
@@ -600,6 +639,8 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 				DatabasePool::create_step("row", path);
 			}
 			database_pool.listed_live(marker->group);   // L3: the row exists and the group is stored
+			database_pool.measure_open(path, *group_);
+			group_->settled(false);   // a replay past half owes a checkpoint, which the listed index can now take
 		} catch (const strata::group::group_fenced& exc) {
 			// strata fenced its own open before the file set's recovery (an index older than its journal's bundle,
 			// P_b > P_H) and tore the group down: nothing was written, and every open refuses the same way.
@@ -681,6 +722,7 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 		reason = group_->group.damage_reason();
 	}
 	L_ERR("The index {} refuses to open: {}", repr(to_string()), reason);
+	database_pool.measure_closed(path, *group_);
 	try {
 		group_->group.close_blocking();
 	} catch (...) {
@@ -696,16 +738,18 @@ ShardEndpoint::refuse_opened_group(std::exception_ptr failed)
 }
 
 
-// The catalog's close_payload, before the index's close: the group checkpoints what it applied and keeps its closed
-// record for a reopen in this process. A throw (fenced, a failed checkpoint) leaves its log and last bundle standing.
-// A finishing pool's close stages its table record, which the journal host's stop commits with the others'
-// (docs/mechanisms/clean-close.md (c)): a clean group's close then writes and syncs nothing.
+// The group's close, once: the pool's shutdown's (close_for_shutdown) or the catalog's close_payload, before the
+// index's close. The group checkpoints what it applied and keeps its closed record for a reopen in this process. A
+// throw (fenced, a failed checkpoint) leaves its log and last bundle standing. A finishing pool's close stages its
+// table record, which the journal host's stop commits with the others' (docs/mechanisms/clean-close.md (c)): a clean
+// group's close then writes and syncs nothing.
 void
 ShardEndpoint::close_group()
 {
-	if (!group_) {
+	if (!group_ || std::exchange(group_closed_, true)) {
 		return;
 	}
+	database_pool.measure_closed(path, *group_);   // the close's checkpoints cover what it applied; a reopen recounts
 	auto& group = group_->group;
 	struct Off {
 		ShardEndpoint& entry;
@@ -717,8 +761,37 @@ ShardEndpoint::close_group()
 			entry.group_chores_off();
 		}
 	} off{*this};   // a close that throws leaves the group closed too: the index closes regardless
+	L_INFO("The index {} closes its group with {} bytes and {} entries applied past its last checkpoint (at most {} bytes)",
+		repr(to_string()), group_->log_bytes(), group_->log_entries(), group_->peak_bytes.load(std::memory_order_relaxed));
 	group.close_blocking(database_pool.finishing() ? kronuz::journal::Close::deferred : kronuz::journal::Close::now);
 	database_pool.keep_closed(group.id(), group.closed_record());
+}
+
+
+// The rule of the pool's shutdown (docs/mechanisms/pool-shutdown.md): a group closes under its index's turn before
+// the catalog's close chore takes the chore bit. Its close catches up to the commit index with no peer and idles the
+// group's chore, so no apply reads off the lease (strata index.hh, check_in) while the close's chores run. The turn
+// skips the ack=none barrier, which at a leader of several copies waits for a quorum.
+task::task<bool>
+ShardEndpoint::close_for_shutdown(task::cancel_token cancel)
+{
+	if (!group_) {
+		co_return true;
+	}
+	Turn turn;
+	try {
+		turn = co_await take_turn(DB_WRITABLE, std::move(cancel), TurnUse::shutdown);
+	} catch (const task::cancelled&) {
+	} catch (const engine::Error& exc) {
+		if (exc.kind != engine::errc::busy) {
+			throw;
+		}
+	}
+	if (!turn) {
+		co_return false;   // its holder still has it
+	}
+	close_group();   // blocks the closer's thread, a sync_wait's, on the group's loop and chore
+	co_return true;
 }
 
 
@@ -768,6 +841,9 @@ ShardEndpoint::commit_blocking()
 {
 	L_CALL("ShardEndpoint::commit_blocking()");
 
+	if (group_closed_) {
+		return;   // the group's close checkpointed what it could; what it did not, its log replays at the next open
+	}
 	if (group_chores_) {
 		// An open group owns its durability: commit_group, the ordered path, runs once the chore's lease is released;
 		// a finished merge's output alone goes through the same checkpoint, the autocommit's settle_merges.
@@ -811,14 +887,40 @@ ShardEndpoint::commit_blocking()
 
 struct ShardEndpoint::CommitFlight {
 	std::uint64_t covers = 0;  // the writes applied when the commit started
+	bool skipped = false;      // its turn skipped the ack=none barrier (the autocommit's, D1): no `any` commit joins it
 	task::event done;
 	std::exception_ptr error;
 	bool changed = false;
 };
 
 
+// A test's switch (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE): the first owed checkpoint's turn in the process fails, a
+// non-busy error before the checkpoint, as a barrier refused on a lost lead does.
+static bool
+owed_checkpoint_fails()
+{
+	static const bool armed = std::getenv("XAPIAND_OWED_CHECKPOINT_FAILS_ONCE") != nullptr;
+	static std::atomic<bool> thrown{false};
+	return armed && !thrown.exchange(true);
+}
+
+
+// A test's switch (XAPIAND_SKIPPED_FLIGHT_HOLD_MS): how long the autocommit's commit flight whose turn skipped its
+// ack=none barrier waits, published, before its checkpoint (on the control loop's timers), so a request's commit issued
+// meanwhile meets it in flight.
+static std::chrono::milliseconds
+skipped_flight_hold()
+{
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_SKIPPED_FLIGHT_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	return hold;
+}
+
+
 task::task<bool>
-ShardEndpoint::commit(int flags, task::cancel_token cancel)
+ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::commit(({}))", readable_flags(flags));
 
@@ -833,7 +935,7 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 	std::shared_ptr<CommitFlight> joined;
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
-		if (commit_flight_ && commit_flight_->covers >= mine) {
+		if (commit_flight_ && commit_flight_->covers >= mine && (use == TurnUse::chore || !commit_flight_->skipped)) {
 			joined = commit_flight_;
 		}
 	}
@@ -845,12 +947,16 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 		co_return joined->changed;
 	}
 
-	auto turn_ = co_await take_turn(flags, std::move(cancel));
+	auto turn_ = co_await take_turn(flags, std::move(cancel), use);
+	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
+		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
+	}
 	if (committed_ >= mine || !modified.load()) {
 		co_return false;  // a commit that ran while this one waited covers it
 	}
 	auto flight = std::make_shared<CommitFlight>();
 	flight->covers = applied_.load();
+	flight->skipped = unapplied_;   // still set under the turn: take_turn skipped its barrier
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
 		commit_flight_ = flight;
@@ -858,6 +964,11 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel)
 	std::exception_ptr error;
 	bool changed = false;
 	try {
+		if (const auto hold = skipped_flight_hold(); use == TurnUse::chore && flight->skipped && hold.count() != 0) {
+			L_INFO("The index {} holds its skipped commit flight for {} ms (XAPIAND_SKIPPED_FLIGHT_HOLD_MS)", repr(to_string()),
+				hold.count());
+			(void)co_await task::sleep_for(hold, task::cancel_token{});
+		}
 		changed = group_ ? co_await commit_group() : co_await do_commit(*engine_);
 		committed_ = flight->covers;
 	} catch (const engine::Error& exc) {
@@ -889,10 +1000,16 @@ ShardEndpoint::commit_group()
 	auto& eng = dynamic_cast<engine::strata::Shard&>(*engine_);
 	const auto covers = applied_.load();
 	const auto freed = freed_.load();
+	const bool owed = group_->owed.load();
 	try {
 		co_await checkpoint(*group_);
 	} catch (...) {
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
+	}
+	if (owed) {
+		// `unapplied_` still set under the turn: take_turn skipped its ack=none barrier (D1).
+		L_INFO("The index {} checkpointed what it owed: {} bytes applied past it{}", repr(to_string()), group_->log_bytes(),
+			unapplied_ ? ", its ack=none barrier skipped" : "");
 	}
 	freed_covered_ = freed;
 	modified.store(applied_.load() != covers);   // a file freed meanwhile (app.freed) owes the next checkpoint
@@ -905,7 +1022,7 @@ ShardEndpoint::commit_group()
 task::task<void>
 ShardEndpoint::checkpoint_in_turn()
 {
-	auto turn_ = co_await take_turn(DB_WRITABLE);
+	auto turn_ = co_await take_turn(DB_WRITABLE, {});
 	co_await checkpoint(*group_);
 }
 
@@ -915,7 +1032,7 @@ ShardEndpoint::settle_merges(int flags)
 {
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
-	auto turn_ = co_await take_turn(flags);
+	auto turn_ = co_await take_turn(flags, {}, TurnUse::chore);
 	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
 	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
 	const auto settle = [this] {
@@ -1049,13 +1166,13 @@ names_stored(const engine::Document& doc)
 
 // A document's new stored blobs as its command's records (D3): each compressed here, at prepare, so every voter
 // writes the same bytes, and its locator left a placeholder at volume 0 of the record's codec and size, which apply
-// places. A placeholder already at volume 0 is `upload`'s: its record is the upload stream. `unstaged` keeps the
-// data as it was when the document changed, for the caller's retry.
+// places. A placeholder already at volume 0 is `upload`'s: its record is the upload stream. The placed record is the
+// write's `args.record` (D3.3): the document never changes, so a retry stages from it again.
 std::vector<CommandBlob>
-stage_blobs(engine::Document& doc, const ChunkedUpload* upload, std::string& unstaged)
+stage_blobs(const engine::Document& doc, const ChunkedUpload* upload, engine::WriteArgs& args)
 {
 	std::vector<CommandBlob> blobs;
-	auto bytes = doc.get_data();
+	std::string bytes(args.record ? std::string_view(*args.record) : doc.get_data());
 	if (bytes.empty()) {
 		return blobs;
 	}
@@ -1084,8 +1201,7 @@ stage_blobs(engine::Document& doc, const ChunkedUpload* upload, std::string& uns
 		}
 	}
 	if (!places.empty()) {
-		unstaged = bytes;
-		doc.set_data(place_stored(std::move(bytes), places));
+		args.record = place_stored(std::move(bytes), places);
 	}
 	return blobs;
 }
@@ -1102,43 +1218,37 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 			throw engine::Error(engine::errc::invalid, "A stored blob, a chunked upload or a batch needs the index's group");
 		}
 		const auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
-		co_return co_await eng.apply(prepared, doc);
-	}
-	std::string unstaged;
-	std::exception_ptr failed;
-	try {
-		auto blobs = doc != nullptr ? stage_blobs(*doc, upload, unstaged) : std::vector<CommandBlob>();
-		auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
-		if (deferred != nullptr) {
-			deferred->blobs = std::move(blobs);
-			deferred->prepared = std::move(prepared);
-			co_return deferred->prepared.result;
+		if (doc == nullptr || prepared.op == engine::WriteOp::none) {
+			co_return co_await eng.apply(prepared, doc);
 		}
-		Command command;
-		command.writes.push_back(command_write(prepared, doc));
-		command.writes.back().blobs = std::move(blobs);
-		// The id counter this write moves goes in its command, so it is durable with the document.
-		const auto high = std::max(id_high_, op == engine::WriteOp::replace_key ? numeric_id(key) : std::uint64_t{0});
-		if (high > id_high_logged_) {
-			command.writes.push_back(id_high_write(high));
-		}
-		const auto level = ack_of(at_placement);
-		const auto answer = upload != nullptr ? co_await propose_upload_command(*group_, *upload, command, level) : co_await propose(*group_, command, level);
-		id_high_logged_ = std::max(id_high_logged_, high);
-		if (at_placement) {
-			unapplied_ = true;   // the turn's next holder waits for its apply
-			engine::WriteResult placed;
-			placed.term = prepared.result.term;   // no docid or version: its verdict is not known yet
-			co_return placed;
-		}
-		co_return landed(eng, prepared, answer);
-	} catch (...) {
-		failed = std::current_exception();
+		auto logged = doc->logged(prepared);   // never the pended document (D3.3)
+		co_return co_await eng.apply(prepared, &logged);
 	}
-	if (!unstaged.empty()) {
-		doc->set_data(std::move(unstaged));   // a retry stages the blobs again
+	auto blobs = doc != nullptr ? stage_blobs(*doc, upload, args) : std::vector<CommandBlob>();
+	auto prepared = co_await eng.prepare(op, did, key, doc, std::move(args));
+	if (deferred != nullptr) {
+		deferred->blobs = std::move(blobs);
+		deferred->prepared = std::move(prepared);
+		co_return deferred->prepared.result;
 	}
-	std::rethrow_exception(failed);
+	Command command;
+	command.writes.push_back(command_write(prepared, doc));
+	command.writes.back().blobs = std::move(blobs);
+	// The id counter this write moves goes in its command, so it is durable with the document.
+	const auto high = std::max(id_high_, op == engine::WriteOp::replace_key ? numeric_id(key) : std::uint64_t{0});
+	if (high > id_high_logged_) {
+		command.writes.push_back(id_high_write(high));
+	}
+	const auto level = ack_of(at_placement);
+	const auto answer = upload != nullptr ? co_await propose_upload_command(*group_, *upload, command, level) : co_await propose(*group_, command, level);
+	id_high_logged_ = std::max(id_high_logged_, high);
+	if (at_placement) {
+		unapplied_ = true;   // the turn's next holder waits for its apply
+		engine::WriteResult placed;
+		placed.term = prepared.result.term;   // no docid or version: its verdict is not known yet
+		co_return placed;
+	}
+	co_return landed(eng, prepared, answer);
 }
 
 
@@ -1150,11 +1260,9 @@ ShardEndpoint::do_add(engine::Shard& eng, engine::Document&& doc, bool version_,
 	RANDOM_ERRORS_DB_THROW(engine::Error, engine::errc::database, "Random Error");
 
 	engine::WriteArgs args;
-	args.finalise = [&](engine::Document& document, engine::WriteResult& result) { finalise_write(document, result); };
+	args.finalise = [](const engine::Document&, std::string_view record, engine::WriteResult& result) { return finalise_write(record, result); };
 	if (version_) {
 		args.expected_version = expected_version(doc);
-	} else {
-		doc.add_value(DB_SLOT_VERSION, "");
 	}
 
 	engine::WriteResult info;
@@ -1182,11 +1290,9 @@ ShardEndpoint::do_replace(engine::Shard& eng, engine::docid shard_did, engine::D
 
 	engine::WriteArgs args;
 	args.must_exist = must_exist;
-	args.finalise = [&](engine::Document& document, engine::WriteResult& result) { finalise_write(document, result); };
+	args.finalise = [](const engine::Document&, std::string_view record, engine::WriteResult& result) { return finalise_write(record, result); };
 	if (version_) {
 		args.expected_version = expected_version(doc);
-	} else {
-		doc.add_value(DB_SLOT_VERSION, "");
 	}
 
 	try {
@@ -1202,7 +1308,7 @@ ShardEndpoint::do_replace(engine::Shard& eng, engine::docid shard_did, engine::D
 
 
 task::task<engine::WriteResult>
-ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement)
+ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement, IdPlacement placement)
 {
 	L_CALL("ShardEndpoint::do_replace_term({}, <doc>, {})", repr(term), version_);
 	co_await ensure_ready();
@@ -1211,27 +1317,20 @@ ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engi
 
 	std::string key = term;
 	std::uint64_t issued = 0;
+	engine::WriteArgs args;
 	if (term == NEW_NUMERIC_KEY) {
-		// A new numeric id: issued from the counter, in a bucket this shard owns of the shards the handler placed it in.
-		const auto shards = doc.get_value(DB_SLOT_SHARDS);
-		const char *p = shards.data();
-		const char *p_end = p + shards.size();
-		const size_t shard_num = p == p_end ? 0 : unserialize_length(&p, p_end);
-		const size_t n_shards = p == p_end ? 1 : unserialize_length(&p, p_end);
-		const std::uint64_t floor = p == p_end ? 0 : unserialize_length(&p, p_end);  // the other shards' counters
-		issued = next_auto_id(std::max(id_high_, floor), shard_num, n_shards);
+		// A new numeric id: issued from the counter, in a bucket this shard owns of the shards the handler placed it in
+		// (the floor is the other shards' counters).
+		issued = next_auto_id(std::max(id_high_, placement.floor), placement.shard, placement.shards);
 		if (issued == 0) {
 			throw engine::Error(engine::errc::invalid, "No numeric id is left to issue");
 		}
-		key = issue_id(doc, issued);  // before the blobs' push, whose record the log keeps
+		key = issue_id(doc, issued, args);  // before the blobs' push, whose record the log keeps
 		raise_id_high(issued);  // taken even if the write fails: a retry gets the next one
 	}
 
-	engine::WriteArgs args;
 	if (version_) {
 		args.expected_version = expected_version(doc);
-	} else {
-		doc.add_value(DB_SLOT_VERSION, "");
 	}
 	if (issued != 0 && !args.expected_version) {
 		args.expected_version = 0;  // a counter behind an existing id conflicts, never overwrites
@@ -1240,7 +1339,7 @@ ShardEndpoint::do_replace_term(engine::Shard& eng, const std::string& term, engi
 	engine::WriteResult info;
 	info.term = key;
 	if (deferred == nullptr || seam_finalise_in_prepare.load(std::memory_order_relaxed)) {
-		args.finalise = [&](engine::Document& document, engine::WriteResult& result) { finalise_write(document, result); };
+		args.finalise = [](const engine::Document&, std::string_view record, engine::WriteResult& result) { return finalise_write(record, result); };
 	}
 	if (deferred != nullptr) {
 		deferred->finalised = static_cast<bool>(args.finalise);   // else the slice's encode finalises it
@@ -1567,7 +1666,7 @@ Shard::apply_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std:
 					}
 				} else {
 					try {
-						write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false));
+						write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false, nullptr, nullptr, false, write.placement));
 					} catch (...) {
 						write.error = std::current_exception();
 					}
@@ -1689,7 +1788,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 			} else {
 				try {
 					Deferred one{position, {}, {}, false, nullptr};
-					write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false, nullptr, &one.write));
+					write.info = engine::sync_wait(entry.do_replace_term(eng, write.term, std::move(write.doc), false, nullptr, &one.write, false, write.placement));
 					deferred.push_back(std::move(one));
 				} catch (...) {
 					write.error = std::current_exception();
@@ -1738,10 +1837,14 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 						if (int at_write = static_cast<int>(i); ShardEndpoint::seam_encode_throws_at.compare_exchange_strong(at_write, -1)) {
 							throw engine::Error(engine::errc::internal, "Test seam: a deferred write's encode throws");
 						}
+						// The encode starts from the record prepare left and writes finalise's back into it (N20).
+						auto& prepared = one.write.prepared;
 						if (!one.write.finalised) {
-							finalise_write(doc, one.write.prepared.result);
+							if (auto record = finalise_write(prepared.record ? std::string_view(*prepared.record) : doc.get_data(), prepared.result)) {
+								prepared.record = std::move(record);
+							}
 						}
-						one.command = command_write(one.write.prepared, &doc);
+						one.command = command_write(prepared, &doc);
 						one.command.blobs = std::move(one.write.blobs);
 						one.encoded = true;
 					} catch (...) {
@@ -2059,7 +2162,7 @@ Shard::replace_document(engine::docid shard_did, engine::Document&& doc, bool co
 
 
 task::task<engine::WriteResult>
-Shard::replace_document_term(const std::string& term, engine::Document&& doc, bool commit_, bool version_, ChunkedUpload* upload)
+Shard::replace_document_term(const std::string& term, engine::Document&& doc, bool commit_, bool version_, ChunkedUpload* upload, IdPlacement placement)
 {
 	L_CALL("Shard::replace_document_term({}, <doc>, {}, {})", repr(term), commit_, version_);
 
@@ -2070,7 +2173,7 @@ Shard::replace_document_term(const std::string& term, engine::Document&& doc, bo
 	{
 		auto turn = co_await endpoint().take_turn(flags, cancel);
 		auto* eng = &endpoint().engine();
-		info = co_await endpoint().do_replace_term(*eng, term, std::move(doc), version_, upload, nullptr, has_db_ack_none(flags));
+		info = co_await endpoint().do_replace_term(*eng, term, std::move(doc), version_, upload, nullptr, has_db_ack_none(flags), placement);
 	}
 	co_await finish_write(commit_);
 	co_return info;
@@ -2274,20 +2377,66 @@ Shard::__repr__() const
 }
 
 
-// The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled; nothing
-// when the index is not open. A busy index's merges are published and synced here, since no write's turn may come.
+// The debounced autocommit of an index: a commit in its own turn, under a chore's pin, then its merges settled. A busy
+// index's merges are published and synced here, since no write's turn may come. Every end settles the owed
+// checkpoint's attempt (docs/mechanisms/shard-checkpoint.md): pinned, on the pinned group; with no pin (the index not
+// open, a slot closing, the server stopping), as a failure on the group the pool still lists open, if any, which this
+// autocommit's endpoint schedules again once the listing unlocks.
+// A test's switch (XAPIAND_AUTOCOMMIT_DELAY_MS): how long every autocommit waits before it pins its index.
+static std::chrono::milliseconds
+autocommit_delay()
+{
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_AUTOCOMMIT_DELAY_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	return delay;
+}
+
+
+// A test's switch (XAPIAND_OWED_PIN_EMPTY_ONCE): the first owed autocommit's pin in the process answers empty, as a
+// resident pin on a slot `closing` does before its close is refused.
+static bool
+owed_pin_empties(const IndexPin& entry)
+{
+	static const bool armed = std::getenv("XAPIAND_OWED_PIN_EMPTY_ONCE") != nullptr;
+	static std::atomic<bool> emptied{false};
+	return armed && entry && entry->group() != nullptr && entry->group()->owed.load() && !emptied.exchange(true);
+}
+
+
 task::task<bool>
 autocommit(DatabasePool& pool, Endpoint endpoint)
 {
+	if (const auto delay = autocommit_delay(); delay.count() != 0) {
+		auto* manager = XapiandManager::manager(true).get();
+		auto* server = manager != nullptr ? manager->cluster_server.get() : nullptr;
+		if (!co_await task::sleep_for(delay, server != nullptr ? server->stopping() : task::cancel_token{})) {
+			if (pool.settled_unpinned(endpoint.path)) {
+				owe_autocommit(pool, endpoint, false);   // the server stops: on the debounce until it stops, then the close
+			}
+			co_return false;
+		}
+	}
 	auto entry = co_await pool.pin_chore(endpoint);
+	if (owed_pin_empties(entry)) {
+		L_INFO("Autocommit of {} finds its pin empty (XAPIAND_OWED_PIN_EMPTY_ONCE)", repr(endpoint.to_string()));
+		entry = IndexPin();
+	}
 	if (!entry) {
+		if (pool.settled_unpinned(endpoint.path)) {
+			// A close that is refused keeps the group: it owes again on the debounce. Unmarked, the next attempt's
+			// pinned end marks it if it still owes (shard-checkpoint.md, A2).
+			L_DEBUG("Autocommit of {} finds no pin: its open group owes its checkpoint again", repr(endpoint.to_string()));
+			owe_autocommit(pool, endpoint, false);
+		}
 		co_return false;
 	}
 	const auto start = std::chrono::steady_clock::now();
 	std::string error;
 	bool pending = false;
 	try {
-		co_await entry->commit(DB_OPEN | DB_WRITABLE);
+		co_await entry->commit(DB_OPEN | DB_WRITABLE, {}, ShardEndpoint::TurnUse::chore);
 		pending = co_await entry->settle_merges(DB_OPEN | DB_WRITABLE);
 	} catch (const engine::Error& exc) {
 		pending = exc.kind == engine::errc::busy;   // the turn did not come: try again later
@@ -2302,6 +2451,9 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 		L_DEBUG("Autocommit of {} succeeded after {}", repr(entry->to_string()), strings::from_delta(start, end));
 	} else {
 		L_WARNING("Autocommit of {} failed after {}: {}", repr(entry->to_string()), strings::from_delta(start, end), error);
+	}
+	if (auto* group = entry->group()) {
+		group->settled(!error.empty());   // every end leaves an owed checkpoint scheduled (shard-checkpoint.md)
 	}
 	co_return pending;
 }

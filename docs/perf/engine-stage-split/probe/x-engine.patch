@@ -1,0 +1,48 @@
+--- a/src/engine/xapian/search.cc	2026-12-24 20:48:07
++++ b/src/engine/xapian/search.cc	2026-12-24 20:48:16
+@@ -36,6 +36,7 @@
+ #include "engine/xapian/search.h"  // for live_search_objects
+ #include "engine/xapian/shard.h"   // for Shard
+ #include "xapian.h"                // for Xapian::Enquire, MSet, RSet, ExpandDecider
++#include "qfc_probe.h"
+ 
+ 
+ namespace engine::xapian {
+@@ -135,6 +136,7 @@
+ SearchResult
+ run(std::span<engine::Shard* const> shards, const SearchRequest& request, const Xapian::Query& query)
+ {
++	qfc::stamp(qfc::XE_RUN);
+ 	Scope scope;
+ 	for (auto* shard : shards) {
+ 		const auto& database = *dynamic_cast<Shard&>(*shard).database();
+@@ -179,10 +181,13 @@
+ 	}
+ 	enquire.set_query(final_query);
+ 
++	qfc::stamp(qfc::XE_ENQ);
+ 	if (!final_query.empty()) {  // as in top_hits
+ 		enquire.prepare_mset(next_query_id(request.origin), nullptr, nullptr);
+ 	}
++	qfc::stamp(qfc::XE_PREP);
+ 	auto mset = enquire.get_mset(request.first, request.maxitems, request.check_at_least);
++	qfc::stamp(qfc::XE_MSET);
+ 
+ 	SearchResult result;
+ 	result.estimated = mset.get_matches_estimated();
+@@ -191,6 +196,7 @@
+ 	for (auto it = mset.begin(); it != end; ++it) {
+ 		result.hits.push_back({*it, it.get_weight(), it.get_rank(), it.get_percent()});
+ 	}
++	qfc::stamp(qfc::XE_OUT);
+ 	return result;
+ }
+ 
+@@ -223,6 +229,7 @@
+ task::task<SearchResult>
+ search(std::span<Shard* const> shards, const SearchRequest& request)
+ {
++	qfc::stamp(qfc::E_SEARCH);
+ 	ENGINE_CENSUS_SEARCH(request, shards.size());
+ 	try {
+ 		const auto& prepared = dynamic_cast<const xapian::Prepared&>(*request.query);

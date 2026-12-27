@@ -10,7 +10,7 @@ The release candidate (Xapiand on strata, S) beats the final Xapian-only release
 ## Acceptance criteria
 
 - A1 Indexing: S's documents per second to searchable is at least 1.25x X's (D198), on the closing harness's indexing workload, five rounds, median with spread: a job tagged `--for A1` at the release candidate.
-- A2 Queries: S's p50 and p99 latency on the harness's query mix are each at most 0.8x X's (D198): a job tagged `--for A2`.
+- A2 Queries: S's p50 and p99 latency on the harness's query mix are each at most 1.0x X's (D235; D198's 0.8x is the after-release target): a job tagged `--for A2`.
 - A3 Memory and disk: S's peak RSS and index bytes are no worse than X's: a job tagged `--for A3`.
 - A4 Platforms: A1-A3 on macOS (APFS) and a local Linux VM; a miss on either is a miss.
 - A5 [artifact] `docs/perf/speed-floor.md`: the table, the commits of S and X, the hosts, and losses stated as losses.
@@ -21,7 +21,7 @@ None.
 
 ## Decisions
 
-D198 (owner): the release must not just match X but improve on it by a reasonable amount. The 1.25x indexing and 0.8x latency margins are the lead's reading of "reasonable", the owner may change them. A miss is performance work before the release, never a waived row.
+D198 (owner): the release must not just match X but improve on it by a reasonable amount. The 1.25x indexing and 0.8x latency margins are the lead's reading of "reasonable", the owner may change them. D235 (owner, 2026-12-27): for the release the latency margin is 1.0x; 1.25x indexing stands. A miss is performance work before the release, never a waived row.
 
 ## May land early
 

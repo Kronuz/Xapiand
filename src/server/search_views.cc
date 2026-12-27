@@ -185,6 +185,7 @@ part_of(const Request& /*request*/)
 // emitted through the library's ResponseWriter, which frames the bytes and applies the
 // negotiated Content-Encoding. Forward-declared here since prepare()/views call them above.
 static void write_status_response(Request& request, enum http_status status, const std::string& message = "", std::optional<engine::rev> current_version = std::nullopt);
+static void write_document_not_found(Request& request);
 static void write_http_response(Request& request, enum http_status status, const MsgPack& obj = MsgPack(), const std::string& location = "", const ct_type_t& ct_type = no_type);
 
 // The ~23 endpoint views lifted off HttpClient `this` (Leg 2 stage 3c-3). Their
@@ -345,6 +346,44 @@ bool can_preview(const ct_type_t& ct_type) {
 static constexpr const char* ALLOWED_METHODS = "GET, POST, PUT, PATCH, UPDATE, UPSERT, DELETE, HEAD, OPTIONS, SEARCH, COUNT, INFO, COMMIT, DUMP, RESTORE, CHECK, FLUSH, QUIT";
 
 
+static constexpr std::size_t REQUEST_SUMMARIES_CAP = 64;   // (method, status) pairs a reactor keeps; a few are used
+static std::atomic<std::size_t> request_summary_finds{0};
+
+std::size_t
+request_caches::summaries_found() noexcept
+{
+	return request_summary_finds.load(std::memory_order_relaxed);
+}
+
+// The latency summary of a (method, status) pair: found in its family (Family::Add, under the family's lock) once per
+// reactor, then kept. A family's children live as long as it does, and Metrics' family lives for the process.
+static prometheus::Summary&
+requests_summary(std::string_view method, int status)
+{
+	struct Child {
+		int status;
+		std::string method;
+		prometheus::Summary* summary;
+	};
+	thread_local std::vector<Child> children;
+	for (const auto& child : children) {
+		if (child.status == status && child.method == method) {
+			return *child.summary;
+		}
+	}
+	if (children.size() >= REQUEST_SUMMARIES_CAP) {
+		children.clear();
+	}
+	request_summary_finds.fetch_add(1, std::memory_order_relaxed);
+	auto& summary = Metrics::metrics().xapiand_http_requests_summary.Add({
+		{"method", std::string(method)},
+		{"status", std::to_string(status)},
+	}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5);
+	children.push_back({status, std::string(method), &summary});
+	return summary;
+}
+
+
 // Emit a response through the generic HTTP library's ResponseWriter (Leg 2 stage
 // 3c). Mirrors the header set http_response() produces on the legacy path, minus
 // Content-Length + Connection, which the library's Writer frames itself (and the
@@ -359,17 +398,8 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
 	request.response_status = status;
 	request.ends = std::chrono::steady_clock::now();
 
-	// Per-request HTTP latency summary, keyed by method + status. The legacy
-	// HttpClient recorded this on every response; the reactor/http migration dropped
-	// the observation (the family stayed declared but unfed), which upstream
-	// prometheus-cpp then surfaced as a missing metric family. Restore it here, the
-	// single per-request emission point.
-	Metrics::metrics()
-		.xapiand_http_requests_summary
-		.Add({
-			{"method", request.http_req != nullptr ? request.http_req->method : std::string()},
-			{"status", std::to_string(static_cast<int>(status))},
-		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+	// The per-request HTTP latency summary, keyed by method and status, observed at the one emission point.
+	requests_summary(request.http_req != nullptr ? std::string_view(request.http_req->method) : std::string_view(), static_cast<int>(status))
 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
 
 	writer.status(static_cast<int>(status));
@@ -949,7 +979,12 @@ document_exists_view(Request& request)
 	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a read creates no index
 	db_handler.routed_shard = shard;
 
-	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
+	const auto did = co_await db_handler.get_docid(request.path_parser.get_id());
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
+	co_await db_handler.get_document(did).validate();
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1731,6 +1766,9 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 
 	// Retrive document ID
 	auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2481,8 +2519,11 @@ retrieve_document_view(Request& request)
 	db_handler.routed_shard = shard;
 
 	// Retrive document ID
-	engine::docid did;
-	did = co_await db_handler.get_docid(id);
+	const auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2863,6 +2904,24 @@ write_status_response(Request& request, enum http_status status, const std::stri
 }
 
 
+static std::atomic<std::size_t> missing_documents{0};
+
+std::size_t
+request_caches::missing_by_value() noexcept
+{
+	return missing_documents.load(std::memory_order_relaxed);
+}
+
+
+// What a lookup that found no document answers: the response its doc_not_found error maps to (catch_http_errors).
+static void
+write_document_not_found(Request& request)
+{
+	missing_documents.fetch_add(1, std::memory_order_relaxed);
+	write_status_response(request, HTTP_STATUS_NOT_FOUND, std::string(http_status_str(HTTP_STATUS_NOT_FOUND)) + ": Document not found");
+}
+
+
 static void
 url_resolve(Request& request)
 {
@@ -2955,6 +3014,15 @@ url_resolve(Request& request)
 }
 
 
+static std::atomic<std::size_t> quiet_gate_passes{0};
+
+std::size_t
+request_caches::quiet_passes() noexcept
+{
+	return quiet_gate_passes.load(std::memory_order_relaxed);
+}
+
+
 // The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
 // holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
 // gates are taken in path order, so two requests cannot wait on each other's.
@@ -3006,6 +3074,12 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 			throw engine::Error(engine::errc::not_available, strings::format("Index {} is being deleted: its holders have not dropped their replicas yet", repr(path)));
 		}
 	}
+	// A read passes every gate at once while no delete holds or awaits any: the one load each pass makes first, with
+	// nothing suspending after it, so a delete that starts later is met at the open as today.
+	if (!writes && gates.quiet()) {
+		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
+		co_return deleted;
+	}
 	for (auto& path : paths) {
 		if (!writes) {
 			co_await gates.pass(path);
@@ -3044,7 +3118,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		}
 	}
 	// A relay names a group its sender placed: the serving node never places again, it serves that shard or refuses.
-	if (request.http_req != nullptr && relayed_group(*request.http_req) != 0) {
+	const bool relayed = request.http_req != nullptr && relayed_group(*request.http_req) != 0;
+	if (relayed) {
 		creates = false;
 	}
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
@@ -3055,7 +3130,7 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
 			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, bound_of(request));
+																		   paths.size() == 1 ? recorded : nullptr, bound_of(request), relayed);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}

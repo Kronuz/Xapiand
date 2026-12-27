@@ -25,13 +25,17 @@
 #include <algorithm>               // for std::max, std::find
 #include <chrono>                  // for std::chrono
 #include <condition_variable>      // for std::condition_variable
+#include <cstdlib>                 // for std::getenv, std::strtoull
 #include <cstring>                 // for std::memcpy
 #include <filesystem>              // for std::filesystem::create_directories
 #include <format>                  // for std::format
+#include <memory_resource>         // for std::pmr::unsynchronized_pool_resource
 #include <random>                  // for std::random_device
 #include <span>                    // for std::span
 #include <stdexcept>               // for std::logic_error, std::invalid_argument
 #include <system_error>            // for std::system_error
+#include <thread>                  // for std::this_thread
+#include <unordered_map>           // for std::pmr::unordered_map
 #include <utility>                 // for std::move
 #include <variant>                 // for std::get_if
 
@@ -42,9 +46,9 @@
 #include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::Error, engine::errc
-#include "engine/strata/document.h"  // for engine::strata::StrataDocument
+#include "engine/strata/document.h"  // for engine::strata::read_log_form, engine::strata::set_value
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
-#include "engine/strata/shard.h"   // for engine::strata::append_write
+#include "engine/strata/shard.h"   // for engine::strata::append_logged
 #include "log.h"                    // for L_WARNING, L_DEBUG
 #include "repr.hh"                 // for repr
 #include "reserved/fields.h"       // for VERSION_FIELD_NAME
@@ -108,7 +112,7 @@ upload_volume(const ShardGroupState& s, std::uint64_t id)
 
 
 CommandWrite
-command_write(const engine::PreparedWrite& prepared, engine::Document* doc)
+command_write(const engine::PreparedWrite& prepared, const engine::Document* doc)
 {
 	CommandWrite w;
 	switch (prepared.op) {
@@ -123,7 +127,7 @@ command_write(const engine::PreparedWrite& prepared, engine::Document* doc)
 	w.key = prepared.key;
 	w.expected = prepared.expected;
 	if (doc != nullptr) {
-		w.document.bytes = doc->serialize();
+		doc->serialize_into(w.document.bytes, prepared);   // the write's changes, never written into the document
 	}
 	return w;
 }
@@ -336,18 +340,31 @@ ShardApplication::resolved(const state&, const strata::group::entry& e) const
 }
 
 
-std::optional<prospect::transaction>
-ShardApplication::transaction(const state& s, const strata::group::entry& e) const
+bool
+ShardApplication::transaction(const state& s, const strata::group::entry& e, prospect::transaction& t) const
 {
+	// A test's switch (XAPIAND_GROUP_APPLY_DELAY_US): each write's apply waits this long first, on the group's chore,
+	// so a test's shutdown begins while ack=none writes still apply.
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_GROUP_APPLY_DELAY_US");
+		return std::chrono::microseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
 	const auto& r = resolved(s, e);
 	if (!r.command) {
-		return std::nullopt;
+		return false;
 	}
 	const auto& command = *r.command;
-	const auto placement = place_blobs(s, command, r.id);
-	prospect::transaction t;
-	std::map<std::string, engine::rev, std::less<>> written;   // a key's version after this command's writes so far
+	std::optional<BlobPlacement> placement;   // placed at the first write with blobs: a command of none allocates none
+	// A key's version after this command's writes so far, its keys views of the command; nodes and buckets kept per
+	// thread, so a refill allocates none.
+	thread_local std::pmr::unsynchronized_pool_resource written_pool;
+	thread_local std::pmr::unordered_map<std::string_view, engine::rev> written(&written_pool);
+	written.clear();
 	for (std::size_t w = 0; w < command.writes.size(); ++w) {
+		if (delay.count() != 0) {
+			delayed_writes.fetch_add(1, std::memory_order_relaxed);
+			std::this_thread::sleep_for(delay);
+		}
 		const auto& write = command.writes[w];
 		if (write.document.staged) {
 			throw engine::Error(engine::errc::corrupt, "A command's document is in an upload stream");
@@ -359,21 +376,16 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 			op.meta_value = write.document.bytes;
 			continue;
 		}
-		engine::PreparedWrite prepared;
-		prepared.op = write_op(write.op);
-		prepared.did = write.did;
-		prepared.key = write.key;
-		prepared.expected = write.expected;
-		prepared.result.did = write.did;
+		const auto op = write_op(write.op);
 		if (write.document.bytes.empty()) {
 			if (write.op == CommandOp::erase_key) {
 				written[write.key] = 0;
 			}
-			engine::strata::append_write(t, prepared, nullptr, index_->fields());
+			engine::strata::append_logged(t, op, write.did, write.key, write.expected, nullptr, index_->fields());
 			continue;
 		}
-		auto doc = engine::Document::unserialize(write.document.bytes);
-		auto& native = dynamic_cast<engine::strata::StrataDocument&>(doc.native());
+		// The document's log form read in place: its views borrow the command and t.storage until the apply returns.
+		auto doc = engine::strata::read_log_form(write.document.bytes, t.storage);
 		// The version a replace by key lands at. An unconditional one (a RESTORE's, D17) was prepared ahead of the
 		// entries before it: the key's version here, after this command's earlier writes, decides, as strata's does.
 		std::optional<engine::rev> stamp;
@@ -387,21 +399,23 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				landing = static_cast<engine::rev>(found->second) + 1;
 			}
 			written[write.key] = landing;
-			if (landing != native.version()) {
+			if (landing != doc.version) {
 				stamp = landing;
-				native.stamp(landing);
-				native.add_value(DB_SLOT_VERSION, Serialize::version(landing));
+				engine::strata::set_value(doc, DB_SLOT_VERSION, t.storage.copy(Serialize::version(landing)), t.storage);
 			}
 		}
 		if (!write.blobs.empty() || stamp) {
-			auto bytes = doc.get_data();
+			std::string bytes(doc.data);
 			if (!write.blobs.empty()) {
 				// The blobs' locators, from the placement: a function of the log on every replica.
+				if (!placement) {
+					placement = place_blobs(s, command, r.id);
+				}
 				std::vector<StoredPlace> places;
 				places.reserve(write.blobs.size());
 				for (std::size_t b = 0; b < write.blobs.size(); ++b) {
 					const auto& blob = write.blobs[b];
-					const auto [volume, offset] = placement.at[w][b];
+					const auto [volume, offset] = placement->at[w][b];
 					places.push_back({blob.ct_type, stored_type(bytes, blob.ct_type), volume, offset, blob.record.size()});
 				}
 				bytes = place_stored(std::move(bytes), places);
@@ -416,15 +430,11 @@ ShardApplication::transaction(const state& s, const strata::group::entry& e) con
 				data.flush();
 				bytes = data.serialize();
 			}
-			doc.set_data(std::move(bytes));
+			doc.data = t.storage.copy(bytes);
 		}
-		prepared.result.version = native.version();
-		engine::strata::append_write(t, prepared, &native, index_->fields());
+		engine::strata::append_logged(t, op, write.did, write.key, write.expected, &doc, index_->fields());
 	}
-	if (t.ops.empty()) {
-		return std::nullopt;
-	}
-	return t;
+	return !t.ops.empty();
 }
 
 
@@ -459,6 +469,9 @@ ShardApplication::advance(state& s, const strata::group::entry& e)
 		if (chunk->stream == CommandStream::upload && open.upload == 0) {
 			open.upload = s.next++;
 		}
+	}
+	if (advanced) {
+		advanced(e.command.size());
 	}
 }
 
@@ -870,15 +883,16 @@ checkpoint(ShardGroup& shard_group)
 	co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	std::exception_ptr error;
 	try {
-		// What was placed before the capture is behind the bundle once it publishes.
-		const auto bytes = shard_group.placed_bytes.load();
-		const auto entries = shard_group.placed_entries.load();
+		// What applied before the capture is behind the bundle once it publishes.
+		const auto bytes = shard_group.applied_bytes.load();
+		const auto entries = shard_group.applied_entries.load();
 		const auto published = co_await shard_group.group.checkpoint();
 		shard_group.checkpointed.store(published.through, std::memory_order_release);
-		raise(shard_group.cut_bytes, bytes);
-		raise(shard_group.cut_entries, entries);
+		shard_group.cut(bytes, entries);
 		if (shard_group.on_checkpoint) {
-			co_await shard_group.group.read_applied([&](prospect::index&) { shard_group.on_checkpoint(); });
+			// On the chore, between two applies, under the caller's turn: no peer is awaited (shard-checkpoint.md).
+			co_await task::schedule_on{shard_group.chore()};
+			shard_group.on_checkpoint();
 		}
 	} catch (const kronuz::consensus::closed&) {
 		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
@@ -910,20 +924,55 @@ shard_config(const GroupMarker& marker, std::optional<std::string> closed, const
 
 ShardGroup::ShardGroup(cluster::Groups& groups_, const GroupMarker& marker_, std::optional<std::string> closed, kronuz::journal::IO& directory_,
 					   prospect::index& index, std::size_t log_bytes) :
+	LogMeasure(log_bytes),
 	app(index),
-	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, groups_.chore(marker_.group)),
+	chore_scheduler(groups_.chore(marker_.group)),
+	group(groups_.loop_of(marker_.group), shard_config(marker_, std::move(closed), index, log_bytes), directory_, index, app, chore_scheduler),
 	groups(&groups_),
 	marker(marker_),
-	directory(&directory_),
-	bound_bytes(log_bytes)
+	directory(&directory_)
 {
+	app.advanced = [this](std::size_t bytes) { counted(bytes); };
 }
 
 
-task::scheduler_ref
-ShardGroup::chore() const
+void
+LogMeasure::counted(std::size_t bytes)
 {
-	return groups->chore(marker.group);
+	applied_bytes.fetch_add(bytes);
+	applied_entries.fetch_add(1);
+	const auto now = log_bytes();
+	if (now > peak_bytes.load(std::memory_order_relaxed)) {
+		peak_bytes.store(now, std::memory_order_relaxed);   // only the chore writes it
+	}
+	if (owes() && !owed.exchange(true) && owe) {
+		owe(true);
+	}
+}
+
+
+void
+LogMeasure::cut(std::size_t bytes, std::size_t entries) noexcept
+{
+	raise(cut_bytes, bytes);
+	raise(cut_entries, entries);
+}
+
+
+bool
+LogMeasure::settle() noexcept
+{
+	owed.store(false);
+	return owes() && !owed.exchange(true);
+}
+
+
+void
+LogMeasure::settled(bool failed)
+{
+	if (settle() && owe) {
+		owe(!failed);   // no further apply may come to owe it (a full log, a replica alone)
+	}
 }
 
 
@@ -1007,19 +1056,13 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	std::exception_ptr error;
 	std::optional<strata::group::answer> out;
-	const auto bytes = entry.size();
-	// On the loop, at the placement: counts the entry toward the log's measure (L1).
-	auto placed = [&shard_group, bytes](cs::Placement) {
-		shard_group.placed_bytes.fetch_add(bytes);
-		shard_group.placed_entries.fetch_add(1);
-	};
 	// A proposal refused for a full log waits on a checkpoint that cuts it, run in the turn (T1) and taking the turn
 	// when it holds only a pin, then proposes again: other writers may refill what the cut freed, so it waits on as
 	// many as it meets. Each step retires a command's worth of the cut log, so the next proposal fits once one cut.
 	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(entry, level, {}, placed));
+			out.emplace(co_await shard_group.group.propose(entry, level));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
@@ -1050,9 +1093,9 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	if (error) {
 		std::rethrow_exception(error);
 	}
-	if (proposer == Proposer::in_turn && shard_group.pressed()) {
-		// The pressure trigger: the log is cut before the turn passes on. The write stands whatever it answers; a
-		// failed checkpoint leaves the next full log to checkpoint again.
+	if (proposer == Proposer::in_turn && shard_group.owes()) {
+		// The pressure trigger: a holder of the turn pays the owed checkpoint before the turn passes on (L1). The
+		// write stands whatever it answers; a failed checkpoint leaves the owed autocommit to pay it (`owed`).
 		try {
 			co_await checkpoint(shard_group);
 		} catch (const std::exception& exc) {

@@ -63,6 +63,7 @@ struct SliceWrite {
 	std::string term;
 	engine::docid shard_did = 0;
 	engine::Document doc;
+	IdPlacement placement;   // a new numeric id's (D3.3)
 	engine::WriteResult info;
 	std::exception_ptr error;
 	bool missed = false;
@@ -172,7 +173,7 @@ public:
 	task::task<engine::WriteResult> add_document(engine::Document&& doc, bool commit_ = false, bool version_ = true);
 	// `upload`, if any, is the chunked upload whose final entry the write is (D12).
 	task::task<engine::WriteResult> replace_document(engine::docid shard_did, engine::Document&& doc, bool commit_ = false, bool version_ = true, bool must_exist = false, ChunkedUpload* upload = nullptr);
-	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit_ = false, bool version_ = true, ChunkedUpload* upload = nullptr);
+	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit_ = false, bool version_ = true, ChunkedUpload* upload = nullptr, IdPlacement placement = {});
 
 	// The index's replication group, or null when the pool has no journal.
 	ShardGroup* group() const;

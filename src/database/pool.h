@@ -86,6 +86,7 @@ namespace cluster { class Groups; }
 struct GroupMarker;
 struct GroupMembership;
 struct ShardGroup;
+struct LogMeasure;
 class GroupChores;
 struct ShardGroupState;
 class ReplicaList;
@@ -96,6 +97,14 @@ bool node_local(std::string_view index);
 class ChunkedUpload;
 struct CommandWrite;
 struct DeferredWrite;
+
+// Where the handler placed a new numeric id (D3.3, an argument, never a document's slot): the shard among `shards`
+// whose bucket it takes, above `floor`, the other shards' counters.
+struct IdPlacement {
+	std::size_t shard = 0;
+	std::size_t shards = 1;
+	std::uint64_t floor = 0;
+};
 
 class WorkPool;
 class WorkGroup;
@@ -252,9 +261,16 @@ class ShardEndpoint : public Endpoint
 	void note_failure(const engine::Error& error) noexcept;
 
 	// The index's replication group, a lone voter (cluster-release D2) over the slot's directory and index (D169);
-	// none while the pool has no journal. The open opens it last; the catalog's close_payload closes it.
+	// none while the pool has no journal. The open opens it last; close_group closes it.
 	std::unique_ptr<ShardGroup> group_;
+	// Set by the group's close, which runs once: early, by the pool's shutdown under the turn (close_for_shutdown),
+	// or by the catalog's close_payload with no pin held. Read under the turn, which it refuses from then on.
+	bool group_closed_ = false;
 	void close_group();
+	// The pool's shutdown, before the catalog's close chore (docs/mechanisms/pool-shutdown.md): under the index's turn,
+	// the group's close catches its applies up and stops them, so no apply reads off the lease the chore holds. False
+	// when the turn did not come before `cancel` (the closer asks again later); true once the group is closed.
+	task::task<bool> close_for_shutdown(task::cancel_token cancel);
 
 	// A request's commit with a group: the group's checkpoint (D16), awaited from the request, under the turn.
 	task::task<bool> commit_group();
@@ -312,10 +328,17 @@ public:
 	// What still uses the entry, or empty: the turn (held or awaited).
 	std::string outstanding();
 
+	// What a turn is taken for: `chore`, the autocommit's checkpoint (its commit, its merges' settle), serves no read,
+	// prepares nothing and answers no request; `shutdown`, the pool's shutdown closing the group, whose close catches
+	// up with no peer; `any` is every other holder's, a request's COMMIT and FLUSH included.
+	enum class TurnUse { any, chore, shutdown };
+
 	// The index's turn, under the caller's pin: awaits the turn with a deadline of DB_TIMEOUT and answers
 	// engine::errc::busy when it does not come, or task::cancelled when `cancel` (the request's token) is requested first.
-	// A write left unapplied by the last holder (ack=none) applies before the turn is answered.
-	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {});
+	// A write left unapplied by the last holder (ack=none) applies before the turn is answered, except for the
+	// autocommit's checkpoint at a replica that does not lead, which awaits no peer (docs/mechanisms/shard-checkpoint.md),
+	// and the shutdown's. Once the group closed, the turn answers engine::errc::not_available.
+	task::task<Turn> take_turn(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// Awaits until the index's group applied everything committed before the call (cluster-release D4: a
 	// linearizable read's barrier, an ack=none write's apply); nothing without a group.
@@ -329,9 +352,10 @@ public:
 	engine::Shard& engine();
 
 	// Commits what is applied in one turn: the group's checkpoint, or the engine's commit without a group. A write
-	// that a commit already in flight covers joins it. True when a commit made a new revision. `cancel` ends the
-	// wait for the turn (a FLUSH's request).
-	task::task<bool> commit(int flags, task::cancel_token cancel = {});
+	// that a commit already in flight covers joins it, unless that one's turn skipped the ack=none barrier this one
+	// takes. True when a commit made a new revision. `cancel` ends the wait for the turn (a FLUSH's request); `use` is
+	// the turn's (the autocommit's is `chore`).
+	task::task<bool> commit(int flags, task::cancel_token cancel = {}, TurnUse use = TurnUse::any);
 
 	// In a turn of its own: publishes the merges that finished and syncs their output when nothing else is
 	// uncommitted (no revision). True while a merge is still pending or its output unsynced (x-pool D8).
@@ -400,7 +424,7 @@ private:
 	// `at_placement` is write_document's (ack=none).
 	task::task<engine::WriteResult> do_add(engine::Shard& eng, engine::Document&& doc, bool version_, bool at_placement = false);
 	task::task<engine::WriteResult> do_replace(engine::Shard& eng, engine::docid shard_did, engine::Document&& doc, bool version_, bool must_exist = false, ChunkedUpload* upload = nullptr, bool at_placement = false);
-	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false);
+	task::task<engine::WriteResult> do_replace_term(engine::Shard& eng, const std::string& term, engine::Document&& doc, bool version_, ChunkedUpload* upload = nullptr, DeferredWrite* deferred = nullptr, bool at_placement = false, IdPlacement placement = {});
 	task::task<void> do_delete(engine::Shard& eng, engine::docid shard_did, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_delete_term(engine::Shard& eng, const std::string& term, std::optional<engine::rev> expected_ = std::nullopt, bool at_placement = false);
 	task::task<void> do_set_metadata(engine::Shard& eng, const std::string& key, const std::string& value);
@@ -516,6 +540,9 @@ class DatabasePool {
 	std::atomic<std::size_t> log_bytes_;                  // the log's bound in bytes a group opens with
 	std::mutex closed_mtx_;
 	std::map<std::uint64_t, std::string> closed_;          // a group's last close's record in this process, under closed_mtx_
+	// The open groups' measures by key, from the open's end to the close's start (measure_open).
+	std::mutex measures_mtx_;
+	std::map<std::string, LogMeasure*, std::less<>> measures_;   // under measures_mtx_
 
 	// The catalogs' timer (on the control loop), their budget, their shutdown, and the catalogs, in the order they
 	// are made: the catalogs go first, once the timer has run what is still armed (their destructors wait for them).
@@ -532,11 +559,13 @@ class DatabasePool {
 
 	IndexCatalog::host make_host(std::size_t soft_open, const IndexSweep& sweep);
 
-	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
-	bool post_detached(task::task<void>& t);
-
-	// Starts the catalog's shutdown once; what it awaits ends on the thread that releases the last pin or chore.
+	// Starts the shutdown once (docs/mechanisms/pool-shutdown.md): a closer thread per partition closes its open groups,
+	// then starts the catalog's shutdown, which ends on the thread that releases the last pin or chore.
 	Shutdown& begin_shutdown();
+	// Whether begin_shutdown ran: no index opens from then on (h.resolve), so every open the closers' snapshot
+	// misses is refused. Read under shutdown_mtx_, which orders it with the closers' start.
+	bool shutdown_began();
+	void close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state);
 
 	// The indexes a drop closed and whose next open deletes them, by key, with their groups (docs/mechanisms/index-delete.md).
 	std::mutex drops_mtx_;
@@ -702,6 +731,15 @@ public:
 	std::size_t log_bytes() const noexcept { return log_bytes_.load(std::memory_order_relaxed); }
 	void log_bytes(std::size_t bytes) noexcept { log_bytes_.store(bytes, std::memory_order_relaxed); }
 
+	// The open groups' measures (docs/mechanisms/shard-checkpoint.md), for an autocommit that holds no pin: a resident
+	// pin answers empty for a slot `closing`, whose close may be refused and keep the group. measure_open lists the
+	// key's measure at the open's end, measure_closed unlists it (when it is still the one listed) before the group
+	// closes, and settled_unpinned settles a failed attempt on the measure listed, under the lock that unlisting takes:
+	// true when it owes again, which the caller schedules. No call leaves the listing while its lock is held.
+	void measure_open(std::string_view key, LogMeasure& measure);
+	void measure_closed(std::string_view key, const LogMeasure& measure) noexcept;
+	bool settled_unpinned(std::string_view key);
+
 	// A group's record its close kept, taken by its next open in this process; nullopt erases it.
 	std::optional<std::string> take_closed(std::uint64_t group);
 	void keep_closed(std::uint64_t group, std::optional<std::string> record);
@@ -761,6 +799,8 @@ public:
 	// Runs a task that no request awaits (a timer's commit): on the control loop when there is one, else to its
 	// end on this thread.
 	void run_detached(task::task<void> t);
+	// Posts `t` to the control loop, counted as detached; false, leaving `t`, when there is none.
+	bool post_detached(task::task<void>& t);
 
 	// The tasks run_detached posted to the control loop that have not ended. A shutdown runs the loop until this is
 	// zero or its bound passes, then clears the control with set_control(nullptr) as the loop's scheduler closes.
@@ -798,6 +838,9 @@ public:
 
 	// Test seam: called at each step of a drop's deletion, with its name (a crash test kills the process there).
 	std::function<void(std::string_view step)> drop_step;
+
+	// Test seam: called by each shutdown closer once it took its partition's snapshot, before it closes a group.
+	std::function<void()> close_step;
 
 	// The dropped indexes' files, moved out of their paths before anything of them is deleted, and the intents of the
 	// deletes in progress: `<journal>.deleted`.

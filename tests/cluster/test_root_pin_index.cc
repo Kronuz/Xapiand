@@ -113,8 +113,10 @@ struct Root {
 	}
 	void apply(const std::string& bytes) {
 		++at;
-		const auto t = sp::root{}.transaction({}, sg::entry{at, 1, cs::EntryKind::Command, bytes});
-		check(t && ix->apply(*t, strata::files::position{at, 1}).result == strata::verdict::accepted, "a prepared command applies");
+		// The operations view the root's decoded command and `bytes` until the apply returns.
+		sp::root root;
+		sp::index_type::transaction t;
+		check(root.transaction({}, sg::entry{at, 1, cs::EntryKind::Command, bytes}, t) && ix->apply(t, strata::files::position{at, 1}).result == strata::verdict::accepted, "a prepared command applies");
 		log.push_back(bytes);
 	}
 	void commit() {

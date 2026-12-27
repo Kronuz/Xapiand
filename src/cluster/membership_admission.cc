@@ -93,14 +93,14 @@ BootCheck check_hello(const Hello& h, std::uint64_t admitted, bool leading, bool
 
 bool DuplicateClock::ends(std::uint64_t by, std::uint64_t election, std::chrono::steady_clock::time_point now,
 						  std::chrono::steady_clock::duration retry) noexcept {
-	if (since && (by != from || (election != 0 && window != 0 && election != window))) {
+	// Another leader starts the clock again, and so does a named election other than the clock's: a
+	// start an unnamed refusal took (window 0) is provisional until the first named answer.
+	if (since && (by != from || (election != 0 && election != window))) {
 		since.reset();
 	}
 	if (!since) {
 		since = now;
 		from = by;
-		window = election;
-	} else if (window == 0) {
 		window = election;
 	}
 	return now - *since >= retry;

@@ -23,8 +23,8 @@
 
 #include "data.h"
 
-#include <algorithm>                              // for std::none_of
 #include <atomic>                                 // for std::atomic
+#include <cassert>                                // for assert
 
 #include "exception_engine.h"                     // for SerializationError
 #include "length.h"                               // for serialize_length()
@@ -349,15 +349,16 @@ Locator::unserialize(std::string_view locator_str)
 }
 
 
-std::string
-Locator::serialize() const
+void
+Locator::serialize_into(std::string& out) const
 {
 	if (size == 0) {
-		return "";
+		return;
 	}
-	std::string result;
-	result.append(serialize_string(ct_type.to_string()));
-	result.push_back(toUType(type));
+	// Its length, then its content type, type, place and bytes; each length is a few bytes, held inline.
+	const auto ct = ct_type.to_string();
+	const auto ct_length = serialize_length(ct.size());
+	std::string place[3];
 	switch (type) {
 		case Type::inplace:
 		case Type::lz4_compressed_inplace:
@@ -366,16 +367,22 @@ Locator::serialize() const
 		case Type::stored:
 		case Type::lz4_compressed_stored:
 		case Type::zstd_compressed_stored:
-			result.append(serialize_length(volume));
-			result.append(serialize_length(offset));
-			result.append(serialize_length(size));
+			place[0] = serialize_length(volume);
+			place[1] = serialize_length(offset);
+			place[2] = serialize_length(size);
 			break;
 		default:
 			THROW(SerializationError, "Bad data locator: Unknown type");
 	}
-	result.append(raw);
-	result.insert(0, serialize_length(result.size()));
-	return result;
+	const auto length = ct_length.size() + ct.size() + 1 + place[0].size() + place[1].size() + place[2].size() + raw.size();
+	out.append(serialize_length(length));
+	out.append(ct_length);
+	out.append(ct);
+	out.push_back(toUType(type));
+	for (const auto& p : place) {
+		out.append(p);
+	}
+	out.append(raw);
 }
 
 
@@ -449,37 +456,111 @@ Data::parse()
 }
 
 
-void
-Data::flush(const std::vector<Locator>& ops)
-{
-	// The kept locators in order: an op with no type (the main object) first, then the current locators no op
-	// replaces, then the other ops.
-	std::vector<const Locator*> kept;
-	for (const auto& op : ops) {
-		if (op.ct_type.empty() && op.size) {
-			kept.push_back(&op);
-		}
-	}
-	for (const auto& locator : locators) {
-		if (locator.size && std::none_of(ops.begin(), ops.end(), [&](const Locator& op) { return locator == op; })) {
-			kept.push_back(&locator);
-		}
-	}
-	for (const auto& op : ops) {
-		if (!op.ct_type.empty() && op.size) {
-			kept.push_back(&op);
-		}
+namespace {
+
+// The thread's record scratch (docs/design/indexing-allocations.md, L2): a packed object and a record built in it,
+// each kept to its capacity up to 1 MiB, taken by one record at a time and never across a suspension.
+struct RecordScratch {
+	std::string packed;
+	std::string record;
+	bool taken = false;
+};
+
+thread_local RecordScratch record_scratch;
+
+constexpr std::size_t SCRATCH_KEPT = 1 << 20;
+
+class ScratchLease {
+	RecordScratch& scratch_;
+
+public:
+	ScratchLease() : scratch_(record_scratch) {
+		assert(!scratch_.taken);   // a coroutine resumed on this thread inside another's record
+		scratch_.taken = true;
+		scratch_.packed.clear();
+		scratch_.record.clear();
 	}
 
-	// The new bytes are built apart from the ones the locators view, then parsed: every locator views them.
-	std::string bytes;
-	bytes.push_back(DATABASE_DATA_HEADER_MAGIC);
-	for (const auto* locator : kept) {
-		bytes.append(locator->serialize());
+	~ScratchLease() {
+		assert(&scratch_ == &record_scratch);   // released on the thread that took it
+		for (auto* s : {&scratch_.packed, &scratch_.record}) {
+			if (s->capacity() > SCRATCH_KEPT) {
+				std::string().swap(*s);
+			}
+		}
+		scratch_.taken = false;
 	}
-	bytes.push_back('\0');
-	bytes.push_back(DATABASE_DATA_FOOTER_MAGIC);
-	serialized = std::move(bytes);
+
+	ScratchLease(const ScratchLease&) = delete;
+	ScratchLease& operator=(const ScratchLease&) = delete;
+
+	std::string& packed() noexcept { return scratch_.packed; }
+	std::string& record() noexcept { return scratch_.record; }
+};
+
+// Packs an object into `out`, the bytes MsgPack::serialize returns.
+void
+pack_into(std::string& out, const MsgPack& object)
+{
+	struct Append {
+		std::string& out;
+		void write(const char* bytes, std::size_t size) { out.append(bytes, size); }
+	} append{out};
+	msgpack::pack(append, msgpack::object(object));
+}
+
+// Writes into `out` the record of `locators` with `ops`, then `last` when given, applied: the ops with no type (the
+// main object) first, then the locators no op replaces, then the other ops.
+void
+write_record(std::string& out, const Data::Locators& locators, const Data::Locators& ops, const Locator* last)
+{
+	const auto each_op = [&](auto&& f) {
+		for (const auto& op : ops) {
+			f(op);
+		}
+		if (last != nullptr) {
+			f(*last);
+		}
+	};
+	out.push_back(DATABASE_DATA_HEADER_MAGIC);
+	each_op([&](const Locator& op) {
+		if (op.ct_type.empty() && op.size) {
+			op.serialize_into(out);
+		}
+	});
+	for (const auto& locator : locators) {
+		bool replaced = false;
+		each_op([&](const Locator& op) { replaced = replaced || locator == op; });
+		if (locator.size && !replaced) {
+			locator.serialize_into(out);
+		}
+	}
+	each_op([&](const Locator& op) {
+		if (!op.ct_type.empty() && op.size) {
+			op.serialize_into(out);
+		}
+	});
+	out.push_back('\0');
+	out.push_back(DATABASE_DATA_FOOTER_MAGIC);
+}
+
+// Whether a record holds nothing to store: empty, an empty map or undefined.
+bool
+empty_record(std::string_view record) noexcept
+{
+	return record == DATABASE_DATA_EMPTY || record == DATABASE_DATA_MAP || record == DATABASE_DATA_UNDEFINED;
+}
+
+}  // namespace
+
+
+void
+Data::flush(const Locators& ops)
+{
+	// The new bytes are built apart from the ones the locators view, then parsed: every locator views them.
+	ScratchLease lease;
+	write_record(lease.record(), locators, ops, nullptr);
+	serialized.assign(lease.record());
 	parse();
 }
 
@@ -549,7 +630,7 @@ Data::flush()
 const std::string&
 Data::serialize() const
 {
-	if (serialized == DATABASE_DATA_EMPTY || serialized == DATABASE_DATA_MAP || serialized == DATABASE_DATA_UNDEFINED) {
+	if (empty_record(serialized)) {
 		static const std::string empty;
 		return empty;
 	}
@@ -585,31 +666,31 @@ Data::size() const
 }
 
 
-std::vector<Locator>::iterator
+Locator*
 Data::begin()
 {
 	return locators.begin();
 }
 
 
-std::vector<Locator>::iterator
+Locator*
 Data::end()
 {
 	return locators.end();
 }
 
 
-std::vector<Locator>::const_iterator
+const Locator*
 Data::begin() const
 {
-	return locators.cbegin();
+	return locators.begin();
 }
 
 
-std::vector<Locator>::const_iterator
+const Locator*
 Data::end() const
 {
-	return locators.cend();
+	return locators.end();
 }
 
 
@@ -639,7 +720,22 @@ Data::set_obj(const MsgPack& object, bool compress)
 	if (!compress) {
 		locator.type = Locator::Type::inplace;
 	}
-	locator.data(object.serialize());
+	ScratchLease lease;
+	pack_into(lease.packed(), object);
+	locator.data(std::string(lease.packed()));
+}
+
+
+std::string
+Data::record_with(const MsgPack& object) const
+{
+	ScratchLease lease;
+	pack_into(lease.packed(), object);
+	Locator main("");
+	main.type = Locator::Type::inplace;
+	main.data(std::string_view(lease.packed()));
+	write_record(lease.record(), locators, pending, &main);
+	return empty_record(lease.record()) ? std::string() : std::string(lease.record());
 }
 
 
