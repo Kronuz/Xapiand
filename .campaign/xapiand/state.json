@@ -19463,6 +19463,19 @@
       "id": "msg-1526",
       "notice": "skill landed 7bcb1e32da5e37ce6eaf21f957661b1ba0194fa3",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7bcb1e3 campaign: land rerun-chain (#70)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T12:32:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T12:32:40",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1527",
+      "notice": "skill landed 9e26507537faec16d36658e4a4b4d3183c928598",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:9e26507 campaign: land review-gates (#72)"
     }
   ],
   "pins": [
