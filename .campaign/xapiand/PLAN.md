@@ -435,6 +435,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D235 | 2026-12-27 | Owner (the lead's recommendation): for the release, speed-floor's query latency margin is 1.0x the final Xapian-only release at p50 and p99 (D198's 0.8x becomes the after-release target); its 1.25x indexing throughput and no-worse memory and disk stand. | speed-floor |
 | D236 | 2026-12-27 | Owner (the lead's recommendation, cert-ca-replace D17 option 1): cert-ca-replace's A1 covers calls with at most `drain_by` (30 s) left at a rotation, today's behavior; a longer started call (a 64 MiB upload slower than 0.47 s/MiB) is aborted at the rotation and its client retries. The 68-minute drain bound (option 2) is not built. | cert-ca-replace A1 |
 | D237 | 2026-12-27 | Owner (gate change, the lead's recommendation): freebsd.yml's .pkg job runs its ninja calls with `-j 4`; its dispatch ran out of memory three times on membership_root.cc while the test job's `--parallel 4` built. | master-rows-red |
+| D238 | 2026-12-29 | Owner, option (a) of reviews/request-deadline-architecture.md section 4: a write admitted before a stop waits for its turn by its own request deadline during a stop too (W4), not the 30 s turn timeout; one deadline, one rule. tests/test_node.cc:1470 is re-based so its turn comes within the deadline (5 s), and a second case shows a write past its deadline answers 503 while the node still exits 0 with nothing abandoned. | owner | request-deadline |
 
 ## Pending owner
 
