@@ -313,3 +313,123 @@ the new and corrected rows, D4, D5 (a), and the remainders.
   read probe.
 - The `await_asio` rows not on a request's path were read, not probed.
 - Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline design`.
+
+## Re-check (rounds 8-10, Xapiand:157341a98)
+
+Commit: 157341a98
+Verdict: APPROVE
+Date: 2026-12-29
+
+Scope: the quest's own commits since 6c0caedb5 (9999c01c8 round 8; 194a29c88 and 9b45b6660 round 9; 157341a98
+round 10), checked against the converge ruling, reviews/request-deadline-architecture.md sections 3 and 4, my last
+round's D6 and N10-N14, and PLAN D238. The evidence jobs ran at 24799258193, which differs from 157341a98 only in
+the journal.
+
+### Evidence I relied on
+
+- 261229-130808-bdfc86, the census at the code: 37 task waits, 93 uses, 168 rows, 0 failures. Its control passes
+  with `event-await` 5. N10's fails-without is 261227-160442-b866aa (census-line: the control reports `event-await`
+  4 and fails).
+- 261229-130803-c779c3, the gate: 225 matches, 168 rows, 0 failures, so no `open:` row is left.
+  261229-130805-73f7b0, its self-test: 24 cases, 0 failures.
+- 261229-130809-99ef2d, `async_check --strict`: 605 hits, 0 unclassified, 0 owed.
+- 261229-130756-1a4a73, record_read_deadline: passed. Its fails-without is 261229-130759-24650e, the record-stop
+  mutant (Xapiand:b23362399, which reads by `stopping()` alone and ignores `until`). The mutant fails all three
+  asks on `CHECK(!answered)`, `took < BUDGET + SLACK` and `count == 1`.
+- 261229-130801-dee9d9, root_read_deadline at the code: passed. Its round 9 fails-withouts are
+  261229-115538-f650bc (rpc-entry-fresh) and 261229-115541-071ec6 (read-token).
+- 261229-130814-37fdc9, the cluster check (3 and 5 nodes): exit 0.
+- D238: 261229-122652-16e3dd (let-finish) and 261229-122652-e180b3 (503), both at e040a282b, with fails-withouts
+  261229-115607-816d3a (grace-shortest, FAIL test_node.cc:1481) and 261229-115612-ffbaf2 (turn-no-deadline, FAIL
+  test_node.cc:1502). Between e040a282b and 157341a98, only src/cluster's pass-through signatures and their tests
+  change. pool.cc and test_node.cc do not change.
+
+### What I checked myself
+
+- D6, read: `ShardMap::answer` takes `until` (shard_map.cc:213). A lookup on the root leader passes its own
+  (shard_map.cc:384), and the served placement RPC passes `rpc_entry(*call).deadline()` (shard_map.cc:484). Every
+  leader read goes through `applied_until`, which arms a `task::deadline` on the group's loop under the loop's stop
+  (membership_root.cc:833-835), and then `read_by` with that token (membership_root.cc:709-714). The
+  `await_asio` rows (note:246-250, :345) now name that path. The open paragraph is deleted.
+- The consensus pin: 1f288fc is on consensus origin/main. Its `Incoming::deadline` is the caller's `timeout_ms`
+  capped by `max_call_deadline` (1 h by default), anchored at receipt (consensus include/consensus/transport/rpc.h:321-333).
+  So `rpc_entry` is bounded by the caller's own deadline, with a hard cap.
+- Every new bound and wait has a required parameter:
+  - `read(token, local)`, `read_by(fn, token)`, `applied(fn, token)` and `applied_until(fn, until)` in Group;
+  - `index_at`, `paths`, `tombstones`, `replace_attributes` and `cluster_record` in RootRecords;
+  - `ShardMap::answer`;
+  - `ca_status`, `ca_replace`, `ca_record`, `mint_token` and `list_tokens` in Node;
+  - `answer`, `issue`, `mint` and `list` in Joins.
+
+  None of these has a default. `ControlRequest::bound` is a `WaitBound`, which has no default constructor, so a
+  ControlRequest cannot exist without a bound (control.h:44, control.cc:96). The time-point layer under the
+  WaitBound entry is the existing shape (section 3: raw time points in cluster signatures are out of scope). The one
+  hand-built time point is N15.
+- `control_entry()` is justified. A control request has no HTTP `Request` for `bound_of`, and its client, the local
+  CLI, carries no deadline. It is `request_budget` (8 s, deadline.h:42) from the parse of the head
+  (control.cc:170). That is the bound the server's `route` passes down (server.cc:459) and that the round 9 control
+  case tested (261229-122652-78e3c0; mutant control-5s answers at 5.1 s). It is the old argument-free
+  `rpc_entry` body under an honest name. Its shape is weaker than the other makers (N16).
+- The new `unrequested` sites, read:
+  - `Joins::request` (joins.cc:64): its only caller is the transport's `join` hook (node.cc:155), a joining node's
+    handshake. No client request or RPC with a deadline reaches it. A relayed join reaches the leader as an RPC,
+    whose `serve` now passes `rpc_entry(*call)` (joins.cc:182).
+  - The CA driver's `record` hook (node.cc:360) runs on the driver's tick. `ca_replace` reads the record by its own
+    `until` (node.cc:623), proposes `ca_begin`, and answers without waiting on the driver's hook.
+
+  Both are honest, and each has a row (note:201, :358).
+- The stop-only reads are not on a request's path:
+  - The node record re-read (membership_root.cc:814) is called only from membership_node.cc:878.
+  - The repair pass (membership_root.cc:1212-1220) and the refresh (membership_root.cc:1402) are spawned, and no
+    request awaits them.
+  - The open's read (membership_root.cc:1324) runs at start.
+- D238, read: `turn_deadline` (pool.cc:378-387) has no branch for a stop, so a write's turn ends at
+  `min(turn_timeout, request deadline)` during a stop as at any other time, as ruled. The 503 case
+  (test_node.cc:1491-1508) checks exit 0, `PUT_ANSWER HTTP/1.1 503`, and neither abandon line. The let-finish case
+  is re-based to a 5 s release and checks a 2xx answer and the restart's read.
+- A probe, d238_timeline.sh (job 261229-132846-beed76), prints the 503 case's child log with its times. It was still
+  queued when I wrote this, and nothing here rests on it.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D6 | no | gap | this branch | Closed. On the root leader the answer's reads end by the asker's `until`: a lookup's own, or a served RPC's `rpc_entry`. A create's and an attributes replace's quorum waits are strata's own, as their rows say. | shard_map.cc:213, :384, :484; membership_root.cc:709-714, :833-835; note:231, :246-250, :345; 261229-130801-dee9d9, fails without 261229-115541-071ec6, 261229-115538-f650bc | none | a wait a request reaches that does not end by its bound | round 7 (6c0caedb5) |
+| N10 | no | gap | this branch | Closed. Sites are keyed by file, line and column, and the control has two awaits on one line. | tests/test_request_deadline_census.py:127, :135, :142; 261229-130808-bdfc86, fails without 261227-160442-b866aa | none | the census lists every task wait | round 7 |
+| N11 | no | nit | this branch | Closed. The four limits are in the note and in the census docstring. | note:161-168; tests/test_request_deadline_census.py:12-15 | none | the census lists every task wait | |
+| N12 | no | nit | this branch | Closed. The rule names a shared load's joiner that ends by the leader's bound. | note:184-185 | none | one shape per mechanism | |
+| N13 | no | nit | this branch | Closed. The gate, its self-test and the census are registered only under Clang with Ninja (census timeout 900 s). | CMakeLists.txt:1951-1956 | none | | |
+| N14 | no | nit | this branch | Closed. The journal's A8 row cites slip2 as a probe, not as evidence. | journal, A8 row | none | the remainders stated in the ruling are enforced | |
+| N15 | no | nit | this branch | `create_index` calls `index_at(path, Clock::time_point{}, true)`: a hand-built epoch, unused because `here` reads `own`. A required bound filled with a dummy reads as one that is not. If `here` were flipped, the read would end at once, failing safe. | membership_root.cc:854-859, :885 | Split into `own_index_at(path)` and `index_at(path, until)`, or drop the `here` overload's `until`. | A6 | round 9 |
+| N16 | no | nit | this branch | `WaitBound::control_entry()` takes no argument, so any code can mint a fresh 8 s bound. The gate matches its body's `now() + request_budget` (note:192), not its calls, while `unrequested` is counted per file (D5). There is one call today, at the arrival. | deadline.h:68, :92-95; control.cc:170 | Have it take the control session or its arrival, or count `control_entry(` per file like `unrequested`. Typed-waits is the natural place. | A6 | round 9 |
+| N17 | no | nit | this branch | `membership::held_read`, a test seam, is an unconditional global in a production header. Each leader read takes its mutex and copies a shared_ptr. The cost is small, but a test hook sits on the release path. | membership_root.h:179-198; membership_root.cc:709-712 | Compile it only in test builds, as the `ca_held` holds are, or leave it with a note. | | round 9 |
+| N18 | no | nit | this branch | record_read_deadline calls Node's APIs directly. That server.cc passes `r.bound.deadline()` on to `ca_status`, `ca_replace` and `list_tokens` is checked by reading only. The control case covers only `at_leader`'s wait. | server.cc:356-361, :421-446, :501-505; test_cluster_node.cc:2572-2623 | Optional: a control-socket case with a held read, or leave it to typed-waits' compile check. | | |
+| N19 | no | nit | this branch | D238's 503 case does not restart the node to show that the 503'd write is absent. The let-finish case does restart, to show its write is present. | test_node.cc:1491-1508 | Optional: restart and check that the document is absent. | | |
+| N7 | no | nit | this branch | Stands, as the ruling rates it. Also, `read_by(` and `applied_until(` are not gate patterns, so D4's lambda rule no longer reaches the root reads' lambdas. Those lambdas are plain functions, and the census sees any task wait in them. | tests/test_request_deadline_waits_selftest.py:86-89 | None now: typed-waits. | the wait gate matches what it claims | |
+| N1 | no | nit | this branch | Unchanged. | search_views.cc:177-183 | As before. | A6 | |
+| N2 | no | nit | main | Unchanged. | shard_map.h:141, shard_map.cc:681 | As before. | fixed bound on a request path | |
+| N3 | no | nit | main | Unchanged. | node.h:147, membership_root.h:226 | As before. | A6 | |
+| N6 | no | nit | this branch | Unchanged; N12 states it in the rule. | note, schemas_lru.cc rows | As before. | one shape per mechanism | |
+
+### Answers to the lead's questions
+
+1. Yes. D6 is closed in code and in the rows (shard_map.cc:213/:384/:484, membership_root.cc:833-835), with a
+   killing test. N10 is closed with the control as its fails-without, and N11-N14 are closed at the lines above.
+2. Yes. Every new wait and bound parameter is required, and `ControlRequest` cannot be built without a `WaitBound`.
+   The one dummy bound is N15. `control_entry()` is justified: a control request has no HTTP `Request`, and its
+   client carries no deadline. It is bounded by `request_budget` from the head's arrival. Its argument-free shape is
+   N16. Both `unrequested` sites are honest: the transport's join hook (a joining node's handshake) and the CA
+   driver's tick. Neither is reachable from a request that has a bound. The relayed join RPC and the control routes
+   carry their own bounds.
+3. No. The census at the code lists 37 waits and 93 uses with 0 failures, so every listed wait has a row. The gate
+   has 0 failures and no `open:` row, and async_check has 0 unclassified.
+4. Yes. The turn wait keeps the request's deadline during a stop (pool.cc:378-387), with no second source of time.
+   The 503 case answers 503, and the node exits 0 with neither abandon line. Its mutant (turn-no-deadline) fails it.
+
+### Not run
+
+- The D238 timeline probe (261229-132846-beed76) was queued when this was written. The verdict rests on the round 9
+  D238 jobs above.
+- CI at the head: not checked. It is A7's, and the tool gates landing on it.
+- A held read through the control socket (N18) was not probed.
+- Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline design`.
