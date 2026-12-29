@@ -56,6 +56,7 @@ deadline and +1 deadline token.
    261229-130759-24650e; root_read_deadline 261229-130801-dee9d9 (A3, its code changed); gate (must exit 0, no open
    rows) 261229-130803-c779c3 (A4, A8); self-test 261229-130805-73f7b0 (A4); census 261229-130808-bdfc86 (A8);
    async_check --strict 261229-130809-99ef2d; cluster check 261229-130814-37fdc9 (A1).
+   All queued at 13:23 behind another quest's strict job waiting on slot-truth's light holds; run ended there.
 
 0. Round 9 at Xapiand:9b45b6660, all ended (exit 0 each; the gate probe exit 1 on the cluster_record row only;
    census 0 failures; self-test 24 cases):  root_read_deadline
