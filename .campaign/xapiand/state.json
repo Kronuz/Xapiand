@@ -19618,6 +19618,19 @@
         "todo": "2bc43398"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261229-143741-feff4a and 261229-143742-15a766, which passed 2 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:05:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:05:57",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; the round-counter fix, not installed yet",
+      "id": "msg-1538",
+      "notice": "skill landed 7533c2e632db03398d8efab339b86d9d40c6d488",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7533c2e campaign: land merge-keeps-evidence (#75)"
     }
   ],
   "pins": [
