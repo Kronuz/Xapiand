@@ -36471,6 +36471,8 @@
     "footprint-regression": {
       "accepted": {},
       "after": [],
+      "base": "36b440cd0d44d2b34e4f8644d15af6e0e5cc9039",
+      "branch": "quest/xapiand/footprint-regression",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -36490,9 +36492,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T15:54:08"
+      "updated": "2026-12-29T15:54:17",
+      "worktree": "../Xapiand-wt/xapiand/footprint-regression"
     },
     "format-14-kv": {
       "accepted": {},
