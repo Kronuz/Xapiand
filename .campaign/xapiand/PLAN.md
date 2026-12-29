@@ -440,6 +440,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D240 | 2026-12-29 | Owner (gate change, the lead's recommendation): the Functional E2E (docs) job builds with `ninja -j3`, as the main build does (D232); unbounded, the runner was killed with exit 143 three times. | owner | ci.yml |
 | D241 | 2026-12-29 | Owner (the lead's recommendation): quest typed-waits runs after the release (D233); request-deadline's census and gate are the release's net. | owner | typed-waits |
 | D242 | 2026-12-29 | Owner (the lead's recommendation): the campaign's records stay on Xapiand's main until after the release; `campaign migrate` also waits on campaign-v3's meta-off-main fixes. | owner | campaign |
+| D243 | 2026-12-29 | Lead: speed-floor's A3 measures peak memory as macOS physical footprint (`ri_lifetime_max_phys_footprint`) and Linux cgroup `memory.peak`, for both arms alike; RSS also counts freed-but-resident malloc pages, so it is reported beside it, not judged. | lead | speed-floor |
 
 ## Pending owner
 

@@ -11,7 +11,7 @@ The release candidate (Xapiand on strata, S) beats the final Xapian-only release
 
 - A1 Indexing: S's documents per second to searchable is at least 1.25x X's (D198), on the closing harness's indexing workload, five rounds, median with spread: a job tagged `--for A1` at the release candidate.
 - A2 Queries: S's p50 and p99 latency on the harness's query mix are each at most 1.0x X's (D235; D198's 0.8x is the after-release target): a job tagged `--for A2`.
-- A3 Memory and disk: S's peak RSS and index bytes are no worse than X's: a job tagged `--for A3`.
+- A3 Memory and disk: S's peak memory and index bytes are no worse than X's, peak memory read the same way for both arms: macOS `ri_lifetime_max_phys_footprint` (proc_pid_rusage), Linux cgroup `memory.peak`; peak RSS reported beside it (D243): a job tagged `--for A3`.
 - A4 Platforms: A1-A3 on macOS (APFS) and a local Linux VM; a miss on either is a miss.
 - A5 [artifact] `docs/perf/speed-floor.md`: the table, the commits of S and X, the hosts, and losses stated as losses.
 
