@@ -62183,19 +62183,12 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-16T12:51:18",
       "provides": [],
-      "reason": "D231: C-wiki's 0.8x waits for the fixed-cost cut and the engine quests engine-stage-split names",
       "repo": ".",
       "risk": "low",
-      "status": "blocked",
+      "status": "active",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "until": [
-        "query-fixed-cost",
-        "engine-stage-split",
-        "retired-segments-linger"
-      ],
-      "updated": "2026-12-24T23:26:50",
+      "updated": "2026-12-29T12:40:40",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
