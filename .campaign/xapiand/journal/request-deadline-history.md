@@ -111,3 +111,93 @@ Doing entries trimmed from the journal, oldest first.
   test_a_stale_leave_keeps_a_recreated_index needs two leaves, which the ack's stamp orders.
 - N-h: each fan_view relay takes what remains (the journal's design); test seam XAPIAND_PART_VIEW_DELAY="K=MS" delays
   the serving of shard K's info part.
+
+## Doing and Next, rounds 7-8
+
+- Round 8, the design re-check of 6c0caedb5 (reviews/request-deadline-design.md, last section), no change in src:
+  D6: the 6 request-path `await_asio` rows (9 waits) say the lookup's bound holds where a remote root answers; on the
+  root leader `ShardMap::answer` takes no deadline and the root group ends the wait. The open rows' text (note, the
+  `read_applied` row and "Open rows") covers that path, and so does the carrier below (item 2). N10: the census keys a
+  site by file, line and column; its control has a line with two awaits (CONTROL_WANTS event-await 5). N11: four limits
+  in the note and the census's docstring. N12: the rule's first category names a shared load's joiner on a write.
+  N13: the `add_test` line (below) is for Clang and Ninja only. N14: A8 cites slip2 as a probe.
+
+- Round 7, the converge ruling's increment (reviews/request-deadline-architecture.md section 4, items 1-5), no
+  change in src:
+  1. Claim: the note's gate section and the gate's docstring say the gate is a regression net (matched lines and
+     rows agree, an `open:` row fails, nothing about a wait written another way); completeness is the census's.
+  2. tests/test_request_deadline_census.py: the architect's census.py made a test. EXPECTED counts by kind and file
+     (37 waits: 13 event awaits, 5 locks, 4 sleeps, 15 `await_asio`; 40 empty tokens, 8 deadline tokens, 2 armed
+     deadlines, 4 cancel callbacks); each wait must lie on a matched line one row names; the task include path comes
+     from the build's commands; its scratch is BUILD/request_deadline_census. Rows: the 15 `await_asio`, the relay's
+     push (pattern `co_await .*push(`), every `unrequested` line (D5) and each asio timer: 113 rows to 161.
+  3. Rows made true: lua `resident_lock.lock(token)` an exclusion (the turn token is empty on a write); the
+     schemas_lru joiners end with the leader's load on a write; the proposal (N9) a local append (exclusion) plus a
+     library's own quorum wait. The rule's fourth category: a library's own wait, its end named.
+  4. D4: `matches` reports each pattern match on its own line (one per line); a row names the matched lines whose
+     statement from that line on holds its key. Rekeyed: node.cc `return r.get()` (was hidden in its joined
+     statement), membership_node.cc interval ×3, shard.cc's chore turn and autocommit commit. D5 (a): `unrequested`,
+     `await_asio`, `steady_timer>(` with a duration, `expires_after(`/`expires_at(`. Self-test: 7 new cases (two
+     D4 lambdas, unrequested on a request path, two asio timers, `await_asio`, an awaited push); 24 cases. Patterns
+     frozen.
+
+Next:
+
+0. Round 8 at Xapiand:9999c01c8: local runs (gate: 215 matches, 161 rows, exactly the two open rows fail, the
+   `read_applied` row now also naming the leader path; self-test 24 cases; the census control 5 event awaits). Jobs:
+   census 261227-160438-792b77 (A8); its mutant mutant/request-deadline/census-line (sites keyed by line only, the
+   control then reports 4) 261227-160442-b866aa; self-test 261227-160446-ecc442; gate probe 261227-160447-1ef610
+   (expected exit 1: only the open rows).
+
+1. Round 7 at Xapiand:6c0caedb5: local runs passed (census 37 waits, 0 failures; gate 215 matches, 161 rows, only the
+   two open rows fail; self-test 24 cases). Mutants: mutant/request-deadline/census-hide (the Placement row removed),
+   gate-r6 (the gate of 119abc032). Jobs: census 261227-152518-3e12f5, its mutant 261227-152523-260b71; self-test
+   261227-152526-2adda7, its mutant 261227-152529-b3e735; probes slip2 261227-152531-d8a8ae, gate
+   261227-152532-fa59b8. All ended as expected: census 0 failures (37 waits, 91 uses, 161 rows); census-hide
+   `FAIL census: src/manager.cc:1871 await-asio-no-token: a wait named by 0 rows`; self-test 24 cases, 0 failures;
+   gate-r6 7 FAIL lines (the D4 and D5 cases); slip2 8 SLIPPED, all N7 spellings (nits under the ruling), its D4
+   lambda and D5 cases caught; the gate fails only on the two open rows.
+
+## Rulings, rounds 5-7
+
+- Round 7, census: only the six wait kinds need a row; empty tokens, armed deadlines, deadline tokens and cancel
+  callbacks are counted (EXPECTED), and the wait an empty token feeds has the row (the architect's 9). A new empty
+  token fails the count until EXPECTED moves.
+- Round 7, http_relay.cc:89: a row needs a matched line, so the gate matches an awaited `push(` (one site in src);
+  the other `->push(` calls are not awaited. A name, like `read_applied(`, added before the freeze.
+- Round 7, D4: a match's key text is its statement from the match's line on, so a key on a continuation line still
+  names it and a wait inside a lambda is not named by the call's row.
+- Round 7, N9: the rule's fourth category, "a library's own wait, ended by that library's mechanism, named", for
+  strata's quorum wait; the placement is an exclusion.
+- Round 6, R2: the save's gate is an `enter` the requester takes before it posts the save (with its bound), not one
+  the detached work takes: a work posted late would enter after a delete that ran meanwhile. The requester holds the
+  path's write already, so the enter is immediate; the hold lives in `save_and_publish`'s frame (a shared_ptr: the
+  flight's load is copied).
+- Round 6, gate: matching is per statement (a line joined while a parenthesis is open, 8 lines at most); a matched
+  statement must be named by exactly one row; future names come from the same file's declarations (a global set
+  matched unique_ptr `.get()`s), events and SingleFlights from any file's; an event name followed by `(` is a call.
+  SingleFlight declarations are found in every declarator form; the declaration itself is not a row.
+- Round 6, commit join: it waits as a turn would (`turn_deadline(bound)`, the turn timeout or the request's
+  deadline, and its token), so the join and the turn share one bound; past it busy, as the turn's.
+- Round 6, R5: the token is the turn holder's own (`cancel`, the request's), not a deadline: the placement is a
+  local append whose cancel leaves the outcome unknown, so `unapplied_` makes the next holder catch up. No test:
+  no seam outside consensus holds a placement, and strata's quorum wait after it takes no token.
+
+- Round 5, g1-wake: the seam is a second `index_delete::Seam`, `counted`, awaited once per gate delete after its count
+  and before its first check (a no-op unset); the test holds the delete there past its 200 ms deadline while a write
+  queues behind it, so only the leave's own wake can wake the write.
+- Round 5, W2: one mechanism, `SingleFlight::join(key, load, probe, post, token)`: the first caller posts the work to
+  the pool's control loop (`DatabasePool::post_detached`), every caller waits by its own token; with no loop the first
+  caller runs it inline (shutdown). The work's `Lead` is its parameter, so a frame destroyed unrun still ends the
+  flight. `run` keeps its inline leader for schemas_lru and the leave.
+- Round 5, W2: a save is per request content, so it is a flight of its own (`settings_own`, keyed by a number): no
+  other request joins it. A reload (after a version conflict) is the same: it wants the settings as they are now.
+  The save's work stores into the cache (with the request's epoch), so a request answered 503 still sees it land.
+- Round 5, W2: `resolve_index_settings` and `IndexResolverLRU::resolve_index_endpoints` take a required
+  `cluster::WaitBound` (A6's class); manager passes the resolve's bound, tests `unrequested`; test_request_deadline.cc
+  asserts no call without one compiles. The requester's token is `task::deadline` on its host, as pool.pin's; past it
+  `busy` (503 Retry-After).
+- Round 5, W2: `waiting()` counts a join's first caller too: test_concurrent_first_uses waits for N, not N - 1.
+- W1 (lead ruling 3): met by the token `caught_up` passes; the apply after the probe never parks (consensus settles a
+  read only once applied >= read index; strata reports applied after its apply). Note: request-deadline.md "The
+  apply after a read's probe".
