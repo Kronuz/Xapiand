@@ -1,7 +1,7 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:9b45b6660 (code); master 8bdfae7a7 merged at 09d57d077 (ci.yml only, D239/D240).
-  Round 9's jobs all ended as expected: plain ones pass; the gate fails only on the cluster_record row (Blocked on).
+State: ready for review at Xapiand:157341a98 (code; round 10, the cluster_record row); master 1aeb91c06 merged at
+  e380c6365 (campaign files only).
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -10,6 +10,20 @@ Each criterion's mechanism and sites: docs/mechanisms/request-deadline.md (the h
 paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-history.md (rounds 7-8 there too).
 
 ## Doing
+
+Round 10 at Xapiand:157341a98 (the lead's option (a) for cluster_record):
+1. `RootRecords::cluster_record(until, done)`, required; its read by `applied_until` (until or the loop's stop).
+2. Callers: server.cc's control routes pass `r.bound.deadline()` to Node's `ca_status`, `ca_replace`, `ca_record`,
+   `mint_token`, `list_tokens` (each takes `until`), and on to Joins' `mint`, `list`; the join RPC passes
+   `rpc_entry(*call).deadline()` to `issue`; a joiner's transport ask (`Joins::request`) and the CA driver's hook
+   `unrequested.deadline()`.
+3. Gate: the open row is gone (the read goes through `read_by`'s row, its text extended); rows for the two
+   `unrequested` sites; `driver().state(` ×6. Self-test's D4 anchor moved to joins.cc's await_asio lambda.
+4. Test `cluster_server_record_read_deadline` (test_cluster_node.cc): each root read held 3 s in the seam;
+   list_tokens, mint_token, ca_record at node 1 answer nothing in 300-302 ms, one read ended by its token each.
+   Mutant mutant/request-deadline/record-stop (Xapiand:b23362399): the read by the stop alone.
+Local (quiet light): record_read_deadline, root_read_deadline, join, first_token, cert_renewal issued pass; gate 225
+matches, 168 rows, 0 failures; self-test 24 cases, 0 failures.
 
 Round 9 at Xapiand:194a29c88 (master 43ab64563 merged at 3f969c04f, no conflicts):
 1. A3 N-g: consensus pin 9093b49 to main 1f288fc (CI green there, run 52337666527; it holds ab917c9).
@@ -58,13 +72,9 @@ deadline and +1 deadline token.
 
 ## Blocked on
 
-- A4's last open row: `cluster_record` (membership_root.cc) ends by the loop's stop only; its callers are outside
-  the set: src/cluster/node.cc (`ca_status`, `ca_replace`, `ca_record`, the CA driver hook) and src/cluster/joins.cc
-  (`issue`, `mint`, `list`). Options: (a) widen the set to node.cc, joins.cc (+ node.h, joins.h): `cluster_record(until,
-  done)` read by `applied_until`, the control routes pass `ControlRequest::bound` down through Node and Joins, the
-  join RPC its `rpc_entry`, the CA driver `unrequested`; (b) split it into a follow-up quest. Recommend (a): about
-  40 lines, one more test case (a `token list` with the record read held ends by its request's deadline). The gate
-  fails on this row until then.
+- File set: round 10 changes src/cluster/node.h, src/cluster/joins.h (the signatures option (a) named) and
+  tests/cluster/test_cert_renewal.cc (a `mint_token` call); tests/cluster/test_cluster_node.cc (round 9's and this
+  round's test) was outside already. Lead: add all four to the set.
 - No-gate's test does not catch its mutant, pre-existing: 261227-104124-79c736 at this quest, 261227-110220-d21234
   at master ff75da620 (`ok`); the write during the delete waits behind its tombstone, not the gate. F2 is
   index-delete's; the lead's call.
@@ -88,6 +98,12 @@ deadline and +1 deadline token.
 <pending>
 
 ## Rulings I made
+
+- Round 10, cluster_record takes `until` (a time point), as its siblings `index_at`, `paths`, `tombstones`: one shape
+  for the root's reads; `applied_until` always adds the loop's stop, so background callers pass `unrequested`'s
+  deadline (30 s) with the stop, not the stop alone.
+- Round 10, a joiner's transport ask (`Joins::request`) carries no deadline and no request waits on it:
+  `unrequested`, its row naming the joiner's handshake.
 
 - Round 9, control route: the control socket has no HTTP `Request`, so `bound_of` cannot make its bound: a fifth
   maker, `WaitBound::control_entry()`, request_budget from the head's arrival (as `bound_of` from a body's end).
