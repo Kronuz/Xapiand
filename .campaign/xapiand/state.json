@@ -379,10 +379,10 @@
       }
     },
     "request-deadline": {
-      "at": 1798405394.9224691,
+      "at": 1798576571.3087192,
       "base": {
         "correctness": 1,
-        "design": 2
+        "design": 4
       },
       "decisions": [
         {
@@ -395,11 +395,17 @@
           "at": "2026-12-27T15:03:16",
           "was": "converge request-deadline: its ruling waits for a design-lens APPROVE reviewed after it (`accept request-deadline design` and land wait for it), and a blocking design finding of class 'the wait gate fails on every new wait' again, after an earlier round's (new rounds refused). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Architecture review Xapiand:c806f3fa7: The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites at this code are A4's table, and their completeness is shown by the compiler, not by patterns: the census (tests/test_request_deadline_census.py; reviews/request-deadline-architecture.md, job 261227-145225-2d1e1a) lists every task wait and every empty token in src, and each has a row. The wait gate is a regression net: it fails when the table and the tree disagree on a statement its patterns match and claims nothing about a wait written another way; \"a new unbounded wait cannot land\" is withdrawn. One increment lands here with no change in src: the claim restated, the census committed, rows for the 15 `await_asio` waits and the relay's push, three rows made true, D4 and D5 (a) fixed with their self-test cases. After it a shape that slips the patterns is a nit; a wait in src with no row is blocking. The design that ends the class is quest typed-waits (after the release, D233): src waits only through src/wait.h, whose waits take an `Until` made from a `WaitBound`, so the compiler rejects a wait with no bound; it deletes this gate. Remaining here: A3 N-g, A4's two open rows, the allowlist rows, and the owner's call on test_node.cc:1470.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "99aff8614ab1c89dc054295cce4f82ebe4275734",
+          "at": "2026-12-29T14:36:12",
+          "was": "converge request-deadline: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Architecture confirmation Xapiand:99aff8614 at Xapiand:157341a98: the ruling of Xapiand:338bfad99 stands unchanged. Rounds 8-10 closed its own remainders (A3 N-g, A4's two open rows, allowlist rows, D238) with no new wait primitive (census 261229-130808-bdfc86: 37 waits), gate patterns unchanged, no second mechanism; design approved. Nothing after 157341a98 changes the quest's code: the '6 evidence rounds' are reruns at journal-only heads and two one-commit revert mutants (Xapiand:2c0eb5580, Xapiand:ae71f9e55), the tool's false count (campaign-v3 msg-1531). Remaining: evidence, CI, the correctness re-check.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 7,
+      "evidence": 13,
       "ruling": {
-        "text": "Architecture review Xapiand:c806f3fa7: The class is one: a wait a request or RPC can reach that does not end by that request's bound. Its sites at this code are A4's table, and their completeness is shown by the compiler, not by patterns: the census (tests/test_request_deadline_census.py; reviews/request-deadline-architecture.md, job 261227-145225-2d1e1a) lists every task wait and every empty token in src, and each has a row. The wait gate is a regression net: it fails when the table and the tree disagree on a statement its patterns match and claims nothing about a wait written another way; \"a new unbounded wait cannot land\" is withdrawn. One increment lands here with no change in src: the claim restated, the census committed, rows for the 15 `await_asio` waits and the relay's push, three rows made true, D4 and D5 (a) fixed with their self-test cases. After it a shape that slips the patterns is a nit; a wait in src with no row is blocking. The design that ends the class is quest typed-waits (after the release, D233): src waits only through src/wait.h, whose waits take an `Until` made from a `WaitBound`, so the compiler rejects a wait with no bound; it deletes this gate. Remaining here: A3 N-g, A4's two open rows, the allowlist rows, and the owner's call on test_node.cc:1470."
+        "text": "Architecture confirmation Xapiand:99aff8614 at Xapiand:157341a98: the ruling of Xapiand:338bfad99 stands unchanged. Rounds 8-10 closed its own remainders (A3 N-g, A4's two open rows, allowlist rows, D238) with no new wait primitive (census 261229-130808-bdfc86: 37 waits), gate patterns unchanged, no second mechanism; design approved. Nothing after 157341a98 changes the quest's code: the '6 evidence rounds' are reruns at journal-only heads and two one-commit revert mutants (Xapiand:2c0eb5580, Xapiand:ae71f9e55), the tool's false count (campaign-v3 msg-1531). Remaining: evidence, CI, the correctness re-check."
       }
     },
     "stop-registry-task": {
@@ -58908,7 +58914,7 @@
       "risk": "high",
       "status": "review",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-29T14:20:11",
+      "updated": "2026-12-29T14:36:12",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
