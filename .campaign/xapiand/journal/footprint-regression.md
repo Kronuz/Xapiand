@@ -25,6 +25,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Per point, a strict A/B after its build (slot footprint-ab): e586 vs point vs head, 5 rounds:
   924d44475 261229-161828-2d632a, 072dd4b2d 261229-161831-f8257a, 862551892 261229-161834-6b5188,
   2f212c92c 261229-161837-eb25f7. Out: ~/.scratch/xapiand/footprint-regression/ab-<point>.
+  Strict waits on the CPU speed limit (58-66%), so each point also gets a light A/B as 0517e3 ran
+  (abl-<point>): 924d44475 261229-163531-14874a, 072dd4b2d 261229-163908-48c2b1, 862551892
+  261229-163910-99efa0, 2f212c92c 261229-163912-cfe41a.
+- 14874a: e586 137.2-144.0 (median 142.0), 924d44475 142.8-150.9 (149.1), head 176.5-188.3 (178.1)
+  MiB. The jump is after 924d44475; 924d44475 may hold a small (~6 MiB) step, overlapping.
+- build.sh switched to one incremental lane (build-924d44475) for the queued builds: 31 min cold.
+- Probe 261229-163939-98ed89: footprint categories every 0.5 s, e586 vs head (probe.sh).
 
 ## Next
 
@@ -54,5 +61,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- Footprint A/Bs run at light, as 0517e3 did and measurement.md gives for memory; strict ones queued
+  first still run and are read as extra samples.
 
 <Decisions inside the quest's scope, so the reviewer can check them.>
