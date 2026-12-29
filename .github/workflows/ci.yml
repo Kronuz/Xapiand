@@ -88,7 +88,7 @@ jobs:
   sanitizer-tests:
     name: Unit tests under ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     # ctest under each sanitizer, asserts on (D57: sanitizers are CI's job). Debug plus -O1, as in
     # strata's CI: CMakeLists.txt sets the RelWithDebInfo flags to -O2, and Debug adds no -O level.
     strategy:
@@ -220,7 +220,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DLTO=OFF
           ccache -z
-          ninja -C build
+          ninja -C build -j3
       - name: ccache stats
         if: always()
         run: ccache -s

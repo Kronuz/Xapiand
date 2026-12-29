@@ -436,6 +436,10 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D236 | 2026-12-27 | Owner (the lead's recommendation, cert-ca-replace D17 option 1): cert-ca-replace's A1 covers calls with at most `drain_by` (30 s) left at a rotation, today's behavior; a longer started call (a 64 MiB upload slower than 0.47 s/MiB) is aborted at the rotation and its client retries. The 68-minute drain bound (option 2) is not built. | cert-ca-replace A1 |
 | D237 | 2026-12-27 | Owner (gate change, the lead's recommendation): freebsd.yml's .pkg job runs its ninja calls with `-j 4`; its dispatch ran out of memory three times on membership_root.cc while the test job's `--parallel 4` built. | master-rows-red |
 | D238 | 2026-12-29 | Owner, option (a) of reviews/request-deadline-architecture.md section 4: a write admitted before a stop waits for its turn by its own request deadline during a stop too (W4), not the 30 s turn timeout; one deadline, one rule. tests/test_node.cc:1470 is re-based so its turn comes within the deadline (5 s), and a second case shows a write past its deadline answers 503 while the node still exits 0 with nothing abandoned. | owner | request-deadline |
+| D239 | 2026-12-29 | Owner (gate change, the lead's recommendation): ci.yml's sanitizer unit job's timeout goes from 120 to 180 minutes; ASan runs took 67-113 min and hit the 120 cap twice. Splitting the job is after the release. | owner | ci.yml |
+| D240 | 2026-12-29 | Owner (gate change, the lead's recommendation): the Functional E2E (docs) job builds with `ninja -j3`, as the main build does (D232); unbounded, the runner was killed with exit 143 three times. | owner | ci.yml |
+| D241 | 2026-12-29 | Owner (the lead's recommendation): quest typed-waits runs after the release (D233); request-deadline's census and gate are the release's net. | owner | typed-waits |
+| D242 | 2026-12-29 | Owner (the lead's recommendation): the campaign's records stay on Xapiand's main until after the release; `campaign migrate` also waits on campaign-v3's meta-off-main fixes. | owner | campaign |
 
 ## Pending owner
 
