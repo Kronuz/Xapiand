@@ -62618,12 +62618,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-29T17:50:21",
       "provides": [],
+      "reason": "the gate run measures the release candidate (macOS and a local Linux VM, exclusive where ranges straddle) after cluster-gate and the footprint fix; dry run 2's standing is in docs/perf/speed-floor.md",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-29T12:40:40",
+      "until": [
+        "cluster-gate",
+        "footprint-regression"
+      ],
+      "updated": "2026-12-29T17:50:21",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
