@@ -49,6 +49,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   pools' chunks (BUILDER_KEPT checks the document's held_bytes, not the pool's), per worker thread.
 - Lane 3 (slot footprint-lane3): fad1a76b1 (S2 end) 261229-173241-d11172 -> A/B 261229-173242-0cf6bb;
   f26cd00ee (S3) 261229-173244-3b428c -> A/B 261229-173247-828c28.
+- 072dd4b2d good: light 48c2b1 142.3-151.3 (e586 140.6-147.4), strict f8257a 131.9-144.7 (e586
+  131.2-147.5). 1c0fcfde9 bad: light a6006c 160.1-171.9 (e586 142.5-156.4, head 163.1-187.7).
+  The first bad commit is in S2..S5a (db8c9f408..1c0fcfde9); lane 3 splits it at S3.
+- MSL peak at head: 31.0 MiB live in unsynchronized_pool_resource::__allocate_in_new_chunk under
+  Schema::index -> intern (the Builder's pool), 20.5 MiB in Region::block.
 
 ## Next
 
