@@ -12,15 +12,23 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Bisect step (A1). Baseline e5864abe0 (= landing f50edad99 in src) and head 1aeb91c06 (master in
+  b0df74f65) binaries are clone-copied from speed-floor's build-S-e586 / build-S into
+  ~/.scratch/xapiand/footprint-regression/bin/. Builds: `build.sh SRC NAME` there (Release, Ninja,
+  deps cloned from speed-floor's deps-S), one light job per point with `--ref P=<commit>`.
+  Measurement: speed-floor's harness/bench/footprint_ab.sh at 44243826 (`--ref FL`), harness at
+  ec4e6d93 (`--ref CH`), C-wiki 50000 docs, rounds rotated, under strict.
+- Round 1 builds at the suspect landings' edges: 924d44475 (before log-full-turn) 261229-155954-ac3871,
+  072dd4b2d (log-full-turn) 261229-155956-c7a05b, 862551892 (before indexing-allocations)
+  261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe.
 
 ## Next
 
-1. <step>
+1. When round 1's builds end: one strict footprint job over e586, the four points and head.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
