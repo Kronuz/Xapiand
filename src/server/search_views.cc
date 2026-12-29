@@ -164,7 +164,7 @@ static task::task<size_t> resolve_index_endpoints(Request& request, const query_
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
-	return std::max(request.begins, request.received) + cluster::request_budget;
+	return request.begins + cluster::request_budget;
 }
 
 // The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
@@ -1292,7 +1292,6 @@ index_streamed_blob(Request& request, DatabaseHandler& db_handler, const MsgPack
 {
 	RequestChunks body(request);
 	auto blob = co_await db_handler.upload_stored(document_id, request.content_length, body);
-	db_handler.part(bound_of(request));   // the body is complete: the work after it takes the deadline from its end
 	co_return co_await db_handler.index_uploaded(document_id, version, ct_type, blob, false);
 }
 
@@ -4092,7 +4091,6 @@ Request::read_chunk(std::string& chunk)
 		co_return true;
 	}
 	if (ec == asio::error::eof) {
-		received = std::chrono::steady_clock::now();   // the body is complete: deadline_of counts from here
 		co_return false;
 	}
 	if (ec == asio::error::operation_aborted) {
