@@ -19491,6 +19491,19 @@
         "todo": "cb033c2a"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261208-182859-7ff98d, which ended (failed) 496 h ago; 261208-182859-7ff98d: its build failed, the measurement never ran; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T14:22:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T14:21:59",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1529",
+      "notice": "skill landed ff5b9df633f494e4e18b0017a72007c6c7005244",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:ff5b9df campaign: land todo-holds (#71)"
     }
   ],
   "pins": [
