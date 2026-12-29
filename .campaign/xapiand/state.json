@@ -19631,6 +19631,19 @@
       "id": "msg-1538",
       "notice": "skill landed 7533c2e632db03398d8efab339b86d9d40c6d488",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7533c2e campaign: land merge-keeps-evidence (#75)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:32:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:32:39",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: round counter and reuse-keeps-for installed",
+      "id": "msg-1539",
+      "notice": "skill installed 7533c2e632db03398d8efab339b86d9d40c6d488",
+      "text": "campaign skill: agent-campaign:7533c2e installed here, 2 commits: agent-campaign:44df9bb campaign: land reuse-keeps-for (#69); agent-campaign:7533c2e campaign: land merge-keeps-evidence (#75)"
     }
   ],
   "pins": [
