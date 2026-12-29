@@ -19590,6 +19590,19 @@
       "id": "msg-1535",
       "notice": "skill installed ff5b9df633f494e4e18b0017a72007c6c7005244",
       "text": "campaign skill: agent-campaign:ff5b9df installed here, 3 commits: agent-campaign:7bcb1e3 campaign: land rerun-chain (#70); agent-campaign:9e26507 campaign: land review-gates (#72); agent-campaign:ff5b9df campaign: land todo-holds (#71)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T15:17:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T15:17:58",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1536",
+      "notice": "skill landed 44df9bbe469de8a84789deabe725ef9d0a7277bf",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:44df9bb campaign: land reuse-keeps-for (#69)"
     }
   ],
   "pins": [
