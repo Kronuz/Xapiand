@@ -1,9 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:194a29c88, waiting on jobs 261229-115535-e0819c 261229-115538-f650bc
-  261229-115541-071ec6 261229-115543-b17580 261229-115546-950257 261229-115604-322821 261229-115607-816d3a
-  261229-115609-355be8 261229-115612-ffbaf2 261229-115614-84bc5b 261229-115616-5f9d67 261229-115617-944bbe
-  261229-115618-581ee8 261229-115625-ee401a (round 9)
+State: ready for review at Xapiand:9b45b6660 (round 9; the self-test's anchor fixed after 261229-115616-5f9d67)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
