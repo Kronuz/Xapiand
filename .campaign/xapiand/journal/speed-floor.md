@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261229-143741-feff4a (logs round), 261229-143742-15a766 (wiki round)
+State: waiting on probe jobs 261229-152551-8e845b (S build at e5864abe0), 261229-152617-0517e3 (C-wiki footprint A/B, head vs e5864abe0)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -77,13 +77,16 @@ Nothing.
 
 ## Evidence
 
-Dry run only; no criterion is proved by it (the gate run is at the release candidate, after cluster).
+Dry runs only; no criterion is proved by them (the gate run is at the release candidate). Dry run 2 (2026-12-29,
+docs/perf/speed-floor.md "Standing at master"): rounds 261229-143741-feff4a (logs), 261229-143742-15a766 (wiki),
+smoke 261229-125856-a5ea5d, build 261229-125845-a503ce. Pending probe: 261229-152617-0517e3 (after build
+261229-152551-8e845b): C-wiki peak footprint, S at head against S at indexing-throughput's landing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
+| A1 | <no evidence yet> (dry run 2: 4.64x / 4.24x X) |
+| A2 | <no evidence yet> (dry run 2: mix meets; C-wiki phrase p50 1.34-1.36) |
+| A3 | <no evidence yet> (dry run 2: footprint 1.25 wiki, 1.03 logs; bytes 0.585 / 0.759) |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
 

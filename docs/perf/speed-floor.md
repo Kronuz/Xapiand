@@ -1,9 +1,154 @@
 # speed-floor: Xapiand on strata against the final Xapian-only release
 
-> Status: CURRENT (2026-12-08) the macOS dry run of quest `speed-floor` (D198), on master's code before
-> cluster lands. Not the gate: that run is at the release candidate, on macOS and Linux.
+> Status: CURRENT (2026-12-29) dry run 2 of quest `speed-floor` on macOS at master, judged by D235 (latency at most
+> 1.0x X) and D243 (peak physical footprint, RSS reported). Not the gate: that run is at the release candidate, on
+> macOS and a local Linux VM, `exclusive` where a range straddles. Dry run 1 (2026-12-08, below) is superseded: older
+> code, D198's 0.8 latency margin and sampled RSS as the memory axis.
 
-## What ran
+## Standing at master (dry run 2, 2026-12-29)
+
+### What ran
+
+- **S**: Xapiand:b0df74f65, origin/master Xapiand:1aeb91c06 merged into the quest branch (Xapiand:8f491e031) plus the
+  driver change; `src/` equals master's. Release, AppleClang, `-G Ninja`, x86_64 (`file`), sha256 fd64630077e3,
+  prints `1.0.0-alpha.10` (job 261229-125845-a503ce). **X**: v1.0.0-alpha.11, Xapiand:cfc2a5b80, dry run 1's
+  binary (job 261208-130549-06e894), sha256 dc1447f74b0b.
+- **Harness**: unchanged from dry run 1 (closing harness at Xapiand:ec4e6d937 by `--ref CH`, `harness/closing_floor.py`,
+  `--processors 4 --shards 1`, 4 senders of 1,000 documents, X `--solo`, latency at concurrency 1, 1 warm pass and 3
+  timed runs per query, as search and as count). Corpus slices: C-wiki 50,000 articles, C-logs 200,000 lines.
+- **Peak memory (D243)**: the driver's sampler (Xapiand:b0df74f65) reads the server's
+  `ri_lifetime_max_phys_footprint` (`proc_pid_rusage`, `RUSAGE_INFO_V4`) when every document is searchable, so the
+  peak covers start, load and commit; on Linux the server runs in its own `systemd-run --user --scope` and the
+  harness reads its cgroup's `memory.peak` (not exercised here). Peak RSS beside it: the process group sampled every
+  250 ms on macOS, VmHWM on Linux. Each arm's run is asserted a row: every document searchable, the platform's memory
+  source, non-zero readings, one server process.
+- **Queries**: the D8-agreed sets, refreshed by the smoke (job 261229-125856-a5ea5d): C-wiki 146 of 160 (the same 14
+  phrase queries X over-matches), C-logs 230 of 230.
+- **Rounds**: one `strict` job per corpus, S first: C-logs 261229-143741-feff4a, C-wiki 261229-143742-15a766. Host:
+  Intel Core i9-9980HK (8 cores, 16 threads), 32 GiB, macOS 15.8.1, APFS, shared with other agents' light jobs (load
+  averages 3.9-4.0 at the rounds' starts, falling from 14-19). One round per corpus: a ratio near 1.0 is not
+  resolved by this run.
+
+### Result
+
+| Criterion | C-wiki 50,000 | C-logs 200,000 | Standing |
+|---|---|---|---|
+| A1 documents/s to searchable, S/X at least 1.25 | 12,071 vs 2,604: **4.64x faster** | 35,111 vs 8,290: **4.24x faster** | meets |
+| A2 p50, geometric mean of the classes, at most 1.0 | 0.739 (1.35x faster) | 0.286 (3.5x faster) | meets |
+| A2 p99, geometric mean of the classes, at most 1.0 | 0.396 (2.5x faster) | 0.492 (2.0x faster) | meets |
+| A2 classes over 1.0 | phrase/count p50 1.36, phrase/search p50 1.34 | none | **C-wiki phrase p50 misses** |
+| A3 peak physical footprint, at most 1.0 | 161.9 vs 129.4 MiB: **1.25 (25% more)** | 147.8 vs 144.0 MiB: 1.03 (2.6% more) | **misses** (C-logs unresolved) |
+| A3 index bytes, at most 1.0 | 219.9 vs 375.9 MB: 0.585 (41% smaller) | 221.9 vs 292.3 MB: 0.759 (24% smaller) | meets |
+| Peak RSS (reported) | 433.7 vs 370.3 MiB: 1.17 | 398.0 vs 354.2 MiB: 1.12 | - |
+
+The smoke's light runs (job 261229-125856-a5ea5d, shared host, not a result) agree on direction: footprint C-wiki S
+180.2 vs X 137.7 MiB (1.31), C-logs 175.0 vs 101.1 (1.73); X's own C-logs reading moved from 101.1 to 144.0 MiB
+between the two jobs, so C-logs' 1.03 is inside X's spread and needs the gate's rounds.
+
+Against dry run 1 (2026-12-08): S indexes 1.29x (C-wiki) and 1.55x (C-logs) faster than it did; every C-logs range
+and term-with-range class that missed now meets (counts 0.31-0.82); C-wiki's `and` now meets (p50 0.88-0.90).
+S's index bytes grew 15% on C-wiki (219.9 against 191.4 MB; still 41% smaller than X).
+
+### What misses, and the measured suspect
+
+1. **A3 peak footprint, C-wiki: 25% more than X (32.5 MiB).** Suspect, measured: the indexing-throughput change S7
+   (landed 2026-12-24) replaced the per-request checkpoint with the group log's pressure checkpoint at
+   `LOG_BYTES / 2` = 8 MiB placed (src/database/shard_group.cc `propose_entry`, `ShardGroup::pressed`), for 1.087x
+   (C-wiki) and 1.228x (C-logs) documents/s at an 11.4% and 33.5% higher transient peak, about 30 MiB per written
+   shard: the write buffer and the group log's entries held until the cut (docs/perf/indexing-restructure.md, "What
+   the peak holds, and its bound", jobs 261223-063815-1fc3d0, 261223-074624-eb3a74, 261223-091833-aef7cf). That
+   trade was taken with the peak level with X (1.009 and 1.064); memory-floor's 8 MiB pending bound had put C-wiki
+   at 0.906 of X the day before (docs/perf/memory-floor.md, "Fix 2 at 8 MiB"). AB_RESULT
+2. **A2, C-wiki phrase p50: 36% (count) and 34% (search) slower than X**, 0.389 vs 0.286 ms and 0.457 vs 0.340 ms;
+   phrase p99 meets (0.92, 0.87). One round, and X read faster here than in every earlier round (dry run 1: 0.350
+   and 0.409 ms; query-floor-wiki's final: 0.352 and 0.403), while S's own phrase A/A moves up to 76-99% in a round
+   (docs/perf/query-floor-wiki.md, "Before against after"): the gate's `exclusive` rounds decide it. Suspect,
+   measured: S's per-request fixed cost, not the engine (prospect's phrase work costs no more than X's match);
+   on phrase S pays libmalloc's medium-zone `madvise` that X never pays, on freeing the request body's 64 KiB
+   rapidjson pool chunk and the search response's MsgPack body (query-floor-wiki.md, "p8", job ending b009c9;
+   change 5, the DOM in the decode's frame, read no win and was reverted).
+
+### Open for the gate run
+
+1. The closing harness is still not on master (`systems.py`, `harness/closing/` are on `quest/xapiand/closing-benchmark`);
+   the driver checks it out at Xapiand:ec4e6d937. Its sort body and the phrase disagreement stand as in dry run 1.
+2. The Linux memory path (`systemd-run --user --scope`, cgroup `memory.peak`, VmHWM) is written but not yet run: the
+   gate's first Linux smoke asserts it (`memory_source` must read `cgroup`).
+3. Five rounds per corpus, `exclusive` for C-wiki phrase and C-logs footprint, whose ratios sit near the margin or
+   inside X's own spread.
+
+### Every class
+
+#### C-wiki, round 1
+
+| Metric | S median (range) | X median (range) | S/X median (range) | Margin | Verdict |
+|---|---|---|---|---|---|
+| disk_bytes | 2.199e+08 (-) | 3.759e+08 (-) | 0.585 (-) | <= 1.0 | meets |
+| docs_per_sec | 1.207e+04 (-) | 2604 (-) | 4.636 (-) | >= 1.25 | meets |
+| p50:and/count | 0.3211 (-) | 0.3668 (-) | 0.875 (-) | <= 1.0 | meets |
+| p50:and/search | 0.4931 (-) | 0.551 (-) | 0.895 (-) | <= 1.0 | meets |
+| p50:or/count | 0.4272 (-) | 0.8029 (-) | 0.532 (-) | <= 1.0 | meets |
+| p50:or/search | 0.7971 (-) | 1.629 (-) | 0.489 (-) | <= 1.0 | meets |
+| p50:phrase/count | 0.3894 (-) | 0.2859 (-) | 1.362 (-) | <= 1.0 | **misses** |
+| p50:phrase/search | 0.4573 (-) | 0.3402 (-) | 1.344 (-) | <= 1.0 | **misses** |
+| p50:term/count | 0.2492 (-) | 0.5607 (-) | 0.444 (-) | <= 1.0 | meets |
+| p50:term/search | 0.4902 (-) | 0.9111 (-) | 0.538 (-) | <= 1.0 | meets |
+| p99:and/count | 0.5642 (-) | 1.303 (-) | 0.433 (-) | <= 1.0 | meets |
+| p99:and/search | 1.218 (-) | 1.96 (-) | 0.621 (-) | <= 1.0 | meets |
+| p99:or/count | 0.671 (-) | 3.856 (-) | 0.174 (-) | <= 1.0 | meets |
+| p99:or/search | 1.243 (-) | 11.78 (-) | 0.106 (-) | <= 1.0 | meets |
+| p99:phrase/count | 0.5691 (-) | 0.6156 (-) | 0.924 (-) | <= 1.0 | meets |
+| p99:phrase/search | 0.7196 (-) | 0.825 (-) | 0.872 (-) | <= 1.0 | meets |
+| p99:term/count | 0.4379 (-) | 1.015 (-) | 0.431 (-) | <= 1.0 | meets |
+| p99:term/search | 0.7499 (-) | 2.113 (-) | 0.355 (-) | <= 1.0 | meets |
+| peak_memory | 1.698e+08 (-) | 1.356e+08 (-) | 1.252 (-) | <= 1.0 | **misses** |
+| peak_rss | 4.548e+08 (-) | 3.883e+08 (-) | 1.171 (-) | - | reported |
+| p50:mix (geomean of classes) | - | - | 0.739 (-) | <= 1.0 | meets |
+| p99:mix (geomean of classes) | - | - | 0.396 (-) | <= 1.0 | meets |
+
+#### C-logs, round 1
+
+| Metric | S median (range) | X median (range) | S/X median (range) | Margin | Verdict |
+|---|---|---|---|---|---|
+| disk_bytes | 2.219e+08 (-) | 2.923e+08 (-) | 0.759 (-) | <= 1.0 | meets |
+| docs_per_sec | 3.511e+04 (-) | 8290 (-) | 4.235 (-) | >= 1.25 | meets |
+| p50:agg_histogram/search | 70.44 (-) | 138.1 (-) | 0.510 (-) | <= 1.0 | meets |
+| p50:agg_stats/search | 65.29 (-) | 80.94 (-) | 0.807 (-) | <= 1.0 | meets |
+| p50:agg_terms/search | 76.92 (-) | 103.3 (-) | 0.744 (-) | <= 1.0 | meets |
+| p50:range_size/count | 6.654 (-) | 10.37 (-) | 0.642 (-) | <= 1.0 | meets |
+| p50:range_size/search | 11.75 (-) | 18.3 (-) | 0.642 (-) | <= 1.0 | meets |
+| p50:range_time/count | 6.265 (-) | 9.161 (-) | 0.684 (-) | <= 1.0 | meets |
+| p50:range_time/search | 10.84 (-) | 16.2 (-) | 0.669 (-) | <= 1.0 | meets |
+| p50:sort_size/count | 0.5432 (-) | 52.54 (-) | 0.010 (-) | <= 1.0 | meets |
+| p50:sort_size/search | 20.8 (-) | 83.69 (-) | 0.248 (-) | <= 1.0 | meets |
+| p50:sort_time/count | 0.4645 (-) | 67.07 (-) | 0.007 (-) | <= 1.0 | meets |
+| p50:sort_time/search | 44.82 (-) | 96.46 (-) | 0.465 (-) | <= 1.0 | meets |
+| p50:term_range/count | 0.4973 (-) | 1.607 (-) | 0.309 (-) | <= 1.0 | meets |
+| p50:term_range/search | 1.203 (-) | 2.066 (-) | 0.582 (-) | <= 1.0 | meets |
+| p99:agg_histogram/search | 83.95 (-) | 151.8 (-) | 0.553 (-) | <= 1.0 | meets |
+| p99:agg_stats/search | 72.91 (-) | 112.8 (-) | 0.646 (-) | <= 1.0 | meets |
+| p99:agg_terms/search | 95.55 (-) | 122.8 (-) | 0.778 (-) | <= 1.0 | meets |
+| p99:range_size/count | 18.75 (-) | 23.01 (-) | 0.815 (-) | <= 1.0 | meets |
+| p99:range_size/search | 37.76 (-) | 59.77 (-) | 0.632 (-) | <= 1.0 | meets |
+| p99:range_time/count | 17.04 (-) | 30.5 (-) | 0.559 (-) | <= 1.0 | meets |
+| p99:range_time/search | 28.97 (-) | 68.75 (-) | 0.421 (-) | <= 1.0 | meets |
+| p99:sort_size/count | 18.36 (-) | 77.89 (-) | 0.236 (-) | <= 1.0 | meets |
+| p99:sort_size/search | 58.19 (-) | 129.6 (-) | 0.449 (-) | <= 1.0 | meets |
+| p99:sort_time/count | 21.62 (-) | 101.6 (-) | 0.213 (-) | <= 1.0 | meets |
+| p99:sort_time/search | 75.64 (-) | 160.4 (-) | 0.471 (-) | <= 1.0 | meets |
+| p99:term_range/count | 19.89 (-) | 32.94 (-) | 0.604 (-) | <= 1.0 | meets |
+| p99:term_range/search | 29.67 (-) | 64.56 (-) | 0.460 (-) | <= 1.0 | meets |
+| peak_memory | 1.55e+08 (-) | 1.51e+08 (-) | 1.026 (-) | <= 1.0 | **misses** |
+| peak_rss | 4.173e+08 (-) | 3.714e+08 (-) | 1.124 (-) | - | reported |
+| p50:mix (geomean of classes) | - | - | 0.286 (-) | <= 1.0 | meets |
+| p99:mix (geomean of classes) | - | - | 0.492 (-) | <= 1.0 | meets |
+
+Reproduce: `closing_floor.py run --harness H --data D --s S --x X --out O --corpus wiki|logs --limit N --rounds K
+--runs 3 --queries D/queries/CORPUS.kept.jsonl`, then `report --out O` (the job commands: `campaign job show ID`).
+
+## Dry run 1 (2026-12-08, superseded)
+
+### What ran
 
 - **S**, Xapiand on strata: Xapiand:8ee236019, whose `src/` equals master Xapiand:a5bbdf111 (prints
   `1.0.0-alpha.10`: master's version string is not bumped). **X**, the final Xapian-only release
@@ -31,7 +176,7 @@
 Reproduce: `closing_floor.py prepare`, then `run ... --rounds K --runs 3 --queries <kept set>` per round and
 `report --out DIR` (the job commands are in `campaign job show ID`).
 
-## Result against D198's margins
+### Result against D198's margins
 
 S/X is the median of the five per-round ratios, its range beside it. A margin is met when every round meets it.
 
@@ -54,7 +199,7 @@ memory, and the query classes above.
 Every class, both corpora (`closing_floor.py report`):
 
 
-### wiki: rounds 1,2,3,4,5
+#### wiki: rounds 1,2,3,4,5
 
 | Metric | S median (range) | X median (range) | S/X median (range) | D198 | Verdict |
 |---|---|---|---|---|---|
@@ -80,7 +225,7 @@ Every class, both corpora (`closing_floor.py report`):
 | p50:mix (geomean of classes) | - | - | 0.763 (0.711-0.831) | <= 0.8 | meets (range straddles) |
 | p99:mix (geomean of classes) | - | - | 0.675 (0.594-0.737) | <= 0.8 | meets |
 
-### logs: rounds 1,2,3,4,5
+#### logs: rounds 1,2,3,4,5
 
 | Metric | S median (range) | X median (range) | S/X median (range) | D198 | Verdict |
 |---|---|---|---|---|---|
@@ -116,7 +261,7 @@ Every class, both corpora (`closing_floor.py report`):
 | p50:mix (geomean of classes) | - | - | 0.798 (0.77-0.83) | <= 0.8 | meets (range straddles) |
 | p99:mix (geomean of classes) | - | - | 0.820 (0.755-0.85) | <= 0.8 | **misses** (range straddles) |
 
-## Correctness (D8)
+### Correctness (D8)
 
 - C-logs: all 230 queries count the same on S and X. Top-10 order is not comparable there: the corpus has no
   id field, so each system generates its own ids.
@@ -128,7 +273,7 @@ Every class, both corpora (`closing_floor.py report`):
   takes only `{"field": {"_order": "desc"}}` (src/query_dsl.cc at Xapiand:cfc2a5b80). The driver sends that
   form to both; the closing harness's `systems.py` needs the same change before its own run.
 
-## Where the time and memory go (first suspects)
+### Where the time and memory went (dry run 1's suspects)
 
 Profiles are macOS `sample` of S's server (light jobs, proportions only): `--profile` in `closing_floor.py`.
 
@@ -164,7 +309,7 @@ thread stacks). The peak's allocation site is not attributed yet; the suspect is
 merges `basic_index::schedule` runs on the work pool during the load. Next probe: the allocation events
 (not only the live ones) around the peak.
 
-## Open for the gate run
+### Open for the gate run (dry run 1)
 
 1. The closing harness is not on master; this dry run checks it out at Xapiand:ec4e6d937. Its sort body
    and the phrase disagreement above are the closing-benchmark quest's to fold in.
