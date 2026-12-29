@@ -78,3 +78,93 @@ work captures `this`, and `detached_` is drained before the pool goes. I read th
 the A4 rows held by cert-ca-replace, as stated in the prompt. Not checked: whether HTTP views ever run where
 `engine::Host::current()` is null, in which case `bounded`, search_batch and `take_turn` arm no deadline (manager.cc:1418
 gives each reactor an AsioHost). Required probes next round: R2's case and R1's widened gate at the fix head.
+
+## Re-check (rounds 9-10, Xapiand:157341a98)
+
+Commit: 157341a98
+Verdict: CHANGES
+Date: 2026-12-29
+
+Scope: the quest's own src, tests, CMake and harness changes since this lens's acceptance at 3bfa98c5d
+(`git log --no-merges 3bfa98c5d..157341a98`: 6c0caedb5, 9999c01c8, 194a29c88, 9b45b6660, 157341a98), against the
+five risks the lead named. The design lens's approval at 157341a98 is not redone. D238 was read against pool.cc and
+test_node.cc.
+
+### Evidence I relied on
+
+- 261229-130756-1a4a73, record_read_deadline at the code (24799258193, which is 157341a98 plus the journal):
+  passed. Its fails-without is 261229-130759-24650e (record-stop, b23362399): exit 8.
+- 261229-130801-dee9d9, root_read_deadline: passed. Its fails-withouts are 261229-115538-f650bc (rpc-entry-fresh)
+  and 261229-115541-071ec6 (read-token), each exit 8.
+- 261229-130814-37fdc9, the cluster check (3 and 5 nodes), at the new consensus pin: exit 0.
+- D238: the round 9 jobs that the design lens names (16e3dd, e180b3, with fails-withouts 816d3a and ffbaf2).
+
+### What I checked myself
+
+Scripts are in .scratch/xapiand/review-request-deadline-correctness/.
+
+- Probe C1, 261229-143545-c8d72e (`paths_deadline.py` adds `probe_paths_deadline` to test_cluster_node.cc in the
+  job's checkout; `run_case.sh` runs it). It was still queued behind the slot's evidence jobs when I wrote this.
+  The finding rests on the lines it names. The probe is the test the fix adds: the control reads ["d"], and with each
+  root read held past a 300 ms deadline, `paths` at node 1 (the root leader) and at node 2 (by RPC) must answer
+  nullopt. It prints `FAIL probe_paths_deadline` when either one answers an engaged empty list.
+- Risk 1 (a wait ends by deadline, its work or callback fires later), read:
+  - `applied_until` keeps its `task::deadline` on the coroutine frame across the whole read
+    (membership_root.cc:833-836). The token reaches only `driver().read`, whose waiter the consensus driver
+    completes once (driver_waiters.h:21-26).
+  - The read lambdas capture `[&]` into frames that outlive the `co_await` (`read_by`, :704-709). No callback
+    outlives its frame.
+  - `asio_scheduler::start_timer` arms from any thread, posting when off the loop (task_asio.hh:162-173), and
+    `~deadline` disarms from any thread (timing.hh). Building the deadline before `applied`'s `schedule_on` is safe.
+  - `run` posts `done` once, through `alive` (membership_root.cc:1559-1576). The CA driver's `record` hook clears
+    `busy_` on nullopt and decides nothing (ca_replace.cc:231-243), so a 30 s end leaves no state.
+  - The served placement and join RPCs reply through `call->post` after a deadline the lane also enforces, as before
+    this branch.
+- Risk 2 (the timeout answer is wrong for the client):
+  - Record, tombstones, attributes and the cluster record turn an unread root into unknown or nullopt. Their callers
+    answer 503 (the control routes, server.cc:356-372, :421-446, :501-505) or ask again only before `until`
+    (shard_map.cc:383-388, :406-411).
+  - The mint route retries only on nullopt and before `until`. A token minted twice by an unknown outcome is an
+    orphan whose secret nobody holds. That predates this branch.
+  - D238's 503 comes from the turn wait, before any proposal (pool.cc:378-387), so a retried write applies once.
+  - Paths answers an empty list: C1.
+- Risk 3 (a token or deadline outlives its owner): `until` is a value everywhere it is captured (joins.cc:64, :182;
+  server.cc lambdas; shard_map.cc:484). `stopping()` hands out a token of the Loop's `stop` source, which lives
+  as long as Groups (groups.cc:219-221). The deadline is a frame local. `held_read` is N17's (design lens).
+- Risk 4 (the repair scan's stop token): it is `loops_[i]->stop`, which Groups::stop requests
+  (groups.cc:434). On Node::stop that runs after `RootRecords::close` returns (node.cc:790, then unbind). Inside the
+  close, the strata close (`g->close()`) ends a pending read: the consensus driver completes each waiter that holds
+  no record with `closed` (driver_close.h:26). The token is what ends a read only when the close left at its
+  deadline and released the group (membership_root.cc:1670-1686), and that is the case it exists for. No defect.
+- Risk 5 (the pin bump, consensus 9093b49 to 1f288fc): Xapiand depends on two consensus behaviors, and each has a
+  test.
+  - `lane::Incoming::deadline` (5a6c7e8) is read before any `late` extension and capped at `max_call_deadline`,
+    1 h (rpc.h:315-333). consensus's rpc_host_test checks it, and so does root_read_deadline's rpc-entry-fresh
+    mutant.
+  - The request-deadline note's W1 rule says a read settles only once `applied_index() >= read_index`. It still
+    holds at 1f288fc, moved to driver_waiters.h:175 by the class restructure, including after 1ec1bb3 ("a ReadIndex
+    read completes while its leader or follower persists"). So strata's untokened `applied_at` still never parks.
+
+  The other commits in the range (lazy leader rest, crossing dials, late fetch extension, writer yields) are covered
+  by the cluster check and by CI (A7). strata b0d2321f pins consensus f6bc278, which is an ancestor of 1f288fc, so
+  Xapiand's suite is the only run of this pairing (C4).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| C1 | yes | defect | this branch | At the root leader, an index list whose read ends at its deadline answers as an empty list, not as no answer. `Group::paths` turns an unread `applied_until` into `std::vector<std::string>{}` (membership_root.cc:918-920, and `run`'s fallback, :1617). `ShardMap::answer` sends it as a `PlacementAnswer` (shard_map.cc:266-269). `lookup_from` passes an engaged answer through (:383-391), and `ShardMap::paths` returns it engaged (:775-781). A pattern search whose prefix reads end at a third of its deadline (search_views.cc:3234-3240) therefore matches no index and answers as an empty search, where the code means 503 "try again shortly". The closed node's `move_schemas` (server.cc:666-668) moves no schema and opens its port, and the start's registration (pool.cc:2164) sees no recorded index. Before this branch the read waited for its answer; only the not-leader race reached the empty fallback. A served RPC's empty list also reaches the asker when the reply beats its own deadline. | membership_root.cc:918-920, :1617; shard_map.cc:266-269, :383-391, :775-781; probe 261229-143545-c8d72e (queued) | Make `Group::paths` (and `RootRecords::paths`' `done`) answer `std::optional`, nullopt when unread, and have `ShardMap::answer` answer `done(std::nullopt, false)` as tombstones does. Test: `probe_paths_deadline` in tests/cluster/test_cluster_node.cc, registered, with its fails-without at 157341a98. | an unread root answers as an answer | round 9 (194a29c88) |
+| C2 | no | nit | this branch | A cluster-record read that ends by its deadline makes `Joins::issue` answer "the root holds no CA yet" and call `found()` (joins.cc:101-104). `found()` does nothing once founded, and the joiner asks again on `unavailable`, but the text names the wrong cause. | joins.cc:101-104 | Tell "not read by its deadline" apart from "no CA". | an unread root answers as an answer | |
+| C3 | no | nit | this branch | The note's W1 paragraph cites "consensus driver.h, the read's settle". At the new pin the rule is in driver_waiters.h:175. | docs/mechanisms/request-deadline.md:362-367 | Update the citation. | | |
+| C4 | no | gap | this branch | The pin bump carries about 100 consensus commits beyond 5a6c7e8, and strata's own pin (f6bc278) never ran against 1f288fc. Only Xapiand's suite and CI cover the pairing. | CMakeLists.txt:753; strata b0d2321f CMakeLists.txt:37 | None beyond A7's CI. Or bump strata's consensus pin to match. | | |
+| C5 | no | nit | main | A relayed join asks the leader with a fixed `now() + 10s` (joins.cc:151) and ignores the `until` that `answer` now takes. It is a joiner's handshake, not a request's path. | joins.cc:151 | Pass `until` to `relay`. | fixed bound on a request path | |
+| R1 | no | gap | this branch | Closed: accepted at 3bfa98c5d. The census and gate at the head have 0 failures (design lens: 130808-bdfc86, 130803-c779c3). | as before | none | A8 gate: every wait a request reaches is matched | round 4 |
+| R2 | no | defect | this branch | Closed: accepted at 3bfa98c5d. Not touched by this diff. | as before | none | W2: detached work keeps the serialization its request had | round 5 |
+
+### Not run
+
+- Probe C1 (261229-143545-c8d72e) was queued behind six evidence jobs in the quest's slot when this was written.
+  The finding rests on the lines it names. The job's FAIL line is the fix's fails-without.
+- TSan (CI's). No TSan probe: none of the risks needed one. The cross-thread deadline arming was read, not run.
+- A held read through the control socket (the design lens's N18).
+- Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline correctness`.
