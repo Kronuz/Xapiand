@@ -19411,6 +19411,19 @@
       "closed": "noted: no API or wire change; no ordering needed",
       "id": "msg-1522",
       "text": "Detent's crossing-dials (consensus links.h: counts_here since.rotation >= rotations_, crossed dials settle to one link, D271, no wire change) and hunt-peers-late-append-tsan (peers_test.cc only) are about to land on consensus main; campaign check lists both as changing consensus:rpc-lane, which consensus-spki-pin consumes. No API or wire change in either."
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T10:58:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T10:58:56",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; records migration (meta-off-main) not run: a new repository is the owner's call, posted to him",
+      "id": "msg-1523",
+      "notice": "skill landed 1a468c662c7e4a62dbf2e7a03c5dc0ad6f0fbd6c",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:1a468c6 campaign: land meta-off-main (#68)"
     }
   ],
   "pins": [
