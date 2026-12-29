@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on jobs 261229-125845-a503ce (S build), 261229-125856-a5ea5d (smoke), 261229-125858-f5610a (logs round), 261229-125859-c451dd (wiki round)
+State: waiting on jobs 261229-143741-feff4a (logs round), 261229-143742-15a766 (wiki round)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -14,8 +14,12 @@ server's process group at the end of the load, Linux the server's own cgroup `me
 (macOS sampled 250 ms, Linux VmHWM). Each arm's run is asserted a row (all docs searchable, memory source, non-zero
 readings, one server process). p50/p99 margin 1.0 (D235). Iteration under `quiet light` on the Dec 8 binaries
 (logs, runs 0): X 113.5 MiB footprint / 328.7 RSS, S 149.7 / 459.7 (matches Dec 8's `footprint` 149.5).
-Jobs: build 261229-125845-a503ce -> smoke 261229-125856-a5ea5d (runs 1, --check refreshes the kept sets) -> strict
-rounds logs 261229-125858-f5610a, wiki 261229-125859-c451dd. Out: `<scratch>/smoke2`, `<scratch>/dry2`.
+Jobs: build 261229-125845-a503ce (done; S sha256 fd64630077e3, x86_64, prints 1.0.0-alpha.10; X dc1447f74b0b) ->
+smoke 261229-125856-a5ea5d (done, light; kept wiki 146 of 160, stop True as on Dec 8; logs 230 of 230). Smoke's
+footprint (light, not a result): wiki S 180.2 vs X 137.7 MiB, logs S 175.0 vs X 101.1; RSS S 405/409 vs X 493/303.
+First rounds 261229-125858-f5610a / -125859-c451dd failed in 3 s on my submit (zsh did not split `set -- $c`,
+`--limit` empty); resubmitted as strict rounds logs 261229-143741-feff4a, wiki 261229-143742-15a766.
+Out: `<scratch>/smoke2`, `<scratch>/dry2`.
 
 Stale items closed:
 - 261208-182859-7ff98d (engine alone): dropped. Its row served the indexing profile's Quickwit question; A1-A3
