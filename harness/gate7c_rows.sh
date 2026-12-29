@@ -20,14 +20,15 @@
 # THE SOFTWARE.
 
 # gate7c_rows.sh REL ASAN OUT: Phase 7c's functional gate rows (docs/design/phase7c.md section 4) on a Release and an
-# ASan+UBSan binary. Each row runs to its end; OUT/rows.tsv gets "row gating rc seconds" and OUT/<row>.log its output.
+# ASan+UBSan binary. Each row runs to its end; OUT/rows.tsv gets "row gating rc seconds" and OUT/<row>.log its output,
+# whose tail a failed gating row also prints.
 # Rows marked info are reported, not gated. Exit 0 when every gating row passes. No timing row runs here.
 # GATE7C_ROWS="NAME ..." runs only those rows. GATE7C_ALLOW overrides T1's thread prefixes (macOS names: HTTP
 # loops are `unnamed`, the main thread `main`).
 . "$(dirname "$0")/env.sh"
 REL=$1; ASAN=$2; OUT=$3
 H="$(cd "$(dirname "$0")" && pwd)"; REPO="$(dirname "$H")"
-ALLOW=${GATE7C_ALLOW:-main,unnamed,Xapiand:MAIN,reactor,Xapiand:W,Xapiand:LOG,Xapiand:JL,Xapiand:JC}
+ALLOW=${GATE7C_ALLOW:-main,unnamed,Xapiand:MAIN,reactor,Xapiand:W,Xapiand:LOG,Xapiand:JL,Xapiand:JC,Xapiand:JB,Xapiand:CW,Xapiand:CS,Xapiand:T,iou-wrk}
 mkdir -p "$OUT"; printf 'row\tgating\trc\tseconds\n' >"$OUT/rows.tsv"; failed=0
 
 row() {  # row NAME gate|info CMD...; GATE7C_ROWS="a b" runs only the rows it names
@@ -35,7 +36,7 @@ row() {  # row NAME gate|info CMD...; GATE7C_ROWS="a b" runs only the rows it na
 	case " ${GATE7C_ROWS:-$n} " in *" $n "*) ;; *) return 0 ;; esac
 	"$@" >"$OUT/$n.log" 2>&1; rc=$?
 	printf '%s\t%s\t%s\t%s\n' "$n" "$g" "$rc" "$(( $(date +%s) - s ))" | tee -a "$OUT/rows.tsv"
-	[ "$rc" = 0 ] || [ "$g" = info ] || failed=1
+	[ "$rc" = 0 ] || [ "$g" = info ] || { failed=1; tail -n 40 "$OUT/$n.log" | sed "s/^/  $n| /"; }   # CI keeps no row log
 }
 
 # check_json KIND FILE: T1's census holds only ALLOW's prefixes (and as many `unnamed` as reactors on macOS); an

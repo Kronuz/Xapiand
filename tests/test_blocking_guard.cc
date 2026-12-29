@@ -99,7 +99,7 @@ void open_through_the_registry() {
 	std::filesystem::remove_all("blocking_guard_test");
 	DatabasePool pool(control_loop(), 8);
 	{
-		Shard shard(engine::sync_wait(pool.pin(Endpoint("blocking_guard_test"), DB_WRITABLE | DB_CREATE_OR_OPEN)), DB_WRITABLE | DB_CREATE_OR_OPEN);
+		Shard shard(engine::sync_wait(pool.pin(Endpoint("blocking_guard_test"), DB_WRITABLE | DB_CREATE_OR_OPEN, cluster::unrequested)), DB_WRITABLE | DB_CREATE_OR_OPEN);
 		engine::sync_wait(shard.ready());
 	}
 	pool.finish();

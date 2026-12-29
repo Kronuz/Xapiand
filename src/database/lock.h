@@ -47,19 +47,22 @@ public:
 	const int flags;
 	const Endpoint endpoint;
 	const task::cancel_token cancel;   // the request's token, for the Shard's turn waits
+	const cluster::WaitBound bound;    // the request's bound: its pin waits end by its deadline (D208)
 
 	lock_shard(lock_shard&& other) noexcept :
 		_shard(std::move(other._shard)),
 		flags(other.flags),
 		endpoint(other.endpoint),
-		cancel(other.cancel) {
+		cancel(other.cancel),
+		bound(other.bound) {
 		other._shard.reset();
 	}
 
-	lock_shard(const Endpoint& endpoint, int flags, task::cancel_token cancel = {}) :
+	lock_shard(const Endpoint& endpoint, int flags, task::cancel_token cancel, cluster::WaitBound bound) :
 		flags(flags),
 		endpoint(endpoint),
-		cancel(std::move(cancel)) { }
+		cancel(std::move(cancel)),
+		bound(bound) { }
 
 	~lock_shard() noexcept
 	{
@@ -76,13 +79,13 @@ public:
 			}
 			auto& pool = *manager->database_pool;
 			try {
-				_shard.emplace(co_await pool.pin(endpoint, flags, cancel), flags, cancel);
+				_shard.emplace(co_await pool.pin(endpoint, flags, bound, cancel), flags, cancel, bound);
 			} catch (const engine::Error& error) {
 				if (error.kind != engine::errc::not_found) {
 					throw;
 				}
 				// A missing index fails at its use, where a search over several indexes skips it.
-				_shard.emplace(pool, endpoint.path, flags, cancel);
+				_shard.emplace(pool, endpoint.path, flags, cancel, bound);
 			}
 		}
 	}

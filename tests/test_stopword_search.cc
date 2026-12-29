@@ -141,7 +141,7 @@ endpoints_of(const std::vector<std::string>& indexes)
 void
 put(const std::string& index, const std::string& text)
 {
-	DatabaseHandler handler(endpoints_of({index}), DB_WRITABLE | DB_CREATE_OR_OPEN);
+	DatabaseHandler handler(endpoints_of({index}), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 	const MsgPack body({{"t", MsgPack({{"_type", "text"}, {"_language", "en"}, {"_value", text}})}});
 	engine::sync_wait(handler.index(MsgPack("1"), UNKNOWN_REVISION, true, body, true, json_type));
 }
@@ -150,7 +150,7 @@ put(const std::string& index, const std::string& text)
 std::string
 search(const std::vector<std::string>& indexes)
 {
-	DatabaseHandler handler(endpoints_of(indexes), DB_OPEN);
+	DatabaseHandler handler(endpoints_of(indexes), cluster::unrequested, DB_OPEN);
 	query_field_t query_field;
 	const MsgPack qdsl({{"_query", MsgPack({{"t", "fox"}})}});
 	try {
@@ -211,7 +211,7 @@ phase_check()
 	std::string swap_refusal;
 	try {
 		const MsgPack body({{"u", MsgPack({{"_type", "text"}, {"_language", "en"}, {"_stop_fingerprint", "0000000000000000"}, {"_value", "the quick fox"}})}});
-		DatabaseHandler handler(endpoints_of({"aa"}), DB_WRITABLE | DB_CREATE_OR_OPEN);
+		DatabaseHandler handler(endpoints_of({"aa"}), cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 		engine::sync_wait(handler.index(MsgPack("2"), UNKNOWN_REVISION, true, body, true, json_type));
 	} catch (const std::exception& exc) {
 		swap_refusal = exc.what();
@@ -252,7 +252,7 @@ probe_wide(int indexes, const std::string& pool)
 	}
 	const auto endpoints = endpoints_of(names);
 	for (int rep = 0; rep < 5; ++rep) {
-		DatabaseHandler handler(endpoints, DB_OPEN);
+		DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN);
 		query_field_t query_field;
 		const MsgPack qdsl({{"_query", MsgPack({{"t", "fox"}})}});
 		const auto t0 = std::chrono::steady_clock::now();

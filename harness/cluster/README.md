@@ -70,8 +70,14 @@ both ways, so `link.partition()` silences those and leaves j's connections to i 
 `mesh.isolate(i)` silences every link that touches node i. The proxy forwards bytes without reading them, so TLS passes through.
 `run.sh bandwidth` measures one capped link and fails when it is more than 10% off the cap.
 
+The nodes form one cluster as an operator forms it (A7, A9): every node runs with
+`--bind-address 127.0.0.1 --cluster-port {peer} --no-multicast`, node 1 founds the cluster, and once
+it answers, `xapiand token create --uses N-1 --ttl 1h` on node 1 makes the token every other node
+joins with (`XAPIAND_TOKEN`, and `--seed {seed}`, its link to node 1). A restart passes the same
+token, which a member ignores. Node 1's log holds the token create's exit status, never the token.
+
 Nodes reach each other through the mesh only when their arguments name the links. `--node-args`
-(every node) and `--join-args` (every node but node 1) are templates over `{index}`, `{name}`,
+(every node) and `--join-args` (every node but node 1) are templates, after the formation's own, over `{index}`, `{name}`,
 `{http}`, `{peer}`, `{data}`, `{peers}` (the link addresses this node dials the others by, in node
 order, comma-separated) and `{seed}` (its link to node 1). A node that learns its peers' addresses
 from the cluster instead of from its arguments bypasses the proxy, and its partitions are not

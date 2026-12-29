@@ -48,9 +48,7 @@
 #include "prospect/searcher.hh"    // for prospect::snapshot_statistics, prospect::snapshot_term_statistics
 
 #include "log.h"                   // for L_ERR
-#include "serialize.h"             // for Serialize::version
 
-#include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/census.h"         // for ENGINE_CENSUS_*
 #include "engine/error.h"          // for Error, errc
 #include "engine/host.h"           // for engine::sleep_for
@@ -643,13 +641,19 @@ check_version(const std::optional<rev>& expected, const std::optional<rev>& stor
 	}
 }
 
-// Stamps the version a write lands at: on the document, and in the version slot the host reads back to
-// check a later write, so the slot is never the version the caller expected.
+// Completes a prepared write's changes (D3.3): the caller's record and id slot, then finalise's record, read from the
+// record so far. The document is never written: serialize_into writes the changes, the version (its stamp, in the
+// version slot the host reads back to check a later write) and the key among them.
 void
-stamp_version(StrataDocument& native, rev version)
+finish(PreparedWrite& p, const Document& doc, WriteArgs& args)
 {
-	native.stamp(version);
-	native.add_value(DB_SLOT_VERSION, Serialize::version(version));
+	p.record = std::move(args.record);
+	p.id_slot = std::move(args.id_slot);
+	if (args.finalise) {
+		if (auto record = args.finalise(doc, p.record ? std::string_view(*p.record) : doc.get_data(), p.result)) {
+			p.record = std::move(record);
+		}
+	}
 }
 
 [[noreturn]] void
@@ -691,10 +695,38 @@ postings_of(FieldKind kind)
 	return ::strata::field_postings::docs;
 }
 
-// Fills the index's document from ours, and names its fields in `t`: the ones the index knows by id under
-// the table's mark, the others declared by the transaction; the key field too, once.
+// The reference of the field `name` in `t`: by id when the table knows it under the table's mark, else by the
+// transaction's declaration, made once (a field an earlier write of the transaction declared keeps it, as a later
+// transaction would find it in the table).
+::strata::field_ref
+field_ref_of(prospect::transaction& t, const ::strata::field_table& table, std::string_view name, FieldKind kind)
+{
+	if (const auto id = table.find(name)) {
+		return ::strata::field_ref::id(*id);
+	}
+	std::uint32_t at = 0;
+	while (at < t.fields.size() && t.fields[at].name != name) {
+		++at;
+	}
+	if (at == t.fields.size()) {
+		t.fields.push_back({std::string(name), ::strata::field_role::indexed, postings_of(kind), false});
+	}
+	return ::strata::field_ref::declared(at);
+}
+
+// Declares the key field in `t` when neither the table nor `t` has one.
 void
-fill(prospect::transaction& t, prospect::index::document& out, StrataDocument& doc, const ::strata::field_table& table)
+declare_key(prospect::transaction& t, const ::strata::field_table& table)
+{
+	if (!table.key_field() && std::none_of(t.fields.begin(), t.fields.end(), [](const auto& f) { return f.role == ::strata::field_role::key; })) {
+		t.fields.push_back({std::string(KEY_FIELD), ::strata::field_role::key, ::strata::field_postings::docs, false});
+	}
+}
+
+// Fills the index's document from ours and names its fields in `t`, the key field too, once. Its key, record, terms
+// and values view `doc`; its arrays and positions come from `t.storage`.
+void
+fill(prospect::transaction& t, prospect::index::document& out, const StrataDocument& doc, const ::strata::field_table& table)
 {
 	if (doc.key().empty()) {
 		// A version belongs to a key in strata (a keyless document has none), and every Xapiand document has one.
@@ -703,52 +735,69 @@ fill(prospect::transaction& t, prospect::index::document& out, StrataDocument& d
 	out.key = doc.key();
 	out.stored = doc.data();
 	t.expected_fields = table.mark();
-	out.fields.clear();
-	out.fields.reserve(doc.fields().size());
-	std::uint64_t length = doc.key_wdf();
+	const auto& fields = doc.fields();
+	const auto& terms = doc.terms();
+	const auto parts = t.storage.take<prospect::inverted_plugin::field_part>(fields.size());
+	const auto entries = t.storage.take<prospect::term_entry>(terms.size());
+	const auto next = t.storage.take<std::uint32_t>(fields.size());   // each field's next entry
+	std::uint32_t start = 0;
+	for (std::size_t f = 0; f < fields.size(); ++f) {
+		next[f] = start;
+		start += fields[f].term_count;
+	}
 	// Fields and terms go in the order they arrived: a new field is declared in that order, once.
-	StrataDocument::Grouped grouped;
-	doc.group(grouped);
-	for (std::size_t f = 0; f < doc.fields().size(); ++f) {
-		const auto& field = doc.fields()[f];
-		const auto& name = field.name;
-		prospect::inverted_plugin::field_part part;
-		if (const auto id = table.find(name)) {
-			part.field = ::strata::field_ref::id(*id);
-		} else {
-			// A field an earlier write of the transaction declared keeps that declaration, as a later
-			// transaction would find it in the table.
-			std::uint32_t at = 0;
-			while (at < t.fields.size() && t.fields[at].name != name) {
-				++at;
-			}
-			if (at == t.fields.size()) {
-				t.fields.push_back({name, ::strata::field_role::indexed, postings_of(field.kind), false});
-			}
-			part.field = ::strata::field_ref::declared(at);
-		}
-		part.terms.reserve(field.term_count);
-		bool within = true;
-		for (auto at = grouped.starts[f]; at < grouped.starts[f + 1]; ++at) {
-			const auto& info = doc.terms()[grouped.order[at]];
-			auto& entry = part.terms.emplace_back();
-			entry.term.assign(doc.term_bytes(info));
-			entry.wdf = info.wdf;
-			doc.positions_into(info, entry.positions);
-			part.length += info.wdf;
-			within = within && info.size <= ::strata::format::max_term_bytes;
-		}
-		// The terms are unique by construction and positions_into makes theirs strictly increase: only the
-		// size is left for the index to check.
-		part.checked = within;
-		length += part.length;
-		out.fields.push_back(std::move(part));
+	std::uint64_t length = doc.key_wdf();
+	for (std::size_t f = 0; f < fields.size(); ++f) {
+		parts[f].field = field_ref_of(t, table, fields[f].name, fields[f].kind);
+		parts[f].checked = true;
 	}
-	if (!table.key_field() && std::none_of(t.fields.begin(), t.fields.end(), [](const auto& f) { return f.role == ::strata::field_role::key; })) {
-		t.fields.push_back({std::string(KEY_FIELD), ::strata::field_role::key, ::strata::field_postings::docs, false});
+	for (const auto& info : terms) {
+		auto& entry = entries[next[info.field]++];
+		entry.term = doc.term_bytes(info);
+		entry.wdf = info.wdf;
+		const auto positions = t.storage.take<std::uint32_t>(info.count);
+		entry.positions = positions.first(doc.positions_into(info, positions.data()));
+		parts[info.field].length += info.wdf;
+		// The terms are unique by construction and positions_into makes theirs strictly increase: only the size is
+		// left for the index to check.
+		parts[info.field].checked = parts[info.field].checked && info.size <= ::strata::format::max_term_bytes;
 	}
+	start = 0;
+	for (std::size_t f = 0; f < fields.size(); ++f) {
+		parts[f].terms = entries.subspan(start, fields[f].term_count);
+		start += fields[f].term_count;
+		length += parts[f].length;
+	}
+	out.fields = parts;
+	declare_key(t, table);
 	out.length = static_cast<std::uint32_t>(std::min<std::uint64_t>(length, 0xffffffffULL));
-	values::put(out, doc);
+	values::put(t.storage, out, doc.values());
+}
+
+// Fills the index's document from a log form read in place, as `fill` does from a document: its views borrow the
+// log form's bytes and `t.storage`. Its parts are not `checked`: the index checks a term twice in a field.
+void
+fill_logged(prospect::transaction& t, prospect::index::document& out, const LogDocument& doc, const ::strata::field_table& table)
+{
+	if (doc.key.empty()) {
+		throw Error(errc::invalid, "The document has no key");
+	}
+	out.key = doc.key;
+	out.stored = doc.data;
+	t.expected_fields = table.mark();
+	const auto parts = t.storage.take<prospect::inverted_plugin::field_part>(doc.fields.size());
+	std::uint64_t length = doc.key_wdf;
+	for (std::size_t f = 0; f < doc.fields.size(); ++f) {
+		const auto& field = doc.fields[f];
+		parts[f].field = field_ref_of(t, table, field.name, field.kind);
+		parts[f].terms = field.terms;
+		parts[f].length = static_cast<std::uint32_t>(field.length);   // a field's sum wraps as fill's does
+		length += parts[f].length;
+	}
+	out.fields = parts;
+	declare_key(t, table);
+	out.length = static_cast<std::uint32_t>(std::min<std::uint64_t>(length, 0xffffffffULL));
+	values::put(out, doc.values);
 }
 
 // Whether a replayed line (stamped with the version it was written at) is to be applied over a document
@@ -866,11 +915,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			check_version(args.expected_version, std::nullopt);
 			p.result.did = next_docid(core);
 			p.result.version = 1;
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			stamp_version(native_of(*doc), p.result.version);
 			p.did = p.result.did;
 			return p;
 		}
@@ -923,11 +969,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			if (!p.replayed) {
 				p.expected = stored.value_or(0);
 			}
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			stamp_version(native, p.result.version);
 			return p;
 		}
 		case WriteOp::replace_key: {
@@ -953,14 +996,8 @@ prepare_write(Core& core, WriteOp op, docid did, const std::string& key, Documen
 			if (!p.replayed) {
 				p.expected = stored.value_or(0);
 			}
-			if (args.finalise) {
-				args.finalise(*doc, p.result);
-			}
+			finish(p, *doc, args);
 			ENGINE_CENSUS_DOCUMENT(*doc, p.result.term);
-			if (native.key() != key) {
-				native.set_key(key);
-			}
-			stamp_version(native, p.result.version);
 			return p;
 		}
 		case WriteOp::erase: {
@@ -1004,6 +1041,43 @@ transaction_of(const PreparedWrite& prepared, StrataDocument* doc, const ::strat
 }
 
 
+namespace {
+
+// Appends the operation of a write, its key a view of `key`.
+prospect::operation&
+append_operation(prospect::transaction& t, WriteOp op, docid did, std::string_view key, const std::optional<rev>& expected)
+{
+	auto& o = t.ops.emplace_back();
+	switch (op) {
+		case WriteOp::add:
+			o.type = prospect::operation::add;
+			break;
+		case WriteOp::replace:
+			o.type = prospect::operation::replace_docid;
+			o.docid = did;
+			break;
+		case WriteOp::replace_key:
+			o.type = prospect::operation::replace_key;
+			o.key = key;
+			break;
+		case WriteOp::erase:
+			o.type = prospect::operation::delete_docid;
+			o.docid = did;
+			break;
+		case WriteOp::erase_key:
+			o.type = prospect::operation::delete_key;
+			o.key = key;
+			break;
+		case WriteOp::none:
+			break;
+	}
+	o.expected_version = expected;
+	return o;
+}
+
+}  // namespace
+
+
 void
 append_write(prospect::transaction& t, const PreparedWrite& prepared, StrataDocument* doc, const ::strata::field_table& table)
 {
@@ -1013,33 +1087,25 @@ append_write(prospect::transaction& t, const PreparedWrite& prepared, StrataDocu
 	if (writes_document(prepared.op) && doc == nullptr) {
 		throw Error(errc::invalid, "A document write has no document");
 	}
-	auto& op = t.ops.emplace_back();
-	switch (prepared.op) {
-		case WriteOp::add:
-			op.type = prospect::operation::add;
-			break;
-		case WriteOp::replace:
-			op.type = prospect::operation::replace_docid;
-			op.docid = prepared.did;
-			break;
-		case WriteOp::replace_key:
-			op.type = prospect::operation::replace_key;
-			op.key = prepared.key;
-			break;
-		case WriteOp::erase:
-			op.type = prospect::operation::delete_docid;
-			op.docid = prepared.did;
-			break;
-		case WriteOp::erase_key:
-			op.type = prospect::operation::delete_key;
-			op.key = prepared.key;
-			break;
-		case WriteOp::none:
-			break;
-	}
-	op.expected_version = prepared.expected;
+	auto& o = append_operation(t, prepared.op, prepared.did, prepared.key, prepared.expected);
 	if (writes_document(prepared.op)) {
-		fill(t, op.doc, *doc, table);
+		fill(t, o.doc, *doc, table);
+	}
+}
+
+
+void
+append_logged(prospect::transaction& t, WriteOp op, docid did, std::string_view key, const std::optional<rev>& expected, const LogDocument* doc, const ::strata::field_table& table)
+{
+	if (op == WriteOp::none) {
+		return;
+	}
+	if (writes_document(op) && doc == nullptr) {
+		throw Error(errc::invalid, "A document write has no document");
+	}
+	auto& o = append_operation(t, op, did, key, expected);
+	if (writes_document(op)) {
+		fill_logged(t, o.doc, *doc, table);
 	}
 }
 

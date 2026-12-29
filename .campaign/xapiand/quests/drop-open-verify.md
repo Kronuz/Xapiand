@@ -3,6 +3,9 @@
 Risk: normal. The lead writes this quest; contributors read it and never edit it. Its
 machine state is in `state.json`: `campaign status drop-open-verify`.
 
+- Lead, 2026-12-25: tests/test_engine_strata*.cc leaves this set for indexing-allocations
+  (D3.3 changes WriteArgs::finalise, which test_engine_strata.cc:100 sets); it rejoins once
+  indexing-allocations lands. This quest is parked until the release and changes no code yet.
 ## Outcome
 
 Xapiand deletes `verify_fields` from `borrow`, `acquire` and `open_index`

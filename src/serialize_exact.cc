@@ -24,12 +24,12 @@
 // Serialize::exact: a value checked as exactly the type a field expects.
 
 #include "serialize.h"
+#include "serialize_exact.h"            // for exact_unchanged
 #include "datetime_msgpack.h"          // for the Datetime MsgPack overloads
 
 #include <cerrno>                                     // for EINVAL, ERANGE
-#include <cmath>                                      // for std::isnan
+#include <cmath>                                      // for std::isnan, std::trunc, std::fabs
 #include <cstdint>                                    // for int64_t, uint64_t
-#include <limits>                                     // for std::numeric_limits
 #include <optional>                                   // for std::optional
 #include <stdexcept>                                  // for std::out_of_range, std::invalid_argument
 #include <string_view>                                // for std::string_view
@@ -138,28 +138,19 @@ number_of(std::string_view text)
 }
 
 
-// `v` as exactly a number of the numeric `type`: an integral float as the integer, text as the number it spells.
+// `v` as exactly a number of the numeric `type`: itself where exact_unchanged says so, an integral float as the
+// integer, text as the number it spells.
 std::optional<MsgPack>
 exact_number(FieldType type, const MsgPack& v)
 {
+	if (exact_unchanged(type, v)) {
+		return v;
+	}
 	switch (v.get_type()) {
-		case MsgPack::Type::NEGATIVE_INTEGER:  // an int64, of either sign
-			if (type != FieldType::positive || v.i64() >= 0) {
-				return v;
-			}
-			break;
-		case MsgPack::Type::POSITIVE_INTEGER:  // a uint64
-			if (type != FieldType::integer || v.u64() <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-				return v;
-			}
-			break;
 		case MsgPack::Type::FLOAT: {
 			const double d = v.f64();
-			if (std::isnan(d)) {
+			if (std::isnan(d) || type == FieldType::floating) {
 				break;
-			}
-			if (type == FieldType::floating) {
-				return v;
 			}
 			// From 2^53 on, doubles are 2 or more apart, so 9007199254740993.5 reads as the integral 9007199254740994.
 			if (std::trunc(d) != d || !(std::fabs(d) < 0x1p53)) {
@@ -192,16 +183,8 @@ exact_number(FieldType type, const MsgPack& v)
 MsgPack
 Serialize::exact(std::string_view field, FieldType type, const class MsgPack& value)
 {
-	switch (type) {
-		case FieldType::integer:
-		case FieldType::positive:
-		case FieldType::floating:
-		case FieldType::keyword:
-		case FieldType::text:
-		case FieldType::uuid:
-			break;
-		default:
-			return value;
+	if (exact_unchanged(type, value)) {
+		return value;
 	}
 
 	::MsgPack converted;

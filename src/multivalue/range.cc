@@ -43,7 +43,50 @@
 #include "length.h"                               // for serialize_length
 #include "math.hh"                          // for max, min
 #include "reserved/query_dsl.h"                   // for RESERVED_QUERYDSL_FROM, RESERVED_QUERYDSL_TO
-#include "serialize_list.h"                       // for StringList
+#include "serialize_list.h"                       // for StringList, SERIALIZED_LIST_MAGIC
+
+
+namespace {
+
+// A document's serialized value list (SERIALIZED_LIST_MAGIC, then length-prefixed values), read in place the way
+// StringList's iterators read it: each length checked against the bytes left (SerializationError otherwise), and a
+// trailing empty value never visited. It starts on the first value, which may be the end (present() false, empty).
+class ValueList {
+	const char* pos_;
+	const char* end_;
+	size_t length_ = 0;
+
+public:
+	explicit ValueList(std::string_view list)
+		: pos_(list.data() + 1),
+		  end_(list.data() + list.size())
+	{
+		if (pos_ != end_) {
+			length_ = unserialize_length_and_check(&pos_, end_);
+		}
+	}
+
+	bool present() const noexcept {
+		return pos_ != end_;
+	}
+
+	std::string_view value() const noexcept {
+		return std::string_view(pos_, length_);
+	}
+
+	// Moves to the next value: false at the end.
+	bool next() {
+		pos_ += length_;
+		if (pos_ == end_) {
+			length_ = 0;
+			return false;
+		}
+		length_ = unserialize_length_and_check(&pos_, end_);
+		return pos_ != end_;
+	}
+};
+
+}  // namespace
 
 
 // Terms-only fields (no value slot) have no exact check behind the terms, so they get a larger budget.
@@ -396,21 +439,35 @@ MultipleValueRange::MultipleValueRange(engine::valueno slot, T&& start_, T&& end
 bool
 MultipleValueRange::insideRange(std::string_view value) const noexcept
 {
+	if (value.empty()) {
+		return false;
+	}
+	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
+		return start <= value && value <= end;
+	}
 	// A value that does not decode is not accepted.
 	try {
-		StringList data(value);
-
-		if (data.empty() || end < data.front() || start > data.back()) {
+		ValueList it(value);
+		if (end < it.value()) {
 			return false;
 		}
-
-		for (const auto& value_ : data) {
-			if (value_ >= start) {
-				return value_ <= end;
+		std::string_view last = it.value();
+		std::string_view found;
+		bool has_found = it.present() && it.value() >= start;
+		if (has_found) {
+			found = it.value();
+		}
+		while (it.next()) {
+			last = it.value();
+			if (!has_found && last >= start) {
+				found = last;
+				has_found = true;
 			}
 		}
-
-		return false;
+		if (start > last) {
+			return false;
+		}
+		return has_found && found <= end;
 	} catch (const SerializationError&) {
 		return false;
 	}
@@ -486,15 +543,20 @@ MultipleValueGE::MultipleValueGE(engine::valueno slot, T&& start_)
 bool
 MultipleValueGE::insideRange(std::string_view value) const noexcept
 {
+	if (value.empty()) {
+		return false;
+	}
+	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
+		return value >= start;
+	}
 	// A value that does not decode is not accepted.
 	try {
-		StringList data(value);
-
-		if (data.empty()) {
-			return false;
+		ValueList it(value);
+		std::string_view last = it.value();
+		while (it.next()) {
+			last = it.value();
 		}
-
-		return data.back() >= start;
+		return last >= start;
 	} catch (const SerializationError&) {
 		return false;
 	}
@@ -568,15 +630,15 @@ MultipleValueLE::MultipleValueLE(engine::valueno slot, T&& end_)
 bool
 MultipleValueLE::insideRange(std::string_view value) const noexcept
 {
+	if (value.empty()) {
+		return false;
+	}
+	if (value.front() != SERIALIZED_LIST_MAGIC) {  // a single value: its own bytes
+		return value <= end;
+	}
 	// A value that does not decode is not accepted.
 	try {
-		StringList data(value);
-
-		if (data.empty()) {
-			return false;
-		}
-
-		return data.front() <= end;
+		return ValueList(value).value() <= end;
 	} catch (const SerializationError&) {
 		return false;
 	}

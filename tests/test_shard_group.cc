@@ -43,6 +43,7 @@
 #include <pthread_np.h>            // for pthread_getname_np
 #endif
 
+#include "cluster/groups.h"         // for cluster::Groups
 #include "completion/posix.h"      // for kronuz::journal::PosixIO
 #include "database/command.h"
 #include "database/data.h"
@@ -94,10 +95,12 @@ struct Replica {
 	std::optional<prospect::transaction> apply(std::string_view bytes, std::uint64_t term, cs::EntryKind kind = cs::EntryKind::Command) {
 		const strata::group::entry e{++at, term, kind, bytes};
 		app->effects(state, e, *files);
-		auto t = app->transaction(state, e);
-		if (t) {
+		std::optional<prospect::transaction> t(std::in_place);
+		if (app->transaction(state, e, *t)) {
 			const auto v = index->apply(*t, {});
 			CHECK(v.result == ::strata::verdict::accepted);
+		} else {
+			t.reset();
 		}
 		app->advance(state, e);
 		return t;
@@ -341,6 +344,7 @@ public:
 	void remove(std::string_view n) override { in_->remove(n); }
 	std::unique_ptr<kronuz::journal::DirectoryCursor> scan_directory() override { return in_->scan_directory(); }
 	void sync_directory() override { in_->sync_directory(); }
+	void flush_device() override { in_->flush_device(); }
 
 private:
 	std::unique_ptr<kronuz::journal::File> wrap(std::unique_ptr<kronuz::journal::File> f) { return std::make_unique<ReadBoundFile>(std::move(f), *largest_); }
@@ -368,12 +372,13 @@ void test_a_seal_reads_its_volume_in_bounded_pieces() {
 		const auto apply = [&](std::string_view bytes) {
 			const strata::group::entry e{++at, 1, cs::EntryKind::Command, bytes};
 			app.effects(state, e, files);
-			auto t = app.transaction(state, e);
-			if (t) {
-				CHECK(index.apply(*t, {}).result == ::strata::verdict::accepted);
+			prospect::transaction t;
+			const bool wrote = app.transaction(state, e, t);
+			if (wrote) {
+				CHECK(index.apply(t, {}).result == ::strata::verdict::accepted);
 			}
 			app.advance(state, e);
-			return t.has_value();
+			return wrote;
 		};
 		const std::uint64_t id = (1ull << 32) | 21;
 		const auto bytes = pattern(16 * bound + 7, 's');
@@ -493,9 +498,64 @@ void test_state_bytes() {
 	}
 }
 
-// --full-flush-ordering reaches the journal's IO (D10, D177): the host's PosixIO takes posix_io_options(), a file it
-// opens syncs plain by default and full under the switch, and the barrier warning names it. Those options admit a
-// group-writable directory, which PosixIO's defaults refuse.
+// The owed checkpoint stays scheduled at every end of its autocommit (docs/mechanisms/shard-checkpoint.md): past half
+// the bound it is owed once, at once; a failed end owes it again on the debounce; an end that leaves what applied
+// meanwhile past half owes it again at once; one under half owes nothing until the next pass of half.
+void test_an_owed_checkpoint_stays_scheduled() {
+	LogMeasure m(1000);
+	std::vector<bool> owes;   // each call's `now`
+	m.owe = [&owes](bool now) { owes.push_back(now); };
+	m.counted(400);
+	CHECK_TRUE(owes.empty());
+	CHECK_FALSE(m.owed.load());
+	m.counted(100);   // half: owed, at once
+	REQUIRE_EQ(owes.size(), 1u);
+	CHECK_TRUE(owes[0]);
+	CHECK_TRUE(m.owed.load());
+	m.counted(100);   // owed already: no second call
+	CHECK_EQ(owes.size(), 1u);
+
+	m.settled(true);   // a failure, before the checkpoint (a refused barrier) or in it, or a turn that did not come
+	REQUIRE_EQ(owes.size(), 2u);
+	CHECK_FALSE(owes[1]);
+	CHECK_TRUE(m.owed.load());
+
+	const auto bytes = m.applied_bytes.load();   // a checkpoint captures at 600 bytes
+	const auto entries = m.applied_entries.load();
+	m.counted(500);   // applied while it ran
+	m.cut(bytes, entries);
+	CHECK_EQ(m.log_bytes(), 500u);
+	m.settled(false);   // published, past half still: at once
+	REQUIRE_EQ(owes.size(), 3u);
+	CHECK_TRUE(owes[2]);
+	CHECK_TRUE(m.owed.load());
+
+	m.cut(m.applied_bytes.load(), m.applied_entries.load());
+	m.settled(false);   // published under half: nothing owed
+	CHECK_EQ(owes.size(), 3u);
+	CHECK_FALSE(m.owed.load());
+	m.cut(bytes, entries);   // an older capture never lowers the cut
+	CHECK_EQ(m.log_bytes(), 0u);
+	m.counted(499);
+	CHECK_EQ(owes.size(), 3u);
+	m.counted(1);   // half again
+	REQUIRE_EQ(owes.size(), 4u);
+	CHECK_TRUE(owes[3]);
+
+	LogMeasure n(std::size_t(1) << 40);   // entries count too
+	n.owe = [&owes](bool now) { owes.push_back(now); };
+	for (std::size_t i = 0; i + 1 < LOG_ENTRIES / 2; ++i) {
+		n.counted(1);
+	}
+	CHECK_FALSE(n.owed.load());
+	n.counted(1);
+	CHECK_TRUE(n.owed.load());
+	CHECK_EQ(owes.size(), 5u);
+}
+
+// --full-flush-ordering reaches the journal's IO (D10, D177): the host built with posix_io_options(), as the manager
+// builds it, syncs a file it opens plain by default and full under the switch, and the barrier warning names it. Those
+// options admit a group-writable directory, which PosixIO's defaults refuse.
 void test_the_journal_io_takes_the_io_options() {
 	const auto dir = std::filesystem::current_path() / "shard_group_io_options";
 	std::filesystem::remove_all(dir);
@@ -506,15 +566,19 @@ void test_the_journal_io_takes_the_io_options() {
 		opts.full_flush_ordering = full;
 		bool opened = false;
 		try {
-			ShardGroups groups(dir.string(), 1);
+			cluster::Groups groups(dir, 1, engine::strata::posix_io_options());
+			groups.open();
 			const auto mode = full ? kronuz::journal::FlushMode::full : kronuz::journal::FlushMode::plain;
+			CHECK(groups.opened());
 			CHECK(groups.io_options().flush_mode == mode);
 			CHECK(groups.io_options().barrier_warning == &engine::strata::log_barrier_warning);
-			auto file = groups.journal_io().create_exclusive("flush-mode-probe");
+			kronuz::journal::PosixIO io(dir.string(), groups.io_options());
+			auto file = io.create_exclusive("flush-mode-probe");
 			const auto* posix = dynamic_cast<const kronuz::journal::detail::PosixFile*>(file.get());
 			CHECK(posix != nullptr && posix->flush_mode() == mode);
 			file.reset();
 			std::filesystem::remove(dir / "flush-mode-probe");
+			groups.stop();
 			opened = true;
 		} catch (const std::exception& e) {
 			std::fprintf(stderr, "  the journal host refused its directory: %s\n", e.what());
@@ -526,7 +590,7 @@ void test_the_journal_io_takes_the_io_options() {
 }
 
 // The journal's threads carry their own names (the census, harness/gate7c_rows.sh): the loop Xapiand:JL and each
-// chore Xapiand:JC<i>, not the name of the thread that built ShardGroups.
+// chore Xapiand:JC<i> (JC00 the root's), not the name of the thread that built the host.
 std::string os_thread_name(task::scheduler_ref scheduler) {
 	std::mutex mtx;
 	std::condition_variable cv;
@@ -549,14 +613,17 @@ void test_the_journal_threads_carry_their_names() {
 	const auto dir = std::filesystem::current_path() / "shard_group_thread_names";
 	std::filesystem::remove_all(dir);
 	{
-		ShardGroups groups(dir.string(), 2);
-		const auto loop = os_thread_name(groups.loop().scheduler());
-		const auto chore0 = os_thread_name(groups.chore(0));
-		const auto chore1 = os_thread_name(groups.chore(1));
-		std::fprintf(stderr, "  journal threads: %s, %s, %s\n", loop.c_str(), chore0.c_str(), chore1.c_str());
+		cluster::Groups groups(dir, 1, engine::strata::posix_io_options(), 2);
+		const auto loop = os_thread_name(task::scheduler_ref::of(groups.scheduler(0)));
+		const auto root = os_thread_name(groups.chore());
+		const auto chore1 = os_thread_name(groups.chore(cluster::Groups::GroupId(2)));
+		const auto chore2 = os_thread_name(groups.chore(cluster::Groups::GroupId(1)));
+		std::fprintf(stderr, "  journal threads: %s, %s, %s, %s\n", loop.c_str(), root.c_str(), chore1.c_str(), chore2.c_str());
 		CHECK(loop == "Xapiand:JL");
-		CHECK(chore0 == "Xapiand:JC00");
+		CHECK(root == "Xapiand:JC00");
 		CHECK(chore1 == "Xapiand:JC01");
+		CHECK(chore2 == "Xapiand:JC02");
+		groups.stop();
 	}
 	std::filesystem::remove_all(dir);
 }
@@ -566,4 +633,4 @@ void test_the_journal_threads_carry_their_names() {
 TEST_MAIN(test_blobs_at_the_offsets_the_state_names, test_rotation_in_log_order, test_chunked_command_applies_at_its_final_entry,
 	test_upload_into_its_own_volume, test_higher_term_retires_open_commands, test_entries_outside_their_term_apply_nothing,
 	test_abort_retires_its_upload_volume, test_a_seal_reads_its_volume_in_bounded_pieces, test_a_flush_leaves_its_locators_on_its_bytes, test_place_stored_keeps_the_other_locators,
-	test_state_bytes, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)
+	test_state_bytes, test_an_owed_checkpoint_stays_scheduled, test_the_journal_io_takes_the_io_options, test_the_journal_threads_carry_their_names)

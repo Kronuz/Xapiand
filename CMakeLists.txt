@@ -51,7 +51,6 @@ option(CPPLINT              "Enable CppLint"                        OFF)
 option(BUILD_TESTS "Build all tests"                                OFF)
 option(DEBUGINFO_EXTERNALIZE "Externalize debug information"        OFF)
 
-option(TLS           "Enable HTTPS for the REST API (needs OpenSSL 3)" ON)
 option(TRACEBACKS    "Enable tracebacks (on by default in Debug)"   OFF)
 option(ASSERTS       "Enable asserts (on by default in Debug)"      OFF)
 option(TRACKED_MEM   "Enable tracked memory allocator"              OFF)
@@ -395,12 +394,10 @@ endif ()
 
 # OpenSSL 3, for TLS: found before reactor is fetched, so reactor builds its TLS layer
 # (reactor::tls) against the same library.
-if (TLS)
-	if (APPLE AND NOT OPENSSL_ROOT_DIR)
-		set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
-	endif ()
-	find_package(OpenSSL 3.0 REQUIRED)
+if (APPLE AND NOT OPENSSL_ROOT_DIR)
+	set (OPENSSL_ROOT_DIR "${HOMEBREW_OPT_DIR}/openssl@3")
 endif ()
+find_package(OpenSSL 3.0 REQUIRED)
 
 
 
@@ -453,9 +450,9 @@ include(FetchContent)
 # Every pin below is the newest commit any fetched library pins (harness/pins_check.py compares the
 # resolved trees). A library that pins an older one is bumped in its own repository.
 # compressors: the LZ4 and zstd block codecs of the stored blocks, and the deflate codec.
-FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 53a5d46f986eae3c13f9b093a56f15e241a2eed9)
+FetchContent_Declare(compressors GIT_REPOSITORY https://github.com/Kronuz/compressors.git GIT_TAG 4de3c206e0298142793d58fa0b391070661d7e37)
 # Shared libraries that fetched libraries (msgpack, strata, completion, ...) also use.
-FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 07de45d180f23e2552b9504a6b4d506651594d1e)
+FetchContent_Declare(allocators  GIT_REPOSITORY https://github.com/Kronuz/allocators.git  GIT_TAG 51da477219510c1aed1eb395099e644493304841)  # allocators main: completion 9289796's pin
 FetchContent_Declare(atomic_shared_ptr GIT_REPOSITORY https://github.com/Kronuz/atomic-shared-ptr.git GIT_TAG 9af0aa765fea19b4c7d05d6663ad3a7bff7c5530)
 FetchContent_Declare(char_classify GIT_REPOSITORY https://github.com/Kronuz/char-classify.git GIT_TAG 25decb57ef5869e4677c42bf9a00ea25b58d35c0)
 FetchContent_Declare(endian     GIT_REPOSITORY https://github.com/Kronuz/endian.git     GIT_TAG 6b223e2ed87fc398b4320c85d78a08a8fcb66a32)
@@ -484,12 +481,13 @@ FetchContent_Declare(cli11     GIT_REPOSITORY https://github.com/CLIUtils/CLI11.
 FetchContent_Declare(constexpr_phf GIT_REPOSITORY https://github.com/Kronuz/constexpr-phf.git GIT_TAG 4b669b6c065e209f503e5f3ec839a0634dd13edf)
 FetchContent_Declare(split        GIT_REPOSITORY https://github.com/Kronuz/split.git        GIT_TAG d48a28e50a915f772f254a6641cda100029bb31f)
 FetchContent_Declare(lru_cache    GIT_REPOSITORY https://github.com/Kronuz/lru-cache.git    GIT_TAG df0ebc885c3e72e139a35dd4e34f5c731f02b4bd)
+FetchContent_Declare(generation_cache GIT_REPOSITORY https://github.com/Kronuz/generation-cache.git GIT_TAG cb1210226e8b53ce602456aa1b3f66fc7eb36aad)  # generation-cache main: erase, stripe generations
 FetchContent_Declare(errno_names  GIT_REPOSITORY https://github.com/Kronuz/errno-names.git  GIT_TAG cfe571a744b7bbf39d1a5992506b19c6cfce0b4b)
 FetchContent_Declare(base_x       GIT_REPOSITORY https://github.com/Kronuz/base-x.git        GIT_TAG b45a2d431f65d78d09befdaf0ecf877026909d05)
 FetchContent_Declare(located_exception GIT_REPOSITORY https://github.com/Kronuz/located-exception.git GIT_TAG 0c7e5df8b367dd09c7137d711544789f9451dd0b)
 # sortable: the exact number codec (docs/design/sortable-encoding.md).
 FetchContent_Declare(sortable     GIT_REPOSITORY https://github.com/Kronuz/sortable.git     GIT_TAG 224be3f3c8f5850691c662be5c044ba7e0ae17b2)
-FetchContent_MakeAvailable(constexpr_phf split lru_cache errno_names base_x located_exception sortable)
+FetchContent_MakeAvailable(constexpr_phf split lru_cache generation_cache errno_names base_x located_exception sortable)
 
 # Header-only libs, included by name ("phf.hh", "split.h", "lru.h", "error.hh"
 # +"errnos.h", "uinteger_t.hh", "base_x.hh", "sortable.hh"), so put their source dirs
@@ -498,6 +496,7 @@ include_directories(
 	"${constexpr_phf_SOURCE_DIR}"
 	"${split_SOURCE_DIR}"
 	"${lru_cache_SOURCE_DIR}"
+	"${generation_cache_SOURCE_DIR}"
 	"${errno_names_SOURCE_DIR}"
 	"${base_x_SOURCE_DIR}"
 	"${located_exception_SOURCE_DIR}"
@@ -599,7 +598,7 @@ add_compile_definitions(FS_TRACE_HEADER="xapiand_fs_trace.h")
 # are compiled into XAPIAND_OBJ below (io/strings deps already on the path, so its own CMake
 # is not processed -- Populate, not MakeAvailable). SYSTEM_TRACE_HEADER wires its logging to
 # Xapiand's real logger (+ error::name/description).
-FetchContent_Declare(system GIT_REPOSITORY https://github.com/Kronuz/system.git GIT_TAG b2a874fb22da70f7a96448a3f68e3d9305559983)
+FetchContent_Declare(system GIT_REPOSITORY https://github.com/Kronuz/system.git GIT_TAG 92a65954bb28c965ef1086f298bc918fba35700b)  # system main: cgroup-aware total RAM, current RAM on Linux
 FetchContent_MakeAvailable(system)
 include_directories("${system_SOURCE_DIR}")
 add_compile_definitions(SYSTEM_TRACE_HEADER="xapiand_system_trace.h")
@@ -627,7 +626,7 @@ add_compile_definitions(
 # Xapiand's wrapper is the one found.
 # hashes: the commit with wordwise::hash32, which strata needs.
 FetchContent_Declare(hashes       GIT_REPOSITORY https://github.com/Kronuz/hashes.git       GIT_TAG 423c8cc1da989cfa9692250567911d288b49092e)
-FetchContent_Declare(msgpack GIT_REPOSITORY https://github.com/Kronuz/msgpack.git GIT_TAG 1e9aaaf4ac5bfefa97c51d6f5884c1f3b61f80a5)
+FetchContent_Declare(msgpack GIT_REPOSITORY https://github.com/Kronuz/msgpack.git GIT_TAG c3a7b3617effdc028a659fa623147071b9f0db3b) # msgpack main: one index pool per map (c3a7b36)
 FetchContent_MakeAvailable(msgpack)
 include_directories("${msgpack_SOURCE_DIR}")
 add_compile_definitions(MSGPACK_EXCEPTION_HEADER="xapiand_exception.h")
@@ -635,7 +634,7 @@ add_compile_definitions(MSGPACK_EXCEPTION_HEADER="xapiand_exception.h")
 # Compile-time string toolkit, extracted from Xapiand into four standalone repos.
 # All header-only: populate and put on the include path. hashes.hh includes
 # static_string.hh + chars.hh, so all four dirs go on the path; its runtime
-# xxHash fast paths light up automatically because xxhash.h (from lz4) is on the
+# xxHash fast paths light up automatically because xxhash.h (from the pinned lz4) is on the
 # path too.
 foreach(dep static_string char_classify strict_stox hashes)
 	FetchContent_MakeAvailable(${dep})
@@ -663,7 +662,7 @@ include_directories("${term_color_SOURCE_DIR}")
 # into XAPIAND_OBJ below, the logger way). Their headers go on the include path and
 # Xapiand's in-tree copies are dropped; they build on char-classify / split /
 # static-string / term-color (already on the path above) + repr.
-FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG def41f82ee053b04f7dd2279db60df047060d4d4)
+FetchContent_Declare(url_parser GIT_REPOSITORY https://github.com/Kronuz/url-parser.git GIT_TAG fcf2dc3bbc8cadd5fc707edba727282c46d156a9)
 foreach(dep endian repr strings url_parser)
 	FetchContent_MakeAvailable(${dep})
 endforeach()
@@ -734,34 +733,29 @@ option(TASK_COUNT_FRAMES "Count live task frames for the teardown tests" OFF)
 if (TASK_COUNT_FRAMES)
 	add_compile_definitions(TASK_COUNT_FRAMES=1)
 endif ()
-FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 95798a02f68c86f070401329a05c78d326ac2579)  # task main: blocking_scheduler, which strata::group's journal and consensus drive
+FetchContent_Declare(task GIT_REPOSITORY https://github.com/Kronuz/task.git GIT_TAG 477a7d3f15a8951f2047616b834753177d838a8b)  # task main: the pin strata be39b21b, consensus bc89f1a and journal 9e507b4 build with
 FetchContent_MakeAvailable(task)
 
 # varint: the LEB128 and serialize_length codec strata consumes; pinned here so one copy builds.
 FetchContent_Declare(varint GIT_REPOSITORY https://github.com/Kronuz/varint.git GIT_TAG 4dd60a8f199c52f98af2e784d4097cc86f243eb1)
 
-# zstd: compressors' Zstandard backend (compressor_zstd.{h,cc}) compresses document
-# data and stored blobs (src/database/data.cc). Found from the system (Homebrew on
-# macOS) before any library processes compressors: compressors takes a found
-# ZSTD_LIBRARY/ZSTD_INCLUDE_DIR over fetching zstd's own CMake project (whose
-# uninstall target clashes with ours), so the binary links one zstd. Its header goes
-# on the include path, compressor_zstd.cc compiles into XAPIAND_OBJ, and libzstd
-# links below.
-find_library(ZSTD_LIBRARY NAMES zstd libzstd)
-find_path(ZSTD_INCLUDE_DIR zstd.h)
-if(NOT (ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR))
-	message(FATAL_ERROR "zstd not found (document data and stored blobs are zstd-compressed); install libzstd")
-endif()
-include_directories("${ZSTD_INCLUDE_DIR}")
+# consensus (strata pins it for strata::group) also carries the cluster's node-to-node calls (src/cluster)
+# over its transport, which needs reactor and OpenSSL 3: switched on before strata makes consensus
+# available, with reactor declared here so Xapiand's pin wins. The server links it through src/cluster.
+FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
+set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 
 # prospect: the search layout on the strata segment core, behind the strata engine
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
 # strata and the libraries strata links.
-# journal and completion ahead of strata's pins: the flush mode PosixIO requires (journal-sync-mode, D177).
-FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG b4600a82a8d30d4f63541d9c322a4ac5eceaee95)  # completion main: PosixIOOptions{FlushMode::plain|full}
-FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG fc5c59b492ff8275ab8be4aa9599c6ca2ae97859)  # journal main: a Host follows its IO's flush mode
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG 7a4284c4cdb2511d9a69613acd73ed6be36b8335)  # strata main: file-set seals stream their CRC32C (file-set-seal-streaming)
-FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG eef601dce70260cc5a58e2089168d1cf1c7a8982)  # prospect main: completion's read-only opens, damaged segments at first map
+# strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG b0d2321f3dc5347ebfedc64b4fe65547766ede58)  # strata main: document views and the group's one transaction (159c2ff6), merges settle at the stop (b0d2321f)
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 9093b493aa01aa1711da33f27f4e79b75975088a)  # consensus main: founding (e2f9550), hellos judged on arrival (bc89f1a), rotating reload and join over a set of pins (c9620a7), a graceful Control close is no node gone and SSL calls on a cleared error queue (2aa14c6), make-before-break Bulk rotation and a peer's empty Drain handing a call back once (9093b49)
+FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG 9e507b4b93c81fd2986b96cd614b10335664aab0)  # journal main: consensus bc89f1a's pin (strata be39b21b pins 811d0ce)
+FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG c4d6fabd3e01dca44a364a0146119c3b0b17a651)  # completion main: journal 9e507b4's and faultlab b07c702's pin
+FetchContent_Declare(termdict GIT_REPOSITORY https://github.com/Kronuz/termdict.git GIT_TAG 3f13708090690371c959c09ffeb2c882c4c49a5f)  # termdict main: prospect 4e676ab's pin (cursor::seek(from, visit) for term expansion)
+FetchContent_Declare(automata GIT_REPOSITORY https://github.com/Kronuz/automata.git GIT_TAG a289a073d7dfae10ca6226abaa53e4ce459fedc5)  # automata main: prospect 4e676ab's pin
+FetchContent_Declare(prospect GIT_REPOSITORY https://github.com/Kronuz/prospect.git GIT_TAG 00012a95c23da2c7667c80b2c1754cffbc93d4a8)  # prospect main: a document's bytes borrowed until apply returns (7b0b2fc), one positions reader per merge input (de44b66)
 FetchContent_MakeAvailable(prospect)
 
 # strings: Xapiand files historically obtained log.h transitively through strings.hh
@@ -814,8 +808,7 @@ include_directories("${http_parser_SOURCE_DIR}")
 # stdlib-only, so putting the repo root on the include path is enough for now. The
 # connection/dispatcher headers used at the transport swap additionally pull in
 # Kronuz/queue + Kronuz/compressors; those get wired at that step.
-FetchContent_Declare(reactor GIT_REPOSITORY https://github.com/Kronuz/reactor.git GIT_TAG 886131ba2f61d748cb046b3b4c6171253f04550a)  # reactor main step R (task sessions, owned scheduler, phased teardown)
-FetchContent_Declare(http_lib GIT_REPOSITORY https://github.com/Kronuz/http.git GIT_TAG eb08b59e6aa2086a1ebaac665b8475f32e80d230)  # http main: q-values parsed without libc
+FetchContent_Declare(http_lib GIT_REPOSITORY https://github.com/Kronuz/http.git GIT_TAG ec273dd4d37e46a4c206c8307200eab35ab5e448)  # http main: a half-closed client keeps its response (D126)
 FetchContent_MakeAvailable(http_lib)
 include_directories("${http_lib_SOURCE_DIR}")
 
@@ -921,13 +914,13 @@ FetchContent_Declare(htm GIT_REPOSITORY https://github.com/Kronuz/htm.git GIT_TA
 FetchContent_MakeAvailable(htm)
 include_directories("${htm_SOURCE_DIR}")
 
-# compressors: the deflate (zlib) + lz4 buffer/file-streaming codecs. The *File
+# compressors: the deflate (zlib), lz4 and zstd buffer/file-streaming codecs. The *File
 # classes use the library's own EINTR-safe open/close (compressors::detail), not
 # Xapiand's io::. The library carries its own exception.h, but redirect it to
 # Xapiand's via COMPRESSORS_EXCEPTION_HEADER so Error/THROW are not redefined (the
-# located-exception trick). lz4.h comes from the lz4 FetchContent already on the
-# path, zlib from the system. Xapiand uses deflate + lz4 only (no zstd), so only
-# those two .cc compile into XAPIAND_OBJ.
+# located-exception trick). The one zstd (zstd::libzstd) and the one LZ4 (lz4::lz4) are the
+# pinned static releases strata makes compressors build; the codec sources compile into
+# XAPIAND_OBJ against them, zlib from the system.
 FetchContent_MakeAvailable(compressors)
 include_directories("${compressors_SOURCE_DIR}")
 
@@ -961,17 +954,13 @@ add_compile_definitions(COMPRESSORS_EXCEPTION_HEADER="xapiand_exception.h")
 FetchContent_Declare(rapidjson GIT_REPOSITORY https://github.com/Tencent/rapidjson.git  GIT_TAG 24b5e7a8b27f42fa16b96fc70aade9106cf7102f SOURCE_SUBDIR do-not-configure)
 FetchContent_Declare(cppcodec  GIT_REPOSITORY https://github.com/tplgy/cppcodec.git     GIT_TAG 302dc28f8fd5c8bf2ea8d7212aed3be884d5d166    SOURCE_SUBDIR do-not-configure)
 FetchContent_Declare(cli11     GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git      GIT_TAG 6c7b07a878ad834957b98d0f9ce1dbe0cb204fc9 SOURCE_SUBDIR do-not-configure)
-# lz4 is compiled (its lib/*.c is built into LZ4_OBJ below); we still only need
-# its sources populated, not its own CMake (its root has none anyway).
-FetchContent_Declare(lz4       GIT_REPOSITORY https://github.com/lz4/lz4.git            GIT_TAG v1.8.1  SOURCE_SUBDIR do-not-configure)
-foreach(dep rapidjson cppcodec cli11 lz4)
+foreach(dep rapidjson cppcodec cli11)
 	FetchContent_MakeAvailable(${dep})
 endforeach()
 include_directories(
 	"${rapidjson_SOURCE_DIR}/include"   # rapidjson/...
 	"${cppcodec_SOURCE_DIR}"            # cppcodec/...
 	"${cli11_SOURCE_DIR}/include"       # CLI/CLI.hpp (header-only)
-	"${lz4_SOURCE_DIR}/lib"             # lz4.h, lz4frame.h, lz4hc.h, xxhash.h
 )
 
 # Stock rapidjson parses strictly by default, but Xapiand's previously-vendored copy
@@ -1045,16 +1034,6 @@ add_library(BOOLEAN_PARSER_OBJ OBJECT ${BOOLEAN_PARSER_SRC_LIST})
 
 
 ########################################################################
-# LZ4 library target
-########################################################################
-
-file(GLOB LZ4_SRC_LIST
-	"${lz4_SOURCE_DIR}/lib/*.c"
-)
-add_library(LZ4_OBJ OBJECT ${LZ4_SRC_LIST})
-
-
-########################################################################
 # yaml library target
 ########################################################################
 
@@ -1105,6 +1084,8 @@ file(GLOB XAPIAND_SRC_LIST
 	"${PROJECT_SOURCE_DIR}/src/server/*.c*" "${PROJECT_SOURCE_DIR}/src/server/*.h*"
 	"${PROJECT_SOURCE_DIR}/src/utils/*.c*" "${PROJECT_SOURCE_DIR}/src/utils/*.h*"
 )
+# The search fan-out's coordinator and its server side (cluster-release D10) build with the server's definitions.
+list(APPEND XAPIAND_SRC_LIST "${PROJECT_SOURCE_DIR}/src/cluster/search.cc" "${PROJECT_SOURCE_DIR}/src/cluster/search_host.cc")
 list(REMOVE_ITEM XAPIAND_SRC_LIST
 "${PROJECT_SOURCE_DIR}/src/main.cc"
 "${PROJECT_SOURCE_DIR}/src/package.cc"
@@ -1198,6 +1179,11 @@ list(APPEND XAPIAND_SRC_LIST "${double_metaphone_SOURCE_DIR}/double_metaphone.cc
 list(APPEND XAPIAND_SRC_LIST "${compressors_SOURCE_DIR}/compressor_deflate.cc")
 list(APPEND XAPIAND_SRC_LIST "${compressors_SOURCE_DIR}/compressor_lz4.cc")
 list(APPEND XAPIAND_SRC_LIST "${compressors_SOURCE_DIR}/compressor_zstd.cc")
+# Both codecs are the pinned releases (strata's COMPRESSORS_*_PINNED): a program that links another
+# copy of either ahead of them stops at startup instead of running it.
+set_source_files_properties(
+	"${compressors_SOURCE_DIR}/compressor_lz4.cc" "${compressors_SOURCE_DIR}/compressor_zstd.cc"
+	PROPERTIES COMPILE_DEFINITIONS "COMPRESSORS_LZ4_PINNED=1;COMPRESSORS_ZSTD_PINNED=1")
 add_library(XAPIAND_OBJ OBJECT ${XAPIAND_SRC_LIST})
 
 target_include_directories(XAPIAND_OBJ PUBLIC
@@ -1205,10 +1191,10 @@ target_include_directories(XAPIAND_OBJ PUBLIC
 	${UUID_INCLUDE_DIRS}
 )
 
-if (TLS)
-	target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
-	target_compile_definitions(XAPIAND_OBJ PUBLIC XAPIAND_TLS=1)
-endif ()
+target_link_libraries(XAPIAND_OBJ PUBLIC reactor::tls)
+# The cluster side (src/cluster/server.h): its node runs over consensus's TLS transport.
+add_subdirectory(src/cluster)
+target_link_libraries(XAPIAND_OBJ PUBLIC xapiand_cluster_run)
 target_link_libraries(XAPIAND_OBJ PUBLIC
 	md5::md5
 	sha256::sha256
@@ -1223,7 +1209,8 @@ target_link_libraries(XAPIAND_OBJ PUBLIC
 	task::asio
 	prometheus-cpp::core
 	${ZLIB_LIBRARIES}
-	${ZSTD_LIBRARY}
+	zstd::libzstd
+	lz4::lz4
 	${UUID_LIBRARIES}
 	${M_LIBRARIES}
 	${DL_LIBRARIES}
@@ -1243,7 +1230,6 @@ target_link_libraries(${PROJECT_NAME}
 	XAPIAND_PACKAGE_OBJ
 	XAPIAND_OBJ
 	BOOLEAN_PARSER_OBJ
-	LZ4_OBJ
 	prometheus-cpp::core
 	YAML_OBJ
 	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
@@ -1256,7 +1242,19 @@ add_executable(strata_check EXCLUDE_FROM_ALL
 	"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 )
 target_link_libraries(strata_check PRIVATE
-	XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+	XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
+	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
+	${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
+)
+
+# The zstd and LZ4 versions the program links, for harness/one_zstd_check.sh.
+# Built on request: cmake --build build --target xapiand_codec_versions  ->  build/bin/xapiand_codec_versions
+add_executable(xapiand_codec_versions EXCLUDE_FROM_ALL
+	"${PROJECT_SOURCE_DIR}/tests/codec_versions.cc"
+	"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
+)
+target_link_libraries(xapiand_codec_versions PRIVATE
+	XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 	${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 )
@@ -1268,7 +1266,7 @@ add_executable(xapiand_bench_shard_view EXCLUDE_FROM_ALL
 	"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 )
 target_link_libraries(xapiand_bench_shard_view PRIVATE
-	XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+	XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 	$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 	${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 )
@@ -1902,7 +1900,6 @@ if (BUILD_TESTS)
 				XAPIAND_PACKAGE_OBJ
 				XAPIAND_OBJ
 							BOOLEAN_PARSER_OBJ
-				LZ4_OBJ
 				prometheus-cpp::core
 				YAML_OBJ
 				$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
@@ -1916,10 +1913,18 @@ if (BUILD_TESTS)
 			add_dependencies(check "${PROJECT_TEST}")
 		endforeach ()
 
+		# The cluster's tests (src/cluster) need consensus's transport, hence OpenSSL 3.
+		add_subdirectory(tests/cluster)
+
 		# faultlab's faultfs, the crash model test_pool runs its indexes on; it reuses strata's completion target.
-		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG 83fbde73c008e15e64ea7aa73c4c3b9b94e0599c)  # faultlab main: plain and full syncs, journal's pin
+		FetchContent_Declare(faultlab GIT_REPOSITORY https://github.com/Kronuz/faultlab.git GIT_TAG b07c7025ec1cd0a8ee7c054c01104495adefc721)  # faultlab main: journal 9e507b4's pin
 		FetchContent_MakeAvailable(faultlab)
-		target_link_libraries(${PROJECT_NAME}_test_pool PRIVATE faultlab::faultlab)
+		# The tests that cut power under faultfs; a name whose test file does not exist yet is skipped.
+		foreach (VAR_TEST pool index_delete indexing_restructure_crash shutdown_applies)
+			if (TARGET ${PROJECT_NAME}_test_${VAR_TEST})
+				target_link_libraries(${PROJECT_NAME}_test_${VAR_TEST} PRIVATE faultlab::faultlab)
+			endif ()
+		endforeach ()
 
 		# Loop-lag bounds hold only without parallel neighbors.
 		set_tests_properties(test_control_plane PROPERTIES RUN_SERIAL TRUE)
@@ -2009,7 +2014,7 @@ if (BUILD_TESTS)
 			"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 		)
 		target_link_libraries(${PROJECT_NAME}_test_text PRIVATE
-			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 			$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 			${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 		)
@@ -2025,7 +2030,7 @@ if (BUILD_TESTS)
 			"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 		)
 		target_link_libraries(${PROJECT_NAME}_fuzz_text PRIVATE
-			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 			$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 			${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 		)
@@ -2039,7 +2044,7 @@ if (BUILD_TESTS)
 				"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 			)
 			target_link_libraries(${PROJECT_NAME}_fuzz_lua PRIVATE
-				XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+				XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 				$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 				${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 			)
@@ -2051,7 +2056,7 @@ if (BUILD_TESTS)
 			"${PROJECT_SOURCE_DIR}/tests/test_stubs.cc"
 		)
 		target_link_libraries(${PROJECT_NAME}_fuzz_body PRIVATE
-			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ LZ4_OBJ prometheus-cpp::core YAML_OBJ
+			XAPIAND_PACKAGE_OBJ XAPIAND_OBJ BOOLEAN_PARSER_OBJ prometheus-cpp::core YAML_OBJ
 			$<TARGET_NAME_IF_EXISTS:LUA_OBJ>
 			${CMAKE_THREAD_LIBS_INIT} ${UUID_LIBRARIES} ${M_LIBRARIES} ${DL_LIBRARIES} ${ZLIB_LIBRARIES}
 		)
@@ -2080,7 +2085,6 @@ if (BUILD_TESTS)
 				XAPIAND_PACKAGE_OBJ
 				XAPIAND_OBJ
 							BOOLEAN_PARSER_OBJ
-				LZ4_OBJ
 				prometheus-cpp::core
 				YAML_OBJ
 				$<TARGET_NAME_IF_EXISTS:LUA_OBJ>

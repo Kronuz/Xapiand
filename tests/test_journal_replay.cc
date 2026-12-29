@@ -82,7 +82,10 @@ struct Replica {
 	std::optional<prospect::transaction> apply(std::uint64_t at, std::string_view bytes, bool write = true, ::strata::verdict* verdict = nullptr) {
 		const strata::group::entry e{at, 1, cs::EntryKind::Command, bytes};
 		app->effects(state, e, *files);
-		auto t = app->transaction(state, e);
+		std::optional<prospect::transaction> t(std::in_place);
+		if (!app->transaction(state, e, *t)) {
+			t.reset();
+		}
 		if (t && write) {
 			const auto v = index->apply(*t, {});
 			CHECK(v.result == ::strata::verdict::accepted);
@@ -162,8 +165,8 @@ std::string stored_digest(const std::optional<prospect::transaction>& t) {
 	}
 	std::string out;
 	for (const auto& op : t->ops) {
-		out += std::to_string(op.type) + "/" + op.key + "/" + std::to_string(op.docid) + "/" +
-			(op.expected_version ? std::to_string(*op.expected_version) : "-") + "/" + op.doc.key + "/" + op.doc.stored + ";";
+		out += std::to_string(op.type) + "/" + std::string(op.key) + "/" + std::to_string(op.docid) + "/" +
+			(op.expected_version ? std::to_string(*op.expected_version) : "-") + "/" + std::string(op.doc.key) + "/" + std::string(op.doc.stored) + ";";
 	}
 	return out;
 }

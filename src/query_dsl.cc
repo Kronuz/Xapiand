@@ -26,6 +26,7 @@
 #include <algorithm>                              // for std::max
 #include <cassert>                                // for assert
 #include <cmath>                                  // for std::isnan
+#include <limits>                                  // for std::numeric_limits
 #include <strings.h>                              // for strncasecmp
 #include <utility>
 #include <vector>
@@ -221,14 +222,23 @@ QueryDSL::process(engine::Op op, std::string_view path, const MsgPack& obj, engi
 				break;
 			}
 
+			// `_boost` is the within-query frequency of the terms the object's other keys make.
+			if (const auto boost = obj.find(RESERVED_QUERYDSL_BOOST); boost != obj.end()) {
+				const auto& value = boost.value();
+				if (!value.is_integer() || value.i64() < 0 || value.i64() > std::numeric_limits<engine::termcount>::max()) {
+					THROW(QueryDslError, "{} must be an unsigned integer [{}]", RESERVED_QUERYDSL_BOOST, repr(value.to_string()));
+				}
+				wqf = static_cast<engine::termcount>(value.i64());
+			}
+
 			const auto it_e = obj.end();
 			for (auto it = obj.begin(); it != it_e; ++it) {
 				const auto name = it->str_view();
 				if (name.empty()) {
 					THROW(QueryDslError, "Invalid field name: must not be empty");
 				}
-				if (is_comment(name)) {
-					continue;  // skip comments (empty fields or fields starting with '#')
+				if (is_comment(name) || name == RESERVED_QUERYDSL_BOOST) {
+					continue;  // skip comments (empty fields or fields starting with '#') and the boost
 				}
 				auto const& o = it.value();
 
@@ -1417,6 +1427,7 @@ QueryDSL::get_sorter(const std::unique_ptr<Multi_MultiValueKeyMaker>& sorter, co
 					constexpr static auto _ = phf::make_phf({
 						hh(RESERVED_QUERYDSL_ORDER),
 						hh(RESERVED_QUERYDSL_METRIC),
+						hh(RESERVED_QUERYDSL_ICASE),
 						hh(RESERVED_VALUE),
 						// Reserved cast words
 						hh(RESERVED_FLOAT),
@@ -1456,6 +1467,12 @@ QueryDSL::get_sorter(const std::unique_ptr<Multi_MultiValueKeyMaker>& sorter, co
 								THROW(QueryDslError, "{} must be string ({}) [{}]", RESERVED_QUERYDSL_METRIC, "levenshtein, leven, jarowinkler, jarow, sorensendice, sorensen, dice, jaccard, lcsubstr, lcs, lcsubsequence, lcsq, soundex, sound, jaro" ,repr(val.to_string()));
 							}
 							metric = val.str_view();
+							break;
+						case _.fhh(RESERVED_QUERYDSL_ICASE):
+							if (!val.is_boolean()) {
+								THROW(QueryDslError, "{} must be boolean [{}]", RESERVED_QUERYDSL_ICASE, repr(val.to_string()));
+							}
+							icase = val.as_boolean();
 							break;
 						case _.fhh(RESERVED_VALUE):
 							if (value) {

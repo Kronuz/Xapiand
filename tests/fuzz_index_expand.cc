@@ -20,18 +20,17 @@
  * THE SOFTWARE.
  */
 
-// Fuzz target for index_pattern::expand against a fixed tree on disk, indexes inside indexes included (FUZZ_ROOT names a
-// scratch directory). Input: byte 0 is the names bound (1 + b % 40), byte 1 the entries bound (1 + b % 80), the rest is
-// split on '\n' into items. For the items, expand must: raise only engine::Error; return sorted, unique names; return the
-// names of a brute-force oracle (every pattern matched against the tree's indexes, nested ones too, minus the exclusions,
-// plus the plain items); read at most the entries bound; and raise only when the oracle has more names than the bound,
-// more than max_patterns patterns are named, an item is too long, or the walk read exactly its bound.
+// Fuzz target for index_pattern::expand over fixed records, indexes inside indexes included, as the root holds them.
+// Input: byte 0 is the names bound (1 + b % 40), byte 1 the reads bound (1 + b % 80), the rest is split on '\n' into
+// items. For the items, expand must: raise only engine::Error; return sorted, unique names; return the names of a
+// brute-force oracle (every pattern matched against the records, nested ones too, minus the exclusions and the node's
+// own, plus the plain items); read at most the reads bound; and raise only when the oracle has more names than the
+// bound, more than max_patterns patterns are named, an item is too long, or the expansion read exactly its bound.
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
@@ -42,37 +41,31 @@
 
 namespace {
 
-namespace fs = std::filesystem;
-
-std::string root;
-std::vector<std::string> listed;   // the indexes a pattern can list
-
-void make(const std::string& rel, bool index) {
-	fs::create_directories(root + "/" + rel);
-	if (index) {
-		fs::create_directories(root + "/" + rel + "/.__1");
-	}
-}
+std::vector<std::string> records;  // the root's, sorted
+std::vector<std::string> listed;   // the ones a pattern can list
 
 void init() {
-	root = std::string(std::getenv("FUZZ_ROOT")) + "/";
-	fs::remove_all(root);
-	fs::create_directories(root);
 	// Indexes inside indexes (a/n, a/n/m, c/d/e, ...), a container that is an index too (z/z), and names of every kind.
 	for (const char* name : {"a", "ab", "b", "c/d", "c/e", "c/f/g", "x.y", "a b", "-d", "*s", "z/z/z/z", "q/r", "a/n", "a/n/m", "ab/s/t",
 			"c/d/e", "c/d/e/f", "z/z", "k/l/m", "k/l/n", "c/d/some-ab", "c/d/some-cd/x/nested-12", "[ab]", "a?b"}) {
-		make(name, true);
+		records.push_back(name);
 		listed.push_back(name);
 	}
 	for (const char* name : {".dot", "c/.hid", "a/.hid", "c/d/.hid/x"}) {
-		make(name, true);
+		records.push_back(name);
 	}
-	make("hidden", false);
-	make("empty/empty2", false);
-	make("b/strata/x", true);        // below the engine's own directory of b: never listed
-	fs::create_directory_symlink("/", root + "linkroot");   // a link is never followed
-	fs::create_directory_symlink(root + "c", root + "linkc");
+	std::sort(records.begin(), records.end());
 	std::sort(listed.begin(), listed.end());
+}
+
+std::vector<std::string> source(const std::string& prefix, std::size_t limit) {
+	std::vector<std::string> out;
+	for (const auto& r : records) {
+		if (r.starts_with(prefix) && (limit == 0 || out.size() < limit)) {
+			out.push_back(r);
+		}
+	}
+	return out;
 }
 
 bool is_wild(const std::string& s) {
@@ -131,7 +124,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* d, std::size_t n) {
 	std::vector<std::string> out;
 	bool threw = false;
 	try {
-		out = index_pattern::expand(root, items, {names_bound, visits_bound, std::size_t{1} << 40}, [&] { ++calls; });
+		out = index_pattern::expand(items, {names_bound, visits_bound, std::size_t{1} << 40}, source, [&] { ++calls; });
 	} catch (const engine::Error&) {
 		threw = true;
 	}
@@ -141,7 +134,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* d, std::size_t n) {
 	if (threw) {
 		const bool has_wild = !wild.empty();
 		if (!(expect.size() > names_bound || too_long || patterns.size() > index_pattern::max_patterns || (has_wild && calls == visits_bound))) {
-			std::fprintf(stderr, "spurious throw: %zu names, bound %zu, %zu patterns, %zu of %zu entries\n", expect.size(), names_bound, patterns.size(), calls, visits_bound);
+			std::fprintf(stderr, "spurious throw: %zu names, bound %zu, %zu patterns, %zu of %zu reads\n", expect.size(), names_bound, patterns.size(), calls, visits_bound);
 			std::abort();
 		}
 	} else {

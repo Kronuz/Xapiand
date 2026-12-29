@@ -65,7 +65,7 @@ void test_a_cached_foreign_script_is_trusted_for_a_second_and_then_read_again() 
 	// Inside the window `compile` serves the cached processor without reading the document.
 	MsgPack object({{"_type", "foreign/object"}, {"_foreign", reference}});
 	Script foreign_script(object);
-	CHECK(task::sync_wait(Processor::compile(foreign_script)) == cached);
+	CHECK(task::sync_wait(Processor::compile(foreign_script, cluster::unrequested)) == cached);
 	// Past it the entry is stale, so `compile` would read the document again.
 	Processor::set_foreign_revalidation(20ms);
 	std::this_thread::sleep_for(60ms);
@@ -85,7 +85,7 @@ void test_a_foreign_link_that_leaves_the_data_directory_is_refused() {
 		Script foreign_script(object);
 		bool refused = false;
 		try {
-			task::sync_wait(Processor::compile(foreign_script));
+			task::sync_wait(Processor::compile(foreign_script, cluster::unrequested));
 		} catch (const ClientError&) {
 			refused = true;
 		}

@@ -25,10 +25,13 @@
 
 #include "config.h"                               // for XAPIAND_LUA
 
+#include <algorithm>                              // for std::sort, std::unique
 #include <array>                                  // for std::array
 #include <cstdint>                                // for uint8_t
 #include <deque>                                  // for std::deque
 #include <memory>                                 // for std::shared_ptr
+#include <memory_resource>                        // for std::pmr::memory_resource
+#include <optional>                               // for std::optional
 #include <string>                                 // for std::string
 #include <string_view>                            // for std::string_view
 #include <tuple>                                  // for std::tuple
@@ -336,6 +339,7 @@ struct required_spc_t {
 		bool has_partial_paths:1;    // Either RESERVED_PARTIAL_PATHS is in the schema or the user sent it
 
 		bool static_foreign:1;      // RESERVED_FOREIGN is from the schema
+		bool document_keys:1;       // A document's reserved key changed this specification or an ancestor's
 
 		flags_t();
 	};
@@ -547,6 +551,119 @@ using dispatch_index = void (*)(engine::Document&, std::string&&, const specific
 
 
 class DatabaseHandler;
+struct IndexPlan;
+
+
+// The values a document's walk collects for its slots (docs/design/indexing-allocations.md, D3.2): every value's bytes
+// in one buffer and a flat list of (slot, offset, size) over it, sorted and deduplicated per slot when the document
+// takes them. Its buffers are the thread's, lent for one walk, so the capacity outlives each schema.
+class SlotValues {
+public:
+	SlotValues() noexcept = default;
+	SlotValues(const SlotValues&) = delete;
+	SlotValues& operator=(const SlotValues&) = delete;
+
+	// Lends `values` the thread's spare buffers for one synchronous section (never across a co_await) and takes them
+	// back: outside a lease a SlotValues holds none of them, so a schema a cache keeps outlives no thread's spare.
+	class Lease {
+		SlotValues& values_;
+
+	public:
+		explicit Lease(SlotValues& values) noexcept;
+		~Lease();
+		Lease(const Lease&) = delete;
+		Lease& operator=(const Lease&) = delete;
+	};
+
+	// A collected value, as StringList::serialize reads one.
+	struct Value {
+		engine::valueno slot;
+		std::string_view bytes;
+		operator std::string() const { return std::string(bytes); }
+		operator std::string_view() const noexcept { return bytes; }
+	};
+
+	void clear() noexcept {
+		bytes_.clear();
+		entries_.clear();
+	}
+
+	void add(engine::valueno slot, std::string_view value) {
+		entries_.push_back({slot, bytes_.size(), value.size()});
+		bytes_.append(value);
+	}
+
+	// The slot's least value, as its set's first was: nullopt when it has none.
+	std::optional<std::string_view> least(engine::valueno slot) const noexcept {
+		std::optional<std::string_view> least;
+		for (const auto& e : entries_) {
+			const auto value = std::string_view(bytes_).substr(e.offset, e.size);
+			if (e.slot == slot && (!least || value < *least)) {
+				least = value;
+			}
+		}
+		return least;
+	}
+
+	// Drops the slot's values.
+	void erase(engine::valueno slot) noexcept {
+		std::erase_if(entries_, [slot](const Entry& e) { return e.slot == slot; });
+	}
+
+	// Calls `f(slot, first, last)` once per slot, in slot order, over its values sorted with no repeats.
+	template <typename F>
+	void take(F&& f) {
+		values_.clear();
+		for (const auto& e : entries_) {
+			values_.push_back({e.slot, std::string_view(bytes_).substr(e.offset, e.size)});
+		}
+		std::sort(values_.begin(), values_.end(), [](const Value& a, const Value& b) {
+			return a.slot != b.slot ? a.slot < b.slot : a.bytes < b.bytes;
+		});
+		const auto last = std::unique(values_.begin(), values_.end(), [](const Value& a, const Value& b) {
+			return a.slot == b.slot && a.bytes == b.bytes;
+		});
+		const Value* const end = values_.data() + (last - values_.begin());
+		for (const Value* it = values_.data(); it != end;) {
+			const Value* next = it;
+			while (next != end && next->slot == it->slot) {
+				++next;
+			}
+			f(it->slot, it, next);
+			it = next;
+		}
+	}
+
+private:
+	struct Entry {
+		engine::valueno slot;
+		std::size_t offset;
+		std::size_t size;
+	};
+
+	struct Buffers {
+		std::string bytes;
+		std::vector<Entry> entries;
+		std::vector<Value> values;
+		bool lent = false;
+	};
+
+	static Buffers& spare() noexcept;
+
+	std::string bytes_;
+	std::vector<Entry> entries_;
+	std::vector<Value> values_;
+};
+
+
+// What a schema node's MsgPack data slot caches: a field's fed specification (walk.h) or, on a snapshot's root, its
+// index plan (schema/plan.h).
+struct SchemaCache : MsgPack::Data {
+	enum class Kind : std::uint8_t { fed, plan };
+	Kind kind;
+
+	explicit SchemaCache(Kind kind) : kind(kind) { }
+};
 
 
 class Schema {
@@ -568,8 +685,12 @@ class Schema {
 	std::unique_ptr<MsgPack> mut_schema;
 	std::string origin;
 
-	std::unordered_map<engine::valueno, std::set<std::string>> map_values;
+	SlotValues map_values;
 	specification_t specification;
+
+	// The snapshot's field plan while the walk is at a root whose specification is the plan's: the per-field memo
+	// index_new_object reads. Set and cleared by Schema::index.
+	const IndexPlan* memo_ = nullptr;
 
 	/*
 	 * Returns root properties of schema.
@@ -627,11 +748,11 @@ class Schema {
 
 
 	/*
-	 * Get the properties of meta name of schema.
+	 * Get the properties of meta name of schema; `cached` reads and fills the feed cache.
 	 */
 
 	template <typename T>
-	bool feed_subproperties(T& properties, std::string_view meta_name);
+	bool feed_subproperties(T& properties, std::string_view meta_name, bool cached = true);
 
 	/*
 	 * Main functions to index objects and arrays
@@ -644,6 +765,13 @@ class Schema {
 	void index_array(const MsgPack*& parent_properties, const MsgPack& array, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 
 	void index_fields(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const Fields& fields);
+
+	/*
+	 * The field plan (schema/plan.cc): built once per snapshot, read by the walk as its per-field memo.
+	 */
+	std::shared_ptr<const IndexPlan> get_plan();
+	std::shared_ptr<const IndexPlan> build_plan();
+	bool index_memo(const MsgPack*& parent_properties, const MsgPack& object, MsgPack*& parent_data, engine::Document& doc, const std::string& name);
 	void index_inner_object(const MsgPack*& properties, engine::Document& doc, MsgPack*& data, const MsgPack& object);
 
 	void index_item_value(engine::Document& doc, MsgPack*& data, const MsgPack& item_value, size_t pos = 0);
@@ -723,12 +851,17 @@ class Schema {
 	 * Auxiliar functions for index fields in doc.
 	 */
 
-	void index_item(engine::Document& doc, const MsgPack& item, size_t pos);
+	// Indexes one item under `spc`, a field's completed specification: its terms, and its values into map_values.
+	void index_item(engine::Document& doc, const specification_t& spc, const MsgPack& item, size_t pos);
 	void store_item(const MsgPack& value, MsgPack& data);
+	// A value's stored form when it is not the value itself: a uuid string normalized, a date in ISO 8601.
+	static std::optional<std::string> stored_form(FieldType type, const MsgPack& value);
+	// A date or datetime value's stored form: its ISO 8601 text.
+	static std::string stored_datetime(const MsgPack& value);
 
 
 	static void index_term(engine::Document& doc, std::string_view field, std::string_view term, const specification_t& field_spc, size_t pos);
-	static void merge_geospatial_values(std::set<std::string>& s, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
+	static void merge_geospatial_values(SlotValues& values, engine::valueno slot, std::vector<range_t> ranges, std::vector<Cartesian> centroids);
 
 	/*
 	 * Add partial prefix in specification.partials_prefixes or clear it.
@@ -970,6 +1103,16 @@ class Schema {
 	dynamic_spc_t get_dynamic_subproperties(const MsgPack& properties, std::string_view full_name) const;
 
 public:
+	// This thread's root fields under the memo: taken by it, and walked without it.
+	struct WalkCounts {
+		std::uint64_t memo = 0;
+		std::uint64_t missed = 0;
+	};
+	static WalkCounts& walk_counts() noexcept {
+		static thread_local WalkCounts counts;
+		return counts;
+	}
+
 	Schema(std::shared_ptr<const MsgPack> s, std::unique_ptr<MsgPack> m, std::string o);
 
 	Schema() = delete;
@@ -1014,7 +1157,8 @@ public:
 	 * Function to index object in doc.
 	 */
 	// Indexes the object. Its steps that read the database (a script's current document, the shard that holds fewest documents) are awaited.
-	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0);
+	// The prepared document is copied into `resource` (docs/design/indexing-allocations.md, D3.1).
+	task::task<std::tuple<std::string, engine::Document, MsgPack>> index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq = 0, std::pmr::memory_resource* resource = std::pmr::get_default_resource());
 
 	/*
 	 * Function to update the schema according to obj_schema.

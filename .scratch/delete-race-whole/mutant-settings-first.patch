@@ -1,0 +1,18 @@
+--- a/src/manager.cc
++++ b/src/manager.cc
+@@ -1849,6 +1849,7 @@
+ 	}
+ 	// Every refusal of the writable resolve runs here, before the place and the record's follow: a refused request is
+ 	// neither recorded nor saved (docs/mechanisms/index-delete.md, "Refusals before the place").
++	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+ 	IndexSettings requested;
+ 	if ((writable || creates) && clustered) {
+ 		requested = co_await checked_settings(*index_settings_resolver, index, settings, recorded);
+@@ -1890,7 +1891,6 @@
+ 	if (writable && !recorded.empty()) {
+ 		co_await follow_record_impl(index, recorded.size(), recorded.front().replicas.size(), bound);
+ 	}
+-	auto endpoints = co_await index_settings_resolver->resolve_index_endpoints(endpoint, writable, settings);
+ 	if (!recorded.empty()) {
+ 		endpoints = recorded_endpoints(endpoint, index, recorded.size());
+ 	}

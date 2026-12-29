@@ -163,7 +163,9 @@ public:
 	std::deque<MsgPack> objects;
 	engine::Chores* parse_chores = nullptr;
 	bool body_ended = false;
-	msgpack::unpacker unpacker = make_msgpack_unpacker();  // msgpack unpacker, depth-limited
+	// A streamed MessagePack body's unpacker, depth-limited, made at its first use (body_unpacker()): a request
+	// without such a body allocates (and frees) no 64 KiB buffer.
+	std::optional<msgpack::unpacker> unpacker;
 
 	// A streamed MessagePack body that is one non-empty top-level array streams as its elements: its header's
 	// bytes, then the elements it still declares (docs/perf/bulk-load-rss.md).
@@ -231,6 +233,9 @@ public:
 	// The objects of the next chunk of a bulk body, parsed; false once the body has ended and none is left.
 	task::task<bool> next_batch(std::vector<MsgPack>& batch);
 
+	// The streamed MessagePack body's unpacker, made at the first call.
+	msgpack::unpacker& body_unpacker();
+
 	// Decodes a body past 64 KiB in a chore, so decoded_body() finds it done; a smaller one decodes where it is read.
 	task::task<void> decode_large_body();
 
@@ -249,5 +254,16 @@ public:
 // The node's own routes name no index: GET /, HEAD /, GET /:info and the selectors of GET / (/.name).
 bool is_node_route(PathParser& path_parser);
 
+// Whether a search needs an aggregation spy: its body asks for aggregations (`_aggregations`, `_aggs`) or it
+// collapses (its total then counts groups, not matches). A spy makes the search visit and score every match.
+bool needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field);
+
 // What GET / answers: the node, its options and its state, reduced by the selector.
 MsgPack node_info(std::string_view selector);
+
+// What the request path built where it found nothing kept, and the reads that took the gates' fast path, for tests (tests/test_query_fixed_cost.cc).
+namespace request_caches {
+std::size_t summaries_found() noexcept;     // latency summary children looked up in their family
+std::size_t quiet_passes() noexcept;        // reads that passed their gates at once, no delete pending
+std::size_t missing_by_value() noexcept;    // GET and HEAD lookups that found no document, answered without a throw
+}  // namespace request_caches

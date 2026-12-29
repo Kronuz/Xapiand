@@ -23,6 +23,7 @@ service and the stop.
 |---|---|
 | The HTTP API: routes and request handlers | `src/server/search_views.cc` (the route table and the views), `src/server/search_service.*`, `src/server/http_utils.h`, `src/server/mime_types.*` |
 | Index paths, patterns and settings | `src/endpoint.*`, `src/index_path.h`, `src/index_pattern.*`, `src/index_resolver_lru.*` |
+| The cluster: membership, the root's index records, routing, search fan-out | `src/cluster/` |
 | The control loop, autocommit and the stop | `src/manager.*`, `src/control_plane.h`, `src/shutdown_wait.h` |
 | The index registry: pins, turns, chores | `src/database/pool.*` |
 | Writes, commits and blob storage of a shard | `src/database/shard.*`, `src/database/data.*` |

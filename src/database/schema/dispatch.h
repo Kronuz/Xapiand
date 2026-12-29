@@ -142,10 +142,15 @@ Schema::dispatch_process_all_properties(const MsgPack& object, Fields& fields, F
 inline void
 Schema::dispatch_process_properties(const MsgPack& object, Fields& fields, Field** id_field, Field** version_field)
 {
+	const auto before = fields.size();
 	if (specification.flags.concrete) {
 		dispatch_process_concrete_properties(object, fields, id_field, version_field);
 	} else {
 		dispatch_process_all_properties(object, fields, id_field, version_field);
+	}
+	// A key that did not become a field was a reserved key applied to the specification.
+	if (fields.size() - before != object.size()) {
+		specification.flags.document_keys = true;
 	}
 }
 
@@ -937,9 +942,14 @@ Schema::dispatch_write_properties(MsgPack& mut_properties, const MsgPack& object
 {
 	L_CALL("Schema::dispatch_write_properties({}, <object>, <fields>)", mut_properties.to_string());
 
+	const auto before = fields.size();
 	if (specification.flags.concrete) {
 		dispatch_write_concrete_properties(mut_properties, object, fields, id_field, version_field);
 	} else {
 		dispatch_write_all_properties(mut_properties, object, fields, id_field, version_field);
+	}
+	// A key that did not become a field was a reserved key applied to the specification.
+	if (fields.size() - before != object.size()) {
+		specification.flags.document_keys = true;
 	}
 }

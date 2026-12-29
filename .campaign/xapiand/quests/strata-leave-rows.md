@@ -65,3 +65,5 @@ None.
   (implementation, strong, high; after T1).
 - T2b Q2: the membership at the applied index through the bundle, A4 (implementation, strong, high;
   after strata-close-mode lands).
+
+- Lead (2026-12-08): files widened to include/strata/group/group.hh, bundle.hh, test/group/** and docs/mechanisms/replication-group.md, so A4 (T2b) is built here and one strata pin carries both; strata-close-mode and strata-refound-build have landed.

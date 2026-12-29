@@ -28,6 +28,8 @@ through the redirect for a stated period (the owner's call in A1's row).
 
 ## Decisions
 
+- Owner (D203, 2026-12-14, Q4): the `XAPIAND_*` names and the old binary name stay for the whole major,
+  with a deprecation note in the docs (F15, test T6).
 - Critical: the rename and the published release are irreversible; the owner approves the name and
   the release, and a design review covers the rename's plan before it is built.
 - `--after` every other Phase 8 quest: the tag is the last landing.

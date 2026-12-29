@@ -36,6 +36,8 @@ query path that Phase 3R and Phase 7b build on.
 
 ## Decisions
 
+- Owner (D203, 2026-12-14, Q5): gossip runs beside multicast seeds and replaces only liveness; D141's
+  zero-flag LAN setup stays (F18).
 - Parked by the owner (2026-10-20, D4): distributed work parks behind engine speed; the single-node
   release ships first and 7b follows it (2026-10-29, D9). Blocked until the owner resumes distribution.
 - Adopts `design/simulator` (strata:27cfb3033, 2026-10-17: revision 1 in review; S1 the engine, S2 the

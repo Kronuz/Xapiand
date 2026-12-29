@@ -19,8 +19,16 @@ DELETE /i/k                  key                         erase_by_key(key, expec
 A new document takes the docid after the shard's last, whatever its id: docids are in append order and never derive
 from an id (`docs/design/one-id.md`). An id goes to one of 1,024 buckets (`id_bucket`: an integer k from 1 to
 2^63 - 1 to `(k - 1) % 1024`, any other key by its hash) and the bucket to shard `bucket % n` (`bucket_shard`). A
-new numeric id goes to the least used shard, which issues the smallest id of a bucket it owns above its counter and
-every other shard's (`least_used_shard` passes the largest as a floor). The counter, `_id_high` in the shard's
+new numeric id goes where an explicit id would: `new_id_shard` takes the largest of every shard's counter as a floor,
+and the shard of the first id above it whose shard is active, which issues the smallest id of a bucket it owns above
+that floor and its own counter. In a RESTORE or bulk the DocIndexer raises the floor (`id_floor`) to the largest
+explicit numeric id of the objects after the new id's that it holds when it writes it, so a new id never takes one
+of them: the rest of its pending writes; the object whose stored read writes them first (`_schema`, `_script`, an
+`_op_type`), by the `_id` it names, but for an update (`update`, `merge`, `patch`), which applies to whatever
+document its id names then, a pending new id's too; and under a schema's script, whose objects are written one by
+one, the rest of the run. A new id does not see the id of an object the DocIndexer does not hold yet when it writes
+it: one past the pending bound, after the object of a stored read, or after a run under a schema's script; nor an id
+a script gives its document. The counter, `_id_high` in the shard's
 metadata, is the largest numeric id the shard holds or issued; every numeric write raises it, the commit persists it
 and the WAL's replay raises it again. A write or delete of an existing id
 looks its docid up in the shard its id routes to and, on a miss, in the others, as their writes left them (`placement.md`), before the write's turn, but only

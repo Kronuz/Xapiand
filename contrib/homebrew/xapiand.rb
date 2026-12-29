@@ -44,7 +44,6 @@ class Xapiand < Formula
   depends_on "ninja" => :build
   depends_on "pkg-config" => :build
   depends_on "openssl@3"
-  depends_on "zstd"
 
   def install
     # This formula fetches its Kronuz-family deps (and standalone Asio) via

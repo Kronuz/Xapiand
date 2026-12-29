@@ -167,10 +167,6 @@ run_e2e() {
 
 run_tls() {
 	echo "== [tls] e2e over HTTPS, and the TLS refusals =="
-	if ! "$BIN" --help 2>&1 | grep -q -- --tls-cert; then
-		skip "tls" "built without TLS -- reconfigure with -DTLS=ON (needs OpenSSL 3)"
-		return
-	fi
 	use_newman || { skip "tls" "cannot install the pinned newman (npm ci --prefix harness)"; return; }
 	local dir; dir="$(mktemp -d "${TMPDIR:-/tmp}/xa_tls.XXXXXX")"
 	"$HARNESS_DIR/tls_certs.sh" "$dir/certs" > /dev/null

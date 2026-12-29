@@ -25,7 +25,7 @@ cmake -G Ninja -S . -B build && cmake --build build --target xapiand -j4
 | **smoke** | `run_all.sh smoke` | a single node indexes and searches at all | nothing |
 | **unit** | `ctest` | C++ units (parsers, serialize, wal, query, ...) in isolation | `-DBUILD_TESTS=ON` + GTest |
 | **functional E2E** | `run_all.sh e2e` | the whole documented HTTP API still behaves (doc-embedded assertions) | `newman` |
-| **TLS** | `run_all.sh tls` | the E2E suite over HTTPS, and every TLS refusal names its reason (`tls_check.sh`) | a `-DTLS=ON` build, `newman` 6 |
+| **TLS** | `run_all.sh tls` | the E2E suite over HTTPS, and every TLS refusal names its reason (`tls_check.sh`) | a build, `newman` 6 |
 | **recovery** | `journal_replay_check.sh` | journal crash recovery: acknowledged writes survive a `kill -9` via checkpoint and journal replay | nothing |
 | **load** | `index_fortune` | bulk indexing of many docs | nothing (falls back if no `fortune(6)`) |
 | **stress / soak** | `stress_fortune` | correctness under sustained concurrency | nothing |
@@ -62,6 +62,13 @@ cmake --build build --target check         # builds + runs via ctest
 (cd build && ctest --output-on-failure)
 ```
 
+Under root (FreeBSD CI runs `ctest` as root) a test that starts xapiand as a process runs it as `nobody`, since
+xapiand refuses root without `--uid`. The cluster scripts (`tests/cluster/*.py`) run each case through
+`tests/spawn_user.py`'s `as_node_user`: it gives the work directory to `nobody` and runs the case in a child that is
+`nobody`, so the nodes, the `xapiand token` calls (a control socket answers its node's uid only) and the files a case
+copies into node directories share one user. Any other user runs the case in place. C++ tests run their node inside
+the test process, which never demotes.
+
 `run_all.sh unit` runs `ctest` and **skips** (doesn't fail) if no tests are
 configured, telling you to reconfigure. The `oldtests/` suite is wired but marked
 legacy in `CMakeLists.txt`; re-enable modules there as they're brought current.
@@ -87,6 +94,16 @@ On Linux the CI sanitizer jobs use gcc-13 and the CMake options (`-DASAN=ON -DUB
 only when `<version>` defines `__cpp_lib_format` (libc++ 19 and later), so Ubuntu 24.04's clang 18 builds with libstdc++ even with
 libc++-18-dev installed; clang 20 with libc++-20-dev uses libc++.
 
+### TSan and the startup snapshot
+
+A node's setup takes a callstack snapshot once its servers exist (`traceback::callstacks_snapshot()`: SIGUSR2 to every
+registered thread, each handler unwinding its own stack), so the SIGINFO dump shows only the threads busy since. A TSan
+build skips it (manager.cc `STARTUP_SNAPSHOT`). TSan runs a signal handler only at an intercepted call, so the snapshot
+never settles there ("traceback: cannot take a snapshot of callbacks" on every Linux TSan node), and on CI's Linux TSan
+row nodes wedged inside it: "Servers listening" logged, neither that line nor "Ready to Rock", the main thread and the
+cluster loops (JL, JB, JC01) at 100% CPU, SIGTERM never handled, while the unregistered threads idled. The macOS TSan
+probes never saw it. `test_cluster_process.py` fails a case whose TSan node logs the snapshot's line.
+
 Then:
 
 ```sh
@@ -106,9 +123,9 @@ stream, a chunked body and a stream with a bad line, counts each back, and cuts 
 strata index for the stated time, then compares the final `DUMP` with the model; it exits 0 only when nothing failed and the
 sanitizer wrote no report. `xapiand_fuzz_text SECONDS [SEED]` and `xapiand_fuzz_body SECONDS [SEED]` are built with the tests;
 the five libFuzzer targets (`fuzz_strata_document`, `fuzz_strata_pattern`, `fuzz_index_path`, `fuzz_index_pattern`, `fuzz_index_expand`) build with `-DFUZZ=ON` or by hand
-(`clang++ -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz_X.cc src/engine/strata/X.cc`). `fuzz_index_expand` also takes
-`src/index_pattern.cc` and `FUZZ_ROOT=<scratch dir>`: it runs `expand` against a fixed tree of nested indexes there and compares
-it with a brute-force oracle (every pattern matched against the tree's indexes) and the entries bound.
+(`clang++ -fsanitize=fuzzer,address,undefined -Isrc tests/fuzz_X.cc src/engine/strata/X.cc`). `fuzz_index_expand` takes
+`src/index_pattern.cc`: it runs `expand` over fixed records of nested indexes in memory, as the root holds them, and compares
+it with a brute-force oracle (every pattern matched against the records) and the reads bound.
 
 ---
 

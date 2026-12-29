@@ -27,6 +27,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -104,6 +105,17 @@ public:
 	prometheus::Gauge& xapiand_total_virtual_memory_used;
 	prometheus::Gauge& xapiand_total_disk_bytes;
 	prometheus::Gauge& xapiand_free_disk_bytes;
+
+	// cluster: the shard map's whole drops (docs/design/shard-group-host/schema-record.md, path invalidation), by
+	// reason; cluster_cache_drops raises a reason's counter to the total the shard map counted.
+	prometheus::Family<prometheus::Counter>& xapiand_cluster_cache_drops_total;
+	void cluster_cache_drops(const std::string& reason, std::uint64_t total);
+	// cluster: the placement RPCs the shard map asked the root's leader (schema-record.md's "no root call" while a
+	// record is cached), raised to the shard map's total.
+	prometheus::Counter& xapiand_cluster_root_asks_total;
+	void cluster_root_asks(std::uint64_t total);
+	prometheus::Counter& xapiand_cluster_shard_reads_total;
+	void cluster_shard_reads(std::uint64_t total);
 
 	// databases:
 	prometheus::Gauge& xapiand_endpoints;

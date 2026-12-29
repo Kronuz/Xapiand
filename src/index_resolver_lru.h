@@ -55,6 +55,13 @@ struct IndexSettingsShard {
 };
 
 
+// A settings record's version: its `_version`, else the version slot's serialized value (`version_ser`).
+engine::rev settings_version(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+// A shard settings record's replica list and version.
+IndexSettingsShard load_replicas(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+
 struct IndexSettings {
 	engine::rev version;
 	bool loaded;
@@ -73,6 +80,11 @@ struct IndexSettings {
 };
 
 
+// The settings a writable resolve makes of an index's `current` ones for a request (its body: `_settings`, `_strict`),
+// or the refusal it raises; writes nothing. A create runs it before its place.
+IndexSettings requested_settings(IndexSettings current, const MsgPack* request);
+
+
 class IndexResolverLRU {
 
 public:
@@ -85,10 +97,13 @@ public:
 
 	task::task<IndexSettings> resolve_index_settings(std::string_view normalized_slashed_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear);
 	task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings);
+	// A read's endpoints from the cache, with no frame and no copy of the settings: nullopt where the cache holds no
+	// settings for the index, the index is internal or the request names settings; resolve_index_endpoints then reads.
+	std::optional<Endpoints> cached_endpoints(const Endpoint& endpoint, const MsgPack* settings);
+	// Reads cached_endpoints answered, for tests (tests/test_query_fixed_cost.cc).
+	std::uint64_t read_hits() const noexcept { return read_hits_.load(std::memory_order_relaxed); }
 
 	void invalidate_settings(const std::string& uri);
-
-	static std::vector<std::vector<std::shared_ptr<const Node>>> resolve_nodes(const IndexSettings& index_settings);
 
 	// Reads of an index's settings started, calls that awaited a read in flight, and the ones awaiting one now.
 	std::uint64_t loads() const noexcept { return settings_loads.loads(); }
@@ -98,7 +113,9 @@ public:
 private:
 	// The map's lock guards O(log n) lookups and inserts and is never held across a read (D11).
 	std::mutex resolve_index_lru_mtx;
-	lru::aging_lru<std::string, IndexSettings> resolve_index_lru;
+	// Each entry is replaced whole or erased, never changed in place: a hit shares it.
+	lru::aging_lru<std::string, std::shared_ptr<const IndexSettings>> resolve_index_lru;
+	std::atomic<std::uint64_t> read_hits_{0};
 
 	// Concurrent first uses of an index await one read of its settings, which puts them in the cache before it ends.
 	SingleFlight<std::string, IndexSettings> settings_loads;

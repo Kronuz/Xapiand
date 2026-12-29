@@ -70,7 +70,8 @@ replace the parameters of the same name; a body `_sort` and `sort` parameters ad
 | `nearest`, `fuzzy` | | See [Similar documents](#similar-documents). |
 | `read`, `volatile` | | `read=linearizable` (or `volatile`) waits until every write answered before the search has applied; see [Visibility and Durability](/Xapiand/basics#visibility-and-durability). |
 | `pretty`, `human`, `comments` | | How the answer is written; see [Options](/Xapiand/options). |
-| `spelling`, `synonyms`, `icase` | | Read and ignored. |
+| `metric`, `icase` | | How `sort=field:value` measures a string field; see [Sorting by similarity](#sorting-by-similarity). |
+| `spelling`, `synonyms` | | Read and ignored. |
 
 Sources: `src/server/search_views.cc:2340-2470` (the parameters), `src/database/handler.cc:1140-1230`
 (the body keys), `src/server/search_views.cc:1932-2090` (the answer).
@@ -191,6 +192,29 @@ pm.test("COUNT answers the total", function() {
 });
 ```
 e2e:end -->
+
+#### Sorting by similarity
+
+`sort=field:value` orders the hits by how close the field is to `value`, nearest first (`-field:value`
+farthest first). For a string field `metric` names the measure: `levenshtein` (`leven`), `jarowinkler`
+(`jarow`), `sorensendice` (`sorensen`, `dice`), `jaccard`, `lcsubstr` (`lcs`), `lcsubsequence` (`lcsq`),
+`soundex` (`sound`), `doublemetaphone` (`dmetaphone`, `metaphone`) or `jaro`, the default. `icase=true`
+compares without regard to case: `SMITH` is as near to `smith` as `smith` is.
+
+```rest
+SEARCH /people/?sort=name:smith&metric=levenshtein&icase=true
+```
+
+The body's `_sort` takes the same as properties: `{"name": {"_value": "smith", "_metric": "levenshtein", "_icase": true}}`.
+
+#### Ranges of ids
+
+A `GET` whose id is a range searches the ids in it, the bounds included, with the search's
+`limit`, `offset` and `sort`:
+
+```rest
+GET /bank/10..20
+```
 
 ## Similar documents
 

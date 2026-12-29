@@ -343,11 +343,11 @@ static void test_a_partitioned_uuid_index_is_pinned_by_its_key() {
 	DatabasePool pool(control_loop(), 200, 8);
 	for (const auto& name : {V4, V4 + "/child", "plain/" + V4}) {
 		const Endpoint e(name);
-		IndexPin pin = engine::sync_wait(pool.pin(e, WRITE));
+		IndexPin pin = engine::sync_wait(pool.pin(e, WRITE, cluster::unrequested));
 		REQUIRE(static_cast<bool>(pin));
 		CHECK(same(pin->path, e.path, "the pinned index's key"));
 		pin.reopen();
-		IndexPin again = engine::sync_wait(pool.pin(e, DB_OPEN));
+		IndexPin again = engine::sync_wait(pool.pin(e, DB_OPEN, cluster::unrequested));
 		CHECK(static_cast<bool>(again));
 	}
 	CHECK(std::filesystem::is_directory(Endpoint::cwd + "4526/10c3/" + V4 + "/child"));

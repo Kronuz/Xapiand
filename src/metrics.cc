@@ -277,6 +277,26 @@ Metrics::Metrics(const std::map<std::string, std::string>& constant_labels_) :
 			constant_labels)
 		.Add({})
 	),
+	xapiand_cluster_cache_drops_total(
+		AddCounter(registry,
+			"xapiand_cluster_cache_drops_total",
+			"Whole drops of the cluster's shard map cache, by reason",
+			constant_labels)
+	),
+	xapiand_cluster_root_asks_total(
+		AddCounter(registry,
+			"xapiand_cluster_root_asks_total",
+			"Placement RPCs the cluster's shard map asked the root's leader",
+			constant_labels)
+		.Add({})
+	),
+	xapiand_cluster_shard_reads_total(
+		AddCounter(registry,
+			"xapiand_cluster_shard_reads_total",
+			"Reads of an index's shards from the cluster's shard map, one per routed request",
+			constant_labels)
+		.Add({})
+	),
 	xapiand_endpoints(
 		AddGauge(registry,
 			"xapiand_endpoints",
@@ -316,6 +336,38 @@ Metrics::raise_peak(std::atomic<std::size_t>& peak, std::size_t now) noexcept
 {
 	auto most = peak.load(std::memory_order_relaxed);
 	while (most < now && !peak.compare_exchange_weak(most, now, std::memory_order_relaxed)) { }
+}
+
+
+// Raises `counter` to `total`, a count kept elsewhere that only grows.
+static void
+raise_to(prometheus::Counter& counter, std::uint64_t total)
+{
+	const auto now = static_cast<double>(total);
+	if (now > counter.Value()) {
+		counter.Increment(now - counter.Value());
+	}
+}
+
+
+void
+Metrics::cluster_cache_drops(const std::string& reason, std::uint64_t total)
+{
+	raise_to(xapiand_cluster_cache_drops_total.Add({{"reason", reason}}), total);
+}
+
+
+void
+Metrics::cluster_root_asks(std::uint64_t total)
+{
+	raise_to(xapiand_cluster_root_asks_total, total);
+}
+
+
+void
+Metrics::cluster_shard_reads(std::uint64_t total)
+{
+	raise_to(xapiand_cluster_shard_reads_total, total);
 }
 
 

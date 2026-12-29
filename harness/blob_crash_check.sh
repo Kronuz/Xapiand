@@ -47,7 +47,8 @@ done
 TARGET=xapiand_test_group_chunk_group
 
 restore=""
-cleanup() { [ -n "$restore" ] && mv -f "$restore.orig" "$restore"; }
+# touch: mv keeps the backup's older mtime, so the next build would keep the mutant's objects
+cleanup() { [ -n "$restore" ] && mv -f "$restore.orig" "$restore" && touch "$restore"; }
 trap cleanup EXIT
 
 if [ -n "$MUTANT" ]; then
