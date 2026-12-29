@@ -32,6 +32,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   MiB. The jump is after 924d44475; 924d44475 may hold a small (~6 MiB) step, overlapping.
 - build.sh switched to one incremental lane (build-924d44475) for the queued builds: 31 min cold.
 - Probe 261229-163939-98ed89: footprint categories every 0.5 s, e586 vs head (probe.sh).
+- indexing-allocations' landing 2f212c92c first carries S2-S5 and the msgpack (S1), prospect (S6) and
+  strata b0d2321f pins. Speculative lane 2 (slot footprint-lane2, LANE=lane2) on its branch:
+  1c0fcfde9 (S2+S3+S5a) 261229-164856-0b86e0 -> A/B 261229-164908-a6006c; 4c8410f50 (S5 pins)
+  261229-164857-3301ef -> 261229-164910-d0d646; 43078e009 (msgpack pin) 261229-164859-e37c1c ->
+  261229-164912-065ebc.
 
 ## Next
 
