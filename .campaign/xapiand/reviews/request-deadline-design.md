@@ -433,3 +433,92 @@ the journal.
 - CI at the head: not checked. It is A7's, and the tool gates landing on it.
 - A held read through the control socket (N18) was not probed.
 - Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline design`.
+
+## Re-check (the C1 fix, Xapiand:399258f93)
+
+Commit: 399258f93
+Verdict: APPROVE
+Date: 2026-12-29
+
+Scope: `git diff 157341a98 399258f93 -- src tests docs` (one code commit, 399258f93), checked against the
+converge ruling, the architecture confirmation at Xapiand:99aff8614, my last section at 157341a98 and the
+correctness lens's C1 to C3. The jobs ran at 51bd621a8, which is 399258f93 plus the journal.
+
+### Evidence I relied on
+
+- 261229-153313-84280d, the census at the code: 37 task waits, 93 uses, 168 rows, 0 failures (its log's last line).
+  These are the same counts as at 157341a98. The fix adds no task wait, and removing `ShardMap::indexes` drops a
+  coroutine's `co_await paths(...)`, which is not a census primitive.
+- 261229-153255-32a8a5, the gate at 399258f93: exit 0, no `open:` row.
+- 261229-153208-163e40 (`paths_deadline`) passed. Its fails-without is 261229-153231-498ee2. 261229-153213-21f6ec
+  (`join_record_unread`) passed. Its fails-without is 261229-153239-5a78c0. I did not redo these. The correctness
+  re-check holds them.
+
+### What I checked myself
+
+Read only. I submitted no job: nothing here needed a run.
+
+1. The ruling's shape holds.
+   - Every changed signature keeps a required bound: `Group::paths(prefix, limit, until)`, `RootRecords::paths(...,
+     until, done)` and `Joins::answer(request, until, done)`. None has a default.
+   - The fix arms no new `task::deadline`. It adds no timer and no wait primitive. The paths read still ends by the
+     one `applied_until` (membership_root.cc:833-835) with its asker's `until`, so each wait still has one rule.
+   - No table row cites a changed line. The rows for shard_map.cc (note:240-247) and the `cluster_record` rows
+     (note:201, :358) are unchanged and still true. `ShardMapView::indexes` had no row, and its removal leaves no
+     caller, override or doc mention.
+2. One rule, one spelling. `applied_until` has exactly four users: `index_at` (:859), `paths` (:910),
+   `tombstones` (:939) and `cluster_record` (:1011). In each, nullopt from `applied_until` becomes the read type's
+   own "no answer": RootRead unknown for `index_at` (whose default `Outcome` is unknown, membership_root.h:113), and
+   nullopt for the other three.
+   - Each `run` fallback is the same value: `RootRead{}` and three empty `optional`s (membership_root.cc:1607-1618,
+     :1696-1697).
+   - `ShardMap::answer` folds all of them into `done(nullopt, false)`. `paths` now spells this exactly as
+     `tombstones` does (shard_map.cc:266-285), and the record branch does the same for unknown (:219-223).
+   - The `cluster_record` users all read `!r` as unread: `Joins::issue` (joins.cc:101-104), `mint` (:210-213),
+     `list` (:245-248), `ca_status` (node.cc:609-612), `ca_replace` (:623-626) and `ca_record` (:661).
+   - RootRead's unknown is a tri-state that predates this branch, not a second spelling. The note's table names it.
+   - Two small wording slips remain, D7 and D8. Neither changes what the code answers.
+3. The note matches the code. I checked each cell of "A read ended unread is no answer" (note:360-374):
+   - `index_at`, `replace_attributes`: unknown into nullopt, asked again until the bound (shard_map.cc:219-223,
+     :235-238, again_after :302). `replace_attributes` reaches `applied_until` only through `index_at` on a failed
+     submit (membership_root.cc:978-979), and answers unknown then.
+   - `paths`: nullopt (membership_root.cc:910-925). The callers' 503, throw and skip are as the correctness lens
+     traced them.
+   - `tombstones`: the start's reconcile `continue`s on nullopt, up to 30 attempts under the server's stop
+     (index_delete.cc:1011-1018).
+   - `cluster_record`: the control answers 503 for `ca_status` (server.cc:426), `ca_replace` (node.cc:625) and
+     `list_tokens` (server.cc:505). A mint retries every 50 ms and answers 503 at `until` (server.cc:362-371). A
+     join is refused as "did not read its cluster record in time" and does not call `found()` (joins.cc:101-104).
+     The CA driver's hook is unchanged (node.cc:360).
+   - The closing test sentence (note:373-374) is accurate, and the W1 citation now names driver_waiters.h
+     (note:379-380).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| D7 | no | nit | main | The converse of C2: `ca_replace` and `ca_status` treat a read record with no CA like an unread one, so `ca_replace` answers 503 "the root group did not read its cluster record" for a root that was read and holds no CA. This keeps the rule (unread is still no answer), but the text names the wrong cause in that case. master has the same line. | node.cc:609-612, :623-626; master node.cc:622-624; server.cc:426 | Optional: split `!r` from `r->cas.empty()` in the text, as `Joins::issue` now does. Or leave it: before founding, a CA command has nothing to act on. | an unread root answers as an answer | |
+| D8 | no | nit | this branch | `Group::paths`' comment ends "(an unread root lists nothing)", which reads like an empty list, the very spelling the fix removes. The header (membership_root.h:279-280) and the note (:369) say it plainly: "never an empty list" and "an empty list is a root with no index". | membership_root.cc:896 | Say "nullopt when unread, never an empty list", as the header does. | one shape per mechanism | |
+| D9 | no | nit | this branch | `Joins::answer` moved from private to public, and `Node::joins()` was added. Only `join_record_unread` uses them (test_cluster_node.cc:2676). The required `until` stays, so no bound is weakened, but a test reach widens Node's API. | joins.h:78-81; node.h:185-186 | None needed: it is the same shape as `shard_map()` and `groups()`. Or narrow it to a test seam with typed-waits. | | |
+| D6 | no | gap | this branch | Closed at 157341a98. The fix does not touch it. | as before | none | a wait a request reaches that does not end by its bound | round 7 |
+| N15 | no | nit | this branch | Unchanged: `create_index`'s `index_at(path, Clock::time_point{}, true)`. | membership_root.cc:885 | As before. | A6 | round 9 |
+| N16 | no | nit | this branch | Unchanged: `control_entry()` takes no argument. | deadline.h:92-95 | As before (typed-waits). | A6 | round 9 |
+| N17 | no | nit | this branch | Unchanged: `held_read` is a global in a production header. It is now also the seam for both new tests. | membership_root.h:179-198 | As before. | | round 9 |
+| N18, N19, N7, N1-N3, N6 | no | nit | as before | Unchanged by this diff. | as before | As before. | as before | |
+
+### Answers to the lead's questions
+
+1. Yes. The bounds are required, each wait has one rule, and there is no new wait primitive. The census (37 waits,
+   93 uses, 168 rows, 0 failures) and the gate (no open row) are true at the code. No row cites a changed line.
+2. Yes. "A read ended unread is no answer" is the one rule. All four `applied_until` users map nullopt to their
+   type's no-answer value (RootRead unknown, or nullopt). The `run` fallbacks and `ShardMap::answer` agree. Every
+   `cluster_record` user reads `!r` as unread. D7 (a no-CA read worded as unread, from master) and D8 (a comment)
+   are wording only.
+3. Yes. Each cell of the note's new table matches the code at the lines above, and so do its test sentence and the
+   W1 citation.
+
+### Not run
+
+- No job. The census, the gate and the two tests with their fails-withouts already settle the run-time questions.
+- CI at the head is A7's.
+- Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline design`.
