@@ -21549,10 +21549,157 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-29T11:00:27",
+          "ci": {
+            "commit": "f7abefa657bb19b643d3e086f9d8bcc23c7287ab",
+            "runs": [
+              52146683499
+            ]
+          },
+          "commit": "409fab518a0409c2fb7c9ade9ccfa898fc6ff064",
+          "criteria": {
+            "A1": "261227-114008-7deae7, 261227-114009-2ac55b, 261227-114044-7fa7df, 261227-114011-e4a626, 261227-114012-96eac3; fails without: 261225-171528-de8106, 261225-171536-75ef37, 261225-171550-15d350, 261227-033446-34db1d, 261227-033450-12a673, 261227-033454-0e6b60, 261227-033458-9b7b35, 261227-033502-277ff4, 261227-033506-d1fab3, 261227-033510-8fb842, 261227-033514-cf7d30, 261227-033518-212115, 261227-033526-a222cf, 261227-033530-890dcb, 261227-070645-cdc274, 261227-070651-727ebe, 261227-070655-389e3e, 261227-091022-b0cdbf, 261227-091030-071b3d, 261227-114030-9c3e5f",
+            "A2": "261227-114010-9725d6; fails without: 261227-033534-d5ed3b, 261227-033538-f2ed19, 261227-033542-daab6a, 261227-061555-4cc8e2",
+            "A3": "261227-114010-216394, 261227-114011-109083, 261227-114009-65bf06; fails without: 261227-033550-0c3c61, 261227-033553-9a4b27, 261227-033557-137db8, 261227-114037-c963e1",
+            "A4": "docs/mechanisms/ca-replace.md (the bundle, the node, the driver, the routes, the kill points, the failure rows), at fe1ed57ed"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "7ab08cb4756b3715e926049682b3b00a6ac17b84",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261227-114044-7fa7df",
+              "level": "light",
+              "seconds": 1261.8,
+              "state": "done",
+              "what": "cert-ca-replace check build-test at 7ab08cb4756b"
+            }
+          ],
+          "final": true,
+          "from": "f9e714e9ef43160d890027ed80dd215e7157478b",
+          "reason": "",
+          "tested": "36acf9746b6b9e3fa0deab5c55a25665a4122f46",
+          "waived": {
+            "261227-114012-418756": "stall-control's A9 record-read 503 under load, accepted by the architecture ruling until request-deadline's A9 lands; CI 52146683499 green including TSan"
+          }
+        }
+      ],
       "lenses": [
         "design",
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-23T19:43:46",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T19:43:46",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: duplicate-boot-clock (new) edits tests/cluster/test_membership.cc (test_retry's re-election case) and src/cluster/membership_admission.*; your set lists test_membership.cc, which you have not edited. If you need to edit it, tell the lead first."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T19:53:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T19:53:53",
+          "by": "lead",
+          "id": "msg-2",
+          "text": "Lead: F1 cause 2 is quest consensus-graceful-close (option (a): a graceful Control close is no node gone; the redial decides; plus ERR_clear_error before each SSL call), started with a contributor. cert-ca-replace bumps its consensus pin when that quest lands; until then continue Next's other items (K3, K4, K6, rotate-stall, late-save, crash-save, partition, cold, the renewal-rate measurement) and the state_files failure at test_cluster_node.cc:1859 (jobs 261223-170018-8dab4a and 261223-173519-a0174a). Set State off 'blocked on lead'."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T20:49:52",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T20:49:52",
+          "by": "lead",
+          "id": "msg-3",
+          "text": "Lead ruling on F2: option (a). Membership's 'no root leader heard for S' (S a few keepalive intervals, named from the configuration) at a node holding two CAs whose leaf is not under the first re-enters start cell 2. Before code: the lifecycle table in docs/mechanisms/ca-replace.md (every state, the event, what fires, what it may race: a node that resumes mid-settle, one that hears a leader again during its renewal, a node holding two CAs in steady state after a completed replacement, which must not keep renewing), then a design check by a reviewer; then the code with a partition-through-settle case and its mutant. Rejected: (b) dial failures as the event (a TLS alert is not a membership fact), (c) a manual restart row (a cut node must heal)."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T21:02:53",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T21:02:52",
+          "by": "lead",
+          "id": "msg-4",
+          "text": "Lead: src/cluster/node.* and tests/cluster/CMakeLists.txt move to stop-registry-task until it lands (its fix is 2 lines in node.cc and 5 in the CMakeLists, landing soon); your edits there stay on your branch, built ahead, and the files return to your set when it lands; merge master then."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T21:08:13",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T21:08:12",
+          "by": "lead",
+          "id": "msg-5",
+          "text": "Lead: F2's design re-check (reviews/cert-ca-replace-design.md, last section) is CHANGES with one blocker, D9: the cut cell fires only on the edge into 'down' and misses a node already 'down' when the rest of its condition becomes true (it applies 'trusting' [B, A] from a member, since answered_at_ is set only from the leader, membership_node.cc:634/648; or a start-cell-2 round pending at Unheard is re-armed at R). Ruling: take the reviewer's fix: fire once per 'down' episode, at the first moment the whole condition holds (two CAs, leaf not under the first, armed at R, down), checked at Unheard and at each load or save while down. Update the table with D9 and N17 (the cut mark lasts the whole episode across backoff retries), N18 (a row for a directory applying while a cut round is pending), N20 (the settle row's tests must exercise Unheard), N21 (a test that can fail on the Heard-backoff rule). Then build the cell with the unit 'cut' case plus its pending-round variant and mutant 'cut-edge-only'; D9 is confirmed by those jobs, not another review round. N19 (a second replacement while cut) gets a row too."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T22:17:04",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T22:17:03",
+          "by": "lead",
+          "id": "msg-6",
+          "text": "Lead ruling on the renewal rate: job 261223-213635-0a6916 measured prepare_admit p50 38-41 ms at N=100k (24-26/s), below the 111/s floor, so the pin index is a predecessor (design item 2). Quest root-pin-index owns it now, with src/cluster/membership_root.* moved there from this quest and the bench moved to tests/cluster/test_root_admit_rate.cc; cert-ca-replace lands after it. Next: merge main after root-pin-index lands (drop test_ca_replace_rate.cc then), set per_member from the indexed rate, and keep the rest of Next (quorum-loss-trusting, design note) going meanwhile without touching membership_root.*."
+        },
+        {
+          "announced": {
+            "at": "2026-12-23T23:19:43",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-23T23:19:43",
+          "by": "lead",
+          "id": "msg-7",
+          "text": "Lead: probe 261223-195305-e7cf57 at 6605e33cf failed 3 of 97: live and live-file (refused writes while electing: cause 2, consensus-graceful-close) and crash-K5, new: 'K5: the pair check holds over 6 samples' failed with node1's issuer outside node2's bundle (log ~/.scratch/campaign/jobs/261223-195305-e7cf57/a1/log). Before review: reproduce K5 at the head, attribute it (cause 2 or the quest's own), and answer this message by id."
+        },
+        {
+          "announced": {
+            "at": "2026-12-24T02:04:10",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-24T02:04:10",
+          "by": "lead",
+          "id": "msg-8",
+          "text": "Job 261223-195313-0b9c31: the key-check mutant (163a56284, decoder accepts an undecodable CA key) SURVIVED: state_files passed, 33 checks ('a foreign ca.key refused' still passes). The test does not reach the undecodable-key path, or the mutant does not cut the check the test needs. Add a case that stores an undecodable ca.key and requires its refusal on a FAIL line, and requeue the mutant with --fails-without when State is ready."
+        },
+        {
+          "announced": {
+            "at": "2026-12-24T02:20:13",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "409fab518a04",
+          "at": "2026-12-24T02:20:13",
+          "by": "lead",
+          "id": "msg-9",
+          "text": "Job 261223-204907-9bc86e (round 4 probe at 76feeb186): 44/45;  passed, rotate-stall FAILED (5 checks): the 64 MiB stream node2 -> node3's shard across node3's rotation (generation 2) and across node2's rotation (generation 3) end 504 'shard rpc: aborted', the blob then 404; and one write at node2 gets 503 'not_leader'. Say whether this is F1 cause 2 (the link close graceful-close fixes) or a new cause: a stream must survive either end's rotation. Reproduce at the head once consensus-graceful-close lands (its pin), before review."
+        }
       ],
       "milestone": "first-release",
       "needs": [
@@ -21561,9 +21708,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The cluster CA can be replaced: every live node is re-signed without a cluster-wide outage",
-      "updated": "2026-12-27T13:33:15",
+      "updated": "2026-12-29T11:00:42",
       "worktree": "../Xapiand-wt/xapiand/cert-ca-replace"
     },
     "cert-renewal": {
