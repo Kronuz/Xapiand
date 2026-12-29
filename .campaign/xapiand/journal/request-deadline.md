@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs 261229-130756-1a4a73 261229-130759-24650e 261229-130801-dee9d9 261229-130803-c779c3
+State: ready for review at Xapiand:157341a98 (round 10 jobs ended: all pass, the mutant fails; design APPROVE accepted at 024aa64d8; the lead reruns the older evidence at the head)
   261229-130805-73f7b0 261229-130808-bdfc86 261229-130809-99ef2d 261229-130814-37fdc9 (round 10 at Xapiand:157341a98,
   the cluster_record row); master 1aeb91c06 merged at e380c6365 (campaign files only).
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
