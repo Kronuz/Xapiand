@@ -1,6 +1,6 @@
 # speed-floor: journal
 
-State: waiting on probe jobs 261229-152551-8e845b (S build at e5864abe0), 261229-152617-0517e3 (C-wiki footprint A/B, head vs e5864abe0)
+State: dry run 2 done, standing written (docs/perf/speed-floor.md); parked for the gate run at the release candidate
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
@@ -21,11 +21,8 @@ First rounds 261229-125858-f5610a / -125859-c451dd failed in 3 s on my submit (z
 `--limit` empty); resubmitted as strict rounds logs 261229-143741-feff4a, wiki 261229-143742-15a766.
 Out: `<scratch>/smoke2`, `<scratch>/dry2`.
 
-Stale items closed:
-- 261208-182859-7ff98d (engine alone): dropped. Its row served the indexing profile's Quickwit question; A1-A3
-  compare whole servers S and X, so no criterion reads it.
-- count_interpose image fix: not done; allocation sites decide nothing for A1-A3 unless A3 misses and the
-  suspect needs a site (indexing-allocations landed its own attribution). Revisit only then.
+Stale items closed: 261208-182859-7ff98d (engine alone) dropped, no A1-A3 row reads it (they compare whole
+servers); the count_interpose image fix not done, it decides nothing here (the footprint suspect was placed by A/B).
 
 ### Indexing profile (done, 2026-12-08)
 
@@ -67,9 +64,19 @@ C-wiki phrase/and queries 261208-140953-33b651 (out: `<scratch>/profile`).
 
 ## Next
 
-1. Read dry run 2's rounds, write the standing in docs/perf/speed-floor.md (table, commits, job ids; each miss
-   with its magnitude and measured suspect); hunt candidates here.
-2. Gate run at the release candidate: same driver, macOS and a local Linux VM, `exclusive` where a range straddles.
+1. Gate run at the release candidate: this driver, macOS and a local Linux VM (first Linux smoke asserts
+   `memory_source` cgroup), five rounds per corpus, `exclusive` for C-wiki phrase and C-logs footprint.
+
+## Hunt candidates (product fixes, outside this quest's files)
+
+1. C-wiki peak footprint 1.25x X (dry run 2): +27 MiB after Xapiand:e5864abe0 (probe 0517e3); bisect between
+   indexing-allocations S2-S5 (generation regions, document resource, strata b0d2321f / prospect 0113374 pins) and
+   log-full-turn's checkpoint owing. Same range: C-wiki index bytes +14% and docs/s 1.15x.
+2. S7's 8 MiB pressure point (~30 MiB per written shard, docs/perf/indexing-restructure.md): the named fix is a
+   strata indexing budget that releases the write buffer without a device flush.
+3. C-wiki phrase p50 1.34-1.36x X in one strict round (X read faster than in any earlier round): per-request
+   medium-zone `madvise` on the request body's 64 KiB rapidjson chunk and the response MsgPack body
+   (docs/perf/query-floor-wiki.md p8). Confirm at the gate's exclusive rounds first.
 
 ## Blocked on
 
@@ -79,8 +86,8 @@ Nothing.
 
 Dry runs only; no criterion is proved by them (the gate run is at the release candidate). Dry run 2 (2026-12-29,
 docs/perf/speed-floor.md "Standing at master"): rounds 261229-143741-feff4a (logs), 261229-143742-15a766 (wiki),
-smoke 261229-125856-a5ea5d, build 261229-125845-a503ce. Pending probe: 261229-152617-0517e3 (after build
-261229-152551-8e845b): C-wiki peak footprint, S at head against S at indexing-throughput's landing.
+smoke 261229-125856-a5ea5d, build 261229-125845-a503ce. Probe 261229-152617-0517e3 (build 261229-152551-8e845b): C-wiki peak footprint, master 175.2 MiB vs
+indexing-throughput's landing e5864abe0 148.2 (3 rounds each, disjoint).
 
 | Criterion | Evidence |
 |---|---|
@@ -138,3 +145,8 @@ Jobs examined that failed: smoke 1 261208-130600-1a134e (X 500 on sort bodies), 
   the phrase disagreement is X over-matching, and the dry run's purpose is S's standing.
 - Slice: C-wiki first 50,000 articles (T1, text queries T4a), C-logs first 200,000 lines (T2, range,
   sort and aggregation queries T4b); 5 rounds, odd rounds S first.
+- Dry run 2: X is dry run 1's alpha.11 binary (same sha256 dc1447f74b0b); S rebuilt at the merged head. One strict
+  round per corpus as assigned; memory read in light jobs where it is the only axis (the A/B probe).
+- D243 window: the footprint is the lifetime maximum at the point every document is searchable (the harness's
+  Sampler.finish), matching Linux's cgroup `memory.peak` read at the same point; RSS is reported, not judged.
+- The A/B's arms are both S (`--arms S` into separate outputs), so neither runs with X's `--solo` wrapper.

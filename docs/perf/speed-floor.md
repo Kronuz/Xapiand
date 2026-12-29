@@ -58,7 +58,17 @@ S's index bytes grew 15% on C-wiki (219.9 against 191.4 MB; still 41% smaller th
    shard: the write buffer and the group log's entries held until the cut (docs/perf/indexing-restructure.md, "What
    the peak holds, and its bound", jobs 261223-063815-1fc3d0, 261223-074624-eb3a74, 261223-091833-aef7cf). That
    trade was taken with the peak level with X (1.009 and 1.064); memory-floor's 8 MiB pending bound had put C-wiki
-   at 0.906 of X the day before (docs/perf/memory-floor.md, "Fix 2 at 8 MiB"). AB_RESULT
+   at 0.906 of X the day before (docs/perf/memory-floor.md, "Fix 2 at 8 MiB").
+   The rest came after S7 landed. A/B of S at master against S at indexing-throughput's landing (Xapiand:e5864abe0,
+   build 261229-152551-8e845b), C-wiki load only, 3 rounds rotated, one light job (261229-152617-0517e3,
+   `harness/bench/footprint_ab.sh`): peak footprint master 167.7, 176.1, 175.2 MiB (median 175.2) against e5864abe0's
+   152.4, 148.2, 144.2 (148.2), so master holds **18% more (27 MiB), the ranges disjoint**; it also indexes 1.15x
+   faster (8,283 against 7,183 docs/s, shared host) and leaves 14% more index bytes (218.4 against 191.0 MB, dry run
+   2's 219.9 against dry run 1's 191.4). Between the two, the indexing path changed in quest indexing-allocations
+   (S2-S5: the prepared document in its generation's region, field names and values in the document's resource, the
+   strata b0d2321f / prospect 0113374 pins) and in log-full-turn (every replica owes a checkpoint past half its
+   log's bound): the next bisect is between those, not run here. So of C-wiki's 32.5 MiB over X, about 27 MiB is
+   post-S7 and the rest S7's bound (e5864abe0 at 148.2 MiB is 1.15x the 129.4 X read in dry run 2's round).
 2. **A2, C-wiki phrase p50: 36% (count) and 34% (search) slower than X**, 0.389 vs 0.286 ms and 0.457 vs 0.340 ms;
    phrase p99 meets (0.92, 0.87). One round, and X read faster here than in every earlier round (dry run 1: 0.350
    and 0.409 ms; query-floor-wiki's final: 0.352 and 0.403), while S's own phrase A/A moves up to 76-99% in a round
