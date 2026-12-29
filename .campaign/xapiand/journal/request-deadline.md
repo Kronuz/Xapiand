@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:399258f93 (round 11: C1, C2, C3 and their class)
+State: waiting on jobs at Xapiand:399258f93 (round 11, ready for review: C1, C2, C3 and their class; ids in Next 0)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -48,6 +48,14 @@ root reads, D238): request-deadline-history.md and the Evidence table.
 
 ## Next
 
+0. Round 11 at Xapiand:399258f93 (journal head 51bd621a8): paths_deadline 261229-153208-163e40 (A4), fails without:
+   paths-empty 261229-153231-498ee2; join_record_unread 261229-153213-21f6ec (A4), fails without: join-no-ca
+   261229-153239-5a78c0; record_read_deadline 261229-153244-113611 (A4, joins.cc changed); root_read_deadline
+   261229-153249-b567bf (A3, A4); gate 261229-153255-32a8a5 (A4, A8); self-test 261229-153301-4db258 (A4); census
+   261229-153313-84280d (A8: `ShardMap::indexes`' await is gone); async_check --strict 261229-153316-67d61c; the
+   reviewer's probe at the fix (must pass) 261229-153318-da9494; cluster check 261229-153322-d5d823 (A1). The
+   probe at 157341a98, 261229-143545-c8d72e (the reviewer's), is C1's fails-without by its FAIL line.
+
 0. Round 10 at Xapiand:157341a98: record_read_deadline 261229-130756-1a4a73 (A4), fails without: record-stop
    261229-130759-24650e; root_read_deadline 261229-130801-dee9d9 (A3, its code changed); gate (must exit 0, no open
    rows) 261229-130803-c779c3 (A4, A8); self-test 261229-130805-73f7b0 (A4); census 261229-130808-bdfc86 (A8);
@@ -86,13 +94,13 @@ root reads, D238): request-deadline-history.md and the Evidence table.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | cluster suite round 10: 261229-130814-37fdc9. Round 9: 261229-122657-a6bbf4 (261229-115625-ee401a GREEN at 24fd562e7). 261227-110921-911ac7 (lead's rerun at 285d9c5b6). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
+| A1 | round 11: 261229-153322-d5d823. Cluster suite round 10: 261229-130814-37fdc9. Round 9: 261229-122657-a6bbf4 (261229-115625-ee401a GREEN at 24fd562e7). 261227-110921-911ac7 (lead's rerun at 285d9c5b6). Fails-without from cluster round 92: mutant/xapiand/cluster-r92-u1 Xapiand:d539b2c81, `FAIL test_route.cc:619` |
 | A2 | 261227-110921-911ac7. Fails-without from cluster round 92: cluster-r92-s1w `FAIL test_route.cc:598`, cluster-r92-s1s `FAIL test_search.cc:766` |
-| A3 | N-g round 10: 261229-130801-dee9d9. Round 9: 261229-122651-148337 (261229-115535-e0819c at 194a29c88); fails without: 261229-115538-f650bc (rpc-entry-fresh). N-h: 261227-110921-a1b598; fails without: 261227-084256-2b8225 at nh-share |
-| A4 | round 10: record_read_deadline 261229-130756-1a4a73, fails without 261229-130759-24650e (record-stop); the gate 261229-130803-c779c3; self-test 261229-130805-73f7b0. Round 9: control 261229-122652-78e3c0 (261229-115543-b17580), fails without 261229-115546-950257; D6 261229-122651-148337, fails without 261229-115541-071ec6; self-test 261229-122655-9b316e; the gate as a probe 261229-122653-c8d876. Round 7: self-test 261227-152526-2adda7; fails without: 261227-152529-b3e735 (gate-r6); the gate as a probe 261227-152532-fa59b8. Round 6: self-test 261227-115202-1af678; fails without: 261227-115205-7ae2c2 (gate-old); the gate as a probe 261227-115206-de17e5 (exactly the two open rows fail) |
+| A3 | N-g round 11: 261229-153249-b567bf. Round 10: 261229-130801-dee9d9. Round 9: 261229-122651-148337 (261229-115535-e0819c at 194a29c88); fails without: 261229-115538-f650bc (rpc-entry-fresh). N-h: 261227-110921-a1b598; fails without: 261227-084256-2b8225 at nh-share |
+| A4 | round 11: paths_deadline 261229-153208-163e40, fails without 261229-153231-498ee2 (paths-empty); join_record_unread 261229-153213-21f6ec, fails without 261229-153239-5a78c0 (join-no-ca); record_read_deadline 261229-153244-113611; root_read_deadline 261229-153249-b567bf; gate 261229-153255-32a8a5; self-test 261229-153301-4db258. Round 10: record_read_deadline 261229-130756-1a4a73, fails without 261229-130759-24650e (record-stop); the gate 261229-130803-c779c3; self-test 261229-130805-73f7b0. Round 9: control 261229-122652-78e3c0 (261229-115543-b17580), fails without 261229-115546-950257; D6 261229-122651-148337, fails without 261229-115541-071ec6; self-test 261229-122655-9b316e; the gate as a probe 261229-122653-c8d876. Round 7: self-test 261227-152526-2adda7; fails without: 261227-152529-b3e735 (gate-r6); the gate as a probe 261227-152532-fa59b8. Round 6: self-test 261227-115202-1af678; fails without: 261227-115205-7ae2c2 (gate-old); the gate as a probe 261227-115206-de17e5 (exactly the two open rows fail) |
 | A5 | S10, S11: 261227-084424-f3fe68; fails without: 261227-075307-80fd97 (`FAIL test_shard_map.cc:550`), 261227-075310-d1504e. S13: 261227-093021-7835a4, 261227-104123-e1e219; fails without: 261227-093024-4b3f73. S12: TSan in CI |
 | A6 | round 6: 261227-115208-982261. 261227-104118-e56583; fails without: 261227-093053-17f57b (a6-default Xapiand:14c685349; stale). Mutant at 157341a98 pushed, not yet submitted (converge gate refuses `campaign job submit`): mutant/request-deadline/a6-default-r2 Xapiand:2c0eb5580 |
-| A8 | round 10: census 261229-130808-bdfc86; the gate 261229-130803-c779c3. Round 9: census 261229-122653-b05b7c; D238 (owner, PLAN D238) 261229-122652-16e3dd, fails without 261229-115607-816d3a; 261229-122652-e180b3, fails without 261229-115612-ffbaf2. Round 8: census 261227-160438-792b77, fails without 261227-160442-b866aa (census-line); gate self-test 261227-160446-ecc442; the gate as a probe 261227-160447-1ef610. Round 7: census 261227-152518-3e12f5, fails without 261227-152523-260b71 (census-hide); gate self-test 261227-152526-2adda7, fails without 261227-152529-b3e735 (gate-r6); the slip2 probe 261227-152531-d8a8ae is a probe, not evidence (it exits 1 while N7's slips remain, nits under the ruling). Round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
+| A8 | round 11: census 261229-153313-84280d; gate 261229-153255-32a8a5. Round 10: census 261229-130808-bdfc86; the gate 261229-130803-c779c3. Round 9: census 261229-122653-b05b7c; D238 (owner, PLAN D238) 261229-122652-16e3dd, fails without 261229-115607-816d3a; 261229-122652-e180b3, fails without 261229-115612-ffbaf2. Round 8: census 261227-160438-792b77, fails without 261227-160442-b866aa (census-line); gate self-test 261227-160446-ecc442; the gate as a probe 261227-160447-1ef610. Round 7: census 261227-152518-3e12f5, fails without 261227-152523-260b71 (census-hide); gate self-test 261227-152526-2adda7, fails without 261227-152529-b3e735 (gate-r6); the slip2 probe 261227-152531-d8a8ae is a probe, not evidence (it exits 1 while N7's slips remain, nits under the ruling). Round 5: G1 261227-104055-eb0c4d, fails without 261227-104058-cc34a4; W2 261227-104100-d63c78, fails without 261227-104103-7536b9, 261227-104106-0e8a90; SingleFlight 261227-104116-633758; suite 261227-104126-e52ca0. Round 4: G1 fails without 261227-093016-d38c02, 261227-093019-ca748a; N1 fails without 261227-093027-4119aa; W3 261227-084303-f9dbfb, fails without 261227-075305-7c8a9f; W4 261227-084213-6cd402, fails without 261227-084228-5b8f8a, 261227-084243-ef8acb. Round 6: R2 261227-115146-825718, fails without 261227-115149-f420c7 (r2-gate); R3 and W2 261227-115151-ce89e0, fails without 261227-115154-c4116a (r3-reload); R1 commit join 261227-115156-e0e10d, fails without 261227-115159-a16760 (r1-join); gate self-test 261227-115202-1af678, fails without 261227-115205-7ae2c2; suite 261227-115217-8b0cf8. R5: no test (Rulings) |
 | A9 | 261227-110921-a1b598, 261227-110922-9eaac5; fails without: 261227-093056-522807 (a9-from-arrival Xapiand:2063c664d; stale). Mutant at 157341a98 pushed, not yet submitted (converge gate): mutant/request-deadline/a9-from-arrival-r2 Xapiand:ae71f9e55 |
 | A7 | <CI at the head> |
 
@@ -101,6 +109,15 @@ root reads, D238): request-deadline-history.md and the Evidence table.
 <pending>
 
 ## Rulings I made
+
+- Round 11, the C1 test is `paths_deadline` (`cluster_server_paths_deadline`), not `probe_paths_deadline`: the
+  reviewer's probe script inserts a function of that name, and it must still build and pass at the fix.
+- Round 11, `ShardMapView::indexes` removed, not made optional: no production caller, `ShardMap::paths` already
+  answers optional, and ServerMap's override answered `{}` always (the class's own shape).
+- Round 11, `Node::joins()` and a public `Joins::answer(request, until, done)` let the C2 test drive a join at the
+  leader with its own deadline; a join RPC cannot, since its client's deadline passes before the server's.
+- Round 11, `ca_status` answers nullopt for a read record with no CA too (503 "did not read its CA"): the opposite
+  direction of the class (no CA reported as unread), pre-existing, left.
 
 - Round 10, cluster_record takes `until` (a time point), as its siblings `index_at`, `paths`, `tombstones`: one shape
   for the root's reads; `applied_until` always adds the loop's stop, so background callers pass `unrequested`'s
