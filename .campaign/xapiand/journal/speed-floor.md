@@ -1,31 +1,33 @@
 # speed-floor: journal
 
-State: waiting on job 261208-182859-7ff98d (engine alone, the profile's last row); profile written in docs/perf/indexing-profile.md
+State: waiting on jobs 261229-125845-a503ce (S build), 261229-125856-a5ea5d (smoke), 261229-125858-f5610a (logs round), 261229-125859-c451dd (wiki round)
 Quest: .campaign/xapiand/quests/speed-floor.md (the lead's; never edit it)
 
 ## Doing
 
-Indexing profile (lead's row 2026-12-08: why S's bulk indexing trails Quickwit; measurements only, no product
-code). Tools: `harness/closing_profile.py` (load through the closing harness's `load_index`, per-thread CPU and run
-state by libproc every 10 ms, request latencies, `sample` run, `split` of a sample by stage),
-`harness/bench/count_interpose.c` (allocations by site, every data sync with time and site, write bytes),
-`harness/bench/engine_only.sh` (prospect_engine from S's deps on the same C-wiki documents). Output:
-`<scratch>/indexing-profile/`. Result goes to `docs/perf/indexing-profile.md`.
-Done: strict rows logs 261208-161730-90bca5, wiki 261208-161733-f10a3d; counts 261208-161736-b05273,
-261208-161739-213a7d; smoke 2 261208-161727-fb167e. Engine build 261208-161342-479f5a failed configuring:
-compressors (COMPRESSORS_ZSTD_PINNED) fetches zstd, which FETCHCONTENT_FULLY_DISCONNECTED skips, so
-`zstd::libzstd` was missing (engine/configure.log); the job hid it by sending configure output to a file. Resubmitted
-as one --fresh job, build under --build with S's system zstd (-DZSTD_LIBRARY/-DZSTD_INCLUDE_DIR, as Xapiand's top
-level sets) and the run strict: 261208-182859-7ff98d.
-Result: the per-request commit is 5.2% (logs) / 13.7% (wiki) of busy CPU with its syncs, and 10x fewer commits
-(4x10000) gives 0.87x / 0.95x the throughput: not the cap. Xapiand's layer is 72% / 57% of busy CPU
-(Schema::index 45% / 33%); a shard's serial chain (turn-held prepare + JC apply + commit) is ~76-80% occupied.
-Allocation sites unattributed (interposer took image 0, the dylib itself, on macOS 15): fix in Next.
-Next: (1) count_interpose: find the MH_EXECUTE image instead of image 0, rerun the two count jobs for sites;
-(2) fill "The engine alone" from 7ff98d; (3) direct turn-occupancy timestamps for the serial chain.
-Code read so far: every RESTORE ends in `DocIndexer::commit()` (src/server/search_views.cc:1798), which runs strata
-`refresh()` and `commit()` per request (src/engine/strata/shard.cc:324-340): a segment and a durable commit per
-1,000-document request.
+Dry run 2 (2026-12-29, lead's assignment): S = this branch at the merged head (origin/master 1aeb91c06 merged at
+Xapiand:8f491e031, driver Xapiand:b0df74f65) against X = v1.0.0-alpha.11 (build-X, Dec 8, unchanged), closing
+harness pinned at Xapiand:ec4e6d937 (`--ref CH`). One strict round per corpus; not gate numbers.
+Driver (Xapiand:b0df74f65): D243 peak memory, macOS `ri_lifetime_max_phys_footprint` (proc_pid_rusage V4) of the
+server's process group at the end of the load, Linux the server's own cgroup `memory.peak` (default
+`--launch-prefix 'systemd-run --user --scope --quiet'`, untested here: Linux is the gate's); peak RSS beside it
+(macOS sampled 250 ms, Linux VmHWM). Each arm's run is asserted a row (all docs searchable, memory source, non-zero
+readings, one server process). p50/p99 margin 1.0 (D235). Iteration under `quiet light` on the Dec 8 binaries
+(logs, runs 0): X 113.5 MiB footprint / 328.7 RSS, S 149.7 / 459.7 (matches Dec 8's `footprint` 149.5).
+Jobs: build 261229-125845-a503ce -> smoke 261229-125856-a5ea5d (runs 1, --check refreshes the kept sets) -> strict
+rounds logs 261229-125858-f5610a, wiki 261229-125859-c451dd. Out: `<scratch>/smoke2`, `<scratch>/dry2`.
+
+Stale items closed:
+- 261208-182859-7ff98d (engine alone): dropped. Its row served the indexing profile's Quickwit question; A1-A3
+  compare whole servers S and X, so no criterion reads it.
+- count_interpose image fix: not done; allocation sites decide nothing for A1-A3 unless A3 misses and the
+  suspect needs a site (indexing-allocations landed its own attribution). Revisit only then.
+
+### Indexing profile (done, 2026-12-08)
+
+docs/perf/indexing-profile.md: per-request commit 5.2% (logs) / 13.7% (wiki) of busy CPU; Xapiand's layer 72% / 57%
+(Schema::index 45% / 33%); a shard's serial chain ~76-80% occupied. Jobs: 261208-161730-90bca5, -161733-f10a3d,
+-161736-b05273, -161739-213a7d, -161727-fb167e.
 
 ### Dry run (done)
 
@@ -61,13 +63,9 @@ C-wiki phrase/and queries 261208-140953-33b651 (out: `<scratch>/profile`).
 
 ## Next
 
-1. Lead: decide the memory metric for A3 on macOS (RSS counts freed-but-resident malloc pages for both
-   arms; physical footprint or Linux cgroup `memory.peak` measure the axis without it).
-2. Performance work before the gate (not this quest's file set): the count path's per-match scoring and
-   range decode, S's transient load-time footprint, the per-request unpacker buffer (suspects in
-   docs/perf/speed-floor.md).
-3. Gate run at the release candidate: same driver, macOS and a Linux VM, `exclusive` where a range
-   straddles.
+1. Read dry run 2's rounds, write the standing in docs/perf/speed-floor.md (table, commits, job ids; each miss
+   with its magnitude and measured suspect); hunt candidates here.
+2. Gate run at the release candidate: same driver, macOS and a local Linux VM, `exclusive` where a range straddles.
 
 ## Blocked on
 
