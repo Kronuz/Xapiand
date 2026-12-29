@@ -291,7 +291,7 @@ public:
 	// `bound`, required: the caller's (bound_of(request) on a request's path, cluster::unrequested for work no request
 	// waits on), which the root's reads and the placement share.
 	// `relayed`: a relay naming a group its sender placed: a write follows the root's record or is refused (503).
-	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, cluster::WaitBound bound, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr, bool relayed = false) {
+	static task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, cluster::WaitBound bound = cluster::unrequested, bool writable = false, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr, bool relayed = false) {
 		return manager(true)->resolve_index_endpoints_impl(endpoint, bound, writable, settings, creates, recorded, relayed);
 	}
 
