@@ -252,3 +252,101 @@ by a test. The bounds of the 9 request-path `await_asio` waits were read, not pr
 261227-145011-7ce57c is read from the child's log (a 5xx, 8.0 s after arrival), not from the socket. Detent's and
 strata's uses of the unbounded forms are counted by grep. Session: a subagent of the lead, not titled
 `xapiand · architect request-deadline`.
+
+## Converge confirmation (Xapiand:157341a98)
+
+Commit: 157341a98
+Verdict: APPROVE
+Date: 2026-12-29
+
+The ruling of Xapiand:338bfad99 stands as recorded: the class, its sites and its design are unchanged by rounds
+8-10, and what remains is evidence with no code change. Scope: this one question. Correctness is another reviewer's.
+No job was run.
+
+Read: sections 3 and 4 above, the ruling in the quest file (line 82), PLAN D238 and D241, `campaign status
+request-deadline`, the design lens's "Re-check (rounds 8-10, Xapiand:157341a98)", `git log --no-merges
+c806f3fa7..HEAD` on the quest branch (head Xapiand:d5fb61132) with the diffs of its four code commits
+(9999c01c8, 194a29c88, 9b45b6660, 157341a98), and both mutants' diffs against 157341a98.
+
+### 1. The blocking rows since the ruling
+
+| Round | Introduced by the previous fix | Same class, new site | New | Proof gap | Already on main |
+|---|---|---|---|---|---|
+| design check of the increment (Xapiand:6c0caedb5, round 7) | | 1: D6, the root leader's read behind the 9 request-path `await_asio` rows | | | |
+| design re-check (Xapiand:157341a98, rounds 8-10): APPROVE | | | | | |
+
+One blocking row in four code rounds, and it is the ruling's instrument working: the census forced a row for each
+`await_asio` wait, and the row's source of time was false on the leader. D6 named a wait in src, so it blocked as the
+ruling says. Nothing since names the gate. The design lens's nine open rows are nits (N15-N19, N1-N3, N6, N7).
+
+### 2. What rounds 8-10 changed, against the ruling
+
+Each code commit closes a remainder the ruling lists, and none adds one:
+
+| Ruling's remainder | Commit | What it did |
+|---|---|---|
+| A3 N-g | 194a29c88 | consensus pin at 1f288fc; `rpc_entry(call)` takes the served call's deadline, which deletes a fresh bound |
+| A4's two open rows | 9999c01c8, 194a29c88, 157341a98 | the leader's lookup path (D6) and `cluster_record` read by `applied_until`; the gate has no `open:` row (261229-130803-c779c3) |
+| the allowlist rows | 194a29c88 | `async_check --strict`: 0 unclassified, 0 owed (261229-130809-99ef2d) |
+| the owner's call on test_node.cc:1470 | 194a29c88 | D238, option (a): `turn_deadline` has no branch for a stop (pool.cc:378-387), one deadline and one rule |
+
+- **The class is still one, and its inventory is the same size.** The census at the code lists 37 task waits, as it
+  did at Xapiand:119abc032 (261229-130808-bdfc86: 168 rows, 0 failures). The fixes add no wait primitive: they hand
+  the asker's bound to waits that already existed. The census's expected counts gain one hand-armed deadline, in
+  membership_root.cc (`applied_until`), under two of its kinds.
+- **The gate is still a net and its patterns stayed frozen.** tests/test_request_deadline_waits.py is byte-identical
+  between 6c0caedb5 and 157341a98 (`git diff --stat` lists only the note, the census and two self-test anchors).
+  Its docstring and the note (note:170) still claim the net and nothing more. `read_by(` and `applied_until(` were
+  not added as patterns (the design lens's N7), which is the ruling held, not a gap: the census sees them.
+- **No second mechanism.** `applied_until` (membership_root.cc:833-835) is the existing hand-armed idiom, a
+  `task::deadline` under the loop's stop. `control_entry()` is the old argument-free `rpc_entry` body under an honest
+  name, called once at the control head's arrival (control.cc:170). Every new bound parameter is required.
+- **typed-waits is still the design that ends the class** (D241, after the release). Rounds 9-10 enlarge its work
+  and do not change its shape (AN1, AN2 below).
+
+### 3. Nothing after 157341a98 changes the code
+
+`git diff --stat 157341a98..d5fb61132` lists one file, .campaign/xapiand/journal/request-deadline.md; the same diff
+over `src tests harness docs CMakeLists.txt .github` is empty. The six commits after it (247992581, 287bd4f89,
+024aa64d8, 3b47b8eb4, de560cf1b, d5fb61132) are journal entries. So the "6 evidence rounds since its last decision"
+in `campaign status` counts job submissions at journal-only heads, not fix rounds. The ruling's own reset condition
+is met: the design lens approved after it, accepted at Xapiand:fe1be0fdc.
+
+The two mutants are honest reverts, each one commit whose parent is 157341a98:
+
+| Mutant | Diff against 157341a98 | The fix it reverts |
+|---|---|---|
+| a6-default-r2, Xapiand:2c0eb5580 | src/manager.h:294, one line: `cluster::WaitBound bound = cluster::unrequested` | A6's required bound on `resolve_index_endpoints` (Xapiand:3aa85b810). The hunk is the same as a6-default's (Xapiand:14c685349) |
+| a9-from-arrival-r2, Xapiand:ae71f9e55 | src/server/search_views.cc, three hunks: `deadline_of` returns `request.begins + request_budget`; the streamed blob's `part(bound_of(request))` and `read_chunk`'s `received` stamp are removed | All three src lines A9 added (Xapiand:1387941cb). The hunks are the same as a9-from-arrival's (Xapiand:2063c664d) |
+
+Neither touches a test, the note or another file. They were rebuilt because tests/cluster/test_request_deadline.py
+changed in round 9 (the control case), which staled the first pair's records, not because A6's or A9's code changed.
+
+### 4. What remains, and the ruling to record
+
+Remaining: the queued evidence at the head (A2, A5, A6, A9), CI (A7) and the correctness re-check of rounds 9-10
+(accepted at 3bfa98c5d; eight files changed since). None is a design question. A blocking row from the correctness
+lens that names a wait in src is a site of this class and is fixed under this ruling; it does not reopen it.
+
+> Architecture confirmation at Xapiand:157341a98 (reviews/request-deadline-architecture.md, "Converge
+> confirmation"): the ruling of Xapiand:338bfad99 stands unchanged. Rounds 8-10 closed its own remainders (A3 N-g,
+> A4's two open rows, the allowlist rows, D238) with no new wait primitive (census 261229-130808-bdfc86: 37 task
+> waits, 168 rows, 0 failures), no change to the gate's patterns and no second mechanism, and the design lens
+> approved them (accepted Xapiand:fe1be0fdc). No commit after 157341a98 changes the quest's code: the "6 evidence
+> rounds" are reruns at journal-only heads and two mutants rebuilt on 157341a98 (a6-default-r2 Xapiand:2c0eb5580,
+> a9-from-arrival-r2 Xapiand:ae71f9e55), each the one-commit revert of its fix. That count is the tool's false
+> positive (campaign-v3: only changes to the quest's code tree count). Remaining: evidence at the head, CI and the
+> correctness re-check. A rerun is not a round; a finding that names a wait in src is a site of this class.
+
+### Findings
+
+| ID | Blocking | Kind | Finding | Evidence | Fix |
+|---|---|---|---|---|---|
+| AN1 | no | note for typed-waits | Rounds 9-10 add 15 `time_point until` parameters in src/cluster headers and a ninth hand-armed deadline built from one (`applied_until`). Section 3's `Until` has no constructor from a time point, and section 3 left the cluster's raw time points out of scope; at this site both cannot hold | membership_root.cc:833-835; `git show 194a29c88 157341a98 -- 'src/cluster/*.h'` | typed-waits A2 carries the `WaitBound` down these signatures (server.cc holds `r.bound`), or A1 gives `Until` a named constructor for a deadline received from a bound. Add the site to its inventory |
+| AN2 | no | note for typed-waits | `control_entry()` is a fifth maker with no argument; the names rule of section 3 counts `unrequested` per file and not this | deadline.h:68, :92-95; control.cc:170; the design lens's N16 | Count `control_entry(` per file in typed-waits' names rule, or have it take the arrival |
+| AN3 | no | process | The converge counter counted evidence submissions at heads that differ from the approved code only in the journal | section 3 above | campaign-v3's rule: a round is a change in the quest's code tree. Until it lands, the lead records the ruling above |
+
+Not run and not checked: no job; the queued mutant jobs' outcomes (that each fails its test with a FAIL line is the
+evidence's and the correctness lens's); CI at the head; correctness of rounds 9-10. `campaign status` shows only the
+two 2026-12-27 rulings, so the lead's ruling naming the false count was not there to read. Session: a subagent of
+the lead, not titled `xapiand · architect request-deadline`.
