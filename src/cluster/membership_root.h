@@ -276,8 +276,10 @@ class RootRecords final : public Root {
 	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read by `until`.
 	void index_at(std::string path, Clock::time_point until, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
-	// `limit` of them (0: all); a tombstoned one (its delete dropping its replicas) is none.
-	void paths(std::string prefix, std::size_t limit, Clock::time_point until, std::function<void(std::vector<std::string>)> done);
+	// `limit` of them (0: all); a tombstoned one (its delete dropping its replicas) is none. nullopt when this node does
+	// not lead or cannot read by `until`: never an empty list.
+	void paths(std::string prefix, std::size_t limit, Clock::time_point until,
+			   std::function<void(std::optional<std::vector<std::string>>)> done);
 	// The paths whose tombstone (a delete dropping its replicas, src/cluster/tombstone.h) names `node` among the
 	// holders that have not acked; nullopt when this node does not lead or cannot read.
 	void tombstones(NodeId node, Clock::time_point until, std::function<void(std::optional<std::vector<std::string>>)> done);

@@ -85,15 +85,4 @@ StaticShardMap::shards(std::string_view index, std::chrono::steady_clock::time_p
 	co_return IndexShards{IndexShards::Outcome::present, found->second};
 }
 
-
-task::task<std::vector<std::string>>
-StaticShardMap::indexes(std::string_view prefix, WaitBound /*bound*/) const
-{
-	std::vector<std::string> found;
-	for (auto it = indexes_.lower_bound(prefix); it != indexes_.end() && it->first.starts_with(prefix); ++it) {
-		found.push_back(it->first);
-	}
-	co_return found;
-}
-
 }  // namespace cluster

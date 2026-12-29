@@ -98,7 +98,11 @@ void Joins::issue(JoinRequest request, std::chrono::steady_clock::time_point unt
 	root_->cluster_record(until, [this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
-		const CaEntry* signer = r ? r->signer() : nullptr;
+		if (!r) {
+			done(unavailable("the root leader did not read its cluster record in time"));  // unread: no CA decided
+			return;
+		}
+		const CaEntry* signer = r->signer();
 		if (!signer) {
 			found();
 			done(unavailable("the root holds no CA yet"));
@@ -204,7 +208,8 @@ void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t use
 		if (!*alive)
 			return;
 		if (!r || r->cas.empty()) {
-			found();
+			if (r)
+				found();  // read, and no CA yet: unread decides nothing
 			done(std::nullopt);
 			return;
 		}

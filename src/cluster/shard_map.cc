@@ -264,9 +264,15 @@ ShardMap::answer(rpc::PlacementRequest request, rpc::Clock::time_point until, st
 				});
 			break;
 		case rpc::PlacementRequest::Op::paths:
-			root->paths(std::move(request.path), std::size_t(request.limit), until, [root, done = std::move(done)](std::vector<std::string> paths) {
-				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)}, false);
-			});
+			// Unread is no answer, as for tombstones: never an empty list.
+			root->paths(std::move(request.path), std::size_t(request.limit), until,
+				[root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
+					if (!paths) {
+						done(std::nullopt, false);
+						return;
+					}
+					done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(*paths)}, false);
+				});
 			break;
 		case rpc::PlacementRequest::Op::tombstones:
 			root->tombstones(NodeId(request.node), until, [root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
@@ -757,13 +763,6 @@ ShardMap::shards(std::string_view index, rpc::Clock::time_point deadline) const
 							   }
 						   });
 	});
-}
-
-
-task::task<std::vector<std::string>>
-ShardMap::indexes(std::string_view prefix, WaitBound bound) const
-{
-	co_return (co_await paths(std::string(prefix), 0, bound)).value_or(std::vector<std::string>{});
 }
 
 

@@ -159,7 +159,7 @@ struct Root {
 		return call<membership::RootRead>([&](auto done) { records->index_at(path, cluster::unrequested.deadline(), done); }).record;
 	}
 	std::vector<std::string> paths(const std::string& prefix) {
-		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, cluster::unrequested.deadline(), done); });
+		return call<std::optional<std::vector<std::string>>>([&](auto done) { records->paths(prefix, 0, cluster::unrequested.deadline(), done); }).value();
 	}
 	bool set_leaving(NodeId n) {
 		return call<bool>([&](auto done) { records->set_leaving(n, done); });
@@ -357,7 +357,7 @@ void test_restart() {
 	}
 	CHECK(root.paths("") == all);
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(root.await(map.indexes("twitter", cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
+	CHECK(root.await(map.paths("twitter", 0, cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
 	CHECK(root.await(map.shards("twitter/user", cluster::rpc::Clock::now() + std::chrono::seconds(6))).shards == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.
 	const auto next = root.create("later", 1, 1);

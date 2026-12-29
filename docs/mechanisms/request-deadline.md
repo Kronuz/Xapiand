@@ -357,11 +357,27 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/node.cc | `got.get()` | `ca_local`'s loop answer | no wait: ready once `wait_for` answered |
 | src/cluster/node.cc | `root_->cluster_record(unrequested.deadline()` | the CA driver's cluster record read (its `record` hook) | not a request's: the CA driver's tick, 30 s per read, with the loop's stop |
 
+## A read ended unread is no answer
+
+A root read that its deadline or the loop's stop ends answers nothing, never an empty or absent
+answer: `applied_until` yields nullopt, and each read built on it keeps that apart from what the
+records hold.
+
+| Read | Unread answers | The caller's no answer |
+|---|---|---|
+| `index_at`, `replace_attributes` | `RootRead` unknown, `AttributesAnswer` unknown | `ShardMap::answer` nullopt: a lookup asks again until its bound, then unknown (503) |
+| `paths` | nullopt (an empty list is a root with no index) | `ShardMap::answer` nullopt; a pattern search 503, `move_schemas` throws and keeps the port closed, the start's registration is not done |
+| `tombstones` | nullopt | as `paths`; the start's reconcile asks again |
+| `cluster_record` | nullopt | the control routes 503 (`ca_status`, `ca_replace`, `list_tokens`) or mint again before `until`; a join is refused as unavailable for the unread record, never as a root with no CA, and founds nothing; the CA driver decides nothing |
+
+tests/cluster/test_cluster_node.cc `paths_deadline` and `join_record_unread` hold the root's reads
+past their deadline and check that `paths` and a join answer no answer.
+
 ## The apply after a read's probe (A8 W1)
 
 strata's `group::read_applied` hands the request's token to the quorum probe (`driver().read`), and
 its `applied_at` (the replica's apply up to the read index) takes none. That apply is no wait: the
-consensus driver settles a read only once `applied_index() >= read_index` (consensus driver.h, the
-read's settle), and strata reports an entry applied only after its own apply, so `applied_at` finds
+consensus driver settles a read only once `applied_index() >= read_index` (consensus
+driver_waiters.h, the read's settle), and strata reports an entry applied only after its own apply, so `applied_at` finds
 the index applied when the probe answers and never parks. strata's group-read-token adds a token
 there as a guard only; W1 is met by the token `caught_up` passes.

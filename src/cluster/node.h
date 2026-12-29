@@ -182,6 +182,8 @@ class Node {
 	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// On the home loop once started: the joins this node issues or relays.
+	Joins& joins() { return *joins_; }
 	// Whether the router may pick `node` by itself (routed-write.md, "Reachability"); from any thread.
 	bool reachable(NodeId node) const { return hints_.reachable(node); }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before

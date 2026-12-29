@@ -75,12 +75,15 @@ class Joins {
 	void found();
 	std::function<void()> on_founded;
 
+	// On the home loop: a join issued here at the root leader, else relayed to it; the leader's record read ends by
+	// `until`, and one unread by then is refused as unavailable, never as a root with no CA.
+	void answer(kronuz::consensus::transport::JoinRequest request, std::chrono::steady_clock::time_point until,
+				std::function<void(kronuz::consensus::transport::JoinAnswer)> done);
+
   private:
 	using JoinRequest = kronuz::consensus::transport::JoinRequest;
 	using JoinAnswer = kronuz::consensus::transport::JoinAnswer;
 	bool leads() const;
-	// On the home loop; the leader's record read ends by `until`.
-	void answer(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done);
 	void issue(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done);
 	void relay(JoinRequest request, NodeId to, bool redirected, std::function<void(JoinAnswer)> done);
 

@@ -106,7 +106,7 @@ reads them beside the node records:
 
 Reads answer only at the root leader, after its read barrier. `ShardMap` (`src/cluster/shard_map.*`) is
 the `ShardMapView` every node reads: `shards(index)` gives each shard's data members (witnesses left out, the
-preferred leader first), `indexes(prefix)` the paths, and `up` comes from membership.
+preferred leader first), `paths(prefix)` the paths (nullopt when the root did not answer), and `up` comes from membership.
 
 ### The shard map from any node
 

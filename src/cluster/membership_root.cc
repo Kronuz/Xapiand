@@ -893,7 +893,8 @@ struct RootRecords::Group {
 		co_return CreateAnswer{std::move(r)};
 	}
 
-	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit, Clock::time_point until) {
+	// The index paths under `prefix`, sorted, the first `limit`; nullopt when unread (an unread root lists nothing).
+	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit, Clock::time_point until) {
 		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
 		std::string from = sp::namespaces_begin() + prefix, to;
 		std::replace(from.begin() + 1, from.end(), '/', '\0');
@@ -915,14 +916,13 @@ struct RootRecords::Group {
 			});
 			return out;
 		}, until);
-		if (!found) {
-			co_return std::vector<std::string>{};
+		if (found) {
+			std::sort(found->begin(), found->end());
+			if (limit != 0 && found->size() > limit) {
+				found->resize(limit);
+			}
 		}
-		std::sort(found->begin(), found->end());
-		if (limit != 0 && found->size() > limit) {
-			found->resize(limit);
-		}
-		co_return std::move(*found);
+		co_return found;
 	}
 
 	// Whether a namespace record's bytes hold a tombstone (a delete dropping its replicas); corrupt bytes are kept.
@@ -1612,8 +1612,9 @@ void RootRecords::tombstones(NodeId node, Clock::time_point until, std::function
 	run(std::optional<std::vector<std::string>>{}, [node, until](Group& g) { return g.tombstones(node, until); }, std::move(done));
 }
 
-void RootRecords::paths(std::string prefix, std::size_t limit, Clock::time_point until, std::function<void(std::vector<std::string>)> done) {
-	run(std::vector<std::string>{}, [prefix = std::move(prefix), limit, until](Group& g) mutable { return g.paths(std::move(prefix), limit, until); },
+void RootRecords::paths(std::string prefix, std::size_t limit, Clock::time_point until,
+						std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [prefix = std::move(prefix), limit, until](Group& g) mutable { return g.paths(std::move(prefix), limit, until); },
 		std::move(done));
 }
 
