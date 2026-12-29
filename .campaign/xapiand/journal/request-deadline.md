@@ -1,8 +1,7 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:9b45b6660, waiting on jobs 261229-122651-148337 261229-122652-78e3c0
-  261229-122652-16e3dd 261229-122652-e180b3 261229-122653-b05b7c 261229-122653-c8d876 261229-122653-7f752d
-  261229-122655-9b316e 261229-122657-a6bbf4 (round 9 at its code; the self-test's anchor fixed after 261229-115616-5f9d67)
+State: ready for review at Xapiand:9b45b6660 (code); master 8bdfae7a7 merged at 09d57d077 (ci.yml only, D239/D240).
+  Round 9's jobs all ended as expected: plain ones pass; the gate fails only on the cluster_record row (Blocked on).
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -38,7 +37,8 @@ deadline and +1 deadline token.
 
 ## Next
 
-0. Round 9 at Xapiand:9b45b6660 (reruns of the plain jobs below, after the self-test anchor fix): root_read_deadline
+0. Round 9 at Xapiand:9b45b6660, all ended (exit 0 each; the gate probe exit 1 on the cluster_record row only;
+   census 0 failures; self-test 24 cases):  root_read_deadline
    261229-122651-148337, control 261229-122652-78e3c0, D238 261229-122652-16e3dd and 261229-122652-e180b3, census
    261229-122653-b05b7c, gate probe 261229-122653-c8d876, async_check 261229-122653-7f752d, self-test
    261229-122655-9b316e, cluster suite 261229-122657-a6bbf4. At 194a29c88 every plain job passed (census 0 failures,
