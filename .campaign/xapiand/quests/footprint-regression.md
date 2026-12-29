@@ -5,7 +5,7 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand on strata's peak physical footprint (D243) while indexing C-wiki is back to Xapiand:e5864abe0's (148.2 MiB) or lower. Master b0df74f65 reads 175.2 MiB, disjoint ranges (A/B 261229-152617-0517e3), and that puts S at 1.25x X's peak, missing speed-floor's A3. The first step bisects the 96 src commits in e5864abe0..b0df74f65 and names the mechanism; the lead then widens the file set for the fix.
 
 ## Acceptance criteria
 
@@ -14,21 +14,22 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 <criterion>: <evidence>
+- A1 [artifact] `docs/perf/footprint-regression.md`: the bisect, naming the first commit whose C-wiki peak footprint leaves e5864abe0's range, with its jobs and the mechanism measured (allocation sites or the structure that grew).
+- A2 A fix: C-wiki peak footprint at the fixed commit within or below e5864abe0's range, as an A/B under strict on macOS with both ranges stated: a job tagged `--for A2`.
+- A3 No loss elsewhere: indexing docs/s and the query mix's p50 and p99 at the fixed commit no worse than master's beyond its noise (speed-floor's driver): a job tagged `--for A3`.
+- A4 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: an internal memory fix; no format, wire or API change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+Lead 2026-12-29: the metric is D243's physical footprint. If the growth is a deliberate trade (a buffer that buys speed), the journal states the trade in numbers and the lead decides.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+The bisect note (A1) alone.
 
 ## Tasks
 
