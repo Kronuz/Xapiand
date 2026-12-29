@@ -85,7 +85,7 @@ INSIDE = [
     (
         "membership_root.cc: a wait inside read_applied's lambda (D4)",
         "src/cluster/membership_root.cc",
-        "auto records = co_await group->read_applied([this](index_type& ix) {",
+        "co_return co_await group->read_applied([](index_type& ix) {",
         "\t\t\t\tco_await *probe_event;",
     ),
     (
