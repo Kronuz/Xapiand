@@ -54,6 +54,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   The first bad commit is in S2..S5a (db8c9f408..1c0fcfde9); lane 3 splits it at S3.
 - MSL peak at head: 31.0 MiB live in unsynchronized_pool_resource::__allocate_in_new_chunk under
   Schema::index -> intern (the Builder's pool), 20.5 MiB in Region::block.
+- Experiment (scratch patch only, src untouched): exp/builder-arena.patch puts the Builder on a
+  monotonic arena over a 256 KiB thread buffer, released per document. Build 261229-175448-f97118
+  (slot footprint-exp, reverts its checkout) -> A/B 261229-175450-8a08af (e586, head, arena).
 
 ## Next
 
