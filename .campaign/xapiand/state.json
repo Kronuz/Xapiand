@@ -58586,7 +58586,16 @@
         "tests/test_index_delete_node.cc",
         "src/database/handler.h",
         "src/single_flight.h",
-        "tests/test_index_delete_mutants.sh"
+        "tests/test_index_delete_mutants.sh",
+        "CMakeLists.txt",
+        "src/cluster/server.cc",
+        "src/cluster/server.h",
+        "src/cluster/membership_root.cc",
+        "src/cluster/membership_root.h",
+        "harness/async_allowlist.tsv",
+        "tests/cluster/CMakeLists.txt",
+        "src/cluster/control.h",
+        "src/cluster/control.cc"
       ],
       "landed": [],
       "lenses": [
@@ -58602,7 +58611,7 @@
       "risk": "high",
       "status": "review",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-27T15:03:16",
+      "updated": "2026-12-29T11:01:36",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
