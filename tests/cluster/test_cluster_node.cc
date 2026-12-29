@@ -54,6 +54,7 @@
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "cluster/identity.h"
+#include "cluster/membership_root.h"  // for membership::held_read
 #include "cluster/node.h"
 #include "bounds.h"   // for cluster::testing::Bounds
 #include "cluster/stored_groups.h"
@@ -2446,7 +2447,7 @@ void test_view_lead_gain() {
 	CHECK(until([&] { return (first = lead()) != 0; }, bounds::root_election + bounds::leader_change));
 	REQUIRE(first != 0);
 	REQUIRE(await(loop, c[first].node->shard_map().create("p", 1, 1, cluster::unrequested)));
-	const auto real = at_root<membership::RootRead>(c[first], [](auto& root, auto done) { root.index_at("p", done); });
+	const auto real = at_root<membership::RootRead>(c[first], [](auto& root, auto done) { root.index_at("p", cluster::unrequested.deadline(), done); });
 	REQUIRE(real.outcome == Outcome::present);
 	// Past two refreshes every replica applied the create, so nothing later erases p.
 	std::this_thread::sleep_for(600ms);
@@ -2526,6 +2527,48 @@ void test_view_write_answer() {
 				(unsigned long long)now.version);
 }
 
+// A read held at the root's leader ends by its asker's deadline (D6, A3 N-g). Each root read waits HELD in the
+// held-read seam unless its token ends it first: a lookup at the leader (node 1) ends by its own deadline, and one
+// node 2 asks of it by RPC ends there by the call's deadline (rpc_entry), not a fresh budget. The refresh's and
+// repair's reads, by the loop's stop, wait HELD and are never ended in the test.
+void test_root_read_deadline() {
+	using Outcome = membership::RootRead::Outcome;
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	constexpr auto SLACK = std::chrono::milliseconds(500);
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	REQUIRE(await(loop, c[1].node->shard_map().create("d", 1, 1, cluster::unrequested)));
+	std::mutex mutex;
+	std::vector<steady::time_point> ended;  // each held read its token ended, when
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> {
+		if (!co_await task::sleep_for(HELD, token)) {
+			std::lock_guard hold(mutex);
+			ended.push_back(steady::now());
+		}
+	};
+	const auto ended_within = [&](steady::time_point from) {
+		std::lock_guard hold(mutex);
+		return std::count_if(ended.begin(), ended.end(), [&](auto at) { return at >= from && at <= from + BUDGET + SLACK; });
+	};
+	for (const NodeId at : {NodeId(1), NodeId(2)}) {
+		const auto start = steady::now();
+		const auto r = await(loop, c[at].node->shard_map().read("d", cluster::testing::Bounds::until(start + BUDGET)));
+		const auto took = steady::now() - start;
+		std::this_thread::sleep_for(SLACK);
+		const auto count = ended_within(start);
+		std::printf("root_read_deadline: at node %llu %s in %lld ms, %ld held reads ended by their token\n",
+					static_cast<unsigned long long>(at), r.outcome == Outcome::unknown ? "unknown" : "answered",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), static_cast<long>(count));
+		CHECK(r.outcome == Outcome::unknown);
+		CHECK_LT(took, BUDGET + SLACK);
+		CHECK_EQ(count, 1);   // the lookup's read at node 1, ended by its deadline: its own, or its call's
+	}
+	membership::held_read = nullptr;
+}
+
 } // namespace
 
 // The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
@@ -2543,7 +2586,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

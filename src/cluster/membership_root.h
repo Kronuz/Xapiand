@@ -174,6 +174,29 @@ class RootChanges {
 	std::uint64_t floor_ = 0, last_ = 0;                      // last_ 0: none applied here yet
 };
 
+// Test seam: awaited by each read at the root's leader (RootRecords' records, the refresh's scan) with the read's
+// token, before its probe, so a test holds the read until the token ends it. Unset, none.
+class HeldRead {
+  public:
+	using Fn = std::function<task::task<void>(task::cancel_token)>;
+	HeldRead& operator=(Fn fn) {
+		auto held = fn ? std::make_shared<Fn>(std::move(fn)) : nullptr;
+		std::lock_guard lk(mtx_);
+		fn_ = std::move(held);
+		return *this;
+	}
+	// The callable, alive while its coroutine runs; null unset.
+	std::shared_ptr<Fn> get() const {
+		std::lock_guard lk(mtx_);
+		return fn_;
+	}
+
+  private:
+	mutable std::mutex mtx_;
+	std::shared_ptr<Fn> fn_;
+};
+inline HeldRead held_read;
+
 // strata::placement's view as Root's answer: retired nodes are no members.
 class RootRecords final : public Root {
   public:
@@ -249,20 +272,22 @@ class RootRecords final : public Root {
 	// runs on the home loop. An index's record, placed on the active nodes when first created: a
 	// create of an existing path answers the record it has; none when it did not commit.
 	void create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done);
-	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read.
-	void index_at(std::string path, std::function<void(RootRead)> done);
+	// The reads below end at `until`, their asker's deadline (a lookup's, an RPC's rpc_entry), or at the loop's stop.
+	// The record at `path`, read at this leader: unknown when this node does not lead or cannot read by `until`.
+	void index_at(std::string path, Clock::time_point until, std::function<void(RootRead)> done);
 	// The index paths starting with `prefix` (nested ones included), sorted as strings, the first
 	// `limit` of them (0: all); a tombstoned one (its delete dropping its replicas) is none.
-	void paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done);
+	void paths(std::string prefix, std::size_t limit, Clock::time_point until, std::function<void(std::vector<std::string>)> done);
 	// The paths whose tombstone (a delete dropping its replicas, src/cluster/tombstone.h) names `node` among the
 	// holders that have not acked; nullopt when this node does not lead or cannot read.
-	void tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done);
+	void tombstones(NodeId node, Clock::time_point until, std::function<void(std::optional<std::vector<std::string>>)> done);
 	// Replaces the record at `path` (strata::placement's repair: members, roles, incarnations);
 	// false when it did not commit.
 	void replace_index(std::string path, strata::placement::namespace_record next, std::function<void(bool)> done);
 	// Replaces the application's attributes of the record at `path` (the index's schema, R-P2b) only at the stamp
-	// `read` (version and first shard's group), so a delete and re-create at the same version is refused.
-	void replace_attributes(std::string path, strata::placement::namespace_stamp read, std::string attributes,
+	// `read` (version and first shard's group), so a delete and re-create at the same version is refused; a failed
+	// one's record is read by `until`.
+	void replace_attributes(std::string path, strata::placement::namespace_stamp read, std::string attributes, Clock::time_point until,
 							std::function<void(AttributesAnswer)> done);
 	// Marks `node` leaving (strata::placement's drain), so placement skips it; false when it did not commit.
 	void set_leaving(NodeId node, std::function<void(bool)> done);

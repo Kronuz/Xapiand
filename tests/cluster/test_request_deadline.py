@@ -22,6 +22,12 @@ fan      an index's info view of two shards at one copy each, whose first shard'
          each take what remains, so the view answers whole at every node (an equal share would cut the first at
          half the budget and answer 504)
 
+control  a control route (`xapiand token list`) at a node whose root has no leader (the other two stopped) waits
+         for one until the request's deadline, request_budget from its arrival at the control socket, and answers
+         503 "no root leader answers" then: never at a fixed bound of its own, shorter or longer
+
+REQUEST_DEADLINE_CASES names one case (fan, control) to run alone.
+
 The harness is test_cluster_process.py's; the cluster and the stream are test_replica_checkpoint.py's.
 """
 
@@ -72,6 +78,27 @@ def fan(nodes: list[t.Process]) -> None:
         )
 
 
+def control(nodes: list[t.Process]) -> None:
+    """At a node left with no root leader, `token list` answers 503 at its request's deadline."""
+    alone = nodes[0]
+    for p in nodes[1:]:
+        t.check(p.stop() == 0, f"control: {p.name} stops")
+    t.check(
+        t.until(lambda: "no root leader answers" in alone.token("list").stderr, 60.0, 0.5),
+        f"control: {alone.name} sees no root leader",
+    )
+    start = time.monotonic()
+    r = alone.token("list")
+    took = time.monotonic() - start
+    t.check(
+        r.returncode != 0
+        and "no root leader answers" in r.stderr
+        and REQUEST_SECONDS - 0.5 <= took <= REQUEST_SECONDS + 1.5,
+        f"control: token list at {alone.name} answers at its deadline, {took:.1f} s (the budget {REQUEST_SECONDS:g} s): "
+        f"exit {r.returncode}, {r.stderr.strip()[:160]}",
+    )
+
+
 def blob(index: str, case: str, at: t.Process, other: t.Process, holder: t.Process) -> None:
     """The blob of `case` streamed at `at` while `other` changes the record of `index`, read back at `holder`."""
     size = SIZES[case]
@@ -114,8 +141,12 @@ def test_request_deadline(binary: str, root: Path) -> None:
     try:
         if not rc.start(binary, root, nodes):
             return
-        fan(nodes)
-        if os.environ.get("REQUEST_DEADLINE_CASES") == "fan":
+        only = os.environ.get("REQUEST_DEADLINE_CASES")
+        if only in (None, "fan"):
+            fan(nodes)
+        if only == "control":
+            control(nodes)
+        if only is not None:
             return
         index = "late"
         _, holder = rc.create(nodes, index, 1)
@@ -127,6 +158,7 @@ def test_request_deadline(binary: str, root: Path) -> None:
             t.check(200 <= st < 300, f"{index}: a write at {p.name} lands ({st} {body[:120]})")
         blob(index, "served", holder, others[0], holder)
         blob(index, "relayed", others[0], others[1], holder)
+        control(nodes)
     finally:
         for p in nodes:
             p.stop()

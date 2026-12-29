@@ -238,6 +238,8 @@ class ServerCall : public std::enable_shared_from_this<ServerCall> {
 	Method method() const noexcept { return method_; }
 	NodeId node() const noexcept { return call_.node; }  // the caller, as its certificate authenticated it
 	std::uint16_t version() const noexcept { return version_; }
+	// The caller's deadline as the transport received it: its timeout from receipt (lane::Incoming::deadline).
+	Clock::time_point deadline() const noexcept { return deadline_; }
 	std::string& envelope() noexcept { return prefix_.envelope(); }
 	// The request payload's length, unknown_total when the caller streams it to an end.
 	std::uint64_t payload_total() const noexcept { return payload_total_; }
@@ -260,9 +262,9 @@ class ServerCall : public std::enable_shared_from_this<ServerCall> {
 	friend class Service;
 	using Handler = std::function<void(std::shared_ptr<ServerCall>)>;
 	ServerCall(HostTransport& transport, asio::any_io_executor loop, RpcCall call, Method method, std::uint64_t total,
-			   Versions range, const Handler& handler)
-		: transport_(&transport), loop_(std::move(loop)), call_(call), method_(method), total_(total), range_(range),
-		  handler_(&handler), prefix_(request_header) {}
+			   Clock::time_point deadline, Versions range, const Handler& handler)
+		: transport_(&transport), loop_(std::move(loop)), call_(call), method_(method), deadline_(deadline), range_(range),
+		  handler_(&handler), total_(total), prefix_(request_header) {}
 	void received(std::string_view bytes, bool end);
 	void deliver(std::string_view bytes, bool end);
 	void finished(const lane::Status& status);
@@ -271,6 +273,7 @@ class ServerCall : public std::enable_shared_from_this<ServerCall> {
 	asio::any_io_executor loop_;
 	RpcCall call_;
 	Method method_;
+	Clock::time_point deadline_;
 	Versions range_;
 	const Handler* handler_;  // the Service's, which outlives its calls
 	std::uint64_t total_, payload_total_ = 0;

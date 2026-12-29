@@ -1240,8 +1240,9 @@ struct AbandonSpec {
 	auto entry = pin_index(*manager()->database_pool, endpoints_of("abandon")[0].path, WRITE);
 	HoldTurn hold(entry.entry(), WRITE);
 
+	int fd = -1;   // the PUT's connection
 	if (spec.request) {
-		const int fd = test_utils::connect_to(abandon_port.port());
+		fd = test_utils::connect_to(abandon_port.port());
 		if (fd < 0) {
 			std::_Exit(3);
 		}
@@ -1276,6 +1277,18 @@ struct AbandonSpec {
 			std::_Exit(7);
 		}
 		const int code = node.join();
+		if (fd >= 0) {
+			// The PUT's answer, as its client got it: the status line, or none when its connection was cut.
+			timeval timeout{1, 0};
+			::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+			std::string response;
+			char buf[4096];
+			ssize_t n;
+			while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+				response.append(buf, static_cast<std::size_t>(n));
+			}
+			std::fprintf(stderr, "PUT_ANSWER %s\n", response.substr(0, response.find("\r\n")).c_str());
+		}
 		Logging::finish();
 		Logging::join();
 		std::_Exit(code);
@@ -1446,15 +1459,15 @@ static void test_the_http_grace_follows_the_time_left_in_the_budget() {
 	CHECK_EQ(XapiandManager::http_shutdown_grace(20000ms).count(), 7500);
 }
 
-// A write admitted before the stop that waits for its turn beyond the old 5 s grace (and the 10 s the stop took) is
-// let finish while the budget has time: its turn comes 14 s into a 25 s budget, past the first grace (10 s, where the
-// connections of what is left are cut) and inside the second. The write applies, the node exits 0 with nothing
-// abandoned, and the restart reads the write.
+// A write admitted before the stop that waits for its turn is let finish while the budget has time and its request's
+// deadline holds (D238: the turn wait keeps its request deadline, request_budget, during a stop too): its turn comes
+// 5 s into a 25 s budget, within the write's deadline and the HTTP stop's first grace (10 s). The write applies, the
+// node exits 0 with nothing abandoned, and the restart reads the write.
 static void test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time() {
 	const char* log_path = "node_late_write.log";
 	AbandonSpec spec;
 	spec.bound = 25s;
-	spec.release_after = 14s;
+	spec.release_after = 5s;
 	const auto result = run_child([&] { abandon_child(log_path, spec); }, 90s);
 	CHECK(result.exited);
 	CHECK_EQ(result.code, 0);
@@ -1465,11 +1478,32 @@ static void test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has
 		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 
+	CHECK(log.find("PUT_ANSWER HTTP/1.1 2") != std::string::npos);
+
 	const auto restart = run_child([&] { restart_child("node_late_restart.log", true); }, 90s);
 	CHECK(restart.exited);
 	CHECK_EQ(restart.code, 0);
 	if (restart.code != 0) {
 		std::fprintf(stderr, "%s\n", read_file("node_late_restart.log").c_str());
+	}
+}
+
+// The other side of D238: a write whose turn comes only after its request's deadline (8 s from its arrival; the turn
+// comes 10 s into a 25 s stop) answers 503 at that deadline, and the node still exits 0 with nothing abandoned.
+static void test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop() {
+	const char* log_path = "node_late_write_503.log";
+	AbandonSpec spec;
+	spec.bound = 25s;
+	spec.release_after = 10s;
+	const auto result = run_child([&] { abandon_child(log_path, spec); }, 90s);
+	CHECK(result.exited);
+	CHECK_EQ(result.code, 0);
+	const auto log = read_file(log_path);
+	CHECK(log.find("PUT_ANSWER HTTP/1.1 503") != std::string::npos);
+	CHECK(log.find("Shutdown abandoned") == std::string::npos);
+	CHECK(log.find("Exiting with unfinished writes abandoned") == std::string::npos);
+	if (result.code != 0 || log.find("PUT_ANSWER HTTP/1.1 503") == std::string::npos) {
+		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 }
 
@@ -4726,6 +4760,7 @@ int main(int argc, char** argv) {
 		{"test_the_http_grace_follows_the_time_left_in_the_budget", test_the_http_grace_follows_the_time_left_in_the_budget},
 		{"test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop", test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop},
 		{"test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time", test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time},
+		{"test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop", test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop},
 		{"test_a_second_signal_ends_the_shutdowns_wait", test_a_second_signal_ends_the_shutdowns_wait},
 		{"test_a_put_whose_client_half_closes_completes_durably", test_a_put_whose_client_half_closes_completes_durably},
 		{"test_a_half_closed_commit_of_a_list_commits_durably", test_a_half_closed_commit_of_a_list_commits_durably},

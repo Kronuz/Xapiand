@@ -207,15 +207,16 @@ ShardMap::fill(const membership::ViewKey& key, const membership::RootRead& r, Ge
 }
 
 
-// At the root leader, from its records; the answer's root is the epoch they were read at, or later.
+// At the root leader, from its records read by `until` (the lookup's, or the served call's rpc_entry); the answer's
+// root is the epoch they were read at, or later. A create's and an attributes replace's quorum waits are strata's.
 void
-ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer, bool)> done) const
+ShardMap::answer(rpc::PlacementRequest request, rpc::Clock::time_point until, std::function<void(Answer, bool)> done) const
 {
 	auto* root = root_;
 	switch (request.op) {
 		case rpc::PlacementRequest::Op::record:
 			// Unknown is no answer (the caller hears `unavailable`); absent names the root index it was read at.
-			root->index_at(std::move(request.path), [root, done = std::move(done)](membership::RootRead r) {
+			root->index_at(std::move(request.path), until, [root, done = std::move(done)](membership::RootRead r) {
 				if (r.outcome == membership::RootRead::Outcome::unknown) {
 					done(std::nullopt, false);
 					return;
@@ -230,7 +231,7 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer, bool)
 			});
 			break;
 		case rpc::PlacementRequest::Op::attributes:
-			root->replace_attributes(std::move(request.path), sp::namespace_stamp{request.group, request.version}, std::move(request.attributes),
+			root->replace_attributes(std::move(request.path), sp::namespace_stamp{request.group, request.version}, std::move(request.attributes), until,
 				[root, done = std::move(done)](membership::AttributesAnswer r) {
 					using Outcome = membership::AttributesAnswer::Outcome;
 					if (r.outcome == Outcome::unknown || r.outcome == Outcome::unplaced) {
@@ -263,12 +264,12 @@ ShardMap::answer(rpc::PlacementRequest request, std::function<void(Answer, bool)
 				});
 			break;
 		case rpc::PlacementRequest::Op::paths:
-			root->paths(std::move(request.path), std::size_t(request.limit), [root, done = std::move(done)](std::vector<std::string> paths) {
+			root->paths(std::move(request.path), std::size_t(request.limit), until, [root, done = std::move(done)](std::vector<std::string> paths) {
 				done(rpc::PlacementAnswer{root->epoch(), std::nullopt, std::move(paths)}, false);
 			});
 			break;
 		case rpc::PlacementRequest::Op::tombstones:
-			root->tombstones(NodeId(request.node), [root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
+			root->tombstones(NodeId(request.node), until, [root, done = std::move(done)](std::optional<std::vector<std::string>> paths) {
 				if (!paths) {
 					done(std::nullopt, false);
 					return;
@@ -380,7 +381,7 @@ ShardMap::lookup_from(rpc::PlacementRequest request, rpc::Clock::time_point unti
 		// The copy's leader lags the replica's role by up to a refresh: a refusal here is asked again as a failed ask
 		// is, a write only when it was refused before it was proposed (unplaced).
 		auto retry = request;
-		answer(std::move(request), [this, life = life_, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a, bool unplaced) mutable {
+		answer(std::move(request), until, [this, life = life_, retry = std::move(retry), until, backoff, done = std::move(done)](Answer a, bool unplaced) mutable {
 			const auto held = hold(*life);
 			if (!held) {
 				return;
@@ -480,7 +481,7 @@ ShardMap::serve(rpc::Service& service)
 				call->post([call, hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
 				return;
 			}
-			answer(std::move(request), [this, life, call](Answer a, bool unplaced) {
+			answer(std::move(request), WaitBound::rpc_entry(*call).deadline(), [this, life, call](Answer a, bool unplaced) {
 				const auto held = hold(*life);
 				if (!held) {
 					return;

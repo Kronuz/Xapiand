@@ -331,7 +331,7 @@ struct Server::Impl {
 											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");
 	}
 
-	// Runs `f` at the root leader, on the socket's thread, waiting up to 5 s for one to be elected.
+	// Runs `f` at the root leader, on the socket's thread, waiting until `until` (the request's) for one to be elected.
 	void at_leader(std::function<void(ControlAnswer)> done, std::function<void(std::function<void(ControlAnswer)>)> f,
 				   std::chrono::steady_clock::time_point until) {
 		auto* node = running.load();
@@ -456,7 +456,7 @@ struct Server::Impl {
 	// The membership routes, on the socket's thread.
 	void route(ControlRequest r, std::function<void(ControlAnswer)> done) {
 		constexpr std::string_view tokens = "/:cluster/tokens";
-		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		const auto until = r.bound.deadline();
 		// A closed cluster of one answers as one (`closed`, below); an open cluster's routes need its running node.
 		if (!closed.load() && running.load() == nullptr) {
 			done({503, "refused: the cluster's node does not run\n"});

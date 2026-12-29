@@ -156,10 +156,10 @@ struct Root {
 		return call<membership::CreateAnswer>([&](auto done) { records->create_index(path, shards, rf, done); }).record;
 	}
 	std::optional<sp::namespace_record> at(const std::string& path) {
-		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;
+		return call<membership::RootRead>([&](auto done) { records->index_at(path, cluster::unrequested.deadline(), done); }).record;
 	}
 	std::vector<std::string> paths(const std::string& prefix) {
-		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, done); });
+		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, cluster::unrequested.deadline(), done); });
 	}
 	bool set_leaving(NodeId n) {
 		return call<bool>([&](auto done) { records->set_leaving(n, done); });
@@ -1143,7 +1143,7 @@ auto soon() { return cluster::rpc::Clock::now() + std::chrono::seconds(6); }
 
 // An attributes replace committed through the root's records, not the map: only this replica's apply empties the view.
 membership::AttributesAnswer replace_at_root(Root& root, const std::string& path, sp::namespace_stamp read, std::string attributes) {
-	return root.call<membership::AttributesAnswer>([&](auto done) { root.records->replace_attributes(path, read, std::move(attributes), done); });
+	return root.call<membership::AttributesAnswer>([&](auto done) { root.records->replace_attributes(path, read, std::move(attributes), cluster::unrequested.deadline(), done); });
 }
 
 // The records view (docs/design/records-view.md): a schema replaced at the root is what the next stamped() names.
@@ -1292,7 +1292,7 @@ bool plant(Root& root, const membership::RootRead& real) {
 }
 
 membership::RootRead index_at(Root& root, const std::string& path) {
-	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, done); });
+	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, cluster::unrequested.deadline(), done); });
 }
 
 bool held(Root& root) { return root.records->view()->get(membership::ViewKey{"p"}).has_value(); }

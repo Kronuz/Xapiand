@@ -189,7 +189,7 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | File | Key | Wait | Source of its time |
 |---|---|---|---|
 | src/cluster/deadline.h | `now() + budget_` | `unrequested`'s deadline | 30 s from each wait's start: work no request waits on |
-| src/cluster/deadline.h | `now() + request_budget` | `rpc_entry`, an RPC's bound | request_budget from the RPC's arrival (A3 N-g: the forwarder's deadline, once consensus exposes it) |
+| src/cluster/deadline.h | `now() + request_budget` | `control_entry`, a control request's bound | request_budget from its head's arrival at the control socket; an RPC's bound, `rpc_entry` (rpc.cc), is the caller's deadline the call carries (`lane::Incoming::deadline`, A3 N-g) |
 | src/cluster/deadline.h | `static const WaitBound unrequested;` | `unrequested`'s declaration | no wait: a declaration |
 | src/cluster/deadline.h | `WaitBound WaitBound::unrequested{` | `unrequested`'s definition | no wait: 30 s from each wait's start (the row above) |
 | src/cluster/deadline.h | `const WaitBound& unrequested =` | `cluster::unrequested`, its name | no wait: a name |
@@ -217,18 +217,18 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/identity.cc | `steady_clock::now() +` ×2 | `join_cluster`'s retries | not a request's: the command line's join, its own limit |
 | src/cluster/identity.cc | `sleep_for(pause)` | `join_cluster`'s retries | not a request's: the command line's join, its own limit |
 | src/cluster/server.cc | `admission_changed.wait_for(` | a start waiting for admission | not a request's: the start's, 100 ms slices until it stops |
-| src/cluster/server.cc | `now() + std::chrono::seconds(5)` | a control route (`/:cluster/tokens`) | open: a fixed 5 s on an HTTP request's path (below) |
 | src/cluster/server.cc | `map.paths("", 0, unrequested)` | the closed node's schema move, its index list (`move_schemas`) | not a request's: the closed node's own work, 30 s per lookup |
 | src/cluster/server.cc | `unrequested.deadline())` ×3 | the schema move's record reads and attributes replace (`move_schema`) | not a request's: the closed node's own work, 30 s per lookup |
 | src/cluster/groups.cc | `strata->driver().` ×5 | the consensus driver's state read and frame delivery | exclusion: local CPU, no wait |
 | src/cluster/groups.cc | `driven.get()` | a group chore's start | not a request's: the node's start |
 | src/cluster/groups.cc | `done.get()` | a call run on a group loop from off it (`on_loop`) | exclusion: local CPU on the loop (a status read, a registration) |
 | src/cluster/groups.cc | `sleep_for(std::chrono::milliseconds(1))` | the groups' stop, each loop's driver | not a request's: the shutdown's, 10 s at most |
-| src/cluster/membership_root.cc | `loop->driver().state(` ×6 | the membership group's state | exclusion: local CPU, no wait |
+| src/cluster/membership_root.cc | `loop->driver().state(` ×7 | the membership group's state | exclusion: local CPU, no wait |
 | src/cluster/membership_root.cc | `driver().dropped(` | the membership group's dropped frames | exclusion: local CPU, no wait |
 | src/cluster/membership_root.cc | `driver().change_membership(` | the root's repair step | not a request's: the root's repair loop |
 | src/cluster/membership_root.cc | `driver().transfer_leadership(` | the root's repair step | not a request's: the root's repair loop |
-| src/cluster/membership_root.cc | `group->read_applied(` ×2 | the membership directory's read at its leader | open: no token (below): an RPC's read and a request's own lookup on the root leader |
+| src/cluster/membership_root.cc | `group->read_applied(std::move(fn), std::move(token))` | the root's records read at its leader (`read_by`) | its caller's token: `applied_until`'s deadline, the asker's (`ShardMap::answer`'s `until`: a lookup's own on the root leader, a served placement RPC's `rpc_entry`), with the loop's stop; the refresh's scan, the repair pass, a node record's re-read and the open's first read take the loop's stop alone (not a request's) |
+| src/cluster/membership_root.cc | `group->read_applied([](index_type& ix)` | the cluster record's read at the leader (`cluster_record`) | open: the loop's stop alone; its callers pass no bound: node.cc's CA and token control routes and the CA driver, joins.cc's join issue (an RPC) (below) |
 | src/cluster/membership_root.cc | `f.wait()` | the root records' close | not a request's: the shutdown's, which has no deadline there |
 | src/cluster/membership_root.cc | `f.wait_until(deadline)` | the root records' close | not a request's: the shutdown's deadline |
 | src/cluster/membership_root.cc | `milliseconds(10)` | the root records' open, waiting for a leader | not a request's: the start's |
@@ -243,11 +243,11 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/shard_map.cc | `now() + backoff >= deadline` | a found's retry (S10) | the create's deadline |
 | src/cluster/shard_map.cc | `future.get()` | a blocking lookup's answer | no wait: ready once `wait_until` answered |
 | src/cluster/shard_map.cc | `make_shared<asio::steady_timer>(home_, backoff)` ×2 | a lookup's and a found's retry backoff (`again`, `found_at`) | the request's deadline: no retry is armed past it (`now() + backoff >=`) |
-| src/cluster/shard_map.cc | `await_asio<void(std::optional<sp::namespace_record>)>` ×2 | a record's lookup (`record`) and a create's (`create`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
-| src/cluster/shard_map.cc | `await_asio<void(membership::RootRead)>` ×2 | a stamped record read (`stamped`) and a record read (`read`), on a request's path | `stamped`: its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; `read`: the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
-| src/cluster/shard_map.cc | `await_asio<void(membership::AttributesAnswer)>` | an attributes replace (`replace_attributes`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
-| src/cluster/shard_map.cc | `await_asio<void(std::optional<std::vector<std::string>>)>` ×2 | a node's tombstones (`tombstones`) and an index list (`paths`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
-| src/cluster/shard_map.cc | `await_asio<void(IndexShards)>` | an index's shards (`shards`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/cluster/shard_map.cc | `await_asio<void(std::optional<sp::namespace_record>)>` ×2 | a record's lookup (`record`) and a create's (`create`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
+| src/cluster/shard_map.cc | `await_asio<void(membership::RootRead)>` ×2 | a stamped record read (`stamped`) and a record read (`read`), on a request's path | `stamped`: its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; `read`: the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
+| src/cluster/shard_map.cc | `await_asio<void(membership::AttributesAnswer)>` | an attributes replace (`replace_attributes`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
+| src/cluster/shard_map.cc | `await_asio<void(std::optional<std::vector<std::string>>)>` ×2 | a node's tombstones (`tombstones`) and an index list (`paths`), on a request's path | the lookup's bound: `lookup(..., bound)` hands `bound.deadline()` to `lookup_until`, whose answer, unknown past the deadline or at the quiesce, completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
+| src/cluster/shard_map.cc | `await_asio<void(IndexShards)>` | an index's shards (`shards`), on a request's path | its caller's deadline, handed to `lookup_until`, whose answer, unknown past it or at the quiesce, completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
 | src/cluster/write_route.cc | `co_await *ready` | the next chunk of a streamed body | the client's time (A9); no token: it ends when the body ends or its call fails (`body->fail()`), by the call's deadline at the latest |
 | src/cluster/write_route.cc | `co_await *started` | a forward's call posted to its loop | exclusion: local CPU, a post |
 | src/cluster/write_route.cc | `co_await *step` | a forward's credit from the leader | the call's deadline: the request's plus 1 s per MiB (S11) |
@@ -342,25 +342,27 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/manager.cc | `resolve_index_endpoints(Endpoint(index), cluster::unrequested)` | a schema move's resolve (`SchemaMoves::attributes`) | not a request's: the closed node's schema move |
 | src/manager.cc | `DatabaseHandler handler(endpoints, cluster::unrequested, DB_OPEN)` | a schema move's handler | not a request's: the closed node's schema move |
 | src/manager.cc | `await_asio<void(asio::error_code, std::size_t)>` | the signal loop's pipe read | not a request's: the signal loop, until the pipe closes or the read is cancelled at the shutdown |
-| src/manager.cc | `await_asio<void(cluster::Placement)>` | a create's placement (`place_index`), on a request's path | the create's bound, handed to `place_index` (`ShardMap::place`: one deadline for the placement, its retries included), whose answer completes it; that holds where a remote root answers. On the root leader the answer comes from `ShardMap::answer` (shard_map.cc), which takes no deadline: the wait ends by the root group (the root's read or a create's proposal), the open row below |
+| src/manager.cc | `await_asio<void(cluster::Placement)>` | a create's placement (`place_index`), on a request's path | the create's bound, handed to `place_index` (`ShardMap::place`: one deadline for the placement, its retries included), whose answer completes it; that holds where a remote root answers. On the root leader `ShardMap::answer` takes the same deadline and arms the root's read with it (membership_root.cc `applied_until`); a create's and an attributes replace's quorum waits are strata's own |
 | src/shutdown_wait.h | `cv.wait_until(` | the shutdown's waits | not a request's: the shutdown's deadline |
 | src/single_flight.h | `co_await *wake` | a SingleFlight joiner | its own token |
 | src/cluster/control.cc | `sleep_for(std::chrono::milliseconds(1))` | the control socket's stop, an answer handed in before it | not a request's: the stop's, 1 s at most |
-| src/cluster/control.cc | `make_shared<asio::steady_timer>(impl_->io, delay)` | the control socket's delayed step (`after`): a control route's 50 ms retries for a leader, a leave's 10 s answer | not a request's timer: each retry stops at its route's `until` (the control routes' fixed 5 s, the open row below); the leave's answer its 10 s |
+| src/cluster/control.cc | `make_shared<asio::steady_timer>(impl_->io, delay)` | the control socket's delayed step (`after`): a control route's 50 ms retries for a leader, a leave's 10 s answer | not a request's timer: each retry stops at its route's `until`, the control request's deadline (`ControlRequest::bound`, `control_entry` at its arrival); the leave's answer its 10 s |
 | src/cluster/node.h | `result.get()` | the identity's renewal from a copy | not a request's: the identity's renewal |
-| src/cluster/cert_renewal.cc | `timer_.expires_after(` | the renewal's recheck timer | not a request's: the identity's renewal, its recheck period |
+| src/cluster/cert_renewal.cc | `timer_.expires_after(` ×3 | the renewal's recheck timer, a trust retry's pause (`trust_timer_`) and a test build's save hold (`hold_timer_`) | not a request's: the identity's renewal, its recheck period, the trust backoff (to 5 min) and a 100 ms poll of a test's hold |
+| src/cluster/cert_renewal.cc | `wait(std::min(times_->renew, options_.now() +` ×2 | the renewal's next round at a start or a cut (`wait`) | not a request's: the identity's renewal, at its renew time or sooner |
+| src/cluster/ca_replace.cc | `sleep_for(std::chrono::milliseconds(50))` | `ca_wait`, a test build's hold at an identity save step (identity.cc) | not a request's: a test's hold (XAPIAND_CLUSTER_TEST_SWITCHES builds only), on the identity's writer, until the test releases it |
+| src/cluster/ca_replace.cc | `timer_.expires_after(options_.interval)` | the CA driver's tick | not a request's: the driver's interval |
+| src/cluster/node.cc | `.wait_for(wait)` ×2 | `ca_local`'s reads of the home loop and each transport loop (the control route `cluster ca --local`) | exclusion: local CPU on each loop (a status read), each bounded by 2 s against a loop that does not run; the control socket's thread waits |
+| src/cluster/node.cc | `answered.get()` | `ca_local`'s home loop answer | no wait: ready once `wait_for` answered |
+| src/cluster/node.cc | `got.get()` | `ca_local`'s loop answer | no wait: ready once `wait_for` answered |
 
 Open rows, outside this quest's files, fail the gate until they close (A4 is not met before then):
-- src/cluster/server.cc's control routes (`/:cluster/tokens`) bound their asks by a fixed 5 s, not
-  the request's WaitBound.
-- src/cluster/membership_root.cc's directory reads (`applied`, the root's scan) call `read_applied`
-  with no token: the membership's RPCs that reach them end by their askers' deadlines only. A request's
-  own lookup on the root leader reaches them too: `ShardMap::lookup_from` answers through
-  `ShardMap::answer` (shard_map.cc), which takes no deadline, into `RootRecords::run` and `Group::applied`
-  (or a create's proposal), so the `await_asio` waits of the table above end by the root group there, not
-  by the request. The closing change: `answer` takes the lookup's `until` and arms the root read's token
-  with it (a served RPC's gets `rpc_entry`'s); a create's quorum wait is strata's own. Its test: a lookup
-  on the root leader with its read probe held ends by its deadline.
+- src/cluster/membership_root.cc's cluster record read (`cluster_record`) ends by the loop's stop alone. Its callers
+  are outside this quest's files: node.cc's `ca_status`, `ca_replace`, `ca_record` (the control routes `cluster ca`
+  and `token create`) and the CA driver's hook, and joins.cc's `issue` (a join RPC), `mint` and `list` (the token
+  routes). The closing change: `RootRecords::cluster_record(until, done)`, its read by `applied_until`; the control
+  routes pass `ControlRequest::bound`'s deadline down through `Node` and `Joins`, the join RPC its `rpc_entry`, and the
+  CA driver `unrequested`.
 
 ## The apply after a read's probe (A8 W1)
 

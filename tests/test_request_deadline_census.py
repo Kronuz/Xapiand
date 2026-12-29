@@ -74,8 +74,9 @@ EXPECTED = {
         "src/database/wide_search.cc": 1,
         "src/single_flight.h": 1,
     },
-    "deadline-armed": {"src/database/pool.cc": 2},
+    "deadline-armed": {"src/cluster/membership_root.cc": 1, "src/database/pool.cc": 2},
     "deadline-token": {
+        "src/cluster/membership_root.cc": 1,
         "src/database/handler.cc": 1,
         "src/database/index_delete.cc": 1,
         "src/database/pool.cc": 4,

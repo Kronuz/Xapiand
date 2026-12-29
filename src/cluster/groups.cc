@@ -216,6 +216,10 @@ std::uint32_t Groups::index_of(GroupId group) const {
 	return jn::host_detail::loop(jn::host_detail::slot(group), std::uint32_t(loops_.size()));
 }
 
+task::cancel_token Groups::stopping(GroupId group) const {
+	return loops_.at(index_of(group))->stop.token();
+}
+
 sg::loop& Groups::loop_of(GroupId group) {
 	std::lock_guard hold(open_mutex_);
 	open_locked();

@@ -58,11 +58,14 @@ cluster::WaitBound part_of(const Request& request);
 namespace cluster {
 
 // What a cluster wait ends by, stated by its caller with no default (docs/mechanisms/shard-groups.md, "Where a wait's
-// bound comes from"). Only four makers: bound_of(request), rpc_entry(call), part_of(request) and `unrequested`.
+// bound comes from"). Only five makers: bound_of(request), rpc_entry(call), control_entry(), part_of(request) and
+// `unrequested`.
 class WaitBound {
 public:
-	// A fresh request_budget from an RPC's arrival: the bound of the waits it serves.
+	// The caller's deadline as the RPC carries it (rpc::ServerCall::deadline): the bound of the waits it serves.
 	static WaitBound rpc_entry(const rpc::ServerCall& call) noexcept;
+	// request_budget from a control request's arrival at the control socket (src/cluster/control.cc).
+	static WaitBound control_entry() noexcept;
 	// Work no request waits on: each wait takes 30 s from its own start.
 	static const WaitBound unrequested;
 
@@ -86,7 +89,7 @@ private:
 inline constexpr WaitBound WaitBound::unrequested{std::chrono::steady_clock::duration{std::chrono::seconds{30}}};
 
 inline WaitBound
-WaitBound::rpc_entry(const rpc::ServerCall& /*call*/) noexcept
+WaitBound::control_entry() noexcept
 {
 	return WaitBound{std::chrono::steady_clock::now() + request_budget};
 }
