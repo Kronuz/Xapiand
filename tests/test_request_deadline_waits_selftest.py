@@ -83,9 +83,9 @@ CASES = [
 # (case, file, the text of the line a wait goes after, the wait): a wait inside a matched statement's lambda (D4).
 INSIDE = [
     (
-        "membership_root.cc: a wait inside read_applied's lambda (D4)",
-        "src/cluster/membership_root.cc",
-        "co_return co_await group->read_applied([](index_type& ix) {",
+        "joins.cc: a wait inside await_asio's lambda (D4)",
+        "src/cluster/joins.cc",
+        "co_return co_await task::await_asio<void(JoinAnswer)>([&](auto done) {",
         "\t\t\t\tco_await *probe_event;",
     ),
     (

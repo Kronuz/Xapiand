@@ -1430,7 +1430,7 @@ void test_join() {
 		until([&] {
 			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			one.node->at_home([&] { one.node->mint_token(ttl, uses, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			one.node->at_home([&] { one.node->mint_token(ttl, uses, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
 				issued = std::move(*t);
@@ -1731,7 +1731,7 @@ void test_clusters() {
 		until([&] {
 			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			m.node->at_home([&] { m.node->mint_token(std::nullopt, 0, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			m.node->at_home([&] { m.node->mint_token(std::nullopt, 0, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
 				text = t->text;
@@ -2569,6 +2569,59 @@ void test_root_read_deadline() {
 	membership::held_read = nullptr;
 }
 
+// The cluster record's read at the root leader ends by its caller's deadline (A4, `cluster_record`): with each root
+// read held HELD in the seam, the token routes' `list_tokens` and `mint_token` and the CA routes' `ca_record` at
+// node 1 answer nothing by their `until`, each one read ended by its token.
+void test_record_read_deadline() {
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	constexpr auto SLACK = std::chrono::milliseconds(500);
+	Loop loop;
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	auto& one = *c[1].node;
+	REQUIRE(until([&] { return one.at_home([&] { return one.membership().leader(); }) == 1; }, bounds::root_formation));
+	std::mutex mutex;
+	std::vector<steady::time_point> ended;
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> {
+		if (!co_await task::sleep_for(HELD, token)) {
+			std::lock_guard hold(mutex);
+			ended.push_back(steady::now());
+		}
+	};
+	const auto ended_within = [&](steady::time_point from) {
+		std::lock_guard hold(mutex);
+		return std::count_if(ended.begin(), ended.end(), [&](auto at) { return at >= from && at <= from + BUDGET + SLACK; });
+	};
+	// Runs `ask` on node 1's home loop with `until`; whether it answered a value, and when.
+	const auto timed = [&](const char* what, auto ask) {
+		const auto start = steady::now();
+		std::promise<bool> p;
+		auto f = p.get_future();
+		one.at_home([&] { ask(start + BUDGET, [&p](bool answered) { p.set_value(answered); }); });
+		const bool answered = f.get();
+		const auto took = steady::now() - start;
+		std::this_thread::sleep_for(SLACK);
+		const auto count = ended_within(start);
+		std::printf("record_read_deadline: %s %s in %lld ms, %ld held reads ended by their token\n", what, answered ? "answered" : "nothing",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), static_cast<long>(count));
+		CHECK(!answered);
+		CHECK_LT(took, BUDGET + SLACK);
+		CHECK_EQ(count, 1);
+	};
+	timed("list_tokens", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.list_tokens(at, [done](std::optional<std::vector<cluster::JoinTokenRecord>> l) { done(l.has_value()); });
+	});
+	timed("mint_token", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.mint_token(std::nullopt, 0, at, [done](std::optional<cluster::IssuedToken> t) { done(t.has_value()); });
+	});
+	timed("ca_record", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.ca_record(at, [done](std::optional<cluster::ClusterRecord> r) { done(r.has_value()); });
+	});
+	membership::held_read = nullptr;
+}
+
 } // namespace
 
 // The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
@@ -2586,7 +2639,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"record_read_deadline", test_record_read_deadline}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

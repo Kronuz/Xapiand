@@ -1006,21 +1006,12 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	// Its callers (node.cc's CA and token routes, joins.cc's issue) pass no bound: the loop's stop ends it.
-	task::task<std::optional<ClusterRecord>> cluster_record() {
-		co_await task::schedule_on{loop->scheduler()};
-		const auto state = loop->driver().state(id);
-		if (!state || state->role != cs::Role::Leader) {
-			co_return std::nullopt;
-		}
-		try {
-			co_return co_await group->read_applied([](index_type& ix) {
-				const auto d = sp::view(ix).directory();
-				return decode_cluster_record(d ? d->record.attributes : std::string());
-			}, stopping());
-		} catch (const std::exception&) {
-			co_return std::nullopt;
-		}
+	// The cluster record at this leader, read by `until` (its caller's) or the loop's stop.
+	task::task<std::optional<ClusterRecord>> cluster_record(Clock::time_point until) {
+		co_return co_await applied_until([](const sp::view& v) {
+			const auto d = v.directory();
+			return decode_cluster_record(d ? d->record.attributes : std::string());
+		}, until);
 	}
 
 	// Writes `r` when the root holds no CA yet; true once the record holds `r`'s CA, written now or
@@ -1701,8 +1692,8 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	return true;
 }
 
-void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {
-	run(std::optional<ClusterRecord>{}, [](Group& g) { return g.cluster_record(); }, std::move(done));
+void RootRecords::cluster_record(Clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [until](Group& g) { return g.cluster_record(until); }, std::move(done));
 }
 
 void RootRecords::found(ClusterRecord r, std::function<void(bool)> done) {

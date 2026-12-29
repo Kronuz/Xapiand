@@ -198,6 +198,7 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/departure.cc | `rpc::Method::departure` | a departure notice | not a request's: the membership's, 4 intervals |
 | src/cluster/departure.cc | `timer.expires_after(delay)` | the departures' driver and sweep steps | not a request's: the membership's departures |
 | src/cluster/joins.cc | `rpc::Method::join` | a join's ask | not a request's: a joining node's, 10 s |
+| src/cluster/joins.cc | `until = unrequested.deadline();` | a joiner's transport ask, its cluster record read at the leader (`request`) | not a request's: a joining node's handshake, which carries no deadline; 30 s, with the loop's stop |
 | src/cluster/joins.cc | `await_asio<void(JoinAnswer)>` | a join's answer (`Joins::request`, the transport's join) | not a request's: a joining node's ask; its answer completes it, a relay by its call's 10 s or the root leader's record read and admission |
 | src/cluster/joins.cc | `await_asio<void(Admission)>` | a join's admission at the root leader | not a request's: the join's; the root's `admit` answer completes it, at once when this node does not lead |
 | src/cluster/node.cc | `rpc::Method::ping` | a peer probe | not a request's: the membership's probe interval |
@@ -223,12 +224,11 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/groups.cc | `driven.get()` | a group chore's start | not a request's: the node's start |
 | src/cluster/groups.cc | `done.get()` | a call run on a group loop from off it (`on_loop`) | exclusion: local CPU on the loop (a status read, a registration) |
 | src/cluster/groups.cc | `sleep_for(std::chrono::milliseconds(1))` | the groups' stop, each loop's driver | not a request's: the shutdown's, 10 s at most |
-| src/cluster/membership_root.cc | `loop->driver().state(` ×7 | the membership group's state | exclusion: local CPU, no wait |
+| src/cluster/membership_root.cc | `loop->driver().state(` ×6 | the membership group's state | exclusion: local CPU, no wait |
 | src/cluster/membership_root.cc | `driver().dropped(` | the membership group's dropped frames | exclusion: local CPU, no wait |
 | src/cluster/membership_root.cc | `driver().change_membership(` | the root's repair step | not a request's: the root's repair loop |
 | src/cluster/membership_root.cc | `driver().transfer_leadership(` | the root's repair step | not a request's: the root's repair loop |
-| src/cluster/membership_root.cc | `group->read_applied(std::move(fn), std::move(token))` | the root's records read at its leader (`read_by`) | its caller's token: `applied_until`'s deadline, the asker's (`ShardMap::answer`'s `until`: a lookup's own on the root leader, a served placement RPC's `rpc_entry`), with the loop's stop; the refresh's scan, the repair pass, a node record's re-read and the open's first read take the loop's stop alone (not a request's) |
-| src/cluster/membership_root.cc | `group->read_applied([](index_type& ix)` | the cluster record's read at the leader (`cluster_record`) | open: the loop's stop alone; its callers pass no bound: node.cc's CA and token control routes and the CA driver, joins.cc's join issue (an RPC) (below) |
+| src/cluster/membership_root.cc | `group->read_applied(std::move(fn), std::move(token))` | the root's records read at its leader (`read_by`) | its caller's token: `applied_until`'s deadline, the asker's (`ShardMap::answer`'s `until`: a lookup's own on the root leader, a served placement RPC's `rpc_entry`; the cluster record's (`cluster_record`): a control route's `ControlRequest::bound`, a served join RPC's `rpc_entry`, a joiner's transport ask and the CA driver's `unrequested`), with the loop's stop; the refresh's scan, the repair pass, a node record's re-read and the open's first read take the loop's stop alone (not a request's) |
 | src/cluster/membership_root.cc | `f.wait()` | the root records' close | not a request's: the shutdown's, which has no deadline there |
 | src/cluster/membership_root.cc | `f.wait_until(deadline)` | the root records' close | not a request's: the shutdown's deadline |
 | src/cluster/membership_root.cc | `milliseconds(10)` | the root records' open, waiting for a leader | not a request's: the start's |
@@ -355,14 +355,7 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/node.cc | `.wait_for(wait)` ×2 | `ca_local`'s reads of the home loop and each transport loop (the control route `cluster ca --local`) | exclusion: local CPU on each loop (a status read), each bounded by 2 s against a loop that does not run; the control socket's thread waits |
 | src/cluster/node.cc | `answered.get()` | `ca_local`'s home loop answer | no wait: ready once `wait_for` answered |
 | src/cluster/node.cc | `got.get()` | `ca_local`'s loop answer | no wait: ready once `wait_for` answered |
-
-Open rows, outside this quest's files, fail the gate until they close (A4 is not met before then):
-- src/cluster/membership_root.cc's cluster record read (`cluster_record`) ends by the loop's stop alone. Its callers
-  are outside this quest's files: node.cc's `ca_status`, `ca_replace`, `ca_record` (the control routes `cluster ca`
-  and `token create`) and the CA driver's hook, and joins.cc's `issue` (a join RPC), `mint` and `list` (the token
-  routes). The closing change: `RootRecords::cluster_record(until, done)`, its read by `applied_until`; the control
-  routes pass `ControlRequest::bound`'s deadline down through `Node` and `Joins`, the join RPC its `rpc_entry`, and the
-  CA driver `unrequested`.
+| src/cluster/node.cc | `root_->cluster_record(unrequested.deadline()` | the CA driver's cluster record read (its `record` hook) | not a request's: the CA driver's tick, 30 s per read, with the loop's stop |
 
 ## The apply after a read's probe (A8 W1)
 

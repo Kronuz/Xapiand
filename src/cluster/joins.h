@@ -61,14 +61,15 @@ class Joins {
 	void serve(rpc::Service& service);
 
 	// On the home loop, at the root leader: a join token, or nullopt (not the leader, or not
-	// founded yet). `ttl` none never expires; `uses` 0 is unlimited.
-	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// founded yet). `ttl` none never expires; `uses` 0 is unlimited. Its root reads end by `until`.
+	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+			  std::function<void(std::optional<IssuedToken>)> done);
 	// On the home loop, at the root leader: true once token `id` is revoked; false elsewhere or
 	// for no such token.
 	void revoke(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop, at the root leader: the cluster's tokens (digests, never secrets); nullopt
-	// elsewhere.
-	void list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	// elsewhere or unread by `until`.
+	void list(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
 	// On the home loop: the CA's record written once the root leads (a founder's first start);
 	// `on_founded` runs once the record holds the founding's CA.
 	void found();
@@ -78,9 +79,9 @@ class Joins {
 	using JoinRequest = kronuz::consensus::transport::JoinRequest;
 	using JoinAnswer = kronuz::consensus::transport::JoinAnswer;
 	bool leads() const;
-	// On the home loop.
-	void answer(JoinRequest request, std::function<void(JoinAnswer)> done);
-	void issue(JoinRequest request, std::function<void(JoinAnswer)> done);
+	// On the home loop; the leader's record read ends by `until`.
+	void answer(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done);
+	void issue(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done);
 	void relay(JoinRequest request, NodeId to, bool redirected, std::function<void(JoinAnswer)> done);
 
 	membership::RootRecords* root_;

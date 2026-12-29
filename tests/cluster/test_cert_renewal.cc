@@ -116,7 +116,7 @@ struct Founded {
 		CHECK(until([&] {
 			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			one->at_home([&] { one->mint_token(std::nullopt, 0, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			one->at_home([&] { one->mint_token(std::nullopt, 0, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
 				token = t->text;

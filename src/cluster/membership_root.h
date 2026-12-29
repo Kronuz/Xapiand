@@ -305,8 +305,9 @@ class RootRecords final : public Root {
 	// `node`'s state as the copy last read it: active, leaving, drained, or retired when not a member.
 	Departure departure(NodeId node) const;
 
-	// The cluster record (M1, M4) in the root directory's attributes: nullopt off the leader.
-	void cluster_record(std::function<void(std::optional<ClusterRecord>)> done);
+	// The cluster record (M1, M4) in the root directory's attributes, read by `until`: nullopt off the leader or
+	// unread by then.
+	void cluster_record(Clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done);
 	// Founding: writes `r` when the root holds no CA yet; true once it holds `r`'s CA.
 	void found(ClusterRecord r, std::function<void(bool)> done);
 	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.

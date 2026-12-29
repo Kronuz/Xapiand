@@ -28,6 +28,7 @@
 #include <openssl/pem.h>
 
 #include "cluster/ca_replace.h"  // for pem_certificate
+#include "cluster/deadline.h"    // for WaitBound, unrequested
 #include "cluster/identity.h"  // for node_prefix, certificate_lifetime, issuer_retry
 #include "task_asio.hh"        // for task::await_asio
 
@@ -60,16 +61,17 @@ bool Joins::leads() const {
 }
 
 task::task<ct::JoinAnswer> Joins::request(JoinRequest request) {
+	const auto until = unrequested.deadline();  // a joiner's ask at its transport carries no deadline
 	co_return co_await task::await_asio<void(JoinAnswer)>([&](auto done) {
-		asio::post(home_, [this, request = std::move(request), done = std::move(done)]() mutable {
-			answer(std::move(request), std::move(done));
+		asio::post(home_, [this, request = std::move(request), until, done = std::move(done)]() mutable {
+			answer(std::move(request), until, std::move(done));
 		});
 	});
 }
 
-void Joins::answer(JoinRequest request, std::function<void(JoinAnswer)> done) {
+void Joins::answer(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done) {
 	if (leads()) {
-		issue(std::move(request), std::move(done));
+		issue(std::move(request), until, std::move(done));
 		return;
 	}
 	const NodeId to = leader_ ? leader_() : 0;
@@ -92,8 +94,8 @@ void Joins::found() {
 	});
 }
 
-void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
-	root_->cluster_record([this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+void Joins::issue(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done) {
+	root_->cluster_record(until, [this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
 		const CaEntry* signer = r ? r->signer() : nullptr;
@@ -177,7 +179,7 @@ void Joins::serve(rpc::Service& service) {
 			call->fail(rpc::Status::bad_request, "join: malformed request");
 			return;
 		}
-		asio::post(home_, [this, alive = alive_, call, request = std::move(request)]() mutable {
+		asio::post(home_, [this, alive = alive_, call, request = std::move(request), until = WaitBound::rpc_entry(*call).deadline()]() mutable {
 			if (!*alive)
 				return;
 			if (!leads()) {
@@ -185,19 +187,20 @@ void Joins::serve(rpc::Service& service) {
 				call->post([call, hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
 				return;
 			}
-			issue(std::move(request), [call](JoinAnswer a) {
+			issue(std::move(request), until, [call](JoinAnswer a) {
 				call->post([call, bytes = ct::encode_join_answer(a)]() mutable { call->reply(std::move(bytes)); });
 			});
 		});
 	});
 }
 
-void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
+void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+				 std::function<void(std::optional<IssuedToken>)> done) {
 	if (!leads()) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record([this, alive = alive_, ttl, uses, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+	root_->cluster_record(until, [this, alive = alive_, ttl, uses, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
 		if (!r || r->cas.empty()) {
@@ -229,12 +232,12 @@ void Joins::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	root_->revoke(id, std::move(done));
 }
 
-void Joins::list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+void Joins::list(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
 	if (!leads()) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record([alive = alive_, done = std::move(done)](std::optional<ClusterRecord> r) {
+	root_->cluster_record(until, [alive = alive_, done = std::move(done)](std::optional<ClusterRecord> r) {
 		if (*alive)
 			done(r ? std::optional(std::move(r->tokens)) : std::nullopt);
 	});
