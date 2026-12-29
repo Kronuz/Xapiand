@@ -42,7 +42,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Probe 98ed89 (footprint every 0.5 s; sampled max is below the lifetime peak): MALLOC_MEDIUM at the
   sampled max 13.6-23.3 MiB at e586, 45.3-59.9 MiB at head; MALLOC_SMALL ~same; TINY/NANO lower at
   head. The growth is medium-zone blocks (32 KiB-8 MiB allocations). peak_cats.py parses it.
-- Probe 261229-172431-4774cb: malloc_history -allBySize under MallocStackLogging=lite, e586 vs head.
+- Probe 261229-172431-4774cb (malloc_history -allBySize, MSL lite; msl_top.py groups the peak
+  snapshot's live bytes by innermost xapiand frame): head has StrataDocument::intern 24-29 MiB in
+  ~150 allocations (~190 KiB each; e586: 12 MiB in ~5800) plus Region::block 18-20 MiB. Hypothesis:
+  S3's thread_local Builder (schema/index.cc, unsynchronized_pool_resource per thread) retains its
+  pools' chunks (BUILDER_KEPT checks the document's held_bytes, not the pool's), per worker thread.
+- Lane 3 (slot footprint-lane3): fad1a76b1 (S2 end) 261229-173241-d11172 -> A/B 261229-173242-0cf6bb;
+  f26cd00ee (S3) 261229-173244-3b428c -> A/B 261229-173247-828c28.
 
 ## Next
 
