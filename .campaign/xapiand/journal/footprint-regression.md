@@ -37,6 +37,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   1c0fcfde9 (S2+S3+S5a) 261229-164856-0b86e0 -> A/B 261229-164908-a6006c; 4c8410f50 (S5 pins)
   261229-164857-3301ef -> 261229-164910-d0d646; 43078e009 (msgpack pin) 261229-164859-e37c1c ->
   261229-164912-065ebc.
+- Strict 2d632a (924d44475): e586 131.0-148.8 (139.9), 924d44475 125.7-146.1 (135.7), head
+  166.4-183.0 (171.3): 924d44475 is good. Queued strict jobs block new light holds while they wait.
+- Probe 98ed89 (footprint every 0.5 s; sampled max is below the lifetime peak): MALLOC_MEDIUM at the
+  sampled max 13.6-23.3 MiB at e586, 45.3-59.9 MiB at head; MALLOC_SMALL ~same; TINY/NANO lower at
+  head. The growth is medium-zone blocks (32 KiB-8 MiB allocations). peak_cats.py parses it.
+- Probe 261229-172431-4774cb: malloc_history -allBySize under MallocStackLogging=lite, e586 vs head.
 
 ## Next
 
