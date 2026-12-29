@@ -51,6 +51,7 @@
 #include <asio/io_context.hpp>           // for asio::io_context
 #include <asio/post.hpp>                 // for asio::post
 #include <completion/posix.h>            // for kronuz::journal::PosixIO
+#include <consensus/transport/founding.h>  // for found_ca, fresh_identity
 
 namespace {
 
@@ -469,7 +470,10 @@ void renewals(const std::filesystem::path& base) {
 	LiveRoot root(base / "renewals");
 	cluster::ClusterRecord record;
 	record.name = "pins";
-	record.ca = record.ca_key = "a stand-in: admission reads neither";  // founding needs a CA; minting checks it is there
+	// Founding needs a CA and minting decodes it; admission reads neither.
+	const auto ca = ct::found_ca(ct::fresh_identity(), "pins", std::chrono::hours(1));
+	record.cas = {{ct::certificate_pem(ca.certificate.get()), ct::key_pem(ca.key.get())}};
+	record.ca_generation = 1;
 	check(root.call<bool>([&](auto done) { root.records->found(record, done); }), "the live root is founded");
 	const auto minted = root.call<std::optional<cluster::MintedToken>>([&](auto done) { root.records->mint(std::nullopt, 0, done); });
 	check(minted.has_value(), "the live root mints a token");

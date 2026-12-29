@@ -149,6 +149,7 @@ void Node::start() {
 		if (node != options_.node)
 			pins.remove(node);
 	}
+	pins_.emplace(pins);
 	transport::HostTransportOptions t;
 	groups_.options(t);
 	t.join = [this](transport::JoinRequest r) { return joins_->request(std::move(r)); };  // set before serve()
@@ -219,6 +220,8 @@ void Node::start() {
 		}
 	};
 	membership_->on_standing = [this](const membership::Transition& x) {
+		if (renewal_ && x.to != membership::Liveness::suspect)
+			renewal_->unheard(x.to == membership::Liveness::down);  // ca-replace.md "The cut cell"
 		if (on_standing)
 			on_standing(x);
 	};
@@ -252,6 +255,8 @@ void Node::start() {
 			root_->named(membership_->root_members());
 		save_peers();
 		save_removed();
+		if (renewal_)
+			renewal_->trust(membership_->ca(), members);  // ca-replace.md D8: ca.pem follows the directory's bundle
 		if (on_directory)
 			on_directory(version, members);
 		if (on_members)
@@ -304,13 +309,25 @@ void Node::start() {
 	};
 	if (!options_.state.empty()) {
 		Renewal::Options r{options_.state, options_.node, options_.cluster, options_.name};
+		r.bundle = read_bundle(options_.state);
+		r.token_pin = options_.token_pin;
+		if (const auto w = ca_switches().window) {
+			r.floor = *w;
+			r.per_member = std::chrono::microseconds(0);
+		}
 		renewal_ = std::make_unique<Renewal>(home, task::scheduler_ref::of(groups_.scheduler(0)), writer_.io.get_executor(), std::move(r), options_.tls,
 											 [this] { return renewal_targets(); },
-											 [this](std::shared_ptr<asio::ssl::context> tls) {
-												 transport_->reload(tls);  // links, pins' CAs, the join port
+											 [this](std::shared_ptr<asio::ssl::context> tls, bool rotate, std::chrono::milliseconds drain_by,
+													std::function<void()> applied) {
+												 // links (rotated after a renewal under another CA, D9), pins' CAs, the join port
+												 transport_->reload(tls, transport::Reload{rotate, drain_by, std::move(applied)});
 												 membership_->reload(tls);  // seed dials
 												 options_.tls = std::move(tls);
 											 });
+		membership_->ca_report = [this] {
+			const auto r = renewal_->report();
+			return std::pair(r.trusts, r.signed_by);
+		};
 		renewal_->on_log = [this](bool warning, const std::string& line) {
 			if (on_renewal)
 				on_renewal(warning, line);
@@ -322,6 +339,33 @@ void Node::start() {
 				renew_from_copy(*root_, options_.node, options_.cluster, options_.name, std::move(request), std::move(done));
 			};
 		}
+	}
+	if (root_) {
+		CaDriver::Options o;
+		o.interval = std::chrono::duration_cast<std::chrono::milliseconds>(options_.timing.interval);
+		o.state = options_.state;
+		if (const auto d = ca_switches().deadline)
+			o.trusting = o.resigning = *d;
+		if (const auto b = ca_switches().drained)
+			o.drained = *b;
+		CaDriver::Hooks h;
+		h.leads = [this] { return root_->leader() == options_.node && membership_->liveness() != nullptr; };
+		h.full_at = [this]() -> std::optional<CaDriver::Clock::time_point> {
+			const auto* table = membership_->liveness();
+			if (!table)
+				return std::nullopt;
+			return table->elected() + options_.timing.interval * options_.timing.down_after;
+		};
+		h.members = [this] { return ca_members(); };
+		h.record = [this](std::function<void(std::optional<ClusterRecord>)> done) { root_->cluster_record(std::move(done)); };
+		h.advance = [this](std::uint64_t g, CaStep from, std::function<void(std::optional<ClusterRecord>)> done) {
+			root_->ca_advance(g, from, std::move(done));
+		};
+		h.log = [this](bool warning, const std::string& line) {
+			if (on_renewal)
+				on_renewal(warning, line);
+		};
+		ca_driver_ = std::make_unique<CaDriver>(home, std::move(o), std::move(h));
 	}
 	departures_ = std::make_unique<Departures>(root_.get(), *membership_, options_.node, home, *client_,
 											   std::chrono::duration_cast<std::chrono::milliseconds>(options_.timing.interval));
@@ -447,6 +491,8 @@ void Node::probe() {
 void Node::renew() {
 	if (renewal_)
 		renewal_->start();
+	if (ca_driver_)
+		ca_driver_->start();
 }
 
 // On the home loop, the addresses a renewal round asks in turn: the root leader's, the other members', this
@@ -532,6 +578,140 @@ void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_
 	joins_->mint(ttl, uses, std::move(done));
 }
 
+std::vector<CaMember> Node::ca_members() const {
+	std::vector<CaMember> out;
+	const auto* table = membership_->liveness();
+	const auto& heard = membership_->ca_heard();
+	for (const auto& [node, m] : membership_->directory()) {
+		if (membership_->retired().count(node))
+			continue;
+		CaMember c{node, false, {}};
+		if (node == options_.node) {
+			c.up = true;
+			if (renewal_)
+				c.report = renewal_->report();
+		} else {
+			c.up = table && table->state(node) != membership::Liveness::down;
+			if (const auto it = heard.find(node); it != heard.end())
+				c.report = {it->second.first, it->second.second};
+		}
+		out.push_back(c);
+	}
+	return out;
+}
+
+void Node::ca_status(std::function<void(std::optional<std::string>)> done) {
+	if (!root_ || !ca_driver_ || root_->leader() != options_.node) {
+		done(std::nullopt);
+		return;
+	}
+	root_->cluster_record([this, done = std::move(done)](std::optional<ClusterRecord> r) {
+		if (!r || r->cas.empty()) {
+			done(std::nullopt);
+			return;
+		}
+		done(describe_ca(*r, ca_driver_->status(), ca_members()));
+	});
+}
+
+void Node::ca_replace(std::optional<CaFile> file, std::function<void(int, std::string)> done) {
+	if (!root_ || !ca_driver_ || root_->leader() != options_.node) {
+		done(503, "this node does not lead the root group");
+		return;
+	}
+	root_->cluster_record([this, file = std::move(file), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+		if (!r || r->cas.empty()) {
+			done(503, "the root group did not read its cluster record");
+			return;
+		}
+		if (r->step() != CaStep::settled) {
+			done(409, "in progress: generation " + std::to_string(r->ca_generation) + " " + cluster::name(r->step()) + ", behind: " +
+						  [&] {
+							  std::string out;
+							  for (const auto n : ca_driver_->status().behind)
+								  out += (out.empty() ? "" : ", ") + std::to_string(n);
+							  return out.empty() ? std::string("none") : out;
+						  }());
+			return;
+		}
+		auto made = new_ca(options_.cluster, file, *r, certificate_lifetime());
+		if (!made.refusal.empty()) {
+			done(400, made.refusal);
+			return;
+		}
+		const auto pem = made.entry.certificate;
+		root_->ca_begin(std::move(made.entry), [this, pem, done = std::move(done)](membership::RootRecords::CaCommand c) {
+			if (!c.record) {
+				done(c.refusal.starts_with("in progress") ? 409 : 503, c.refusal);
+				return;
+			}
+			ca_driver_->committed(*c.record);
+			done(200, "generation " + std::to_string(c.record->ca_generation) + " trusting\nca " + ca_line(pem) +
+						  "\nevery token is revoked; mint one once settled for nodes down now");
+		});
+	});
+}
+
+void Node::ca_record(std::function<void(std::optional<ClusterRecord>)> done) {
+	if (!root_) {
+		done(std::nullopt);
+		return;
+	}
+	root_->cluster_record(std::move(done));
+}
+
+bool Node::ca_held(std::string_view point) const {
+	return cluster::ca_held(options_.state, point);
+}
+
+std::string Node::ca_local() {
+	struct Local {
+		std::vector<std::string> bundle;
+		std::string issuer;
+		CaReport report;
+	};
+	std::packaged_task<Local()> home([this] {
+		Local l;
+		if (!renewal_)
+			return l;
+		l.report = renewal_->report();
+		for (const auto& pem : renewal_->loaded_bundle())
+			if (auto line = ca_line(pem); !line.empty())
+				l.bundle.push_back(line.substr(0, line.find('\t')));
+		if (const auto i = issuer_index(renewal_->leaf(), renewal_->loaded_bundle()))
+			l.issuer = l.bundle.size() > *i ? l.bundle[*i] : std::string();
+		return l;
+	});
+	// Each loop answers within 2 s, else the answer names it: a loop that does not run never hangs the socket.
+	constexpr auto wait = std::chrono::seconds(2);
+	auto at = std::make_shared<std::packaged_task<Local()>>(std::move(home));
+	auto answered = at->get_future();
+	asio::post(groups_.io(0), [at] { (*at)(); });
+	if (answered.wait_for(wait) != std::future_status::ready)
+		return "unanswered: the home loop did not answer in 2 s\n";
+	const auto local = answered.get();
+	std::uint64_t unverified = 0, rotated = 0, rotate_aborted = 0;
+	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k) {
+		auto read = std::make_shared<std::packaged_task<std::uint64_t()>>([this, k] { return transport_->link_stats(k).unverified; });
+		auto got = read->get_future();
+		asio::post(groups_.io(k), [read] { (*read)(); });
+		if (got.wait_for(wait) != std::future_status::ready)
+			return "unanswered: loop " + std::to_string(k) + " did not answer in 2 s\n";
+		unverified += got.get();
+		rotated += transport_->stats(k).rotated.load(std::memory_order_relaxed);
+		rotate_aborted += transport_->stats(k).rotate_aborted.load(std::memory_order_relaxed);
+	}
+	std::string out;
+	for (const auto& pin : local.bundle)
+		out += "bundle " + pin + "\n";
+	out += "issuer " + (local.issuer.empty() ? std::string("none") : local.issuer) + "\n";
+	out += "trusts " + std::to_string(local.report.trusts) + "\nsigned " + std::to_string(local.report.signed_by) + "\n";
+	out += "unverified " + std::to_string(unverified) + "\n";
+	out += "pins_unverified " + std::to_string(pins_ ? pins_->refused(transport::PinFault::unverified) : 0) + "\n";
+	out += "rotated " + std::to_string(rotated) + "\nrotate_aborted " + std::to_string(rotate_aborted) + "\n";
+	return out;
+}
+
 void Node::revoke_token(std::uint64_t id, std::function<void(bool)> done) {
 	joins_->revoke(id, std::move(done));
 }
@@ -595,6 +775,8 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 		membership_->stop();
 		if (renewal_)
 			renewal_->stop();
+		if (ca_driver_)
+			ca_driver_->stop();
 		if (seeds_)
 			seeds_->stop();
 	});

@@ -191,6 +191,12 @@ RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
 		s.version = d->version;
+		try {
+			const auto r = decode_cluster_record(d->record.attributes);
+			s.ca = {r.bundle(), r.ca_generation, r.step()};
+		} catch (const std::runtime_error&) {
+			// Served without CAs: the record's own readers (a join, a mint) refuse it by name.
+		}
 	}
 	s.root = root_of(v);
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
@@ -988,19 +994,22 @@ struct RootRecords::Group {
 		});
 	}
 
-	// Writes `r` when the root holds no CA yet; true once it holds one.
-	// True once the record holds `r`'s CA: written now, or held already.
+	// Writes `r` when the root holds no CA yet; true once the record holds `r`'s CA, written now or
+	// held already.
 	task::task<bool> found(ClusterRecord r) {
 		bool held = false;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (!cur.ca.empty()) {
-					held = cur.ca == r.ca;
+				if (!cur.cas.empty()) {
+					held = !r.cas.empty() && std::any_of(cur.cas.begin(), cur.cas.end(), [&](const CaEntry& c) {
+						return c.certificate == r.cas[0].certificate;
+					});
 					return false;
 				}
 				cur.name = r.name;
-				cur.ca = r.ca;
-				cur.ca_key = r.ca_key;
+				cur.cas = r.cas;
+				cur.ca_generation = r.ca_generation;
+				cur.ca_since = r.ca_since;
 				return true;
 			});
 		});
@@ -1011,8 +1020,8 @@ struct RootRecords::Group {
 		std::optional<MintedToken> minted;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (cur.ca.empty()) {
-					return false;  // nothing to join before founding wrote the CA
+				if (cur.cas.empty() || cur.step() != CaStep::settled) {
+					return false;  // nothing to join before founding wrote the CA; none mid-replacement (ca-replace.md D12)
 				}
 				minted = mint_token(cur, now, ttl, uses);
 				return true;
@@ -1026,6 +1035,58 @@ struct RootRecords::Group {
 			return prepare_cluster(v, [&](ClusterRecord& cur) { return revoke_token(cur, id, now); });
 		});
 		co_return o == Outcome::applied;
+	}
+
+	// ca-replace.md D1: settled -> trusting with `next` first, both keys, every token revoked.
+	task::task<CaCommand> ca_begin(CaEntry next, std::int64_t now) {
+		CaCommand out{std::nullopt, "unavailable: the root did not commit it"};
+		std::optional<ClusterRecord> after;
+		std::string refusal;
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (cur.cas.empty()) {
+					refusal = "not founded: the root holds no CA";
+					return false;
+				}
+				if (cur.step() != CaStep::settled) {
+					refusal = "in progress: generation " + std::to_string(cur.ca_generation) + " " + cluster::name(cur.step());
+					return false;
+				}
+				for (auto& t : cur.tokens)
+					if (!t.revoked)
+						revoke_token(cur, t.id, now);
+				cur.cas.insert(cur.cas.begin(), std::move(next));
+				++cur.ca_generation;
+				cur.ca_since = now;
+				after = cur;
+				return true;
+			});
+		});
+		if (o == Outcome::applied)
+			out = {after, {}};
+		else if (o == Outcome::skipped)
+			out.refusal = refusal;
+		co_return out;
+	}
+
+	// D1: the step after `from` at `generation` (resigning drops the older key, settled the older
+	// CA); nullopt when the record is at another generation or step, or nothing committed.
+	task::task<std::optional<ClusterRecord>> ca_advance(std::uint64_t generation, CaStep from, std::int64_t now) {
+		std::optional<ClusterRecord> after;
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (cur.ca_generation != generation || cur.step() != from || from == CaStep::settled)
+					return false;
+				if (from == CaStep::trusting)
+					cur.cas[1].key.clear();
+				else
+					cur.cas.resize(1);
+				cur.ca_since = now;
+				after = cur;
+				return true;
+			});
+		});
+		co_return o == Outcome::applied ? after : std::nullopt;
 	}
 
 	// One of M7's steps for `node`'s `boot` presenting `number`: the answer and the fields it
@@ -1627,6 +1688,22 @@ void RootRecords::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32
 
 void RootRecords::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	run(false, [now = unix_ms(), id](Group& g) { return g.revoke(id, now); }, std::move(done));
+}
+
+void RootRecords::ca_begin(CaEntry next, std::function<void(CaCommand)> done) {
+	run(CaCommand{std::nullopt, "unavailable"}, [now = unix_ms(), next = std::move(next)](Group& g) mutable { return g.ca_begin(std::move(next), now); },
+		[this, done = std::move(done)](CaCommand c) {
+			refresh();
+			done(std::move(c));
+		});
+}
+
+void RootRecords::ca_advance(std::uint64_t generation, CaStep from, std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [now = unix_ms(), generation, from](Group& g) { return g.ca_advance(generation, from, now); },
+		[this, done = std::move(done)](std::optional<ClusterRecord> r) {
+			refresh();
+			done(std::move(r));
+		});
 }
 
 // Only an admission that applied a write refreshes: a renewal changes no record, so it scans none.

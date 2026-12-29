@@ -139,6 +139,9 @@ struct Keepalive {
 	bool admitting = false;        // M7: the boot presents `number`, not yet admitted (or refreshing)
 	std::uint64_t number = 0;
 	std::uint64_t root_known = 0;  // the root epoch this node's placement cache is at (schema-record.md, path invalidation)
+	// docs/design/ca-replace.md D4, each once every loop loaded it: the CA generation of the bundle
+	// this node trusts (0 before its first applied directory) and of the CA that signed its leaf.
+	std::uint64_t trusts = 0, signed_by = 0;
 	std::string encode() const;
 	static Keepalive decode(std::string_view bytes);
 	bool operator==(const Keepalive&) const = default;
@@ -181,6 +184,17 @@ struct DirectoryRequest {
 	bool operator==(const DirectoryRequest&) const = default;
 };
 using cluster::RootMember;
+using cluster::CaStep;
+
+// The cluster record's CAs as the directory carries them (docs/design/ca-replace.md D3): the
+// certificates, newest first, never a key; the step crosses explicitly, since the keys it derives
+// from stay at the root. None, at generation 0, before founding wrote the record.
+struct DirectoryCa {
+	std::vector<std::string> cas;  // PEM, one certificate each
+	std::uint64_t generation = 0;
+	CaStep step = CaStep::settled;
+	bool operator==(const DirectoryCa&) const = default;
+};
 
 struct DirectoryAnswer {
 	struct Member {
@@ -195,6 +209,7 @@ struct DirectoryAnswer {
 	std::vector<Member> members;  // by node, each once, never node 0
 	std::vector<RootMember> root;  // by incarnation, each once
 	std::vector<std::uint64_t> retired;  // retired nodes, ascending: every member refuses them (M5)
+	DirectoryCa ca;
 	std::string encode() const;
 	static DirectoryAnswer decode(std::string_view bytes);
 	bool operator==(const DirectoryAnswer&) const = default;
