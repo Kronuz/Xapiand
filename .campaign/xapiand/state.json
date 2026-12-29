@@ -19687,6 +19687,19 @@
         "todo": "a227f3b7"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (nothing moved it for 2 h: dry run 2 done, standing written (docs/perf/speed-floor.md); parked for the gate run at the release candidate; new): `campaign status speed-floor`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:53:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:53:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1543",
+      "notice": "skill landed a9e8da3f15d0ae09e29b3517569c0c07e3d52999",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:a9e8da3 campaign: land evidence-reads (#73)"
     }
   ],
   "pins": [
