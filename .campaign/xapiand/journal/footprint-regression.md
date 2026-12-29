@@ -20,11 +20,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   ec4e6d93 (`--ref CH`), C-wiki 50000 docs, rounds rotated, under strict.
 - Round 1 builds at the suspect landings' edges: 924d44475 (before log-full-turn) 261229-155954-ac3871,
   072dd4b2d (log-full-turn) 261229-155956-c7a05b, 862551892 (before indexing-allocations)
-  261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe.
+  261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe. They share the slot's
+  ref-P checkout, so they run one after another (~30 min each; ccache misses on new build paths).
+- Per point, a strict A/B after its build (slot footprint-ab): e586 vs point vs head, 5 rounds:
+  924d44475 261229-161828-2d632a, 072dd4b2d 261229-161831-f8257a, 862551892 261229-161834-6b5188,
+  2f212c92c 261229-161837-eb25f7. Out: ~/.scratch/xapiand/footprint-regression/ab-<point>.
 
 ## Next
 
-1. When round 1's builds end: one strict footprint job over e586, the four points and head.
+1. Read each A/B as it ends; pick round 2's points (later builds with distinct ref names or --fresh, so they run in parallel).
 
 ## Blocked on
 
