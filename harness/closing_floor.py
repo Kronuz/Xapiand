@@ -12,12 +12,19 @@
 
 H is the closing harness's `harness/` directory (Xapiand:ec4e6d937 or later); X runs with `--solo` (single node, no
 discovery or replication ports), as S is single-node. Layout: O/<corpus>/<arm>/r<k>.json, its log beside it.
+
+Peak memory (D243), the same reading for both arms over the server's life to searchable: macOS
+`ri_lifetime_max_phys_footprint` (proc_pid_rusage RUSAGE_INFO_V4), Linux the server's cgroup `memory.peak` (a
+`--launch-prefix` scope of its own, `systemd-run --user --scope` by default). Peak RSS is reported beside it.
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
+import ctypes.util
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -32,14 +39,18 @@ from pathlib import Path
 from typing import Any
 
 ARMS = ("S", "X")
-# D198: S/X at least 1.25 on documents a second; at most 0.8 on p50 and p99; at most 1.0 on peak RSS and index bytes.
+# S/X at least 1.25 on documents a second (D198); at most 1.0 on p50 and p99 (D235); at most 1.0 on peak memory and
+# index bytes; peak RSS is reported, not judged (D243).
 MARGINS: dict[str, tuple[str, float]] = {
     "docs_per_sec": ("min", 1.25),
-    "p50": ("max", 0.8),
-    "p99": ("max", 0.8),
-    "peak_rss": ("max", 1.0),
+    "p50": ("max", 1.0),
+    "p99": ("max", 1.0),
+    "peak_memory": ("max", 1.0),
     "disk_bytes": ("max", 1.0),
+    "peak_rss": ("info", 0.0),
 }
+# The `memory_source` each platform's peak memory must come from; a run that read anything else is not a row.
+MEMORY_SOURCE = {"darwin": "phys_footprint", "linux": "cgroup"}
 
 
 def log(msg: str) -> None:
@@ -160,6 +171,7 @@ def run(args: argparse.Namespace) -> int:
                 "--workdir", str(out / "work" / f"{corpus}-{arm}"),
                 "--cpus", str(args.cpus),
                 "--shards", "1",
+                *(["--launch-prefix", args.launch_prefix] if args.launch_prefix else []),
                 *(["--keep"] if args.keep else []),
             ]  # fmt: skip
             log(f"round {k} {corpus} {arm}")
@@ -177,9 +189,33 @@ def run(args: argparse.Namespace) -> int:
             if rc != 0:
                 print((dest / f"r{k}.log").read_text()[-3000:], file=sys.stderr)
                 return rc
+            if not args.keep and (bad := assert_row(dest / f"r{k}.json", arm, args.limit)):
+                log(f"round {k} {corpus} {arm}: not a row: {bad}")
+                return 3
         if args.check:
             check(harness, out, corpus, q_path, bins, args.port, k, data)
     return 0
+
+
+def assert_row(path: Path, arm: str, limit: int) -> str:
+    """What makes the run at `path` not a row ("" when it is one): every document searchable, peak memory read from
+    the platform's D243 source and non-zero, peak RSS non-zero, the server one process."""
+    ip = json.loads(path.read_text()).get("index_phase", {})
+    want = MEMORY_SOURCE.get(sys.platform, "rss")
+    problems = [
+        f"searchable {ip.get('searchable_count')} of {limit}" if not ip.get("ok") or ip.get("docs") != limit else "",
+        f"memory_source {ip.get('memory_source')}, not {want}" if ip.get("memory_source") != want else "",
+        "peak_memory_bytes is 0" if not ip.get("peak_memory_bytes") else "",
+        "peak_rss_bytes is 0" if not ip.get("peak_rss_bytes") else "",
+        f"{ip.get('memory_pids')} server processes" if ip.get("memory_pids") != 1 else "",
+    ]
+    bad = "; ".join(p for p in problems if p)
+    if not bad:
+        log(
+            f"{arm}: {ip['docs_per_sec']} docs/s, peak memory {ip['peak_memory_bytes'] / 2**20:.1f} MiB "
+            f"({ip['memory_source']}), peak RSS {ip['peak_rss_bytes'] / 2**20:.1f} MiB, disk {ip['disk_bytes']}"
+        )
+    return bad
 
 
 def server_pid(datadir: str, wait: float = 120.0) -> str:
@@ -237,11 +273,119 @@ def adapt(harness: Path) -> Any:
     return sy
 
 
-def loadtest(harness: str, argv: list[str]) -> int:
-    """The harness's `loadtest.py` with `adapt`'s systems."""
-    adapt(Path(harness))
-    import loadtest as lt  # the closing harness's, first on sys.path after adapt()
+class RusageV4(ctypes.Structure):
+    """`struct rusage_info_v4` (macOS sys/resource.h), field for field."""
 
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [
+        (name, ctypes.c_uint64)
+        for name in [
+            "ri_user_time",
+            "ri_system_time",
+            "ri_pkg_idle_wkups",
+            "ri_interrupt_wkups",
+            "ri_pageins",
+            "ri_wired_size",
+            "ri_resident_size",
+            "ri_phys_footprint",
+            "ri_proc_start_abstime",
+            "ri_proc_exit_abstime",
+            "ri_child_user_time",
+            "ri_child_system_time",
+            "ri_child_pkg_idle_wkups",
+            "ri_child_interrupt_wkups",
+            "ri_child_pageins",
+            "ri_child_elapsed_abstime",
+            "ri_diskio_bytesread",
+            "ri_diskio_byteswritten",
+            "ri_cpu_time_qos_default",
+            "ri_cpu_time_qos_maintenance",
+            "ri_cpu_time_qos_background",
+            "ri_cpu_time_qos_utility",
+            "ri_cpu_time_qos_legacy",
+            "ri_cpu_time_qos_user_initiated",
+            "ri_cpu_time_qos_user_interactive",
+            "ri_billed_system_time",
+            "ri_serviced_system_time",
+            "ri_logical_writes",
+            "ri_lifetime_max_phys_footprint",
+            "ri_instructions",
+            "ri_cycles",
+            "ri_billed_energy",
+            "ri_serviced_energy",
+            "ri_interval_max_phys_footprint",
+            "ri_runnable_time",
+        ]
+    ]
+
+
+def rusage(pid: int) -> RusageV4 | None:
+    """proc_pid_rusage(pid, RUSAGE_INFO_V4): None when the process is gone or not readable."""
+    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+    ri = RusageV4()
+    return ri if libc.proc_pid_rusage(pid, 4, ctypes.byref(ri)) == 0 else None
+
+
+def vm_hwm(pid: int) -> int:
+    """Linux: the process's peak RSS (VmHWM) in bytes, 0 when unreadable."""
+    try:
+        with open(f"/proc/{pid}/status") as fh:
+            return next((int(ln.split()[1]) * 1024 for ln in fh if ln.startswith("VmHWM:")), 0)
+    except OSError:
+        return 0
+
+
+def floor_sampler(lt: Any) -> Any:
+    """The harness's `Sampler` reading D243's peak memory: on macOS the process group's physical footprint, its peak
+    `ri_lifetime_max_phys_footprint` at the end of the load; on Linux the cgroup's `memory.peak`, as the harness reads
+    it. Each also keeps the group's peak RSS (macOS: sampled; Linux: VmHWM) and how many processes it held."""
+
+    class FloorSampler(lt.Sampler):
+        last: Any = None
+
+        def __init__(self, system: Any, every: float = 0.25) -> None:
+            super().__init__(system, every)
+            self.rss_peak = 0
+            self.pids = 0
+            FloorSampler.last = self
+
+        def sample(self) -> int:
+            pids = self.system.group_pids()
+            self.pids = max(self.pids, len(pids))
+            self.rss_peak = max(self.rss_peak, (self.system.rss_kb() or 0) * 1024)
+            if sys.platform == "darwin":
+                return sum(ri.ri_phys_footprint for p in pids if (ri := rusage(p)) is not None)
+            return super().sample()
+
+        def finish(self) -> int:
+            peak = super().finish()
+            pids = self.system.group_pids()
+            if sys.platform == "darwin":
+                peak = max(peak, sum(ri.ri_lifetime_max_phys_footprint for p in pids if (ri := rusage(p)) is not None))
+            elif sys.platform.startswith("linux"):
+                self.rss_peak = max(self.rss_peak, sum(vm_hwm(p) for p in pids))
+            return peak
+
+    return FloorSampler
+
+
+def loadtest(harness: str, argv: list[str]) -> int:
+    """The harness's `loadtest.py` with `adapt`'s systems and `floor_sampler`'s peak memory."""
+    adapt(Path(harness))
+    lt: Any = importlib.import_module("loadtest")  # the closing harness's, first on sys.path after adapt()
+
+    sampler = lt.Sampler = floor_sampler(lt)
+    plain_load = lt.load_index
+
+    def load_index(*a: Any, **kw: Any) -> dict[str, Any]:
+        res = plain_load(*a, **kw)
+        s = sampler.last
+        res["peak_rss_bytes"] = s.rss_peak if s is not None else 0
+        res["memory_pids"] = s.pids if s is not None else 0
+        if sys.platform == "darwin":
+            res["memory_source"] = "phys_footprint"
+        return res
+
+    lt.load_index = load_index
     sys.argv = [str(Path(harness) / "loadtest.py"), *argv]
     lt.main()
     return 0
@@ -285,9 +429,13 @@ def metrics(doc: dict[str, Any]) -> dict[str, float]:
     ip = doc.get("index_phase", {})
     m: dict[str, float] = {
         "docs_per_sec": float(ip["docs_per_sec"]),
-        "peak_rss": float(ip["peak_memory_bytes"]),
         "disk_bytes": float(ip["disk_bytes"]),
     }
+    if "peak_rss_bytes" in ip:  # D243: peak_memory_bytes is the footprint or memory.peak, RSS beside it
+        m["peak_memory"] = float(ip["peak_memory_bytes"])
+        m["peak_rss"] = float(ip["peak_rss_bytes"])
+    else:  # a run before D243: the harness's sampled RSS
+        m["peak_rss"] = float(ip["peak_memory_bytes"])
     for cls, v in doc.get("latency", {}).get("classes", {}).items():
         for p in ("p50", "p99"):
             if v.get(f"{p}_ms") is not None:
@@ -305,6 +453,8 @@ def spread(values: list[float]) -> str:
 
 def verdict(metric: str, ratios: list[float]) -> str:
     kind, bound = MARGINS[metric.split(":")[0]]
+    if kind == "info":
+        return "reported"
     lo, mid, hi = min(ratios), statistics.median(ratios), max(ratios)
 
     def good(r: float) -> bool:
@@ -340,12 +490,12 @@ def report(args: argparse.Namespace) -> int:
                     geomean([ratios[n][i] for n in cls]) for i in range(len(common))
                 ]
         print(f"\n### {corpus}: rounds {','.join(map(str, common))}\n")
-        print("| Metric | S median (range) | X median (range) | S/X median (range) | D198 | Verdict |")
+        print("| Metric | S median (range) | X median (range) | S/X median (range) | Margin | Verdict |")
         print("|---|---|---|---|---|---|")
         for n in [*names, *(r for r in ratios if "mix" in r)]:
             r = ratios[n]
             kind, bound = MARGINS[n.split(":")[0]]
-            margin = f"{'>=' if kind == 'min' else '<='} {bound}"
+            margin = "-" if kind == "info" else f"{'>=' if kind == 'min' else '<='} {bound}"
             if n in names:
                 s = [per["S"][k][n] for k in common]
                 x = [per["X"][k][n] for k in common]
@@ -379,6 +529,11 @@ def main() -> int:
     rn.add_argument("--batch-docs", type=int, default=1000)
     rn.add_argument("--port", type=int, default=18990)
     rn.add_argument("--check", action="store_true")
+    rn.add_argument(
+        "--launch-prefix",
+        default="systemd-run --user --scope --quiet" if sys.platform.startswith("linux") else "",
+        help="the server's launcher (Linux: a cgroup scope of its own, for memory.peak)",
+    )
     rn.add_argument("--queries", help="the query set (default: DATA/queries/CORPUS.jsonl; a check writes .kept.jsonl)")
     rn.add_argument("--arms", default="S,X", help="the arms to run (a profile run names one)")
     rn.add_argument("--keep", action="store_true", help="no load: the latency pass on the data a run left")
