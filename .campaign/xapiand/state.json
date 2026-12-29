@@ -19564,6 +19564,19 @@
         "todo": "5a543393"
       },
       "text": "to do, critical path first:\ntodo: converge request-deadline (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge request-deadline --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/request-deadline-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge request-deadline --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T15:12:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T15:12:18",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: rerun-chain, review-gates, todo-holds installed; old workarounds retired where they apply",
+      "id": "msg-1534",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:ff5b9df (dotfiles:56b86a1): (1) rerun-chain: 'job rerun' re-queues only predecessors that did not pass and keeps passed ones (an all-passed chain reruns only the named job: Xapiand msg-665/672), and chains after a slot build's newest run (Detent msg-714); a quiet void (its own 'result is invalid' line, not exit 124 alone) requeues itself up to CAMPAIGN_VOID_RETRIES=2 so dependents wait. (2) review-gates: only an h1/h2 'Round N' heading with a Commit/Verdict line under it starts a round ('### Round 2's findings' no longer does; 12 review files across our campaigns that misparsed now read right); accept refuses --fix-scope with --commit; 'APPROVE pending J' is accepted only once J passed (msg-681, 687, 707). (3) todo-holds: a closed converge/resume holds until the branch's committed State or code tree changes; a converge or resume waits silently only while an owed lens has no verdict at the quest's code; fix-task resumes always raise (msg-688, 692, 697). The worker restarts on this code once the running strict job ends. Next: the round-counter fix for request-deadline (in review), evidence-reads, then slot-truth."
     }
   ],
   "pins": [
