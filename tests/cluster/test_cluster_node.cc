@@ -1709,7 +1709,7 @@ void test_clusters() {
 	std::filesystem::remove_all(dir);
 	auto a = cluster::found_cluster(dir / "a", "a"), b = cluster::found_cluster(dir / "b", "b");
 	CHECK(a.identity.cluster != b.identity.cluster);
-	CHECK(a.record.ca != b.record.ca);
+	CHECK(a.record.cas != b.record.cas);
 	Member one, two;
 	const auto start = [&](Member& m, cluster::Founded& f, const char* root) {
 		cluster::NodeOptions o;
@@ -1857,6 +1857,8 @@ void test_state_files() {
 	auto damaged = read_text(other / "ca.pem");  // ca.key's own certificate, one character changed
 	damaged[damaged.size() / 2] = damaged[damaged.size() / 2] == 'A' ? 'B' : 'A';
 	write("ca.pem", damaged);
+	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.pem"));
+	write("ca.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");  // a block that does not decode
 	CHECK(names(refusal([](const auto& d) { return cluster::founder_record(d, "c"); }), "ca.pem"));
 	std::printf("state_files: removed and admission round-trip sealed; damaged lines, seals and flips refused naming the file; a foreign ca.key refused\n");
 	std::filesystem::remove_all(dir);

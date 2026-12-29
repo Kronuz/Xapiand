@@ -90,6 +90,16 @@ foreach(c renew skew issued retired copy seed-rejoin not-newer reload-throws)
 	set_tests_properties(cluster_cert_renewal_${c} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# CA replacement's formats and saves (docs/design/ca-replace.md D2-D7): the record, the directory, ca.pem, save_joined.
+add_executable(xapiand_cluster_test_ca_replace test_ca_replace.cc)
+target_include_directories(xapiand_cluster_test_ca_replace PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xapiand_cluster_test_ca_replace PRIVATE xapiand_cluster_server)
+add_dependencies(check xapiand_cluster_test_ca_replace)
+foreach(c record directory keepalive bundle save sign founder rules trust renewal cut driver newca errors)
+	add_test(NAME cluster_ca_replace_${c} COMMAND xapiand_cluster_test_ca_replace ${c})
+	set_tests_properties(cluster_ca_replace_${c} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # The root's pin and name index (docs/mechanisms/root-pin-index.md): each command's aliases, and a seeded model.
 add_executable(xapiand_cluster_test_root_pin_index test_root_pin_index.cc)
 target_include_directories(xapiand_cluster_test_root_pin_index PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -140,6 +150,10 @@ if (Python3_FOUND)
 	foreach(c exchange links crash cold closed single)  # certificate renewal as processes (test_cert_renewal.py)
 		add_test(NAME cluster_cert_renewal_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_cert_renewal.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
 		set_tests_properties(cluster_cert_renewal_process_${c} PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
+	endforeach()
+	foreach(c live live-file rotate-stall blip down-during down-before late-save crash-K1 crash-K2 crash-K3 crash-K4 crash-K5 crash-K6 crash-save partition-K3 partition-K5 partition-through-settle quorum-loss-trusting cold-trusting cold-resigning stall-control slow-stream)  # CA replacement as processes (test_ca_replace.py)
+		add_test(NAME cluster_ca_replace_process_${c} COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/test_ca_replace.py" $<TARGET_FILE:${PROJECT_NAME}> ${c})
+		set_tests_properties(cluster_ca_replace_process_${c} PROPERTIES TIMEOUT 400 SKIP_RETURN_CODE 77)
 	endforeach()
 	# A stop beside a root without quorum, or at a start's Ready or admission, ends in its own work
 	# (tests/test_stop_quorum.py, docs/mechanisms/stop.md).

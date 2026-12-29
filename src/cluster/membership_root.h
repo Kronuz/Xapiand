@@ -99,6 +99,7 @@ struct RootSnapshot {
 	std::map<NodeId, AdmissionRecord> admissions;       // M7's fields, of nodes that have any
 	std::map<NodeId, std::uint64_t> leaving;            // M6: leaving nodes, by the groups each still holds
 	std::vector<rpc::RootMember> root;                  // the root's members as its records hold them
+	rpc::DirectoryCa ca;                                // the cluster record's CAs, certificates only (ca-replace.md D3)
 	std::vector<NodeId> peers;  // the other nodes the replica's configuration names
 	std::vector<NodeId> installing;  // at the leader: the nodes its checkpoint is being installed at
 	bool local = false;         // no leader: `admissions` is this replica's own applied copy
@@ -234,6 +235,7 @@ class RootRecords final : public Root {
 	std::vector<rpc::DirectoryAnswer::Member> members() const override { return snapshot_.members; }
 	std::vector<NodeId> retired() const override { return snapshot_.retired; }
 	std::vector<rpc::RootMember> root_members() const override { return snapshot_.root; }
+	rpc::DirectoryCa ca() const override { return snapshot_.ca; }
 	void record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) override;
 	AdmissionRecord admission(NodeId node) const override;
 	ColdAnswer cold(NodeId node, std::uint64_t number) override;
@@ -285,6 +287,15 @@ class RootRecords final : public Root {
 	// A join token (M4): `ttl` none never expires, `uses` 0 unlimited; nullopt before founding.
 	void mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<MintedToken>)> done);
 	void revoke(std::uint64_t id, std::function<void(bool)> done);
+	// docs/design/ca-replace.md D1, at the leader: `ca_begin` commits trusting with `next` (refused,
+	// `refusal` naming why: not founded, in progress, unavailable); `ca_advance` the step after
+	// `from` at `generation`, nullopt when the record moved or nothing committed.
+	struct CaCommand {
+		std::optional<ClusterRecord> record;
+		std::string refusal;
+	};
+	void ca_begin(CaEntry next, std::function<void(CaCommand)> done);
+	void ca_advance(std::uint64_t generation, CaStep from, std::function<void(std::optional<ClusterRecord>)> done);
 	// A joiner's admission, by one command: a node already holding the key's pin answers itself
 	// and spends no use (a retry); else the token is checked and spent, and the key gets the
 	// directory's next id with its pin recorded. `refusal` names why not: a TokenVerdict's name,

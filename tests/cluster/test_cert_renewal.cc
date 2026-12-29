@@ -163,9 +163,11 @@ struct Renewer {
 			renewal = std::make_unique<cluster::Renewal>(
 				home.io.get_executor(), task::scheduler_ref::of(home.scheduler), writer.io.get_executor(), o, f.two.tls,
 				[port, asks] { return asks.from_copy ? std::vector<cluster::PeerAddress>{} : std::vector<cluster::PeerAddress>{{"127.0.0.1", port}}; },
-				[this, throws = asks.throws](std::shared_ptr<asio::ssl::context>) {
+				[this, throws = asks.throws](std::shared_ptr<asio::ssl::context>, bool, std::chrono::milliseconds, std::function<void()> applied) {
 					if (++reloads <= throws)
 						throw std::runtime_error("test: the reload throws");
+					if (applied)
+						applied();
 				});
 			renewal->on_log = [this](bool warning, const std::string& line) {
 				std::printf("  %s%s\n", warning ? "warning: " : "", line.c_str());
@@ -232,8 +234,9 @@ struct IssuerMember {
 	std::unique_ptr<ct::Issuer> issuer;
 	Host host{1};
 
-	IssuerMember(Founded& f, std::chrono::seconds ahead, std::chrono::seconds retry = 1s) : ca_key(jd::key_of(f.record.ca_key)) {
-		std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(f.record.ca.data(), int(f.record.ca.size())), BIO_free);
+	IssuerMember(Founded& f, std::chrono::seconds ahead, std::chrono::seconds retry = 1s) : ca_key(jd::key_of(f.record.cas.at(0).key)) {
+		const auto& pem = f.record.cas.at(0).certificate;
+		std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
 		const jd::Certificate ca(bio ? PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr) : nullptr);
 		issuer = std::make_unique<ct::Issuer>(ca.get(), ca_key.get(), cluster::node_prefix(f.cluster),
 			[](const ct::JoinRequest&) -> task::task<ct::Issuer::Assignment> { co_return ct::Issuer::Assignment{2, ct::JoinFault::refused, {}}; }, 12s, retry);
