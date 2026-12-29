@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: ready for review at Xapiand:157341a98 (round 10 jobs ended: all pass, the mutant fails; design APPROVE accepted at 024aa64d8; the lead reruns the older evidence at the head)
+State: ready for review at Xapiand:399258f93 (round 11: C1, C2, C3 and their class)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
@@ -10,43 +10,41 @@ paragraphs, with their master 6c26ac763 line numbers, are in request-deadline-hi
 
 ## Doing
 
-Round 10 at Xapiand:157341a98 (the lead's option (a) for cluster_record):
-1. `RootRecords::cluster_record(until, done)`, required; its read by `applied_until` (until or the loop's stop).
-2. Callers: server.cc's control routes pass `r.bound.deadline()` to Node's `ca_status`, `ca_replace`, `ca_record`,
-   `mint_token`, `list_tokens` (each takes `until`), and on to Joins' `mint`, `list`; the join RPC passes
-   `rpc_entry(*call).deadline()` to `issue`; a joiner's transport ask (`Joins::request`) and the CA driver's hook
-   `unrequested.deadline()`.
-3. Gate: the open row is gone (the read goes through `read_by`'s row, its text extended); rows for the two
-   `unrequested` sites; `driver().state(` ×6. Self-test's D4 anchor moved to joins.cc's await_asio lambda.
-4. Test `cluster_server_record_read_deadline` (test_cluster_node.cc): each root read held 3 s in the seam;
-   list_tokens, mint_token, ca_record at node 1 answer nothing in 300-302 ms, one read ended by its token each.
-   Mutant mutant/request-deadline/record-stop (Xapiand:b23362399): the read by the stop alone.
-Local (quiet light): record_read_deadline, root_read_deadline, join, first_token, cert_renewal issued pass; gate 225
-matches, 168 rows, 0 failures; self-test 24 cases, 0 failures.
+Round 11 (correctness re-check CHANGES C1, C2, C3 at Xapiand:157341a98). Class: a root read that ended by its
+bound (deadline or stop) answered as an empty or absent answer. Rule: `applied_until` yields nullopt when unread;
+each read keeps nullopt apart from what the records hold, and each caller turns it into its no answer (503, ask
+again, not ready). Note: docs/mechanisms/request-deadline.md, "A read ended unread is no answer".
 
-Round 9 at Xapiand:194a29c88 (master 43ab64563 merged at 3f969c04f, no conflicts):
-1. A3 N-g: consensus pin 9093b49 to main 1f288fc (CI green there, run 52337666527; it holds ab917c9).
-   `ServerCall::deadline()` keeps `lane::Incoming::deadline`; `rpc_entry(call)` (now in rpc.cc) returns it.
-2. A4 control route: `ControlRequest::bound`, `WaitBound::control_entry()` (request_budget from the head's arrival
-   at the control socket); server.cc `route` takes `until = r.bound.deadline()`.
-3. A4 root reads (D6): Group's reads go through `read_by(fn, token)`; `applied_until(fn, until)` arms a
-   `task::deadline` on the group's loop (`Groups::scheduler_of`) under the loop's stop (`Groups::stopping`).
-   `RootRecords::index_at/paths/tombstones/replace_attributes` take `until`; `ShardMap::answer` takes the lookup's
-   `until`, the placement RPC passes `rpc_entry(*call).deadline()`. Refresh, repair, a node record's re-read and the
-   open's read take the stop alone. `cluster_record` keeps its own read by the stop: open row (Blocked on).
-   Test seam `membership::held_read` (a token-ended hold before each leader read).
-4. Allowlist: the six edits plus a row for HeldRead's mutex (membership_root.h ×2). async_check --strict local: 0
-   unclassified.
-5. CMake: request_deadline_waits, _selftest, _census under Clang and Ninja; root_read_deadline in cluster_server.
-6. D238 (owner's W4 ruling): test_node's late-write case re-based (release at 5 s, within the write's 8 s deadline;
-   checks PUT_ANSWER 2xx), and a new case: release at 10 s answers 503, exit 0, nothing abandoned.
-7. Gate rows for the merged-in waits (ca_replace.cc ×2, cert_renewal.cc ×3, node.cc ca_local ×4).
+| Site | Before | After |
+|---|---|---|
+| membership_root.cc `Group::paths` | unread: `vector{}` | `optional<vector>`, nullopt (C1) |
+| membership_root.cc `RootRecords::paths` (`run` fallback) | `vector{}` | nullopt |
+| shard_map.cc `ShardMap::answer` paths | engaged `PlacementAnswer` with no paths | `done(nullopt, false)`, as tombstones (C1) |
+| shard_map.cc `ShardMap::indexes` (ShardMapView; ServerMap, StaticShardMap) | `value_or({})`; ServerMap always `{}` | removed: no production caller; its test reads `paths` |
+| shard_map.cc `lookup_from`, `ShardMap::paths`, `index_paths` | pass the engaged empty list | nullopt reaches them; unchanged |
+| search_views.cc pattern source, server.cc `move_schemas`, pool.cc registration | handled nullopt; empty reached them as an answer | 503 / throw, port stays closed / not registered: unchanged code |
+| joins.cc `Joins::issue` | unread: "the root holds no CA yet" + `found()` | "the root leader did not read its cluster record in time", no `found()` (C2) |
+| joins.cc `Joins::mint` | unread: `found()` then nullopt | nullopt, `found()` only when read with no CA |
+| joins.cc `Joins::list`, node.cc `ca_status`, `ca_replace`, `ca_record`, server.cc mint route | nullopt / 503 / retry before `until` | checked, unchanged |
+| node.cc CA driver hook, ca_replace.cc `record` | decides only on `r && !cas.empty()` | checked, unchanged |
+| `Group::tombstones`, `ShardMap::tombstones`, index_delete.cc reconcile | nullopt; asks again | checked, unchanged |
+| `Group::index_at`, `replace_attributes`, `ShardMap::answer` record/attributes, `read_of`, `shards`, `stamped`, `read_index`, manager.cc `replace`, index_delete.cc acks | `RootRead`/`AttributesAnswer` unknown, nullopt | checked, unchanged |
+| `Group::read` (RootSnapshot) | exception: leader 0 (not ready); stop token only | checked, unchanged |
 
-Local runs (quiet light): root_read_deadline OK (node 1: unknown in 302 ms; node 2: 301 ms; one held read ended by its
-token each); 65 cluster ctests (shard_map, parity_placement, rpc, route, server socket/handoffs/paths/placement)
-pass; both test_node cases OK; control case OK (8.1 s, `no root leader answers`); gate 225 matches, 167 rows, one
-failure: the cluster_record open row; census before its EXPECTED update: only membership_root.cc's +1 armed
-deadline and +1 deadline token.
+Local (quiet light): paths_deadline (nothing in 301 ms at node 1, 303 ms at node 2), join_record_unread (refused
+"unavailable: the root leader did not read its cluster record in time" in 302 ms), and 36 neighbors (record and
+root read deadlines, paths, placement, join, first_token, every cluster_shard_map case) pass; gate 225 matches,
+168 rows, 0 failures; self-test 24 cases, 0 failures. Mutants: mutant/request-deadline/paths-empty
+(Xapiand:a6daa3e45), mutant/request-deadline/join-no-ca (Xapiand:07dc92da3).
+
+Tests (test_cluster_node.cc): `paths_deadline` (C1: control reads ["d"]; held, node 1 and node 2 answer nullopt;
+`FAIL paths_deadline` on an engaged list), `join_record_unread` (C2: node 1's `Joins::answer` with its record read
+held past 300 ms is refused unavailable naming the unread record; `FAIL join_record_unread` on "no CA").
+`Node::joins()` and `Joins::answer` public for it. C3: the W1 paragraph cites consensus driver_waiters.h.
+C5 (joins.cc:151's fixed 10 s): hunt row, left.
+
+Round 10 at Xapiand:157341a98 (cluster_record by `until`) and round 9 at Xapiand:194a29c88 (A3 N-g, A4 control and
+root reads, D238): request-deadline-history.md and the Evidence table.
 
 ## Next
 

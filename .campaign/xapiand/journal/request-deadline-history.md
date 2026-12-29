@@ -201,3 +201,44 @@ Next:
 - W1 (lead ruling 3): met by the token `caught_up` passes; the apply after the probe never parks (consensus settles a
   read only once applied >= read index; strata reports applied after its apply). Note: request-deadline.md "The
   apply after a read's probe".
+
+## Rounds 9-10 (moved from the journal in round 11)
+
+
+Round 10 at Xapiand:157341a98 (the lead's option (a) for cluster_record):
+1. `RootRecords::cluster_record(until, done)`, required; its read by `applied_until` (until or the loop's stop).
+2. Callers: server.cc's control routes pass `r.bound.deadline()` to Node's `ca_status`, `ca_replace`, `ca_record`,
+   `mint_token`, `list_tokens` (each takes `until`), and on to Joins' `mint`, `list`; the join RPC passes
+   `rpc_entry(*call).deadline()` to `issue`; a joiner's transport ask (`Joins::request`) and the CA driver's hook
+   `unrequested.deadline()`.
+3. Gate: the open row is gone (the read goes through `read_by`'s row, its text extended); rows for the two
+   `unrequested` sites; `driver().state(` ×6. Self-test's D4 anchor moved to joins.cc's await_asio lambda.
+4. Test `cluster_server_record_read_deadline` (test_cluster_node.cc): each root read held 3 s in the seam;
+   list_tokens, mint_token, ca_record at node 1 answer nothing in 300-302 ms, one read ended by its token each.
+   Mutant mutant/request-deadline/record-stop (Xapiand:b23362399): the read by the stop alone.
+Local (quiet light): record_read_deadline, root_read_deadline, join, first_token, cert_renewal issued pass; gate 225
+matches, 168 rows, 0 failures; self-test 24 cases, 0 failures.
+
+Round 9 at Xapiand:194a29c88 (master 43ab64563 merged at 3f969c04f, no conflicts):
+1. A3 N-g: consensus pin 9093b49 to main 1f288fc (CI green there, run 52337666527; it holds ab917c9).
+   `ServerCall::deadline()` keeps `lane::Incoming::deadline`; `rpc_entry(call)` (now in rpc.cc) returns it.
+2. A4 control route: `ControlRequest::bound`, `WaitBound::control_entry()` (request_budget from the head's arrival
+   at the control socket); server.cc `route` takes `until = r.bound.deadline()`.
+3. A4 root reads (D6): Group's reads go through `read_by(fn, token)`; `applied_until(fn, until)` arms a
+   `task::deadline` on the group's loop (`Groups::scheduler_of`) under the loop's stop (`Groups::stopping`).
+   `RootRecords::index_at/paths/tombstones/replace_attributes` take `until`; `ShardMap::answer` takes the lookup's
+   `until`, the placement RPC passes `rpc_entry(*call).deadline()`. Refresh, repair, a node record's re-read and the
+   open's read take the stop alone. `cluster_record` keeps its own read by the stop: open row (Blocked on).
+   Test seam `membership::held_read` (a token-ended hold before each leader read).
+4. Allowlist: the six edits plus a row for HeldRead's mutex (membership_root.h ×2). async_check --strict local: 0
+   unclassified.
+5. CMake: request_deadline_waits, _selftest, _census under Clang and Ninja; root_read_deadline in cluster_server.
+6. D238 (owner's W4 ruling): test_node's late-write case re-based (release at 5 s, within the write's 8 s deadline;
+   checks PUT_ANSWER 2xx), and a new case: release at 10 s answers 503, exit 0, nothing abandoned.
+7. Gate rows for the merged-in waits (ca_replace.cc ×2, cert_renewal.cc ×3, node.cc ca_local ×4).
+
+Local runs (quiet light): root_read_deadline OK (node 1: unknown in 302 ms; node 2: 301 ms; one held read ended by its
+token each); 65 cluster ctests (shard_map, parity_placement, rpc, route, server socket/handoffs/paths/placement)
+pass; both test_node cases OK; control case OK (8.1 s, `no root leader answers`); gate 225 matches, 167 rows, one
+failure: the cluster_record open row; census before its EXPECTED update: only membership_root.cc's +1 armed
+deadline and +1 deadline token.
