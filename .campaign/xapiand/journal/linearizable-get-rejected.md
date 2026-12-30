@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: working: find the reject reason
+State: ready for review
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,16 +21,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   reason named in the error, status unchanged): F1's repro, 660 of 2447 linearizable gets 500, first at 5.5 s
   before the first fault at 8.1 s, at all three nodes; every logged refusal "refused the read: not the leader"
   (NotLeader; no other reason). The job exits 1 by design (its script fails on any 500).
-- Fix (uncommitted at this entry): read_refusal(reason, leader) in shard_group.cc/.h, the one mapping both barriers
+- Fix (b98d8b213): read_refusal(reason, leader) in shard_group.cc/.h, the one mapping both barriers
   use: NotLeader/NotReady -> NotLeader (busy, 503, relayed as not_leader); Busy/LogFull/LeaderMustTransfer -> busy
   (503; every 503 gets Retry-After, search_views.cc:4352); the rest errc::internal naming the reason.
 - Test: tests/test_linearizable_rejected.cc (each reason through read_refusal and catch_http_errors; both barriers
-  at a replica of a 3-voter group whose peers never answer -> NotLeader 503). Iterating its build in the worktree.
+  at a replica of a 3-voter group whose peers never answer -> NotLeader 503). Both TUs compiled locally; the test's
+  first run is its A2 job (lead: builds over ~5 min go as jobs).
 
 ## Next
 
-1. Build and run test_linearizable_rejected locally; commit fix + test; State "ready for review"; submit A2
-   (test at head) + A2 fails-without (test at fee31f6cc, the probe commit, with the test file), A3 (f1_repro at head).
+1. Jobs: A1 (a1_reason.sh at fee31f6cc), A2 (test_job.sh at head), A2 fails-without (mutant_job.sh: the fix
+   reverted by perl in the job, then the test), A3 (f1_repro.sh at head). Scripts in
+   ~/.scratch/xapiand/linearizable-get-rejected/.
 
 ## Blocked on
 
