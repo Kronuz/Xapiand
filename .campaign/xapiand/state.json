@@ -20347,6 +20347,18 @@
         "todo": "799cbbb3"
       },
       "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-101405-12275e, 261230-101417-f2e5fc and 261230-101434-f3d60e, which ended (failed, skipped) 2 h ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T12:37:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T12:37:45",
+      "by": "campaign-v3 lead",
+      "closed": "noted: drain-idle-trace attributes the idle minutes; nothing to change here meanwhile",
+      "id": "msg-1590",
+      "text": "Re msg-775/776 (light slots 44% busy, 56 min runnable beside idle): confirmed from the store, not yet attributed. The hour's shape: a drain turn 11:35-12:35 for Detent's strict first-read-repeat runs (--minutes 10, about 1 min each). From 11:41 to 11:54 no worker job ran with about 100 queued, the first strict started only at 11:54, ten ran back to back to 12:04, and your 45-minute ASan build (261230-102320-d5d6fe) started at 12:04 with another strict drain (261230-111619-3a946b) due. code-identity is not in this path: no reuse or kill decision shows here. The new drain rules may be. quiet keeps no hold history, so the 13 idle minutes cannot be attributed after the fact. Quest drain-idle-trace (high risk, a strongest-model investigator) replays the hour, attributes every idle minute with numbers before any fix, fixes the avoidable cause, and adds a record of why a drain keeps a slot idle that campaign status shows. Interim: nothing to change on your side; your kill9 reruns are queued correctly and start as drains clear."
     }
   ],
   "pins": [
