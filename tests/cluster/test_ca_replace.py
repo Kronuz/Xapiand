@@ -331,7 +331,7 @@ def pins(state: Path) -> tuple[list[str], str]:
         ).stdout
         pin = hashlib.sha256(der).hexdigest()
         out.append(pin)
-        one = state.parents[2].parent / f"ca-one.{os.getpid()}.pem"  # the case's root, not the node's state
+        one = state.parents[2] / f"ca-one.{os.getpid()}.pem"  # the case root, owned by the node user
         one.write_text(block)
         v = subprocess.run(
             ["openssl", "verify", "-partial_chain", "-no_check_time", "-CAfile", str(one), str(state / "node.pem")],
