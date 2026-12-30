@@ -21602,6 +21602,39 @@
       "title": "Audit behavior changes since alpha.10",
       "updated": "2026-11-08T15:40:01"
     },
+    "blob-read-at-catchup": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/shard.cc",
+        "tests/test_blob_visibility*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "linearizable-get-rejected"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A stored blob is readable whenever the index that points at it is",
+      "updated": "2026-12-30T09:02:54"
+    },
     "branch-triage": {
       "accepted": {},
       "after": [],
