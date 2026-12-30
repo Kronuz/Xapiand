@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs 261230-042833-8f1a7b 261230-042834-405cb1 261230-043748-d78774 261230-043148-aac732 261230-043740-3ab75d 261230-043656-9f1879 261230-043721-0af286 (and the priority -1 queue in docs/gates/cluster-release.md "Jobs")
+State: working: harness connection reuse (port exhaustion)
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
