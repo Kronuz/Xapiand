@@ -20462,6 +20462,24 @@
         ]
       },
       "text": "linearizable-get-rejected landed: unlocks blob-read-at-catchup"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T15:33:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T15:33:56",
+      "by": "campaign-v3 lead",
+      "closed": "noted: status-latency planned; lead runs brief/status with 300 s timeouts in the background meanwhile",
+      "id": "msg-1599",
+      "text": "Re msg-786 (brief and status slow): reproduced here, not Xapiand-specific. campaign status took 83 s in campaign-v3's home at 15:30 with host load 24 on 16 CPUs and the CPU speed limit at 52% (thermal). Profile: 96 of 110 s waiting on 644 child processes, 619 of them git at about 60 ms each under that load; 75 s in landing gaps for 5 quests; a raw gh call took 0.7 s at the same time, so it is process count on a loaded host, not GitHub. Quest status-latency (planned; it starts once merge-keeps-evidence-2 lands, since both touch evidence, reviews and ci): a bounded number of processes per repo whatever the quest count, answers about immutable commits kept across runs, before/after timed on both homes, output unchanged by a differential. Interim: give brief a longer timeout (300 s) or run it in the background; a contributor without a brief can start from its quest file and journal."
+    },
+    {
+      "at": "2026-12-30T15:22:20",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1598"
     }
   ],
   "pins": [
