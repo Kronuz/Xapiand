@@ -1,6 +1,6 @@
 # msgpack-map-pool-footprint: journal
 
-State: ready for review
+State: waiting on jobs 261230-013416-75e22f 261230-013418-1af90e 261230-013439-7f393b 261230-013421-9e14f1
 Quest: .campaign/xapiand/quests/msgpack-map-pool-footprint.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -42,10 +42,18 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-011145-0e5d77 (msgpack_alloc at 9da6dbd); fails-without 261230-011150-2d5dbd (floor-8 mutant) |
-| A2 | 261230-011205-83c3e6 (strict, c3a7b36 vs 9da6dbd, 5 rounds) |
-| A3 | 261230-011209-4d7dc9 (suite) |
+| A1 | 261230-013416-75e22f (msgpack_alloc at 16e67a8); fails-without 261230-013418-1af90e (floor-8-r2 mutant, msgpack:mutant/msgpack-map-pool-footprint/floor-8-r2) |
+| A2 | 261230-013439-7f393b (exclusive, c3a7b36 vs 16e67a8, map build and lookup rows, 15 rounds) |
+| A3 | 261230-013421-9e14f1 (suite at 16e67a8) |
 | A4 | CI on the pushed branch |
+
+Examined at 9da6dbd (superseded by the test reorder in 16e67a8): A1 261230-011145-0e5d77 passed; mutant
+261230-011150-2d5dbd failed, but at the puts' chunk count, not the bound (hence 16e67a8 runs the bound first);
+suite 261230-011209-4d7dc9 passed (18 of 18); strict full bench 261230-011205-83c3e6 and focused 261230-013022-9b1b2c:
+per-round ratios spread 0.75-1.27 on every row, unchanged rows included (write, hash), so strict was too noisy
+here; medians: med build 1.016, lookup3 med 0.903, large 0.868, wide 0.979, small 1.124 (lookups do no
+allocation and the same probes: code layout or noise; the exclusive job decides). 261230-012932-ddcf32 failed to
+start (slot's build dir incomplete); rerun --fresh.
 
 ## Result
 
