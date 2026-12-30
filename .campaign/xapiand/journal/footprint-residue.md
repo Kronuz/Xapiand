@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working: round 4, name the sites
+State: waiting on jobs 261230-101405-12275e 261230-101417-f2e5fc 261230-101434-f3d60e (the Region's speed A/B)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,30 +49,38 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Not pushed: CI run 52729522188 is in progress at 5565920c8 (the lead's push); a journal push would cancel it.
   Push with the doc commit that carries the tables.
 
+- Round 4 (lead's ruling, 12-30): the Region fix reverted with its test (Xapiand:fdbf7ee12; src/ and tests/ equal
+  master's, the branch carries only the msgpack 6893226 pin); its mutant ref refs/mutants/footprint-residue/region
+  stays, no longer evidence. Doc Xapiand:17d5a9a66: the fix as tried and measured, the relief table, and "Where the
+  gap's bytes are" (MSL 261230-071348-e665f7 by site, scripts msl_snap.py and msl_gap.py in
+  ~/.scratch/xapiand/footprint-residue/r4/). Sites of head over e5864abe0 at the peak: pending documents +9.5 MiB
+  (Region::block 21.7 + intern/add_posting 3.1 against e586's intern/add_posting/append_write 15.3; S3,
+  f26cd00ee..a9e1c7603); MsgPack::_init_map +3.4 (pin c3a7b36, 43078e009; 6893226 leaves it); body zone +1.7 (same
+  pin, level in an earlier probe); TurnLog::stage +1.0 (journal pin unchanged); misc +2.9; index builders +9.6 at
+  the peak snapshot but -1.6 at the run's max (phase); journal maps -9.2 (file-backed).
+- Speed A/B of the Region site: exp Xapiand:04c5ff6bd (ref refs/exp/footprint-residue/heapdocs, never for landing:
+  prepares copy each document onto the default resource, so the Region stays empty), builds 261230-101405-12275e
+  (head fdbf7ee12) -> 261230-101417-f2e5fc, exclusive 261230-101434-f3d60e (head, e586, heapdocs; 7 rounds; out
+  ~/.scratch/xapiand/footprint-residue/heap-r4; summary at the log's end).
+
 ## Next
 
-1. Done (see Doing): MSL probe 261230-071348-e665f7 (e586, master, head; 2 rounds, out ~/.scratch/xapiand/footprint-residue/
-   probe-msl-r3): live MiB by site and size class at the peak snapshot (`python3 msl_cmp.py <out> e586 master head`
-   and `msl_zone.py <files>`, run from ~/.scratch/xapiand/footprint-regression/). The 15.5 MiB gap is bytes in use
-   (doc "What the remaining gap is"): name its sites. Prior MSL at 2e8125e90 had Region::block 18.8 MiB live medium
-   against e586's pending documents in small allocations (~16.7), so check whether the Region holds more than the
-   pending documents (block tails, a generation kept longer) or the gap is elsewhere (msgpack map pools, bodies).
-2. When relief probe 261230-080259-89ce91 ends (after build 261230-080249-11d3b1): `python3 fp_summ.py relief-r3 head
-   e586 relief0 relief250 relief1000` in ~/.scratch/xapiand/footprint-residue/. It prices giving freed pages back
-   (`malloc_zone_pressure_relief` after a Region release, exp Xapiand:41685a85c, ref refs/exp/footprint-residue/relief,
-   never for landing as is): footprint against docs/s. Exclusive, so its docs/s counts.
-3. Then: a fix in handler.{h,cc} with a bound test and mutant if a site in the file set holds the gap; otherwise
-   Blocked on with the numbers and options (relief is a speed-for-memory policy: the lead's).
-4. Linux A2 (document-gate's VM is cluster-gate's lane: 261230-042834-405cb1 running there, more queued): resubmit
-   the three builds and three measure jobs with --after cluster-gate's VM jobs once the macOS answer is in.
+1. When 261230-101434-f3d60e ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
+   bytes are" as the Region site's price (heapdocs/head footprint and docs/s), and into Blocked on.
+2. The map-pool site's speed: an A/B needs a msgpack branch reverting msgpack:6f010cc on 6893226 (not cheap: a pin
+   build); footprint-regression's light run had the pin's step within noise (9,160 against 9,467 docs/s).
+3. Linux A2 waits on the owner's decision below (document-gate's VM lane).
 
 ## Blocked on
 
-- Lead: harness/async_allowlist.tsv (outside the file set) needs a row for the Region's spares lock, or CI's
-  async_check --strict stays red. Proposed row (tabs):
-  `src/database/handler.cc  mutex  (lock_guard lk|unique_lock spares_lk)\(spares\.mutex\)  allow  2  Region's spares
-  (released 64 KiB blocks, process-wide): O(1) pop in block(), a bounded push/trim in release(); CPU only, no I/O,
-  never held across an await (footprint-residue A1)`. Option: widen the file set to that file and I add it.
+- Owner (through the lead): A2 cannot be met by the Region fix; the gap is bytes in use. Per site, options:
+  1. Pending documents in the Region (+9.5 MiB, S3): (a) keep, A2 amended to "e586 + the Region's ~10 MiB";
+     (b) documents back on the heap (one line, exp 04c5ff6bd) if its A/B shows no speed loss; (c) a smaller
+     pending bound for region-held documents (PENDING_BYTES 8 -> ~5 MiB per shard), costs batch size.
+  2. Map pools (+3.4 MiB, msgpack c3a7b36): keep (one pool per map is S1's design), or a msgpack follow-up.
+  3. Relief (malloc_zone_pressure_relief, all zones): 250 ms spacing -8.7% footprint for -4.9% docs/s; every release
+     -45% for -15%: a policy, not a fix.
+  Recommendation: pending the heapdocs A/B; if heapdocs costs under 2% docs/s, (b) closes most of the gap.
 
 ## Evidence
 
@@ -85,12 +93,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | build-test is CI's (ci:Build + unit + smoke) on the pushed branch; fails-without: 261230-040424-4c0104 (test_handler_region at the mutant Xapiand:300186cab) |
+| A1 | not met: the Region fix is reverted by the lead's ruling (Xapiand:fdbf7ee12); 261230-040424-4c0104 tested the reverted code |
 | A2 | not met (interim): 261230-042856-b84da6 (exclusive macOS, 7 rounds) head 151.6-171.9 (157.5) MiB against e5864abe0 136.9-151.8 (141.2) and master 157.6-173.1 (163.6), head/master 0.960 paired; Linux not run (261230-043426-564cd0 failed: the VM is in use, its 5 successors skipped) |
 | A3 | 261230-042856-b84da6: head/master docs/s 0.992 (0.981-1.066), mix p50 1.031, p99 0.995, paired by round |
 | A4 | CI, after the push |
 
-Other jobs: probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
+Other jobs: round 3's relief probe 261230-080259-89ce91 and its build 261230-080249-11d3b1, MSL 261230-071348-e665f7, both in the doc; probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
 master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
 
 ## Result
@@ -107,3 +115,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Spares are process-wide (C-wiki's load is 4 clients' RESTOREs of 1,000 docs, one indexer each), bounded by the
   live regions' bytes rather than a constant: they serve regions in flight and vanish at idle.
 - Give-back (madvise) not taken: reuse bounds the pages without syscalls or refaults; revisit if A2 falls short.
+- Round 4: the two rulings above describe the reverted fix (Xapiand:fdbf7ee12) and no longer apply. The mutant ref
+  and the exp refs (relief, heapdocs) stay as records; nothing on the branch uses them.
+- The heapdocs A/B leaves master out (exclusive jobs cap at 10 minutes); head fdbf7ee12 is master's src plus the pin.
