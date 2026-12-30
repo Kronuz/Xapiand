@@ -14,7 +14,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
 (CI green at the landed commit) when no job can show it.
 
-- A1 The cause is named at file:line with a repro (a job that shows the 504 in the window, or the code path that makes it), and whether it is the product or the test.
+- A1 [artifact] The cause is named at file:line with a repro (a job that shows the 504 in the window, or the code path that makes it), and whether it is the product or the test: the journal's Diagnosis (the 504 is rare, seen once; the test before the fix passed 20 of 20 in 261229-235500-f772ef, so the code path is the repro).
 - A2 The fix: a product fix with a test that fails without it, or a test that derives the expected status from the call; either way cluster_process_routing passes 20 of 20 beside the suite (one job, `--cpus 8`).
 - A3 The suite passes at the landed code; [ci] CI green.
 
