@@ -110,9 +110,46 @@ lead's.
 | R8 | 3 VMs (the same guests); the final Xapian release v1.0.0-alpha.11 (D195, tag `v1.0.0-alpha.11`) built for Linux in document-gate's VM with its Xapian dependency; five interleaved trials per row, one `exclusive` job of at most 10 minutes per trial pair | Partial: the VM tier's multicast L2 exists and section 1 cites the old cluster's discovery; missing are an ingest/search/aggregation driver that runs against both clusters on the guests, and the alpha.11 Linux build |
 | R10 | One process node with 10^4 groups (no VMs), plus 3 to 5 VMs for keepalives against the node count; one `exclusive` job of at most 10 minutes per row, about 10 rows | Partial: `harness/cluster/start_store_bench.cc` (the start store per index) and `found_bench.cc` (founds per second) exist; the per-group memory, descriptor and idle-CPU sampler, the turn-log census and the keepalive counter are missing; `placement`'s root-cost rows live in strata's placement tests |
 
+## Jobs
+
+Queued at Xapiand:2efe4c7df (the gate head). Builds land outside the checkouts, in
+`~/.scratch/xapiand/cluster-gate/` (a critical quest's jobs run in fresh checkouts, so a later job cannot
+read an earlier one's build directory).
+
+| Job | What | For |
+|---|---|---|
+| 261230-004504-60cad8 | Host build of the head | R1, R2 |
+| 261230-010415-c4925d | `run.sh check --nodes 3`, then `5` | R1 |
+| 261230-003926-11b6ac | Linux build of the head (`gate.sh linux`) | R1, R2 |
+| 261230-003937-4b56d3 | `gate.sh vm-check 3`, then `5` | R1 |
+| 261230-003941-e8d2b1 | `gate.sh stalejournal` | A13 |
+| 261230-010240-48df13 | Probe of finding F1 | F1 |
+| 261230-005624-c651c4, 261230-005625-754f14 | Fuzz builds: Xapiand `-DFUZZ=ON`; consensus at 1f288fc1 | R9 |
+
+R2/R3 `kill -9`, 6 seeds a job, priority -1: 261230-004516-1949b0 (seeds 1-6), 261230-004519-02c409 (seeds 7-12), 261230-004523-cc6e19 (seeds 13-18), 261230-004526-917225 (seeds 19-24), 261230-004531-8c566a (seeds 25-30), 261230-004535-824a47 (seeds 31-36), 261230-004538-f693a5 (seeds 37-42), 261230-004542-d9441d (seeds 43-48), 261230-004546-7b4caf (seeds 49-54), 261230-004550-584afc (seeds 55-60), 261230-004553-f64fdf (seeds 61-66), 261230-004558-f0e21a (seeds 67-72), 261230-004602-31db62 (seeds 73-78), 261230-004605-6e9389 (seeds 79-84), 261230-004608-94558b (seeds 85-90), 261230-004612-e472fc (seeds 91-96), 261230-004616-e70983 (seeds 97-102), 261230-004621-04c344 (seeds 103-108), 261230-004625-83f140 (seeds 109-114), 261230-004629-e569ff (seeds 115-120), 261230-004633-4aea0e (seeds 121-126), 261230-004638-29b610 (seeds 127-132), 261230-004643-eaa8b4 (seeds 133-138), 261230-004647-31afce (seeds 139-144), 261230-004652-3efd8a (seeds 145-150), 261230-004656-241af0 (seeds 151-156), 261230-004701-a4e8aa (seeds 157-162), 261230-004706-0b2165 (seeds 163-168), 261230-004711-56ed8f (seeds 169-174), 261230-004715-d328be (seeds 175-180), 261230-004720-d65b33 (seeds 181-186), 261230-004724-664b45 (seeds 187-192), 261230-004728-f401f1 (seeds 193-198), 261230-004730-673cd5 (seeds 199-200).
+
+R2/R3 `SIGSTOP`, 6 seeds a job, priority -1: 261230-004733-5a3419 (seeds 1-6), 261230-004736-34d5d4 (seeds 7-12), 261230-004739-66b017 (seeds 13-18), 261230-004742-9715aa (seeds 19-24), 261230-004745-108f5b (seeds 25-30), 261230-004748-382e1c (seeds 31-36), 261230-004750-230129 (seeds 37-42), 261230-004753-ccd516 (seeds 43-48), 261230-004756-1dc267 (seeds 49-54), 261230-004758-3d52c0 (seeds 55-60), 261230-004801-99e5bc (seeds 61-66), 261230-004804-afa28f (seeds 67-72), 261230-004807-d17ba2 (seeds 73-78), 261230-004810-adc072 (seeds 79-84), 261230-004812-837069 (seeds 85-90), 261230-004815-947cad (seeds 91-96), 261230-004817-66a22a (seeds 97-102), 261230-004820-39edb9 (seeds 103-108), 261230-004822-a6aa21 (seeds 109-114), 261230-004825-90854a (seeds 115-120), 261230-004828-0fd5ae (seeds 121-126), 261230-004831-e4c266 (seeds 127-132), 261230-004834-eae6bf (seeds 133-138), 261230-004837-1ec7ac (seeds 139-144), 261230-004840-62246f (seeds 145-150), 261230-004843-3f2b81 (seeds 151-156), 261230-004846-92dc01 (seeds 157-162), 261230-004848-158dda (seeds 163-168), 261230-004851-688f04 (seeds 169-174), 261230-004853-5723e9 (seeds 175-180), 261230-004856-1a6719 (seeds 181-186), 261230-004858-f7315f (seeds 187-192), 261230-004900-22b0a1 (seeds 193-198), 261230-004902-92a85e (seeds 199-200).
+
+R2 VM power loss, one seed a job, priority -1: 261230-004327-97d9a8 (seed 1), 261230-004330-08bf79 (seed 2), 261230-004332-895589 (seed 3), 261230-004334-dc216a (seed 4), 261230-004337-22f7b7 (seed 5), 261230-004339-1c76d1 (seed 6), 261230-004341-c15291 (seed 7), 261230-004343-0099e5 (seed 8), 261230-004346-15e91b (seed 9), 261230-004348-b610e0 (seed 10), 261230-004350-10d46d (seed 11), 261230-004353-e298e6 (seed 12), 261230-004355-9154fc (seed 13), 261230-004357-ca25bf (seed 14), 261230-004400-68fc8b (seed 15), 261230-004402-ca2df4 (seed 16), 261230-004404-762fe2 (seed 17), 261230-004407-32bd51 (seed 18), 261230-004409-d086cf (seed 19), 261230-004411-e94f66 (seed 20).
+
+R9 fuzz, priority -1: 261230-005842-b90a99 (`fuzz_rpc_methods` part 1), 261230-005854-95f20b (`fuzz_index_pattern` part 1), 261230-005907-d748ce (`consensus_fuzz_rpc` part 1), 261230-005942-af0573 (`fuzz_rpc_methods` part 2), 261230-005944-c02d05 (`fuzz_rpc_methods` part 3), 261230-005946-5c8857 (`fuzz_rpc_methods` part 4), 261230-005948-1c6c10 (`fuzz_rpc_methods` part 5), 261230-005950-1f1da3 (`fuzz_index_pattern` part 2), 261230-005952-6a5ee1 (`fuzz_index_pattern` part 3), 261230-005954-3b53bc (`fuzz_index_pattern` part 4), 261230-005957-2b1cad (`fuzz_index_pattern` part 5), 261230-005959-fc4bd7 (`consensus_fuzz_rpc` part 2), 261230-010001-765643 (`consensus_fuzz_rpc` part 3).
+
+The partition tier on 3 VMs (`gate.sh vm-faults --tier partition`, 5 seeds a job, 40 jobs) is held until
+261230-003937-4b56d3 shows `GuestCluster` driving guests.
+
 ## Findings
 
-None yet.
+**F1.** A `linearizable` get-by-id answers `500 Internal Server Error` with "Dispatching HTTP request: consensus
+call rejected" in the node log. The harness smoke (kill9 seed 1, 20 s, on footprint-regression's host build: master plus that quest's change) saw 1,171 of 3,109 `linearizable` reads
+answer 500, the first 2.5 s before the first fault, at every node; writes in the same windows answered 503. A
+refused consensus call is a retryable unavailability (503 with `Retry-After`, as writes answer), not a server
+error. The history checker counts a 500 as unknown, so R2 is unaffected. Repro: job 261230-010240-48df13 at
+the gate head (master's product code). For the lead: a quest; this gate fixes nothing.
+
+**F2 (the gate's configuration, the lead's).** The quest's `cluster` check runs `harness/run_all.sh cluster`, a
+layer `run_all.sh` does not have: `campaign verify` job 261230-003907-7ca8ce exits 2 ("unknown layer: cluster")
+after its build. `cluster` replaced that command with `run.sh check --nodes 3` and `--nodes 5` (2026-11-21);
+R1's process rows run that command as job 261230-010415-c4925d.
 
 ## Verdict
 
