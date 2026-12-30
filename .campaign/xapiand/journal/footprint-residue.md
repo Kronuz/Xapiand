@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working: Region
+State: ready for review
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,12 +12,17 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
+- Fix at Xapiand:7311eadd5: a released Region's 64 KiB blocks become process-wide spares, taken before the
+  heap by the next regions; spares <= live regions' bytes after every release, none at idle; ASan poisons
+  spares. Test tests/test_handler_region.cc. Mutant Xapiand:300186cab (ref refs/mutants/footprint-residue/region,
+  worktree ~/.scratch/xapiand/footprint-residue/mutant): release frees every block.
 - Round 1 (Region only; msgpack-map-pool-footprint's pin and A2 come after it lands): find the Region's
   freed-dirty mechanism, fix it (A1), strict A/B for A3, suite, doc row.
 
 ## Next
 
-1. Probe malloc zones for the Region's 64 KiB blocks; pick the fix.
+1. Round 1's jobs: fix build, strict A/B (A3, interim A2 reading), suite (A1), mutant (A1 fails-without).
+2. After msgpack-map-pool-footprint lands: its pin, A2's full A/B (e5864abe0, master, fix) and Linux memory.peak.
 
 ## Blocked on
 
@@ -44,4 +49,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Reuse over small-zone blocks: a probe (~/.scratch/xapiand/footprint-residue/fp2.c: 8 MiB generations by 4
+  threads, freed by a fifth, two live, mixed churn) peaks at 26.6 MiB with 64 KiB blocks and 63-74 MiB with
+  8-32 KiB ones (small zone, <= 32 KiB on this host); sizing for the small zone is worse, not better.
+- Spares are process-wide (C-wiki's load is 4 clients' RESTOREs of 1,000 docs, one indexer each), bounded by the
+  live regions' bytes rather than a constant: they serve regions in flight and vanish at idle.
+- Give-back (madvise) not taken: reuse bounds the pages without syscalls or refaults; revisit if A2 falls short.
