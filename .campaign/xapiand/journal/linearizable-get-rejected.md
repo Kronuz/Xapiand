@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: waiting on jobs 261230-090158-e7602b 261230-090201-d3bc52 261230-090203-8a2358 (evidence round at 073a115f5)
+State: ready for review at 073a115f5
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -54,14 +54,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- Lead: A3's prefix 500 is another mechanism. A read=prefix GET of a blob at a replica just restarted after kill9
-  answered 500 "A stored blob's record ends before its locator's size" (src/database/shard_group.cc:200, errc::corrupt,
-  via src/database/shard.cc:1538 storage_read_blocking): the replica's index named a volume record its vol file did
-  not hold yet, and 76 ms later it did. Either the index view is published before the file set's write of the same
-  entry reaches the volume, or catch-up installs them in that order. Options: (a) a new quest on blob visibility at a
-  replica (index view vs file-set write order, D16); (b) a stopgap mapping a short record to a 503 (hides a real
-  corruption as retryable: not recommended). Recommend (a). The A3 script judges linearizable gets, as A3 states;
-  "zero 500s" holds only once (a) lands, so A3's row needs the lead's ruling on that clause.
+Nothing. The lead ruled A1 (the diagnosis artifact) and A3 (linearizable gets only; the prefix 500 is blob-read-at-catchup).
 
 ## Evidence
 
@@ -74,9 +67,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-051020-bbdc01 (a1_reason.sh at fee31f6cc, passed: every refusal NotLeader); cause at src/database/shard_group.cc:1112 (caught_up rethrew consensus::rejected) -> src/server/http_utils.h:146 (500) |
-| A2 | 261230-090158-e7602b (test at 073a115f5, pending); fails-without 261230-090201-d3bc52 (mutant at 073a115f5, pending) |
-| A3 | 261230-090203-8a2358 (F1 repro at 073a115f5, linearizable gets judged, pending); the prefix 500 clause: Blocked on |
+| A1 | `.campaign/xapiand/journal/linearizable-get-rejected.md`: "which caught only consensus::closed and rethrew consensus::rejected raw" (probe 261230-051020-bbdc01 at fee31f6cc: every refusal NotLeader) |
+| A2 | 261230-090158-e7602b (test at 073a115f5); fails-without 261230-090201-d3bc52 (fix reverted at 073a115f5) |
+| A3 | 261230-090203-8a2358 (F1 repro at 073a115f5: every linearizable get 200/404/503); the prefix read's 500 is blob-read-at-catchup's (lead ruling, quest A3) |
 | A4 | CI's, at the landed commit |
 
 Examined: 261230-051023-1fe096 (A2 round 1, failed: slot build error hidden by the script's pipe, script fixed),
