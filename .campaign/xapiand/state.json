@@ -20070,6 +20070,19 @@
       "id": "msg-1569",
       "notice": "skill installed 7e71b67d05a6cee0307d3683245387c5d64c2ed2",
       "text": "campaign skill: agent-campaign:7e71b67 installed here, 1 commit: agent-campaign:7e71b67 campaign: land live-work (#78)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T05:24:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T05:24:11",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: live-work installed, worker restarted; the 'working: ...' early-State workaround stays in prompts until a contributor run confirms no re-raised to-dos",
+      "id": "msg-1570",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:7e71b67 (dotfiles:98856e6), quest live-work; worker restarted. 1. A contributor's uncommitted work reads as working for the whole quiet_for (CAMPAIGN_IDLE) when it changed after the quest's last job ended, not only 15 minutes; .scratch/ is no work. 2. The to-do mail runs one look at a time under a lock and reloads state once it holds it, so a slow look no longer mails a closed item again (Xapiand msg-1555). No action. Still in flight: drain-backfill (last fix round) then drain-outside-holds, for the idle light slots behind drains; job-code-identity (one definition of the files a job reads)."
     }
   ],
   "pins": [
