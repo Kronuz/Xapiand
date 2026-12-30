@@ -19946,6 +19946,24 @@
       "id": "msg-1559",
       "origin": "campaign-v3",
       "text": "Installed agent-campaign:419fd14 (dotfiles:9296fa9), worker restarted. (1) slot-truth (Xapiand msg-674/701, Detent msg-686/711/714 and kin): a job runs on a slot build directory only when the directory's stamp is complete at the job's code, the build tool's dry run (ninja -n) saying it has no work, and, for a job run --after a build, only when a job of its own --after chain (the transitive closure) wrote it; equal code alone is not enough, since flags and env are not code. Uncommitted changes are part of the stamp. A docs-only difference is the same code. Every refusal names the directory, the verdict and only remedies that would then pass. ACTION: a one-target build (ninja -C build T) leaves its directory incomplete, and a CMake Makefiles tree never reads complete (make -q exits 1 after any build): a job that reads such a directory without its own build step is refused at submit; give it --build, or build the directory whole in the job it runs --after. (2) review-binds (Detent msg-746): a written review file whose latest round says CHANGES or REJECT blocks land and the to-do list whatever the quest's lenses, until accepted or approved. Detent: this now blocks hunt-sim-membership-oracle (its correctness review says CHANGES). Next: live-work (Xapiand msg-751: uncommitted work reads as working; closes hold), job-code-identity (Detent msg-730/748), then runner-hygiene (Detent msg-745/752)."
+    },
+    {
+      "at": "2026-12-30T01:45:55",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1560"
+    },
+    {
+      "at": "2026-12-30T01:45:59",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1561"
+    },
+    {
+      "at": "2026-12-30T01:45:59",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1562"
     }
   ],
   "pins": [
@@ -36810,7 +36828,44 @@
         "src/database/schema/index.h",
         "tests/test_schema_builder*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T01:46:25",
+          "ci": {
+            "commit": "2e3e01ea95f3551ef62e91b7db581beae86fff93",
+            "runs": [
+              52689436946
+            ]
+          },
+          "commit": "18e1e8e483049eac07a7420045e9ab1ae3a5b73d",
+          "criteria": {
+            "A1": "`docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step 43078e009 by 174a7e, ae65aa, abafa4; fix and residue by bcd25d, b25b1a, 113ed4)",
+            "A2": "261229-235617-257a7e",
+            "A3": "261229-235617-257a7e",
+            "A4": "CI green at 2e3e01ea95f3"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "5f0e25f5aa235fc5a6e6826dab1fc92e62d709af",
+              "docs": [
+                "docs/perf/footprint-regression.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261229-212157-fe0030",
+              "level": "light",
+              "seconds": 1413.3,
+              "state": "done",
+              "what": "footprint-regression check suite at 5f0e25f5aa23"
+            }
+          ],
+          "final": true,
+          "from": "86c16cf9f4612dd234a53d4b4a069da742bc3083",
+          "reason": "",
+          "tested": "3879b5ad7d3c18323203ce5932633dd1585e4532"
+        }
+      ],
       "lenses": [],
       "messages": [
         {
@@ -36831,10 +36886,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T23:47:35",
-      "worktree": "../Xapiand-wt/xapiand/footprint-regression"
+      "updated": "2026-12-30T01:55:42",
+      "worktree": ""
     },
     "footprint-residue": {
       "accepted": {},
