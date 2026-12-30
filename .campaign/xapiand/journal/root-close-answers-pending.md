@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261230-073807-a652b6 261230-073837-c58d59 261230-073839-e6d5be 261230-073842-ab2100 261230-073845-979c10 261230-073849-3f951b 261230-073852-6d878a 261230-073855-4c7971 261230-015546-1208bc (evidence round at a9ad1603f)
+State: waiting on jobs 261230-015546-1208bc and CI after the allowlist push (evidence round at a9ad1603f; harness/async_allowlist.tsv is not code its jobs test)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -23,6 +23,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - CI 52761171144 failed harness/async_check: node.cc's on_loop/drain waits (779, 785, 822, 850)
   unclassified, row 103's sleep count stale. Classifying them in harness/async_allowlist.tsv (lead's
   assignment; allowlist added to the file set).
+- Classified (Rulings 13): row 103's sleep count 2 -> 1 (drain()'s one sleep_for); a new [wait] allow row,
+  count 4, for on_loop's wait_until and drain's declaration and two calls. Local `async_check.sh --strict`
+  and `--strict --owed` (CI's commands): 608 hits, unclassified 0, owed 0, no stale row.
+- For the lead, seen in `campaign brief`, not examined (outside this assignment): 261230-083308-288abb
+  (seed-rejoin x100 at the head, A4) failed and is in no journal; 261230-073837-c58d59 (teardown tests,
+  A1-A3) failed at a00e4c9d7; the brief names 261230-083304-aa77ae for A1-A3.
 
 ## Next
 
@@ -130,3 +136,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    139023fc9 (5dc350) and at master 710ede62d (306f9c). Not reproduced on any side, so not attributed: neither
    shown ours nor shown pre-existing. The suite rerun at the head is the check; if it fails these again, the
    failure is the lead's to route (a not_leader during a link rotation under the full suite's load).
+13. async_check (CI 52761171144): node.cc's on_loop/drain waits and drain's sleep are allowed, not owed. Their
+   only callers are Node::quiesce and Node::unbind, reached from XapiandManager::join (main.cc's ManagerScope,
+   the main thread), Server::quiesce/unbind/stop, ~Server (cluster_server.reset() in join) and ~Node: never a
+   loop, and a wait on the loop it posts to would deadlock. Bound: the caller's deadline, the stop's one bound
+   from join (D16, D245); ~Node/~Server pass none (Rulings 5).
