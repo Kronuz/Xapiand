@@ -20480,6 +20480,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1598"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T16:04:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T16:04:21",
+      "by": "campaign",
+      "closed": "evidence passed (6abec1; mutants 000c46, 85cd4e FAIL); status=review, correctness reviewer launched",
+      "id": "msg-1600",
+      "settles": {
+        "todo": "3379f8d7"
+      },
+      "text": "to do, critical path first:\ntodo: review umask-state-dirs (its journal says waiting on jobs 261230-152521-6abec1 261230-152530-000c46 261230-152539-85cd4e; then launch its correctness review; new): `campaign set umask-state-dirs status=review`"
     }
   ],
   "pins": [
