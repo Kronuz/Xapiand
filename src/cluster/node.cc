@@ -839,7 +839,7 @@ bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
 	}
 	if (!draining_) {
 		// The closed node's own root, after the drain it served, by the same deadline; the loops still run.
-		if (root_ && closed_ && !root_->close(deadline)) {
+		if (root_ && closed_ && !root_->close()) {
 			root_left_ = true;
 			return false;  // left, as by quiesce(): it keeps the transport and the loops
 		}
