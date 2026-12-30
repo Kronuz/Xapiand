@@ -73931,9 +73931,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T15:49:37",
+      "updated": "2026-12-30T17:56:28",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
