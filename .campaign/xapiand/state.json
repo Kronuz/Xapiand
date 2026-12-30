@@ -60271,9 +60271,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T01:10:04",
+      "updated": "2026-12-30T01:10:07",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
