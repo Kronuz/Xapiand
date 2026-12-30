@@ -74726,6 +74726,39 @@
       "updated": "2026-11-23T06:03:51",
       "worktree": "../uinteger_t-wt/xapiand/uinteger-restructure"
     },
+    "umask-state-dirs": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/main.cc",
+        "tests/test_umask*",
+        "tests/cluster/test_umask*",
+        "tests/CMakeLists.txt",
+        "tests/cluster/CMakeLists.txt",
+        "docs/mechanisms/state-directories.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "a node starts under any umask: its state directories are private",
+      "updated": "2026-12-30T13:36:53"
+    },
     "unpin-after-kick": {
       "accepted": {
         "correctness": {
