@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: ready for review
+State: waiting on jobs 261230-051020-bbdc01 261230-051023-1fe096 261230-051038-afd571 261230-051040-eada46
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,7 +49,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261230-051020-bbdc01 (a1_reason.sh at fee31f6cc, pending); cause at src/database/shard_group.cc:1112 (caught_up rethrew consensus::rejected) -> src/server/http_utils.h:146 (500); reason NotLeader |
+| A2 | 261230-051023-1fe096 (test at b98d8b213, pending); fails-without 261230-051038-afd571 (mutant, pending) |
+| A3 | 261230-051040-eada46 (F1 repro at b98d8b213, pending) |
+| A4 | CI's, at the landed commit |
+
+Examined: 261230-044202-d38543 (probe at fee31f6cc, exit 1 by design: its script fails on any 500; 660 linearizable
+500s, all "not the leader").
+
+Messages: msg (lead, F1 located, one mapping for both barriers): done, read_refusal is the one place (R1).
+msg (lead, no long bare quiet light holds): stopped my full Debug build by its PID; tests now build in jobs only.
 
 ## Result
 
