@@ -20276,6 +20276,21 @@
         "todo": "9768acdf"
       },
       "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 30 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:17:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:17:48",
+      "by": "campaign",
+      "closed": "merged master (A1's [artifact] tag reaches the branch); failed CI jobs rerun: ack_none (hunt row, fails at master) and ca_replace stall-control flakes",
+      "id": "msg-1585",
+      "settles": {
+        "todo": "b2f9c146"
+      },
+      "text": "to do, critical path first:\ntodo: finish linearizable-get-rejected (nothing moved it for 64 min: ready for review at 073a115f5; to land: criteria without evidence at f583968f0c2a: A1, A4 (A1: 261230-051020-bbdc01 ran other code; A4: CI at f583968f0c2a: failed: CI (failure); `campaign status linearizable-get-rejected` lists them); new): `campaign status linearizable-get-rejected`"
     }
   ],
   "pins": [
