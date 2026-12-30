@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: working: round 2 (A2 build, A3 prefix 500)
+State: waiting on jobs (evidence round at 681130b6e; ids follow)
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,15 +28,40 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   at a replica of a 3-voter group whose peers never answer -> NotLeader 503). Both TUs compiled locally; the test's
   first run is its A2 job (lead: builds over ~5 min go as jobs).
 
+- Round 2. A2's head build (261230-051023-1fe096) failed in the job's slot, its error hidden by test_job.sh's
+  `ninja | tail -3`; both TUs (shard_group.cc, the test) compile at the head (-fsyntax-only), CI built and passed
+  test_linearizable_rejected at cc757f0b6 and the mutant built in the same slot after: no compile error in the code.
+  test_job.sh now logs the build, prints its error lines and exits 1 on a failed build or a missing binary.
+- CI at cc757f0b6 failed test_pool's test_only_a_passing_refusal_is_busy (tests/test_pool.cc:4036): R2's
+  refusal_kind change made a proposal's LeaderMustTransfer busy. Reverted (e2b1c8d7d): refusal_kind is master's;
+  read_refusal answers LeaderMustTransfer busy itself (R2 replaced). Mutant script's third edit follows it.
+  CI's other failure, cluster_server_root_write_handoff (test_cluster_node.cc:2321), fails on master too (CI run
+  52748894896 at Xapiand:04454d449): pre-existing.
+- A3's one 500 (261230-051040-eada46): GET /gate_blobs/b1 read=prefix at node1, launch 2 (after its kill9), 20.47 s:
+  "A stored blob's record ends before its locator's size" (errc::corrupt, read_stored, src/database/shard_group.cc:200,
+  from ShardEndpoint::storage_read_blocking, src/database/shard.cc:1538). Transient: the same read at node1 answered
+  200 76 ms later and every later one. Another mechanism (blob volume bytes vs the index's locator at a replica
+  catching up), not a consensus refusal: under Blocked on. f1_repro.sh now judges linearizable gets only and prints
+  every 500 and the request errors the nodes logged.
+- Merged master (681130b6e).
+
 ## Next
 
-1. Jobs: A1 (a1_reason.sh at fee31f6cc), A2 (test_job.sh at head), A2 fails-without (mutant_job.sh: the fix
-   reverted by perl in the job, then the test), A3 (f1_repro.sh at head). Scripts in
+1. Jobs at 681130b6e: A2 (test_job.sh), A2 fails-without (mutant_job.sh), A3 (f1_repro.sh, judging linearizable
+   gets). A1 stays at fee31f6cc (the commit that names the reason with the status unchanged; at the head the reason
+   answers 503): the lead's call whether that row stands or is waived. Scripts in
    ~/.scratch/xapiand/linearizable-get-rejected/.
 
 ## Blocked on
 
-Nothing.
+- Lead: A3's prefix 500 is another mechanism. A read=prefix GET of a blob at a replica just restarted after kill9
+  answered 500 "A stored blob's record ends before its locator's size" (src/database/shard_group.cc:200, errc::corrupt,
+  via src/database/shard.cc:1538 storage_read_blocking): the replica's index named a volume record its vol file did
+  not hold yet, and 76 ms later it did. Either the index view is published before the file set's write of the same
+  entry reaches the volume, or catch-up installs them in that order. Options: (a) a new quest on blob visibility at a
+  replica (index view vs file-set write order, D16); (b) a stopgap mapping a short record to a 503 (hides a real
+  corruption as retryable: not recommended). Recommend (a). The A3 script judges linearizable gets, as A3 states;
+  "zero 500s" holds only once (a) lands, so A3's row needs the lead's ruling on that clause.
 
 ## Evidence
 
@@ -70,8 +95,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 - R1 One mapping (read_refusal) for both read barriers (lead msg: one place). NotReady at a read is NotLeader,
   as read_caught_up already answered: the relay's not_leader retry then answers 503 with Retry-After.
-- R2 refusal_kind (shared with propose_entry) counts LeaderMustTransfer as passing, per the quest's list; at the pin
-  no proposal or read is refused with it, so writes change in name only. reject_reason names every reason.
+- R2 (replaced in round 2) refusal_kind stays master's (test_pool pins a proposal's LeaderMustTransfer as internal);
+  read_refusal maps a read's LeaderMustTransfer to busy itself, per the quest's list. reject_reason names every reason.
 - R3 Class: a consensus refusal of a group call reaching HTTP unmapped. Sites checked: read_caught_up and caught_up
   (fixed), propose_entry (mapped already), propose_aborts (swallowed by design), the root's read/applied
   (membership_root.cc:761, 825: any exception -> no leader / nullopt).
