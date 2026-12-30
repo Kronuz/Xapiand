@@ -5,32 +5,31 @@ Risk: low. The lead writes this quest; contributors read it and never edit it. I
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+tests/cluster/test_ca_replace.py's process cases pass when ctest runs as root, as FreeBSD CI does. Today crash-save,
+cold-trusting and cold-resigning fail on every FreeBSD master run since cert-ca-replace landed (Xapiand:409fab518)
+with `PermissionError: [Errno 13] ... build/tests/cluster/ca-one.<pid>.pem`: `pins()` (test_ca_replace.py:334)
+writes `ca-one.<pid>.pem` to `state.parents[2].parent`, outside the case's work directory that `as_node_user` hands
+to `nobody`.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 `pins()` writes its scratch file inside the case's own work directory (removed with it), and the three cases
+  pass on macOS and Linux CI: [ci] CI green at the landed commit.
+- A2 [manual] FreeBSD's master run after the landing passes the three cases (freebsd.yml runs only on master pushes);
+  the lead checks it and records the run id.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None (test-only).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead: test-only; no product change.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the whole quest (maintenance, Sonnet, medium).
