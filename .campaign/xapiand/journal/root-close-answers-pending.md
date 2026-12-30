@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: ready for review at 12859fef2
+State: working: fix round 1 (F1, N1-N4 of the correctness review)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
