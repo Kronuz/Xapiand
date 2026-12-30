@@ -81,10 +81,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   171.3 at footprint 186.7. MALLOC_MEDIUM dirty at the sampled max: e586 20.5-24.6, head 49.3-70.7, arena
   53.0-66.9 MiB. So the growth is per-thread builder memory either way: pool chunks at head, freed-but-dirty
   medium blocks in the arena.
+- Fix A/B 090293 (light, 5 rounds): e586 137.9-155.3 (147.1), head 177.3-188.5 (181.5), cap 168.4-177.6 (169.5),
+  heap 156.7-177.3 (171.2); docs/s medians 5240, 6247, 6113, 6231. The Builder accounts for ~10-12 MiB, not the
+  regression: cap and heap stay above e586's range. 2f212c92c (landing) cfe41a 179.0 = head.
+- Second step 1c0fcfde9..43078e009: 4c8410f50 does not build (consensus pin; 661c87eb5 is its buildable fix).
+  Builds 908c7f7bc (S5b) aad889, 661c87eb5 (pins) 70bc40 -> A/B 356e20 (e586, s5, pins, s5b, mp), out abl-step2.
+  MSL 615b97: e586, f26cd00ee, 1c0fcfde9, 43078e009, pool-cap (probe-msl3).
 
 ## Next
 
-1. Read f1341a, dcde51 (why the arena did not help), 828c28 (S3), 090293 (fix variants); then write docs/perf/footprint-regression.md.
+1. Read 356e20 (second step's commit) and 615b97 (sites per step); then the fix and docs/perf/footprint-regression.md.
 
 ## Blocked on
 
