@@ -19771,6 +19771,19 @@
         "todo": "af4d4d88"
       },
       "text": "to do, critical path first:\ntodo: finish request-deadline (nothing moved it for 2 h: ready for review at Xapiand:399258f93 (round 11 ended; correctness and design accepted at b689e4e30; reruns pass; CI's ASan unit job reruns after a cert-ca-replace test flake); to land: criteria without evidence at f4a9746ac3f4: A6 (A6: 261227-075302-d1f37d failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`), 261227-075957-7d64ce: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261227-093053-17f57b: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261229-143643-56de44 failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`); `campaign status request-deadline` lists them); new): `campaign status request-deadline`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:12:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:12:25",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1549",
+      "notice": "skill landed 878d34f5e0bd0dd83203418b47bc804ce57d9f55",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:878d34f campaign: land review-binds (#76)"
     }
   ],
   "pins": [
