@@ -79,11 +79,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test is CI's (ci:Build + unit + smoke) on the pushed branch; fails-without: 261230-040424-4c0104 (test_handler_region at the mutant Xapiand:300186cab) |
-| A2 | 261230-042856-b84da6 (exclusive macOS A/B, master 18e1e8e48 vs head 5565920c8 vs e5864abe0, 7 rounds; after build 261230-042826-181ca0); Linux memory.peak 261230-043500-7eca27, 261230-043506-33e78c, 261230-043513-08e7ff (after VM builds 261230-043426-564cd0, 261230-043438-b00c6a, 261230-043443-ab7c39) |
-| A3 | 261230-042856-b84da6 (docs/s, mix p50/p99, head against master, paired by round) |
+| A2 | not met (interim): 261230-042856-b84da6 (exclusive macOS, 7 rounds) head 151.6-171.9 (157.5) MiB against e5864abe0 136.9-151.8 (141.2) and master 157.6-173.1 (163.6), head/master 0.960 paired; Linux not run (261230-043426-564cd0 failed: the VM is in use, its 5 successors skipped) |
+| A3 | 261230-042856-b84da6: head/master docs/s 0.992 (0.981-1.066), mix p50 1.031, p99 0.995, paired by round |
 | A4 | CI, after the push |
 
-Other jobs: 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
+Other jobs: probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
 master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
 
 ## Result
