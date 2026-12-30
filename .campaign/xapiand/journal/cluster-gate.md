@@ -1,8 +1,6 @@
 # cluster-gate: journal
 
-State: blocked on lead: F4 (product): xapiand refuses the data directories it creates under umask 002, so every VM node exits at start (Blocked on 8)
-  Still queued, unchanged: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
-  Also (lead): Linux build 261230-111051-06ca35 (405cb1 was OOM-killed, cc1plus) and its 22 partition/power-loss dependents rerun at d9f5b7107 (ids in .scratch/xapiand/lead/cg-rerun2.txt; `campaign job list` shows them).
+State: waiting on quest umask-state-dirs (F4) for the VM tiers; process tiers waiting on jobs (68 kill9/SIGSTOP reruns at 9455e9abb)
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -59,36 +57,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- (lead) F4 is quest umask-state-dirs (started 2026-12-30): the VM tiers (vm-check, partition, power-loss) wait for it; after it lands, merge master, rebuild Linux and rerun them.
-1. Lead, F1 (product, a quest): linearizable get-by-id answers 500 "consensus call rejected": `caught_up`
-   (`src/database/shard_group.cc:1111-1128`) does not map `consensus::rejected`, as `read_caught_up` (`:813-819`)
-   does. Repro 261230-010240-48df13: 201 of 471 linearizable reads 500, 144 before the first fault, all nodes.
-   Recommend: map NotLeader/NotReady to `NotLeader`, others to `engine::Error(refusal_kind)`, with a test.
-2. Lead, master CMake (outside my file set): `CMakeLists.txt:1993-1995`, `fuzz_index_pattern` lacks
-   `"${PROJECT_SOURCE_DIR}/src/index_pattern.cc"` (`fuzz_index_expand` at `:2000-2002` has it). Round 1's
-   261230-005624-c651c4 builds it and fails the same way; round 2's fuzz build leaves it out.
-3. Lead, F3 (product, a quest): a stale journal is refused with the legacy-layout text and remedy
-   (`src/cluster/membership_root.cc:1307-1313`: `holds(legacy_root_group)` is true on every current directory with
-   an index). Recommend: also require `!groups_.holds(Groups::root_group)`, and name the journal behind otherwise.
-4. Lead (no cancel here): round 1's queue is superseded by round 2's; any not cancelled by the head move, cancel:
-   261230-010415-c4925d, 261230-005624-c651c4 and its 10 fuzz jobs, 261230-005625-754f14 and its 3 consensus fuzz
-   jobs (they ran in consensus's repository, so they count for no criterion; round 2 runs them in Xapiand with
-   `--ref CONSENSUS`).
-5. R4 (strata group_sim_test seed range) stays with the lead (answered).
-6. Lead: add `harness/cluster/cluster.py` to the file set (Xapiand:1b97092e6 edits it on your assignment, Rulings 8).
-7. Lead: the partition (40) and VM power-loss (20) jobs are skipped behind the failed Linux build
-   261230-042834-405cb1 (exit 3); not rerun with the process tiers.
-8. Lead, F4 (product, a quest): xapiand creates its state directories with the umask's mode
-   (`std::filesystem::create_directories`, e.g. `src/cluster/groups.cc:155`, `src/cluster/membership_root.cc:623,1285`,
-   `src/database/pool.cc:658` mkdir 0777) and its journal (PosixIO) then refuses them as group-writable: under
-   umask 002 the node exits 78 at start. Evidence: probe 261230-132355-72ac60 (node1/node.log, 7 launches), host
-   repro above. Every VM tier runs xapiand through ssh and hits it: the A1 vm-check, the 40 partition jobs (GuestCluster)
-   and likely the 20 power-loss jobs; queued VM jobs will fail the same way, so I did not rerun them.
-   Options: (a) recommended: xapiand creates its own directories 0700 (or 0755) explicitly, independent of umask
-   (mkdir with the mode, so umask can only clear bits; or chmod what it created), with a test that starts a node
-   under umask 002; (b) the harness runs guests under `umask 022` (hides the bug from the gate; acceptable only
-   with (a) filed); (c) PosixIO admits a group-writable directory xapiand made itself (weaker trust model, no).
-   After (a) lands and merges here: rebuild Linux (`gate.sh linux`), rerun 261230-111329-0a2b58 and the VM tiers.
+- F4 (Blocked on 8, option a): quest umask-state-dirs, started 2026-12-30 (one umask mechanism in src/main.cc, tests under umask 002/000). The VM tiers wait for it: after it lands, merge master, `gate.sh linux`, rerun 261230-111329-0a2b58, the 40 partition and the 20 power-loss jobs.
+
+Answered by the lead (2026-12-30): F1 is quest linearizable-get-rejected (evidence passed, landing on CI); the fuzz_index_pattern link is on master (Xapiand:ebc829107, job 261230-044301-cd98d7 passed); F3 is quest stale-journal-refusal (after root-close-answers-pending); round 1's jobs are cancelled or done; R4 stays with the lead; harness/cluster/cluster.py is in the file set; the Linux build and its 22 dependents were rerun (06ca35 passed).
 
 ## Evidence
 
