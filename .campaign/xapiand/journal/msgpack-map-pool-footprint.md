@@ -1,6 +1,6 @@
 # msgpack-map-pool-footprint: journal
 
-State: ready for review
+State: ready at msgpack:6893226
 Quest: .campaign/xapiand/quests/msgpack-map-pool-footprint.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,7 +25,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read the jobs; fill Evidence and Result with the A2 ratios; read probe 261229-235456-59fd31 (medium-zone requests by caller).
+1. Lead: review; footprint-residue pins msgpack:6893226 and measures C-wiki.
 
 ## Blocked on
 
@@ -42,11 +42,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-013416-75e22f (msgpack_alloc at 16e67a8); fails-without 261230-013418-1af90e (floor-8-r2 mutant, msgpack:mutant/msgpack-map-pool-footprint/floor-8-r2) |
-| A2 | 261230-013439-7f393b (exclusive, c3a7b36 vs 16e67a8, map build and lookup rows, 15 rounds) |
-| A3 | 261230-013421-9e14f1 (suite at 16e67a8) |
-| A4 | CI on the pushed branch |
+| A1 | 261230-030106-35063c (msgpack_alloc at 6893226); fails-without 261230-013418-1af90e (floor-8-r2 mutant: "FAIL: the pool of a document of 1 keys holds 4992 bytes, over 908") |
+| A2 | 261230-030110-69e1dc (exclusive, c3a7b36 vs 6893226, 15 rounds); also 261230-013439-7f393b (same library code at 16e67a8) |
+| A3 | 261230-030113-b8e914 (suite at 6893226, 18 of 18) |
+| A4 | CI run 52716966697 green at 6893226 (every platform) |
 
+Round two at 16e67a8: A1 261230-013416-75e22f passed, suite 261230-013421-9e14f1 passed; CI failed on Linux
+(libstdc++ leaves a capacity step its room: 9 puts took 3 chunks, the test asked exactly 4), fixed in 91e97c4.
 Examined at 9da6dbd (superseded by the test reorder in 16e67a8): A1 261230-011145-0e5d77 passed; mutant
 261230-011150-2d5dbd failed, but at the puts' chunk count, not the bound (hence 16e67a8 runs the bound first);
 suite 261230-011209-4d7dc9 passed (18 of 18); strict full bench 261230-011205-83c3e6 and focused 261230-013022-9b1b2c:
@@ -57,9 +59,20 @@ start (slot's build dir incomplete); rerun --fresh.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+msgpack:6893226 (branch quest/xapiand/msgpack-map-pool-footprint, pushed): a map's pool follows its capacity.
+The first chunk is sized for the map's capacity (k keys for a decoded map, still one allocation), each capacity
+growth adds its keys and bucket array to the next chunk, made only when the room runs out; no 8-key floor.
+- Held per decoded map (malloc sizes, macOS): 1 key 5,120 -> 800 B; 5 keys 5,120 -> 3,584; 8 keys unchanged;
+  C-wiki's live pools (2,113 x 5,632 B = 11.3 MiB at peak, main 6.0 MiB for the same ~5.3-key maps) should fall
+  to about main's bytes plus a header each; footprint-residue measures it.
+- The pools never request medium-zone blocks on C-wiki (probe 261229-235456-59fd31): the pin's medium-zone
+  growth is not the pools' block size and stays footprint-residue's to place.
+- A2: no difference resolvable on this host. Exclusive, 15 rounds each, head/base medians: med build 1.037 and
+  0.843; lookup3 rows 0.83-1.20 in both directions across the two runs with per-round ratios 0.78-1.27 on every
+  row; lookups do the same probes and no allocation. Put-built maps take more chunks (1,000 puts: 7 -> 15
+  allocations with libc++); if a reviewer reads build as a loss, the lever is an 8-key floor for maps created
+  while being built (capacity above size), which leaves decoded documents exact.
+- Docs: msgpack docs/mechanisms/map-pool.md, ARCHITECTURE.md, CHANGELOG.md (2026-12-30).
 
 ## Rulings I made
 
