@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-080249-11d3b1 261230-080259-89ce91 (relief probe; the MSL probe is done, below)
+State: working: round 4, name the sites
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
