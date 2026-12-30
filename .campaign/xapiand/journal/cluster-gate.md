@@ -1,7 +1,7 @@
 # cluster-gate: journal
 
-State: working: VM checklist harness error (job 261230-111329-0a2b58: node2, node3 never answered GET / at d9f5b7107)
-  Before: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
+State: blocked on lead: F4 (product): xapiand refuses the data directories it creates under umask 002, so every VM node exits at start (Blocked on 8)
+  Still queued, unchanged: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
   Also (lead): Linux build 261230-111051-06ca35 (405cb1 was OOM-killed, cc1plus) and its 22 partition/power-loss dependents rerun at d9f5b7107 (ids in .scratch/xapiand/lead/cg-rerun2.txt; `campaign job list` shows them).
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
@@ -35,6 +35,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   reconnects. Probes, kill9 seed 1, 30 s, run side by side: 261230-104216-09fba7 (fix): 42 connections for
   11,936 ops, 0 TIME_WAIT to its node ports, unanswered 4 writes + 1 linearizable get `closed` (sent, kill),
   0 violations; 261230-104218-9feb00 (before, af952ffcc): 12,077 ops, peak 11,708 TIME_WAIT to its node ports.
+- VM checklist harness error (2026-12-30, lead's assignment): job 261230-111329-0a2b58's HARNESS ERROR reproduced by
+  probe 261230-132355-72ac60 at Xapiand:2d04d4845 (run dir copied to its `a1/out/cluster-vm`). Not the harness:
+  node1's log shows each of its 7 launches exit at once, "journal directory requires exclusive ownership"
+  (`completion/posix.h:646-647`, PosixIO refuses a group- or other-writable directory), so no guest ever listened;
+  the ssh -L forward accepts the host connection and resets it when its channel to 10.87.0.i:8880 is refused, which
+  is the `closed: ConnectionResetError` (call() already drops a failed connection; probes open a new one each time;
+  1b97092e6 is not the cause). Host repro, `gate.sh bin host` binary: umask 022 starts ("Ready to Rock"), umask 002
+  exits 78 with the same line; its `.xapiand`, `groups`, `root`, `groups.replicas` are drwxrwxr-x (only `cluster`
+  is 0700). The guests' ssh sessions run with Ubuntu's user umask (002, pam_umask with USERGROUPS_ENAB; inferred,
+  the host repro proves the mechanism). Harness bug found on the way: GuestCluster.start dropped node1 from the
+  missing list when the token failed (Xapiand:7ab3fd24a). The cluster.py readiness diagnostic was reverted
+  (Xapiand:daf721862, Rulings 10).
 
 ## Next
 
@@ -65,6 +77,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 6. Lead: add `harness/cluster/cluster.py` to the file set (Xapiand:1b97092e6 edits it on your assignment, Rulings 8).
 7. Lead: the partition (40) and VM power-loss (20) jobs are skipped behind the failed Linux build
    261230-042834-405cb1 (exit 3); not rerun with the process tiers.
+8. Lead, F4 (product, a quest): xapiand creates its state directories with the umask's mode
+   (`std::filesystem::create_directories`, e.g. `src/cluster/groups.cc:155`, `src/cluster/membership_root.cc:623,1285`,
+   `src/database/pool.cc:658` mkdir 0777) and its journal (PosixIO) then refuses them as group-writable: under
+   umask 002 the node exits 78 at start. Evidence: probe 261230-132355-72ac60 (node1/node.log, 7 launches), host
+   repro above. Every VM tier runs xapiand through ssh and hits it: the A1 vm-check, the 40 partition jobs (GuestCluster)
+   and likely the 20 power-loss jobs; queued VM jobs will fail the same way, so I did not rerun them.
+   Options: (a) recommended: xapiand creates its own directories 0700 (or 0755) explicitly, independent of umask
+   (mkdir with the mode, so umask can only clear bits; or chmod what it created), with a test that starts a node
+   under umask 002; (b) the harness runs guests under `umask 022` (hides the bug from the gate; acceptable only
+   with (a) filed); (c) PosixIO admits a group-writable directory xapiand made itself (weaker trust model, no).
+   After (a) lands and merges here: rebuild Linux (`gate.sh linux`), rerun 261230-111329-0a2b58 and the VM tiers.
 
 ## Evidence
 
@@ -119,3 +142,6 @@ docs/gates/cluster-release.md (rows, procedures, jobs, findings); harness/cluste
    the send (readable at EOF), and a retried write could apply twice.
 9. A write whose connection failed (never sent) is `fail`, not `info`: it cannot have taken effect, so the checker
    may rely on it. A sent request without an answer stays `info`.
+10. The readiness diagnostic (ready() logs why a node never answered) is not in cluster.py this round: cluster.py is an
+   input of the 68 queued kill9/SIGSTOP jobs at 9455e9abb, and changing it voids them; the node log already names the
+   exit. It goes in with the next round that changes cluster.py.
