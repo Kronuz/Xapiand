@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working: closing round (merge master, docs, evidence round)
+State: waiting on jobs (evidence round at 40e412e6c; ids follow)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,25 +63,24 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (head fdbf7ee12) -> 261230-123659-353232, exclusive 261230-123659-3ff74c (head, e586, heapdocs; 7 rounds; out
   ~/.scratch/xapiand/footprint-residue/heap-r4; summary at the log's end).
 
+- Closing round (lead's D246, quest amended: A1 a [decision], A2 below master's, A3 no worse than master): merged
+  master dc1676a2f (Xapiand:f396a612f, pushed); the heapdocs A/B 261230-123659-3ff74c in the doc's "Pending documents
+  on the heap" (Xapiand:40e412e6c): head 152.2-169.1 (162.1) MiB / 10,303-11,937 (11,684) docs/s, e586 137.6-151.8
+  (145.9) / 10,824-11,142 (10,918), heapdocs 154.6-166.0 (159.7) / 9,632-11,825 (11,577); paired vs head e586 mem
+  0.879 docs/s 0.937, heapdocs mem 0.984 docs/s 0.983. Not taken. Linux lane (`linux/job.sh`, `linux/vm/measure.sh`)
+  now runs master and head only, without the harness umask (the lead: no workaround; umask-state-dirs fixes it).
+
 ## Next
 
-1. (It waits for every hold: a 12 h TSan light hold, job 261230-010625-b4daf7, runs until about 22:06, so a fresh
-   agent picks this up.) When 261230-123659-3ff74c ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
-   bytes are" as the Region site's price (heapdocs/head footprint and docs/s), and into Blocked on.
-2. The map-pool site's speed: an A/B needs a msgpack branch reverting msgpack:6f010cc on 6893226 (not cheap: a pin
-   build); footprint-regression's light run had the pin's step within noise (9,160 against 9,467 docs/s).
-3. Linux A2 waits on the owner's decision below (document-gate's VM lane).
+1. When the evidence round's jobs end: paste ranges into Evidence; State "ready for review" only if all pass.
+2. Linux A2: if the measure jobs fail at the server's start (umask 002, exit 78), rerun them once umask-state-dirs
+   lands and is merged here.
 
 ## Blocked on
 
-- Owner (through the lead): A2 cannot be met by the Region fix; the gap is bytes in use. Per site, options:
-  1. Pending documents in the Region (+9.5 MiB, S3): (a) keep, A2 amended to "e586 + the Region's ~10 MiB";
-     (b) documents back on the heap (one line, exp 04c5ff6bd) if its A/B shows no speed loss; (c) a smaller
-     pending bound for region-held documents (PENDING_BYTES 8 -> ~5 MiB per shard), costs batch size.
-  2. Map pools (+3.4 MiB, msgpack c3a7b36): keep (one pool per map is S1's design), or a msgpack follow-up.
-  3. Relief (malloc_zone_pressure_relief, all zones): 250 ms spacing -8.7% footprint for -4.9% docs/s; every release
-     -45% for -15%: a policy, not a fix.
-  Recommendation: pending the heapdocs A/B; if heapdocs costs under 2% docs/s, (b) closes most of the gap.
+- Nothing for the owner: D246 ruled the options this section held (the Region keeps its blocks; pin only).
+- Possibly umask-state-dirs: Linux A2 runs the VM's server under Ubuntu's umask 002, which exits 78 at start until
+  that quest lands (see Next 2).
 
 ## Evidence
 
