@@ -20521,6 +20521,21 @@
       "id": "msg-1602",
       "notice": "skill landed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:32:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:32:50",
+      "by": "campaign",
+      "closed": "started; contributor launched",
+      "id": "msg-1603",
+      "settles": {
+        "todo": "790322d7"
+      },
+      "text": "to do, critical path first:\ntodo: start ca-replace-test-races (launchable; new): `campaign start ca-replace-test-races`, or park it with a reason"
     }
   ],
   "pins": [
