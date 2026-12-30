@@ -1,6 +1,6 @@
 # msgpack-map-pool-footprint: journal
 
-State: waiting on jobs 261230-011145-0e5d77 261230-011150-2d5dbd 261230-011205-83c3e6 261230-011209-4d7dc9
+State: ready for review
 Quest: .campaign/xapiand/quests/msgpack-map-pool-footprint.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
