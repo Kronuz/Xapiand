@@ -12,10 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Round 1 builds at the suspect landings' edges: 924d44475 (before log-full-turn) 261229-155954-ac3871,
-  072dd4b2d (log-full-turn) 261229-155956-c7a05b, 862551892 (before indexing-allocations)
-  261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe. They share the slot's
-  ref-P checkout, so they run one after another (~30 min each; ccache misses on new build paths).
 - Per point, a strict A/B after its build (slot footprint-ab): e586 vs point vs head, 5 rounds:
   924d44475 261229-161828-2d632a, 072dd4b2d 261229-161831-f8257a, 862551892 261229-161834-6b5188,
   2f212c92c 261229-161837-eb25f7. Out: ~/.scratch/xapiand/footprint-regression/ab-<point>.
@@ -120,7 +116,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step pending 174a7e) |
+| A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step 43078e009 by 174a7e, ae65aa, abafa4; fix and residue by bcd25d, b25b1a, 113ed4) |
 | A2 | not met: 261229-212155-bcd25d (strict) fix 154.8-167.0 (159.9) vs e586 133.1-143.1 (141.0), head 162.4-183.7 (171.0) |
 | A3 | 261229-212155-bcd25d (strict): fix/head paired docs/s 1.008, mix p50 0.985, p99 1.006 (medians, 7 rounds) |
 

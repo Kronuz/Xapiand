@@ -9,3 +9,8 @@ Doing entries trimmed from the journal, oldest first.
   Measurement: speed-floor's harness/bench/footprint_ab.sh at 44243826 (`--ref FL`), harness at
   ec4e6d93 (`--ref CH`), C-wiki 50000 docs, rounds rotated, under strict.
 
+- Round 1 builds at the suspect landings' edges: 924d44475 (before log-full-turn) 261229-155954-ac3871,
+  072dd4b2d (log-full-turn) 261229-155956-c7a05b, 862551892 (before indexing-allocations)
+  261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe. They share the slot's
+  ref-P checkout, so they run one after another (~30 min each; ccache misses on new build paths).
+
