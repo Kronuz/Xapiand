@@ -36591,7 +36591,10 @@
       ],
       "consumes": [],
       "files": [
-        "docs/perf/footprint-regression.md"
+        "docs/perf/footprint-regression.md",
+        "src/database/schema/index.cc",
+        "src/database/schema/index.h",
+        "tests/test_schema_builder*"
       ],
       "landed": [],
       "lenses": [],
@@ -36602,7 +36605,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T15:54:17",
+      "updated": "2026-12-29T21:12:01",
       "worktree": "../Xapiand-wt/xapiand/footprint-regression"
     },
     "format-14-kv": {
