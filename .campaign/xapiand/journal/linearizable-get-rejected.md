@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: waiting on jobs 261230-051020-bbdc01 261230-051023-1fe096 261230-051038-afd571 261230-051040-eada46
+State: working: round 2 (A2 build, A3 prefix 500)
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
