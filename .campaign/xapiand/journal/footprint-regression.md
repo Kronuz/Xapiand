@@ -69,6 +69,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (footprint-ab-light, serial): vmmap zones + threads f1341a, MSL head vs arena dcde51.
 - Fix prototypes on 1aeb91c06: exp/builder-pool-cap.patch (pool_options{0, 4096}) build bb02bb, exp/builder-heap.patch
   (builder doc on new_delete) build d1a31e -> A/B 090293 (e586, head, cap, heap), out abl-fix.
+- S3 split done: f26cd00ee light 828c28 160.0-166.0 (160.8) vs e586 140.5-150.7 (143.5), head 170.9-188.3
+  (181.5): disjoint, so f26cd00ee is the first bad commit (+17 MiB). It adds the thread Builder and the Region.
+  A second step follows: 1c0fcfde9 a6006c median 167.7 (e586 146.1), 43078e009 065ebc 182.1 (e586 144.6); the fix
+  A/B 090293 says whether one mechanism covers both before any split of 1c0fcfde9..43078e009.
 
 ## Next
 
