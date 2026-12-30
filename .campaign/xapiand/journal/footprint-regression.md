@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: ready at Xapiand:2e3e01ea9 (master merged; D244 amended A2 to the Builder's share, met by 261229-212155-bcd25d; the rest is msgpack-map-pool-footprint's and footprint-residue's); CI running
+State: ready for review at Xapiand:4d3a1a600 (master merged; D244 amended A2 to the Builder's share; the A/B reruns at the merged code)
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -89,21 +89,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead rules on the blocked item below; then the next fix round per the ruling.
+1. Lead: rerun the A/B and suite at the merged code, then land once CI is green (D244).
 
 ## Blocked on
 
-A2 (footprint within e5864abe0's range) is not reachable in this file set. The fix 2e8125e90 takes 11.1 MiB
-(strict bcd25d: e586 133.1-143.1, head 162.4-183.7, fix 154.8-167.0). What remains, all medium-zone dirty pages:
-1. The msgpack pin 43078e009 (c3a7b36), ~19 MiB (174a7e): per-map pools (`_init_map` 5.9 -> 11.7 MiB live) and
-   more medium pages the snapshots do not place. Files: msgpack `msgpack_class.h` (`Pool`), `msgpack_init.h`.
-2. S3's Region, ~6 MiB: pending documents in 64 KiB medium blocks freed per generation. Files:
-   src/database/handler.{h,cc} (`Region`).
-Options: (a) land the fix now (A1, A3 met, A2 partial) and open msgpack and Region quests; (b) widen this quest to
-handler.{h,cc} and a msgpack task; (c) accept the residue as a trade: none is measured (no docs/s gain at either
-step). Recommendation: (a), with a msgpack probe first (which of map pool, zone decode, view copy holds the pages).
-For the lead: docs/design/indexing-allocations.md (:269, the builder over a scratch resource) now reads stale; outside
-my files. Same class as Mechanism 1, unmeasured: shard_group.cc's thread_local `written_pool`.
+Nothing.
 
 ## Evidence
 
