@@ -120,12 +120,27 @@ Locator locator_of(Shard& shard, engine::docid did) {
 	throw std::runtime_error("no stored blob in document " + std::to_string(did));
 }
 
-void set_member(const std::string& path, std::uint64_t member) {
+GroupMarker marker_of(const std::string& path) {
 	kronuz::journal::PosixIO io(path, engine::strata::posix_io_options());
 	auto marker = read_marker(io);
-	REQUIRE(marker.has_value());
-	marker->member = member;
-	write_marker(io, *marker);
+	if (!marker) {
+		throw std::runtime_error("no group marker in " + path);
+	}
+	return *marker;
+}
+
+void set_marker(const std::string& path, const GroupMarker& marker) {
+	kronuz::journal::PosixIO io(path, engine::strata::posix_io_options());
+	write_marker(io, marker);
+}
+
+// The replica as another member that joined the group: no voter of its membership, so no leader and no commit
+// past the bundle reaches it.
+GroupMarker as_joiner(GroupMarker marker) {
+	marker.role = GroupMarker::Role::joiner;
+	marker.member = 2;
+	marker.voters.clear();
+	return marker;
 }
 
 double ms_since(std::chrono::steady_clock::time_point t0) {
@@ -160,14 +175,15 @@ void write_and_kill(const std::string& journal, const std::string& path) {
 	REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
 }
 
-// A replica that does not lead, reopened with P_H > P_b: the index names every document, its replay has not reached
-// P_H, and each blob read waits for it until its bound, then answers 503; never the corrupt "ends before its
-// locator's size". Reopened as the lone voter again, it leads, replays, and every blob reads back.
+// A replica that does not lead (reopened as a joiner member), with P_H > P_b: the index names every document, its
+// replay has not reached P_H, and each blob read waits for it until its bound, then answers 503; never the corrupt
+// "ends before its locator's size". Reopened as the lone voter again, it leads, replays, and every blob reads back.
 void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
 	const auto journal = fresh("journal");
 	const auto path = fresh("index");
 	write_and_kill(journal, path);
-	set_member(path, 2);   // not a voter of its group: no leader, no replay past the bundle
+	const auto founder = marker_of(path);
+	set_marker(path, as_joiner(founder));
 	{
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
@@ -207,7 +223,7 @@ void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
 			CHECK_GE(waited, 150.0);
 		}
 	}
-	set_member(path, 1);
+	set_marker(path, founder);
 	{
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
