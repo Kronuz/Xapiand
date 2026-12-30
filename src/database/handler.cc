@@ -4138,7 +4138,7 @@ DocIndexer::commit()
 	if (_indexed != 0 && has_db_disable_autocommit(flags)) {
 		DatabaseHandler committer(endpoints, db_handler.bound(), flags);
 		committer.routed_shard = db_handler.routed_shard;
-		co_await committer.commit(true);   // the writes applied: a commit that does not come in time does not fail them
+		co_await committer.commit();   // the writes applied: a commit that does not come in time does not fail them
 	}
 }
 
