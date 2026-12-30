@@ -153,8 +153,9 @@ def writer(w):
                     with mlock: model[i] = d['accountNumber']
             elif op < 0.7:
                 ids = [base + n * 100 + k for k in range(50)]; ds = [doc(rng, i) for i in ids]
-                st, b = call(c, 'RESTORE', '/mix/?commit' if rng.random() < .3 else '/mix/', '\n'.join(json.dumps(d) for d in ds) + '\n', 'application/x-ndjson')
-                what = 'restore'; ok = st < 300; answered(w, what, ids, [d['accountNumber'] for d in ds], st, b)
+                commit = rng.random() < .3
+                st, b = call(c, 'RESTORE', '/mix/?commit' if commit else '/mix/', '\n'.join(json.dumps(d) for d in ds) + '\n', 'application/x-ndjson')
+                what = 'restore?commit' if commit else 'restore'; ok = st < 300; answered(w, what, ids, [d['accountNumber'] for d in ds], st, b)
                 if ok:
                     with mlock: model.update({i: d['accountNumber'] for i, d in zip(ids, ds)})
             elif op < 0.85:
@@ -251,13 +252,14 @@ with open(os.path.join(a.out, 'writes.ndjson'), 'w') as f:
     for r in answers: f.write(json.dumps(r) + '\n')
 # Each id where the model and the dump differ (cut-off ids aside), by the last write that touched it: its answer, and
 # whether the dump holds what it wrote (it applied).
-differ = collections.Counter(); differ_first = []
+differ = collections.Counter(); differ_first = []; differ_writes = collections.Counter()
 if final is not None:
     for i in sorted(set(final) | set(model)):
         if i in uncertain or final.get(i) == model.get(i): continue
         n, v = touched.get(i, (None, None))
         ans = answers[n] if n is not None else None
         applied = final.get(i) == v
+        if n is not None: differ_writes[n] += 1
         differ[json.dumps([ans[2], ans[5], ans[6], 'applied' if applied else 'not applied'] if ans else ['untouched'])] += 1
         if len(differ_first) < 10: differ_first.append({'id': i, 'model': model.get(i), 'dump': final.get(i), 'write': ans, 'applied': applied})
 res = {'secs': round(time.time() - t0), 'engine': a.engine, 'writers': a.writers, 'searchers': a.searchers, 'node_died': died,
@@ -265,6 +267,7 @@ res = {'secs': round(time.time() - t0), 'engine': a.engine, 'writers': a.writers
        'final_docs': None if final is None else len(final), 'model_equals_dump': model_equals, 'term_at': a.term_at or None, 'term_rc': term_rc, 'term_exit_secs': term_secs, 'final_secs': final_secs, 'unacknowledged_ids': len(uncertain),
        'failures': len(fails), 'first_failures': [list(map(str, f)) for f in fails[:5]], 'sanitizer_reports': reports,
        'differ_ids': sum(differ.values()), 'differ': {k: v for k, v in differ.most_common()}, 'differ_first': differ_first,
+       'differ_writes': [answers[n] + [k] for n, k in sorted(differ_writes.items())],
        'answers': dict(collections.Counter(json.dumps([r[2], r[5], r[6]]) for r in answers if r[5] >= 300).most_common())}
 json.dump(res, open(os.path.join(a.out, 'result.json'), 'w'), indent=1)
 print(json.dumps(res, indent=1))
