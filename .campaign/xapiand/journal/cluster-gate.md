@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: ready for review
+State: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -36,11 +36,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read the round's jobs into docs/gates/cluster-release.md's rows (a .md edit voids no job).
-2. If the partition canary 261230-043307-25a4f0 fails on the harness, fix `gate_faults.py --vm` (its 39 followers
+1. Read the 68 kill9/SIGSTOP reruns' `unanswered` counts into the report (status 0 now names its kind).
+2. Read the round's jobs into docs/gates/cluster-release.md's rows (a .md edit voids no job).
+3. If the partition canary 261230-043307-25a4f0 fails on the harness, fix `gate_faults.py --vm` (its 39 followers
    skip behind it) and resubmit the tier.
-3. After master's `fuzz_index_pattern` line (Blocked on 2): `gate.sh fuzz-build fuzz_index_pattern` and 5 parts.
-4. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
+4. After master's `fuzz_index_pattern` line (Blocked on 2): `gate.sh fuzz-build fuzz_index_pattern` and 5 parts.
+5. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
 
 ## Blocked on
 
@@ -59,6 +60,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
    jobs (they ran in consensus's repository, so they count for no criterion; round 2 runs them in Xapiand with
    `--ref CONSENSUS`).
 5. R4 (strata group_sim_test seed range) stays with the lead (answered).
+6. Lead: add `harness/cluster/cluster.py` to the file set (Xapiand:1b97092e6 edits it on your assignment, Rulings 8).
+7. Lead: the partition (40) and VM power-loss (20) jobs are skipped behind the failed Linux build
+   261230-042834-405cb1 (exit 3); not rerun with the process tiers.
 
 ## Evidence
 
@@ -67,7 +71,7 @@ Jobs prove criteria by their tags (`--for A1`). Round 2's ids are in docs/gates/
 | Criterion | Evidence |
 |---|---|
 | A1 | processes 261230-043748-d78774 (the `cluster` check); VMs 261230-043148-aac732 (after the Linux build 261230-042834-405cb1) |
-| A2 | 68 process jobs 261230-042846-c3380b to 261230-043127-3b93cb, 20 power-loss jobs from 261230-043152-939fc3, partitions 261230-043307-25a4f0 and 39 after it (report "Jobs") |
+| A2 | 68 process jobs 261230-110812-d84368 to 261230-110910-8510d4 (reruns at Xapiand:9455e9abb, connection reuse), 20 power-loss jobs from 261230-043152-939fc3, partitions 261230-043307-25a4f0 and 39 after it (report "Jobs") |
 | A3 | the same process and partition jobs (gate_faults.py checks leaders per term and digests) |
 | A4 | not runnable: group_sim_test takes no seed range (report "R4"); group-heal's 261123-161744-632918 is at strata:04e52312, pin is b0d2321f |
 | A5 | not run: harness missing (report "R5, R8, R10") |
