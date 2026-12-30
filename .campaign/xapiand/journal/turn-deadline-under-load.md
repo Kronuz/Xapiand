@@ -12,11 +12,18 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A1: download arm64-rows-logs of run 52748894864; find writes where model and dump differ.
+- A1: rows-logs of run 52748894864 (t7_asan.log) carry no per-write detail: model 2460 docs, dump 3110 (650 more =
+  13 restores of 50), 29 restore 503s, 11 search 503s, 1 put and 1 replace 503 ("its turn did not come in time");
+  one restore 503 says "the commit it joined did not end in time". Code: RESTORE ?commit sets DB_DISABLE_AUTOCOMMIT
+  (search_views.cc:2337), applies its items, then DocIndexer::commit (handler.cc:4141) -> Shard::commit, whose busy
+  propagates: the whole restore answers 503 with its items applied (journaled). Shard::finish_write already rules
+  the opposite for single writes (busy commit: the write stands, autocommit commits it).
+- harness d958a86ba: per-write answers (writes.ndjson) and `differ` (each differing id's last write, answer, applied).
+- probe 261230-092357-b02ba3: ASan build + t7_asan as CI runs it, locally.
 
 ## Next
 
-1. A1 from the rows-logs, else a local ASan repro job.
+1. Read probe 261230-092357-b02ba3's `differ`; then A2.
 
 ## Blocked on
 
