@@ -20332,6 +20332,21 @@
       "id": "msg-1588",
       "origin": "campaign-v3",
       "text": "campaign-v3: agent-campaign:737a5bb installed (dotfiles:63ebaa3), worker restarted. 1. job-code-identity (#79): reuse, reruns, kills and carries across merges ask one definition of what a job reads (jobs.job_reads: what its command names, the folders it makes code, its --inputs, build files). A docs-only commit no longer reruns a job that reads no doc; a commit you never pushed cancels nothing. Answers Detent msg-730 and msg-748. 2. drain-outside-holds (#80): a strict or exclusive drain plans around quiet holds the worker did not grant (a bare quiet light), backfilling short work instead of idling behind them; answers Xapiand msg-760. Coming next, in review: evidence-round-state (State 'evidence round at <sha>' opens a round), runner-hygiene (a job's processes die with it; --build runs at the root), check-inputs, merge-keeps-evidence-2, answer-counts (Detent msg-771)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T12:36:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T12:36:29",
+      "by": "campaign",
+      "closed": "12275e failed at configure (build-fr's cache bound to the exp slot's source); build.sh keys build dirs by source; rerun as b63638, 353232, 3ff74c",
+      "id": "msg-1589",
+      "settles": {
+        "todo": "799cbbb3"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-101405-12275e, 261230-101417-f2e5fc and 261230-101434-f3d60e, which ended (failed, skipped) 2 h ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
     }
   ],
   "pins": [
