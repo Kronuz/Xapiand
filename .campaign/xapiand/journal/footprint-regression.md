@@ -121,7 +121,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | 261229-212155-bcd25d (same job: docs/s, mix p50/p99, fix vs head) |
 
 Pending measurements: fix build 261229-212146-0188e0; second step build 261229-212317-6b2314 and A/B
-261229-212325-174a7e; suite 261229-212157-fe0030. Cancelled by my head move: 261229-201616-70bc40, 261229-201619-356e20.
+261229-212325-174a7e; suite 261229-212157-fe0030; probes at the fix: vmmap 261229-212436-b25b1a (probe-vm-fix), MSL 261229-212437-113ed4 (probe-msl-fix). Cancelled by my head move: 261229-201616-70bc40, 261229-201619-356e20.
 
 ## Result
 
