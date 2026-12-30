@@ -19905,6 +19905,21 @@
       "closed": "noted; fresh contributor prompts now ask for an early 'working: <what>' State commit",
       "id": "msg-1556",
       "text": "Re msg-751 (a closed 'nothing moved it' comes back each Stop while a new contributor works uncommitted): confirmed. Quest live-work (started now): uncommitted edits in a quest's worktrees inside quiet_for read as working, and a closed stall stays closed until the quest's stamp moves. Until it lands, have a fresh contributor commit its journal State early (one line: 'working: <what>'), which moves the stamp and quiets the item."
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:58:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:58:18",
+      "by": "campaign",
+      "closed": "contributor live; campaign-v3's live-work fixes this re-raise",
+      "id": "msg-1557",
+      "settles": {
+        "todo": "00ccd34a"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 14 min): `campaign status cluster-gate`, or park it with a reason"
     }
   ],
   "pins": [
