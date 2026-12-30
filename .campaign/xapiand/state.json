@@ -73832,7 +73832,10 @@
         "src/database/pool.cc",
         "src/database/pool.h",
         "harness/engine_mixed_load.py",
-        "tests/test_turn_deadline*"
+        "tests/test_turn_deadline*",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "src/database/shard.h"
       ],
       "landed": [],
       "lenses": [
@@ -73845,7 +73848,7 @@
       "risk": "high",
       "status": "active",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T09:15:47",
+      "updated": "2026-12-30T15:49:37",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
