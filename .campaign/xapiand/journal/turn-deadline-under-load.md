@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: working
+State: working: A1, which writes differ
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,15 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- A1: download arm64-rows-logs of run 52748894864; find writes where model and dump differ.
 
 ## Next
 
-1. <step>
+1. A1 from the rows-logs, else a local ASan repro job.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
