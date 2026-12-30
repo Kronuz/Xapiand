@@ -60258,7 +60258,9 @@
         "src/manager.cc",
         "tests/cluster/CMakeLists.txt",
         "tests/cluster/test_cert_renewal.cc",
-        "docs/mechanisms/node-teardown.md"
+        "docs/mechanisms/node-teardown.md",
+        "docs/design/shard-groups.md",
+        "docs/design/cluster-membership.md"
       ],
       "landed": [],
       "lenses": [
@@ -60271,7 +60273,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-29T23:47:48",
+      "updated": "2026-12-30T01:10:04",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
