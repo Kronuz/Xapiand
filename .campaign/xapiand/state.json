@@ -20386,6 +20386,19 @@
       "closed": "noted: the backfill overrun fix is in review; 383563's minutes checked",
       "id": "msg-1592",
       "text": "Re msg-775, attributed (drain-idle-trace, replayed from the store): 11:41-11:54 was not idle. Your cluster-gate job 261230-110816-383563 (2 slots, --minutes 15) ran 11:39:19-11:54:25 as a backfill, hit its deadline and was voided and requeued; the store's rewrite to queued hid the run, so campaign status missed it too. It started because a running job overran its expectation by 2 s, which opened the full 10-minute backfill window; the drain then waited 14 min 39 s on it. Fix in review: backfill beside an overrun lasts no longer than the overrun has (88 slot-minutes back, the drain 14 min 40 s sooner in the replay). The rest of the hour's idle light slots: 98 of 106 queued jobs had never run, so their --minutes (median 15) kept them out of every backfill window; a hunt row covers expecting by kind of run. Your ASan build at 12:04 started in the batch cap's yield, by design. campaign status will show idle minutes by cause once it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T14:11:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T14:11:02",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: evidence-round-state landed (agent-campaign:b726301); waiting for the install",
+      "id": "msg-1593",
+      "notice": "skill landed b726301415dde38460e0e15a3b1ac0717a1490dd",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b726301 campaign: land evidence-round-state (#82)"
     }
   ],
   "pins": [
