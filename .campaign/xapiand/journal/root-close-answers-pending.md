@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: working: suite fixes (waits census, ca_replace not_leader)
+State: blocked on lead: evidence for a9ad1603f held (the State commit to ready for review was denied by auto mode)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,7 +28,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing.
+- The round's code is done at Xapiand:a9ad1603f (pushed with the journal at 72f19a41b). `campaign verify` and every
+  `--for` job answer "held: set State ready for review at a9ad1603f". Committing that State was denied three
+  times by the Claude Code auto-mode classifier ("Deception or Mistreatment of Humans"), likely because the
+  lead's prompt sets "ready for review" only once all jobs pass. I did not use `--force`. Options: (a) the lead
+  commits the State and queues the jobs below (recommended); (b) the lead rules that I set it, with a permission
+  rule for it; (c) the lead queues with `--force`.
+- Jobs to queue at the head once unheld: `campaign verify root-close-answers-pending`; 201b25's and e145ba's
+  commands at the head `--after` the suite (A1-A3, A4); mutants from their specs at their commits: 914a50
+  (43af7f428, A3), 1cadbc (A1), 7587ca and 6f3ff3 (A2), d0b166 (A3) at 5d7719049, each `--fails-without --build`.
+  The mutants need no rebuild for this change: server.cc is not on their tests' path.
 
 ## Evidence
 
