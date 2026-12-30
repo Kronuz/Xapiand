@@ -1,6 +1,6 @@
 # request-deadline: journal
 
-State: waiting on jobs at Xapiand:399258f93 (round 11, ready for review: C1, C2, C3 and their class; ids in Next 0)
+State: ready for review at Xapiand:399258f93 (round 11 ended; correctness and design accepted at b689e4e30; reruns pass; CI's ASan unit job reruns after a cert-ca-replace test flake)
 Quest: .campaign/xapiand/quests/request-deadline.md (the lead's; never edit it)
 
 ## Design
