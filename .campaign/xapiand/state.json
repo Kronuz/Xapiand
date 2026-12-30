@@ -20291,6 +20291,21 @@
         "todo": "b2f9c146"
       },
       "text": "to do, critical path first:\ntodo: finish linearizable-get-rejected (nothing moved it for 64 min: ready for review at 073a115f5; to land: criteria without evidence at f583968f0c2a: A1, A4 (A1: 261230-051020-bbdc01 ran other code; A4: CI at f583968f0c2a: failed: CI (failure); `campaign status linearizable-get-rejected` lists them); new): `campaign status linearizable-get-rejected`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:38:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:38:20",
+      "by": "campaign",
+      "closed": "CI 52779569509 green; evidence rows written; landing now",
+      "id": "msg-1586",
+      "settles": {
+        "todo": "2cd90cb3"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 2 h ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
     }
   ],
   "pins": [
