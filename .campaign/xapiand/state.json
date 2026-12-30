@@ -20227,6 +20227,55 @@
         ]
       },
       "text": "set turn-deadline-under-load: unlocks frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:50:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:50:51",
+      "by": "campaign",
+      "closed": "7ec8e9 failed at configure (FETCHCONTENT_BASE_DIR pointed at the main checkout's .deps, built with Makefiles); resubmitted with the slot's own .deps",
+      "id": "msg-1581",
+      "settles": {
+        "todo": "c33606ec"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-092047-7ec8e9, which ended (failed) 3 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T10:00:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T10:00:21",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-outside-holds landed (agent-campaign:737a5bb); waiting for the install",
+      "id": "msg-1582",
+      "notice": "skill landed 737a5bba073d7397f9e718135fd06b864754a0dd",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:737a5bb campaign: land drain-outside-holds (#80)"
+    },
+    {
+      "at": "2026-12-30T10:04:24",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1583"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T10:35:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T10:35:52",
+      "by": "campaign",
+      "closed": "2e1153 passed 3 of 3 at the fix; landing waits on branch CI 52779569509",
+      "id": "msg-1584",
+      "settles": {
+        "todo": "9768acdf"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 30 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -21767,6 +21816,8 @@
     "ca-replace-root-perm": {
       "accepted": {},
       "after": [],
+      "base": "35e0eaaf6d53be973bbe50888be6149160b7142d",
+      "branch": "quest/xapiand/ca-replace-root-perm",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -21786,9 +21837,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
-      "updated": "2026-12-30T09:15:12"
+      "updated": "2026-12-30T09:15:55",
+      "worktree": "../Xapiand-wt/xapiand/ca-replace-root-perm"
     },
     "catalog-post-lifetime": {
       "accepted": {
@@ -26292,7 +26344,8 @@
       ],
       "files": [
         "docs/gates/cluster-release.md",
-        "harness/cluster/gate*"
+        "harness/cluster/gate*",
+        "harness/cluster/cluster.py"
       ],
       "history": [
         {
@@ -26415,7 +26468,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T04:03:27",
+      "updated": "2026-12-30T11:10:34",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
@@ -60786,7 +60839,8 @@
         "docs/mechanisms/shard-groups.md",
         "docs/mechanisms/control-plane.md",
         "docs/mechanisms/stop.md",
-        "docs/mechanisms/request-deadline.md"
+        "docs/mechanisms/request-deadline.md",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -60813,7 +60867,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T04:02:48",
+      "updated": "2026-12-30T10:12:03",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
