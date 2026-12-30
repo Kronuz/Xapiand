@@ -59,6 +59,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
+- (lead) F4 is quest umask-state-dirs (started 2026-12-30): the VM tiers (vm-check, partition, power-loss) wait for it; after it lands, merge master, rebuild Linux and rerun them.
 1. Lead, F1 (product, a quest): linearizable get-by-id answers 500 "consensus call rejected": `caught_up`
    (`src/database/shard_group.cc:1111-1128`) does not map `consensus::rejected`, as `read_caught_up` (`:813-819`)
    does. Repro 261230-010240-48df13: 201 of 471 linearizable reads 500, 144 before the first fault, all nodes.
