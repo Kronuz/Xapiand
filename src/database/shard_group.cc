@@ -753,6 +753,49 @@ shard_group_options(const GroupMarker& marker, std::size_t log_bytes)
 }
 
 
+const char*
+reject_reason(kronuz::consensus::RejectReason reason) noexcept
+{
+	using R = kronuz::consensus::RejectReason;
+	switch (reason) {
+		case R::Busy: return "busy";
+		case R::NotLeader: return "not the leader";
+		case R::NotReady: return "not ready";
+		case R::LogFull: return "the log is full";
+		case R::TooLarge: return "the entry is too large";
+		case R::DuplicateRequest: return "a duplicate request";
+		case R::InvalidCheckpoint: return "an invalid checkpoint";
+		case R::InvalidRepair: return "an invalid repair";
+		case R::LeaderMustTransfer: return "the leader must transfer";
+		case R::InvalidMembership: return "an invalid membership";
+		case R::InvalidTarget: return "an invalid target";
+		case R::Current: return "current";
+	}
+	return "refused";
+}
+
+
+engine::errc
+refusal_kind(kronuz::consensus::RejectReason reason) noexcept
+{
+	using R = kronuz::consensus::RejectReason;
+	const bool passes = reason == R::LogFull || reason == R::Busy || reason == R::NotLeader || reason == R::NotReady || reason == R::LeaderMustTransfer;
+	return passes ? engine::errc::busy : engine::errc::internal;
+}
+
+
+std::exception_ptr
+read_refusal(kronuz::consensus::RejectReason reason, std::uint64_t leader)
+{
+	using R = kronuz::consensus::RejectReason;
+	auto text = std::string("The shard's group refused the read: ") + reject_reason(reason);
+	if (reason == R::NotLeader || reason == R::NotReady) {
+		return std::make_exception_ptr(NotLeader(leader, std::move(text)));
+	}
+	return std::make_exception_ptr(engine::Error(refusal_kind(reason), std::move(text)));
+}
+
+
 namespace {
 
 // Runs `work` on `scheduler` and blocks the calling thread until it ends, rethrowing its error.
@@ -811,11 +854,7 @@ read_caught_up(ShardGroup& shard_group, const std::function<void(const ShardGrou
 				return true;
 			});
 		} catch (const cs::rejected& rejected) {
-			// The read barrier is the leader's: a replica that does not lead (or not yet) names the leader it knows.
-			if (rejected.reason == cs::RejectReason::NotLeader || rejected.reason == cs::RejectReason::NotReady) {
-				throw NotLeader(leadership_here(shard_group).leader, "The shard's group has no leader here yet");
-			}
-			throw;
+			std::rethrow_exception(read_refusal(rejected.reason, leadership_here(shard_group).leader));
 		}
 		co_await task::schedule_on{group.owner().scheduler()};
 		const auto after = leadership_here(shard_group);
@@ -1019,35 +1058,6 @@ ShardGroup::closing()
 ShardGroup::~ShardGroup() = default;
 
 
-namespace {
-
-const char*
-reject_reason(kronuz::consensus::RejectReason reason) noexcept
-{
-	using R = kronuz::consensus::RejectReason;
-	switch (reason) {
-		case R::Busy: return "busy";
-		case R::NotLeader: return "not the leader";
-		case R::NotReady: return "not ready";
-		case R::LogFull: return "the log is full";
-		case R::TooLarge: return "the entry is too large";
-		case R::DuplicateRequest: return "a duplicate request";
-		default: return "refused";
-	}
-}
-
-}  // namespace
-
-
-engine::errc
-refusal_kind(kronuz::consensus::RejectReason reason) noexcept
-{
-	using R = kronuz::consensus::RejectReason;
-	const bool passes = reason == R::LogFull || reason == R::Busy || reason == R::NotLeader || reason == R::NotReady;
-	return passes ? engine::errc::busy : engine::errc::internal;
-}
-
-
 task::task<strata::group::answer>
 propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer, task::cancel_token cancel)
 {
@@ -1119,7 +1129,7 @@ caught_up(ShardGroup& shard_group, task::cancel_token cancel)
 	} catch (const kronuz::consensus::closed&) {
 		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 	} catch (const kronuz::consensus::rejected& rejected) {
-		error = std::make_exception_ptr(engine::Error(engine::errc::internal, std::string("The shard's group refused the read: ") + reject_reason(rejected.reason)));
+		error = read_refusal(rejected.reason, leadership_here(shard_group).leader);
 	} catch (...) {
 		error = std::current_exception();
 	}

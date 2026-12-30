@@ -361,9 +361,16 @@ struct NotLeader : engine::Error {
 	std::uint64_t leader;
 };
 
-// The engine's error for consensus's refusal of a proposal: errc::busy (a 503) for one that passes with time (a full
-// log, busy, not the leader, not ready); errc::internal (a 500) for the rest, a proposer's bug (N11).
+// The engine's error for consensus's refusal of a call: errc::busy (a 503) for one that passes with time (a full
+// log, busy, not the leader, not ready, a leader that must transfer); errc::internal (a 500) for the rest, a caller's
+// bug (N11). reject_reason names the refusal in the error's text.
 engine::errc refusal_kind(kronuz::consensus::RejectReason reason) noexcept;
+const char* reject_reason(kronuz::consensus::RejectReason reason) noexcept;
+
+// The error a read barrier refused with `reason` raises (caught_up, the ready point's read), naming the reason: a
+// replica that does not lead, or not yet, raises NotLeader naming `leader`, the one its driver knows; the rest raise
+// refusal_kind's kind, a 503 for what a retry clears.
+std::exception_ptr read_refusal(kronuz::consensus::RejectReason reason, std::uint64_t leader);
 
 // Proposes `entry` on the group's loop from any scheduler and answers on the caller's: handler.h's ProposeEntry. A
 // closing group raises errc::not_available. A full log (LogFull) checkpoints, in the turn, and proposes again; a log
