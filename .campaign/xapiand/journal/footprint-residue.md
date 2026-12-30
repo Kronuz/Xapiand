@@ -18,16 +18,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   its scratch worktree removed): release frees every block.
 - Round 1 (Region only; msgpack-map-pool-footprint's pin and A2 come after it lands): find the Region's
   freed-dirty mechanism, fix it (A1), strict A/B for A3, suite, doc row.
+- Round 2 (measurement, the lead's pin Xapiand:5565920c8 = msgpack:6893226 + the Region fix): head build
+  261230-042826-181ca0 (lane fr, after the fix build); exclusive A/B 261230-042856-b84da6 (master 18e1e8e48, head,
+  e5864abe0's binary from footprint-regression; 7 rounds; RSS beside the footprint: `speed_ab.sh` in the home's
+  ~/.scratch/xapiand/footprint-residue/); Linux: `linux/job.sh` there (document-gate's VM, one incremental lane
+  ~/fr, cgroup memory.peak per server): builds 261230-043426-564cd0 (e586) -> 261230-043438-b00c6a (master) ->
+  261230-043443-ab7c39 (head), then exclusive measure jobs 261230-043500-7eca27 (rounds 1-2), 261230-043506-33e78c
+  (3-4), 261230-043513-08e7ff (5-6); `linux/dry.sh` is their 1,000-document dry run.
 
 ## Next
 
-1. When build 261230-021444-d77b23 ends (still queued at 02:35, deep queue): `campaign verify footprint-residue --for A1`.
-2. When build 261230-021447-ed7c43 ends, the mutant, after the suite job (slot `build`, incremental):
-   `campaign job submit --quest footprint-residue --for A1 --fails-without --commit 300186cab --after <suite job>
-   --build "cmake --build build --target xapiand_test_handler_region" -- ctest --test-dir build -R '^test_handler_region$' --output-on-failure`.
-3. When the A/B 261230-021457-acae2f ends: its table (footprint, RSS from r*.json `peak_rss_bytes`, docs/s, p50/p99,
-   paired ratios) into docs/perf/footprint-regression.md "The Region" (its "Measured: pending" line).
-4. After msgpack-map-pool-footprint lands: its pin, A2's full A/B (e5864abe0, master, fix) and Linux memory.peak.
+1. When the A/B 261230-042856-b84da6 ends: its table (footprint, RSS, docs/s, p50/p99, paired ratios against master
+   and e5864abe0: `python3 summ.py abs-a2 wiki e586=x head=x master=x` in the scratch dir) into "The Region".
+2. When the Linux measure jobs end: memory.peak and anon max per arm into "The Region".
+3. When 261230-021457-acae2f ends: its interim rows (Region only, master vs 7311eadd5).
 
 ## Blocked on
 
