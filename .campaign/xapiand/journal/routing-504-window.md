@@ -1,6 +1,6 @@
 # routing-504-window: journal
 
-State: working
+State: ready for review
 Quest: .campaign/xapiand/quests/routing-504-window.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,18 +9,32 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
+- Round 1 (diagnosis + test fix) at the head: jobs below; next, read them.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+## Diagnosis (A1)
+
+- Seen: 261224-022655-858c15 at 7261f9853, the first window (right after the create, the group electing), not the
+  failover: `504 shard rpc: timed_out`, then 204; doc1 reads back `_version` 1.
+- Path: node4 holds no replica; route_write (src/cluster/write_route.cc:309) forwards to the first target with
+  `share(deadline, possible(...))`: 3 replicas up, max_attempts 2, so half of the 8 s request_budget. The serving
+  node runs the relayed PUT (HttpRelay::run): the new leader's first document proposes (and its schema save);
+  on a loaded host that passes the 4 s share after the call was sent: Fault::timed_out (rpc.cc:194/202).
+  write_route.cc:335-337 answers `failure.http_status()`: timed_out is not retry-safe (rpc.cc:130 default) so
+  rpc.cc:151 answers 504, unknown outcome.
+- Verdict: the product is right. The call was sent and may have proposed: its outcome is unknown, which is
+  shard-groups.md "One request deadline" ("504 unknown outcome when a forward was sent"). The test is wrong:
+  tests/cluster/test_cluster_process.py test_routing expected only 503+Retry-After in both windows.
+- Fix: `routed_unlanded` derives the allowed pre-landing answer from the forward's retry safety (503 with
+  Retry-After, or 504 `timed_out`), used in both windows; the failover window now records bodies; a client
+  timeout there still fails. No product change.
 
 ## Next
 
-1. <step>
+1. Read A1 (fails-without at a929c93c3), A2 (20 of 20 beside load at the head), A3 (suite).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +57,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Test, not product: a sent forward past its share has an unknown outcome by contract; 504 is its answer.
+- Accept only `timed_out` 504s, not `aborted`: no node stops in the first window, and in the failover window the
+  write starts after the stop returns, so an in-flight call cut by the stop is not this test's path.
+- Repro and 20-run jobs run the suite (-j4, `--stop-time` +22 min) only as load, to fit the 30-minute cap; the
+  suite itself is A3's verify job.
