@@ -20255,6 +20255,12 @@
       "id": "msg-1582",
       "notice": "skill landed 737a5bba073d7397f9e718135fd06b864754a0dd",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:737a5bb campaign: land drain-outside-holds (#80)"
+    },
+    {
+      "at": "2026-12-30T10:04:24",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1583"
     }
   ],
   "pins": [
@@ -60817,7 +60823,8 @@
         "docs/mechanisms/shard-groups.md",
         "docs/mechanisms/control-plane.md",
         "docs/mechanisms/stop.md",
-        "docs/mechanisms/request-deadline.md"
+        "docs/mechanisms/request-deadline.md",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -60844,7 +60851,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T04:02:48",
+      "updated": "2026-12-30T10:12:03",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
