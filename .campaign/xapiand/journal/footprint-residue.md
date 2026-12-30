@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: ready for review at 5565920c8553
+State: waiting on jobs 261230-042826-181ca0 261230-042856-b84da6 261230-043426-564cd0 261230-043438-b00c6a 261230-043443-ab7c39 261230-043500-7eca27 261230-043506-33e78c 261230-043513-08e7ff (and 261230-021447-ed7c43 261230-021457-acae2f 261230-040424-4c0104)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   ~/.scratch/xapiand/footprint-residue/); Linux: `linux/job.sh` there (document-gate's VM, one incremental lane
   ~/fr, cgroup memory.peak per server): builds 261230-043426-564cd0 (e586) -> 261230-043438-b00c6a (master) ->
   261230-043443-ab7c39 (head), then exclusive measure jobs 261230-043500-7eca27 (rounds 1-2), 261230-043506-33e78c
-  (3-4), 261230-043513-08e7ff (5-6); `linux/dry.sh` is their 1,000-document dry run.
+  (3-4), 261230-043513-08e7ff (5-6); `linux/dry.sh` is their 1,000-document dry run (passed under quiet light,
+  04:42: rows for the three arms, VM 36 GiB free).
+- Not pushed: CI run 52729522188 is in progress at 5565920c8 (the lead's push); a journal push would cancel it.
+  Push with the doc commit that carries the tables.
 
 ## Next
 
@@ -49,11 +52,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | build-test is CI's (ci:Build + unit + smoke) on the pushed branch; fails-without: 261230-040424-4c0104 (test_handler_region at the mutant Xapiand:300186cab) |
-| A2 | interim only (counts for no criterion): footprint and RSS from 261230-021457-acae2f |
-| A3 | 261230-021457-acae2f (strict A/B, master 18e1e8e48 vs fix 7311eadd5, 7 rounds), after builds 261230-021444-d77b23 (master) and 261230-021447-ed7c43 (fix), lane ~/.scratch/xapiand/footprint-residue/build-fr |
+| A2 | 261230-042856-b84da6 (exclusive macOS A/B, master 18e1e8e48 vs head 5565920c8 vs e5864abe0, 7 rounds; after build 261230-042826-181ca0); Linux memory.peak 261230-043500-7eca27, 261230-043506-33e78c, 261230-043513-08e7ff (after VM builds 261230-043426-564cd0, 261230-043438-b00c6a, 261230-043443-ab7c39) |
+| A3 | 261230-042856-b84da6 (docs/s, mix p50/p99, head against master, paired by round) |
 | A4 | CI, after the push |
 
-Other jobs: 261230-020632-606321 (master build, cancelled when the head moved).
+Other jobs: 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
+master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
 
 ## Result
 
