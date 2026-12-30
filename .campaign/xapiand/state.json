@@ -20227,6 +20227,21 @@
         ]
       },
       "text": "set turn-deadline-under-load: unlocks frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:50:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:50:51",
+      "by": "campaign",
+      "closed": "7ec8e9 failed at configure (FETCHCONTENT_BASE_DIR pointed at the main checkout's .deps, built with Makefiles); resubmitted with the slot's own .deps",
+      "id": "msg-1581",
+      "settles": {
+        "todo": "c33606ec"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-092047-7ec8e9, which ended (failed) 3 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
     }
   ],
   "pins": [
