@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: waiting on jobs (evidence round at 6ad36c3e3; ids follow)
+State: waiting on jobs 261230-163900-65e559 261230-163903-a825d0 261230-163906-937107 261230-163909-00c789 (evidence round at 6ad36c3e3)
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -48,7 +48,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   tests/test_turn_deadline.cc, one test per site: RESTORE ?commit busy (draft's), RESTORE ?commit past its deadline,
   commit=true write under DB_DISABLE_AUTOCOMMIT with a busy commit, refresh=true with a busy refresh (two holders,
   FIFO turn), ack=none plus refresh with a late apply (ShardApplication::applied hook holds the group's apply).
-  Iteration job 261230-160032-34fcc8 (probe, ASan).
+  Iteration 261230-160032-34fcc8 failed to compile (schedule_autocommit's forward declaration overloaded it;
+  engine::Error has description(), not what()): fixed in 6ad36c3e3; 261230-160958-3bfe61 passes (ASan+UBSan).
+- Evidence round at 6ad36c3e3 (journal head 4059d0429): mutants as refs mutant/turn-deadline-under-load/{restore-commit
+  bcfb4fe54 (DocIndexer::commit as an explicit commit), refresh cc917c3f3 (refresh steps' deferral removed),
+  commit-flags 99d273935 (busy commit's autocommit obeys DB_DISABLE_AUTOCOMMIT)}; probe branch
+  probe/turn-deadline-under-load-tight-fix 52bca41b3 = quest head + dc222eea2 (never lands).
+- Superseded by this round, for the lead to cancel (I may not): 261230-144851-51bd7d, 261230-154743-ae59fd (draft
+  fix's tight t7), 261230-154755-d551ab (draft mutant). 261230-154739-1d97fa (pre-fix tight t7) still informs A1.
 
 ### A1: the writes that differ (probe 261230-140247-693afb)
 
@@ -63,8 +70,8 @@ CI run 52748894864 fits: dump 650 more than the model = 13 x 50, and its first r
 
 ## Next
 
-1. Iteration 261230-160032-34fcc8 green, then mutants as refs (one per site), the probe branch merged at the fix,
-   evidence round, push.
+1. When the round's jobs pass: State "ready for review"; read the tight probe 261230-163912-63a5b2 (zero differing
+   ids expected) and CI's arm64 t7_asan row on the pushed branch.
 
 ## Blocked on
 
@@ -85,8 +92,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | probe 261230-140247-693afb (log: differ_writes), explained under "A1" above; CI run 52748894864 t7_asan.log |
-| A2 | pending the Blocked-on rulings; draft test 261230-145056-696129 passes at the draft fix (probe branch) |
-| A3 | not run: needs the fix on the quest branch |
+| A2 | test_turn_deadline 261230-160958-3bfe61 (passed, 6ad36c3e3); fails-without 261230-163900-65e559 (restore-commit), 261230-163903-a825d0 (refresh), 261230-163906-937107 (commit-flags); t7 as CI runs it 261230-163909-00c789 |
+| A3 | arm64 CI after landing; branch CI on the pushed quest branch; tight probe 261230-163912-63a5b2 (probe, not evidence) |
+| A4 | [ci] CI on the pushed branch, then at the landed commit |
 
 ## Result
 
@@ -95,6 +103,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- One predicate for the class: `deferred` (shard.cc) takes busy and not_available at every step after a logged
+  write, commit included (a commit's not_available: its group closed, or take_turn's ack=none barrier timed out;
+  the write is logged either way). Sites checked: finish_write's caught_up and fresh (one try: past the deadline the
+  later step would also time out), its commit and DocIndexer::commit (both Shard::commit_writes), the slice child's
+  catch in DocIndexer (fails a write only when finish_write throws, so it inherits the rule), and
+  DatabaseHandler::commit(true)'s pin (a resident index; checked by the past-deadline RESTORE test). The explicit
+  commit view keeps commit(): it applied nothing, so busy is truthful there.
+- The refresh=true test orders two holders on the FIFO turn by 200 ms sleeps; the ack=none test holds the group's
+  apply in ShardApplication::applied (called before the applied position advances).
 
 - Harness instrumentation (d958a86ba, 76b546d25, ee0770f5a): writes.ndjson, differ, differ_writes,
   final_secs; final reads wait 10 min (a restarted macOS ASan node took 114 s to commit and dump).
