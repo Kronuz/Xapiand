@@ -34,6 +34,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | 261230-095121-2e1153 (the three cases at 8f2e0a87e, own .deps); CI run 52779569509 green at 554970206 |
+| A2 | manual: the lead read FreeBSD master run 52748894858: tests 311, 316 and 317 fail on "PermissionError: [Errno 13] Permission denied: '/home/runner/work/Xapiand/Xapiand/build/tests/cluster/ca-one.<pid>.pem'", the path 8f2e0a87e moves into the case's directory |
 
 ## Result
 
