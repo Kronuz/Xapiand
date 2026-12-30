@@ -18,7 +18,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (src/server/http_utils.h:146, std::exception) answers it 500 "consensus call rejected". read_caught_up (the ready
   point's) mapped NotLeader/NotReady only. At the consensus pin (1f288fc) a read is refused only Busy, NotLeader,
   NotReady or DuplicateRequest (core_reads.h). Which one F1 hit: probe job 261230-044202-d38543 at fee31f6cc (the
-  reason named in the error, status unchanged).
+  reason named in the error, status unchanged): F1's repro, 660 of 2447 linearizable gets 500, first at 5.5 s
+  before the first fault at 8.1 s, at all three nodes; every logged refusal "refused the read: not the leader"
+  (NotLeader; no other reason). The job exits 1 by design (its script fails on any 500).
 - Fix (uncommitted at this entry): read_refusal(reason, leader) in shard_group.cc/.h, the one mapping both barriers
   use: NotLeader/NotReady -> NotLeader (busy, 503, relayed as not_leader); Busy/LogFull/LeaderMustTransfer -> busy
   (503; every 503 gets Retry-After, search_views.cc:4352); the rest errc::internal naming the reason.
