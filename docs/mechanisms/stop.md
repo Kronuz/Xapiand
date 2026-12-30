@@ -5,7 +5,8 @@
 
 `XapiandManager::join` (`src/manager.cc`) runs the stop in this order, every step inside the one bound
 `shutdown_write_bound` (35 s: `DB_TIMEOUT` 30 s, or `SHUTDOWN_GRACE` 5 s, plus `SHUTDOWN_RESERVE` 5 s), counted
-from the signal:
+from the signal. With a cluster, the bound's last `Server::unbind_reserve` (1.5 s) is `Server::unbind`'s: every
+step before it ends by `Server::before_unbind(deadline)`, which stands for the deadline in steps 1 to 5.
 
 1. `cluster::Server::quiesce`: membership and the seeds stop, an open node's root closes, and its root reads answer
    unknown from here.
@@ -13,7 +14,8 @@ from the signal:
 3. Stop 1, the HTTP service, within those two graces.
 4. Stop 2: the autocommits stop, and the autocommit and control drains run to the deadline.
 5. Stop 3, the indexes; then `Server::unbind` (a closed node's own root closes, the cluster transport drains and
-   unbinds) by what is left of the same bound (D245), past which the stop exits abandoned; Stop 4, the journal host.
+   unbinds) by the bound itself (D245), so it has at least the reserve, past which the stop exits abandoned; Stop 4,
+   the journal host.
 
 A drain waits for two counts: the control loop's tasks and the index registry's detached tasks
 (`DatabasePool::run_detached`). Each registry task ends in its own work:

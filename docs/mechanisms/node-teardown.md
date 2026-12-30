@@ -37,7 +37,7 @@ process exits without destroying it.
 | `quiesce`: the stops | posted once to the home loop: the probe, the shard map's quiesce (an open node), departures, membership, the renewal, the CA driver, the seeds | none: every later wait on the home loop runs behind the step | |
 | `quiesce`: the seeds | polls `seeds->drained()` on the home loop every 5 ms | until drained | false; a later `quiesce` polls on |
 | `quiesce`: the root | an open node's `RootRecords::close(deadline)`: the fallbacks answered, then the group's checkpoint | its own (RootRecords::close) | false, the root left: nothing more stops or goes |
-| `unbind`: the stop | once: a closed node's own root closes (`RootRecords::close(deadline)`), then `transport->stop()`, posted to every loop | the closed root's close: its own | false, the root left (`root_left_`): the transport is not stopped and nothing goes, as at `quiesce` |
+| `unbind`: the stop | once: a closed node's own root closes (`RootRecords::close(deadline)`), then `transport->stop()`, posted to every loop | the closed root's close: its own, then its index's `close()` on this thread, local disk work with no deadline | false, the root left (`root_left_`): the transport is not stopped and nothing goes, as at `quiesce` |
 | `unbind`: the drain | polls `transport->drained(k)` on each loop every 5 ms; each poll's answer waited for until the deadline | until drained | false; nothing goes, and a later `unbind` polls on |
 | `unbind`: the parts | the groups unbound, the writer joined, two rounds on every loop, then the parts destroyed, the transport last | the writer's save under way, then the steps already queued on each loop (two rounds): no deadline, since none waits on the transport or a peer | not bounded |
 
@@ -47,16 +47,21 @@ never destroys the transport under a live task: a holder that never ends shows a
 
 ## The bounds
 
-1. `quiesce`'s deadline is the manager's: the slice of the stop's bound ahead of the HTTP stop's graces, at least
-   `SHUTDOWN_GRACE_MIN` (250 ms). The seeds' drain and the root's close share it. Past it
+1. The stop has one bound (D16), and `unbind` keeps its last slice, `Server::unbind_reserve` (1.5 s): every step
+   before it, Stop 3's pool join last, ends by `Server::before_unbind(deadline)`, the bound less the reserve. A
+   closed cluster of one's idle root closes in about 20 ms right after its quiesce, but in 0.41 to 0.59 s once it
+   has idled 200 ms or more (the consensus group's close; 27 runs on a loaded macOS host), 0.74 s at worst seen;
+   the transport's drain adds under 10 ms. The reserve is twice the worst.
+2. `quiesce`'s deadline is the manager's: the slice of that earlier bound ahead of the HTTP stop's graces, at least
+   `SHUTDOWN_GRACE_MIN` (250 ms) and never past it. The seeds' drain and the root's close share it. Past it
    `XapiandManager::join` logs the quiesce left and exits through its abandoned path without unbinding.
-2. `unbind`'s deadline is what is left of the same bound (D245): the stop has one bound, and the closed node's
-   root's close and the transport's drain share what Stop 3 leaves of it. Past it the manager logs the unbind left
-   and exits through the same abandoned path (`_Exit(EX_TEMPFAIL)`), nothing unbound or destroyed. A stop whose
-   bound Stop 3 spent exits that way rather than closing the root late.
-3. A wait on a loop is bounded too: each poll posts its check and waits for the answer until the deadline, so a
+3. `unbind`'s deadline is the bound itself (D245), so it has at least the reserve whatever the steps before it
+   took: the closed node's root's close and the transport's drain share it. Past it the manager logs the unbind left
+   and exits through the same abandoned path (`_Exit(EX_TEMPFAIL)`), nothing unbound or destroyed.
+4. A wait on a loop is bounded too: each poll posts its check and waits for the answer until the deadline, so a
    loop held by a step that does not end answers false instead of hanging the caller (`unbind-bound` in
    tests/cluster/test_cert_renewal.cc).
 
-The tests are `close-run`, `close-record`, `close-join`, `unbind-bound` and `unbind-bound-closed` (the closed
-node's root left at unbind's deadline) in tests/cluster/test_cert_renewal.cc.
+The tests are `close-run`, `close-record`, `close-join`, `unbind-bound`, `unbind-bound-closed` (the closed
+node's root left at unbind's deadline) and `unbind-reserve` (a closed node whose steps before unbind took their
+whole share still closes its root) in tests/cluster/test_cert_renewal.cc.

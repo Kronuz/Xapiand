@@ -62,8 +62,9 @@ forget. At the process stop `XapiandManager::join` keeps that order for every gr
 `cluster::Server::quiesce` stops membership and the seeds and closes an open node's root (its root reads answer
 unknown after), the HTTP side drains, Stop 3 closes the pool's shard groups over the still-bound transport, and only
 then `Server::unbind` closes a closed cluster of one's own root, which served the drain's writes, creates and
-deletes, and drains the transport and unbinds it (it quiesces first if no quiesce ran), by what is left of the stop's
-one bound (D245; node-teardown.md has each wait and its bound). Whether the root can be read
+deletes, and drains the transport and unbinds it (it quiesces first if no quiesce ran), by the stop's one bound,
+whose last 1.5 s the steps before it leave it (D245, `Server::unbind_reserve`; node-teardown.md has each wait and its
+bound). Whether the root can be read
 is decided in one place, `Server::Impl::root()` (index-delete.md, "The root read's states"). `Server::stop` (a test)
 runs both halves at once.
 

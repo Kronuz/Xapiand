@@ -47,17 +47,21 @@
 //            later unbind drains
 //   unbind-bound-closed  a closed founder's unbind, its home loop held: its own root's close is left at unbind's
 //            deadline, and unbind answers false by it and again later
+//   unbind-reserve  a closed founder whose steps before unbind spend their whole share of the stop's bound: unbind,
+//            given the stop's deadline, has the reserve (Server::before_unbind), closes its root and answers true
 //   xapiand_cluster_test_cert_renewal [case]
 
 #include "cluster/cert_renewal.h"
 #include "cluster/identity.h"
 #include "cluster/node.h"
+#include "cluster/server.h"
 #include "hosts.h"
 #include "test_harness.h"
 
 #include <cstdlib>     // for setenv
 #include <cstring>     // for std::strcmp
 #include <fstream>     // for std::ifstream
+#include <functional>  // for std::function
 #include <future>      // for std::promise, std::async
 #include <iterator>    // for std::istreambuf_iterator
 #include <mutex>       // for std::mutex
@@ -561,20 +565,19 @@ void test_unbind_bound() {
 	peer.close(error);
 }
 
-// unbind-bound's closed-node twin: a closed founder's own root closes in unbind, by unbind's deadline. With the home
-// loop held by a step that does not end, the close is left at the deadline: unbind answers false by it, and again
-// later, the root left on its loop (the node must outlive the process, so the case runs in a child that exits).
-void test_unbind_bound_closed() {
+// A closed founder's node in a child process, which exits: a node whose root is left on its loop must outlive it,
+// so the node is never destroyed. The parent checks the child's exit and removes its directory.
+void closed_founder(const char* name, const std::function<void(cluster::Groups&, cluster::Node&)>& body) {
 	std::fflush(nullptr);
 	const pid_t pid = ::fork();
 	if (pid != 0) {
 		int status = 0;
 		CHECK(pid > 0 && ::waitpid(pid, &status, 0) == pid);
 		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-		std::filesystem::remove_all(std::filesystem::current_path() / ("test_cert_renewal_unbind_bound_closed." + std::to_string(pid)));
+		std::filesystem::remove_all(std::filesystem::current_path() / (std::string(name) + "." + std::to_string(pid)));
 		return;
 	}
-	const auto dir = std::filesystem::current_path() / ("test_cert_renewal_unbind_bound_closed." + std::to_string(::getpid()));
+	const auto dir = std::filesystem::current_path() / (std::string(name) + "." + std::to_string(::getpid()));
 	std::filesystem::remove_all(dir);
 	::unsetenv("XAPIAND_CLUSTER_CERT_LIFETIME");
 	auto founded = cluster::found_cluster(dir / "one", "one");
@@ -590,37 +593,65 @@ void test_unbind_bound_closed() {
 	o.found_root = true;
 	o.closed = true;
 	auto* groups = new cluster::Groups(dir / "journal");
-	auto* one = new cluster::Node(*groups, std::move(o));  // never destroyed: its root may be left on its loop
+	auto* one = new cluster::Node(*groups, std::move(o));  // never destroyed
 	one->start();
 	CHECK(one->closed());
 	CHECK(until([&] { auto r = one->root()->replica(); return r && r->leader; }, bounds::root_election));
-	CHECK(one->quiesce());
-	std::promise<void> opened;
-	std::shared_future<void> gate = opened.get_future().share();
-	asio::post(groups->io(0), [gate] { gate.wait(); });
-	const auto began = std::chrono::steady_clock::now();
-	std::string thrown;
-	auto unbinding = std::async(std::launch::async, [&] {
-		try {
-			return one->unbind(std::chrono::steady_clock::now() + 500ms);
-		} catch (const std::exception& e) {
-			thrown = e.what();
-			return true;
-		}
-	});
-	const bool returned = unbinding.wait_for(5s) == std::future_status::ready;
-	const auto took = std::chrono::steady_clock::now() - began;
-	opened.set_value();
-	const bool unbound = unbinding.get();
-	std::printf("  the closed node's first unbind %s in %lld ms%s%s\n", unbound ? "unbound" : "answered false",
-				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), thrown.empty() ? "" : ", threw: ", thrown.c_str());
-	CHECK(returned);
-	CHECK(!unbound);
-	CHECK(thrown.empty());
-	CHECK(took < 3s);
-	CHECK(!one->unbind());  // the root was left: final, nothing unbound
+	body(*groups, *one);
 	std::fflush(nullptr);
 	std::_Exit(testh::failures ? 1 : 0);
+}
+
+// unbind-bound's closed-node twin: a closed founder's own root closes in unbind, by unbind's deadline. With the home
+// loop held by a step that does not end, the close is left at the deadline: unbind answers false by it, and again
+// later, the root left on its loop.
+void test_unbind_bound_closed() {
+	closed_founder("test_cert_renewal_unbind_bound_closed", [](cluster::Groups& groups, cluster::Node& one) {
+		CHECK(one.quiesce());
+		std::promise<void> opened;
+		std::shared_future<void> gate = opened.get_future().share();
+		asio::post(groups.io(0), [gate] { gate.wait(); });
+		const auto began = std::chrono::steady_clock::now();
+		std::string thrown;
+		auto unbinding = std::async(std::launch::async, [&] {
+			try {
+				return one.unbind(std::chrono::steady_clock::now() + 500ms);
+			} catch (const std::exception& e) {
+				thrown = e.what();
+				return true;
+			}
+		});
+		const bool returned = unbinding.wait_for(5s) == std::future_status::ready;
+		const auto took = std::chrono::steady_clock::now() - began;
+		opened.set_value();
+		const bool unbound = unbinding.get();
+		std::printf("  the closed node's first unbind %s in %lld ms%s%s\n", unbound ? "unbound" : "answered false",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), thrown.empty() ? "" : ", threw: ", thrown.c_str());
+		CHECK(returned);
+		CHECK(!unbound);
+		CHECK(thrown.empty());
+		CHECK(took < 3s);
+		CHECK(!one.unbind());  // the root was left: final, nothing unbound
+	});
+}
+
+// A closed founder whose steps before unbind spend all they were given (as Stop 3's pool join may) still closes its
+// own root: the manager's unbind gets the stop's deadline, whose last slice (Server::before_unbind) is its own.
+void test_unbind_reserve() {
+	closed_founder("test_cert_renewal_unbind_reserve", [](cluster::Groups&, cluster::Node& one) {
+		const auto deadline = std::chrono::steady_clock::now() + cluster::Server::unbind_reserve + 500ms;  // the stop's bound
+		const auto stops = cluster::Server::before_unbind(deadline);
+		CHECK(one.quiesce(stops));
+		std::this_thread::sleep_until(stops);  // the steps before unbind ran to their end
+		const auto began = std::chrono::steady_clock::now();
+		const bool unbound = one.unbind(deadline);
+		const auto took = std::chrono::steady_clock::now() - began;
+		std::printf("  the closed node's unbind %s in %lld ms of its %lld ms\n", unbound ? "unbound" : "answered false",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()),
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - began).count()));
+		CHECK(unbound);
+		CHECK(one.root() == nullptr);  // its own root closed, and its parts gone
+	});
 }
 
 void test_not_newer() {
@@ -660,7 +691,7 @@ int main(int argc, char** argv) {
 						  {"retired", test_retired},	  {"copy", test_copy},				{"seed-rejoin", test_seed_rejoin},
 						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}, {"close-run", test_close_run},
 						  {"close-record", test_close_record}, {"close-join", test_close_join}, {"unbind-bound", test_unbind_bound},
-						  {"unbind-bound-closed", test_unbind_bound_closed}};
+						  {"unbind-bound-closed", test_unbind_bound_closed}, {"unbind-reserve", test_unbind_reserve}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
