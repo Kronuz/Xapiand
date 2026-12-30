@@ -20374,6 +20374,18 @@
         "todo": "5c7805ef"
       },
       "text": "to do, critical path first:\ntodo: answer cluster-gate (its journal waits on the lead: blocked on lead: F4 (product): xapiand refuses the data directories it creates under umask 002, so every VM node exits at start (Blocked on 8); it asks: - (lead) F4 is quest umask-state-dirs (started 2026-12-30): the VM tiers (vm-check, partition, power-loss) wait for it; after it lands, merge master, rebuild Linux and rerun them. 1. Lead, F1 (product, a quest): linearizable get-by-id answers 500 \"consensus call rejected\": `caught_up` (`src/databas\u2026; new): `campaign status cluster-gate`, answer it (`campaign message cluster-gate TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T13:55:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T13:55:58",
+      "by": "campaign-v3 lead",
+      "closed": "noted: the backfill overrun fix is in review; 383563's minutes checked",
+      "id": "msg-1592",
+      "text": "Re msg-775, attributed (drain-idle-trace, replayed from the store): 11:41-11:54 was not idle. Your cluster-gate job 261230-110816-383563 (2 slots, --minutes 15) ran 11:39:19-11:54:25 as a backfill, hit its deadline and was voided and requeued; the store's rewrite to queued hid the run, so campaign status missed it too. It started because a running job overran its expectation by 2 s, which opened the full 10-minute backfill window; the drain then waited 14 min 39 s on it. Fix in review: backfill beside an overrun lasts no longer than the overrun has (88 slot-minutes back, the drain 14 min 40 s sooner in the replay). The rest of the hour's idle light slots: 98 of 106 queued jobs had never run, so their --minutes (median 15) kept them out of every backfill window; a hunt row covers expecting by kind of run. Your ASan build at 12:04 started in the batch cap's yield, by design. campaign status will show idle minutes by cause once it lands."
     }
   ],
   "pins": [
