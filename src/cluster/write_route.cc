@@ -25,7 +25,7 @@
 #include <algorithm>  // for std::find, std::min
 #include <memory>     // for std::make_shared, std::shared_ptr
 #include <stdexcept>  // for std::runtime_error
-#include <utility>    // for std::move
+#include <utility>    // for std::move, std::exchange
 #include <vector>     // for std::vector
 
 namespace cluster {
@@ -100,6 +100,17 @@ StreamedBody::fail()
 }
 
 
+void
+StreamedBody::resume(std::function<void()> wake)
+{
+	std::function<void()> old;
+	{
+		std::lock_guard queued(mutex_);
+		old = std::exchange(resume_, std::move(wake));
+	}
+}   // the old one is destroyed outside the mutex
+
+
 task::task<bool>
 StreamedBody::read(std::string& chunk)
 {
@@ -114,7 +125,7 @@ StreamedBody::read(std::string& chunk)
 				queued_ -= chunk.size();
 				if (paused_ && queued_ <= high_ / 2) {
 					paused_ = false;
-					wake = resume;
+					wake = resume_;
 				}
 			} else if (ended_) {
 				co_return false;
@@ -389,9 +400,9 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 				call->payload({});
 			}
 		};
-		body->resume = [call, sink] {
+		body->resume([call, sink] {
 			call->post([call, sink] { call->payload(*sink); });
-		};
+		});
 		call->done = [weak = std::weak_ptr<StreamedBody>(body)](const std::optional<rpc::Failure>&) {
 			if (const auto body = weak.lock()) {
 				body->fail();
@@ -400,7 +411,7 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 		call->payload(*sink);
 		task::spawn(scheduler, local.serve_stream(std::move(*request), body),
 			[call, body](std::exception_ptr error, std::optional<Served> served) {
-				body->resume = {};   // its sink holds the body's call: the cycle ends with the write
+				body->resume({});   // its sink holds the body's call: the cycle ends with the write
 				answer(call, error, std::move(served));
 			});
 		return;
@@ -546,6 +557,8 @@ RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& bod
 	co_await *started;
 	// Every byte of the body is read, sent or not: the client's request ends whole, never cut mid-body.
 	bool sending = true;
+	bool mismatched = false;
+	std::uint64_t read = 0;
 	std::exception_ptr failed;
 	for (bool more = true; more;) {
 		std::string chunk;
@@ -554,6 +567,13 @@ RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& bod
 		} catch (...) {
 			failed = std::current_exception();
 			break;
+		}
+		read += chunk.size();
+		if (sending && (read > length || (!more && read != length))) {
+			// A body that yields other than its length cancels the call: never pushed past it nor ended short (S11).
+			mismatched = true;
+			sending = false;
+			client_.post(node, [state] { state->call->cancel(); });
 		}
 		if (!sending) {
 			continue;
@@ -580,6 +600,12 @@ RpcWritePeers::forward_stream(NodeId node, rpc::Relayed request, BodyReader& bod
 		std::rethrow_exception(failed);
 	}
 	co_await state->done;
+	if (mismatched) {
+		rpc::Failure f;
+		f.fault = rpc::Fault::cancelled;
+		f.text = "the streamed body's bytes differ from its length";
+		state->served.failure = std::move(f);
+	}
 	co_return std::move(state->served);
 }
 

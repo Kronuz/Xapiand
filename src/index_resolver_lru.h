@@ -33,6 +33,8 @@
 #include <vector>                             // for std::vector
 #include <memory>                             // for std::shared_ptr
 
+#include "cluster/deadline.h"                 // for cluster::WaitBound
+#include "database/index_delete.h"            // for IndexGates::hold
 #include "endpoint.h"                         // for Endpoint
 #include "lru.h"                              // for lru::lru
 #include "msgpack.h"                          // for MsgPack, object::object
@@ -55,6 +57,13 @@ struct IndexSettingsShard {
 };
 
 
+// A settings record's version: its `_version`, else the version slot's serialized value (`version_ser`).
+engine::rev settings_version(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+// A shard settings record's replica list and version.
+IndexSettingsShard load_replicas(const Endpoint& endpoint, const MsgPack& obj, std::string_view version_ser);
+
+
 struct IndexSettings {
 	engine::rev version;
 	bool loaded;
@@ -73,6 +82,11 @@ struct IndexSettings {
 };
 
 
+// The settings a writable resolve makes of an index's `current` ones for a request (its body: `_settings`, `_strict`),
+// or the refusal it raises; writes nothing. A create runs it before its place.
+IndexSettings requested_settings(IndexSettings current, const MsgPack* request);
+
+
 class IndexResolverLRU {
 
 public:
@@ -80,15 +94,22 @@ public:
 	std::function<task::task<void>()> before_settings_claim;
 	// Test seam, awaited by a settings read (a first use's load, a reload) between its read and its insert.
 	std::function<task::task<void>()> before_settings_store;
+	// Test seam, awaited by a settings save's detached work before it writes.
+	std::function<task::task<void>()> before_settings_save;
 
 	IndexResolverLRU(ssize_t resolver_cache_size, std::chrono::milliseconds resolver_cache_timeout);
 
-	task::task<IndexSettings> resolve_index_settings(std::string_view normalized_slashed_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear);
-	task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings);
+	// `bound`, required: the caller's waits on the shared load and on its save end by it (busy past it), the work going
+	// on (docs/mechanisms/request-deadline.md, "Shared settings loads and saves").
+	task::task<IndexSettings> resolve_index_settings(std::string_view normalized_slashed_path, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear);
+	task::task<Endpoints> resolve_index_endpoints(const Endpoint& endpoint, cluster::WaitBound bound, bool writable, const MsgPack* settings);
+	// A read's endpoints from the cache, with no frame and no copy of the settings: nullopt where the cache holds no
+	// settings for the index, the index is internal or the request names settings; resolve_index_endpoints then reads.
+	std::optional<Endpoints> cached_endpoints(const Endpoint& endpoint, const MsgPack* settings);
+	// Reads cached_endpoints answered, for tests (tests/test_query_fixed_cost.cc).
+	std::uint64_t read_hits() const noexcept { return read_hits_.load(std::memory_order_relaxed); }
 
 	void invalidate_settings(const std::string& uri);
-
-	static std::vector<std::vector<std::shared_ptr<const Node>>> resolve_nodes(const IndexSettings& index_settings);
 
 	// Reads of an index's settings started, calls that awaited a read in flight, and the ones awaiting one now.
 	std::uint64_t loads() const noexcept { return settings_loads.loads(); }
@@ -98,12 +119,22 @@ public:
 private:
 	// The map's lock guards O(log n) lookups and inserts and is never held across a read (D11).
 	std::mutex resolve_index_lru_mtx;
-	lru::aging_lru<std::string, IndexSettings> resolve_index_lru;
+	// Each entry is replaced whole or erased, never changed in place: a hit shares it.
+	lru::aging_lru<std::string, std::shared_ptr<const IndexSettings>> resolve_index_lru;
+	std::atomic<std::uint64_t> read_hits_{0};
 
-	// Concurrent first uses of an index await one read of its settings, which puts them in the cache before it ends.
+	// Concurrent first uses of an index await one read of its settings, which puts them in the cache before it ends; the
+	// read runs detached, each use awaiting it by its bound.
 	SingleFlight<std::string, IndexSettings> settings_loads;
+	// A request's own reload or save of an index's settings, detached and awaited by its bound: a flight of its own,
+	// by number.
+	SingleFlight<std::uint64_t, IndexSettings> settings_own;
+	std::atomic<std::uint64_t> own_{0};
 
 	task::task<IndexSettings> load_and_publish(const std::string& unsharded_normalized_path);
+	// Saves `index_settings` and puts them in the cache (refused once an invalidation ran after `epoch`), holding the
+	// index's `gate` until it ends.
+	task::task<IndexSettings> save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch, std::shared_ptr<IndexGates::hold> gate);
 	std::optional<IndexSettings> cached_settings(const std::string& unsharded_normalized_path);
 	// Bumped by each invalidation; a call that read before the bump puts nothing in the cache
 	// (docs/mechanisms/index-delete.md).

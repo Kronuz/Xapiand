@@ -75,6 +75,8 @@ class Root {
 	virtual std::vector<NodeId> retired() const { return {}; }
 	// The root group's members as its records hold them (A10); none for a root that keeps no list.
 	virtual std::vector<rpc::RootMember> root_members() const { return {}; }
+	// The cluster record's CAs as the directory carries them (docs/design/ca-replace.md D3).
+	virtual rpc::DirectoryCa ca() const { return {}; }
 	// What a node's record holds: its keepalive's name, HTTP and cluster ports, and the pin its first
 	// join recorded.
 	struct Record {
@@ -148,6 +150,9 @@ class Membership {
 	// On the home loop, before the transport stops: no step runs after it. Destroy it once the
 	// transport's loops stopped.
 	void stop();
+	// On the home loop: `tls` (the renewed certificate, M8) replaces the context seed dials present, from the next dial.
+	void reload(std::shared_ptr<asio::ssl::context> tls) { tls_ = std::move(tls); }
+	const std::shared_ptr<asio::ssl::context>& tls() const noexcept { return tls_; }
 	// On the home loop: dials one more seed (a multicast announcement); `done` gets the node, or 0.
 	void dial(PeerAddress seed, std::function<void(NodeId)> done = {});
 
@@ -156,6 +161,8 @@ class Membership {
 	std::function<void(const Refusal&)> on_refused;        // a seed that is no node of this cluster
 	std::function<void(const Transition&)> on_standing;    // this node's own liveness changed
 	std::function<void(std::uint64_t, std::size_t)> on_directory;  // a directory applied: its version, its members
+	// ca-replace.md D4: the `trusts` and `signed` each keepalive carries; none sends 0 and 0.
+	std::function<std::pair<std::uint64_t, std::uint64_t>()> ca_report;
 	std::function<void(NodeId)> on_leader;  // the root leader this node knows moved (0: none)
 	std::function<void(NodeId, bool)> on_leader_asked;  // the root leader answered this node's keepalive, or any node missed one
 	// The root epoch the root leader answers moved from `known`, with what changed in between (path invalidation).
@@ -180,7 +187,12 @@ class Membership {
 	// The root group's members the applied directory names (A10).
 	const std::vector<rpc::RootMember>& root_members() const noexcept { return root_members_; }
 	const std::set<NodeId>& retired() const noexcept { return retired_; }
+	// The applied directory's CAs (docs/design/ca-replace.md D3), served on with it.
+	const rpc::DirectoryCa& ca() const noexcept { return ca_; }
 	const LivenessTable* liveness() const noexcept { return liveness_ ? &*liveness_ : nullptr; }
+	// While this node leads the root (ca-replace.md D4): each node's last `trusts` and `signed`
+	// since this leader's election.
+	const std::map<NodeId, std::pair<std::uint64_t, std::uint64_t>>& ca_heard() const noexcept { return ca_heard_; }
 	// This node's own liveness: `up` while it leads the root or the root leader answered its
 	// keepalive within `suspect_after` intervals, then `suspect`, and `down` past `down_after`.
 	Liveness standing() const noexcept { return standing_; }
@@ -198,7 +210,7 @@ class Membership {
 	std::optional<NodeId> next_member(NodeId after) const;  // in the directory, past `after`, not this node
 	void fetch(NodeId from, std::uint64_t known);
 	void apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
-			   const std::vector<NodeId>& retired);
+			   const std::vector<NodeId>& retired, rpc::DirectoryCa ca);
 	void sweep();
 	void lead();
 	// This leader's election, as its `duplicate` answers name it (never 0); liveness_ is set.
@@ -236,6 +248,7 @@ class Membership {
 	std::size_t next_seed_ = 0;
 	NodeId leader_ = 0, contact_ = 0;  // the leader this node keepalives to; a node a seed found
 	NodeId root_seen_ = 0;  // the root replica's leader last adopted: a new one is adopted once
+	bool leader_heard_ = false;  // leader_ answered this node as the leader since it was adopted
 	unsigned hurry_ = 0;    // keepalives left this tick to send at once, whichever transition asks
 	NodeId asked_ = 0;      // the member `nobody`'s tick asked last
 	bool seed_turn_ = false;  // `nobody`'s next tick dials a seed, not a member
@@ -244,8 +257,10 @@ class Membership {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> directory_;  // applied, this node's included
 	std::vector<rpc::RootMember> root_members_;                // applied with it
 	std::set<NodeId> retired_;                                 // the applied directories' retired lists, served on (M5, S7)
+	rpc::DirectoryCa ca_;                                      // applied with it
 	std::set<NodeId> reached_;  // nodes a seed's dial found, asked when no directory member is left
 	std::optional<LivenessTable> liveness_;    // while this node leads the root
+	std::map<NodeId, std::pair<std::uint64_t, std::uint64_t>> ca_heard_;  // with it: each node's last trusts and signed
 	std::map<NodeId, std::string> recording_;  // records in flight at the leader: node -> cluster port
 	Clock::time_point answered_at_;            // the root leader's last answer, or this node's start
 	Liveness standing_ = Liveness::up;

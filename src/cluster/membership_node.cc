@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::all_of
 #include <charconv>   // for std::from_chars
+#include <tuple>      // for std::tie
 #include <utility>    // for std::move
 
 #include <asio/ip/tcp.hpp>
@@ -127,8 +128,9 @@ void Membership::serve() {
 				call->post([call] { call->fail(rpc::Status::unavailable, "membership stopped"); });
 				return;
 			}
-			// A root replica's leader is fresher than the one this node keepalives to.
-			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_;
+			// A leader on its own evidence only: this node leading, its root replica's (fresher), else the leader
+			// that answered this node as the leader. One learned by redirect is asked, never echoed before it answers.
+			const NodeId known = leading() ? self_ : root_ && root_->leader() ? root_->leader() : leader_heard_ ? leader_ : 0;
 			rpc::KeepaliveAnswer answer{known, version_, leading() ? root_->epoch() : root_epoch_};
 			if (leading()) {
 				answer.change = root_->changes(k.root_known, answer.root_epoch);
@@ -176,7 +178,7 @@ void Membership::serve() {
 			return;
 		}
 		post([this, call] {
-			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}};
+			rpc::DirectoryAnswer answer{version_, {}, root_members_, {retired_.begin(), retired_.end()}, ca_};
 			for (const auto& [node, member] : directory_) {
 				answer.members.push_back(member);
 			}
@@ -452,7 +454,7 @@ void Membership::tick() {
 			});
 		}
 		if (root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired(), root_->ca());
 		}
 		if (const auto epoch = root_->epoch(); epoch != root_epoch_) {
 			root_moved(epoch, root_->changes(root_epoch_, epoch));
@@ -605,6 +607,8 @@ void Membership::keepalive(NodeId to) {
 	k.admitting = presenting();
 	k.number = number_;
 	k.root_known = root_epoch_;
+	if (ca_report)
+		std::tie(k.trusts, k.signed_by) = ca_report();
 	client_.unary(to, rpc::Method::keepalive, k.encode(), {}, rpc::Clock::now() + options_.timing.interval,
 				  [this, to, known = k.root_known](std::optional<rpc::Failure> failure, rpc::Reply reply) {
 					  std::optional<rpc::KeepaliveAnswer> answer;
@@ -646,7 +650,9 @@ void Membership::answered(NodeId from, const rpc::KeepaliveAnswer& answer, std::
 	}
 	if (answer.leader && answer.leader != self_) {
 		set_leader(answer.leader);
-		if (answer.leader != from) {
+		if (answer.leader == from) {
+			leader_heard_ = true;
+		} else {
 			hurry();  // a redirect: the leader is asked at once
 		}
 	} else if (from == leader_) {
@@ -696,6 +702,7 @@ void Membership::set_leader(NodeId leader) {
 		return;
 	}
 	leader_ = leader;
+	leader_heard_ = false;
 	if (on_leader) {
 		on_leader(leader_);
 	}
@@ -748,7 +755,7 @@ void Membership::fetch(NodeId from, std::uint64_t known) {
 					  post([this, answer = std::move(answer)] {
 						  fetching_ = false;
 						  if (answer && answer->version > version_) {
-							  apply(answer->version, answer->members, answer->root, answer->retired);
+							  apply(answer->version, answer->members, answer->root, answer->retired, answer->ca);
 						  }
 					  });
 				  });
@@ -777,7 +784,7 @@ void Membership::route(const rpc::DirectoryAnswer::Member& m) {
 }
 
 void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAnswer::Member>& members, std::vector<rpc::RootMember> root,
-					   const std::vector<NodeId>& retired) {
+					   const std::vector<NodeId>& retired, rpc::DirectoryCa ca) {
 	std::map<NodeId, rpc::DirectoryAnswer::Member> next;
 	for (const auto& m : members) {
 		next.emplace(m.node, m);
@@ -811,6 +818,7 @@ void Membership::apply(std::uint64_t version, const std::vector<rpc::DirectoryAn
 	}
 	directory_ = std::move(next);
 	root_members_ = std::move(root);
+	ca_ = std::move(ca);
 	for (const NodeId peer : gate_.peers()) {
 		pass(peer, gate_.admitted(peer, admitted_boot(peer)));
 	}
@@ -835,6 +843,7 @@ std::uint64_t Membership::election() const noexcept {
 void Membership::lead() {
 	const auto now = Clock::now();
 	liveness_.emplace(now, options_.timing);
+	ca_heard_.clear();
 	for (const auto& m : root_->members()) {
 		if (m.node != self_) {
 			liveness_->expect(m.node, 0, now);
@@ -849,6 +858,7 @@ void Membership::heard(NodeId node, const rpc::Keepalive& k) {
 	if (const auto t = liveness_->heard(node, k.boot, Clock::now()); t && on_transition) {
 		on_transition(*t);
 	}
+	ca_heard_[node] = {k.trusts, k.signed_by};
 	const auto it = directory_.find(node);
 	if ((it != directory_.end() && it->second.peer == k.peer) || recording_.count(node)) {
 		return;
@@ -871,7 +881,7 @@ void Membership::record(NodeId node, Root::Record r) {
 		}
 		recording_.erase(node);
 		if (version && running_ && leading() && root_->version() > version_) {
-			apply(root_->version(), root_->members(), root_->root_members(), root_->retired());
+			apply(root_->version(), root_->members(), root_->root_members(), root_->retired(), root_->ca());
 		}
 	});
 }

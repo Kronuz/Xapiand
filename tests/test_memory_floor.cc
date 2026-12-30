@@ -145,6 +145,34 @@ test_log_line_strata_bytes()
 	std::printf("  a log line's StrataDocument holds %zu bytes\n", held);
 	CHECK_LE(held, std::size_t{4096});
 
+	// held_bytes() counts what the document holds, byte for byte (with live bytes counted: not under TSan).
+	{
+		std::vector<Field> named;
+		named.reserve(16);
+		const auto before = live_bytes.load();
+		auto counted = engine::strata::new_native();
+		build_log_line(
+			[&](const char* name, FieldKind kind, const char* term, engine::termpos position) {
+				std::size_t id = 0;
+				while (id < named.size() && named[id].name != name) {
+					++id;
+				}
+				if (id == named.size()) {
+					named.push_back(Field{name, kind, static_cast<std::uint32_t>(id)});
+				}
+				if (position != 0) {
+					counted->add_posting(named[id], term, position, 1);
+				} else {
+					counted->add_term(named[id], term, 1);
+				}
+			},
+			*counted);
+		const auto live = live_bytes.load() - before;
+		std::printf("  its held_bytes() %zu, live %zu\n", counted->held_bytes(), live);
+		CHECK_TRUE(live == 0 || counted->held_bytes() == live);
+		CHECK_GE(counted->held_bytes(), sizeof(StrataDocument) + 135);
+	}
+
 	// The document reads back as built.
 	auto native = engine::strata::new_native();
 	std::vector<Field> fields;
@@ -188,6 +216,8 @@ test_log_line_field_table_bytes()
 	const auto native = native_log_line_bytes();
 	std::printf("  a log line's Document holds %zu bytes, %zu of them its native's\n", whole, native);
 	CHECK_LE(whole - native, std::size_t{512});
+	CHECK_TRUE(whole == 0 || doc.held_bytes() == whole);   // byte for byte, with live bytes counted
+	CHECK_GE(doc.held_bytes(), doc.native().held_bytes() + 7 * sizeof(Field));
 }
 
 // Field ids are stable and names match exactly, below and past the count where lookups take a table; a later call

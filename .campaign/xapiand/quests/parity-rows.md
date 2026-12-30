@@ -23,6 +23,8 @@ No format or wire change.
 
 D196, D197. Starts after cluster lands (membership and routing files).
 
+Lead, 2026-12-16 (converge): extended by 1 rounds: D218.
+
 ## May land early
 
 The tests for rows already met.

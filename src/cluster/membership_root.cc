@@ -22,7 +22,8 @@
 
 #include "cluster/membership_root.h"
 
-#include <algorithm>  // for std::any_of, std::max, std::replace, std::sort
+#include <algorithm>  // for std::any_of, std::max, std::replace, std::sort, std::transform
+#include <cctype>     // for std::tolower
 #include <fstream>    // for std::ifstream
 #include <map>        // for std::map
 #include <future>     // for std::promise
@@ -36,11 +37,24 @@
 #include "completion/posix.h"         // for kronuz::journal::PosixIO
 #include "cluster/groups.h"           // for Groups
 #include "cluster/tombstone.h"        // for cluster::tombstoned, cluster::tombstone_holders
+#include "hashes.hh"                  // for xxh64
 #include "strata/group/group.hh"      // for strata::group::group, strata::group::loop
 #include "strata/group/submit.hh"     // for strata::group::writer
 #include "strata/placement/repair.hh" // for strata::placement::drain
 #include "strata/placement/root.hh"   // for strata::placement::root, view
 #include "task.hh"                    // for task::blocking_scheduler
+
+std::size_t std::hash<cluster::membership::ViewKey>::operator()(const cluster::membership::ViewKey& key) const noexcept {
+	static const std::uint64_t seed = [] {
+		try {
+			std::random_device entropy;
+			return (std::uint64_t(entropy()) << 32) ^ entropy();
+		} catch (...) {
+			return std::uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+		}
+	}();
+	return static_cast<std::size_t>(xxh64::hash(std::string_view(key.path), seed));
+}
 
 namespace cluster::membership {
 
@@ -53,19 +67,27 @@ namespace cjd = kronuz::consensus::transport::join_detail;
 
 namespace {
 
-// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
-template <class T> T blocking(task::scheduler_ref on, task::task<T> work) {
-	std::promise<T> p;
-	auto f = p.get_future();
+// The root group's command bound, its consensus command_bytes: strata's namespace commands prepare nothing above it,
+// and a path is created only when its leave row fits in it.
+constexpr sp::command_bound ROOT_COMMAND{64 * 1024};
+
+// Runs `work` on `on`: the future answers its end, rethrowing its error. The promise is shared, so a
+// waiter that stops waiting leaves it to the work's end.
+template <class T> auto spawned(task::scheduler_ref on, task::task<T> work) {
+	auto p = std::make_shared<std::promise<T>>();
+	auto f = p->get_future();
 	if constexpr (std::is_void_v<T>) {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e) { e ? p.set_exception(e) : p.set_value(); });
+		task::spawn(on, std::move(work), [p](std::exception_ptr e) { e ? p->set_exception(e) : p->set_value(); });
 	} else {
-		task::spawn(on, std::move(work), [&p](std::exception_ptr e, std::optional<T> v) {
-			e ? p.set_exception(e) : p.set_value(std::move(*v));
+		task::spawn(on, std::move(work), [p](std::exception_ptr e, std::optional<T> v) {
+			e ? p->set_exception(e) : p->set_value(std::move(*v));
 		});
 	}
-	return f.get();
+	return f;
 }
+
+// Runs `work` on `on` and blocks the calling thread until it ends, rethrowing its error.
+template <class T> T blocking(task::scheduler_ref on, task::task<T> work) { return spawned(on, std::move(work)).get(); }
 
 std::string bytes(const Fingerprint& f) { return std::string(reinterpret_cast<const char*>(f.data()), f.size()); }
 
@@ -89,10 +111,92 @@ std::uint64_t held(const sp::view& v, const std::vector<rpc::RootMember>& root, 
 	return (l ? l->record.groups : 0) + (in_root(root, node) ? 1 : 0);
 }
 
+// The root's pin and name index (docs/mechanisms/root-pin-index.md): strata aliases naming a node by its key's pin
+// and by its name without ASCII case. Every node's pin has one, a retired node's too (M6: its identity never comes
+// back); only an unretired node's name has one, since a retired node's name is free.
+std::string pin_alias(std::string_view pin) { return "p" + std::string(pin); }
+std::string name_alias(std::string_view name) {
+	std::string out = "n" + std::string(name);
+	std::transform(out.begin() + 1, out.end(), out.begin() + 1, [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return out;
+}
+
+std::vector<std::string> aliases_of(const sp::node_record& n) {
+	std::vector<std::string> out;
+	if (!n.pin.empty()) {
+		out.push_back(pin_alias(n.pin));
+	}
+	if (n.state != sp::node_state::retired && !n.name.empty()) {
+		out.push_back(name_alias(n.name));
+	}
+	return out;
+}
+
+// The alias writes moving node `id`'s record from `before` (none: a new node) to `after`, into `c`; a refusal when
+// `after` takes an alias another node holds (a pin, or an unretired node's name) or one past strata's key limit.
+std::optional<strata::verdict::outcome> index_into(const sp::view& v, NodeId id, const sp::node_record* before, const sp::node_record& after,
+												   sp::command& c) {
+	const auto old = before ? aliases_of(*before) : std::vector<std::string>{};
+	const auto now = aliases_of(after);
+	const auto in = [](const std::vector<std::string>& set, const std::string& a) { return std::find(set.begin(), set.end(), a) != set.end(); };
+	for (const auto& a : now) {
+		if (a.size() > sp::max_alias) {
+			return strata::verdict::invalid;
+		}
+		const auto cur = v.alias(a);
+		if (cur && cur->record.node != id) {
+			return strata::verdict::version_conflict;
+		}
+		if (!cur) {
+			c.writes.push_back({sp::write::put, sp::alias_key(a), 0, sp::encode(sp::alias_record{id})});
+		}
+	}
+	for (const auto& a : old) {
+		if (in(now, a)) {
+			continue;
+		}
+		if (const auto cur = v.alias(a); cur && cur->record.node == id) {
+			c.writes.push_back({sp::write::erase, sp::alias_key(a), cur->version, {}});
+		}
+	}
+	return std::nullopt;
+}
+
+// Node `id`'s record written as `n` over `cur` (none: a new node, with its load record) into `c`, with the directory
+// `dr` its change rewrites and the aliases it holds; a refusal as index_into's.
+std::optional<strata::verdict::outcome> node_into(const sp::view& v, NodeId id, const std::optional<sp::versioned<sp::node_record>>& cur,
+												  sp::node_record n, const sp::directory_record& dr, sp::command& c) {
+	const auto d = v.directory();
+	n.directory_version = (d ? d->version : 0) + 1;
+	if (auto why = index_into(v, id, cur ? &cur->record : nullptr, n, c)) {
+		return why;
+	}
+	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
+	c.writes.push_back({sp::write::put, sp::node_key(id), cur ? cur->version : 0, sp::encode(n)});
+	if (!cur) {
+		c.writes.push_back({sp::write::put, sp::load_key(id), 0, sp::encode(sp::load_record{})});
+	}
+	return std::nullopt;
+}
+
+sg::prepared refusal(strata::verdict::outcome why) {
+	strata::verdict verdict;
+	verdict.result = why;
+	return sg::prepared{{}, false, verdict};
+}
+
+} // namespace
+
 RootSnapshot collect(const sp::view& v) {
 	RootSnapshot s;
 	if (const auto d = v.directory()) {
 		s.version = d->version;
+		try {
+			const auto r = decode_cluster_record(d->record.attributes);
+			s.ca = {r.bundle(), r.ca_generation, r.step()};
+		} catch (const std::runtime_error&) {
+			// Served without CAs: the record's own readers (a join, a mint) refuse it by name.
+		}
 	}
 	s.root = root_of(v);
 	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
@@ -116,8 +220,8 @@ RootSnapshot collect(const sp::view& v) {
 
 // The command recording `node` (M1's Node record): a new id at its own number, the directory's
 // counter moved past it; a known one updated in place. A retired node is refused, an unchanged one
-// skipped.
-sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
+// skipped, and a pin or name another node holds refused (the index holds one node per alias).
+sg::prepared prepare_record(const sp::view& v, NodeId node, const Root::Record& r) {
 	sp::node_record n;
 	n.name = r.name;
 	n.addresses = {r.peer};  // strata refuses an empty address: a node without HTTP lists its peer alone
@@ -125,31 +229,27 @@ sg::prepared prepare(const sp::view& v, NodeId node, const Root::Record& r) {
 		n.addresses.push_back(r.http);
 	}
 	n.pin = bytes(r.pin);
-	const auto refuse = [](strata::verdict::outcome why) {
-		strata::verdict verdict;
-		verdict.result = why;
-		return sg::prepared{{}, false, verdict};
-	};
-	if (const auto cur = v.node(node)) {
+	const auto cur = v.node(node);
+	if (cur) {
 		if (cur->record.state == sp::node_state::retired) {
-			return refuse(strata::verdict::version_conflict);
+			return refusal(strata::verdict::version_conflict);
 		}
 		n.state = cur->record.state;
 		n.attributes = cur->record.attributes;
 		n.directory_version = cur->record.directory_version;
 		if (n == cur->record) {
-			return refuse(strata::verdict::skipped);
+			return refusal(strata::verdict::skipped);
 		}
-		return sp::update_node(v, node, std::move(n));
 	}
 	const auto d = v.directory();
 	sp::directory_record dr = d ? d->record : sp::directory_record{};
-	dr.next_node = std::max<sp::node_id>(dr.next_node, node + 1);
-	n.directory_version = (d ? d->version : 0) + 1;
+	if (!cur) {
+		dr.next_node = std::max<sp::node_id>(dr.next_node, node + 1);
+	}
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
-	c.writes.push_back({sp::write::put, sp::node_key(node), 0, sp::encode(n)});
-	c.writes.push_back({sp::write::put, sp::load_key(node), 0, sp::encode(sp::load_record{})});
+	if (const auto why = node_into(v, node, cur, std::move(n), dr, c)) {
+		return refusal(*why);  // its new pin or name is another node's
+	}
 	return {sp::encode(c), true, std::nullopt};
 }
 
@@ -164,31 +264,30 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 		return sg::prepared{{}, false, verdict};
 	};
 	const auto pin = bytes(join.key);
-	bool retired = false;
-	v.scan(sp::nodes_begin(), sp::nodes_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
-		const auto n = sp::decode_node(value);
-		if (n.pin != pin) {
-			return;
+	if (const auto a = v.alias(pin_alias(pin))) {
+		const auto n = v.node(a->record.node);
+		if (!n || n->record.pin != pin) {
+			throw sp::corrupt_record("cluster: a pin alias not its node's");
 		}
-		if (n.state == sp::node_state::retired) {
-			retired = true;  // M6: a retired identity never comes back, as itself or as a new node
-		} else if (!decided.node) {
-			decided.node = *sp::node_of(key);
+		if (n->record.state == sp::node_state::retired) {
+			decided.refusal = "retired";  // M6: a retired identity never comes back, as itself or as a new node
+			return refuse(strata::verdict::version_conflict);
 		}
-	});
-	if (decided.node) {
+		decided.node = a->record.node;
 		return refuse(strata::verdict::skipped);
 	}
-	if (retired) {
-		decided.refusal = "retired";
-		return refuse(strata::verdict::version_conflict);
-	}
+	// A node's name is its own in the cluster, without case; a retired node's is free.
+	const bool taken = !join.name.empty() && v.alias(name_alias(join.name)).has_value();
 	const auto d = v.directory();
 	sp::directory_record dr = d ? d->record : sp::directory_record{};
 	auto record = decode_cluster_record(dr.attributes);
 	const auto checked = check_token(record, join.secret, now);
 	if (checked.verdict != TokenVerdict::ok) {
 		decided.refusal = name(checked.verdict);
+		return refuse(strata::verdict::version_conflict);
+	}
+	if (taken) {
+		decided.refusal = std::string(join_name_taken);
 		return refuse(strata::verdict::version_conflict);
 	}
 	spend_token(record, checked.id, now);
@@ -198,14 +297,16 @@ sg::prepared prepare_admit(const sp::view& v, const RootRecords::Join& join, std
 	sp::node_record n;
 	n.name = join.name;
 	n.pin = pin;
-	n.directory_version = (d ? d->version : 0) + 1;
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(dr)});
-	c.writes.push_back({sp::write::put, sp::node_key(id), 0, sp::encode(n)});
-	c.writes.push_back({sp::write::put, sp::load_key(id), 0, sp::encode(sp::load_record{})});
+	if (node_into(v, id, std::nullopt, std::move(n), dr, c)) {
+		decided.refusal = "name: longer than " + std::to_string(sp::max_alias - 1) + " bytes";  // its pin and name are free
+		return refuse(strata::verdict::invalid);
+	}
 	decided.node = id;
 	return {sp::encode(c), true, std::nullopt};
 }
+
+namespace {
 
 // The command replacing the cluster record with `change`'s result; `change` false refuses.
 template <class Change> sg::prepared prepare_cluster(const sp::view& v, Change change) {
@@ -322,10 +423,10 @@ sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, 
 		return sp::update_node(v, node, std::move(n));  // refused there
 	}
 	const auto d = v.directory();
-	n.directory_version = (d ? d->version : 0) + 1;
 	sp::command c;
-	c.writes.push_back({sp::write::put, sp::directory_key(), d ? d->version : 0, sp::encode(d ? d->record : sp::directory_record{})});
-	c.writes.push_back({sp::write::put, sp::node_key(node), cur->version, sp::encode(n)});
+	if (const auto why = node_into(v, node, cur, std::move(n), d ? d->record : sp::directory_record{}, c)) {
+		return refusal(*why);  // never: retiring only drops its name's alias
+	}
 	LoadDelta delta;
 	v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t version, std::string_view value) {
 		sp::namespace_record record;
@@ -350,6 +451,8 @@ sg::prepared prepare_retired(const sp::view& v, NodeId node, sp::node_record n, 
 	loads_into(v, delta, c);
 	return {sp::encode(c), true, std::nullopt};
 }
+
+} // namespace
 
 // M6's check and mark, one command over the view with the pending commands, so two leaves see
 // each other: the rest must hold the root and every index's rf, counting only active nodes outside
@@ -415,8 +518,6 @@ sg::prepared prepare_remove(const sp::view& v, NodeId node, bool up, bool force,
 	return prepare_retired(v, node, std::move(*n), decided);
 }
 
-}  // namespace
-
 void RootChanges::applied(std::uint64_t index, bool command, std::string_view bytes) {
 	std::optional<sp::command> c;
 	if (command) {
@@ -426,18 +527,25 @@ void RootChanges::applied(std::uint64_t index, bool command, std::string_view by
 			// strata refuses it at apply: it changed nothing
 		}
 	}
+	std::vector<std::string> paths;
+	if (c) {
+		for (const auto& w : c->writes) {
+			if (auto path = sp::path_of(w.key)) {
+				if (view) {
+					view->erase(ViewKey{*path});
+				}
+				paths.push_back(std::move(*path));
+			}
+		}
+	}
 	std::lock_guard<std::mutex> hold(mtx_);
 	if (last_ == 0 || index != last_ + 1) {
 		ring_.clear();
 		floor_ = index - 1;
 	}
 	last_ = index;
-	if (c) {
-		for (const auto& w : c->writes) {
-			if (auto path = sp::path_of(w.key)) {
-				ring_.emplace_back(index, std::move(*path));
-			}
-		}
+	for (auto& path : paths) {
+		ring_.emplace_back(index, std::move(path));
 	}
 	while (ring_.size() > CHANGES) {
 		floor_ = ring_.front().first;
@@ -464,12 +572,20 @@ rpc::RootChange RootChanges::since(std::uint64_t known, std::uint64_t epoch) con
 	return change;
 }
 
-// The root's application, its change ring fed as every entry applies (strata's `advance`, at every replica).
+// The root's application, its change ring fed and its records view emptied by path as every entry applies (strata's
+// `advance`, at every replica), the whole view by an install's decode.
 struct RootApp : sp::root {
 	RootChanges* changes = nullptr;
 	void advance(state& s, const sg::entry& e) const {
 		sp::root::advance(s, e);
 		changes->applied(e.index, e.kind == cs::EntryKind::Command, e.command);
+	}
+	state decode(std::string_view bytes) const {
+		auto s = sp::root::decode(bytes);
+		if (changes->view) {
+			changes->view->clear();
+		}
+		return s;
 	}
 };
 static_assert(sg::application<RootApp>);
@@ -478,6 +594,7 @@ struct RootRecords::Group {
 	using group_type = sg::group<RootApp>;
 	using index_type = group_type::index_type;
 
+	std::shared_ptr<RecordsView> view;  // outlives the group, whose chore erases from it
 	Groups& groups;
 	cs::GroupId id;
 	sg::loop* loop;
@@ -494,12 +611,15 @@ struct RootRecords::Group {
 	cs::Identity cluster;
 	task::scheduler_ref chore;
 	std::string last_repair;  // on the loop: the last repair step and its outcome, for replica()
+	std::atomic<std::uint64_t> scans{0};  // the node-record scans run: each read's collect, each repair's nodes_of
 
 	// The records' index in `root`/records; the journal is the node's Groups'. Incarnation 1 is
 	// the founder's, the lone voter of a fixed configuration; any other opens as a joiner.
-	Group(Groups& groups_, cs::GroupId id_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_)
-		: groups(groups_), id(id_), loop(&groups_.loop_of(id)), self(self_), incarnation(incarnation_), cluster(cluster_),
+	Group(Groups& groups_, cs::GroupId id_, const std::filesystem::path& root, NodeId self_, NodeId incarnation_, cs::Identity cluster_,
+		  std::shared_ptr<RecordsView> view_)
+		: view(std::move(view_)), groups(groups_), id(id_), loop(&groups_.loop_of(id)), self(self_), incarnation(incarnation_), cluster(cluster_),
 		  chore(groups_.chore()) {
+		changes.view = view.get();
 		std::filesystem::create_directories(root / "records");
 		group_type::config c;
 		c.id = id;
@@ -510,7 +630,7 @@ struct RootRecords::Group {
 		c.options.configuration.cluster = cluster;
 		c.options.configuration.configuration[0] = 'R';
 		c.options.admission = jn::AdmissionLimits{{1ull << 30, 1u << 20}, {1u << 20, 16}, {96ull << 20, 64}, 64, 3};
-		c.options.limits.command_bytes = 64 * 1024;
+		c.options.limits.command_bytes = ROOT_COMMAND.bytes;
 		c.options.limits.rpc_bytes = 128 * 1024;
 		c.options.limits.log_bytes = 16u << 20;
 		c.options.limits.log_entries = 4096;
@@ -553,8 +673,9 @@ struct RootRecords::Group {
 	}
 
 	// It closes at a checkpoint, then the transport stops carrying it; `erase` then deletes its
-	// journal rows, so another incarnation can open here later. The transport carries the close: a
-	// checkpoint refused behind a learner's install flight waits for that flight's answer.
+	// journal rows, so another incarnation can open here later. A closing group never waits on a
+	// peer: a checkpoint refused behind a learner's install flight (Busy) closes the row uncovered,
+	// and the reopen replays the log.
 	task::task<void> close(bool erase = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		std::exception_ptr failed;
@@ -581,8 +702,19 @@ struct RootRecords::Group {
 			cs::voting(cs::find_member(state->membership, incarnation)->role);
 	}
 
-	// The leader the root's Driver knows, by node, and at the leader its records once applied.
-	task::task<RootSnapshot> read(bool local = false) {
+	// The loop's stop, which ends this group's reads no request waits on.
+	task::cancel_token stopping() const { return groups.stopping(id); }
+
+	// A held read (RootRecords::held_read, a test's), then `read_applied` by `token`.
+	template <class F> task::task<std::invoke_result_t<F&, index_type&>> read_by(F fn, task::cancel_token token) {
+		if (const auto held = held_read.get()) {
+			co_await (*held)(token);
+		}
+		co_return co_await group->read_applied(std::move(fn), std::move(token));
+	}
+
+	// The leader the root's Driver knows, by node, and at the leader its records once applied, read by `token`.
+	task::task<RootSnapshot> read(task::cancel_token token, bool local = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		RootSnapshot s;
 		const auto state = loop->driver().state(id);
@@ -612,6 +744,7 @@ struct RootRecords::Group {
 			auto peers = std::move(s.peers);
 			try {
 				co_await task::schedule_on{chore};
+				++scans;
 				s = collect(sp::view(*index));
 				s.local = true;
 			} catch (const std::exception&) {
@@ -626,7 +759,10 @@ struct RootRecords::Group {
 			co_return s;
 		}
 		try {
-			auto records = co_await group->read_applied([](index_type& ix) { return collect(sp::view(ix)); });
+			auto records = co_await read_by([this](index_type& ix) {
+				++scans;
+				return collect(sp::view(ix));
+			}, std::move(token));
 			records.leader = s.leader;
 			records.epoch = group->applied();
 			records.peers = std::move(s.peers);
@@ -638,11 +774,14 @@ struct RootRecords::Group {
 		co_return s;
 	}
 
-	enum class Outcome { applied, skipped, refused, failed };
+	// unplaced: refused before it was proposed (this replica does not lead, or is not ready), so nothing of it can
+	// commit; failed: anything else that did not apply, its outcome unknown once it was proposed.
+	enum class Outcome { applied, skipped, refused, failed, unplaced };
 
 	// Proposes the command `prepare` makes from the records at this leader; a full log is cut by a
-	// checkpoint and the command prepared once more.
-	template <class Prepare> task::task<Outcome> submit(Prepare prepare) {
+	// checkpoint and the command prepared once more. Unplaced is answered failed unless `apart`.
+	template <class Prepare> task::task<Outcome> submit(Prepare prepare, bool apart = false) {
+		const auto unplaced = apart ? Outcome::unplaced : Outcome::failed;
 		co_await task::schedule_on{loop->scheduler()};
 		for (int attempt = 0;; ++attempt) {
 			try {
@@ -654,11 +793,12 @@ struct RootRecords::Group {
 				if (sub.refused) {
 					co_return sub.refused->result == strata::verdict::skipped ? Outcome::skipped : Outcome::refused;
 				}
-				const bool applied = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
-				co_return applied ? Outcome::applied : Outcome::failed;
+				const bool accepted = sub.reply && sub.reply->applied && sub.reply->applied->result == strata::verdict::accepted;
+				const auto p = placed(sub.placements, sub.reply.has_value(), accepted);
+				co_return p == Placed::applied ? Outcome::applied : p == Placed::unplaced ? unplaced : Outcome::failed;
 			} catch (const cs::rejected& e) {
 				if (e.reason != cs::RejectReason::LogFull || attempt != 0) {
-					co_return Outcome::failed;
+					co_return unplaced;  // Core's refusal of a read or a propose: nothing placed
 				}
 			}
 			co_await group->checkpoint();  // the log is full: a checkpoint cuts it
@@ -667,33 +807,56 @@ struct RootRecords::Group {
 
 	// Records `node` at this leader: the directory's version once applied, or nullopt.
 	task::task<std::optional<std::uint64_t>> record(NodeId node, Root::Record r) {
-		const auto o = co_await submit([&](const sp::view& v) { return prepare(v, node, r); });
+		const auto o = co_await submit([&](const sp::view& v) { return prepare_record(v, node, r); });
 		if (o != Outcome::applied && o != Outcome::skipped) {
 			co_return std::nullopt;
 		}
-		co_return (co_await read()).version;
+		co_return (co_await read(stopping())).version;   // a node's record: no request waits on it
 	}
 
-	// Reads the applied records at this leader; nullopt when it does not lead or cannot answer yet.
-	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn) {
+	// Reads the applied records at this leader by `token`; nullopt when it does not lead, cannot answer yet, or the
+	// token ended the read.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn, task::cancel_token token) {
 		co_await task::schedule_on{loop->scheduler()};
 		const auto state = loop->driver().state(id);
 		if (!state || state->role != cs::Role::Leader) {
 			co_return std::nullopt;
 		}
 		try {
-			co_return co_await group->read_applied([&](index_type& ix) { return fn(sp::view(ix)); });
+			co_return co_await read_by([&](index_type& ix) { return fn(sp::view(ix)); }, std::move(token));
 		} catch (const std::exception&) {
 			co_return std::nullopt;
 		}
 	}
 
-	// The record and the applied index it is read at, in one read: a path no record can have is unknown.
-	task::task<RootRead> index_at(std::string path) {
+	// As applied, ended at `until` (its asker's deadline) or by the loop's stop.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied_until(F fn, Clock::time_point until) {
+		task::deadline<task::asio_scheduler> expiry(groups.scheduler_of(id), until, stopping());
+		co_return co_await applied(std::move(fn), expiry.token());
+	}
+
+	// Reads this replica's own applied records on the chore, between two entries, whatever its role: past every write
+	// it applied and every refusal it prepared, so a write's answer reads them once the lead moved; nullopt when it
+	// cannot read.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> own(F fn) {
+		std::optional<std::invoke_result_t<F&, const sp::view&>> out;
+		try {
+			co_await task::schedule_on{chore};
+			out.emplace(fn(sp::view(*index)));
+		} catch (const std::exception&) {
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		co_return out;
+	}
+
+	// The record and the applied index it is read at, in one read, at this leader by `until` or, `here`, in this
+	// replica's own records: a path no record can have is unknown.
+	task::task<RootRead> index_at(std::string path, Clock::time_point until, bool here = false) {
 		if (!sp::valid_path(path)) {
 			co_return RootRead{};
 		}
-		auto r = co_await applied([&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); });
+		const auto at = [&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); };
+		auto r = here ? co_await own(at) : co_await applied_until(at, until);
 		if (!r) {
 			co_return RootRead{};
 		}
@@ -704,35 +867,34 @@ struct RootRecords::Group {
 	}
 
 	// An index placed when first created; an existing one answers its record.
-	task::task<std::optional<sp::namespace_record>> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
+	task::task<CreateAnswer> create_index(std::string path, std::size_t shards, std::uint32_t rf) {
 		if (!sp::valid_path(path)) {
-			co_return std::nullopt;
+			co_return CreateAnswer{};
 		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::create_namespace(v, path, shards, rf); });
-		if (o == Outcome::failed) {
-			co_return std::nullopt;
+		bool exists = false;  // the last prepare refused it as existing, this leader's writes in flight included
+		const auto o = co_await submit([&](const sp::view& v) {
+			auto p = sp::create_namespace(v, path, shards, rf, ROOT_COMMAND);
+			exists = p.refused && p.refused->result == strata::verdict::version_conflict;
+			return p;
+		}, true);
+		if (o == Outcome::failed || o == Outcome::unplaced) {
+			co_return CreateAnswer{std::nullopt, o == Outcome::unplaced};
 		}
-		auto r = (co_await index_at(std::move(path))).record;  // refused: it exists, or no active node (nullopt)
+		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
+		// nothing, so one it cannot read, or whose record is a create in flight not applied yet, is asked again.
+		const auto read = co_await index_at(std::move(path), Clock::time_point{}, true);
+		if (read.outcome == RootRead::Outcome::unknown || (!read.record && exists && o != Outcome::applied)) {
+			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
+		}
+		auto r = read.record;
 		if (r && cluster::tombstoned(r->attributes)) {
-			co_return std::nullopt;  // its delete still drops its replicas: no create until it is gone
+			co_return CreateAnswer{};  // its delete still drops its replicas: no create until it is gone
 		}
-		co_return r;
+		co_return CreateAnswer{std::move(r)};
 	}
 
-	// True once no record is at `path`: deleted now, or none was there.
-	task::task<bool> drop_index(std::string path) {
-		if (!sp::valid_path(path)) {
-			co_return false;
-		}
-		const auto o = co_await submit([&](const sp::view& v) { return sp::delete_namespace(v, path); });
-		if (o != Outcome::refused) {
-			co_return o == Outcome::applied;
-		}
-		const auto held = co_await applied([&](const sp::view& v) { return v.namespace_at(path).has_value(); });
-		co_return held && !*held;
-	}
-
-	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
+	// The index paths under `prefix`, sorted, the first `limit`; nullopt when unread (an unread root lists nothing).
+	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit, Clock::time_point until) {
 		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
 		std::string from = sp::namespaces_begin() + prefix, to;
 		std::replace(from.begin() + 1, from.end(), '/', '\0');
@@ -745,7 +907,7 @@ struct RootRecords::Group {
 			}
 			to.back() = static_cast<char>(static_cast<unsigned char>(to.back()) + 1);
 		}
-		auto found = co_await applied([&](const sp::view& v) {
+		auto found = co_await applied_until([&](const sp::view& v) {
 			std::vector<std::string> out;
 			v.scan(from, to, [&](std::string_view key, std::uint64_t, std::string_view value) {
 				if (auto p = sp::path_of(key); p && !deleted(value)) {
@@ -753,15 +915,14 @@ struct RootRecords::Group {
 				}
 			});
 			return out;
-		});
-		if (!found) {
-			co_return std::vector<std::string>{};
+		}, until);
+		if (found) {
+			std::sort(found->begin(), found->end());
+			if (limit != 0 && found->size() > limit) {
+				found->resize(limit);
+			}
 		}
-		std::sort(found->begin(), found->end());
-		if (limit != 0 && found->size() > limit) {
-			found->resize(limit);
-		}
-		co_return std::move(*found);
+		co_return found;
 	}
 
 	// Whether a namespace record's bytes hold a tombstone (a delete dropping its replicas); corrupt bytes are kept.
@@ -774,8 +935,8 @@ struct RootRecords::Group {
 	}
 
 	// The paths whose tombstone names `node` among its holders, sorted.
-	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) {
-		co_return co_await applied([&](const sp::view& v) {
+	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node, Clock::time_point until) {
+		co_return co_await applied_until([&](const sp::view& v) {
 			std::vector<std::string> out;
 			v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 				std::optional<std::vector<std::uint64_t>> holders;
@@ -791,37 +952,43 @@ struct RootRecords::Group {
 			});
 			std::sort(out.begin(), out.end());
 			return out;
-		});
+		}, until);
 	}
 
 	task::task<bool> replace_index(std::string path, sp::namespace_record next) {
 		co_return co_await submit([&](const sp::view& v) { return sp::replace_namespace(v, path, next); }) == Outcome::applied;
 	}
 
-	task::task<AttributesAnswer> replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes) {
+	task::task<AttributesAnswer> replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes,
+													Clock::time_point until) {
 		if (!sp::valid_path(path)) {
 			co_return AttributesAnswer{};
 		}
 		// Refused at prepare, or at apply (the caller's condition, `proposal(c, false)`): either is a conflict once the
-		// record is read at another stamp. Still at the caller's stamp, nothing was decided.
+		// record is read at another stamp.
 		// A tombstone with no holders is never stored: its replace is the record's erase, at the same stamp.
 		const bool erase = attributes == cluster::tombstone({});
 		const auto o = co_await submit([&](const sp::view& v) {
 			return erase ? prepare_erase_at(v, path, read) : sp::replace_attributes(v, path, read, attributes);
-		});
-		auto current = co_await index_at(std::move(path));
-		if (current.outcome == RootRead::Outcome::unknown) {
-			co_return AttributesAnswer{};
+		}, true);
+		if (o == Outcome::unplaced) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}};
 		}
-		if (o == Outcome::applied) {
+		// Applied or refused here: this replica's own records hold the outcome. A failed one is read at the leader.
+		const bool decided = o != Outcome::failed;
+		auto current = co_await index_at(std::move(path), until, decided);
+		const bool known = current.outcome != RootRead::Outcome::unknown;
+		if (known && o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
 		}
-		const bool moved = !current.record || current.version != read.version || current.record->shards.empty() ||
-						   current.record->shards.front().group != read.group;
-		if (!moved) {
-			co_return AttributesAnswer{};
+		const bool moved = known && (!current.record || current.version != read.version || current.record->shards.empty() ||
+									 current.record->shards.front().group != read.group);
+		if (moved) {
+			co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
 		}
-		co_return AttributesAnswer{AttributesAnswer::Outcome::conflict, std::move(current)};
+		// Not read, or still at the caller's stamp: a refusal placed nothing (it rests on a write of this leader not
+		// applied yet), so it is asked again; a failed one is unknown.
+		co_return decided && o != Outcome::applied ? AttributesAnswer{AttributesAnswer::Outcome::unplaced, {}} : AttributesAnswer{};
 	}
 
 	// strata's drain only prepares the command that marks the node leaving: nothing waits in it.
@@ -839,26 +1006,30 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	task::task<std::optional<ClusterRecord>> cluster_record() {
-		co_return co_await applied([](const sp::view& v) {
+	// The cluster record at this leader, read by `until` (its caller's) or the loop's stop.
+	task::task<std::optional<ClusterRecord>> cluster_record(Clock::time_point until) {
+		co_return co_await applied_until([](const sp::view& v) {
 			const auto d = v.directory();
 			return decode_cluster_record(d ? d->record.attributes : std::string());
-		});
+		}, until);
 	}
 
-	// Writes `r` when the root holds no CA yet; true once it holds one.
-	// True once the record holds `r`'s CA: written now, or held already.
+	// Writes `r` when the root holds no CA yet; true once the record holds `r`'s CA, written now or
+	// held already.
 	task::task<bool> found(ClusterRecord r) {
 		bool held = false;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (!cur.ca.empty()) {
-					held = cur.ca == r.ca;
+				if (!cur.cas.empty()) {
+					held = !r.cas.empty() && std::any_of(cur.cas.begin(), cur.cas.end(), [&](const CaEntry& c) {
+						return c.certificate == r.cas[0].certificate;
+					});
 					return false;
 				}
 				cur.name = r.name;
-				cur.ca = r.ca;
-				cur.ca_key = r.ca_key;
+				cur.cas = r.cas;
+				cur.ca_generation = r.ca_generation;
+				cur.ca_since = r.ca_since;
 				return true;
 			});
 		});
@@ -869,8 +1040,8 @@ struct RootRecords::Group {
 		std::optional<MintedToken> minted;
 		const auto o = co_await submit([&](const sp::view& v) {
 			return prepare_cluster(v, [&](ClusterRecord& cur) {
-				if (cur.ca.empty()) {
-					return false;  // nothing to join before founding wrote the CA
+				if (cur.cas.empty() || cur.step() != CaStep::settled) {
+					return false;  // nothing to join before founding wrote the CA; none mid-replacement (ca-replace.md D12)
 				}
 				minted = mint_token(cur, now, ttl, uses);
 				return true;
@@ -884,6 +1055,58 @@ struct RootRecords::Group {
 			return prepare_cluster(v, [&](ClusterRecord& cur) { return revoke_token(cur, id, now); });
 		});
 		co_return o == Outcome::applied;
+	}
+
+	// ca-replace.md D1: settled -> trusting with `next` first, both keys, every token revoked.
+	task::task<CaCommand> ca_begin(CaEntry next, std::int64_t now) {
+		CaCommand out{std::nullopt, "unavailable: the root did not commit it"};
+		std::optional<ClusterRecord> after;
+		std::string refusal;
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (cur.cas.empty()) {
+					refusal = "not founded: the root holds no CA";
+					return false;
+				}
+				if (cur.step() != CaStep::settled) {
+					refusal = "in progress: generation " + std::to_string(cur.ca_generation) + " " + cluster::name(cur.step());
+					return false;
+				}
+				for (auto& t : cur.tokens)
+					if (!t.revoked)
+						revoke_token(cur, t.id, now);
+				cur.cas.insert(cur.cas.begin(), std::move(next));
+				++cur.ca_generation;
+				cur.ca_since = now;
+				after = cur;
+				return true;
+			});
+		});
+		if (o == Outcome::applied)
+			out = {after, {}};
+		else if (o == Outcome::skipped)
+			out.refusal = refusal;
+		co_return out;
+	}
+
+	// D1: the step after `from` at `generation` (resigning drops the older key, settled the older
+	// CA); nullopt when the record is at another generation or step, or nothing committed.
+	task::task<std::optional<ClusterRecord>> ca_advance(std::uint64_t generation, CaStep from, std::int64_t now) {
+		std::optional<ClusterRecord> after;
+		const auto o = co_await submit([&](const sp::view& v) {
+			return prepare_cluster(v, [&](ClusterRecord& cur) {
+				if (cur.ca_generation != generation || cur.step() != from || from == CaStep::settled)
+					return false;
+				if (from == CaStep::trusting)
+					cur.cas[1].key.clear();
+				else
+					cur.cas.resize(1);
+				cur.ca_since = now;
+				after = cur;
+				return true;
+			});
+		});
+		co_return o == Outcome::applied ? after : std::nullopt;
 	}
 
 	// One of M7's steps for `node`'s `boot` presenting `number`: the answer and the fields it
@@ -906,7 +1129,12 @@ struct RootRecords::Group {
 			}
 			auto n = cur->record;
 			n.attributes = encode(r);
-			return sp::update_node(v, node, std::move(n));
+			const auto d = v.directory();
+			sp::command c;
+			if (const auto why = node_into(v, node, cur, std::move(n), d ? d->record : sp::directory_record{}, c)) {
+				return refusal(*why);  // never: its pin and name do not change
+			}
+			return {sp::encode(c), true, std::nullopt};
 		});
 		if (o == Outcome::failed || (decided && decided->first.outcome != membership::Admission::stale && o != Outcome::applied)) {
 			co_return std::nullopt;
@@ -914,13 +1142,37 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	task::task<RootRecords::Admission> admit(RootRecords::Join join, std::int64_t now) {
+	// The admission, and whether it applied a write: a renewal (a known pin) writes nothing.
+	task::task<std::pair<RootRecords::Admission, bool>> admit(RootRecords::Join join, std::int64_t now) {
 		RootRecords::Admission decided;
 		const auto o = co_await submit([&](const sp::view& v) { return prepare_admit(v, join, now, decided); });
 		if (o == Outcome::failed) {
-			co_return RootRecords::Admission{0, "unavailable"};
+			co_return std::pair{RootRecords::Admission{0, "unavailable"}, false};
 		}
-		co_return decided;
+		co_return std::pair{std::move(decided), o == Outcome::applied};
+	}
+
+	task::task<std::optional<RootRecords::CopyIssue>> issue_from_copy(RootRecords::Join join, std::int64_t now) {
+		co_await task::schedule_on{loop->scheduler()};
+		const auto state = loop->driver().state(id);
+		const auto* m = state ? cs::find_member(state->membership, incarnation) : nullptr;
+		if (!m || !cs::voting(m->role) || (state->role != cs::Role::Leader && state->leader) || group->applied() < state->committed) {
+			co_return std::nullopt;
+		}
+		std::optional<RootRecords::CopyIssue> out;
+		try {
+			co_await task::schedule_on{chore};  // the copy, read between two entries as the local read does
+			const sp::view v(*index);
+			RootRecords::CopyIssue c;
+			prepare_admit(v, join, now, c.admission);
+			const auto d = v.directory();
+			c.record = decode_cluster_record(d ? d->record.attributes : std::string());
+			out = std::move(c);
+		} catch (const std::exception&) {
+			out.reset();
+		}
+		co_await task::schedule_on{loop->scheduler()};
+		co_return out;
 	}
 
 	task::task<std::optional<RootRecords::Replica>> replica() {
@@ -940,6 +1192,7 @@ struct RootRecords::Group {
 				(x.role == cs::MemberRole::Voter ? "v" : x.role == cs::MemberRole::Witness ? "w" : "l");
 		}
 		r.repair = last_repair;
+		r.scans = scans.load();
 		co_return r;
 	}
 
@@ -956,14 +1209,15 @@ struct RootRecords::Group {
 			members.push_back({m.incarnation, m.node, std::uint8_t(m.role)});
 		}
 		const sp::report report{state->membership, incarnation, false};
-		auto planned = co_await applied([&](const sp::view& v) {
+		auto planned = co_await applied([&](const sp::view& v) {   // the repair loop's: no request waits on it
+			++scans;
 			const auto nodes = sp::nodes_of(v, l, now);
 			std::size_t usable = 0;
 			for (const auto& [id, n] : nodes) {
 				usable += !n.lost;
 			}
 			return std::pair{root_of(v), sp::plan(nullptr, std::uint32_t(root_voters(usable)), report, nodes)};
-		});
+		}, stopping());
 		if (!planned) {
 			co_return;
 		}
@@ -993,6 +1247,10 @@ struct RootRecords::Group {
 		}
 	}
 };
+
+Placed placed(unsigned placements, bool replied, bool accepted) noexcept {
+	return replied && accepted ? Placed::applied : placements == 0 && !replied ? Placed::unplaced : Placed::unknown;
+}
 
 std::size_t root_voters(std::size_t usable) noexcept {
 	return usable < 3 ? 1 : usable < 5 ? 3 : 5;
@@ -1042,7 +1300,7 @@ void RootRecords::open(bool found) {
 	if (!incarnation) {
 		return;  // no replica here: the directory names this node when the root adds it
 	}
-	group_ = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
+	group_ = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_, view_);
 	try {
 		blocking(group_->loop->scheduler(), group_->open());
 	} catch (const sg::group_fenced&) {
@@ -1063,7 +1321,7 @@ void RootRecords::open(bool found) {
 	}
 	// The lone voter elects itself within its election timeout; its records answer from then.
 	for (int i = 0; i != 200; ++i) {
-		auto s = blocking(group_->loop->scheduler(), group_->read());
+		auto s = blocking(group_->loop->scheduler(), group_->read(group_->stopping()));
 		if (s.leader) {
 			snapshot_ = std::move(s);  // before start(): the home loop runs no membership step yet
 			return;
@@ -1090,7 +1348,8 @@ void RootRecords::arm() {
 	});
 }
 
-void RootRecords::take(RootSnapshot s) {
+void RootRecords::take(RootSnapshot s, bool damaged) {
+	const bool led = snapshot_.leader == self_;
 	peers_ = s.peers;
 	if (s.installing != installing_) {
 		installing_ = s.installing;
@@ -1108,6 +1367,11 @@ void RootRecords::take(RootSnapshot s) {
 	} else {
 		snapshot_.leader = s.leader;
 	}
+	// The view's one role clear: this node gained or lost the lead, or its replica turned damaged (it applies nothing).
+	if (led != (snapshot_.leader == self_) || (damaged && !damaged_)) {
+		view_->clear();
+	}
+	damaged_ = damaged;
 }
 
 ColdAnswer RootRecords::cold(NodeId node, std::uint64_t number) {
@@ -1135,14 +1399,15 @@ void RootRecords::refresh() {
 	++group_->inflight;
 	auto* g = group_.get();
 	const bool local = Clock::now() - cold_asked_ < std::chrono::seconds(2);
-	task::spawn(g->loop->scheduler(), g->read(local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
-		asio::post(home_, [this, alive, s = std::move(s)]() mutable {
+	task::spawn(g->loop->scheduler(), g->read(g->stopping(), local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
+		const bool damaged = g->group->damaged();
+		asio::post(home_, [this, alive, s = std::move(s), damaged]() mutable {
 			if (!*alive) {
 				return;
 			}
 			refreshing_ = false;
 			if (s) {
-				take(std::move(*s));
+				take(std::move(*s), damaged);
 				repair();
 			}
 		});
@@ -1220,7 +1485,7 @@ void RootRecords::join(std::uint64_t incarnation) {
 		std::unique_ptr<Group> g;
 		try {
 			save_incarnation(directory_, incarnation);
-			g = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_);
+			g = std::make_unique<Group>(groups_, group_id_, directory_, self_, incarnation, cluster_, view_);
 			blocking(g->loop->scheduler(), g->open());
 		} catch (const std::exception&) {
 			g.reset();  // tried again at the next list
@@ -1246,6 +1511,7 @@ void RootRecords::drop() {
 	std::shared_ptr<Group> g(std::move(group_));
 	g->closed = true;
 	snapshot_ = RootSnapshot{};
+	view_->clear();
 	asio::post(work_, [this, alive = alive_, g] {
 		while (g->inflight.load()) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1310,10 +1576,9 @@ template <class T, class Work, class Done> void RootRecords::run(T fallback, Wor
 }
 
 // A write's answer refreshes the copy first, so the root epoch keepalives answer moves at once.
-void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf,
-							   std::function<void(std::optional<sp::namespace_record>)> done) {
-	run(std::optional<sp::namespace_record>{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
-		[this, done = std::move(done)](std::optional<sp::namespace_record> r) {
+void RootRecords::create_index(std::string path, std::size_t shards, std::uint32_t rf, std::function<void(CreateAnswer)> done) {
+	run(CreateAnswer{}, [path = std::move(path), shards, rf](Group& g) mutable { return g.create_index(std::move(path), shards, rf); },
+		[this, done = std::move(done)](CreateAnswer r) {
 			refresh();
 			done(std::move(r));
 		});
@@ -1327,11 +1592,11 @@ void RootRecords::replace_index(std::string path, sp::namespace_record next, std
 		});
 }
 
-void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes,
+void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes, Clock::time_point until,
 									 std::function<void(AttributesAnswer)> done) {
 	run(AttributesAnswer{},
-		[path = std::move(path), read, attributes = std::move(attributes)](Group& g) mutable {
-			return g.replace_attributes(std::move(path), read, std::move(attributes));
+		[path = std::move(path), read, attributes = std::move(attributes), until](Group& g) mutable {
+			return g.replace_attributes(std::move(path), read, std::move(attributes), until);
 		},
 		[this, done = std::move(done)](AttributesAnswer a) {
 			refresh();
@@ -1339,23 +1604,18 @@ void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read,
 		});
 }
 
-void RootRecords::index_at(std::string path, std::function<void(RootRead)> done) {
-	run(RootRead{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
+void RootRecords::index_at(std::string path, Clock::time_point until, std::function<void(RootRead)> done) {
+	run(RootRead{}, [path = std::move(path), until](Group& g) mutable { return g.index_at(std::move(path), until); }, std::move(done));
 }
 
-void RootRecords::drop_index(std::string path, std::function<void(bool)> done) {
-	run(false, [path = std::move(path)](Group& g) mutable { return g.drop_index(std::move(path)); }, [this, done = std::move(done)](bool ok) {
-		refresh();
-		done(ok);
-	});
+void RootRecords::tombstones(NodeId node, Clock::time_point until, std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [node, until](Group& g) { return g.tombstones(node, until); }, std::move(done));
 }
 
-void RootRecords::tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done) {
-	run(std::optional<std::vector<std::string>>{}, [node](Group& g) { return g.tombstones(node); }, std::move(done));
-}
-
-void RootRecords::paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done) {
-	run(std::vector<std::string>{}, [prefix = std::move(prefix), limit](Group& g) mutable { return g.paths(std::move(prefix), limit); }, std::move(done));
+void RootRecords::paths(std::string prefix, std::size_t limit, Clock::time_point until,
+						std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [prefix = std::move(prefix), limit, until](Group& g) mutable { return g.paths(std::move(prefix), limit, until); },
+		std::move(done));
 }
 
 void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
@@ -1365,44 +1625,76 @@ void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
 	});
 }
 
-void RootRecords::close() {
+bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	if (closed_.exchange(true)) {
-		return;
+		return !left_.load();
 	}
 	if (!opened_) {
 		group_.reset();  // never opened: nothing of it ran on a loop
-		return;
+		view_->clear();
+		return true;
 	}
+	const auto past = [deadline] { return std::chrono::steady_clock::now() >= deadline; };
+	const auto in_time = [deadline](auto& f) {
+		if (deadline == std::chrono::steady_clock::time_point::max()) {
+			f.wait();  // no deadline: no time arithmetic near the clock's end
+			return true;
+		}
+		return f.wait_until(deadline) == std::future_status::ready;
+	};
+	const auto leave = [this] {
+		left_ = true;
+		return false;
+	};
 	while (changing_.load()) {
+		if (past()) {
+			return leave();  // the join or drop under way keeps its group on the work thread
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));  // a join or drop under way ends first
 	}
-	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after.
-	std::promise<std::unique_ptr<Group>> quiet;
-	auto at_home = quiet.get_future();
-	asio::post(home_, [this, &quiet] {
+	// The refresh timer and the replica are the home loop's: they leave it, and no step runs after. The
+	// promises are shared: a wait that ends at the deadline leaves them to a step that answers later. The
+	// home step hands the group over unowned, so one it hands to a waiter that left stays on its loop.
+	auto quiet = std::make_shared<std::promise<Group*>>();
+	auto at_home = quiet->get_future();
+	asio::post(home_, [this, quiet] {
 		*alive_ = false;
 		timer_.reset();
 		if (group_) {
 			group_->closed = true;
 		}
-		quiet.set_value(std::move(group_));
+		view_->clear();
+		quiet->set_value(group_.release());
 	});
-	auto g = at_home.get();
+	if (!in_time(at_home)) {
+		return leave();  // the home loop's step takes the group when it runs, and leaves it on its loop
+	}
+	std::unique_ptr<Group> g(at_home.get());
 	if (!g) {
-		return;
+		return true;
+	}
+	auto done = spawned(g->loop->scheduler(), g->close());
+	if (!in_time(done)) {
+		static_cast<void>(g.release());  // its close goes on on the loop, which outlives the process; the journal holds what it committed
+		return leave();
 	}
 	try {
-		blocking(g->loop->scheduler(), g->close());
+		done.get();
 	} catch (const std::exception&) {
 	}
 	while (g->inflight.load()) {
+		if (past()) {
+			static_cast<void>(g.release());  // a step under way still uses it
+			return leave();
+		}
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	g->index->close();
+	return true;
 }
 
-void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {
-	run(std::optional<ClusterRecord>{}, [](Group& g) { return g.cluster_record(); }, std::move(done));
+void RootRecords::cluster_record(Clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [until](Group& g) { return g.cluster_record(until); }, std::move(done));
 }
 
 void RootRecords::found(ClusterRecord r, std::function<void(bool)> done) {
@@ -1420,14 +1712,37 @@ void RootRecords::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	run(false, [now = unix_ms(), id](Group& g) { return g.revoke(id, now); }, std::move(done));
 }
 
+void RootRecords::ca_begin(CaEntry next, std::function<void(CaCommand)> done) {
+	run(CaCommand{std::nullopt, "unavailable"}, [now = unix_ms(), next = std::move(next)](Group& g) mutable { return g.ca_begin(std::move(next), now); },
+		[this, done = std::move(done)](CaCommand c) {
+			refresh();
+			done(std::move(c));
+		});
+}
+
+void RootRecords::ca_advance(std::uint64_t generation, CaStep from, std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [now = unix_ms(), generation, from](Group& g) { return g.ca_advance(generation, from, now); },
+		[this, done = std::move(done)](std::optional<ClusterRecord> r) {
+			refresh();
+			done(std::move(r));
+		});
+}
+
+// Only an admission that applied a write refreshes: a renewal changes no record, so it scans none.
 void RootRecords::admit(Join join, std::function<void(Admission)> done) {
-	run(Admission{0, "unavailable"}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
-		[this, done = std::move(done)](Admission a) {
-			if (a.node) {
+	using Admitted = std::pair<Admission, bool>;
+	run(Admitted{Admission{0, "unavailable"}, false}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.admit(std::move(join), now); },
+		[this, done = std::move(done)](Admitted a) {
+			if (a.second) {
 				refresh();
 			}
-			done(std::move(a));
+			done(std::move(a.first));
 		});
+}
+
+void RootRecords::issue_from_copy(Join join, std::function<void(std::optional<CopyIssue>)> done) {
+	run(std::optional<CopyIssue>{}, [now = unix_ms(), join = std::move(join)](Group& g) mutable { return g.issue_from_copy(std::move(join), now); },
+		std::move(done));
 }
 
 AdmissionRecord RootRecords::admission(NodeId node) const {

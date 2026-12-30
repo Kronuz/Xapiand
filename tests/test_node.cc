@@ -76,6 +76,7 @@
 #include "reserved/schema.h"        // for RESERVED_SCHEMA
 #include "xapiand_strings.hh"       // for strings::format
 #include "database/shard.h"
+#include "cluster/bounds.h"         // for cluster::testing::Bounds
 #include "cluster/deadline.h"       // for std::chrono::seconds(6)
 #include "cluster/groups.h"         // for cluster::Groups
 #include "database/shard_group.h"
@@ -187,7 +188,7 @@ public:
 
 private:
 	task::task<void> hold(ShardEndpoint& entry, int flags) {
-		auto turn = co_await entry.take_turn(flags);
+		auto turn = co_await entry.take_turn(flags, cluster::unrequested, {});
 		held_ = true;
 		co_await release_;
 	}
@@ -510,7 +511,7 @@ const std::shared_ptr<XapiandManager>& manager() {
 
 // The endpoints of an index, as a request resolves them.
 Endpoints endpoints_of(const std::string& path) {
-	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), true));
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), cluster::unrequested, true));
 }
 
 // A series of a /:metrics text; -1 when it is not there.
@@ -646,7 +647,7 @@ static void test_a_call_paused_before_claiming_the_metadata_load_loads_nothing()
 static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 	Watchdog watchdog("one settings load");
 	constexpr int N = 6;
-	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
+	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), cluster::unrequested, true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
 	apply_unrefreshed(shard, "settings_once_marker");
@@ -658,12 +659,12 @@ static void test_concurrent_first_uses_of_index_settings_load_them_once() {
 		CHECK(entry.entry().engine().dirty());
 		for (int i = 0; i < N; ++i) {
 			threads.emplace_back([&] {
-				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once"));
+				auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_once", cluster::unrequested));
 				(void)settings;
 				++done;
 			});
 		}
-		CHECK(eventually([&] { return manager()->index_settings_resolver->waiting() == N - 1; }));
+		CHECK(eventually([&] { return manager()->index_settings_resolver->waiting() == N; }));   // the first one too
 		CHECK_EQ(manager()->index_settings_resolver->loads() - loads_before, 1u);
 		CHECK_EQ(done.load(), 0);
 	}
@@ -692,7 +693,7 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 	std::vector<std::thread> threads;
 	for (int i = 0; i < N; ++i) {
 		threads.emplace_back([&] {
-			auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_paused"));
+			auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("settings_paused", cluster::unrequested));
 			(void)settings;
 			++done;
 		});
@@ -706,6 +707,121 @@ static void test_a_call_paused_before_claiming_the_settings_load_loads_nothing()
 	resolver.before_settings_claim = nullptr;
 	CHECK_EQ(done.load(), N);
 	CHECK_EQ(resolver.loads() - loads_before, 1u);   // the paused call read nothing
+}
+
+// A8 W2: the outcome of `fn`, timed: whether it answered busy (a 503 with Retry-After), and when.
+struct Timed {
+	bool busy = false;
+	std::chrono::steady_clock::duration took{};
+};
+
+template <typename F>
+static Timed timed(F&& fn) {
+	Timed outcome;
+	const auto start = std::chrono::steady_clock::now();
+	try {
+		fn();
+	} catch (const engine::Error& error) {
+		outcome.busy = error.kind == engine::errc::busy;
+		if (!outcome.busy) { throw; }
+	}
+	outcome.took = std::chrono::steady_clock::now() - start;
+	return outcome;
+}
+
+// Sets `gate` once `done` holds or after `limit`: a held seam that a wait which never ends cannot keep forever.
+static std::thread releaser(task::event& gate, const std::atomic<bool>& done, std::chrono::milliseconds limit = 3s) {
+	return std::thread([&gate, &done, limit] {
+		const auto until = std::chrono::steady_clock::now() + limit;
+		while (!done.load() && std::chrono::steady_clock::now() < until) {
+			std::this_thread::sleep_for(10ms);
+		}
+		gate.set();
+	});
+}
+
+// A8 W2: a first use whose bound passes while the shared settings load it started is held answers busy by its bound;
+// the load is no one use's, so a later use that joined it gets its settings, read once.
+static void test_a_first_use_of_index_settings_leaves_the_load_by_its_bound() {
+	Watchdog watchdog("settings load by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	const auto loads_before = resolver.loads();
+	const auto joined_before = resolver.joined();
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_store = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> first_done{false};
+	auto release = releaser(gate, first_done);
+	Timed first;
+	std::thread first_use([&] {
+		first = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_load_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms))); });
+		first_done = true;
+	});
+	CHECK(eventually([&] { return reached.load(); }));   // the first use's load is held
+	std::atomic<bool> second_done{false};
+	std::thread second_use([&] {
+		(void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_load_held", cluster::unrequested));
+		second_done = true;
+	});
+	CHECK(eventually([&] { return resolver.joined() - joined_before == 1; }));
+	first_use.join();
+	CHECK_TRUE(first.busy);                   // by its bound (0.8 s), not at the load's end (3 s)
+	CHECK_LT(first.took, 2s);
+	release.join();
+	second_use.join();
+	resolver.before_settings_store = nullptr;
+	CHECK_TRUE(second_done.load());           // the load went on without the first use
+	CHECK_EQ(resolver.loads() - loads_before, 1u);
+}
+
+// A8 W2 (R3): a reload (a resolve's retry after a version conflict) whose read is held past its bound answers busy by
+// it; the read is detached from it, so it still ends.
+static void test_a_settings_reload_past_its_bound_answers_busy() {
+	Watchdog watchdog("settings reload by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_store = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> done{false};
+	auto release = releaser(gate, done);
+	const auto outcome = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_reload_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms), false, nullptr, true)); });
+	done = true;
+	release.join();
+	resolver.before_settings_store = nullptr;
+	CHECK_TRUE(reached.load());
+	CHECK_TRUE(outcome.busy);                 // by its bound (0.8 s), not at the read's end (3 s)
+	CHECK_LT(outcome.took, 2s);
+}
+
+// A8 W2: a write whose settings save is held past its bound answers busy by it; the save is detached from it, so it
+// still lands, and the settings are saved and cached afterwards.
+static void test_a_settings_save_past_its_bound_answers_busy_and_lands() {
+	Watchdog watchdog("settings save by the bound");
+	auto& resolver = *manager()->index_settings_resolver;
+	std::atomic<bool> reached{false};
+	task::event gate;
+	resolver.before_settings_save = [&]() -> task::task<void> {
+		reached = true;
+		co_await gate;
+	};
+	std::atomic<bool> done{false};
+	auto release = releaser(gate, done);
+	const auto outcome = timed([] { (void)engine::sync_wait(XapiandManager::resolve_index_settings("w2_save_held", cluster::testing::Bounds::until(std::chrono::steady_clock::now() + 800ms), true)); });
+	done = true;
+	release.join();
+	CHECK_TRUE(reached.load());
+	CHECK_TRUE(outcome.busy);                 // by its bound (0.8 s), not at the save's end (3 s)
+	CHECK_LT(outcome.took, 2s);
+	CHECK(eventually([&] {                    // the save went on to its end: a later read finds it saved
+		return engine::sync_wait(XapiandManager::resolve_index_settings("w2_save_held", cluster::unrequested)).saved;
+	}));
+	resolver.before_settings_save = nullptr;
 }
 
 // Late uses are served from the cache and load nothing.
@@ -1124,8 +1240,9 @@ struct AbandonSpec {
 	auto entry = pin_index(*manager()->database_pool, endpoints_of("abandon")[0].path, WRITE);
 	HoldTurn hold(entry.entry(), WRITE);
 
+	int fd = -1;   // the PUT's connection
 	if (spec.request) {
-		const int fd = test_utils::connect_to(abandon_port.port());
+		fd = test_utils::connect_to(abandon_port.port());
 		if (fd < 0) {
 			std::_Exit(3);
 		}
@@ -1160,6 +1277,18 @@ struct AbandonSpec {
 			std::_Exit(7);
 		}
 		const int code = node.join();
+		if (fd >= 0) {
+			// The PUT's answer, as its client got it: the status line, or none when its connection was cut.
+			timeval timeout{1, 0};
+			::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+			std::string response;
+			char buf[4096];
+			ssize_t n;
+			while ((n = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+				response.append(buf, static_cast<std::size_t>(n));
+			}
+			std::fprintf(stderr, "PUT_ANSWER %s\n", response.substr(0, response.find("\r\n")).c_str());
+		}
 		Logging::finish();
 		Logging::join();
 		std::_Exit(code);
@@ -1330,15 +1459,15 @@ static void test_the_http_grace_follows_the_time_left_in_the_budget() {
 	CHECK_EQ(XapiandManager::http_shutdown_grace(20000ms).count(), 7500);
 }
 
-// A write admitted before the stop that waits for its turn beyond the old 5 s grace (and the 10 s the stop took) is
-// let finish while the budget has time: its turn comes 14 s into a 25 s budget, past the first grace (10 s, where the
-// connections of what is left are cut) and inside the second. The write applies, the node exits 0 with nothing
-// abandoned, and the restart reads the write.
+// A write admitted before the stop that waits for its turn is let finish while the budget has time and its request's
+// deadline holds (D238: the turn wait keeps its request deadline, request_budget, during a stop too): its turn comes
+// 5 s into a 25 s budget, within the write's deadline and the HTTP stop's first grace (10 s). The write applies, the
+// node exits 0 with nothing abandoned, and the restart reads the write.
 static void test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time() {
 	const char* log_path = "node_late_write.log";
 	AbandonSpec spec;
 	spec.bound = 25s;
-	spec.release_after = 14s;
+	spec.release_after = 5s;
 	const auto result = run_child([&] { abandon_child(log_path, spec); }, 90s);
 	CHECK(result.exited);
 	CHECK_EQ(result.code, 0);
@@ -1349,11 +1478,32 @@ static void test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has
 		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 
+	CHECK(log.find("PUT_ANSWER HTTP/1.1 2") != std::string::npos);
+
 	const auto restart = run_child([&] { restart_child("node_late_restart.log", true); }, 90s);
 	CHECK(restart.exited);
 	CHECK_EQ(restart.code, 0);
 	if (restart.code != 0) {
 		std::fprintf(stderr, "%s\n", read_file("node_late_restart.log").c_str());
+	}
+}
+
+// The other side of D238: a write whose turn comes only after its request's deadline (8 s from its arrival; the turn
+// comes 10 s into a 25 s stop) answers 503 at that deadline, and the node still exits 0 with nothing abandoned.
+static void test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop() {
+	const char* log_path = "node_late_write_503.log";
+	AbandonSpec spec;
+	spec.bound = 25s;
+	spec.release_after = 10s;
+	const auto result = run_child([&] { abandon_child(log_path, spec); }, 90s);
+	CHECK(result.exited);
+	CHECK_EQ(result.code, 0);
+	const auto log = read_file(log_path);
+	CHECK(log.find("PUT_ANSWER HTTP/1.1 503") != std::string::npos);
+	CHECK(log.find("Shutdown abandoned") == std::string::npos);
+	CHECK(log.find("Exiting with unfinished writes abandoned") == std::string::npos);
+	if (result.code != 0 || log.find("PUT_ANSWER HTTP/1.1 503") == std::string::npos) {
+		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 }
 
@@ -2080,7 +2230,7 @@ static void test_a_node_on_a_taken_port_ends_the_process() {
 static void test_the_control_loop_is_free_during_a_settings_load() {
 	Watchdog watchdog("slow settings load");
 	Pulse pulse;
-	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), true));
+	const auto reserved = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(".xapiand/indexes"), cluster::unrequested, true));
 	auto entry = pin_index(*manager()->database_pool, reserved[0].path, WRITE);
 	Shard shard = use_index(entry, WRITE_QUIET);
 	apply_unrefreshed(shard, "slow_settings_marker");
@@ -2091,7 +2241,7 @@ static void test_the_control_loop_is_free_during_a_settings_load() {
 		HoldTurn hold(entry.entry(), WRITE);
 		CHECK(entry.entry().engine().dirty());
 		manager()->spawn_control([](std::atomic<bool>& resolved) -> task::task<void> {
-			co_await XapiandManager::resolve_index_settings("slow_settings");
+			co_await XapiandManager::resolve_index_settings("slow_settings", cluster::unrequested);
 			resolved = true;
 		}(resolved));
 		CHECK(eventually([&] { return manager()->index_settings_resolver->loads() >= 1; }));
@@ -2504,13 +2654,57 @@ static void test_a_stale_shard_count_is_rewritten_from_the_record() {
 	Watchdog watchdog("stale shard count");
 	create_index("stale_count", 3);
 	engine::sync_wait(XapiandManager::follow_record("stale_count", 2, 1, cluster::unrequested));
-	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count"));
+	const auto settings = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", cluster::unrequested));
 	CHECK_EQ(settings.num_shards, 2u);
 	CHECK_EQ(settings.num_replicas_plus_master, 1u);
 	CHECK(settings.saved);
 	CHECK_EQ(endpoints_of("stale_count").size(), 2u);
-	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", false, nullptr, true));
+	const auto reloaded = engine::sync_wait(XapiandManager::resolve_index_settings("stale_count", cluster::unrequested, false, nullptr, true));
 	CHECK_EQ(reloaded.num_shards, 2u);   // saved, not only cached
+}
+
+// The endpoints a read resolves are the ones its shards' paths parse to, on this node: every shard's for the index, only
+// the named one's for a shard.
+static void test_a_read_names_the_shards_its_paths_parse_to() {
+	Watchdog watchdog("read shards");
+	create_index("read_one", 1);
+	create_index("read_two", 2);
+	const auto read = [](const std::string& path) {
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(path), cluster::unrequested, false));
+	};
+	const auto parsed = [](std::initializer_list<const char*> paths) {
+		Endpoints endpoints;
+		for (const auto* path : paths) {
+			endpoints.add(Endpoint(path));
+		}
+		return endpoints;
+	};
+	CHECK(read("read_one") == parsed({"read_one"}));
+	CHECK(read("./read_two/") == parsed({"read_two/.__1", "read_two/.__2"}));
+	CHECK(read("read_two/.__2") == parsed({"read_two/.__2"}));
+	for (const auto& endpoint : read("read_two")) {
+		CHECK_EQ(endpoint.node_name, Node::get_local_node()->lower_name());
+		CHECK(endpoint.query.empty());
+	}
+}
+
+// A read follows its index's settings when they change: an index deleted and created again with another shard count
+// reads the new count's endpoints.
+static void test_a_read_follows_a_shard_count_change() {
+	Watchdog watchdog("shard count change");
+	create_index("count_change", 2);
+	const auto read = [] {
+		return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("count_change"), cluster::unrequested, false));
+	};
+	CHECK_EQ(read().size(), 2u);
+	CHECK_EQ(call("DELETE", "/count_change/").status, 204);
+	const std::string three = R"({"_settings":{"number_of_shards":3,"number_of_replicas":0}})";
+	CHECK(eventually([&] { return success(call("PUT", "/count_change/", three)); }, 20s));
+	Endpoints expected;
+	for (const auto* path : {"count_change/.__1", "count_change/.__2", "count_change/.__3"}) {
+		expected.add(Endpoint(path));
+	}
+	CHECK(read() == expected);
 }
 
 // Growing from one (docs/design/shard-group-host/schema-record.md): the attributes a cluster of one's index moves into
@@ -2612,19 +2806,13 @@ static void test_document_ids_are_themselves() {
 		create_index("ids_kw" + at, shards);
 		ids_round_trip("/ids_kw" + at + "/", {"a", "0", "00", "-1"}, quoted, false);   // a first: the ids are keywords
 
-		// A new id is issued above every numeric id the shards hold: one shard issues the next after it; more shards
-		// put it in the least used one, which issues it from a bucket it owns.
+		// A new id is issued above every numeric id the shards hold, the next after it, in the shard its bucket names.
 		const auto seq = "/ids_seq" + at + "/";
 		create_index("ids_seq" + at, shards);
 		CHECK_EQ(call("PUT", seq + "2?commit", R"({"n":"2"})").status, 204);
 		const auto posted = call("POST", seq + "?commit&echo", R"({"n":"new"})");
 		CHECK(success(posted));
-		if (shards == 1) {
-			CHECK_EQ(text_of(posted, "_id"), "3");
-		} else {
-			CHECK(field_of(posted, "_id").is_integer());
-			CHECK_NE(text_of(posted, "_id"), "2");
-		}
+		CHECK_EQ(text_of(posted, "_id"), "3");
 		CHECK_EQ(text_of(call("GET", seq + "2"), "n"), "2");
 		CHECK_EQ(version_of(call("GET", seq + "2")), 1);
 
@@ -3122,8 +3310,8 @@ static void test_a_patch_of_an_id_erased_since_its_read_patches_the_new_document
 	CHECK_EQ(version_of(got), 2);
 }
 
-// New numeric ids in a burst, none committed, spread over the 5 shards: the least used shard counts the documents
-// each shard holds buffered, not only those it flushed (with the flushed ones alone, every one went to shard 0).
+// New numeric ids in a burst, none committed, spread over the 5 shards: each goes to its bucket's shard above every
+// counter, which counts the ids each shard holds buffered, not only those it flushed.
 static void test_new_numeric_ids_spread_over_the_shards_while_buffered() {
 	Watchdog watchdog("new numeric ids spread over the shards while buffered", 120s);
 	constexpr int shards = 5;
@@ -3261,7 +3449,7 @@ static std::vector<SegmentDocids> segment_docids(const Endpoint& endpoint) {
 static void merge_all(const Endpoint& endpoint) {
 	auto pin = pin_index(*manager()->database_pool, endpoint.path, WRITE_QUIET);
 	engine::sync_wait(use_index(pin, WRITE_QUIET).commit());
-	auto turn = engine::sync_wait(pin->take_turn(WRITE_QUIET));
+	auto turn = engine::sync_wait(pin->take_turn(WRITE_QUIET, cluster::unrequested, {}));
 	auto& index = A::index(pin.entry());
 	std::vector<std::uint64_t> ids;
 	for (const auto& segment : index.segments()) {
@@ -3317,8 +3505,8 @@ static void test_far_ids_keep_the_docids_dense() {
 }
 
 // New numeric ids keep their stride and never collide with explicit ones: one shard numbers 1, 2, then above an
-// explicit 10, and above every id after a reopen (the counter persists with the commit); over 3 shards, a shard
-// that takes every new id issues only ids of the buckets it owns (stride 3 below 1024), above the others' ids.
+// explicit 10, and above every id after a reopen (the counter persists with the commit); over 3 shards, each new id
+// is the next above every shard's ids, in the shard its bucket names, as an explicit id of it would be.
 static void test_new_numeric_ids_keep_their_stride_across_a_reopen() {
 	Watchdog watchdog("new numeric ids keep their stride across a reopen", 240s);
 	{
@@ -3355,15 +3543,15 @@ static void test_new_numeric_ids_keep_their_stride_across_a_reopen() {
 		const auto endpoints = endpoints_of(index);
 		std::vector<std::uint64_t> got;
 		for (int i = 0; i < 3; ++i) {
-			got.push_back(post(path, "new"));   // shard 0 is the least used for all three
+			got.push_back(post(path, "new"));   // each in its bucket's shard, whatever the shards hold
 		}
-		CHECK_TRUE((got == std::vector<std::uint64_t>{10, 13, 16}));   // above 9, buckets 9, 12 and 15
-		for (const auto id : got) {
-			CHECK_EQ(holder_of(endpoints, numeric_key(id)), 0u);
+		CHECK_TRUE((got == std::vector<std::uint64_t>{10, 11, 12}));   // above 9, buckets 9, 10 and 11
+		for (std::size_t i = 0; i < got.size(); ++i) {
+			CHECK_EQ(holder_of(endpoints, numeric_key(got[i])), i);
 		}
 		reopen_index(index);
 		const auto after = post(path, "after");
-		CHECK_EQ(after, 19u);   // shard 0 again (three each, the first is taken), above 16: bucket 18
+		CHECK_EQ(after, 13u);   // above 12, the reopened counters': bucket 12, shard 0
 		CHECK_EQ(holder_of(endpoints, numeric_key(after)), 0u);
 		CHECK_EQ(field_of(call("SEARCH", path + "?volatile", R"({"_limit":1})"), "total").as_u64(), 10u);
 	}
@@ -4060,7 +4248,7 @@ static void test_a_new_index_gets_the_replicas_asked_below_and_above_the_default
 		if (asked) {
 			settings = MsgPack({{ "_settings", MsgPack({{ "number_of_shards", static_cast<int>(opts.num_shards) }, { "number_of_replicas", *asked }}) }});
 		}
-		auto result = engine::sync_wait(XapiandManager::resolve_index_settings(path, false, settings ? &*settings : nullptr));
+		auto result = engine::sync_wait(XapiandManager::resolve_index_settings(path, cluster::unrequested, false, settings ? &*settings : nullptr));
 		std::vector<size_t> sizes;
 		for (const auto& shard : result.shards) {
 			sizes.push_back(shard.nodes.size());
@@ -4572,6 +4760,7 @@ int main(int argc, char** argv) {
 		{"test_the_http_grace_follows_the_time_left_in_the_budget", test_the_http_grace_follows_the_time_left_in_the_budget},
 		{"test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop", test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop},
 		{"test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time", test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time},
+		{"test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop", test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop},
 		{"test_a_second_signal_ends_the_shutdowns_wait", test_a_second_signal_ends_the_shutdowns_wait},
 		{"test_a_put_whose_client_half_closes_completes_durably", test_a_put_whose_client_half_closes_completes_durably},
 		{"test_a_half_closed_commit_of_a_list_commits_durably", test_a_half_closed_commit_of_a_list_commits_durably},
@@ -4608,6 +4797,9 @@ int main(int argc, char** argv) {
 		{"test_a_call_paused_before_claiming_the_metadata_load_loads_nothing", test_a_call_paused_before_claiming_the_metadata_load_loads_nothing},
 		{"test_concurrent_first_uses_of_index_settings_load_them_once", test_concurrent_first_uses_of_index_settings_load_them_once},
 		{"test_a_call_paused_before_claiming_the_settings_load_loads_nothing", test_a_call_paused_before_claiming_the_settings_load_loads_nothing},
+		{"test_a_first_use_of_index_settings_leaves_the_load_by_its_bound", test_a_first_use_of_index_settings_leaves_the_load_by_its_bound},
+		{"test_a_settings_reload_past_its_bound_answers_busy", test_a_settings_reload_past_its_bound_answers_busy},
+		{"test_a_settings_save_past_its_bound_answers_busy_and_lands", test_a_settings_save_past_its_bound_answers_busy_and_lands},
 		{"test_a_cached_schema_is_not_loaded_again", test_a_cached_schema_is_not_loaded_again},
 		{"test_a_cluster_schema_change_replaces_the_record_not_the_shards", test_a_cluster_schema_change_replaces_the_record_not_the_shards},
 		{"test_concurrent_cluster_schema_changes_both_land", test_concurrent_cluster_schema_changes_both_land},
@@ -4616,6 +4808,8 @@ int main(int argc, char** argv) {
 		{"test_a_cluster_write_adding_no_field_replaces_nothing", test_a_cluster_write_adding_no_field_replaces_nothing},
 		{"test_a_cluster_schema_put_keeps_the_records_other_fields", test_a_cluster_schema_put_keeps_the_records_other_fields},
 		{"test_a_stale_shard_count_is_rewritten_from_the_record", test_a_stale_shard_count_is_rewritten_from_the_record},
+		{"test_a_read_names_the_shards_its_paths_parse_to", test_a_read_names_the_shards_its_paths_parse_to},
+		{"test_a_read_follows_a_shard_count_change", test_a_read_follows_a_shard_count_change},
 		{"test_metadata_attributes_hold_the_changed_schema", test_metadata_attributes_hold_the_changed_schema},
 		{"test_the_housekeeping_ticks_on_the_control_loop", test_the_housekeeping_ticks_on_the_control_loop},
 		{"test_the_control_loop_is_free_during_a_slow_commit", test_the_control_loop_is_free_during_a_slow_commit},

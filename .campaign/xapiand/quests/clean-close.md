@@ -26,8 +26,8 @@ cost applies to every catalog eviction, which matters at millions of indexes per
   mutant that treats any of those as clean fails a test.
 - A3 The stop is bounded by pending work: t10's node (about 70 indexes × 5 shards, all clean at
   the stop) stops gracefully with exit 0 in well under the 35 s bound, with the stop's phases
-  timed in the log before and after, at named commits. The arm64-flakes t10 job
-  (`harness/lua_bounds.py` with a 25 s PUT in flight) passes 6 of 6 at the head.
+  timed in the log before and after, at named commits: six `SCENARIO=stop` t10 runs at the head
+  (no flood) exit 0 inside the bound. t10 passing under the flood is arm64-flakes' A2 (D222).
 - A4 [artifact] docs/mechanisms/clean-close.md: what "clean" means (the predicate and why it is
   complete), what a close does in each case, and the stop's cost model.
 
@@ -63,6 +63,8 @@ any shard that is not clean.
   option 3 leaves F1's class open for t10's shape. The design re-check runs on Detent's answer.
 
 Lead, 2026-12-15 (converge): ruling: No open finding: design APPROVE at 16cec668f, durability accepted at 7a88800e20cf. It waits only on after=cluster; at cluster's landing it merges main and lands on its gates.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-17 (converge): ruling: D222 (architecture Xapiand:679d41ad5): land at fdf5f0215 on A1, A2, A4 and A3's stop bound after one evidence-only round (A1/A2, exit and status tests, six SCENARIO=stop t10 runs); t10 under the flood is pre-existing (base 2/6, head 1/6) and arm64-flakes' A2.; the count resets after a design-lens APPROVE reviewed after it.
 
 ## May land early
 

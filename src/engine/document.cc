@@ -24,6 +24,7 @@
 
 #include <algorithm>               // for std::max
 #include <functional>              // for std::hash
+#include <string>                  // for std::string
 
 #include "engine/error.h"          // for Error, errc
 #include "engine/strata/document.h"  // for engine::strata::new_native, unserialize_document
@@ -31,7 +32,18 @@
 
 // A document is built in the representation of the engine that will write it (engine-write-path.md).
 
-engine::Document::Document() : native_(strata::new_native()) { }
+engine::Document::Document() : Document(std::pmr::get_default_resource()) { }
+
+
+engine::Document::Document(std::pmr::memory_resource* resource) : native_(strata::new_native(resource)), fields_(resource), table_(resource) { }
+
+
+engine::Document::Document(const Document& other, std::pmr::memory_resource* resource) :
+	native_(other.native_->clone_into(resource)),
+	fields_(other.fields_, resource),
+	table_(other.table_, resource)
+{
+}
 
 
 namespace {
@@ -66,6 +78,7 @@ engine::Document::rebuild(std::size_t slots)
 engine::FieldRef
 engine::Document::field(std::string_view name, FieldKind kind)
 {
+	assert(native_->writable());   // D3.3: a sealed document's fields stay as they are
 	auto id = fields_.size();
 	if (table_.empty()) {
 		for (std::size_t i = 0; i < fields_.size(); ++i) {
@@ -90,7 +103,7 @@ engine::Document::field(std::string_view name, FieldKind kind)
 		}
 		return FieldRef{static_cast<std::uint32_t>(id)};
 	}
-	fields_.push_back(Field{std::string(name), kind, static_cast<std::uint32_t>(id)});
+	fields_.emplace_back(name, kind, static_cast<std::uint32_t>(id));
 	if (fields_.size() > linear_fields) {
 		if (table_.size() < fields_.size() * 2) {
 			rebuild(std::max<std::size_t>(table_.size() * 2, 64));
@@ -111,4 +124,13 @@ engine::Document
 engine::Document::unserialize(std::string_view serialized)
 {
 	return strata::unserialize_document(serialized);
+}
+
+
+engine::Document
+engine::Document::logged(const PreparedWrite& prepared) const
+{
+	thread_local std::string scratch;
+	serialize_into(scratch, prepared);
+	return unserialize(scratch);
 }

@@ -27,7 +27,9 @@
 #include <asio/post.hpp>
 #include <openssl/pem.h>
 
-#include "cluster/identity.h"  // for node_prefix
+#include "cluster/ca_replace.h"  // for pem_certificate
+#include "cluster/deadline.h"    // for WaitBound, unrequested
+#include "cluster/identity.h"  // for node_prefix, certificate_lifetime, issuer_retry
 #include "task_asio.hh"        // for task::await_asio
 
 namespace cluster {
@@ -37,11 +39,6 @@ namespace jd = kronuz::consensus::transport::join_detail;
 using Admission = membership::RootRecords::Admission;
 
 namespace {
-
-jd::Certificate pem_certificate(const std::string& pem) {
-	std::unique_ptr<BIO, decltype(&BIO_free)> in(BIO_new_mem_buf(pem.data(), int(pem.size())), BIO_free);
-	return jd::Certificate(in ? PEM_read_bio_X509(in.get(), nullptr, nullptr, nullptr) : nullptr);
-}
 
 // A refusal the joiner answers by asking again (identity.h's join_unavailable).
 ct::JoinAnswer unavailable(std::string_view why) {
@@ -64,16 +61,17 @@ bool Joins::leads() const {
 }
 
 task::task<ct::JoinAnswer> Joins::request(JoinRequest request) {
+	const auto until = unrequested.deadline();  // a joiner's ask at its transport carries no deadline
 	co_return co_await task::await_asio<void(JoinAnswer)>([&](auto done) {
-		asio::post(home_, [this, request = std::move(request), done = std::move(done)]() mutable {
-			answer(std::move(request), std::move(done));
+		asio::post(home_, [this, request = std::move(request), until, done = std::move(done)]() mutable {
+			answer(std::move(request), until, std::move(done));
 		});
 	});
 }
 
-void Joins::answer(JoinRequest request, std::function<void(JoinAnswer)> done) {
+void Joins::answer(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done) {
 	if (leads()) {
-		issue(std::move(request), std::move(done));
+		issue(std::move(request), until, std::move(done));
 		return;
 	}
 	const NodeId to = leader_ ? leader_() : 0;
@@ -96,19 +94,25 @@ void Joins::found() {
 	});
 }
 
-void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
-	root_->cluster_record([this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+void Joins::issue(JoinRequest request, std::chrono::steady_clock::time_point until, std::function<void(JoinAnswer)> done) {
+	root_->cluster_record(until, [this, alive = alive_, request = std::move(request), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
-		if (!r || r->ca.empty()) {
+		if (!r) {
+			done(unavailable("the root leader did not read its cluster record in time"));  // unread: no CA decided
+			return;
+		}
+		const CaEntry* signer = r->signer();
+		if (!signer) {
 			found();
 			done(unavailable("the root holds no CA yet"));
 			return;
 		}
-		if (!issuer_ || r->ca != ca_) {
+		if (!issuer_ || signer->certificate != ca_) {
 			try {
-				const auto ca = pem_certificate(r->ca);
-				auto key = jd::key_of(r->ca_key);
+				const auto ca = pem_certificate(signer->certificate);
+				auto key = jd::key_of(signer->key);
+				const auto lifetime = certificate_lifetime();
 				issuer_ = std::make_shared<ct::Issuer>(ca.get(), key.get(), node_prefix(cluster_), [this](const JoinRequest& j) -> task::task<ct::Issuer::Assignment> {
 					membership::RootRecords::Join join{j.secret, j.detail, j.key};
 					const auto a = co_await task::await_asio<void(Admission)>([&](auto decided) {
@@ -125,8 +129,8 @@ void Joins::issue(JoinRequest request, std::function<void(JoinAnswer)> done) {
 					if (a.refusal == "unavailable")  // the root leader moved or failed to commit: ask again
 						co_return ct::Issuer::Assignment{0, ct::JoinFault::refused, std::string(join_unavailable) + "the root did not commit the admission"};
 					co_return ct::Issuer::Assignment{0, a.refusal == "token" ? ct::JoinFault::token : ct::JoinFault::refused, a.refusal};
-				});
-				ca_ = r->ca;
+				}, lifetime, issuer_retry(lifetime));  // joins and renewals (M8) alike
+				ca_ = signer->certificate;
 			} catch (const std::exception& e) {
 				issuer_.reset();
 				done(ct::join_refusal(ct::JoinFault::refused, std::string("the root's CA: ") + e.what()));
@@ -179,7 +183,7 @@ void Joins::serve(rpc::Service& service) {
 			call->fail(rpc::Status::bad_request, "join: malformed request");
 			return;
 		}
-		asio::post(home_, [this, alive = alive_, call, request = std::move(request)]() mutable {
+		asio::post(home_, [this, alive = alive_, call, request = std::move(request), until = WaitBound::rpc_entry(*call).deadline()]() mutable {
 			if (!*alive)
 				return;
 			if (!leads()) {
@@ -187,27 +191,29 @@ void Joins::serve(rpc::Service& service) {
 				call->post([call, hint] { call->fail(rpc::Status::not_leader, hint ? std::to_string(hint) : std::string()); });
 				return;
 			}
-			issue(std::move(request), [call](JoinAnswer a) {
+			issue(std::move(request), until, [call](JoinAnswer a) {
 				call->post([call, bytes = ct::encode_join_answer(a)]() mutable { call->reply(std::move(bytes)); });
 			});
 		});
 	});
 }
 
-void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
+void Joins::mint(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+				 std::function<void(std::optional<IssuedToken>)> done) {
 	if (!leads()) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record([this, alive = alive_, ttl, uses, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+	root_->cluster_record(until, [this, alive = alive_, ttl, uses, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!*alive)
 			return;
-		if (!r || r->ca.empty()) {
-			found();
+		if (!r || r->cas.empty()) {
+			if (r)
+				found();  // read, and no CA yet: unread decides nothing
 			done(std::nullopt);
 			return;
 		}
-		const auto ca = pem_certificate(r->ca);
+		const auto ca = pem_certificate(r->cas.front().certificate);
 		if (!ca) {
 			done(std::nullopt);
 			return;
@@ -231,12 +237,12 @@ void Joins::revoke(std::uint64_t id, std::function<void(bool)> done) {
 	root_->revoke(id, std::move(done));
 }
 
-void Joins::list(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+void Joins::list(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
 	if (!leads()) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record([alive = alive_, done = std::move(done)](std::optional<ClusterRecord> r) {
+	root_->cluster_record(until, [alive = alive_, done = std::move(done)](std::optional<ClusterRecord> r) {
 		if (*alive)
 			done(r ? std::optional(std::move(r->tokens)) : std::nullopt);
 	});

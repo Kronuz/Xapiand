@@ -26,6 +26,7 @@
 
 #pragma once
 
+#include <atomic>      // for std::atomic
 #include <chrono>      // for std::chrono::milliseconds
 #include <cstdint>     // for std::uint16_t, std::uint32_t
 #include <filesystem>  // for std::filesystem::path
@@ -45,6 +46,7 @@
 #include <asio/steady_timer.hpp>
 #include <consensus/transport/seeds.h>  // for Seeds, SeedOptions
 
+#include "cluster/cert_renewal.h"     // for Renewal
 #include "cluster/departure.h"        // for Departures
 #include "cluster/groups.h"           // for Groups
 #include "cluster/membership_node.h"  // for Membership
@@ -87,7 +89,7 @@ struct NodeOptions {
 	std::shared_ptr<asio::ssl::context> tls;  // its certificate and key, trusting the cluster CA
 	std::string bind = "127.0.0.1";  // the cluster port's address, as others dial it
 	std::uint16_t port = 0;          // the cluster port; 0 picks one
-	bool closed = false;             // no cluster port: a founder's cluster of one before its first token
+	bool closed = false;             // no cluster port until listen(): a founder's cluster of one before its first token
 	std::string name, http;
 	std::vector<PeerAddress> seeds;      // --seed
 	std::optional<SeedOptions> multicast;  // announcements and multicast seeds; none without
@@ -103,6 +105,8 @@ struct NodeOptions {
 	// M7: the state directory whose `admission` file this boot presents and saves offers to;
 	// empty, the boot is not admitted (tests of other mechanisms).
 	std::filesystem::path state;
+	// ca-replace.md D10: the CA pin of the token the run command carries, if any; a renewal pins it too.
+	std::optional<kronuz::consensus::transport::Fingerprint> token_pin;
 	std::chrono::milliseconds refresh{std::chrono::hours(1)};
 	// D5's calls reach this node's replicas through it, read at each call; none answers `unavailable`.
 	std::function<ReplicaCalls*()> replicas;
@@ -112,6 +116,11 @@ struct NodeOptions {
 	// D10's parts this node serves (stats, search_partial), read at each call; none answers `unavailable`.
 	std::function<SearchParts*()> searches;
 };
+
+// M8's in-process renewal of `node`'s key (a root leader's own, the cold path's): the root's admission
+// predicate over this replica's copy, then the Issuer. On the root's home loop; `done` runs there.
+void renew_from_copy(membership::RootRecords& root, NodeId node, const Identity& cluster, const std::string& name,
+					 RenewalRequest request, std::function<void(Renewal::Issued)> done);
 
 class Node {
   public:
@@ -127,15 +136,21 @@ class Node {
 	// From a thread that is none of its loops: binds the transport to the groups, opens the root's
 	// records, serves the cluster port, starts membership and the multicast seeds. Once.
 	void start();
+	// From a thread that is none of its loops, once started, on a closed node (its first token): binds the cluster
+	// port its record names, runs `opened` (the `open` marker), then serves the port and announces it. A bind or an
+	// `opened` that throws leaves the node closed, its port unbound.
+	void listen(const std::function<void()>& opened);
 	// From a thread that is none of its loops: quiesce(), then unbind(). Idempotent.
 	void stop();
 	// Membership and the seeds stop first, so no step runs after, then the root closes while the transport carries
 	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
-	// root, its own with no transport, stays open for the drain until unbind(). Idempotent.
-	void quiesce();
+	// root, its own with no transport, stays open for the drain until unbind(). Idempotent. False when the root's
+	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound.
+	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
-	// node's parts go. Idempotent.
-	void unbind();
+	// node's parts go; the closed node's root takes no deadline: no learner's flight holds it. Idempotent. False,
+	// and nothing done, when quiesce() left the root's close.
+	bool unbind();
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
 	std::function<void(const membership::Transition&)> on_transition, on_standing;
@@ -148,10 +163,11 @@ class Node {
 	// M7: a boot check's refusal, of `peer`'s hello carrying `boot` (`here`), or of this boot's hello by `peer`.
 	std::function<void(NodeId peer, std::uint64_t boot, std::uint32_t reason, bool here)> on_boot_refused;
 	std::function<void()> on_retired;  // M6: this node left; its marker is saved, the server must stop
+	std::function<void(bool warning, const std::string&)> on_renewal;  // M8: a certificate renewal's log line
 
-	std::uint16_t port() const { return port_; }
-	PeerAddress address() const { return {options_.bind, port_}; }
-	bool closed() const noexcept { return options_.closed; }
+	std::uint16_t port() const { return port_.load(); }
+	PeerAddress address() const { return {options_.bind, port_.load()}; }
+	bool closed() const noexcept { return closed_.load(); }
 
 	// Runs `f` on the home loop and waits for it: membership(), seeds() and root() are its.
 	template <class F> auto at_home(F f) -> decltype(f()) {
@@ -166,15 +182,29 @@ class Node {
 	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// On the home loop once started: the joins this node issues or relays.
+	Joins& joins() { return *joins_; }
 	// Whether the router may pick `node` by itself (routed-write.md, "Reachability"); from any thread.
 	bool reachable(NodeId node) const { return hints_.reachable(node); }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
-	// founding. `ttl` none never expires; `uses` 0 is unlimited.
-	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// founding. `ttl` none never expires; `uses` 0 is unlimited. Each root read here and below ends by
+	// `until`, the control request's.
+	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+					std::function<void(std::optional<IssuedToken>)> done);
 	// On the home loop, at the root leader: true once token `id` is revoked, false elsewhere.
 	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
-	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	void list_tokens(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	// On the home loop, at the root leader (ca-replace.md D11): `cluster ca`'s text, nullopt elsewhere;
+	// a replacement begun with `file`'s CA or a generated one, as a status and a text.
+	void ca_status(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::string>)> done);
+	void ca_replace(std::optional<CaFile> file, std::chrono::steady_clock::time_point until, std::function<void(int, std::string)> done);
+	// On the home loop, at the root leader: the committed cluster record, nullopt elsewhere.
+	void ca_record(std::chrono::steady_clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done);
+	// From a thread that is none of its loops: `cluster ca --local`, the loaded state's text.
+	std::string ca_local();
+	// A test build's hold at `point` (ca_held), in this node's state directory.
+	bool ca_held(std::string_view point) const;
 	// On the home loop (M6): this node's leave, the root's check answered, then driven to its
 	// retirement; and another node's removal. Both at the root leader, wherever it runs.
 	void leave(std::function<void(rpc::DepartureAnswer)> done) { departures_->leave(std::move(done)); }
@@ -202,6 +232,7 @@ class Node {
 
   private:
 	void open_host();
+	void bind(std::uint16_t port);  // the acceptor bound and listening; throws naming the port
 	struct Loop {
 		asio::io_context io;
 		asio::executor_work_guard<asio::io_context::executor_type> work = asio::make_work_guard(io);
@@ -215,13 +246,16 @@ class Node {
 	void save_removed();
 	// On the home loop: one probe tick (routed-write.md, Reachability), then the next one armed.
 	void probe();
+	void renew();
+	std::vector<PeerAddress> renewal_targets() const;
 
 	Groups& groups_;
 	NodeOptions options_;
 	Loop writer_;  // the state directory's writes (M7's offers), off the loops
 	bool opening_ = false;  // on the home loop: the journal host's open was posted to the writer
 	asio::ip::tcp::acceptor acceptor_;
-	std::uint16_t port_ = 0;
+	std::atomic<bool> closed_;  // no cluster port served: options_.closed until listen()
+	std::atomic<std::uint16_t> port_{0};
 	std::vector<std::string> peers_;  // home loop: the peers last saved
 	std::vector<std::string> saved_peers_;  // the state's `peers` as read at construction
 	std::uint64_t admission_ = 0;            // the state's `admission` as read at construction
@@ -241,7 +275,13 @@ class Node {
 	std::unique_ptr<Joins> joins_;
 	std::unique_ptr<Departures> departures_;
 	std::unique_ptr<kronuz::consensus::transport::Seeds> seeds_;
+	std::vector<CaMember> ca_members() const;  // home loop, at the root leader: D1's members
+	std::unique_ptr<CaDriver> ca_driver_;  // D1, with a root replica: drives a replacement while this node leads
+	std::optional<kronuz::consensus::transport::NodePins> pins_;  // the transport's, for `--local`'s refusals
+	std::unique_ptr<Renewal> renewal_;  // M8, with a state directory: started once the node serves its port
+	std::vector<PeerAddress> contacts_;  // the seeds and saved peers start() dials, a renewal's last targets
 	bool started_ = false, running_ = false, quiesced_ = false;  // quiesced_: quiesce() ran, unbind() not yet
+	bool root_left_ = false;  // the root's close was left at a deadline: the node stays as it is
 };
 
 } // namespace cluster

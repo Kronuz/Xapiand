@@ -22,6 +22,8 @@
 
 #include "cluster/rpc.h"
 
+#include "cluster/deadline.h"         // for cluster::WaitBound
+
 #include <algorithm>                // for std::min
 #include <charconv>                 // for std::from_chars
 #include <stdexcept>                // for std::invalid_argument, std::logic_error
@@ -516,6 +518,14 @@ void ServerCall::finished(const lane::Status& status) {
 
 // Service
 
+} // namespace cluster::rpc
+
+cluster::WaitBound cluster::WaitBound::rpc_entry(const rpc::ServerCall& call) noexcept {
+	return WaitBound{call.deadline()};
+}
+
+namespace cluster::rpc {
+
 void Service::serve(Method method, Handler handler) {
 	const auto index = std::uint32_t(method) - 1;
 	if (index >= method_count)
@@ -524,7 +534,7 @@ void Service::serve(Method method, Handler handler) {
 	const Handler& h = *handlers_[index];
 	transport_.handle(method_id(method), [this, method, &h](RpcCall c, const lane::Incoming& in) -> std::optional<lane::Events> {
 		std::shared_ptr<ServerCall> s(
-			new ServerCall(transport_, loops_.at(transport_.bulk_loop_of_node(c.node)), c, method, in.total, range_, h));
+			new ServerCall(transport_, loops_.at(transport_.bulk_loop_of_node(c.node)), c, method, in.total, in.deadline, range_, h));
 		lane::Events events;
 		events.body = [s](std::string_view bytes, bool end) { s->received(bytes, end); };
 		events.credit = [s] {

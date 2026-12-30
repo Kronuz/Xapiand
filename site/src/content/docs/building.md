@@ -34,7 +34,6 @@ connection is required the first time you configure**.
 
 The external system dependencies you need to provide are:
 
-* zstd (required)
 * libuuid (required on Linux, `uuid-dev` or `libuuid-devel`; macOS and FreeBSD
   use the system's UUID functions)
 * OpenSSL 3 (required)
@@ -45,7 +44,7 @@ The external system dependencies you need to provide are:
 [Asio](https://think-async.com/Asio/) is header-only and is fetched at configure
 time, unless you point `ASIO_INCLUDE_DIR` at an existing copy. On Ubuntu 24.04,
 the packages the Dockerfile builds with are `g++-13 cmake ninja-build pkg-config
-libasio-dev libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev`.
+libasio-dev uuid-dev zlib1g-dev libcap-dev libssl-dev`.
 
 ---
 #### macOS
@@ -72,7 +71,6 @@ brew install ninja
 brew install pkg-config
 brew install cmake
 brew install openssl@3
-brew install zstd
 ```
 
 ---

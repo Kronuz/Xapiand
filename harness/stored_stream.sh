@@ -79,7 +79,8 @@ check('a big stored body for a view that cannot stream is a 413', talk(b'POST /u
 check('a big JSON body is a 413', talk(b'PUT /up/j HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 20971520'), 413)
 sys.exit(1 if bad else 0)
 PY
-# A client that leaves mid-upload: the node goes on, and its volume is removed.
+# A client that leaves mid-upload: the node goes on, and its volume is removed at the shard's next checkpoint
+# (strata unlinks a retired file one checkpoint after its retire), which a committed write to the same id runs.
 before=$(find "$D/n" -name '*vol-[0-9]*' | wc -l)
 "$PY" -I - "$PORT" <<'PY'
 import socket, sys
@@ -87,6 +88,8 @@ s = socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=30)
 s.sendall(b'PUT /up/leaver HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: 41943040\r\n\r\n' + b'x' * (20 * 1024 * 1024))
 s.close()
 PY
+sleep 3
+curl -s -o /dev/null -m 20 -XPUT "localhost:$PORT/up/leaver?commit=true" -H 'Content-Type: application/json' -d '{"left": true}'
 sleep 3
 after=$(find "$D/n" -name '*vol-[0-9]*' | wc -l)
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "localhost:$PORT/up/under" -H 'Accept: application/octet-stream')

@@ -48,7 +48,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++-13 cmake ninja-build pkg-config ccache \
-            libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev
+            uuid-dev zlib1g-dev libcap-dev libssl-dev
       - uses: actions/cache@v4
         with:
           path: .ccache
@@ -66,7 +66,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF
           ccache -z
-          ninja -C build
+          # -j3: the runner's memory; unbounded, the build is killed (exit 143).
+          ninja -C build -j3
       - name: ccache stats
         if: always()
         run: ccache -s
@@ -87,7 +88,7 @@ jobs:
   sanitizer-tests:
     name: Unit tests under ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     # ctest under each sanitizer, asserts on (D57: sanitizers are CI's job). Debug plus -O1, as in
     # strata's CI: CMakeLists.txt sets the RelWithDebInfo flags to -O2, and Debug adds no -O level.
     strategy:
@@ -131,7 +132,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++-13 cmake ninja-build pkg-config ccache \
-            libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev
+            uuid-dev zlib1g-dev libcap-dev libssl-dev
       - uses: actions/cache@v4
         with:
           path: .ccache
@@ -201,7 +202,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++-13 cmake ninja-build pkg-config ccache \
-            libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev
+            uuid-dev zlib1g-dev libcap-dev libssl-dev
       - uses: actions/cache@v4
         with:
           path: .ccache
@@ -219,7 +220,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DLTO=OFF
           ccache -z
-          ninja -C build
+          ninja -C build -j3
       - name: ccache stats
         if: always()
         run: ccache -s
@@ -275,7 +276,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             g++-13 cmake ninja-build pkg-config ccache \
-            libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev
+            uuid-dev zlib1g-dev libcap-dev libssl-dev
       - uses: actions/cache@v4
         with:
           path: .ccache

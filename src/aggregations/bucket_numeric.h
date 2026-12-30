@@ -25,6 +25,9 @@
 
 // Histogram and range bucket aggregations.
 
+#include <cmath>    // for std::signbit
+#include <variant>  // for std::variant
+
 #include "bucket_base.h"
 
 
@@ -56,6 +59,25 @@ class HistogramAggregation : public BucketAggregation<ValuesHandler> {
 			THROW(AggregationError, "'{}' must be a non-zero number", RESERVED_AGGS_INTERVAL);
 		}
 		return floorl((value - shift_f64) / interval_f64) * interval_f64 + shift_f64;
+	}
+
+	// The last bucket's key, formatted once for a run of documents in that bucket. A float bucket is the same only
+	// with its sign (-0 formats apart from 0); NaN is never the same, so it formats each time.
+	std::variant<std::monostate, uint64_t, int64_t, long double> last_bucket;
+	std::string last_key;
+
+	static bool same(long double a, long double b) { return a == b && std::signbit(a) == std::signbit(b); }
+	template <typename T>
+	static bool same(T a, T b) { return a == b; }
+
+	template <typename T>
+	std::string_view key_of(T bucket) {
+		const auto* last = std::get_if<T>(&last_bucket);
+		if (last == nullptr || !same(*last, bucket)) {
+			last_key = strings::format("{}", bucket);
+			last_bucket = bucket;
+		}
+		return last_key;
 	}
 
 	void configure_u64() {
@@ -185,32 +207,32 @@ public:
 
 	void aggregate_float(long double value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(value);
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 
 	void aggregate_integer(int64_t value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(value);
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 
 	void aggregate_positive(uint64_t value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(value);
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 
 	void aggregate_date(double value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(static_cast<long double>(value));
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 
 	void aggregate_time(double value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(static_cast<long double>(value));
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 
 	void aggregate_timedelta(double value, const engine::DocView& doc) override {
 		auto bucket = get_bucket(static_cast<long double>(value));
-		aggregate(value, strings::format("{}", bucket), doc);
+		aggregate(value, key_of(bucket), doc);
 	}
 };
 

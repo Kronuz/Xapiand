@@ -92,6 +92,10 @@ class Groups {
 	// A transport loop's, 0 to loops() + bulk_loops() - 1.
 	asio::io_context& io(std::uint32_t loop);
 	task::asio_scheduler& scheduler(std::uint32_t loop);
+	// `group`'s loop's scheduler, where its deadlines are armed, and its stop: requested once stop() ends that loop's
+	// Driver; its waits end by it.
+	task::asio_scheduler& scheduler_of(GroupId group) { return scheduler(index_of(group)); }
+	task::cancel_token stopping(GroupId group) const;
 
 	// Before the transport is made: its open_of, member_of and fetch reader.
 	void options(kronuz::consensus::transport::HostTransportOptions& t);
@@ -103,8 +107,11 @@ class Groups {
 	// are dropped and its gates go, until the next bind. Every hosted group stays open.
 	void unbind();
 	// From a thread that is none of the loops, once every hosted group closed and no transport is
-	// bound: ends each loop's Driver and turns, closes the host and ends the loops. Idempotent.
-	void stop();
+	// bound: ends each loop's Driver and turns, commits the closes staged with Close::deferred in one
+	// table commit (journal's Host::commit_closes), closes the host and ends the loops. Idempotent.
+	// Returns how many staged closes it committed; a failed commit throws after the teardown, its
+	// groups' records left in the log for the next open to replay.
+	std::size_t stop();
 
 	// The journal's directory, as constructed.
 	const std::filesystem::path& directory() const noexcept { return journal_; }
@@ -132,6 +139,9 @@ class Groups {
 	task::scheduler_ref chore(GroupId group);
 	// The host's IO options and IO, once open: a file it opens syncs in the options' flush mode.
 	const kronuz::journal::PosixIOOptions& io_options() const noexcept { return io_options_; }
+	// Gives the journal host another IO (a test's faultlab faultfs) in place of a PosixIO of the directory; set
+	// before the host opens.
+	void set_journal_io(std::shared_ptr<kronuz::journal::IO> io) { journal_io_ = std::move(io); }
 
 	// On the group's loop, once it opened: the transport stores it as `incarnation` with `open`,
 	// and `serve` answers its fetches (install's serve).
@@ -184,6 +194,8 @@ class Groups {
 	// Opens the journal host, the chore and each loop's strata loop, and runs each loop's turns and
 	// Driver, once (open_mutex_ held).
 	void open_locked();
+	// stop(); the destructor's keeps a failed commit_closes silent (the log keeps those groups' records).
+	std::size_t stop(bool rethrow);
 	// A loop's strata sends, transfers and fetches, over the transport bound when each runs; at the open.
 	void wire(Loop& l);
 	// The node of `group`'s member `incarnation`: by its membership, else by the frames it sent.
@@ -191,6 +203,7 @@ class Groups {
 
 	std::filesystem::path journal_;
 	kronuz::journal::PosixIOOptions io_options_;
+	std::shared_ptr<kronuz::journal::IO> journal_io_;
 	std::uint32_t shard_chores_;
 	std::vector<std::unique_ptr<Loop>> loops_;
 	std::vector<std::unique_ptr<Loop>> bulk_;  // one: its io, scheduler, thread and bound transport alone

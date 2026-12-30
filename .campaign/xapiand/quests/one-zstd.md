@@ -27,6 +27,7 @@ Consumes `compressors:pins` through strata's pin of compressors.
 
 - Owner 2026-12-07 (D194 follow-up): bundle zstd in all builds; openssl@3 stays a runtime dependency.
 - Needs strata's compressors pin moved to compressors-pins' landed commit first (lead moves it).
+- Lead, 2026-12-17: strata-compressors-pin landed (strata:30d373e5, pre_freeze 0x8000000E; docs at faf9d1ba). One pin commit moves Xapiand's compressors (:453) to 4de3c20, strata (:764) to faf9d1ba and consensus (:765) to 008482d (consensus-issuer-seconds, which cert-renewal needs), with the system zstd find and lz4 v1.8.1 FetchContent removed. Starts after query-floor lands (it holds CMakeLists.txt).
 
 - Lead, 2026-12-15 (msg-1049): compressors:4de3c20 makes the fetched pinned zstd and lz4 install nothing into a consumer's prefix (EXCLUDE_FROM_ALL; test compressors_pinned_install). Before it, COMPRESSORS_ZSTD_PINNED=ON installed libzstd.a, zstd headers, lib/cmake/zstd and libzstd.pc into Xapiand's prefix. This quest's pin of compressors must be at or after 4de3c20, and its packaging check confirms no zstd files in the install.
 

@@ -62,6 +62,13 @@ cmake --build build --target check         # builds + runs via ctest
 (cd build && ctest --output-on-failure)
 ```
 
+Under root (FreeBSD CI runs `ctest` as root) a test that starts xapiand as a process runs it as `nobody`, since
+xapiand refuses root without `--uid`. The cluster scripts (`tests/cluster/*.py`) run each case through
+`tests/spawn_user.py`'s `as_node_user`: it gives the work directory to `nobody` and runs the case in a child that is
+`nobody`, so the nodes, the `xapiand token` calls (a control socket answers its node's uid only) and the files a case
+copies into node directories share one user. Any other user runs the case in place. C++ tests run their node inside
+the test process, which never demotes.
+
 `run_all.sh unit` runs `ctest` and **skips** (doesn't fail) if no tests are
 configured, telling you to reconfigure. The `oldtests/` suite is wired but marked
 legacy in `CMakeLists.txt`; re-enable modules there as they're brought current.

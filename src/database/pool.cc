@@ -29,12 +29,15 @@
 #include <cerrno>                 // for errno, EXDEV, ENOTEMPTY
 #include <charconv>               // for std::from_chars
 #include <limits>                 // for std::numeric_limits
+#include <chrono>                 // for std::chrono::milliseconds
 #include <condition_variable>     // for std::condition_variable
+#include <cstdlib>                // for std::getenv, std::strtoull
 #include <coroutine>              // for std::suspend_never
 #include <filesystem>             // for std::filesystem
 #include <functional>             // for std::hash
 #include <iterator>               // for std::make_move_iterator
 #include <optional>               // for std::optional
+#include <set>                    // for std::multiset
 #include <system_error>           // for std::system_error
 #include <thread>                 // for std::this_thread
 #include <unordered_map>          // for std::unordered_map
@@ -55,6 +58,7 @@
 #include "completion/posix.h"     // for kronuz::journal::PosixIO
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/error.h"         // for engine::Error, engine::errc
+#include "engine/host.h"          // for engine::Host, engine::BlockingScheduler
 #include "engine/host_asio.h"     // for engine::AsioHost
 #include "engine/strata/shard.h"  // for engine::strata::index_options, engine::strata::new_uuid
 #include "engine/sync.h"          // for engine::check_may_block, engine::sync_wait
@@ -66,6 +70,7 @@
 #include "xapiand_strings.hh"      // for strings::format
 #include "strata/core/counted_io.hh"          // for strata::counted_io
 #include "strata/core/work_pool_executor.hh"  // for strata::work_pool_executor
+#include "task.hh"                // for task::current
 #include "work_pool.hh"           // for WorkPool, WorkGroup, WorkItem
 #include "xapiand_exception.h"    // for THROW, Error, MSG_Error, Exception, DocNot...
 
@@ -170,7 +175,19 @@ struct ChoreAwaiter final : WorkItem {
 
 namespace {
 
-// Destroys a WorkGroup on a worker: ~WorkGroup joins the group, which a loop thread must not do.
+// Whether this thread must not block on database work: it runs a reactor loop, or a task on a scheduler that
+// engine::sync_wait does not drive (the stop's drain resumes the control's tasks on the join thread). The rule
+// engine::check_may_block enforces, asked without reporting: every site that chooses where to wait reads it here.
+bool must_not_block() noexcept
+{
+	if (reactor::inside_run()) {
+		return true;
+	}
+	return task::current() && dynamic_cast<engine::BlockingScheduler*>(engine::Host::current()) == nullptr;
+}
+
+
+// Destroys a WorkGroup on a worker: ~WorkGroup joins the group, which a thread that must_not_block() must not do.
 struct Reap final : WorkItem {
 	std::unique_ptr<WorkGroup> group;
 
@@ -275,8 +292,8 @@ IndexChores::~IndexChores()
 	at_end::assert_none("IndexChores", awaited_.load(std::memory_order_acquire) == 0 ? std::string() : "a chore is queued or running");
 
 	// Every chore has resumed its awaiter, though a worker may still be leaving the last one: joining the
-	// group waits for that. Off a loop it is done here, on a loop a worker does it.
-	if (group_ && reactor::inside_run()) {
+	// group waits for that. Where this thread may block it is done here, elsewhere a worker does it.
+	if (group_ && must_not_block()) {
 		auto* reap = new Reap(std::move(group_));
 		pool_.post(*reap);
 	}
@@ -357,8 +374,20 @@ Turn::release() noexcept
  *                                                             |_|
  */
 
+std::chrono::steady_clock::time_point
+ShardEndpoint::turn_deadline(const cluster::WaitBound& bound) const
+{
+	// `unrequested` work takes the timeout alone.
+	auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
+	if (bound.requested()) {
+		at = std::min(at, bound.deadline());
+	}
+	return at;
+}
+
+
 task::task<Turn>
-ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
+ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::take_turn(({}))", readable_flags(flags));
 
@@ -367,8 +396,7 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
 	task::async_mutex::guard guard;
 	int* held = nullptr;
 	if (auto* host = engine::Host::current()) {
-		const auto at = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(database_pool.turn_timeout_.load(std::memory_order_relaxed)));
-		task::deadline<engine::Host> expiry(*host, at, cancel);
+		task::deadline<engine::Host> expiry(*host, turn_deadline(bound), cancel);
 		guard = co_await turn.lock(expiry.token());
 		if (auto* counters = host->counters()) {
 			held = &counters->turns;
@@ -387,30 +415,61 @@ ShardEndpoint::take_turn(int flags, task::cancel_token cancel)
 		++*held;
 	}
 	Turn taken(std::move(guard), held, index_);
-	if (unapplied_) {
-		co_await caught_up();   // what this holder prepares or reads includes the last ack=none write
-		unapplied_ = false;
+	turn_cancel_ = cancel;
+	if (group_closed_) {
+		throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is closing: its group closed");
+	}
+	if (unapplied_ && use != TurnUse::shutdown) {
+		// The autocommit's checkpoint at a replica that does not lead skips the barrier: there it would await the
+		// leader, and the checkpoint, which cuts what applied, may be what the leader's next append needs room for.
+		bool skips = false;
+		if (use == TurnUse::chore && group_ && (co_await leadership(*group_)).term == 0) {
+			L_INFO("The index {} takes its autocommit's turn with an ack=none write unapplied, at a replica that does not lead", repr(to_string()));
+			skips = true;
+		}
+		if (!skips) {
+			try {
+				co_await caught_up(bound, cancel);   // what this holder prepares or reads includes the last ack=none write
+			} catch (const std::exception& exc) {
+				L_WARNING("The index {} could not apply an ack=none write before its turn: {}", repr(to_string()), exc.what());
+				throw;
+			}
+			unapplied_ = false;
+		}
 	}
 	co_return taken;
 }
 
 
 task::task<void>
-ShardEndpoint::caught_up()
+ShardEndpoint::caught_up(cluster::WaitBound bound, task::cancel_token cancel)
 {
-	if (group_) {
-		co_await ::caught_up(*group_);
+	if (!group_) {
+		co_return;
+	}
+	// The group's read is a quorum probe: it ends by the request's deadline, or `unrequested`'s own.
+	std::optional<task::deadline<engine::Host>> expiry;
+	if (auto* host = engine::Host::current()) {
+		expiry.emplace(*host, bound.deadline(), cancel);
+	}
+	try {
+		co_await ::caught_up(*group_, expiry ? expiry->token() : std::move(cancel));
+	} catch (const task::cancelled&) {
+		if (expiry && expiry->expired()) {
+			throw engine::Error(engine::errc::not_available, "The index " + to_string() + " did not catch up with its group by the request's deadline");
+		}
+		throw;
 	}
 }
 
 
 task::task<void>
-ShardEndpoint::fresh(int flags, task::cancel_token cancel)
+ShardEndpoint::fresh(int flags, cluster::WaitBound bound, task::cancel_token cancel)
 {
 	if (!engine_->dirty()) {
 		co_return;
 	}
-	auto mine = co_await take_turn(flags, std::move(cancel));
+	auto mine = co_await take_turn(flags, bound, std::move(cancel));
 	if (engine_->dirty()) {
 		co_await engine_->refresh();
 	}
@@ -536,6 +595,9 @@ struct DatabasePool::Timer : std::enable_shared_from_this<Timer> {
 
 
 // What join() and the destructor await: the catalog's shutdown, set by the task that awaits it.
+// How long a closer waits for one index's turn before it tries the other keys' (pool-shutdown.md, "Who runs it").
+constexpr auto CLOSE_TURN_TRY = std::chrono::milliseconds(100);
+
 struct DatabasePool::Shutdown {
 	std::mutex mtx;
 	std::condition_variable cv;
@@ -543,10 +605,27 @@ struct DatabasePool::Shutdown {
 	bool done = false;
 	bool reported = false;
 	std::vector<std::string> failed;  // the keys whose commit failed: their journal replays them at the next open
+	std::multiset<std::string, std::less<>> held;  // the keys a closer pins, which busy() does not count as holders
+	// The closers whose thread has not ended. They run detached: a stop abandoned at its bound exits past them.
+	std::size_t closing = 0;
 };
 
 
 namespace {
+
+// A test's switch (XAPIAND_CLOSE_COMMIT_HOLD_MS): the catalog's close commit waits this long inside its chore scope
+// first, so a test's shutdown holds the chore bit while a group could still apply.
+void
+close_commit_hold()
+{
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_CLOSE_COMMIT_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	if (hold.count() != 0) {
+		std::this_thread::sleep_for(hold);
+	}
+}
 
 // A coroutine nobody awaits: it runs until its first suspension when called, and its frame goes when it ends.
 struct Detached {
@@ -733,6 +812,24 @@ rethrow_pin_failure(const std::string& path)
 	}
 }
 
+// The pool's executor. An index's background work and the replica list run on groups of one item at a time (an
+// index's merges spread across indexes); the catalogs' groups, on lanes(), run up to one item per transition thread.
+// A transition blocks its thread until the group's open or close ends, and those wait on segment builds that run on
+// the work pool, so the transitions never take a worker (strata group-catalog.md, "The lanes").
+class PoolExecutor final : public strata::executor {
+public:
+	PoolExecutor(WorkPool& pool, WorkPool& transitions) : background_(pool, 1), lanes_(transitions, transitions.threads()) {}
+	std::unique_ptr<group> open() override { return background_.open(); }
+	std::uint64_t now() override { return background_.now(); }
+	bool sleep_until(std::uint64_t t, const task::cancel_token& stop) override { return background_.sleep_until(t, stop); }
+	bool checkpoint(const task::cancel_token& stop) override { return background_.checkpoint(stop); }
+	strata::executor& lanes() noexcept { return lanes_; }
+
+private:
+	strata::work_pool_executor background_;
+	strata::work_pool_executor lanes_;
+};
+
 }  // namespace
 
 
@@ -740,13 +837,18 @@ IndexCatalog::host
 DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 {
 	IndexCatalog::host h;
-	h.exec = executor_.get();
+	h.exec = &static_cast<PoolExecutor&>(*executor_).lanes();
 	h.budget = budget_.get();
 	h.timer = [timer = timer_.get()](std::uint64_t delay_ns, std::function<void()> fn) { timer->after(delay_ns, std::move(fn)); };
 	// The key is the index's path; strata's files are in its "strata" directory (x-pool D6).
 	h.resolve = [this](const IndexCatalog::opening& op) -> std::unique_ptr<kronuz::journal::IO> {
 		namespace fs = std::filesystem;
 		const std::string path(op.key);
+		// No index opens once the shutdown began (docs/mechanisms/pool-shutdown.md, "No open after the snapshot"): its
+		// group would apply past the closers' snapshot. An open that passed this check is in that snapshot.
+		if (shutdown_began()) {
+			throw engine::Error(engine::errc::not_available, "The index " + repr(path) + " does not open: the pool is shutting down");
+		}
 		// The journal's directory holds the journal's files only: an index there would break its next scan.
 		if (!journal_.empty() && inside(path, journal_)) {
 			throw engine::Error(engine::errc::invalid, "Index path " + repr(path) + " is inside the journal's directory " + repr(journal_) + ", a reserved name");
@@ -834,6 +936,7 @@ DatabasePool::make_host(std::size_t soft_open, const IndexSweep& sweep)
 		entry.close_group();
 	};
 	h.commit = [](ShardEndpoint& entry, prospect::index&) {
+		close_commit_hold();
 		entry.commit_blocking();
 	};
 	h.soft_open = soft_open;
@@ -857,13 +960,20 @@ DatabasePool::DatabasePool(engine::AsioHost& timers, size_t database_pool_size, 
 	buffered_docs_cap_(0),
 	readers_per_index_(readers_per_index),
 	detached_(0),
-	log_bytes_(LOG_BYTES)
+	log_bytes_(LOG_BYTES),
+	gates_(timers)
 {
 	WorkPool::Options options;
 	options.threads = work_threads;
 	options.block_guard = &engine::check_may_block;
 	work_pool_ = std::make_unique<WorkPool>(options);
-	executor_ = std::make_unique<strata::work_pool_executor>(*work_pool_, 1);
+	// As wide as the work pool, as the transitions were on it; nothing else runs there, so no worker is reserved.
+	WorkPool::Options transitions = options;
+	transitions.threads = work_pool_->threads();
+	transitions.reserve = 0;
+	transitions.name_format = "T{:02}";
+	transition_pool_ = std::make_unique<WorkPool>(transitions);
+	executor_ = std::make_unique<PoolExecutor>(*work_pool_, *transition_pool_);
 	timer_ = std::make_shared<Timer>(timers);
 	budget_ = std::make_unique<strata::resource_budget>();
 	// A warm index holds one descriptor, so the pool keeps no more open than the descriptors' soft cap (D11).
@@ -980,6 +1090,37 @@ remove_if_empty(const std::filesystem::path& dir)
 }
 
 }  // namespace
+
+
+void
+DatabasePool::measure_open(std::string_view key, LogMeasure& measure)
+{
+	std::lock_guard<std::mutex> lk(measures_mtx_);
+	if (const auto it = measures_.find(key); it != measures_.end()) {
+		it->second = &measure;
+	} else {
+		measures_.emplace(std::string(key), &measure);
+	}
+}
+
+
+void
+DatabasePool::measure_closed(std::string_view key, const LogMeasure& measure) noexcept
+{
+	std::lock_guard<std::mutex> lk(measures_mtx_);
+	if (const auto it = measures_.find(key); it != measures_.end() && it->second == &measure) {
+		measures_.erase(it);
+	}
+}
+
+
+bool
+DatabasePool::settled_unpinned(std::string_view key)
+{
+	std::lock_guard<std::mutex> lk(measures_mtx_);
+	const auto it = measures_.find(key);
+	return it != measures_.end() && it->second->settle();   // decided here, scheduled by the caller once unlocked
+}
 
 
 std::optional<std::string>
@@ -1180,7 +1321,7 @@ DatabasePool::Placed
 DatabasePool::place_replica(const std::string& path, GroupMarker& marker, bool adopt)
 {
 	const auto at = std::hash<std::string>{}(comparable_path(path, false).string()) % placing_mtx_.size();
-	assert(!reactor::inside_run());   // the founder lock is held across I/O: never on a reactor thread
+	assert(!must_not_block());   // the founder lock is held across I/O: never on a loop or a task's thread
 	std::lock_guard<std::mutex> placing(placing_mtx_[at]);
 	auto held = held_marker(path);
 	if (held.torn && held.listed) {
@@ -1629,14 +1770,14 @@ DatabasePool::finish_tombstoned(const std::string& path, std::uint64_t group)
 	namespace fs = std::filesystem;
 	const auto at = fs::path(dropped_directory()) / strings::format("{:016x}", group);
 	if (!fs::exists(at) && fs::is_directory(fs::path(path) / "strata")) {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}, its files still at its path", repr(path), group);
 		if (!fs::is_directory(at.parent_path())) {
 			fs::create_directories(at.parent_path());
 			sync_directory(at.parent_path().parent_path());
 		}
 		move_files(path, group);
 	} else {
-		L_INFO("Finishing the deletion of the index {}: group {:016x}", repr(path), group);
+		L_INFO("Resuming the deletion of the index {}: group {:016x}", repr(path), group);
 	}
 	finish_moved(path, group);
 }
@@ -1748,42 +1889,6 @@ DatabasePool::wake_index(std::string path)
 
 
 task::task<void>
-DatabasePool::drop(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel)
-{
-	L_CALL("DatabasePool::drop({})", repr(endpoint.to_string()));
-
-	std::exception_ptr missing;   // no replica here: the record still goes, so a retry after a cut finishes the drop
-	try {
-		co_await drop_local(endpoint, bound, std::move(cancel));
-	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::not_found) {
-			throw;
-		}
-		missing = std::current_exception();
-	}
-	co_await drop_record(std::string(unsharded_path(endpoint.path).first), bound);
-	if (missing) {
-		std::rethrow_exception(missing);
-	}
-}
-
-
-task::task<void>
-DatabasePool::drop_record(const std::string& index, cluster::WaitBound bound)
-{
-	// The record goes last: a replica no record names stays closed (B43), so one dropped after it would stay for good.
-	if (auto* records = this->records(); records != nullptr && !node_local(index)) {
-		bool dropped = false;
-		IndexChores chores(*work_pool_);
-		co_await chores.run(engine::ChoreClass::query, [&] { dropped = records->drop_index(index, bound); });
-		if (!dropped) {
-			throw engine::Error(engine::errc::not_available, "The root did not delete the record of index " + repr(index) + ": it is not deleted");
-		}
-	}
-}
-
-
-task::task<void>
 DatabasePool::drop_local(const Endpoint& endpoint, cluster::WaitBound bound, task::cancel_token cancel, std::uint64_t only_group)
 {
 	co_await begin_drop(endpoint, bound, std::move(cancel), only_group);
@@ -1879,6 +1984,7 @@ DatabasePool::~DatabasePool()
 		lk.lock();
 		state.cv.wait(lk, [&] { return state.done; });
 	}
+	state.cv.wait(lk, [&] { return state.closing == 0; });   // a closer touches the catalog until it ends
 	lk.unlock();
 	timer_->close();
 	catalogs_.clear();
@@ -1897,18 +2003,96 @@ DatabasePool::begin_shutdown()
 	if (!shutdown_) {
 		shutdown_ = std::make_shared<Shutdown>();
 		shutdown_->pending = catalogs_.size();
-		// Each resumed inline by whoever releases its last pin or ends its last chore (no scheduler is current here).
+		shutdown_->closing = catalogs_.size();
 		for (auto& catalog : catalogs_) {
-			[](IndexCatalog& catalog, std::shared_ptr<Shutdown> state) -> Detached {
-				auto result = co_await catalog.shutdown();
+			std::thread([this, &catalog = *catalog, state = shutdown_] {
+				close_groups(catalog, state);
 				std::lock_guard<std::mutex> lk(state->mtx);
-				state->failed.insert(state->failed.end(), result.uncommitted.begin(), result.uncommitted.end());
-				state->done = --state->pending == 0;
+				--state->closing;
 				state->cv.notify_all();
-			}(*catalog, shutdown_);
+			}).detach();
 		}
 	}
 	return *shutdown_;
+}
+
+
+bool
+DatabasePool::shutdown_began()
+{
+	std::lock_guard<std::mutex> lk(shutdown_mtx_);
+	return shutdown_ != nullptr;
+}
+
+
+// One partition's shutdown, on a thread of its own (docs/mechanisms/pool-shutdown.md, "Who runs it"): the closer pins
+// each key of its snapshot, starts the catalog's shutdown, which closes a key once the closer lets go of it, and
+// closes each pinned key's group under its turn. A turn held past a try is asked for again after the other keys'.
+void
+DatabasePool::close_groups(IndexCatalog& catalog, std::shared_ptr<Shutdown> state)
+{
+	const auto slots = catalog.snapshot();
+	if (close_step) {
+		close_step();
+	}
+	std::vector<std::pair<std::string, IndexPin>> pending;
+	for (const auto& slot : slots) {
+		try {
+			auto pin = engine::sync_wait(pin_chore(Endpoint(slot.key)));
+			if (pin) {
+				std::lock_guard<std::mutex> lk(state->mtx);
+				state->held.insert(slot.key);
+				pending.emplace_back(slot.key, std::move(pin));
+			}
+		} catch (...) {   // pin_chore answers an empty pin for an open that failed: nothing is expected here
+			L_WARNING("The shutdown did not pin {}: its group closes with the index", repr(slot.key));
+		}
+	}
+	// Resumed inline by whoever releases the partition's last pin or ends its last chore.
+	[](IndexCatalog& catalog, std::shared_ptr<Shutdown> state) -> Detached {
+		auto result = co_await catalog.shutdown();
+		std::lock_guard<std::mutex> lk(state->mtx);
+		state->failed.insert(state->failed.end(), result.uncommitted.begin(), result.uncommitted.end());
+		state->done = --state->pending == 0;
+		state->cv.notify_all();
+	}(catalog, state);
+	for (bool first = true; !pending.empty(); first = false) {
+		std::vector<std::pair<std::string, IndexPin>> held;
+		for (auto& [key, pin] : pending) {
+			std::optional<std::string> failure;
+			try {
+				const bool closed = engine::sync_wait([](ShardEndpoint& entry) -> task::task<bool> {
+					task::deadline<engine::Host> expiry(*engine::Host::current(), std::chrono::steady_clock::now() + CLOSE_TURN_TRY, {});
+					co_return co_await entry.close_for_shutdown(expiry.token());
+				}(pin.entry()));
+				if (!closed) {
+					if (first) {
+						L_WARNING("The shutdown waits for the turn of {} to close its group", repr(key));
+					}
+					held.emplace_back(std::move(key), std::move(pin));
+					continue;
+				}
+			} catch (const engine::Error& exc) {
+				failure = exc.description();
+			} catch (const std::exception& exc) {
+				failure = exc.what();
+			} catch (...) {   // nothing leaves a closer's thread
+				failure = "an unknown exception";
+			}
+			if (failure) {
+				L_WARNING("The shutdown's close of the group of {} failed: {}", repr(key), *failure);
+			}
+			{
+				std::lock_guard<std::mutex> lk(state->mtx);
+				if (failure) {
+					state->failed.push_back(key);
+				}
+				state->held.erase(state->held.find(key));
+			}
+			pin = IndexPin();   // the catalog's shutdown closes the key once its other holders let go
+		}
+		pending = std::move(held);
+	}
 }
 
 
@@ -1987,7 +2171,7 @@ DatabasePool::register_indexes()
 			continue;
 		}
 		if (gates_.deleting(index)) {
-			continue;   // a start's pending delete drops its record and files; recording it again would outlive them
+			continue;   // a start's pending delete drops its files; recording it again would outlive them
 		}
 		if (!records->record_index(index, cluster::unrequested)) {
 			// A tombstoned record (its delete drops this replica) is the root's answer: the start's leave drops it.
@@ -2140,17 +2324,37 @@ hold_name(strata::shutdown_hold why) noexcept
 std::vector<std::string>
 DatabasePool::busy()
 {
+	// The shutdown's closers pin keys of their own: the report names the other holders.
+	std::multiset<std::string, std::less<>> held;
+	{
+		std::shared_ptr<Shutdown> state;
+		{
+			std::lock_guard<std::mutex> lk(shutdown_mtx_);
+			state = shutdown_;
+		}
+		if (state) {
+			std::lock_guard<std::mutex> lk(state->mtx);
+			held = state->held;
+		}
+	}
+	const auto others = [&held](const std::string& key, std::uint64_t pins) -> std::uint64_t {
+		const auto mine = static_cast<std::uint64_t>(held.count(key));
+		return pins > mine ? pins - mine : 0;
+	};
 	std::vector<std::string> lines;
 	for (auto& catalog : catalogs_) {
 		if (catalog->shutting_down()) {
 			for (const auto& holder : catalog->shutdown_report()) {
-				lines.push_back(strings::format("{} ({}, {} pin{}, {})", repr(holder.key), state_name(static_cast<strata::slot_state>(holder.state)), holder.pins, holder.pins == 1 ? "" : "s", hold_name(holder.why)));
+				const auto pins = others(holder.key, holder.pins);
+				const char* why = holder.why == strata::shutdown_hold::pinned && pins == 0 ? "its group is closing" : hold_name(holder.why);
+				lines.push_back(strings::format("{} ({}, {} pin{}, {})", repr(holder.key), state_name(static_cast<strata::slot_state>(holder.state)), pins, pins == 1 ? "" : "s", why));
 			}
 			continue;
 		}
 		for (const auto& slot : catalog->snapshot()) {
-			if (slot.pins != 0 || (slot.state != strata::slot_state::open && slot.state != strata::slot_state::owed && slot.state != strata::slot_state::failed)) {
-				lines.push_back(strings::format("{} ({}, {} pin{})", repr(slot.key), state_name(slot.state), slot.pins, slot.pins == 1 ? "" : "s"));
+			const auto pins = others(slot.key, slot.pins);
+			if (pins != 0 || (slot.state != strata::slot_state::open && slot.state != strata::slot_state::owed && slot.state != strata::slot_state::failed)) {
+				lines.push_back(strings::format("{} ({}, {} pin{})", repr(slot.key), state_name(slot.state), pins, pins == 1 ? "" : "s"));
 			}
 		}
 	}
@@ -2178,7 +2382,7 @@ DatabasePool::flush(task::cancel_token cancel)
 			continue;   // closed since the snapshot: its close committed it
 		}
 		try {
-			co_await pinned->commit(DB_OPEN | DB_WRITABLE, cancel);
+			co_await pinned->commit(DB_OPEN | DB_WRITABLE, cluster::unrequested, cancel);   // FLUSH: its token, each turn its timeout
 		} catch (const engine::Error& error) {
 			L_WARNING("Flushing {} failed: {}", repr(slot.key), error.description());
 		}
@@ -2209,6 +2413,9 @@ DatabasePool::join(std::chrono::steady_clock::time_point wakeup)
 		return false;
 	}
 	if (!std::exchange(state.reported, true)) {
+		// A key whose early close threw can be uncommitted at the catalog's close too: reported once.
+		std::sort(state.failed.begin(), state.failed.end());
+		state.failed.erase(std::unique(state.failed.begin(), state.failed.end()), state.failed.end());
 		for (const auto& key : state.failed) {
 			L_WARNING("The last commit of {} failed: its journal replays it at the next open", repr(key));
 		}

@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::max
 #include <charconv>   // for std::from_chars
+#include <exception>  // for std::exception_ptr
 #include <format>     // for std::format
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
@@ -152,7 +153,8 @@ void Groups::open_locked() {
 		throw std::logic_error("cluster groups: stopped");
 	}
 	std::filesystem::create_directories(journal_);
-	host_ = std::make_unique<jn::Host>(std::make_shared<jn::PosixIO>(journal_.string(), io_options_), jn::Identity{'X', 'J'},
+	auto io = journal_io_ ? journal_io_ : std::make_shared<jn::PosixIO>(journal_.string(), io_options_);
+	host_ = std::make_unique<jn::Host>(std::move(io), jn::Identity{'X', 'J'},
 									   jn::HostOptions{std::uint32_t(loops_.size()), jn::TurnLogOptions{}});
 	chore_ = std::make_unique<Chore>("JC00");
 	for (std::uint32_t i = 0; i != shard_chores_; ++i) {
@@ -207,11 +209,15 @@ bool Groups::holds(GroupId group) {
 }
 
 Groups::~Groups() {
-	stop();
+	stop(false);
 }
 
 std::uint32_t Groups::index_of(GroupId group) const {
 	return jn::host_detail::loop(jn::host_detail::slot(group), std::uint32_t(loops_.size()));
+}
+
+task::cancel_token Groups::stopping(GroupId group) const {
+	return loops_.at(index_of(group))->stop.token();
 }
 
 sg::loop& Groups::loop_of(GroupId group) {
@@ -281,7 +287,7 @@ void Groups::options(ct::HostTransportOptions& t) {
 		}
 		return std::nullopt;
 	};
-	t.rpc.reader = [this](std::string_view name) -> std::optional<std::string> {
+	t.rpc.reader = [this](std::string_view name) -> std::optional<ct::FetchFile> {
 		const auto colon = name.find(':');
 		GroupId group = 0;
 		if (colon == std::string_view::npos || std::from_chars(name.data(), name.data() + colon, group).ptr != name.data() + colon) {
@@ -291,7 +297,8 @@ void Groups::options(ct::HostTransportOptions& t) {
 		// during the close is answered by strata's serve, which answers nothing once closed.
 		std::lock_guard hold(serves_mutex_);
 		const auto it = serves_.find(group);
-		return it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));
+		auto bytes = it == serves_.end() ? std::nullopt : it->second(name.substr(colon + 1));
+		return bytes ? std::optional(ct::in_memory(std::move(*bytes))) : std::nullopt;
 	};
 }
 
@@ -409,12 +416,18 @@ void Groups::unbind() {
 	}
 }
 
-void Groups::stop() {
+std::size_t Groups::stop() {
+	return stop(true);
+}
+
+std::size_t Groups::stop(bool rethrow) {
 	std::lock_guard hold(open_mutex_);
 	if (stopped_) {
-		return;
+		return 0;
 	}
 	stopped_ = true;
+	std::size_t committed = 0;
+	std::exception_ptr failed;
 	if (host_) {
 		for (auto& lp : loops_) {
 			auto* l = lp.get();
@@ -427,6 +440,15 @@ void Groups::stop() {
 				}
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			}
+		}
+		// No loop runs its turns: this thread owns every loop's table, as commit_closes requires.
+		for (std::uint32_t at = 0; at < loops_.size(); ++at) {
+			host_->adopt_loop(at);
+		}
+		try {
+			committed = host_->commit_closes();
+		} catch (...) {
+			failed = std::current_exception();
 		}
 		// The completion drivers' descriptors and timers are their loops'.
 		for (auto& lp : loops_) {
@@ -449,6 +471,10 @@ void Groups::stop() {
 			}
 		}
 	}
+	if (failed && rethrow) {
+		std::rethrow_exception(failed);
+	}
+	return committed;
 }
 
 void Groups::store(GroupId group, NodeId incarnation, ct::GroupOpen open, Serve serve) {

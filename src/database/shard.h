@@ -63,6 +63,7 @@ struct SliceWrite {
 	std::string term;
 	engine::docid shard_did = 0;
 	engine::Document doc;
+	IdPlacement placement;   // a new numeric id's (D3.3)
 	engine::WriteResult info;
 	std::exception_ptr error;
 	bool missed = false;
@@ -89,7 +90,7 @@ public:
 	cluster::WaitBound bound;
 
 	// `pin` is the use's pin (lock_shard's, taken before any view, x-pool D4).
-	Shard(IndexPin pin, int flags_, task::cancel_token cancel_ = {}, cluster::WaitBound bound_ = cluster::unrequested);
+	Shard(IndexPin pin, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_);
 
 	// A use with no pin yet (its index was missing when it pinned): ready() pins it, or raises not_found again.
 	Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_);
@@ -172,7 +173,7 @@ public:
 	task::task<engine::WriteResult> add_document(engine::Document&& doc, bool commit_ = false, bool version_ = true);
 	// `upload`, if any, is the chunked upload whose final entry the write is (D12).
 	task::task<engine::WriteResult> replace_document(engine::docid shard_did, engine::Document&& doc, bool commit_ = false, bool version_ = true, bool must_exist = false, ChunkedUpload* upload = nullptr);
-	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit_ = false, bool version_ = true, ChunkedUpload* upload = nullptr);
+	task::task<engine::WriteResult> replace_document_term(const std::string& term, engine::Document&& doc, bool commit_ = false, bool version_ = true, ChunkedUpload* upload = nullptr, IdPlacement placement = {});
 
 	// The index's replication group, or null when the pool has no journal.
 	ShardGroup* group() const;

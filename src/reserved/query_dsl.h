@@ -37,6 +37,8 @@ constexpr const char RESERVED_QUERYDSL_SORT[]               = RESERVED__ "sort";
 constexpr const char RESERVED_QUERYDSL_SELECTOR[]           = RESERVED__ "selector";
 constexpr const char RESERVED_QUERYDSL_ORDER[]              = RESERVED__ "order";
 constexpr const char RESERVED_QUERYDSL_METRIC[]             = RESERVED__ "metric";
+constexpr const char RESERVED_QUERYDSL_ICASE[]              = RESERVED__ "icase";
+constexpr const char RESERVED_QUERYDSL_BOOST[]              = RESERVED__ "boost";
 constexpr const char RESERVED_QUERYDSL_PARTIAL[]            = RESERVED__ "partial";
 constexpr const char RESERVED_QUERYDSL_FUZZY[]              = RESERVED__ "fuzzy";
 

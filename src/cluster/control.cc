@@ -46,6 +46,8 @@
 #include <asio/streambuf.hpp>
 #include <asio/write.hpp>
 
+#include "thread.hh"  // for set_thread_name
+
 namespace cluster {
 
 namespace {
@@ -85,13 +87,13 @@ std::optional<uid_t> peer_uid(int fd) {
 	return std::nullopt;
 }
 
-// "GET /:cluster/tokens?ttl=1h HTTP/1.1" as a request; nullopt for anything else.
-std::optional<ControlRequest> parse_request(std::string_view head) {
+// "GET /:cluster/tokens?ttl=1h HTTP/1.1" as a request bounded by `bound`; nullopt for anything else.
+std::optional<ControlRequest> parse_request(std::string_view head, WaitBound bound) {
 	const auto line = head.substr(0, head.find("\r\n"));
 	const auto sp1 = line.find(' '), sp2 = line.rfind(' ');
 	if (sp1 == std::string_view::npos || sp2 == sp1 || !line.substr(sp2 + 1).starts_with("HTTP/1."))
 		return std::nullopt;
-	ControlRequest r;
+	ControlRequest r{{}, {}, {}, bound};
 	r.method = std::string(line.substr(0, sp1));
 	auto target = line.substr(sp1 + 1, sp2 - sp1 - 1);
 	const auto q = target.find('?');
@@ -165,7 +167,7 @@ struct ControlSocket::Impl {
 				return;
 			}
 			const std::string head(asio::buffers_begin(s->in.data()), asio::buffers_begin(s->in.data()) + std::ptrdiff_t(size));
-			auto request = parse_request(head);
+			auto request = parse_request(head, WaitBound::control_entry());
 			if (!request) {
 				answer(s, {400, "refused: not an HTTP/1.1 request\n"});
 				return;
@@ -209,7 +211,10 @@ void ControlSocket::start() {
 		return;
 	impl_->started = true;
 	impl_->accept();
-	impl_->thread = std::thread([this] { impl_->io.run(); });
+	impl_->thread = std::thread([this] {
+		set_thread_name("CS");
+		impl_->io.run();
+	});
 }
 
 void ControlSocket::stop() {

@@ -24,6 +24,8 @@
 
 #include <limits>   // for std::numeric_limits
 
+#include "cluster/ca_replace.h"  // for bundle_pins
+
 namespace cluster::rpc {
 
 namespace {
@@ -314,6 +316,8 @@ std::string Keepalive::encode() const {
 	m["a"] = std::uint64_t(admitting);
 	m["x"] = number;
 	m["k"] = root_known;
+	m["t"] = trusts;
+	m["s"] = signed_by;
 	return m.serialize();
 }
 Keepalive Keepalive::decode(std::string_view bytes) {
@@ -329,6 +333,8 @@ Keepalive Keepalive::decode(std::string_view bytes) {
 		k.number = u64(at(m, "x"));
 		if (m.find("k") != m.end())
 			k.root_known = u64(at(m, "k"));
+		k.trusts = u64(at(m, "t"));
+		k.signed_by = u64(at(m, "s"));
 		return k;
 	});
 }
@@ -415,6 +421,13 @@ std::string DirectoryAnswer::encode() const {
 		x.push_back(node);
 	}
 	m["x"] = std::move(x);
+	MsgPack c = MsgPack::ARRAY();
+	for (const auto& pem : ca.cas) {
+		c.push_back(pem);
+	}
+	m["c"] = std::move(c);
+	m["g"] = ca.generation;
+	m["s"] = std::uint64_t(ca.step);
 	return m.serialize();
 }
 DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
@@ -441,6 +454,21 @@ DirectoryAnswer DirectoryAnswer::decode(std::string_view bytes) {
 			if (!node || (!r.retired.empty() && node <= r.retired.back()))
 				throw Malformed("shard rpc: retired nodes not in ascending node order");
 			r.retired.push_back(node);
+		}
+		for (const auto& e : array(at(m, "c")))
+			r.ca.cas.push_back(str(e));
+		r.ca.generation = u64(at(m, "g"));
+		r.ca.step = CaStep(u64(at(m, "s"), std::uint64_t(CaStep::resigning)));
+		// None only before founding; one CA settled, two mid-replacement (ca-replace.md D3).
+		const bool shaped = r.ca.cas.empty() ? r.ca.generation == 0 && r.ca.step == CaStep::settled
+						  : r.ca.cas.size() == 1 ? r.ca.generation != 0 && r.ca.step == CaStep::settled
+						  : r.ca.cas.size() == 2 && r.ca.generation > 1 && r.ca.step != CaStep::settled;
+		if (!shaped)
+			throw Malformed("shard rpc: the directory's CAs, generation and step disagree");
+		try {
+			bundle_pins(r.ca.cas, "directory CAs");
+		} catch (const std::runtime_error& e) {
+			throw Malformed(std::string("shard rpc: ") + e.what());
 		}
 		return r;
 	});

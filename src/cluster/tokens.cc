@@ -29,13 +29,15 @@
 #include <consensus/transport/admission_join.h>  // for join_secret_digest, join_secret_matches
 #include <openssl/rand.h>                         // for RAND_bytes
 
+#include "cluster/ca_replace.h"  // for bundle_pins, max_bundle
+
 namespace cluster {
 
 namespace {
 
 namespace ct = kronuz::consensus::transport;
 
-constexpr char record_version = 2;
+constexpr char record_version = 3;
 
 void put64(std::string& out, std::uint64_t v) {
 	for (int i = 0; i != 8; ++i)
@@ -74,8 +76,13 @@ bool dead(const JoinTokenRecord& t, std::int64_t now) {
 std::string encode(const ClusterRecord& r) {
 	std::string out(1, record_version);
 	put_bytes(out, r.name);
-	put_bytes(out, r.ca);
-	put_bytes(out, r.ca_key);
+	put64(out, r.cas.size());
+	for (const auto& ca : r.cas) {
+		put_bytes(out, ca.certificate);
+		put_bytes(out, ca.key);
+	}
+	put64(out, r.ca_generation);
+	put64(out, std::uint64_t(r.ca_since));
 	put64(out, r.next_token);
 	put64(out, r.tokens.size());
 	for (const auto& t : r.tokens) {
@@ -104,8 +111,24 @@ ClusterRecord decode_cluster_record(std::string_view bytes) {
 	if (in.take(1)[0] != record_version)
 		throw std::runtime_error("cluster record: version");
 	r.name = in.string();
-	r.ca = in.string();
-	r.ca_key = in.string();
+	const auto cas = in.u64();
+	if (cas > max_bundle)
+		throw std::runtime_error("cluster record: CA count");
+	for (std::uint64_t i = 0; i != cas; ++i) {
+		CaEntry ca;
+		ca.certificate = in.string();
+		ca.key = in.string();
+		r.cas.push_back(std::move(ca));
+	}
+	r.ca_generation = in.u64();
+	r.ca_since = std::int64_t(in.u64());
+	if (r.cas.empty() != (r.ca_generation == 0) || (r.cas.size() == 2 && r.ca_generation < 2))
+		throw std::runtime_error("cluster record: CA generation");
+	if (r.cas.size() == 1 && r.cas[0].key.empty())
+		throw std::runtime_error("cluster record: CA key");
+	if (r.cas.size() == 2 && r.cas[0].key.empty())
+		throw std::runtime_error("cluster record: newest CA key");
+	bundle_pins(r.bundle(), "cluster record: CAs");  // one certificate each, none twice
 	r.next_token = in.u64();
 	const auto n = in.u64();
 	if (n > max_join_tokens + in.bytes.size())
@@ -135,6 +158,34 @@ ClusterRecord decode_cluster_record(std::string_view bytes) {
 	if (!in.bytes.empty())
 		throw std::runtime_error("cluster record: bytes past its end");
 	return r;
+}
+
+const char* name(CaStep s) noexcept {
+	switch (s) {
+		case CaStep::settled: return "settled";
+		case CaStep::trusting: return "trusting";
+		case CaStep::resigning: return "resigning";
+	}
+	return "?";
+}
+
+CaStep ClusterRecord::step() const noexcept {
+	if (cas.size() != 2)
+		return CaStep::settled;
+	return cas[1].key.empty() ? CaStep::resigning : CaStep::trusting;
+}
+
+const CaEntry* ClusterRecord::signer() const noexcept {
+	if (cas.empty())
+		return nullptr;
+	return step() == CaStep::trusting ? &cas[1] : &cas[0];
+}
+
+std::vector<std::string> ClusterRecord::bundle() const {
+	std::vector<std::string> out;
+	for (const auto& ca : cas)
+		out.push_back(ca.certificate);
+	return out;
 }
 
 const char* name(TokenVerdict v) noexcept {

@@ -95,8 +95,8 @@ struct Group {
 		const sg::entry e{++at, term, kind, entry};
 		app->effects(state, e, *files);
 		::strata::verdict v;
-		if (auto t = app->transaction(state, e)) {
-			v = index->apply(*t, {});
+		if (prospect::transaction t; app->transaction(state, e, t)) {
+			v = index->apply(t, {});
 		}
 		app->advance(state, e);
 		log.push_back(std::move(entry));

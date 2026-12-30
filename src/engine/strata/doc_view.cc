@@ -45,7 +45,16 @@ no_term_lists()
 std::string
 SegmentDocView::data() const
 {
-	return seg_->get<::strata::stored_plugin>().stored(ordinal_);
+	// The frame decodes into this thread's buffer, so a read allocates (and frees) no frame-sized block; the frame
+	// itself is decoded again each time, so a buffer never answers for another segment. A buffer past 1 MiB (a
+	// record of its own) is not kept.
+	thread_local ::strata::stored_plugin::reader::stored_frame frame;
+	frame.clear();
+	std::string record(seg_->get<::strata::stored_plugin>().stored(ordinal_, frame));
+	if (frame.buf.capacity() > (std::size_t{1} << 20)) {
+		frame = {};
+	}
+	return record;
 }
 
 

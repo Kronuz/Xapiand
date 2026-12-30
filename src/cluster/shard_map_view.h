@@ -78,10 +78,6 @@ public:
 	// The index's shards: present, absent, or unknown when the root did not answer by `deadline`.
 	virtual task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const = 0;
 
-	// The index paths that start with `prefix` (every one for an empty prefix), sorted: an index
-	// pattern's candidates, from the root's records by prefix scan, nested paths included.
-	virtual task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const = 0;
-
 	// False for a node the directory holds `down` (cluster-membership); a search asks it last.
 	virtual bool up(NodeId node) const = 0;
 };
@@ -116,7 +112,8 @@ struct RecordRead {
 // shard has a quorum of founders; the root did not answer (nothing recorded); or a shard's founders did not answer by
 // the deadline (the record stays). `clamped` names the asked and placed copies when the create asked more than nodes.
 struct Placement {
-	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded };
+	// deleted: the record is a tombstone, its holders leaving; nothing writes it until the last ack erases it.
+	enum class Outcome : std::uint8_t { placed = 0, unknown, unfounded, deleted };
 	Outcome outcome = Outcome::unknown;
 	std::string reason;
 	std::string clamped;
@@ -137,8 +134,6 @@ public:
 	virtual std::optional<std::vector<Founding>> record_index(const std::string& index, const WaitBound& bound) = 0;
 	// Reads `index`'s record, never creating it.
 	virtual RecordRead read_index(const std::string& index, const WaitBound& bound) = 0;
-	// Deletes `index`'s record: true once none is left.
-	virtual bool drop_index(const std::string& index, const WaitBound& bound) = 0;
 	// The recorded index paths that start with `prefix`, sorted, the first `limit` of them (0: all); nullopt when the
 	// root did not answer by `deadline`.
 	virtual std::optional<std::vector<std::string>> index_paths(const std::string& prefix, std::size_t limit, std::chrono::steady_clock::time_point deadline) = 0;
@@ -160,7 +155,6 @@ public:
 	NodeId self() const override { return self_; }
 	// Present when set, absent otherwise; an index set unknown answers unknown.
 	task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const override;
-	task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const override;
 	bool up(NodeId node) const override { return !down_.contains(node); }
 	void set_unknown(std::string index);
 

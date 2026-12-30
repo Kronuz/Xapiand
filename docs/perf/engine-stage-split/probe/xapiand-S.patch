@@ -1,0 +1,669 @@
+diff --git a/src/database/handler.cc b/src/database/handler.cc
+index 24081c270..09b9cbc89 100644
+--- a/src/database/handler.cc
++++ b/src/database/handler.cc
+@@ -86,6 +86,7 @@
+ 
+ #ifdef XAPIAND_LUA
+ #include "lua/processor.h"                  // for lua namespace
++#include "qfc_probe.h"
+ #endif
+ 
+ 
+@@ -1337,6 +1338,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
+ 	L_CALL("DatabaseHandler::get_mset({}, {})", repr(strings::join(query_field.query, " & ")), qdsl ? repr(qdsl->to_string()) : "null");
+ 
+ 	schema = co_await get_schema();
++	qfc::stamp(qfc::M_SCHEMA);
+ 
+ 	// get_schema checked the first index; each other index the search covers answers to its own record.
+ 	for (size_t i = 1, n = endpoints.size(); i < n; ++i) {
+@@ -1383,6 +1385,7 @@ DatabaseHandler::get_mset(const query_field_t& query_field, const MsgPack* qdsl,
+ 	if (similar != nullptr) {
+ 		query = co_await mlt::similar_query(*this, std::move(query), *similar);
+ 	}
++	qfc::stamp(qfc::M_DSL);
+ 	L_DEBUG("query: {}", query.description());
+ 
+ 	if (qdsl && qdsl->find(RESERVED_QUERYDSL_OFFSET) != qdsl->end()) {
+@@ -1502,6 +1505,7 @@ DatabaseHandler::get_mset(
+ 
+ 	// The engine reads the text of the query here, once, before any database is checked out.
+ 	auto prepared = engine::prepare(query);
++	qfc::stamp(qfc::M_PREP);
+ 	co_return co_await match(*prepared, first, maxitems, check_at_least, sorter, collapse_key, collapse_max, order, aggs);
+ }
+ 
+@@ -1615,6 +1619,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
+ 		}
+ 		co_await task::when_all(std::move(pins));
+ 	}
++	qfc::stamp(qfc::M_PIN);
+ 	PinCount pinned(shards.size());
+ 	engine::BatchResult batch;
+ 	for (int t = DB_RETRIES; t >= 0; --t) {
+@@ -1645,6 +1650,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
+ 					indexes.push_back(request.index_of[i]);
+ 				}
+ 			}
++			qfc::stamp(qfc::M_ENG);
+ 			if (engines.empty()) {
+ 				break;  // nothing to search -> empty result
+ 			}
+@@ -1652,6 +1658,7 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
+ 			auto searched = request;
+ 			searched.index_of = indexes;
+ 			batch.result = co_await engine::search(engines, searched);
++			qfc::stamp(qfc::M_SRCH);
+ 			break;
+ 		} catch (const QueryParserError& exc) {
+ 			THROW(ClientError, exc.what());
+@@ -1808,6 +1815,7 @@ DatabaseHandler::get_prefixed_term_id(const MsgPack& document_id)
+ 	assert(has_document_id(document_id));
+ 
+ 	schema = co_await get_schema();
++	qfc::stamp(qfc::D_SCHEMA);
+ 
+ 	std::string unprefixed_term_id;
+ 	auto spc_id = schema->get_data_id();
+@@ -1825,6 +1833,7 @@ DatabaseHandler::get_prefixed_term_id(const MsgPack& document_id)
+ 	} else {
+ 		unprefixed_term_id = Serialize::id(spc_id, Cast::cast(id_type, document_id));
+ 	}
++	qfc::stamp(qfc::D_TERM);
+ 	co_return document_key(unprefixed_term_id, spc_id.get_ctype());
+ }
+ 
+@@ -2017,6 +2026,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
+ 		const size_t shard_num = i == 0 ? routed : i <= routed ? i - 1 : i;
+ 		lock_shard lk_shard(endpoints[shard_num], flags, turn_token(), bound_);
+ 		co_await lk_shard.pin();
++		qfc::stamp(qfc::D_PIN);
+ 		key_reads.fetch_add(1, std::memory_order_relaxed);
+ 
+ 		for (int t = DB_RETRIES; t >= 0; --t) {
+@@ -2027,6 +2037,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
+ 				} else {
+ 					shard_did = co_await (co_await lk_shard->engine_for_read())->find_key(term);
+ 				}
++				qfc::stamp(qfc::D_FIND);
+ 				if (shard_did != 0) {
+ 					did = (shard_did - 1) * n_shards + shard_num + 1;  // unshard number and shard docid to docid in multi-db
+ 					co_return did;
+@@ -2051,6 +2062,7 @@ DatabaseHandler::find_docid_term(const std::string& term, bool written)
+ 		std::rethrow_exception(eptr);
+ 	}
+ 
++	qfc::stamp(qfc::D_THROW);
+ 	throw engine::Error(engine::errc::doc_not_found, "Document not found");
+ }
+ 
+diff --git a/src/engine/search.cc b/src/engine/search.cc
+index 93c14a00e..62e798ce2 100644
+--- a/src/engine/search.cc
++++ b/src/engine/search.cc
+@@ -32,6 +32,7 @@
+ #include "engine/census.h"         // for ENGINE_CENSUS_SEARCH
+ #include "engine/error.h"          // for Error, errc
+ #include "engine/strata/search.h"  // for strata::search
++#include "qfc_probe.h"
+ 
+ 
+ namespace engine {
+@@ -65,6 +66,7 @@ prepare(const Query& query)
+ task::task<SearchResult>
+ search(std::span<Shard* const> shards, const SearchRequest& request)
+ {
++	qfc::stamp(qfc::E_SEARCH);
+ 	ENGINE_CENSUS_SEARCH(request, shards.size());
+ 	co_return co_await strata::search(shards, request);
+ }
+diff --git a/src/engine/strata/search.cc b/src/engine/strata/search.cc
+index 8e23e2286..329a47c94 100644
+--- a/src/engine/strata/search.cc
++++ b/src/engine/strata/search.cc
+@@ -41,6 +41,7 @@
+ #include <utility>                 // for std::move
+ #include <vector>                  // for std::vector
+ 
++#include "qfc_probe.h"
+ #include "prospect/collapse.hh"    // for prospect::collapse::collapser
+ #include "prospect/index.hh"       // for prospect::index
+ #include "prospect/operators.hh"   // for prospect::scale_scorer
+@@ -700,6 +701,7 @@ hold(Held& held, std::span<engine::Shard* const> shards, std::span<const std::ui
+ 			views.push_back(shard->view());
+ 		}
+ 	}
++	qfc::stamp(qfc::E_VIEWS);
+ 	const auto view_of = [&](const Shard* shard) -> const Viewed& {
+ 		if (const auto* viewed = viewed_of(shard)) {
+ 			return *viewed;
+@@ -721,6 +723,7 @@ hold(Held& held, std::span<engine::Shard* const> shards, std::span<const std::ui
+ 		}
+ 	}
+ 	held.snapshot.emplace(std::move(inputs));
++	qfc::stamp(qfc::E_SNAP);
+ 	const auto& snapshot = *held.snapshot;
+ 	const auto expanding = engine::expanding_nodes(source);
+ 	for (std::size_t k = 0; k < expanding.size(); ++k) {
+@@ -847,6 +850,7 @@ struct RanksAbove {
+ task::task<SearchResult>
+ run(std::span<engine::Shard* const> shards, const SearchRequest& request, CallbackGuard& guarded)
+ {
++	qfc::stamp(qfc::E_RUN);
+ 	const auto& source = request.query->source();
+ 	if (shards.empty() || request.query->empty()) {
+ 		co_return SearchResult{};
+@@ -854,6 +858,7 @@ run(std::span<engine::Shard* const> shards, const SearchRequest& request, Callba
+ 
+ 	Held held;
+ 	hold(held, shards, request.index_of, request.statistics, source);
++	qfc::stamp(qfc::E_HOLD);
+ 	const auto& mine = held.mine;
+ 	const auto& snapshot = *held.snapshot;
+ 	const auto& scope_of = held.scope_of;
+@@ -894,11 +899,16 @@ run(std::span<engine::Shard* const> shards, const SearchRequest& request, Callba
+ 	}
+ 	// The views, the snapshot and the plan are locals of this frame, so they stay pinned across every
+ 	// suspension; the search yields its reactor at window boundaries when it has a budget.
++	qfc::stamp(qfc::E_TASK0);
+ 	const auto found = co_await p::search_task(snapshot, [&](const p::segment& seg) {
++		qfc::stamp(qfc::E_BLD0);
+ 		auto& scope = *scope_of.at(&seg);
+-		return build(source, Builder{seg, scope.terms, scope.plan}, 0);
++		auto built = build(source, Builder{seg, scope.terms, scope.plan}, 0);
++		qfc::stamp(qfc::E_BLD1);
++		return built;
+ 	}, options,
+ 		request.budget != nullptr ? p::slice(*request.budget) : p::slice());
++	qfc::stamp(qfc::E_TASK1);
+ 
+ 	// Hits with the sort key and collapse value they ranked by, for a merge across batches.
+ 	const auto report = [&](Hit& hit, std::uint64_t id) {
+@@ -932,6 +942,7 @@ run(std::span<engine::Shard* const> shards, const SearchRequest& request, Callba
+ 			report(hit, item.did);
+ 			result.hits.push_back(std::move(hit));
+ 		}
++		qfc::stamp(qfc::E_OUT);
+ 		co_return result;
+ 	}
+ 	result.estimated = static_cast<doccount>(std::min<std::uint64_t>(found.count.value_or(0), std::numeric_limits<doccount>::max()));
+@@ -945,6 +956,7 @@ run(std::span<engine::Shard* const> shards, const SearchRequest& request, Callba
+ 		report(hit, found_hit.docid);
+ 		result.hits.push_back(std::move(hit));
+ 	}
++	qfc::stamp(qfc::E_OUT);
+ 	co_return result;
+ }
+ 
+diff --git a/src/engine/strata/shard.cc b/src/engine/strata/shard.cc
+index e30b18741..55e42146c 100644
+--- a/src/engine/strata/shard.cc
++++ b/src/engine/strata/shard.cc
+@@ -60,6 +60,7 @@
+ #include "engine/strata/freshness.h"  // for Freshness
+ #include "engine/strata/doc_view.h"  // for SegmentDocView, OwnedDocView
+ #include "engine/strata/values.h"  // for the value columns
++#include "qfc_probe.h"
+ 
+ 
+ namespace engine::strata {
+@@ -1707,7 +1708,10 @@ Shard::view() const
+ 			throw Error(errc::closed, "The strata index is closed");
+ 		}
+ 		try {
+-			return Viewed(readers->acquire(), handle_->core);
++			qfc::stamp(qfc::E_VIEW0);
++			auto acquired = readers->acquire();
++			qfc::stamp(qfc::E_VIEW1);
++			return Viewed(std::move(acquired), handle_->core);
+ 		} catch (const ::strata::too_many_readers&) {
+ 			core.refused.fetch_add(1, std::memory_order_relaxed);
+ 			throw;
+diff --git a/src/qfc_probe.h b/src/qfc_probe.h
+new file mode 100644
+index 000000000..23e726139
+--- /dev/null
++++ b/src/qfc_probe.h
+@@ -0,0 +1,190 @@
++// query-fixed-cost probe: CLOCK_MONOTONIC stamps at a request's stage boundaries, written to the file named by
++// XAPIAND_QFC_STAMPS (a mapped array; no syscall per stamp). Off (one load and a branch) when the variable is unset.
++// Not for landing: the stage split's instrument (docs/design/query-fixed-cost.md).
++#pragma once
++
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++#include <cstdlib>
++#include <ctime>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++namespace qfc {
++
++enum Point : std::uint16_t {
++	// http_lib's connection loop
++	H_WAIT = 1,   // the idle read is armed (nothing of the next request yet)
++	H_READ,       // that read returned bytes
++	H_HDRS,       // the headers are parsed (create_extension ran inside)
++	H_BODY,       // the body is complete
++	H_CALL,       // handler->handle is called (request taken, writer and watch set up)
++	H_RET,        // handle returned and its scope closed
++	H_SENT,       // the buffered reply's send_now returned
++	H_LOOP,       // the next iteration's top: the request, writer and watch destroyed
++	// the app (SearchService and the views)
++	X_EXT = 20,   // create_extension entered
++	X_CTOR,       // Request() done (the in-flight watchdog armed)
++	X_HDL,        // SearchService::handle entered
++	X_HDRS,       // the headers replayed (process_header)
++	X_DISP,       // dispatch_request done (url_resolve, the route table)
++	X_VIEW,       // the view entered
++	X_QF,         // query_field_maker (and similar_maker) done
++	X_EXP,        // expand_paths done
++	X_GATE,       // pass_gates done (the records view's reads)
++	X_RES,        // resolve_index_endpoints done
++	X_DSHARD,     // document_shard done
++	X_ROUTE,      // routed_elsewhere done
++	X_OPEN,       // DatabaseHandler made and reset
++	X_BODY,       // the request body decoded (JSON -> MsgPack)
++	X_MSET,       // get_mset returned
++	X_OBJ,        // the response object built, write_http_response called
++	X_SER,        // the body serialized (MsgPack -> JSON)
++	X_METRIC,     // the per-request latency summary observed
++	X_EMIT,       // the headers set and the writer ended
++	X_HEND,       // SearchService::handle about to return
++	X_ERR,        // on_error entered (the exception reached the seam)
++	X_ERRD,       // on_error done (the error response emitted)
++	X_DTOR0,      // ~Request entered
++	X_DTOR1,      // ~Request done (the watchdog cleaned)
++	L_IN,         // the access log called the inner handle
++	L_OUT,        // the inner handle returned to the access log
++	X_HITS,       // search_view: the hits' documents read and built
++	// the engine seam (DatabaseHandler)
++	M_SCHEMA = 60,  // get_mset: get_schema done
++	M_DSL,          // get_mset: the query built (QueryDSL, mlt::resolve)
++	M_PREP,         // get_mset: engine::prepare done
++	M_PIN,          // search_batch: the shards pinned
++	M_ENG,          // search_batch: engine_for_read done
++	M_SRCH,         // search_batch: engine::search returned
++	D_SCHEMA = 70,  // get_prefixed_term_id: get_schema done
++	D_TERM,         // get_prefixed_term_id: the term built
++	D_PIN,          // find_docid_term: the shard pinned
++	D_FIND,         // find_docid_term: find_key returned
++	D_THROW,        // find_docid_term: about to throw doc_not_found
++	// engine-stage-split: inside M_ENG>M_SRCH
++	E_SEARCH = 80,  // engine::search entered (src/engine/search.cc), before the census
++	E_RUN,          // strata's run entered (src/engine/strata/search.cc)
++	E_VIEW0,        // Shard::view: before strata's readers->acquire
++	E_VIEW1,        // Shard::view: acquire returned
++	E_VIEWS,        // hold: every shard's view taken
++	E_SNAP,         // hold: prospect's multi_snapshot built
++	E_HOLD,         // hold returned (scopes: term tables and plans)
++	E_TASK0,        // run: before prospect's search_task
++	E_TASK1,        // run: search_task returned
++	E_OUT,          // run: the result built
++	E_BLD0,         // build callback entered (Xapiand's build of one segment's scorer)
++	E_BLD1,         // build callback returned
++	// prospect (patched headers)
++	P_SHARD0 = 96,  // shards.hh search_task: one shard's segments start
++	P_SHARD1,       // that shard's search_task returned
++	P_SEG0,         // searcher.hh: a segment's build starts
++	P_SEG1,         // the segment's scorer built (live wrap, seed)
++	P_ONE0,         // one-segment path: top_k_task starts
++	P_ONE1,         // one-segment path: top_k_task returned
++	P_CNT0,         // a segment's exact_count starts
++	P_CNT1,         // exact_count returned
++	P_ITER0,        // a segment's count_task / collect starts
++	P_ITER1,        // its count_task / collect returned
++	P_FIN,          // the collector's finish
++	P_TERM0,        // term_table::column: the per-segment term lookups start
++	P_TERM1,        // they returned
++	P_EXH0,         // shards.hh: exhaustive_search starts
++	P_EXH1,         // exhaustive_search returned
++	// X (alpha.11's src/engine/xapian/search.cc)
++	XE_RUN = 120,   // run entered
++	XE_ENQ,         // the Enquire set up (before prepare_mset)
++	XE_PREP,        // prepare_mset returned
++	XE_MSET,        // get_mset returned
++	XE_OUT,         // the result built
++};
++
++struct Rec {
++	std::uint64_t ns;
++	std::uint32_t id;
++	std::uint16_t point;
++	std::uint16_t thread;
++};
++
++struct Area {
++	std::atomic<std::uint64_t> n;
++	std::uint64_t cap;
++	Rec recs[1];
++};
++
++// The points XAPIAND_QFC_POINTS names (comma-separated numbers or lo-hi ranges), every point when unset.
++inline bool* points() noexcept {
++	static bool on[256];
++	static const bool init = [] {
++		const char* spec = std::getenv("XAPIAND_QFC_POINTS");
++		for (auto& b : on) { b = spec == nullptr || *spec == '\0'; }
++		for (const char* c = spec; c != nullptr && *c != '\0';) {
++			char* end = nullptr;
++			long lo = std::strtol(c, &end, 10), hi = lo;
++			if (end == c) { break; }
++			if (*end == '-') { c = end + 1; hi = std::strtol(c, &end, 10); }
++			for (long i = lo; i <= hi && i < 256; ++i) { if (i >= 0) { on[i] = true; } }
++			c = *end == ',' ? end + 1 : end;
++		}
++		return true;
++	}();
++	(void)init;
++	return on;
++}
++
++// Nanoseconds on CLOCK_MONOTONIC's timeline (latstamp's), at mach_absolute_time's resolution.
++inline std::uint64_t now_ns() noexcept {
++	static const std::uint64_t offset = [] {
++		timespec ts;
++		::clock_gettime(CLOCK_MONOTONIC, &ts);
++		const std::uint64_t mono = static_cast<std::uint64_t>(ts.tv_sec) * 1000000000u + static_cast<std::uint64_t>(ts.tv_nsec);
++		return mono - ::clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++	}();
++	return ::clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + offset;
++}
++
++inline Area* area() noexcept {
++	static Area* const a = []() -> Area* {
++		const char* path = std::getenv("XAPIAND_QFC_STAMPS");
++		if (path == nullptr || *path == '\0') { return nullptr; }
++		constexpr std::size_t cap = std::size_t{1} << 22;
++		const std::size_t bytes = offsetof(Area, recs) + cap * sizeof(Rec);
++		const int fd = ::open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
++		if (fd < 0) { return nullptr; }
++		if (::ftruncate(fd, static_cast<off_t>(bytes)) != 0) { ::close(fd); return nullptr; }
++		void* p = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++		::close(fd);
++		if (p == MAP_FAILED) { return nullptr; }
++		auto* out = static_cast<Area*>(p);
++		out->cap = cap;
++		return out;
++	}();
++	return a;
++}
++
++inline std::uint32_t& current() noexcept { thread_local std::uint32_t id = 0; return id; }
++
++inline std::uint16_t thread_no() noexcept {
++	static std::atomic<std::uint16_t> next{0};
++	thread_local const std::uint16_t no = static_cast<std::uint16_t>(next.fetch_add(1, std::memory_order_relaxed) + 1);
++	return no;
++}
++
++inline void stamp(std::uint16_t point) noexcept {
++	Area* a = area();
++	if (a == nullptr || !points()[point & 255]) { return; }
++	const std::uint64_t ns = now_ns();
++	const auto i = a->n.fetch_add(1, std::memory_order_relaxed);
++	if (i >= a->cap) { return; }
++	a->recs[i] = Rec{ns, current(), point, thread_no()};
++}
++
++// A request starts on this thread: its stamps carry the next id.
++inline void begin() noexcept {
++	static std::atomic<std::uint32_t> next{0};
++	if (area() != nullptr) { current() = next.fetch_add(1, std::memory_order_relaxed) + 1; }
++}
++
++}  // namespace qfc
+diff --git a/src/server/search_views.cc b/src/server/search_views.cc
+index 1e88e33ff..563cf134f 100644
+--- a/src/server/search_views.cc
++++ b/src/server/search_views.cc
+@@ -94,6 +94,7 @@
+ #include "serialize.h"                      // for Serialize::boolean
+ #include "xapiand_strings.hh"                       // for strings::from_delta
+ #include "system.hh"                        // for check_compiler, check_OS, check_architecture
++#include "qfc_probe.h"
+ 
+ 
+ // #undef L_DEBUG
+@@ -371,6 +372,7 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
+ 			{"status", std::to_string(static_cast<int>(status))},
+ 		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+ 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
++	qfc::stamp(qfc::X_METRIC);
+ 
+ 	writer.status(static_cast<int>(status));
+ 
+@@ -414,6 +416,7 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
+ 	writer.write(body);
+ 	writer.end();
+ 	request.response_size += body.size();
++	qfc::stamp(qfc::X_EMIT);
+ }
+ 
+ 
+@@ -2454,18 +2457,23 @@ static task::task<void>
+ retrieve_document_view(Request& request)
+ {
+ 	L_CALL("retrieve_document_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	auto id = request.path_parser.get_id();
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_ID);
++	qfc::stamp(qfc::X_QF);
+ 	std::vector<cluster::ShardReplicas> recorded;
+ 	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
+ 		THROW(ClientError, "Method can only be used with single indexes");
+ 	}
++	qfc::stamp(qfc::X_RES);
+ 	const auto shard = co_await document_shard(request, recorded);
++	qfc::stamp(qfc::X_DSHARD);
+ 	if (co_await routed_elsewhere(request, recorded, shard)) {
+ 		co_return;
+ 	}
++	qfc::stamp(qfc::X_ROUTE);
+ 
+ 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+ 
+@@ -2479,6 +2487,7 @@ retrieve_document_view(Request& request)
+ 		db_handler.reset(request.endpoints, DB_OPEN);
+ 	}
+ 	db_handler.routed_shard = shard;
++	qfc::stamp(qfc::X_OPEN);
+ 
+ 	// Retrive document ID
+ 	engine::docid did;
+@@ -2603,12 +2612,15 @@ static task::task<void>
+ search_view(Request& request)
+ {
+ 	L_CALL("search_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	std::string selector_string_holder;
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+ 	const auto similar = similar_maker(request);
++	qfc::stamp(qfc::X_QF);
+ 	co_await resolve_index_endpoints(request, query_field);
++	qfc::stamp(qfc::X_RES);
+ 
+ 	// A GET of an id range (`/index/2..4`) searches the ids in it; the range's tail is no selector.
+ 	const auto range = request.method == HTTP_GET ? range_id(request.path_parser) : std::string_view();
+@@ -2639,10 +2651,12 @@ search_view(Request& request)
+ 		if (request.body_view().empty()) {
+ 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
+ 		} else {
++			qfc::stamp(qfc::X_OPEN);
+ 			auto& decoded_body = request.decoded_body();
+ 			if (!decoded_body.is_map()) {
+ 				THROW(ClientError, "Invalid request body");
+ 			}
++			qfc::stamp(qfc::X_BODY);
+ 
+ 			// Without a spy the exact total stands for its `_doc_count`.
+ 			std::optional<AggregationMatchSpy> aggs;
+@@ -2661,6 +2675,7 @@ search_view(Request& request)
+ 			}
+ 
+ 			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, aggs ? &*aggs : nullptr, similar ? &*similar : nullptr);
++			qfc::stamp(qfc::X_MSET);
+ 			aggregations = aggs ? aggs->get_aggregation().at(RESERVED_AGGS_AGGREGATIONS) : MsgPack({ { RESERVED_AGGS_DOC_COUNT, static_cast<size_t>(std::get<0>(mset_tuple).estimated) } });
+ 		}
+ 	} catch (const engine::Error& error) {
+@@ -2751,6 +2766,7 @@ search_view(Request& request)
+ 
+ 		hits.append(hit_obj);
+ 	}
++	qfc::stamp(qfc::X_HITS);
+ 
+ 	request.ready = std::chrono::steady_clock::now();
+ 	auto took = std::chrono::duration_cast<std::chrono::nanoseconds>(request.ready - request.processing).count();
+@@ -2761,6 +2777,7 @@ search_view(Request& request)
+ 	} else {
+ 		obj[RESPONSE_TOOK] = took / 1e9;
+ 	}
++	qfc::stamp(qfc::X_OBJ);
+ 
+ 	write_http_response(request, HTTP_STATUS_OK, obj);
+ 
+@@ -2788,11 +2805,14 @@ static task::task<void>
+ count_view(Request& request)
+ {
+ 	L_CALL("count_view()");
++	qfc::stamp(qfc::X_VIEW);
+ 
+ 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+ 	query_field.count = true;
+ 	const auto similar = similar_maker(request);
++	qfc::stamp(qfc::X_QF);
+ 	co_await resolve_index_endpoints(request, query_field);
++	qfc::stamp(qfc::X_RES);
+ 
+ 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
+ 
+@@ -2814,11 +2834,14 @@ count_view(Request& request)
+ 		if (request.body_view().empty()) {
+ 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
+ 		} else {
++			qfc::stamp(qfc::X_OPEN);
+ 			auto& decoded_body = request.decoded_body();
+ 			if (!decoded_body.is_map()) {
+ 				THROW(ClientError, "Invalid request body");
+ 			}
++			qfc::stamp(qfc::X_BODY);
+ 			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, nullptr, similar ? &*similar : nullptr);
++			qfc::stamp(qfc::X_MSET);
+ 		}
+ 	} catch (const engine::Error& error) {
+ 		if (error.kind != engine::errc::not_found) { throw; }
+@@ -2839,6 +2862,7 @@ count_view(Request& request)
+ 	add_shards(obj, db_handler);
+ 
+ 	request.ready = std::chrono::steady_clock::now();
++	qfc::stamp(qfc::X_OBJ);
+ 
+ 	write_http_response(request, HTTP_STATUS_OK, obj);
+ }
+@@ -3029,8 +3053,10 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
+ 	L_CALL("resolve_index_endpoints(<request>, <query_field>, <settings>)");
+ 
+ 	auto paths = co_await expand_paths(request, query_field.patterns);
++	qfc::stamp(qfc::X_EXP);
+ 	const bool writable = query_field.writable || creates;
+ 	const auto deleted = co_await pass_gates(request, paths, writable);
++	qfc::stamp(qfc::X_GATE);
+ 	if (!deleted.empty()) {
+ 		std::erase_if(paths, [&](const std::string& name) {
+ 			return std::find(deleted.begin(), deleted.end(), unsharded_path(Endpoint(name).path).first) != deleted.end();
+@@ -3571,6 +3597,7 @@ write_http_response(Request& request, enum http_status status, const MsgPack& ob
+ 
+ 	try {
+ 		auto result = serialize_response(obj, resolved_ct_type, request.indented, (int)status >= 400);
++		qfc::stamp(qfc::X_SER);
+ 		emit_response(request, status, HTTP_STATUS_RESPONSE | HTTP_HEADER_RESPONSE | HTTP_BODY_RESPONSE | HTTP_CONTENT_TYPE_RESPONSE, result.first, location, result.second);
+ 	} catch (const SerializationError& exc) {
+ 		if (status == HTTP_STATUS_NOT_ACCEPTABLE) {
+@@ -3626,11 +3653,13 @@ Request::Request() :
+ 	L_TIMED_VAR(log, std::chrono::seconds(10),
+ 		"Request taking too long...",
+ 		"Request took too long!");
++	qfc::stamp(qfc::X_CTOR);
+ }
+ 
+ 
+ Request::~Request() noexcept
+ {
++	qfc::stamp(qfc::X_DTOR0);
+ 	// Balance the in-flight count taken in the constructor (see there).
+ 	if (auto manager = XapiandManager::manager()) {
+ 		manager->http_clients.fetch_sub(1);
+@@ -3648,6 +3677,7 @@ Request::~Request() noexcept
+ 	} catch (...) {
+ 		L_EXC("Unhandled exception in destructor");
+ 	}
++	qfc::stamp(qfc::X_DTOR1);
+ }
+ 
+ 
+@@ -4073,6 +4103,7 @@ static constexpr std::size_t DEMOTED_ADMISSION_CAP = 256;
+ std::unique_ptr<http::RequestExtension>
+ SearchService::create_extension(const http::Request& /*hreq*/)
+ {
++	qfc::stamp(qfc::X_EXT);
+ 	// The second admission count (the first is the reactor's in-flight gate): resumptions of heavy
+ 	// requests that wait in the heavy lane. Over its cap the loop is saturated, so the request is
+ 	// refused before its body is read.
+@@ -4130,6 +4161,7 @@ SearchService::wants_body_stream(const http::Request& hreq)
+ task::task<void>
+ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
+ {
++	qfc::stamp(qfc::X_HDL);
+ 	Request& request = hreq.ext<Request>();   // the extension create_extension() built
+ 	ENGINE_CENSUS_REQUEST(census_request, hreq.method, hreq.target);
+ 	// A request starts light: on every exit, a throw included, the connection goes on light, so its next read and
+@@ -4176,6 +4208,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
+ 	for (const auto& kv : hreq.headers) {
+ 		process_header(request, kv.first, kv.second);
+ 	}
++	qfc::stamp(qfc::X_HDRS);
+ 
+ 	request.atom_ending = true;
+ 	request.atom_ended = true;
+@@ -4185,7 +4218,9 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
+ 	// Dispatch, then feed the body (if not streamed) and run the selected view.
+ 	// Engine and ClientError exceptions propagate to the connection, which calls
+ 	// SearchService::on_error() -- the app's error-to-status mapping.
+-	if (dispatch_request(request) == 0 && request.view != nullptr) {
++	const bool dispatched = dispatch_request(request) == 0;
++	qfc::stamp(qfc::X_DISP);
++	if (dispatched && request.view != nullptr) {
+ 		// A FULL request reads its body straight from http_req (via body_view() /
+ 		// decoded_body()) -- no copy. A bulk body (RESTORE) is parsed by its view, in a chore of
+ 		// its own group: next_batch() awaits and parses each chunk of a stream, and
+@@ -4220,6 +4255,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
+ 	if (request.closing) {
+ 		response.set_close();
+ 	}
++	qfc::stamp(qfc::X_HEND);
+ }
+ 
+ 
+@@ -4231,6 +4267,7 @@ SearchService::handle(http::Request& hreq, http::ResponseWriter& response)
+ void
+ SearchService::on_error(std::exception_ptr error, const http::Request& hreq, http::ResponseWriter& response)
+ {
++	qfc::stamp(qfc::X_ERR);
+ 	Request& request = hreq.ext<Request>();
+ 
+ 	auto http_errors = catch_http_errors([&]{ std::rethrow_exception(error); return 0; });
+@@ -4250,6 +4287,7 @@ SearchService::on_error(std::exception_ptr error, const http::Request& hreq, htt
+ 		// so just close the connection (mirrors handled_errors' detach()).
+ 		response.set_close();
+ 	}
++	qfc::stamp(qfc::X_ERRD);
+ 
+ 	if (request.closing) {
+ 		response.set_close();

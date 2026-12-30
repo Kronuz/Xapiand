@@ -52,6 +52,7 @@
 #include "engine/host_asio.h"               // for engine::AsioHost
 #include "engine/census.h"                  // for ENGINE_CENSUS_REQUEST
 #include "engine/error.h"                   // for engine::Error
+#include "engine/host.h"                    // for engine::sleep_for
 #include "database/utils.h"                 // for query_field_t
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
@@ -157,15 +158,16 @@ static task::task<MsgPack> retrieve_database(Request& request, const query_field
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
-// The request's one deadline, from its arrival (docs/mechanisms/shard-groups.md, "One request deadline"): every wait on
-// its path takes a share of what remains.
+// The request's one deadline (docs/mechanisms/request-deadline.md): request_budget from when its body is complete,
+// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. Every
+// wait on its path takes a share of what remains.
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
-	return request.begins + cluster::request_budget;
+	return std::max(request.begins, request.received) + cluster::request_budget;
 }
 
-// The bound of the waits the request makes: its deadline. A relayed part's is its own, from its arrival here.
+// The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
 cluster::WaitBound
 bound_of(const Request& request)
 {
@@ -185,6 +187,7 @@ part_of(const Request& /*request*/)
 // emitted through the library's ResponseWriter, which frames the bytes and applies the
 // negotiated Content-Encoding. Forward-declared here since prepare()/views call them above.
 static void write_status_response(Request& request, enum http_status status, const std::string& message = "", std::optional<engine::rev> current_version = std::nullopt);
+static void write_document_not_found(Request& request);
 static void write_http_response(Request& request, enum http_status status, const MsgPack& obj = MsgPack(), const std::string& location = "", const ct_type_t& ct_type = no_type);
 
 // The ~23 endpoint views lifted off HttpClient `this` (Leg 2 stage 3c-3). Their
@@ -280,6 +283,22 @@ bool is_range(std::string_view str) {
 }
 
 
+// The id range a path ends in (`2..4`, `a..z`), or empty. The path parser reads the last `.` as a selector's, so
+// it hands the range over split in two (`2.` and `4`): the range is the two joined again.
+std::string_view range_id(PathParser& path_parser) {
+	const auto id = path_parser.get_id();
+	if (id.empty()) {
+		return {};
+	}
+	std::string_view joined = id;
+	const auto slc = path_parser.get_slc();
+	if (!slc.empty() && id.back() == '.' && slc.data() == id.data() + id.size() + 1) {
+		joined = std::string_view(id.data(), id.size() + 1 + slc.size());
+	}
+	return is_range(joined) ? joined : std::string_view();
+}
+
+
 bool can_preview(const ct_type_t& ct_type) {
 	#define CONTENT_TYPE_OPTIONS() \
 		OPTION("application/eps") \
@@ -329,6 +348,44 @@ bool can_preview(const ct_type_t& ct_type) {
 static constexpr const char* ALLOWED_METHODS = "GET, POST, PUT, PATCH, UPDATE, UPSERT, DELETE, HEAD, OPTIONS, SEARCH, COUNT, INFO, COMMIT, DUMP, RESTORE, CHECK, FLUSH, QUIT";
 
 
+static constexpr std::size_t REQUEST_SUMMARIES_CAP = 64;   // (method, status) pairs a reactor keeps; a few are used
+static std::atomic<std::size_t> request_summary_finds{0};
+
+std::size_t
+request_caches::summaries_found() noexcept
+{
+	return request_summary_finds.load(std::memory_order_relaxed);
+}
+
+// The latency summary of a (method, status) pair: found in its family (Family::Add, under the family's lock) once per
+// reactor, then kept. A family's children live as long as it does, and Metrics' family lives for the process.
+static prometheus::Summary&
+requests_summary(std::string_view method, int status)
+{
+	struct Child {
+		int status;
+		std::string method;
+		prometheus::Summary* summary;
+	};
+	thread_local std::vector<Child> children;
+	for (const auto& child : children) {
+		if (child.status == status && child.method == method) {
+			return *child.summary;
+		}
+	}
+	if (children.size() >= REQUEST_SUMMARIES_CAP) {
+		children.clear();
+	}
+	request_summary_finds.fetch_add(1, std::memory_order_relaxed);
+	auto& summary = Metrics::metrics().xapiand_http_requests_summary.Add({
+		{"method", std::string(method)},
+		{"status", std::to_string(status)},
+	}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5);
+	children.push_back({status, std::string(method), &summary});
+	return summary;
+}
+
+
 // Emit a response through the generic HTTP library's ResponseWriter (Leg 2 stage
 // 3c). Mirrors the header set http_response() produces on the legacy path, minus
 // Content-Length + Connection, which the library's Writer frames itself (and the
@@ -343,17 +400,8 @@ emit_via_writer(Request& request, enum http_status status, const std::string& bo
 	request.response_status = status;
 	request.ends = std::chrono::steady_clock::now();
 
-	// Per-request HTTP latency summary, keyed by method + status. The legacy
-	// HttpClient recorded this on every response; the reactor/http migration dropped
-	// the observation (the family stayed declared but unfed), which upstream
-	// prometheus-cpp then surfaced as a missing metric family. Restore it here, the
-	// single per-request emission point.
-	Metrics::metrics()
-		.xapiand_http_requests_summary
-		.Add({
-			{"method", request.http_req != nullptr ? request.http_req->method : std::string()},
-			{"status", std::to_string(static_cast<int>(status))},
-		}, Metrics::summary_quantiles(), std::chrono::minutes(10), 5)
+	// The per-request HTTP latency summary, keyed by method and status, observed at the one emission point.
+	requests_summary(request.http_req != nullptr ? std::string_view(request.http_req->method) : std::string_view(), static_cast<int>(status))
 		.Observe(std::chrono::duration_cast<std::chrono::nanoseconds>(request.ends - request.begins).count() / 1e9);
 
 	writer.status(static_cast<int>(status));
@@ -595,10 +643,10 @@ method_name(enum http_method method)
 // (neither) -- plus GET's two sub-forms (a range id is a search; ":metrics" at the
 // root is the metrics endpoint).
 static std::string_view
-route_key(enum http_method method, std::string_view id, std::string_view cmd, bool has_pth)
+route_key(enum http_method method, std::string_view id, std::string_view cmd, bool has_pth, bool range)
 {
 	if (!id.empty()) {
-		if (method == HTTP_GET && is_range(id)) { return K_SEARCH; }
+		if (method == HTTP_GET && range) { return K_SEARCH; }
 		return K_DOC;
 	}
 	if (!cmd.empty()) {
@@ -756,7 +804,7 @@ dispatch_request(Request& request)
 	// the same status prepare()'s switch produced for every unmatched method/URL shape.
 	{
 		http::Params params;
-		auto key = route_key(request.method, id, cmd, has_pth);
+		auto key = route_key(request.method, id, cmd, has_pth, !range_id(request.path_parser).empty());
 		if (const view_function* view = search_routes().find(method_token(request.method), key, params)) {
 			request.view = *view;
 		} else {
@@ -774,7 +822,7 @@ dispatch_request(Request& request)
 	bool streaming = request.http_req != nullptr && request.http_req->body_stream != nullptr;
 	if (request.has_content_length && request.content_length && !streaming) {
 		if (request.mode == Request::Mode::STREAM_MSGPACK) {
-			request.unpacker.reserve_buffer(request.content_length);
+			request.body_unpacker().reserve_buffer(request.content_length);
 		} else {
 			request.raw.reserve(request.content_length);
 		}
@@ -933,7 +981,12 @@ document_exists_view(Request& request)
 	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a read creates no index
 	db_handler.routed_shard = shard;
 
-	co_await (co_await db_handler.get_document(request.path_parser.get_id())).validate();
+	const auto did = co_await db_handler.get_docid(request.path_parser.get_id());
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
+	co_await db_handler.get_document(did).validate();
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1145,6 +1198,29 @@ relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>&
 }
 
 
+// A test's switch (XAPIAND_PART_VIEW_DELAY="K=MS"): a node serving shard K's part of an index's info view waits MS
+// milliseconds first, so a fan meets one slow shard (tests/cluster/test_request_deadline.py).
+static task::task<void>
+part_view_delay(std::size_t shard)
+{
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_PART_VIEW_DELAY");
+		std::pair<std::size_t, std::chrono::milliseconds> out{0, 0};
+		if (text != nullptr) {
+			char* end = nullptr;
+			out.first = std::strtoull(text, &end, 10);
+			if (end != nullptr && *end == '=') {
+				out.second = std::chrono::milliseconds(std::strtoull(end + 1, nullptr, 10));
+			}
+		}
+		return out;
+	}();
+	if (delay.second.count() != 0 && delay.first == shard) {
+		co_await engine::sleep_for(delay.second);   // on the host's timers
+	}
+}
+
+
 // An index view of an index the root records, asked of every shard (docs/mechanisms/distributed-search.md, "Index
 // views"): each shard's answer in shard order. The first shard that does not answer 2xx answers the request, with its
 // status and message, and nullopt says so.
@@ -1162,8 +1238,9 @@ fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, 
 		relay.path = hreq->path;
 		relay.query = hreq->query;
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		// Each shard's relay takes its share: one that never answers leaves the next its turn.
-		auto part = co_await relay_shard(shard, read, std::move(relay), {}, cluster::share(deadline, recorded.size() - k));
+		// Each shard's relay takes what remains: any shard's failure answers the request, so time kept for the shards
+		// after it serves no answer (A3 N-h).
+		auto part = co_await relay_shard(shard, read, std::move(relay), {}, deadline);
 		MsgPack answer;
 		if (!part.served.failure && !part.served.body.empty()) {
 			try {
@@ -1215,6 +1292,7 @@ index_streamed_blob(Request& request, DatabaseHandler& db_handler, const MsgPack
 {
 	RequestChunks body(request);
 	auto blob = co_await db_handler.upload_stored(document_id, request.content_length, body);
+	db_handler.part(bound_of(request));   // the body is complete: the work after it takes the deadline from its end
 	co_return co_await db_handler.index_uploaded(document_id, version, ct_type, blob, false);
 }
 
@@ -1597,6 +1675,7 @@ info_view(Request& request)
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 	if (part) {
 		selector = {};   // a part answers whole: the receiving node selects from the merged info
+		co_await part_view_delay(*part);
 	}
 
 	request.processing = std::chrono::steady_clock::now();
@@ -1704,6 +1783,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 	auto id = std::string(request.endpoints.size() == 1 ? request.endpoints[0].path : unsharded_path(request.endpoints[0].path).first);
 	request.endpoints = co_await XapiandManager::resolve_index_endpoints(
 		Endpoint{".xapiand/indexes"},
+		bound_of(request),
 		query_field.writable);
 
 	DatabaseHandler db_handler(bound_of(request));
@@ -1715,6 +1795,9 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 
 	// Retrive document ID
 	auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		throw engine::Error(engine::errc::doc_not_found, "Document not found");
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2247,9 +2330,11 @@ restore_database_view(Request& request)
 
 			request.processing = std::chrono::steady_clock::now();
 
-			// The ack level goes to every write; the refresh levels ask nothing more of the closing commit, the
-			// group's checkpoint, which refreshes before the answer.
+			// The ack level goes to every write. An acknowledged write is durable in the group's log, so only `?commit`
+			// and the refresh levels close the restore with the group's checkpoint, which refreshes before the
+			// answer; without them the autocommit checkpoints it, as after a PUT.
 			levels = write_levels(request, query_field);
+			const bool closing = query_field.commit || has_db_refresh(levels) || has_db_refresh_wait_for(levels);
 			const auto shard = co_await document_shard(request, recorded);
 			auto* hreq = request.http_req;
 			if (shard && hreq != nullptr && !relayed(*hreq) && XapiandManager::manager(true)->cluster_server && !node_local(unsharded_path(request.endpoints[0].path).first)) {
@@ -2259,7 +2344,7 @@ restore_database_view(Request& request)
 			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
 			// received here outlasts one budget, so each batch is a part with its own bound (take() below).
 			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : part_of(request);
-			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISABLE_AUTOCOMMIT | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
+			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | (closing ? DB_DISABLE_AUTOCOMMIT : 0) | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
 		};
 		auto take = [&](std::vector<MsgPack>& batch) -> task::task<void> {
@@ -2367,7 +2452,7 @@ restore_database_view(Request& request)
 		error = std::current_exception();
 	}
 
-	// What was indexed before a failure stays: the closing commit runs on every exit.
+	// What was indexed before a failure stays: the pending writes are written and closed as on success, every exit.
 	if (error && indexer) {
 		try {
 			co_await indexer->commit();
@@ -2463,8 +2548,11 @@ retrieve_document_view(Request& request)
 	db_handler.routed_shard = shard;
 
 	// Retrive document ID
-	engine::docid did;
-	did = co_await db_handler.get_docid(id);
+	const auto did = co_await db_handler.get_docid(id);
+	if (did == 0) {
+		write_document_not_found(request);
+		co_return;
+	}
 
 	// Retrive document data
 	auto document = db_handler.get_document(did);
@@ -2574,6 +2662,13 @@ add_shards(MsgPack& obj, const DatabaseHandler& db_handler)
 }
 
 
+bool
+needs_aggregation_spy(const MsgPack& body, const query_field_t& query_field)
+{
+	return body.find(RESERVED_AGGS_AGGREGATIONS) != body.end() || body.find(RESERVED_AGGS_AGGS) != body.end() || !query_field.collapse.empty();
+}
+
+
 static task::task<void>
 search_view(Request& request)
 {
@@ -2585,7 +2680,12 @@ search_view(Request& request)
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
-	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
+	// A GET of an id range (`/index/2..4`) searches the ids in it; the range's tail is no selector.
+	const auto range = request.method == HTTP_GET ? range_id(request.path_parser) : std::string_view();
+	if (!range.empty()) {
+		query_field.query.emplace_back(strings::format("{}:{}", ID_FIELD_NAME, range));
+	}
+	auto selector = !query_field.selector.empty() ? query_field.selector : range.empty() ? request.path_parser.get_slc() : std::string_view();
 
 	std::tuple<engine::SearchResult, MsgPack, engine::Query> mset_tuple;
 	MsgPack aggregations;
@@ -2614,7 +2714,11 @@ search_view(Request& request)
 				THROW(ClientError, "Invalid request body");
 			}
 
-			AggregationMatchSpy aggs(decoded_body, co_await db_handler.get_schema());
+			// Without a spy the exact total stands for its `_doc_count`.
+			std::optional<AggregationMatchSpy> aggs;
+			if (needs_aggregation_spy(decoded_body, query_field)) {
+				aggs.emplace(decoded_body, co_await db_handler.get_schema());
+			}
 
 			if (decoded_body.find(RESERVED_QUERYDSL_SELECTOR) != decoded_body.end()) {
 				auto selector_obj = decoded_body.at(RESERVED_QUERYDSL_SELECTOR);
@@ -2626,8 +2730,8 @@ search_view(Request& request)
 				}
 			}
 
-			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, &aggs, similar ? &*similar : nullptr);
-			aggregations = aggs.get_aggregation().at(RESERVED_AGGS_AGGREGATIONS);
+			mset_tuple = co_await db_handler.get_mset(query_field, &decoded_body, aggs ? &*aggs : nullptr, similar ? &*similar : nullptr);
+			aggregations = aggs ? aggs->get_aggregation().at(RESERVED_AGGS_AGGREGATIONS) : MsgPack({ { RESERVED_AGGS_DOC_COUNT, static_cast<size_t>(std::get<0>(mset_tuple).estimated) } });
 		}
 	} catch (const engine::Error& error) {
 		if (error.kind != engine::errc::not_found) { throw; }
@@ -2756,6 +2860,7 @@ count_view(Request& request)
 	L_CALL("count_view()");
 
 	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE | QUERY_FIELD_SEARCH);
+	query_field.count = true;
 	const auto similar = similar_maker(request);
 	co_await resolve_index_endpoints(request, query_field);
 
@@ -2825,6 +2930,24 @@ write_status_response(Request& request, enum http_status status, const std::stri
 		response[VERSION_FIELD_NAME] = *current_version;  // a version conflict's: what to expect next, 0 for no document
 	}
 	write_http_response(request, status, response);
+}
+
+
+static std::atomic<std::size_t> missing_documents{0};
+
+std::size_t
+request_caches::missing_by_value() noexcept
+{
+	return missing_documents.load(std::memory_order_relaxed);
+}
+
+
+// What a lookup that found no document answers: the response its doc_not_found error maps to (catch_http_errors).
+static void
+write_document_not_found(Request& request)
+{
+	missing_documents.fetch_add(1, std::memory_order_relaxed);
+	write_status_response(request, HTTP_STATUS_NOT_FOUND, std::string(http_status_str(HTTP_STATUS_NOT_FOUND)) + ": Document not found");
 }
 
 
@@ -2920,6 +3043,15 @@ url_resolve(Request& request)
 }
 
 
+static std::atomic<std::size_t> quiet_gate_passes{0};
+
+std::size_t
+request_caches::quiet_passes() noexcept
+{
+	return quiet_gate_passes.load(std::memory_order_relaxed);
+}
+
+
 // The index's gate for the request (docs/mechanisms/index-delete.md): a request that may create or write an index
 // holds its gate until it ends, so it runs wholly before or after a delete of it; any other waits out a delete. The
 // gates are taken in path order, so two requests cannot wait on each other's.
@@ -2971,9 +3103,18 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 			throw engine::Error(engine::errc::not_available, strings::format("Index {} is being deleted: its holders have not dropped their replicas yet", repr(path)));
 		}
 	}
+	// A read passes every gate at once while no delete holds or awaits any: the one load each pass makes first, with
+	// nothing suspending after it, so a delete that starts later is met at the open as today.
+	if (!writes && gates.quiet()) {
+		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
+		co_return deleted;
+	}
+	// Each gate's wait ends by the request's deadline (503 with Retry-After) or its token.
+	const auto bound = bound_of(request);
+	const task::cancel_token token = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
 	for (auto& path : paths) {
 		if (!writes) {
-			co_await gates.pass(path);
+			co_await gates.pass(path, bound, token);
 			continue;
 		}
 		if (index_path::reserved(path)) {
@@ -2981,7 +3122,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		}
 		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
 		if (!held) {
-			request.gate_holds.push_back(co_await gates.write(std::move(path)));
+			request.gate_holds.push_back(co_await gates.write(std::move(path), bound, token));
 		}
 	}
 	co_return deleted;
@@ -3009,7 +3150,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		}
 	}
 	// A relay names a group its sender placed: the serving node never places again, it serves that shard or refuses.
-	if (request.http_req != nullptr && relayed_group(*request.http_req) != 0) {
+	const bool relayed = request.http_req != nullptr && relayed_group(*request.http_req) != 0;
+	if (relayed) {
 		creates = false;
 	}
 	// Only a search or a count (the views that take patterns) yields between its names and ends when its client leaves.
@@ -3019,8 +3161,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, bound_of(request));
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound_of(request), writable, settings, creates,
+																		   paths.size() == 1 ? recorded : nullptr, relayed);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
@@ -3823,7 +3965,7 @@ Request::append(const char* at, size_t length)
 					} else {
 						body_array = BodyArray::elements;
 						array_left = count;
-						unpacker = make_element_unpacker();
+						unpacker.emplace(make_element_unpacker());
 					}
 				}
 			}
@@ -3832,9 +3974,10 @@ Request::append(const char* at, size_t length)
 			}
 
 			const auto feed = [this](const char* bytes, std::size_t size) {
-				unpacker.reserve_buffer(size);
-				memcpy(unpacker.buffer(), bytes, size);
-				unpacker.buffer_consumed(size);
+				auto& up = body_unpacker();
+				up.reserve_buffer(size);
+				memcpy(up.buffer(), bytes, size);
+				up.buffer_consumed(size);
 			};
 			if (head != nullptr) {
 				feed(head, array_header_size);
@@ -3848,7 +3991,7 @@ Request::append(const char* at, size_t length)
 					std::vector<msgpack::object_handle> elements;
 					try {
 						msgpack::object_handle result;
-						while (array_left != 0 && unpacker.next(result)) {
+						while (array_left != 0 && unpacker->next(result)) {
 							--array_left;
 							elements.push_back(std::move(result));
 						}
@@ -3868,14 +4011,14 @@ Request::append(const char* at, size_t length)
 						signal_pending = true;
 						objects.emplace_back(std::as_const(chunk));
 					}
-					if (array_left == 0 && unpacker.nonparsed_size() != 0) {
+					if (array_left == 0 && unpacker->nonparsed_size() != 0) {
 						THROW(ClientError, "The request body holds more than its top-level array declares");
 					}
 				}
 			} else if (head != nullptr || length) {
 				try {
 					msgpack::object_handle result;
-					while (unpacker.next(result)) {
+					while (unpacker->next(result)) {
 						signal_pending = true;
 						objects.emplace_back(result.get());
 					}
@@ -3949,12 +4092,23 @@ Request::read_chunk(std::string& chunk)
 		co_return true;
 	}
 	if (ec == asio::error::eof) {
+		received = std::chrono::steady_clock::now();   // the body is complete: deadline_of counts from here
 		co_return false;
 	}
 	if (ec == asio::error::operation_aborted) {
 		throw task::cancelled{};   // the request's token: the client went away or the service is stopping
 	}
 	THROW(ClientError, "The request body ended early");
+}
+
+
+msgpack::unpacker&
+Request::body_unpacker()
+{
+	if (!unpacker) {
+		unpacker.emplace(make_msgpack_unpacker());
+	}
+	return *unpacker;
 }
 
 

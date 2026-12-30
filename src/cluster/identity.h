@@ -111,6 +111,64 @@ void erase_ca_key(const std::filesystem::path& dir);
 // ca.pem is not self-signed or ca.key is not its key.
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name);
 
+// M8: the validity a signing process (the founder, a root leader) gives node certificates: 365
+// days; in a test build (XAPIAND_CLUSTER_TEST_SWITCHES), XAPIAND_CLUSTER_CERT_LIFETIME seconds.
+std::chrono::seconds certificate_lifetime();
+// M8: the issuer's retry window for `lifetime`, min(10 min, lifetime / 12): a renewal, at least
+// 7/12 of a lifetime after the last issue, is never answered with the certificate it replaces.
+std::chrono::seconds issuer_retry(std::chrono::seconds lifetime);
+
+// M8: when a certificate of validity L (notAfter - notBefore) renews: notBefore + 2/3 L - j, j =
+// `jitter` (in [0, 1)) times L/12; past `warn`, notBefore + 5/6 L, a failed renewal warns. nullopt
+// for a certificate whose times do not read.
+struct RenewalTimes {
+	std::chrono::system_clock::time_point begins, renew, warn, expires;
+};
+std::optional<RenewalTimes> renewal_times(const X509* certificate, double jitter);
+
+// docs/design/ca-replace.md D5: the CAs `dir`'s ca.pem holds, newest first, one PEM entry each.
+// Throws naming the file for none, past max_bundle, one CA twice, or anything but certificates.
+std::vector<std::string> read_bundle(const std::filesystem::path& dir);
+
+// M8: what a renewal sends, read from `dir`: the saved key, and the pins of every CA of the saved
+// bundle (ca-replace.md D5, D6), with no secret: the root's admission answers it by the key's pin
+// alone. Throws naming the file.
+struct RenewalRequest {
+	Identity cluster{};
+	std::vector<kronuz::consensus::transport::Fingerprint> pins;
+	std::string key;  // PEM
+};
+RenewalRequest renewal_request(const std::filesystem::path& dir, const Identity& cluster);
+
+// A join's or a renewal's exchange with the member at `at` (consensus's `join` over `pins`, with
+// `secret`, bounded by `limit`), asking to be `node` (0: a new node); throws std::runtime_error when
+// an asked node gets another.
+task::task<kronuz::consensus::transport::Joined> join_exchange(asio::any_io_executor executor, task::scheduler_ref loop,
+															   asio::ip::tcp::endpoint at, Identity cluster,
+															   std::vector<kronuz::consensus::transport::Fingerprint> pins, std::string secret,
+															   std::string key, std::string detail, NodeId node = 0,
+															   std::chrono::milliseconds limit = std::chrono::milliseconds(10000));
+
+// ca-replace.md D7, every path's one save: `joined`'s certificate saved with `bundle` as ca.pem
+// (Joined::save: node.pem last) and loaded back. Refuses, saving nothing, a bundle bundle_pins
+// refuses, a certificate that does not chain to a CA of `bundle` on this node's clock, whose key
+// is not the saved node.key's, or that names another cluster, or another node than `node` when one
+// is given. The caller picks `bundle`: the applied directory's, else the saved ca.pem, else the
+// offer's (Joined::ca).
+NodeIdentity save_joined(const std::filesystem::path& dir, const kronuz::consensus::transport::Joined& joined, const Identity& cluster,
+						 NodeId node, const std::vector<std::string>& bundle);
+
+// ca-replace.md D5, a trust write: `dir`'s ca.key erased first (the directory synced; a failed
+// erase throws, ca.pem untouched), then `bundle` published as ca.pem (crash-whole by rename), then
+// the identity loaded back with it. Throws naming the refusal: a bundle bundle_pins refuses, none.
+NodeIdentity save_trust(const std::filesystem::path& dir, const std::vector<std::string>& bundle);
+
+// M8's issue from the root's copy: node `node`'s certificate for its saved key (`key_pem`), signed in process by
+// `record`'s signer (ClusterRecord::signer) through the Issuer a root leader uses, for certificate_lifetime(). The
+// caller has admitted the key as `node` (RootRecords::issue_from_copy). The answer holds the certificate alone, no CA:
+// its save checks it against the node's own bundle (ca-replace.md D7). Throws naming what failed.
+kronuz::consensus::transport::Joined sign_renewal(const ClusterRecord& record, const Identity& cluster, NodeId node, const std::string& key_pem);
+
 // The reason prefix of a join refusal that is no verdict on the token: the member knows no root
 // leader, or the leader did not answer or issue. The joiner waits and asks again.
 inline constexpr std::string_view join_unavailable = "unavailable: ";
@@ -118,11 +176,14 @@ inline constexpr std::string_view join_unavailable = "unavailable: ";
 // Joins with `token` (its text) through the first of `seeds` that answers, saving the key before
 // the first request so a retry is the same node; waits between rounds, 100 ms doubling to 5 s,
 // telling `waiting` the cluster id it waits on, until `limit`, also after a `join_unavailable`
-// refusal. Throws JoinRefused for any other refusal (malformed or another version's token
-// included), std::runtime_error past `limit`.
+// refusal. A refusal of the name draws another with `rename` (a generated name) and asks again, up
+// to 16 times; `named`, when given, holds the name the join used. Throws JoinRefused for any other
+// refusal (malformed or another version's token included, the name when `rename` is empty or its
+// draws are all taken), std::runtime_error past `limit`.
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  std::string detail, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting = {});
+						  std::function<void(const std::string&)> waiting = {},
+						  std::function<std::string()> rename = {}, std::string* named = nullptr);
 
 // The identity a run starts as, by its state directory and `token` (empty: none), as the table in
 // docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
@@ -135,9 +196,10 @@ struct Resolved {
 	NodeIdentity identity;
 	bool founded = false;  // founded now, named `cluster`: the root starts from founder_record's
 	bool joined = false;   // joined now with the token, its join detail `node`
+	std::string name;      // the name a join recorded: `node`, or the one `rename` drew
 };
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting = {});
+						  std::function<void(const std::string&)> waiting = {}, std::function<std::string()> rename = {});
 
 } // namespace cluster

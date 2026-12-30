@@ -28,6 +28,7 @@
 #include <cstdio>                                 // for std::fprintf
 #include <cstdlib>                                // for std::size_t, std::getenv, std::exit
 #include <cstring>                                // for std::strchr, std::strrchr
+#include <cctype>                                 // for std::isalnum
 #include <filesystem>                             // for std::filesystem::is_directory
 #include <thread>                                 // for std::thread
 #include <sysexits.h>                             // for EX_USAGE
@@ -237,6 +238,11 @@ parseOptions(int argc, char** argv)
 		CLI::App* node_remove = nullptr;
 		std::string node_id;
 		bool node_force = false;
+		CLI::App* cluster_cmd = nullptr;
+		CLI::App* cluster_ca = nullptr;
+		CLI::App* cluster_ca_replace = nullptr;
+		bool cluster_ca_local = false;
+		std::string cluster_ca_file;
 		CLI::App* replicas_cmd = nullptr;
 		CLI::App* replicas_rebuild = nullptr;
 		app.add_option("--token", cluster_token, "Join the cluster this token names when the data directory holds no node yet (prefer XAPIAND_TOKEN: other local users can read arguments); a member ignores it.")->envname("XAPIAND_TOKEN");
@@ -264,6 +270,15 @@ parseOptions(int argc, char** argv)
 		node_remove->add_option("id", node_id, "The node's id.")->required();
 		node_remove->add_flag("--force", node_force, "Retire it even when it is not down.");
 		node_remove->fallthrough();
+		cluster_cmd = app.add_subcommand("cluster", "The cluster of the node running at -D, over its local socket.");
+		cluster_cmd->require_subcommand(1);
+		cluster_cmd->fallthrough();
+		cluster_ca = cluster_cmd->add_subcommand("ca", "The cluster CA: its generation, step, CAs and the members behind, at the root leader.");
+		cluster_ca->add_flag("--local", cluster_ca_local, "This node's loaded trust instead: its bundle, its leaf's issuer, and links a reload closed.");
+		cluster_ca->fallthrough();
+		cluster_ca_replace = cluster_ca->add_subcommand("replace", "Replace the cluster CA while the cluster runs, at the root leader; every token is revoked.");
+		cluster_ca_replace->add_option("--ca", cluster_ca_file, "A PEM file holding the new CA's certificate and private key (default: a generated P-256 CA).");
+		cluster_ca_replace->fallthrough();
 		replicas_cmd = app.add_subcommand("replicas", "The replica list of the node at -D, which must be stopped.");
 		replicas_cmd->require_subcommand(1);
 		replicas_cmd->fallthrough();
@@ -364,6 +379,28 @@ parseOptions(int argc, char** argv)
 				std::exit(cluster::control_command(state, "POST", "/:cluster/leave"));
 			}
 			std::exit(cluster::control_command(state, "DELETE", "/:cluster/nodes/" + node_id + (node_force ? "?force" : "")));
+		}
+		if (cluster_cmd && cluster_cmd->parsed()) {
+			const auto state = database + "/.xapiand/cluster";
+			if (cluster_ca_replace->parsed()) {
+				std::string query;
+				if (!cluster_ca_file.empty()) {
+					// The leader's process reads the file: its absolute path, percent-encoded, crosses the socket.
+					static constexpr char hex[] = "0123456789ABCDEF";
+					query = "?ca=";
+					for (const unsigned char c : std::filesystem::absolute(cluster_ca_file).string()) {
+						if (std::isalnum(c) || c == '/' || c == '.' || c == '-' || c == '_') {
+							query += char(c);
+						} else {
+							query += '%';
+							query += hex[c >> 4];
+							query += hex[c & 15];
+						}
+					}
+				}
+				std::exit(cluster::control_command(state, "POST", "/:cluster/ca/:replace" + query));
+			}
+			std::exit(cluster::control_command(state, "GET", cluster_ca_local ? "/:cluster/ca/:local" : "/:cluster/ca"));
 		}
 		if (replicas_cmd && replicas_cmd->parsed()) {
 			std::exit(rebuild_replicas(database));

@@ -45,11 +45,12 @@ task::task<Pins::Hold>
 Pins::take(std::size_t n, task::cancel_token token)
 {
 	n = std::min(std::max<std::size_t>(1, n), capacity_);
-	auto head = co_await line_.lock(std::move(token));
+	auto head = co_await line_.lock(token);
 	if (!head) {
 		throw task::cancelled{};
 	}
-	// At the head of the line: wait for room. Room comes back as running batches end, which needs no one ahead.
+	// At the head of the line: wait for room, until `token` too. Room comes back as running batches end, which needs
+	// no one ahead.
 	while (true) {
 		std::shared_ptr<task::event> room;
 		{
@@ -61,7 +62,13 @@ Pins::take(std::size_t n, task::cancel_token token)
 			room_ = std::make_shared<task::event>();
 			room = room_;
 		}
-		co_await *room;
+		{
+			task::cancel_callback leave(token, [room = room.get()] { room->set(); });
+			co_await *room;
+		}
+		if (token.requested()) {
+			throw task::cancelled{};
+		}
 	}
 	co_return Hold(this, n);
 }
@@ -114,7 +121,7 @@ resolve(const std::vector<std::string>& paths, bool writable, const MsgPack* set
 		if (yields != nullptr) {
 			co_await yields->checkpoint();
 		}
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, false, nullptr, bound);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound, writable, settings);
 		if (endpoints.empty()) {
 			throw engine::Error(engine::errc::network, "Endpoint node not available");
 		}

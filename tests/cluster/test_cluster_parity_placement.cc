@@ -27,6 +27,7 @@
 
 #include "cluster/groups.h"
 #include "cluster/shard_map.h"
+#include "cluster/tombstone.h"
 #include "bounds.h"   // for cluster::testing::Bounds
 #include "test_harness.h"
 
@@ -94,14 +95,24 @@ struct Root {
 		return call<std::optional<std::uint64_t>>([&](auto done) { records->record(n, r, done); }).has_value();
 	}
 	std::optional<sp::namespace_record> create(const std::string& path, std::size_t shards, std::uint32_t rf) {
-		return call<std::optional<sp::namespace_record>>([&](auto done) { records->create_index(path, shards, rf, done); });
+		return call<membership::CreateAnswer>([&](auto done) { records->create_index(path, shards, rf, done); }).record;
 	}
 	std::optional<sp::namespace_record> at(const std::string& path) {
-		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;
+		return call<membership::RootRead>([&](auto done) { records->index_at(path, cluster::unrequested.deadline(), done); }).record;
 	}
-	// What the leader runs for another node's ShardMap::drop (the placement RPC's drop): its own map hears nothing.
+	// What the leader runs for another node's delete (its tombstone, then the last ack's erase): its own map hears
+	// nothing.
 	bool drop(const std::string& path) {
-		return call<bool>([&](auto done) { records->drop_index(path, done); });
+		using Applied = membership::AttributesAnswer::Outcome;
+		const auto read = call<membership::RootRead>([&](auto done) { records->index_at(path, cluster::unrequested.deadline(), done); });
+		if (read.outcome != membership::RootRead::Outcome::present) {
+			return false;
+		}
+		const auto marked = call<membership::AttributesAnswer>([&](auto done) { records->replace_attributes(path, read.stamp(), cluster::tombstone({1}), cluster::unrequested.deadline(), done); });
+		if (marked.outcome != Applied::applied || !marked.current.record) {
+			return false;
+		}
+		return call<membership::AttributesAnswer>([&](auto done) { records->replace_attributes(path, marked.current.stamp(), cluster::tombstone({}), cluster::unrequested.deadline(), done); }).outcome == Applied::applied;
 	}
 };
 

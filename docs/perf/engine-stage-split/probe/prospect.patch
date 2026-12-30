@@ -1,0 +1,122 @@
+diff -ru prospect-a/include/prospect/searcher.hh prospect-b/include/prospect/searcher.hh
+--- prospect-a/include/prospect/searcher.hh	2026-12-17 04:35:11
++++ prospect-b/include/prospect/searcher.hh	2026-12-24 20:47:57
+@@ -4,6 +4,13 @@
+ // (score descending, docid ascending).
+ #pragma once
+ 
++#if __has_include("qfc_probe.h")
++#include "qfc_probe.h"
++#define PROSPECT_QFC(p) ::qfc::stamp(::qfc::p)
++#else
++#define PROSPECT_QFC(p) ((void)0)
++#endif
++
+ #include "prospect/search.hh"
+ #include "strata/core/deleted_bits.hh"
+ #include "strata/core/fields.hh"
+@@ -294,7 +301,9 @@
+ 		if (const auto it = index_.find(key{field, term}); it != index_.end()) { return columns_[it->second]; }
+ 		std::vector<std::optional<format::term_info>> infos;
+ 		infos.reserve(segs_.size());
++		PROSPECT_QFC(P_TERM0);
+ 		for (const auto& s : segs_) { infos.push_back(find_term(s, field, term)); }
++		PROSPECT_QFC(P_TERM1);
+ 		return add(field, term, std::move(infos));
+ 	}
+ 	column_t& add(std::string_view field, std::string_view term, std::vector<std::optional<format::term_info>> infos) {
+@@ -348,19 +357,23 @@
+ 	double floor = 0.0;
+ 	for (std::size_t i = 0; i < segs.size(); ++i) {
+ 		scorer_ptr& q = queries[i];
+-		if (!(q = build(*segs[i].seg))) { continue; }
++		PROSPECT_QFC(P_SEG0);
++		if (!(q = build(*segs[i].seg))) { PROSPECT_QFC(P_SEG1); continue; }
+ 		if (segs[i].any_deleted()) {
+ 			q = std::make_unique<live_scorer>(std::move(q), *segs[i].deleted);  // a seed may count a deleted posting
+ 		} else if (k) {
+ 			floor = std::max(floor, q->seed(k));
+ 		}
++		PROSPECT_QFC(P_SEG1);
+ 	}
+ 	if (segs.size() == 1) {  // one segment: ordinal order is docid order, nothing spans segments
+ 		const auto& s = segs[0];
+ 		scorer_ptr& q = queries[0];
+ 		if (!q) { co_return std::vector<doc_hit>{}; }
+ 		std::vector<doc_hit> out;
++		PROSPECT_QFC(P_ONE0);
+ 		for (const auto& h : co_await top_k_task(*s.seg, *q, k, count, floor, sl)) { out.push_back({s.seg->core().docid(h.ord), h.score}); }
++		PROSPECT_QFC(P_ONE1);
+ 		co_return out;
+ 	}
+ 	std::size_t docs = 0;
+@@ -376,16 +389,22 @@
+ 		// A count known from statistics leaves the collection free to prune.
+ 		c.counting = false;
+ 		if (count) {
++			PROSPECT_QFC(P_CNT0);
+ 			if (auto n = co_await q->exact_count(sl)) {
+ 				*count += *n;
+ 			} else {
+ 				c.counting = true;
+ 			}
++			PROSPECT_QFC(P_CNT1);
+ 		}
+ 		if (!k) {
++			PROSPECT_QFC(P_ITER0);
+ 			if (c.counting) { *count += co_await count_task(*q, sl); }
++			PROSPECT_QFC(P_ITER1);
+ 			continue;
+ 		}
++		PROSPECT_QFC(P_ITER0);
++		struct iter_end { ~iter_end() { PROSPECT_QFC(P_ITER1); } } iter_end_;
+ 		c.begin(*s.seg);
+ 		double min = c.counting ? 0.0 : c.min_competitive();
+ 		if (min > 0) { q->set_min_competitive_score(min); }
+@@ -416,6 +435,7 @@
+ 		}
+ 		if (c.counting) { *count += n; }
+ 	}
++	PROSPECT_QFC(P_FIN);
+ 	co_return c.finish_docs<doc_hit>();
+ }
+ 
+diff -ru prospect-a/include/prospect/shards.hh prospect-b/include/prospect/shards.hh
+--- prospect-a/include/prospect/shards.hh	2026-12-17 04:35:11
++++ prospect-b/include/prospect/shards.hh	2026-12-24 20:47:57
+@@ -5,6 +5,13 @@
+ // then relevance with a host-supplied key, and a visitor that sees every match exactly once.
+ #pragma once
+ 
++#if __has_include("qfc_probe.h")
++#include "qfc_probe.h"
++#define PROSPECT_QFC(p) ::qfc::stamp(::qfc::p)
++#else
++#define PROSPECT_QFC(p) ((void)0)
++#endif
++
+ #include "prospect/searcher.hh"
+ 
+ #include <algorithm>
+@@ -292,13 +299,20 @@
+ // statistics (snapshot_df and statistics over segments()).
+ // Everything it takes by reference must outlive the awaited task; search_pinned owns its inputs.
+ inline task::task<search_result> search_task(const multi_snapshot& snap, const scorer_builder& build, const search_options& o, slice sl) {
+-	if (o.exhaustive()) { co_return co_await exhaustive_search(snap, build, o).run(sl); }
++	if (o.exhaustive()) {
++		PROSPECT_QFC(P_EXH0);
++		auto r = co_await exhaustive_search(snap, build, o).run(sl);
++		PROSPECT_QFC(P_EXH1);
++		co_return r;
++	}
+ 	search_result out;
+ 	std::uint64_t total = 0;
+ 	const std::size_t shards = snap.shard_count();
+ 	for (std::size_t s = 0; s < shards; ++s) {
+ 		std::uint64_t n = 0;
++		PROSPECT_QFC(P_SHARD0);
+ 		for (const auto& h : co_await search_task(snap.segments(s), build, o.k, o.count ? &n : nullptr, sl)) { out.hits.push_back({interleave_docid(h.docid, s, shards), h.score}); }
++		PROSPECT_QFC(P_SHARD1);
+ 		total += n;
+ 	}
+ 	const auto best = [](const doc_hit& a, const doc_hit& b) { return a.score != b.score ? a.score > b.score : a.docid < b.docid; };

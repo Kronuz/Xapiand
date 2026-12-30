@@ -1,0 +1,124 @@
+diff --git a/src/database/schema.h b/src/database/schema.h
+index c2bece808..c704b255d 100644
+--- a/src/database/schema.h
++++ b/src/database/schema.h
+@@ -556,25 +556,15 @@ struct IndexPlan;
+ 
+ // The values a document's walk collects for its slots (docs/design/indexing-allocations.md, D3.2): every value's bytes
+ // in one buffer and a flat list of (slot, offset, size) over it, sorted and deduplicated per slot when the document
+-// takes them. Its buffers are the thread's, lent for one walk, so the capacity outlives each schema.
++// takes them. It keeps its capacity across the documents its schema prepares.
+ class SlotValues {
+ public:
+-	SlotValues() noexcept = default;
++	// Its buffers come from, and go back to, the thread's spare: a schema per prepare round keeps the capacity.
++	SlotValues() noexcept;
++	~SlotValues();
+ 	SlotValues(const SlotValues&) = delete;
+ 	SlotValues& operator=(const SlotValues&) = delete;
+ 
+-	// Lends `values` the thread's spare buffers for one synchronous section (never across a co_await) and takes them
+-	// back: outside a lease a SlotValues holds none of them, so a schema a cache keeps outlives no thread's spare.
+-	class Lease {
+-		SlotValues& values_;
+-
+-	public:
+-		explicit Lease(SlotValues& values) noexcept;
+-		~Lease();
+-		Lease(const Lease&) = delete;
+-		Lease& operator=(const Lease&) = delete;
+-	};
+-
+ 	// A collected value, as StringList::serialize reads one.
+ 	struct Value {
+ 		engine::valueno slot;
+@@ -645,7 +635,6 @@ private:
+ 		std::string bytes;
+ 		std::vector<Entry> entries;
+ 		std::vector<Value> values;
+-		bool lent = false;
+ 	};
+ 
+ 	static Buffers& spare() noexcept;
+diff --git a/src/database/schema/index.cc b/src/database/schema/index.cc
+index 2d4f3e648..5a62b4825 100644
+--- a/src/database/schema/index.cc
++++ b/src/database/schema/index.cc
+@@ -96,35 +96,12 @@ SlotValues::spare() noexcept
+ }
+ 
+ 
+-SlotValues::Lease::Lease(SlotValues& values) noexcept : values_(values)
++SlotValues::SlotValues() noexcept
+ {
+ 	auto& s = spare();
+-	assert(!s.lent);   // a coroutine resumed on this thread inside another's walk
+-	s.lent = true;
+-	values_.bytes_.swap(s.bytes);
+-	values_.entries_.swap(s.entries);
+-	values_.values_.swap(s.values);
+-	values_.clear();
+-}
+-
+-
+-SlotValues::Lease::~Lease()
+-{
+-	// Gives the buffers back, up to 1 MiB of value bytes; larger ones are freed.
+-	auto& s = spare();
+-	assert(s.lent);   // given back on the thread that lent them
+-	values_.clear();
+-	values_.values_.clear();
+-	if (values_.bytes_.capacity() <= (1 << 20)) {
+-		values_.bytes_.swap(s.bytes);
+-		values_.entries_.swap(s.entries);
+-		values_.values_.swap(s.values);
+-	} else {
+-		std::string().swap(values_.bytes_);
+-		std::vector<Entry>().swap(values_.entries_);
+-		std::vector<Value>().swap(values_.values_);
+-	}
+-	s.lent = false;
++	bytes_.swap(s.bytes);
++	entries_.swap(s.entries);
++	values_.swap(s.values);
+ }
+ 
+ 
+@@ -175,6 +152,20 @@ public:
+ }  // namespace
+ 
+ 
++SlotValues::~SlotValues()
++{
++	// Keeps the larger buffers, up to 1 MiB of value bytes.
++	auto& s = spare();
++	clear();
++	values_.clear();
++	if (bytes_.capacity() > s.bytes.capacity() && bytes_.capacity() <= (1 << 20)) {
++		bytes_.swap(s.bytes);
++		entries_.swap(s.entries);
++		values_.swap(s.values);
++	}
++}
++
++
+ task::task<std::tuple<std::string, engine::Document, MsgPack>>
+ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_handler, const Data& data, size_t seq, std::pmr::memory_resource* resource)
+ {
+@@ -190,6 +181,8 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
+ 	L_INDEX(">>> Index schema {} from: " + DIM_GREY + "{}", document_id.to_string(), object.to_string());
+ 
+ 	try {
++		map_values.clear();
++
+ 		Fields fields;
+ 		Field* id_field = nullptr;
+ 		Field* version_field = nullptr;
+@@ -468,7 +461,6 @@ Schema::index(const MsgPack& object, MsgPack document_id, DatabaseHandler& db_ha
+ 		}
+ 
+ 		BuilderLease lease;
+-		SlotValues::Lease values_lease(map_values);
+ 		auto& doc = lease.doc();
+ 		std::optional<MsgPack> data_obj;
+ 		auto data_ptr = &data_obj.emplace();
