@@ -1,7 +1,8 @@
 # footprint-regression: the C-wiki peak footprint between e5864abe0 and b0df74f65
 
-> Status: CURRENT (2026-12-29). Bisect of quest `footprint-regression` (A1) on macOS. The first bad commit and one
-> mechanism are measured; a second step after it is being split (jobs 261229-201616-70bc40, 261229-201619-356e20).
+> Status: CURRENT (2026-12-29). Quest `footprint-regression` on macOS: the bisect (A1), two steps and their
+> mechanisms, and the fix of the first (Xapiand:2e8125e90), which takes 11 MiB of the 30 back and leaves the peak
+> above e5864abe0's range (A2 unmet). The second step's fix is in the msgpack library.
 
 ## What ran
 
@@ -30,13 +31,19 @@ Medians in MiB, each row with e5864abe0 (e586) in the same job; ranges are the f
 | fad1a76b1 | indexing-allocations S2, end | 139.4-151.6 (141.2) | 141.4-154.5 (148.4) | 261229-173242-0cf6bb |
 | **f26cd00ee** | **S3: the prepared document in its generation's region** | 140.5-150.7 (143.5) | **160.0-166.0 (160.8)** | 261229-173247-828c28 |
 | 1c0fcfde9 | S5a | 142.5-156.4 (146.1) | 160.1-171.9 (167.7) | 261229-164908-a6006c |
+| 661c87eb5 | S5 pins (strata b0d2321f, prospect 0113374), buildable | 140.2-146.8 (143.0) | 162.2-176.6 (163.5) | 261229-212325-174a7e |
+| 908c7f7bc | S5b: no pended document written in the apply | same job | 156.1-171.6 (162.2) | 261229-212325-174a7e |
+| **43078e009** | **msgpack pin c3a7b36 (S1)** | same job | **165.5-184.1 (181.2)** | 261229-212325-174a7e |
 | 43078e009 | msgpack pin c3a7b36 (S1) | 139.5-152.8 (144.6) | 171.5-187.2 (182.1) | 261229-164912-065ebc |
 | 2f212c92c | indexing-allocations' landing | 140.5-154.1 (145.1) | 169.3-185.0 (179.0) | 261229-163912-cfe41a |
 | 1aeb91c06 | head (master b0df74f65's src) | | 170.9-188.3 (181.5) | in each job above |
 
-**The first bad commit is Xapiand:f26cd00ee** (S3, +17 MiB, ranges disjoint). A second step of about +14 MiB lies
-in 1c0fcfde9..43078e009: Xapiand:4c8410f50 (the S5 pins) does not build, so its buildable fix 661c87eb5 and S5b's
-908c7f7bc are the next points (A/B 261229-201619-356e20).
+**The first bad commit is Xapiand:f26cd00ee** (S3, +17 MiB, ranges disjoint). **The second step is
+Xapiand:43078e009** (+19 MiB over 908c7f7bc in one job, 174a7e; in the first job's rounds s5 and mp overlap only at
+s5's top). 1c0fcfde9, 661c87eb5 and 908c7f7bc read the same (161.2, 163.5, 162.2). Between 908c7f7bc and 43078e009
+lie two test commits and a merge of master (Xapiand:9c4c95b2b), whose `src/` changes are cluster admission and a
+relayed-write refusal, off the single-node load; the merge was not built alone. 4c8410f50 does not build (its
+consensus pin), so 661c87eb5 stands for it.
 
 ## Mechanism 1: the thread Builder's pool holds 16 blocks per size it ever used
 
@@ -86,23 +93,64 @@ The Builder's pool is 10-12 MiB of the 34 MiB regression; with either change the
 Neither costs measurable indexing speed in this run (head 6,247, cap 6,113 and heap 6,231 docs/s; one light run on a
 loaded host, so differences under about 5% are noise).
 
-## The rest: not yet attributed
+## Mechanism 2: the msgpack pin, more medium-zone pages
 
-Of S3's other change, the `Region` (64 KiB heap blocks per pending generation, freed after its writes) holds
-13-26 MiB at the sampled peaks, where e586's pending documents held about 18 MiB (`intern` plus `add_posting`):
-the same documents, within the probe's noise (job 261229-201622-615b97, `msl_cmp.py`). Sampled MSL peaks are too
-noisy to place the remaining 20 MiB; the A/B of the second step's commits (356e20) is the next measurement.
+Xapiand:43078e009 moves msgpack from 1e9aaaf to c3a7b36: values decoded into a caller's zone, views that copy on
+their first write and keep the shared zone, and a map's index (control blocks, hash nodes, buckets) in one pool per
+map whose chunks double (msgpack `docs/mechanisms/map-pool.md`, `docs/mechanisms/zone-decode.md`). In `vmmap`
+(job 261229-224448-ae65aa, 3 rounds) the lifetime peak is 154.7-167.4 MiB at 908c7f7bc and 175.2-184.7 at
+43078e009; at the sampled maximum MALLOC_MEDIUM's dirty bytes are 33.9-58.9 against 55.9-85.7 MiB, SMALL is level
+(64.8-91.0 against 66.0-80.9) and TINY falls 1-3 MiB. In MSL (job 261229-224449-abafa4) the one site that grows is
+`MsgPack::_init_map`, the per-map pools: 5.9 to 11.7 MiB live. The request body's zone is level (19.7 MiB as
+`shared_ptr<msgpack::zone>`, 19.8 as `MsgPack::Body::zone`). The snapshots do not place the rest of the medium
+growth by site. Its fix lies in msgpack (`msgpack_class.h` `Pool`, `msgpack_init.h` `_init_map`), outside this
+quest's files. Speed in the same job: 9,160 against 9,467 docs/s (1.03x, one light run, within its noise), so no
+trade is measured for it.
 
-## The trade
+## What the fix leaves: medium-zone pages, by step
 
-Head indexes faster than e586 in every A/B here (8a08af: 10,356 vs 9,527 docs/s, 8.7%; 090293: 6,247 vs 5,240).
-The Builder's share of the footprint buys none of it: the heap arm keeps head's speed (6,231 docs/s) without the
-pool.
+Probes at the fix (vmmap 261229-212436-b25b1a, MSL 261229-212437-113ed4, 2 rounds each), against e5864abe0:
 
-## Proposed fix (Mechanism 1)
+| | e5864abe0 | fix 2e8125e90 |
+|---|---|---|
+| Lifetime peak, these rounds (MiB) | 141.9-145.7 | 173.2-175.6 |
+| MALLOC_MEDIUM dirty at the sampled maximum | 23.9-33.6 | 46.7-57.1 |
+| MALLOC_SMALL dirty | 75.4-89.5 | 80.5-81.0 |
+| MALLOC_TINY + NANO dirty | 11.4-14.1 | 6.1-6.4 |
+| The Builder (`StrataDocument::intern`) live | 11.3 (pending documents) | 1.4 |
+| `Region::block` live (pending documents, 64 KiB blocks) | 0 | 13.1-18.8 |
 
-The Builder's document on the default resource, the pool deleted (`src/database/schema/index.cc`: `Builder`,
-`BuilderLease`; the comment's claim that a document allocates nothing once the pool holds its shape becomes "once
-the document's vectors hold its shape", which `clear()` keeps). `held_bytes()` then counts what the thread holds,
-so `BUILDER_KEPT` bounds it. Expected: about -10 MiB (181.5 to 171.2 MiB in 090293), no speed cost. It does not
-reach e586's range alone; the second step's mechanism is the other part.
+The residue is all medium-zone pages. Two pieces make it:
+
+1. **The msgpack pin, about 19 MiB** (Mechanism 2).
+2. **S3's Region, about 6 MiB** (S3's +17 MiB less the Builder's 11). The pending documents are the same bytes
+   (e5864abe0 kept them in small allocations: `intern` 11.3, `add_posting` 3.8, `append_write` 1.6 MiB); the
+   Region keeps them in 64 KiB medium blocks, freed after their generation's writes, which the medium magazine
+   keeps dirty, as the arena experiment showed for per-document chunks. Its files are `src/database/handler.{h,cc}`
+   (`Region`), outside this quest's.
+
+Neither piece buys measured speed: f26cd00ee indexes at 5,253 against e5864abe0's 5,316 docs/s (828c28), and the
+pin's step is within noise. Head's 1.10x over e5864abe0 (A/B 261229-212155-bcd25d) comes from elsewhere in the
+range, and the fix keeps it.
+
+Another site of Mechanism 1's class (a `thread_local` `unsynchronized_pool_resource`) is `ShardGroup`'s
+`written_pool` (`src/database/shard_group.cc`): one map of a command's written keys per thread, small nodes and one
+bucket array, so its chunks are bounded near its largest command's map; not measured here.
+
+## The fix (Mechanism 1), measured
+
+Xapiand:2e8125e90: the Builder's document on the heap, its pool deleted (`src/database/schema/index.cc`). `clear()`
+keeps the vectors' capacities, so a document still allocates nothing once they hold its shape, and `held_bytes()`
+now counts what the thread holds, so `BUILDER_KEPT` (1 MiB) bounds it. Strict A/B 261229-212155-bcd25d, C-wiki
+50,000, 7 rounds rotated, speed-floor's driver with its latency pass (3 runs per query, 146 queries):
+
+| Arm | Peak footprint MiB | docs/s | Query mix p50 ms | Query mix p99 ms |
+|---|---|---|---|---|
+| e5864abe0 | 133.1-143.1 (median 141.0) | 10,341-11,203 (11,059) | 0.452-0.532 (0.483) | 0.796-0.981 (0.837) |
+| head 1aeb91c06 | 162.4-183.7 (171.0) | 11,894-12,206 (12,068) | 0.408-0.491 (0.420) | 0.744-0.872 (0.798) |
+| fix 2e8125e90 | 154.8-167.0 (159.9) | 10,544-12,270 (12,060) | 0.397-0.493 (0.415) | 0.729-0.877 (0.807) |
+
+Fix against head, paired by round: docs/s 0.874-1.030 (median 1.008), the mix's p50 0.891-1.018 (0.985), p99
+0.938-1.089 (1.006): no loss beyond noise (A3). The fix takes 11.1 MiB off the median, and its range stays above
+e5864abe0's (154.8 against 143.1): **A2 is not met by this fix alone**. What remains is Mechanism 2 and the Region,
+above, both outside this quest's files. The unit suite passes at the fix (job 261229-212157-fe0030).

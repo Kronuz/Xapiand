@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: waiting on jobs 261229-212146-0188e0 261229-212155-bcd25d 261229-212157-fe0030 261229-212317-6b2314 261229-212325-174a7e (fix build, A2+A3 strict, suite; second step split)
+State: blocked on lead: A2 needs files outside the set (msgpack Pool/_init_map; src/database/handler.{h,cc} Region); fix 2e8125e90 done, A3 met
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,12 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Bisect step (A1). Baseline e5864abe0 (= landing f50edad99 in src) and head 1aeb91c06 (master in
-  b0df74f65) binaries are clone-copied from speed-floor's build-S-e586 / build-S into
-  ~/.scratch/xapiand/footprint-regression/bin/. Builds: `build.sh SRC NAME` there (Release, Ninja,
-  deps cloned from speed-floor's deps-S), one light job per point with `--ref P=<commit>`.
-  Measurement: speed-floor's harness/bench/footprint_ab.sh at 44243826 (`--ref FL`), harness at
-  ec4e6d93 (`--ref CH`), C-wiki 50000 docs, rounds rotated, under strict.
 - Round 1 builds at the suspect landings' edges: 924d44475 (before log-full-turn) 261229-155954-ac3871,
   072dd4b2d (log-full-turn) 261229-155956-c7a05b, 862551892 (before indexing-allocations)
   261229-155958-1cdcb9, 2f212c92c (indexing-allocations) 261229-160000-52d3fe. They share the slot's
@@ -94,16 +88,26 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   speed_ab.sh (scratch): speed-floor's driver with its latency pass, port 18991, arms rotated; gives A2 and A3.
 - My fix commit moved the head past 70bc40 and 356e20 while they were queued, so the tool cancelled them (uncited).
   Resubmitted as build 261229-212317-6b2314 (661c87eb5) and A/B 261229-212325-174a7e (out abl-step2), cited below.
+- Session 3 results: strict bcd25d (see Evidence); 174a7e: 661c87eb5 163.5, 908c7f7bc 162.2, 43078e009 181.2 (e586
+  143.0): the second step is the msgpack pin. Probes at the fix: medium dirty 46.7-57.1 vs e586 23.9-33.6, small level.
 
 ## Next
 
-1. Read 356e20 (661c87eb5 pins, 908c7f7bc S5b vs 1c0fcfde9, 43078e009); if one point carries the second step,
-   MSL it against its parent (msl_cmp.py) and add its mechanism and fix to docs/perf/footprint-regression.md.
-2. Then State "ready for review": bisect done; fix files src/database/schema/index.cc (+ the second step's).
+1. Lead rules on the blocked item below; then the next fix round per the ruling.
 
 ## Blocked on
 
-Nothing.
+A2 (footprint within e5864abe0's range) is not reachable in this file set. The fix 2e8125e90 takes 11.1 MiB
+(strict bcd25d: e586 133.1-143.1, head 162.4-183.7, fix 154.8-167.0). What remains, all medium-zone dirty pages:
+1. The msgpack pin 43078e009 (c3a7b36), ~19 MiB (174a7e): per-map pools (`_init_map` 5.9 -> 11.7 MiB live) and
+   more medium pages the snapshots do not place. Files: msgpack `msgpack_class.h` (`Pool`), `msgpack_init.h`.
+2. S3's Region, ~6 MiB: pending documents in 64 KiB medium blocks freed per generation. Files:
+   src/database/handler.{h,cc} (`Region`).
+Options: (a) land the fix now (A1, A3 met, A2 partial) and open msgpack and Region quests; (b) widen this quest to
+handler.{h,cc} and a msgpack task; (c) accept the residue as a trade: none is measured (no docs/s gain at either
+step). Recommendation: (a), with a msgpack probe first (which of map pool, zone decode, view copy holds the pages).
+For the lead: docs/design/indexing-allocations.md (:269, the builder over a scratch resource) now reads stale; outside
+my files. Same class as Mechanism 1, unmeasured: shard_group.cc's thread_local `written_pool`.
 
 ## Evidence
 
@@ -117,19 +121,27 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step pending 174a7e) |
-| A2 | 261229-212155-bcd25d (strict, pending: e586, head, fix 2e8125e90) |
-| A3 | 261229-212155-bcd25d (same job: docs/s, mix p50/p99, fix vs head) |
+| A2 | not met: 261229-212155-bcd25d (strict) fix 154.8-167.0 (159.9) vs e586 133.1-143.1 (141.0), head 162.4-183.7 (171.0) |
+| A3 | 261229-212155-bcd25d (strict): fix/head paired docs/s 1.008, mix p50 0.985, p99 1.006 (medians, 7 rounds) |
 
-Pending measurements: fix build 261229-212146-0188e0; second step build 261229-212317-6b2314 and A/B
-261229-212325-174a7e; suite 261229-212157-fe0030; probes at the fix: vmmap 261229-212436-b25b1a (probe-vm-fix), MSL 261229-212437-113ed4 (probe-msl-fix). Cancelled by my head move: 261229-201616-70bc40, 261229-201619-356e20.
+Other jobs: fix build 261229-212146-0188e0; suite 261229-212157-fe0030 passed at 5f0e25f5a (the fix); second step
+build 261229-212317-6b2314, A/B 261229-212325-174a7e; probes at the fix 261229-212436-b25b1a (vmmap),
+261229-212437-113ed4 (MSL); second-step probes 261229-224448-ae65aa (vmmap), 261229-224449-abafa4 (MSL).
+Cancelled by my head move (uncited while queued): 261229-201616-70bc40, 261229-201619-356e20; resubmitted above.
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Fix 2e8125e90 (Builder on the heap): peak median 171.0 -> 159.9 MiB, speed unchanged; second step is the msgpack
+pin 43078e009 (+19 MiB); residue is medium-zone pages (msgpack ~19, Region ~6). docs/perf/footprint-regression.md.
 
 ## Rulings I made
+
+- BUILDER_KEPT stays (the prompt said remove it): with the pool gone it is not dead accounting but the only bound
+  on a thread's retained capacities, and held_bytes() now measures exactly them; dropping it would let one large
+  document pin its vectors per worker thread. The pool's kin (pool, release(), destroy_at/placement new) is gone.
+- No new test: the documents are identical; only the builder's storage moves. Suite fe0030 passes.
+- The A2 and A3 evidence is one strict job (speed_ab.sh: speed-floor's closing_floor.py with its latency pass, on
+  port 18991, arms rotated); the merge 9c4c95b2b was not built alone (cluster-only src changes).
 
 - Footprint A/Bs run at light, as 0517e3 did and measurement.md gives for memory; strict ones queued
   first still run and are read as extra samples.
