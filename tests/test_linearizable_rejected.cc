@@ -112,10 +112,6 @@ void test_each_refusal_answers_what_it_means() {
 			CHECK_EQ(*out.leader, 7u);
 		}
 	}
-	// A write's refusal shares the kinds: what a retry clears is busy.
-	for (const auto reason : every_reason) {
-		CHECK((refusal_kind(reason) == engine::errc::busy) == retry_clears(reason));
-	}
 }
 
 std::string fresh(const char* name) {

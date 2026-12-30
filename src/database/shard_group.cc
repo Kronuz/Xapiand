@@ -779,7 +779,7 @@ engine::errc
 refusal_kind(kronuz::consensus::RejectReason reason) noexcept
 {
 	using R = kronuz::consensus::RejectReason;
-	const bool passes = reason == R::LogFull || reason == R::Busy || reason == R::NotLeader || reason == R::NotReady || reason == R::LeaderMustTransfer;
+	const bool passes = reason == R::LogFull || reason == R::Busy || reason == R::NotLeader || reason == R::NotReady;
 	return passes ? engine::errc::busy : engine::errc::internal;
 }
 
@@ -792,7 +792,9 @@ read_refusal(kronuz::consensus::RejectReason reason, std::uint64_t leader)
 	if (reason == R::NotLeader || reason == R::NotReady) {
 		return std::make_exception_ptr(NotLeader(leader, std::move(text)));
 	}
-	return std::make_exception_ptr(engine::Error(refusal_kind(reason), std::move(text)));
+	// A leader that must transfer stops leading: the read passes with time, at the next leader.
+	const auto kind = reason == R::LeaderMustTransfer ? engine::errc::busy : refusal_kind(reason);
+	return std::make_exception_ptr(engine::Error(kind, std::move(text)));
 }
 
 
