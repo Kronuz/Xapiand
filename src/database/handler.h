@@ -571,9 +571,11 @@ public:
 };
 
 
-// A pending generation's storage (docs/design/indexing-allocations.md, D1, L1): blocks of 64 KiB from the heap,
-// each prepare chore bump-allocating in a block of its own (a Lease) and handing its unused tail back when it ends;
-// nothing is freed before the whole region is. An allocation with no lease on its thread takes the lock.
+// A pending generation's storage (docs/design/indexing-allocations.md, D1, L1): blocks of 64 KiB, each prepare chore
+// bump-allocating in a block of its own (a Lease) and handing its unused tail back when it ends; nothing is freed
+// before the whole region is. An allocation with no lease on its thread takes the lock. A released region's blocks
+// are spares, taken before the heap by the next regions; the spares never pass the live regions' bytes, so with no
+// region live none are kept (docs/perf/footprint-regression.md, "The Region").
 class Region final : public std::pmr::memory_resource {
 public:
 	static constexpr std::size_t BLOCK = 64 * 1024;
@@ -611,6 +613,9 @@ public:
 	// Every live region's bytes, and their high-water mark since a test reset it.
 	static inline std::atomic<std::size_t> live_bytes{0};
 	static inline std::atomic<std::size_t> peak_bytes{0};
+	// The blocks the regions took from the heap, and the spares' bytes: at most `live_bytes` after any release.
+	static inline std::atomic<std::size_t> heap_blocks{0};
+	static std::size_t spare_bytes() noexcept;
 
 private:
 	void* do_allocate(std::size_t bytes, std::size_t align) override;

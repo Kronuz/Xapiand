@@ -34,6 +34,7 @@
 #include <exception>                        // for std::exception
 #include <functional>                       // for std::hash, std::equal_to
 #include <limits>                           // for std::numeric_limits
+#include <new>                              // for std::bad_alloc
 #include <optional>                         // for std::optional
 #include <span>                             // for std::span
 #include <string>                           // for std::string
@@ -42,6 +43,16 @@
 #include <unordered_set>                    // for std::unordered_set
 #include <tuple>                            // for std::tie
 #include <utility>                          // for std::move
+#if defined(__SANITIZE_ADDRESS__)
+#define REGION_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define REGION_ASAN 1
+#endif
+#endif
+#ifdef REGION_ASAN
+#include <sanitizer/asan_interface.h>       // for __asan_poison_memory_region
+#endif
 
 #include "cast.h"                           // for Cast
 #include "lua/exception.h"               // for lua::Error
@@ -3140,6 +3151,46 @@ prepare_plain(Schema& schema, DatabaseHandler& placement, MsgPack& body, std::si
 thread_local Region::Lease* Region::lease_ = nullptr;
 
 
+namespace {
+
+// The released regions' blocks of Region::BLOCK bytes, taken before the heap. Never destroyed: a region may be
+// released after static destruction begins. Under ASan a spare is poisoned, so a use after its region's release
+// still reports.
+struct RegionSpares {
+	std::mutex mutex;
+	std::vector<void*> blocks;
+	std::atomic<std::size_t> bytes{0};
+};
+
+RegionSpares& region_spares() noexcept
+{
+	static auto* spares = new RegionSpares;
+	return *spares;
+}
+
+#ifdef REGION_ASAN
+void poison_spare(void* at, bool poisoned) noexcept
+{
+	if (poisoned) {
+		__asan_poison_memory_region(at, Region::BLOCK);
+	} else {
+		__asan_unpoison_memory_region(at, Region::BLOCK);
+	}
+}
+#else
+void poison_spare(void*, bool) noexcept { }
+#endif
+
+}  // namespace
+
+
+std::size_t
+Region::spare_bytes() noexcept
+{
+	return region_spares().bytes.load(std::memory_order_relaxed);
+}
+
+
 Region::Lease::Lease(Region& region) noexcept : region_(region), outer_(lease_)
 {
 	lease_ = this;
@@ -3160,7 +3211,21 @@ Region::Lease::~Lease()
 void*
 Region::block(std::size_t bytes)
 {
-	void* at = ::operator new(bytes);
+	void* at = nullptr;
+	if (bytes == BLOCK) {
+		auto& spares = region_spares();
+		std::lock_guard lk(spares.mutex);
+		if (!spares.blocks.empty()) {
+			at = spares.blocks.back();
+			spares.blocks.pop_back();
+			spares.bytes.fetch_sub(BLOCK, std::memory_order_relaxed);
+			poison_spare(at, false);
+		}
+	}
+	if (at == nullptr) {
+		at = ::operator new(bytes);
+		heap_blocks.fetch_add(1, std::memory_order_relaxed);
+	}
 	blocks_.emplace_back(at, bytes);
 	taken_.fetch_add(bytes, std::memory_order_relaxed);
 	const auto live = live_bytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
@@ -3230,10 +3295,29 @@ void
 Region::release() noexcept
 {
 	std::lock_guard lk(mutex_);
+	auto& spares = region_spares();
+	std::unique_lock spares_lk(spares.mutex);
+	const auto taken = taken_.load(std::memory_order_relaxed);
+	const auto live = live_bytes.fetch_sub(taken, std::memory_order_relaxed) - taken;
 	for (auto [at, bytes] : blocks_) {
+		if (bytes == BLOCK && spares.bytes.load(std::memory_order_relaxed) + BLOCK <= live) {
+			try {
+				spares.blocks.push_back(at);
+				spares.bytes.fetch_add(BLOCK, std::memory_order_relaxed);
+				poison_spare(at, true);
+				continue;
+			} catch (const std::bad_alloc&) { }
+		}
 		::operator delete(at, bytes);
 	}
-	live_bytes.fetch_sub(taken_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+	// No region holds what the spares exceed: they go back to the heap (none when no region is live).
+	while (spares.bytes.load(std::memory_order_relaxed) > live) {
+		poison_spare(spares.blocks.back(), false);
+		::operator delete(spares.blocks.back(), BLOCK);
+		spares.blocks.pop_back();
+		spares.bytes.fetch_sub(BLOCK, std::memory_order_relaxed);
+	}
+	spares_lk.unlock();
 	blocks_.clear();
 	tails_.clear();
 	shared_ = {nullptr, nullptr};
