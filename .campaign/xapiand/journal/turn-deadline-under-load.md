@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: waiting on jobs 261230-163900-65e559 261230-163903-a825d0 261230-163906-937107 261230-163909-00c789 (evidence round at 6ad36c3e3)
+State: ready for review at 6ad36c3e3 (A2 mutants failed as required; t7 00c789 zero differing writes; tight probe 63a5b2 pending)
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,7 +93,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 |---|---|
 | A1 | probe 261230-140247-693afb (log: differ_writes), explained under "A1" above; CI run 52748894864 t7_asan.log |
 | A2 | test_turn_deadline 261230-160958-3bfe61 (passed, 6ad36c3e3); fails-without 261230-163900-65e559 (restore-commit), 261230-163903-a825d0 (refresh), 261230-163906-937107 (commit-flags); t7 as CI runs it 261230-163909-00c789 |
-| A3 | arm64 CI after landing; branch CI on the pushed quest branch; tight probe 261230-163912-63a5b2 (probe, not evidence) |
+| A3 | t7 as CI runs it 261230-163909-00c789 (zero differing writes at 4059d0429); tight-timeout probe 261230-163912-63a5b2 (probe build 52bca41b3); arm64 t7_asan after landing is the lead's post-landing check |
 | A4 | [ci] CI on the pushed branch, then at the landed commit |
 
 ## Result
