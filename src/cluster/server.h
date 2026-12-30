@@ -145,7 +145,7 @@ class Server {
 	static constexpr std::chrono::milliseconds unbind_reserve{1500};
 	// When a stop bounded by `deadline` ends its steps before unbind(deadline), so unbind has the reserve.
 	static constexpr std::chrono::steady_clock::time_point before_unbind(std::chrono::steady_clock::time_point deadline) noexcept {
-		return deadline - unbind_reserve;
+		return deadline;  // mutant: the fix reverted, no reserve
 	}
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
