@@ -20194,6 +20194,19 @@
         "todo": "c00aa514"
       },
       "text": "to do, critical path first:\ntodo: resume linearizable-get-rejected (its journal waits on jobs 261230-051020-bbdc01, 261230-051023-1fe096, 261230-051038-afd571 and 261230-051040-eada46, which ended (done, failed) 4 min ago; new): `campaign status linearizable-get-rejected`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:01:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:01:30",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: job-code-identity landed (agent-campaign:57decd7); waiting for the install",
+      "id": "msg-1579",
+      "notice": "skill landed 57decd78e364c57eb2ae3262a4fdb637083a9a9c",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:57decd7 campaign: land job-code-identity (#79)"
     }
   ],
   "pins": [
