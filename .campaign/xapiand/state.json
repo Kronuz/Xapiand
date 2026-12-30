@@ -20306,6 +20306,19 @@
         "todo": "2cd90cb3"
       },
       "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 2 h ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:41:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:41:09",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: job-code-identity and drain-outside-holds installed",
+      "id": "msg-1587",
+      "notice": "skill installed 737a5bba073d7397f9e718135fd06b864754a0dd",
+      "text": "campaign skill: agent-campaign:737a5bb installed here, 2 commits: agent-campaign:57decd7 campaign: land job-code-identity (#79); agent-campaign:737a5bb campaign: land drain-outside-holds (#80)"
     }
   ],
   "pins": [
