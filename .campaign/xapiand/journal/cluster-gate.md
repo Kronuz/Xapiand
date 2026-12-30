@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: working: gate round 2
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
