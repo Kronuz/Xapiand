@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working
+State: working: Region
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 (Region only; msgpack-map-pool-footprint's pin and A2 come after it lands): find the Region's
+  freed-dirty mechanism, fix it (A1), strict A/B for A3, suite, doc row.
 
 ## Next
 
-1. <step>
+1. Probe malloc zones for the Region's 64 KiB blocks; pick the fix.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
