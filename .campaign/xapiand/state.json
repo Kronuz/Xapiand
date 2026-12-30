@@ -22121,6 +22121,8 @@
     "ca-replace-test-races": {
       "accepted": {},
       "after": [],
+      "base": "b1091cc72c92e790b42663f90ca124e407fb31c2",
+      "branch": "quest/xapiand/ca-replace-test-races",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -22140,9 +22142,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "cert-ca-replace's process tests judge what the cluster settled, not a sample's timing",
-      "updated": "2026-12-30T17:32:14"
+      "updated": "2026-12-30T17:32:29",
+      "worktree": "../Xapiand-wt/xapiand/ca-replace-test-races"
     },
     "catalog-post-lifetime": {
       "accepted": {
