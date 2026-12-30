@@ -20536,6 +20536,21 @@
         "todo": "790322d7"
       },
       "text": "to do, critical path first:\ntodo: start ca-replace-test-races (launchable; new): `campaign start ca-replace-test-races`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:55:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:55:34",
+      "by": "campaign",
+      "closed": "status=review; correctness reviewer launched; A3 reworded (arm64 row is post-landing)",
+      "id": "msg-1604",
+      "settles": {
+        "todo": "040af382"
+      },
+      "text": "to do, critical path first:\ntodo: review turn-deadline-under-load (its journal says waiting on jobs 261230-163900-65e559 261230-163903-a825d0 261230-163906-937107 261230-163909-00c789 (evidence round at 6ad36c3e3); then launch its correctness review; new): `campaign set turn-deadline-under-load status=review`"
     }
   ],
   "pins": [
