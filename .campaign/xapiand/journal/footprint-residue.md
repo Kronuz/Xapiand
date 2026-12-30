@@ -54,7 +54,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing.
+- Lead: harness/async_allowlist.tsv (outside the file set) needs a row for the Region's spares lock, or CI's
+  async_check --strict stays red. Proposed row (tabs):
+  `src/database/handler.cc  mutex  (lock_guard lk|unique_lock spares_lk)\(spares\.mutex\)  allow  2  Region's spares
+  (released 64 KiB blocks, process-wide): O(1) pop in block(), a bounded push/trim in release(); CPU only, no I/O,
+  never held across an await (footprint-residue A1)`. Option: widen the file set to that file and I add it.
 
 ## Evidence
 
