@@ -1,6 +1,6 @@
 # ca-replace-test-races: journal
 
-State: waiting on jobs (evidence round at c4c69e515; ids follow)
+State: waiting on jobs 261230-174452-649b26 261230-174458-2bddd1 261230-174505-980c99 261230-174511-0447df 261230-174529-eeab04 261230-174535-0c472e (evidence round at c4c69e515)
 Quest: .campaign/xapiand/quests/ca-replace-test-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -27,8 +27,8 @@ stream was refused. Only the last 40 log lines survive, so what held node1's kee
 Options: (1) a product quest: find what holds a shard leader's keepalive during a 64 MiB stream under
 TSan (x7-loop-stalls, log-full-turn's turn bound), with a TSan repro; (2) the case resends a stream
 refused not_leader after a leadership move it can see (a narrowing of "sent once": the lead's call).
-Recommendation: (1). The probe job below runs stall-control 20x under local ASan load to say whether
-it reproduces outside TSan.
+Recommendation: (1). Probe 261230-174610-db3ba2 (pending) runs stall-control 20x under local ASan load,
+beside rotate-stall and slow-stream, to say whether it reproduces outside TSan.
 
 ## A1: each failing case's cause (file:line at master 591c7c8b2)
 
@@ -46,8 +46,8 @@ Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generat
 
 | Criterion | Evidence |
 |---|---|
-| A1 | the table above (CI logs); local repro at master's test file: probe job below |
-| A2 | jobs below |
+| A1 | the table above (CI logs); local repro at master's test file: probe 261230-174603-daccd7 (pending) |
+| A2 | 20x each under ASan+UBSan Debug -O1, ctest -j4 (all pending, after build 261230-174438-17602e): 261230-174452-649b26 (live, live-file, partition-K3/K5, cold-resigning), 261230-174458-2bddd1 (cold-trusting, crash-K1..K4), 261230-174505-980c99 (crash-K5/K6, crash-save, blip), 261230-174511-0447df (down-during, down-before, late-save, quorum-loss-trusting, partition-through-settle); check_pair_rule at the fix 261230-174535-0c472e, fails-without at the mutant bbfa6d905 (branch mutant/ca-replace-test-races/pair-rule, each pass judged as one instant) 261230-174529-eeab04 |
 | A3 | Blocked on, stall-control |
 | A4 | CI at the landed commit |
 
