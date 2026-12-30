@@ -40,6 +40,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (261230-144851-51bd7d and 261230-144748-61aaff build every test since 696129 turned BUILD_TESTS on; the second
   timed out building, invalid).
 
+- A2 on the quest branch (4f9374319), the lead's Blocked-on rulings applied: one predicate `deferred` (shard.cc,
+  busy or not_available) for every step after a logged write; Shard::commit_writes (busy/not_available commit:
+  autocommit scheduled whatever the flags, `schedule_autocommit(shard, asked)`); finish_write's refresh steps
+  (caught_up, fresh) in one try under it; DatabaseHandler::commit(bool writes) (no copied loop): DocIndexer::commit
+  passes true, the explicit commit view keeps false (busy is truthful there: it applied nothing).
+  tests/test_turn_deadline.cc, one test per site: RESTORE ?commit busy (draft's), RESTORE ?commit past its deadline,
+  commit=true write under DB_DISABLE_AUTOCOMMIT with a busy commit, refresh=true with a busy refresh (two holders,
+  FIFO turn), ack=none plus refresh with a late apply (ShardApplication::applied hook holds the group's apply).
+  Iteration job 261230-160032-34fcc8 (probe, ASan).
+
 ### A1: the writes that differ (probe 261230-140247-693afb)
 
 All 396 differing ids belong to RESTOREs answered 503; every one applied (the dump holds what it wrote). PUT,
@@ -53,30 +63,15 @@ CI run 52748894864 fits: dump 650 more than the model = 13 x 50, and its first r
 
 ## Next
 
-1. Lead: rule the Blocked-on items. With the files: cherry-pick probe 159511fba (fix) and b1c8c39ce (test) to the
-   quest branch, sweep the class sites below, evidence round, push for A3.
+1. Iteration 261230-160032-34fcc8 green, then mutants as refs (one per site), the probe branch merged at the fix,
+   evidence round, push.
 
 ## Blocked on
 
-1. Files (lead): the A2 fix is in src/database/handler.cc and handler.h (DocIndexer::commit calls the commit;
-   held by active footprint-residue) and src/database/shard.cc and shard.h (Shard::finish_write's busy fallback;
-   held by planned blob-read-at-catchup). Nothing in pool.{h,cc} is on the path: turn_deadline is right, its caller
-   answers wrong. Draft: probe branch 159511fba, +40 lines (Shard::commit_writes, DatabaseHandler::commit_writes,
-   DocIndexer::commit calls it). Recommendation: add the four files to this quest's set (handler.cc: one new method
-   beside DatabaseHandler::commit and one call changed, coordinate with footprint-residue).
-2. Decision (lead): the row's failures. Truthful busy 503s remain under the 8 s budget on arm64 ASan: CI run
-   52748894864 had 11 search busy 503s and 1 put, 1 replace busy 503 before the SIGTERM; no answer fix removes
-   them. 65b5cd846 counts a busy 503 (write or search) as no failure, and checks a busy write as not applied
-   (stricter than the quest's "unacknowledged"). Recommendation: accept, per D-request-deadline (busy is the honest
-   answer under load). Other path: keep searches strict and find why a turn is held over 8 s on arm64 ASan
-   (2,460 docs in 300 s there vs 140,003 on macOS ASan): a performance quest.
-3. Class (one line): once a request's write applied, no later wait's busy or not_available becomes its answer.
-   Sites: Shard::finish_write's commit (handled; its autocommit fallback no-op under DB_DISABLE_AUTOCOMMIT: fixed by
-   the draft), DocIndexer::commit (RESTORE ?commit and refresh: the defect, fixed by the draft), Shard::finish_write's
-   fresh() for refresh=true (take_turn busy after the apply: a 503 for an applied write, not fixed) and its
-   caught_up() for ack=none plus refresh (not_available after the write was logged, not fixed). Recommendation: the
-   same rule at both (the write stands; a read refreshes a dirty shard first, Q-F27 (a)); a ruling on the answer
-   (200 vs 504) is the lead's: it is user-visible.
+1. Files (lead): src/database/shard.cc is blob-read-at-catchup's; this branch edits it (finish_write near :2105-2175,
+   their hunk is the read path near :1538). The lead adds shard.cc to whichever quest lands second.
+2. Docs (lead): docs/mechanisms/request-deadline.md should state the rule (a logged write's later waits never become
+   its answer); it is outside the set. Recommendation: add it to the set, one paragraph.
 
 ## Evidence
 
