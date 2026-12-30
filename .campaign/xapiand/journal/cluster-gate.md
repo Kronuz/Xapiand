@@ -1,6 +1,7 @@
 # cluster-gate: journal
 
-State: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
+State: working: VM checklist harness error (job 261230-111329-0a2b58: node2, node3 never answered GET / at d9f5b7107)
+  Before: waiting on jobs 261230-110812-d84368 to 261230-110910-8510d4 (68 kill9 and SIGSTOP reruns at Xapiand:9455e9abb, report "Jobs") and the fuzz 261230-043708-9be12a to 261230-043735-4d2052
   Also (lead): Linux build 261230-111051-06ca35 (405cb1 was OOM-killed, cc1plus) and its 22 partition/power-loss dependents rerun at d9f5b7107 (ids in .scratch/xapiand/lead/cg-rerun2.txt; `campaign job list` shows them).
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
