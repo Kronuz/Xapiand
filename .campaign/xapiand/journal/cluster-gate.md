@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at 7ab3fd24a; ids follow): the 63 kill9/SIGSTOP reruns cancelled by the head move; VM tiers wait on quest umask-state-dirs (F4)
+State: waiting on jobs 261230-153343-98a331 .. 261230-153457-0161b2 (the 63 kill9/SIGSTOP reruns, list in ~/.scratch/xapiand/lead/cg-rerun3.txt; evidence round at 7ab3fd24a); VM tiers wait on quest umask-state-dirs (F4)
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
