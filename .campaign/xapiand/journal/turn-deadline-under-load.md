@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: ready for review at 6ad36c3e3 (A2 mutants failed as required; t7 00c789 zero differing writes; tight probe 63a5b2 pending)
+State: in review at b8d8c2ead (master merged: linearizable-get-rejected's shard_group change); the evidence passed at 6ad36c3e3 reruns at the reviewed head
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
