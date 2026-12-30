@@ -7,8 +7,9 @@
   it with exit 0 (the journal's PosixIO refuses a group-writable directory, so without the fix it exits 78);
 - private: every directory and file it created under its data directory, that directory included, has no group or
   other write bit after the start, the PUT and the stop;
-- refused: a data directory the user made 0775 before the first start is still refused with the library's message,
-  and its mode is left as the user set it.
+- refused: a journal directory the user made 0775 before the first start (`.xapiand/root`, in a data directory
+  also made 0775) is still refused with the library's message, the node exits 78, and both keep the user's mode.
+  The journal refuses its own directories only: a 0775 data directory alone starts, as it did before the fix.
 
 Prints an `ok` or `FAIL` line per check and exits 1 when one fails.
 
@@ -120,17 +121,22 @@ def user_directory(path: str, mode: int) -> None:
         os.chown(path, nobody.pw_uid, nobody.pw_gid)
 
 
-def shared_writable(data: str, include_root: bool) -> list[str]:
-    """Every path under `data` (and `data` itself with `include_root`) with a group or other write bit."""
-    found = []
+# Paths every node makes by its first PUT's end: the walk below must have reached them.
+EXPECTED = (".xapiand", ".xapiand/root", ".xapiand/groups", "umask")
+
+
+def shared_writable(data: str, include_root: bool) -> tuple[list[str], int]:
+    """Every path under `data` (and `data` itself with `include_root`) with a group or other write bit, and how many
+    paths were checked; an expected path that is missing counts as found."""
     paths = [data] if include_root else []
     for root, dirs, files in os.walk(data):
         paths += [os.path.join(root, n) for n in dirs + files]
+    found = [f"{name} missing" for name in EXPECTED if os.path.join(data, name) not in paths]
     for path in paths:
         st = os.lstat(path)
         if not stat.S_ISLNK(st.st_mode) and st.st_mode & 0o022:
             found.append(f"{os.path.relpath(path, data)} {stat.S_IMODE(st.st_mode):04o}")
-    return found
+    return found, len(paths)
 
 
 def started_and_private(binary: str, work: str, umask: int, private: bool) -> None:
@@ -145,7 +151,7 @@ def started_and_private(binary: str, work: str, umask: int, private: bool) -> No
         ok = check(f"umask {case}: the node starts and answers GET /", node.ready(), node.process.poll())
         if ok:
             put = node.placed("PUT", "/umask/1?commit", json.dumps({"kept": case}))
-            ok = check(f"umask {case}: PUT /umask/1 is stored", put[0] in (200, 201), put[0])
+            ok = check(f"umask {case}: PUT /umask/1 is stored", 200 <= put[0] < 300, put[0])
             got = node.placed("GET", "/umask/1")
             ok = (
                 check(f"umask {case}: GET /umask/1 reads it back", got[0] == 200 and case.encode() in got[1], got[0])
@@ -157,27 +163,32 @@ def started_and_private(binary: str, work: str, umask: int, private: bool) -> No
     text = node.text()
     ok = check(f"umask {case}: no journal directory is refused", REFUSAL not in text, REFUSAL in text) and ok
     if private:
-        found = shared_writable(data, node_made) if os.path.isdir(data) else ["no data directory"]
-        ok = check(f"umask {case}: nothing created has a group or other write bit", not found, found or "none") and ok
+        found, walked = shared_writable(data, node_made) if os.path.isdir(data) else (["no data directory"], 0)
+        label = f"umask {case}: nothing created has a group or other write bit"
+        ok = check(label, not found, found or f"none of {walked} paths") and ok
     if not ok:
         print(text[-3000:])
 
 
 def refused(binary: str, work: str) -> None:
     data = os.path.join(work, "data-user-0775")
+    root = os.path.join(data, ".xapiand", "root")
     user_directory(data, 0o775)
+    user_directory(os.path.dirname(root), 0o755)
+    user_directory(root, 0o775)
     node = Node(binary, work, "user0775", 0o022, data)
     try:
         if node.ready():
             node.placed("PUT", "/umask/1?commit", json.dumps({"kept": "no"}))
     finally:
-        node.stop()
+        code = node.stop()
     text = node.text()
-    ok = check(
-        "a user-made 0775 data directory is refused with the library's message", REFUSAL in text, REFUSAL in text
-    )
-    mode = stat.S_IMODE(os.stat(data).st_mode)
-    ok = check("the user-made data directory keeps its mode 0775", mode == 0o775, f"{mode:04o}") and ok
+    ok = check("a user-made 0775 journal directory is refused with the library's message", REFUSAL in text, code)
+    ok = check("the refused node exits 78", code == 78, code) and ok
+    for path in (data, root):
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        name = os.path.relpath(path, work)
+        ok = check(f"the user-made {name} keeps its mode 0775", mode == 0o775, f"{mode:04o}") and ok
     if not ok:
         print(text[-3000:])
 

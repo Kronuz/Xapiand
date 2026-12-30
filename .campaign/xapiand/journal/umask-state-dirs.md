@@ -12,15 +12,20 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Fix: `::umask(::umask(0) | 022)` first in `main()` (src/main.cc), Xapiand:0bc550680. Test
+  tests/test_umask_http.py (glob-registered as test_umask_http; `--only started,private,refused`).
+  Note docs/mechanisms/state-directories.md.
+- Probe 261230-134458-7b66da (test at Xapiand:e345cbce9, no fix) cancelled by the tool when the head
+  moved; probe 261230-134955-39daec at the fix builds the slot and runs the whole test.
 
 ## Next
 
-1. <step>
+1. When the probe passes: mutant commits (fix reverted; A3: usedir chmods the data directory),
+   then the evidence round.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +48,14 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 What else the process creates, checked: `--pidfile` and `--logfile` open 0644, `--dump`'s output
+  0600, `control.sock` is chmod-ed 0600 and the state directory 0700: the umask changes none of them.
+  Only `XAPIAND_ENGINE_CENSUS`'s file (fopen, a development aid) loses group write under 002. No docs
+  name a group-writable path, so nothing is under Blocked on.
+- R2 The umask ORs 022 into the inherited one (077 stays 077) rather than setting 022: it only removes
+  what the journal refuses.
+- R3 A3 runs under umask 022, so the refusal it sees is the user's 0775 directory alone. Its
+  fails-without mutant chmods the data directory in `usedir` (the per-site widening the contract
+  forbids): both A3 lines must FAIL there.
+- Tool: `campaign brief umask-state-dirs` hangs (no output, killed at 100 s by timeout, exit 124),
+  from the worktree and the home; the journal's Evidence is written from `campaign job show`.
