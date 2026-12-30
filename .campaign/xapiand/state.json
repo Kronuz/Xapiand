@@ -36665,6 +36665,20 @@
       ],
       "landed": [],
       "lenses": [],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-29T23:45:26",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-29T23:45:26",
+          "by": "lead",
+          "closed": "the contributor has finished; the lead applied the ruling (D244)",
+          "id": "msg-1",
+          "text": "lead: (a) taken, D244. A2 is amended to the Builder's share (at least 10 MiB below master's median); bcd25d's 171.0 to 159.9 meets it. The msgpack pools go to msgpack-map-pool-footprint and the Region to footprint-residue."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -36672,7 +36686,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T21:12:01",
+      "updated": "2026-12-29T23:47:35",
       "worktree": "../Xapiand-wt/xapiand/footprint-regression"
     },
     "footprint-residue": {
