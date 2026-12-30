@@ -5,32 +5,33 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A node whose group journal is stale (restored from an older copy of `.xapiand/groups`) refuses to start with a
+message that names what it found and the remedy for it. Today the `group_fenced` handler at
+src/cluster/membership_root.cc:1307-1313 tests `groups_.holds(Groups::legacy_root_group)`, which every current data
+directory with an index satisfies (an index is group 1), so a stale journal is refused with the pre-D2 layout text
+and its DUMP/RESTORE remedy. Found by cluster-gate (F3, the A13 stale-journal probe, gate_stalejournal_probe.py at
+Xapiand:2be9db932). The refusal itself is right and stays: the node exits 65 and no index file changes.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The legacy-layout message only for a directory that really holds the pre-D2 layout (the root's records at
+  group 1 with no row for group 0, or whatever test tells the two apart exactly), and a stale journal refused with
+  its own message: a test for each, failing without the fix (a FAIL line).
+- A2 The stale-journal probe at the head: exit 65, every file outside the journal byte-equal, the new message.
+- A3 [ci] CI green at the landed commit (build-test is CI's).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+The refusal's text and exit status (65) are user-visible; the status stays.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead: wording only plus the test that tells the two cases apart; no change to what is refused.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the whole quest (implementation, Sonnet or Opus, medium).
