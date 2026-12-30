@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: ready for review (fix 2e8125e90: the Builder on the heap; second step's split 356e20 still queued)
+State: waiting on jobs 261229-212146-0188e0 261229-212155-bcd25d 261229-212157-fe0030 261229-201616-70bc40 261229-201619-356e20 (fix build, A2+A3 strict, suite; second step split)
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
