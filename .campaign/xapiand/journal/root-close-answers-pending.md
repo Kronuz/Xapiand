@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: ready for review at 6a1869a9f (fix round 1: F1, N1-N4)
+State: working: suite fixes (waits census, ca_replace not_leader)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
