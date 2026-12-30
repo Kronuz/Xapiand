@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: blocked on lead: the A2 fix's files (src/database/handler.{h,cc}, shard.{h,cc}) and the row's busy ruling
+State: working: A2 on the quest branch
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
