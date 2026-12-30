@@ -21886,17 +21886,45 @@
       "files": [
         "tests/cluster/test_ca_replace.py"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T11:42:03",
+          "ci": {
+            "commit": "554970206be3cba9ca202d0f0d31fb929ff95ce5",
+            "runs": [
+              52779569509
+            ]
+          },
+          "commit": "a9f6f2016932ad31e875237c8f68c4a8cdabe2ff",
+          "criteria": {
+            "A1": "CI green at 554970206be3",
+            "A2": "manual: the lead read FreeBSD master run 52748894858: tests 311, 316 and 317 fail on \"PermissionError: [Errno 13] Permission denied: '/home/runner/work/Xapiand/Xapiand/build/tests/cluster/ca-one.<pid>.pem'\", the path 8f2e0a87e moves into the case's directory"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "554970206be3cba9ca202d0f0d31fb929ff95ce5",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "68131fcf3986bcbec14e1910d390d6df61c3c288",
+          "reason": "",
+          "tested": "f7939e9dee11ac6b6abefe5a650267bc309dd699"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
-      "updated": "2026-12-30T09:15:55",
-      "worktree": "../Xapiand-wt/xapiand/ca-replace-root-perm"
+      "updated": "2026-12-30T11:42:22",
+      "worktree": ""
     },
     "catalog-post-lifetime": {
       "accepted": {
