@@ -65811,6 +65811,36 @@
       "updated": "2026-11-23T06:01:11",
       "worktree": ""
     },
+    "stale-journal-refusal": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/membership_root.cc",
+        "src/cluster/membership_root.h",
+        "tests/cluster/test_stale_journal*"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "root-close-answers-pending"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A stale journal's refusal names the stale journal, not the pre-D2 layout",
+      "updated": "2026-12-30T04:43:16"
+    },
     "stash-claim-hint-d64": {
       "accepted": {},
       "after": [],
