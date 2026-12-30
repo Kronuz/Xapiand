@@ -20083,6 +20083,19 @@
       "id": "msg-1570",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:7e71b67 (dotfiles:98856e6), quest live-work; worker restarted. 1. A contributor's uncommitted work reads as working for the whole quiet_for (CAMPAIGN_IDLE) when it changed after the quest's last job ended, not only 15 minutes; .scratch/ is no work. 2. The to-do mail runs one look at a time under a lock and reloads state once it holds it, so a slow look no longer mails a closed item again (Xapiand msg-1555). No action. Still in flight: drain-backfill (last fix round) then drain-outside-holds, for the idle light slots behind drains; job-code-identity (one definition of the files a job reads)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T06:10:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T06:10:59",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-backfill landed (agent-campaign:83ab43a); waiting for campaign-v3's install",
+      "id": "msg-1571",
+      "notice": "skill landed 83ab43a4d4a9d74e5852fcee1bfacafc8d4f130d",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:83ab43a campaign: land drain-backfill (#77)"
     }
   ],
   "pins": [
