@@ -12,15 +12,27 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Cause (A1, by reading): a read=linearizable get runs Shard::engine_for_read (src/database/shard.cc:1627) ->
+  ShardEndpoint::caught_up (src/database/pool.cc:445) -> caught_up(ShardGroup&) (src/database/shard_group.cc:1112),
+  which caught only consensus::closed and rethrew consensus::rejected raw; catch_http_errors
+  (src/server/http_utils.h:146, std::exception) answers it 500 "consensus call rejected". read_caught_up (the ready
+  point's) mapped NotLeader/NotReady only. At the consensus pin (1f288fc) a read is refused only Busy, NotLeader,
+  NotReady or DuplicateRequest (core_reads.h). Which one F1 hit: probe job 261230-044202-d38543 at fee31f6cc (the
+  reason named in the error, status unchanged).
+- Fix (uncommitted at this entry): read_refusal(reason, leader) in shard_group.cc/.h, the one mapping both barriers
+  use: NotLeader/NotReady -> NotLeader (busy, 503, relayed as not_leader); Busy/LogFull/LeaderMustTransfer -> busy
+  (503; every 503 gets Retry-After, search_views.cc:4352); the rest errc::internal naming the reason.
+- Test: tests/test_linearizable_rejected.cc (each reason through read_refusal and catch_http_errors; both barriers
+  at a replica of a 3-voter group whose peers never answer -> NotLeader 503). Iterating its build in the worktree.
 
 ## Next
 
-1. <step>
+1. Build and run test_linearizable_rejected locally; commit fix + test; State "ready for review"; submit A2
+   (test at head) + A2 fails-without (test at fee31f6cc, the probe commit, with the test file), A3 (f1_repro at head).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +55,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 One mapping (read_refusal) for both read barriers (lead msg: one place). NotReady at a read is NotLeader,
+  as read_caught_up already answered: the relay's not_leader retry then answers 503 with Retry-After.
+- R2 refusal_kind (shared with propose_entry) counts LeaderMustTransfer as passing, per the quest's list; at the pin
+  no proposal or read is refused with it, so writes change in name only. reject_reason names every reason.
+- R3 Class: a consensus refusal of a group call reaching HTTP unmapped. Sites checked: read_caught_up and caught_up
+  (fixed), propose_entry (mapped already), propose_aborts (swallowed by design), the root's read/applied
+  (membership_root.cc:761, 825: any exception -> no leader / nullopt).
