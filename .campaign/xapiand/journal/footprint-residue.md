@@ -26,15 +26,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   261230-043443-ab7c39 (head), then exclusive measure jobs 261230-043500-7eca27 (rounds 1-2), 261230-043506-33e78c
   (3-4), 261230-043513-08e7ff (5-6); `linux/dry.sh` is their 1,000-document dry run (passed under quiet light,
   04:42: rows for the three arms, VM 36 GiB free).
+- Round 3 (place the ~16 MiB): A/B tables in docs/perf/footprint-regression.md "The Region" (Xapiand:16c10d5f9).
+  vmmap probe 261230-071345-5b952e (3 arms, 3 rounds, every 2 s): the peak comes during the load; at the sampled
+  maxima MALLOC_MEDIUM dirty is 14.9-50.0 MiB at e586 and 34.8-76.2 at head, SMALL 61.9-84.6 against 63.8-74.8,
+  TINY+NANO 11-13 against 5-7: the gap is medium-zone pages, and medium dirty swings ~40 MiB within a run.
+- CI 52729522188 at 5565920c8 failed: (a) async_check --strict, two unclassified mutex hits in my Region fix
+  (handler.cc:3217 `lock_guard lk(spares.mutex)`, :3299 `unique_lock spares_lk(spares.mutex)`): the row belongs in
+  harness/async_allowlist.tsv, outside the file set (Blocked on); (b) ASan cluster_ca_replace_process partition-K5 and
+  cold-resigning: cluster CA tests, off this quest's code; master's CI 52587402816 failed the same family
+  (rotate-stall), so pre-existing.
 - Not pushed: CI run 52729522188 is in progress at 5565920c8 (the lead's push); a journal push would cancel it.
   Push with the doc commit that carries the tables.
 
 ## Next
 
-1. When the A/B 261230-042856-b84da6 ends: its table (footprint, RSS, docs/s, p50/p99, paired ratios against master
-   and e5864abe0: `python3 summ.py abs-a2 wiki e586=x head=x master=x` in the scratch dir) into "The Region".
-2. When the Linux measure jobs end: memory.peak and anon max per arm into "The Region".
-3. When 261230-021457-acae2f ends: its interim rows (Region only, master vs 7311eadd5).
+1. When MSL probe 261230-071348-e665f7 ends (e586, master, head; 2 rounds): live MiB by site and by size class at the
+   peak snapshot (`msl_cmp.py`, `msl_zone.py` in the home's ~/.scratch/xapiand/footprint-regression/).
+2. When 261230-072445-ec1810 ends (e586 and head, plain / MallocAggressiveMadvise=1 / MallocMediumZone=0, 5 rounds):
+   is the gap freed-dirty medium pages (it closes under madvise) or live bytes (it stays)?
+3. Then: a fix in handler.{h,cc} with a bound test and mutant, or Blocked on with the numbers and options.
 
 ## Blocked on
 
