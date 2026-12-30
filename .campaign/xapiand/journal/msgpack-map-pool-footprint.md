@@ -1,6 +1,6 @@
 # msgpack-map-pool-footprint: journal
 
-State: ready for review
+State: waiting on jobs 261230-011145-0e5d77 261230-011150-2d5dbd 261230-011205-83c3e6 261230-011209-4d7dc9
 Quest: .campaign/xapiand/quests/msgpack-map-pool-footprint.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -19,15 +19,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   zone takes requests up to 32 KiB (`zone.c` probe), so these chunks are small-zone; the medium growth is not
   placed yet: probe job 261229-235456-59fd31 (malloc requests over 32 KiB by caller, DYLD interposer
   `medlog.dylib`) queued.
-- Fix drafted: the pool follows the map's capacity (first chunk for max(capacity, size) keys, no 8-key floor;
+- Fix at msgpack:9da6dbd (pushed): the pool follows the map's capacity (first chunk for max(capacity, size) keys, no 8-key floor;
   one chunk per capacity growth, for the keys it adds and the new bucket array; an unforeseen request gets a
   chunk of its own and the bump keeps its room). A1 test `pool_bound_after_document` in test/alloc_test.cc.
 
 ## Next
 
-1. Build and run alloc/map_pool tests and the sizes probe (queued light hold); read the medium probe.
-2. Commit; mutant branch restoring the 8-key floor; queue A1 (+fails-without), A2 strict bench at c3a7b36 and head, A3 suite.
-3. Docs (map-pool.md, ARCHITECTURE.md, CHANGELOG.md).
+1. Read the jobs; fill Evidence and Result with the A2 ratios; read probe 261229-235456-59fd31 (medium-zone requests by caller).
 
 ## Blocked on
 
@@ -44,7 +42,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261230-011145-0e5d77 (msgpack_alloc at 9da6dbd); fails-without 261230-011150-2d5dbd (floor-8 mutant) |
+| A2 | 261230-011205-83c3e6 (strict, c3a7b36 vs 9da6dbd, 5 rounds) |
+| A3 | 261230-011209-4d7dc9 (suite) |
+| A4 | CI on the pushed branch |
 
 ## Result
 
@@ -54,4 +55,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- No 8-key floor even for maps built by puts: their first chunk follows MSGPACK_MAP_INIT_SIZE (4) and grows in
+  the entries' 1.5 steps; costs allocations on put-built maps (A2's build row decides).
+- `MSGPACK_POOL_MIN_KEYS` removed: a bake-off knob, unused by Xapiand (grep of src/, CMake).
+- A1's bound uses a 1,024-key map's measured per-key cost, not sizeof(Body) (private), and subtracts what a
+  kept part holds of its document outside the pool (zone object, the root's control block via the weak parent).
+
+- msgpack:9da6dbd: decoded maps, bytes held by malloc (macOS) at c3a7b36 -> 9da6dbd: 1 key 5,120 -> 800; 5 keys
+  5,120 -> 3,584; 8 keys 5,120 -> 5,120; 16 keys 10,240 -> 10,240 (probe `sizes.cc`, `mk.sh` in the scratch dir).
+  Puts into a new map: 1,000 puts 9 -> 17 allocations, 691 -> 781 KB held (capacity steps of 1.5).
+- Mutant branch mutant/msgpack-map-pool-footprint/floor-8 (msgpack:39c97bd, pushed): the first chunk for max(8,
+  capacity) keys.
+- A2 script: ~/.scratch/xapiand/msgpack-map-pool-footprint/ab.sh + ab_sum.py (both commits built with the same
+  flags against deps/ copied from a configured build).
