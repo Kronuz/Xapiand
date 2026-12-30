@@ -16,12 +16,13 @@ checked too.
 
 ## Acceptance criteria
 
-- A1 The cause named at file:line: which RejectReason the 201 answers carried (log it or probe it) and the path
-  that let it reach the client as 500.
+- A1 [artifact] The cause named at file:line: which RejectReason the 201 answers carried (log it or probe it) and the path
+  that let it reach the client as 500. Evidence: the journal's diagnosis, from probe 261230-051020-bbdc01 at the reason-naming commit Xapiand:fee31f6cc (the head answers 503 there, so the probe cannot repeat at the landed code).
 - A2 A test that drives a linearizable read into each reject a retry can clear and expects its 503 (or routed
   answer), failing without the fix (a mutant or the fix reverted, with a FAIL line).
-- A3 F1's repro (the kill9 seed 1 run of 261230-010240-48df13, gate_faults.py) at the head: zero 500s, every
-  linearizable get a 200, 404 or 503.
+- A3 F1's repro (the kill9 seed 1 run of 261230-010240-48df13, gate_faults.py) at the head: every
+  linearizable get a 200, 404 or 503, none a 500. Other reads' 500s are printed, not judged here: a prefix read's
+  "record ends before its locator's size" at a restarted replica is blob-read-at-catchup's.
 - A4 [ci] CI green at the landed commit (build-test is CI's).
 
 ## Contracts
