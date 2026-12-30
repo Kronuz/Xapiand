@@ -5,32 +5,38 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A `read=linearizable` get or search whose read barrier the shard's consensus group rejects answers what the
+reject means: a reject a retry can clear (NotLeader, NotReady, Busy, LogFull, LeaderMustTransfer) is a 503 with
+Retry-After (or the routed answer of the leader it names), and one it cannot is a named error with a 4xx or 5xx
+that says which; none reaches the client as a raw 500 "consensus call rejected". Found by cluster-gate (F1, job
+261230-010240-48df13 at the gate head): 201 linearizable gets answered 500 in a 40 s kill9 run, the first at
+6.6 s, before the first fault at 9.2 s. `read_caught_up` (src/database/shard_group.cc:813) maps only NotLeader and
+NotReady and rethrows the rest; the other caller of the barrier (src/database/pool.cc:456, `caught_up`) is to be
+checked too.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The cause named at file:line: which RejectReason the 201 answers carried (log it or probe it) and the path
+  that let it reach the client as 500.
+- A2 A test that drives a linearizable read into each reject a retry can clear and expects its 503 (or routed
+  answer), failing without the fix (a mutant or the fix reverted, with a FAIL line).
+- A3 F1's repro (the kill9 seed 1 run of 261230-010240-48df13, gate_faults.py) at the head: zero 500s, every
+  linearizable get a 200, 404 or 503.
+- A4 [ci] CI green at the landed commit (build-test is CI's).
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+The HTTP status a linearizable read answers when its barrier is rejected. No wire or consensus change: the
+mapping is Xapiand's.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead: a reject a retry can clear is a 503 with Retry-After, the same as NotLeader today.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+T1 the whole quest (implementation, Opus, high).
