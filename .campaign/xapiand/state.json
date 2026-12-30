@@ -36675,6 +36675,39 @@
       "updated": "2026-12-29T21:12:01",
       "worktree": "../Xapiand-wt/xapiand/footprint-regression"
     },
+    "footprint-residue": {
+      "accepted": {},
+      "after": [
+        "msgpack-map-pool-footprint",
+        "footprint-regression"
+      ],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "CMakeLists.txt",
+        "docs/perf/footprint-regression.md",
+        "tests/test_handler*"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "C-wiki's footprint back in e5864abe0's range",
+      "updated": "2026-12-29T23:44:32"
+    },
     "format-14-kv": {
       "accepted": {},
       "after": [],
