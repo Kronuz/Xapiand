@@ -19823,6 +19823,19 @@
         ]
       },
       "text": "request-deadline landed: unlocks cluster-gate (until one-delete, request-deadline met: `campaign set cluster-gate status=active`); frees src/cluster/membership_root.h, src/cluster/membership_root.cc, src/cluster/node.h, src/cluster/node.cc, src/cluster/server.h, src/cluster/server.cc, src/cluster/joins.cc, src/manager.cc, tests/cluster/CMakeLists.txt, tests/cluster/test_cert_renewal.cc for root-close-answers-pending; frees tests/cluster/test_cluster_process.py, src/cluster/rpc.cc, src/cluster/rpc.h for routing-504-window"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:48:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:48:13",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1553",
+      "notice": "skill landed 419fd144ea0d7a415c508f571cee7aae09056016",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:419fd14 campaign: land slot-truth (#74)"
     }
   ],
   "pins": [
