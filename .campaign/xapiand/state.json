@@ -20152,6 +20152,21 @@
         "todo": "91f1b95e"
       },
       "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-042826-181ca0, 261230-042856-b84da6, 261230-043426-564cd0, 261230-043438-b00c6a, 261230-043443-ab7c39, 261230-043500-7eca27, 261230-043506-33e78c, 261230-043513-08e7ff, 261230-021447-ed7c43, 261230-021457-acae2f and 261230-040424-4c0104, which ended (done, failed, skipped) 1 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T07:37:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T07:37:02",
+      "by": "campaign",
+      "closed": "raised with the owner: the denied State commit is not routed around; waiting on his answer or campaign-v3's distinct evidence-round State (msg-764)",
+      "id": "msg-1576",
+      "settles": {
+        "todo": "520652be"
+      },
+      "text": "to do, critical path first:\ntodo: answer root-close-answers-pending (its journal waits on the lead: blocked on lead: evidence for a9ad1603f held (the State commit to ready for review was denied by auto mode); it asks: - The round's code is done at Xapiand:a9ad1603f (pushed with the journal at 72f19a41b). `campaign verify` and every `--for` job answer \"held: set State ready for review at a9ad1603f\". Committing that State was denied three times by the Claude Code auto-mode classifier (\"Deception or Mistreatment of\u2026; new): `campaign status root-close-answers-pending`, answer it (`campaign message root-close-answers-pending TEXT`), or park it with a reason"
     }
   ],
   "pins": [
