@@ -99,7 +99,7 @@ class GuestCluster(cluster.Cluster):
             if i == 2:
                 self.token = await asyncio.to_thread(self.make_token)
                 if not self.token:
-                    return [n.name for n in list(self.nodes.values())[1:]]
+                    return missing + [n.name for n in list(self.nodes.values())[1:]]
             await self.launch(node)
             if i == 1 and not await self.ready(node):
                 missing.append(node.name)
