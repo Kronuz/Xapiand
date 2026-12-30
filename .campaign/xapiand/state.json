@@ -20508,6 +20508,19 @@
       "id": "msg-1601",
       "notice": "skill landed c1762617bddaec1e5d11eac21e5a27f82c5b769b",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c176261 campaign: land check-inputs (#84)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:18:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:18:47",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-idle-trace landed (agent-campaign:b5df80a)",
+      "id": "msg-1602",
+      "notice": "skill landed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
     }
   ],
   "pins": [
