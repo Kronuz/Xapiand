@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-101405-12275e 261230-101417-f2e5fc 261230-101434-f3d60e (the Region's speed A/B)
+State: waiting on jobs 261230-123658-b63638 261230-123659-353232 261230-123659-3ff74c (the Region's speed A/B)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -59,14 +59,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   pin, level in an earlier probe); TurnLog::stage +1.0 (journal pin unchanged); misc +2.9; index builders +9.6 at
   the peak snapshot but -1.6 at the run's max (phase); journal maps -9.2 (file-backed).
 - Speed A/B of the Region site: exp Xapiand:04c5ff6bd (ref refs/exp/footprint-residue/heapdocs, never for landing:
-  prepares copy each document onto the default resource, so the Region stays empty), builds 261230-101405-12275e
-  (head fdbf7ee12) -> 261230-101417-f2e5fc, exclusive 261230-101434-f3d60e (head, e586, heapdocs; 7 rounds; out
+  prepares copy each document onto the default resource, so the Region stays empty), builds 261230-123658-b63638
+  (head fdbf7ee12) -> 261230-123659-353232, exclusive 261230-123659-3ff74c (head, e586, heapdocs; 7 rounds; out
   ~/.scratch/xapiand/footprint-residue/heap-r4; summary at the log's end).
 
 ## Next
 
 1. (It waits for every hold: a 12 h TSan light hold, job 261230-010625-b4daf7, runs until about 22:06, so a fresh
-   agent picks this up.) When 261230-101434-f3d60e ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
+   agent picks this up.) When 261230-123659-3ff74c ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
    bytes are" as the Region site's price (heapdocs/head footprint and docs/s), and into Blocked on.
 2. The map-pool site's speed: an A/B needs a msgpack branch reverting msgpack:6f010cc on 6893226 (not cheap: a pin
    build); footprint-regression's light run had the pin's step within noise (9,160 against 9,467 docs/s).
@@ -99,7 +99,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | 261230-042856-b84da6: head/master docs/s 0.992 (0.981-1.066), mix p50 1.031, p99 0.995, paired by round |
 | A4 | CI, after the push |
 
-Pending (no criterion, for the owner's decision): 261230-101434-f3d60e, the Region's speed A/B, after builds 261230-101405-12275e and 261230-101417-f2e5fc.
+Pending (no criterion, for the owner's decision): 261230-123659-3ff74c, the Region's speed A/B, after builds 261230-123658-b63638 and 261230-123659-353232.
 Other jobs: round 3's relief probe 261230-080259-89ce91 and its build 261230-080249-11d3b1, MSL 261230-071348-e665f7, both in the doc; probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
 master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
 
