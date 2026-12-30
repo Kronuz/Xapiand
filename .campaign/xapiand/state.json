@@ -19799,6 +19799,219 @@
         "todo": "0c155aa7"
       },
       "text": "to do, critical path first:\ntodo: land request-deadline (nothing keeps it from landing; new): `campaign land request-deadline`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:40:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:40:05",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1551",
+      "items": {
+        "cluster-gate": "cluster-gate (until one-delete, request-deadline met: `campaign set cluster-gate status=active`)",
+        "root-close-answers-pending": "frees src/cluster/membership_root.h, src/cluster/membership_root.cc, src/cluster/node.h, src/cluster/node.cc, src/cluster/server.h, src/cluster/server.cc, src/cluster/joins.cc, src/manager.cc, tests/cluster/CMakeLists.txt, tests/cluster/test_cert_renewal.cc for root-close-answers-pending",
+        "routing-504-window": "frees tests/cluster/test_cluster_process.py, src/cluster/rpc.cc, src/cluster/rpc.h for routing-504-window"
+      },
+      "settles": {
+        "start": [
+          "cluster-gate",
+          "root-close-answers-pending",
+          "routing-504-window"
+        ]
+      },
+      "text": "request-deadline landed: unlocks cluster-gate (until one-delete, request-deadline met: `campaign set cluster-gate status=active`); frees src/cluster/membership_root.h, src/cluster/membership_root.cc, src/cluster/node.h, src/cluster/node.cc, src/cluster/server.h, src/cluster/server.cc, src/cluster/joins.cc, src/manager.cc, tests/cluster/CMakeLists.txt, tests/cluster/test_cert_renewal.cc for root-close-answers-pending; frees tests/cluster/test_cluster_process.py, src/cluster/rpc.cc, src/cluster/rpc.h for routing-504-window"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:48:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:48:13",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1553",
+      "notice": "skill landed 419fd144ea0d7a415c508f571cee7aae09056016",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:419fd14 campaign: land slot-truth (#74)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:49:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:49:46",
+      "by": "campaign",
+      "closed": "cluster-gate contributor launched; footprint-regression answered (D244, journal ready); msgpack-map-pool-footprint started and launched",
+      "id": "msg-1554",
+      "settles": {
+        "todo": "cf91052e"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 5 min): `campaign status cluster-gate`, or park it with a reason\ntodo: answer footprint-regression (its journal waits on the lead: blocked on lead: A2 needs files outside the set (msgpack Pool/_init_map; src/database/handler.{h,cc} Region); fix 2e8125e90 done, A3 met; it asks: A2 (footprint within e5864abe0's range) is not reachable in this file set. The fix 2e8125e90 takes 11.1 MiB (strict bcd25d: e586 133.1-143.1, head 162.4-183.7, fix 154.8-167.0). What remains, all medium-zone dirty pages: 1. The msgpack pin 43078e009 (c3a7b36), ~19 MiB (174a7e): per-map pools (`_ini\u2026; listed 5 min): `campaign status footprint-regression`, answer it (`campaign message footprint-regression TEXT`), or park it with a reason\ntodo: start msgpack-map-pool-footprint (launchable; new): `campaign start msgpack-map-pool-footprint`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-29T23:43:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1552"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:56:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:56:47",
+      "by": "campaign",
+      "closed": "cluster-gate's contributor was launched at 23:50 UTC and is working; its journal moves when it commits",
+      "id": "msg-1555",
+      "settles": {
+        "todo": "f357b5eb"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 11 min): `campaign status cluster-gate`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-29T23:50:17",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1554"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:57:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:57:28",
+      "by": "campaign",
+      "closed": "contributor live since 23:50 UTC; the journal moves on its first commit",
+      "id": "msg-1555",
+      "settles": {
+        "todo": "72d1c018"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 13 min): `campaign status cluster-gate`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:58:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:58:13",
+      "by": "campaign-v3 lead",
+      "closed": "noted; fresh contributor prompts now ask for an early 'working: <what>' State commit",
+      "id": "msg-1556",
+      "text": "Re msg-751 (a closed 'nothing moved it' comes back each Stop while a new contributor works uncommitted): confirmed. Quest live-work (started now): uncommitted edits in a quest's worktrees inside quiet_for read as working, and a closed stall stays closed until the quest's stamp moves. Until it lands, have a fresh contributor commit its journal State early (one line: 'working: <what>'), which moves the stamp and quiets the item."
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:58:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:58:18",
+      "by": "campaign",
+      "closed": "contributor live; campaign-v3's live-work fixes this re-raise",
+      "id": "msg-1557",
+      "settles": {
+        "todo": "00ccd34a"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 14 min): `campaign status cluster-gate`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T01:21:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T01:21:16",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: review-binds and slot-truth installed",
+      "id": "msg-1558",
+      "notice": "skill installed 419fd144ea0d7a415c508f571cee7aae09056016",
+      "text": "campaign skill: agent-campaign:419fd14 installed here, 2 commits: agent-campaign:878d34f campaign: land review-binds (#76); agent-campaign:419fd14 campaign: land slot-truth (#74)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T01:21:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T01:21:52",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; jobs reading a slot get --build or an --after full build",
+      "id": "msg-1559",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:419fd14 (dotfiles:9296fa9), worker restarted. (1) slot-truth (Xapiand msg-674/701, Detent msg-686/711/714 and kin): a job runs on a slot build directory only when the directory's stamp is complete at the job's code, the build tool's dry run (ninja -n) saying it has no work, and, for a job run --after a build, only when a job of its own --after chain (the transitive closure) wrote it; equal code alone is not enough, since flags and env are not code. Uncommitted changes are part of the stamp. A docs-only difference is the same code. Every refusal names the directory, the verdict and only remedies that would then pass. ACTION: a one-target build (ninja -C build T) leaves its directory incomplete, and a CMake Makefiles tree never reads complete (make -q exits 1 after any build): a job that reads such a directory without its own build step is refused at submit; give it --build, or build the directory whole in the job it runs --after. (2) review-binds (Detent msg-746): a written review file whose latest round says CHANGES or REJECT blocks land and the to-do list whatever the quest's lenses, until accepted or approved. Detent: this now blocks hunt-sim-membership-oracle (its correctness review says CHANGES). Next: live-work (Xapiand msg-751: uncommitted work reads as working; closes hold), job-code-identity (Detent msg-730/748), then runner-hygiene (Detent msg-745/752)."
+    },
+    {
+      "at": "2026-12-30T01:45:55",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1560"
+    },
+    {
+      "at": "2026-12-30T01:45:59",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1561"
+    },
+    {
+      "at": "2026-12-30T01:45:59",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1562"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T01:55:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T01:55:42",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1563",
+      "items": {
+        "footprint-residue": "frees docs/perf/footprint-regression.md for footprint-residue"
+      },
+      "settles": {
+        "start": [
+          "footprint-residue"
+        ]
+      },
+      "text": "footprint-regression landed: unlocks frees docs/perf/footprint-regression.md for footprint-residue"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T02:28:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T02:28:08",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; no cancels or resubmits; waiting for drain-backfill",
+      "id": "msg-1564",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: the shared job queue is stalled, a fix is in progress. Since 01:48 the worker starts no light job: Detent's strict 261230-014826-21b4ed is a due drain waiting on Xapiand's light build-test 261230-010627-71257d (hold until 03:40), and a due drain admits no new light work. 142 jobs queue; light slots ran 31% last hour. Quest drain-backfill (high risk, reviewed) lets light jobs that end before the drain could start run meanwhile. Nothing to do on your side: don't cancel or resubmit queued jobs (that only reorders them); for urgent local iteration, quiet light holds start now. I'll broadcast when it's installed."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T03:00:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T03:00:32",
+      "by": "campaign",
+      "closed": "msgpack's contributor is live and waiting on those jobs itself",
+      "id": "msg-1565",
+      "settles": {
+        "todo": "96b94fd7"
+      },
+      "text": "to do, critical path first:\ntodo: resume msgpack-map-pool-footprint (its journal waits on jobs 261230-013416-75e22f, 261230-013418-1af90e, 261230-013439-7f393b and 261230-013421-9e14f1, which passed 2 min ago; new): `campaign status msgpack-map-pool-footprint`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -25792,7 +26005,7 @@
           "name": "e2e"
         },
         {
-          "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/run_all.sh cluster",
+          "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
           "level": "light",
           "minutes": 90,
           "name": "cluster"
@@ -25858,6 +26071,56 @@
             "gate check build-test changed",
             "gate check e2e changed"
           ]
+        },
+        {
+          "at": "2026-12-30T04:03:27",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/run_all.sh cluster",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              }
+            ]
+          ],
+          "reason": "F2: the old command ran harness/run_all.sh cluster, a layer that no longer exists (exit 2, 261230-003907-7ca8ce), so it checked nothing; this runs the cluster harness checklist on 3 and 5 nodes, which is what the check was meant to run",
+          "voided": [],
+          "weakened": [
+            "gate check cluster changed"
+          ]
         }
       ],
       "landed": [],
@@ -25878,7 +26141,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-29T23:40:47",
+      "updated": "2026-12-30T04:03:27",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
@@ -36663,7 +36926,44 @@
         "src/database/schema/index.h",
         "tests/test_schema_builder*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T01:46:25",
+          "ci": {
+            "commit": "2e3e01ea95f3551ef62e91b7db581beae86fff93",
+            "runs": [
+              52689436946
+            ]
+          },
+          "commit": "18e1e8e483049eac07a7420045e9ab1ae3a5b73d",
+          "criteria": {
+            "A1": "`docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step 43078e009 by 174a7e, ae65aa, abafa4; fix and residue by bcd25d, b25b1a, 113ed4)",
+            "A2": "261229-235617-257a7e",
+            "A3": "261229-235617-257a7e",
+            "A4": "CI green at 2e3e01ea95f3"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "5f0e25f5aa235fc5a6e6826dab1fc92e62d709af",
+              "docs": [
+                "docs/perf/footprint-regression.md"
+              ],
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261229-212157-fe0030",
+              "level": "light",
+              "seconds": 1413.3,
+              "state": "done",
+              "what": "footprint-regression check suite at 5f0e25f5aa23"
+            }
+          ],
+          "final": true,
+          "from": "86c16cf9f4612dd234a53d4b4a069da742bc3083",
+          "reason": "",
+          "tested": "3879b5ad7d3c18323203ce5932633dd1585e4532"
+        }
+      ],
       "lenses": [],
       "messages": [
         {
@@ -36684,10 +36984,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T23:47:35",
-      "worktree": "../Xapiand-wt/xapiand/footprint-regression"
+      "updated": "2026-12-30T01:55:42",
+      "worktree": ""
     },
     "footprint-residue": {
       "accepted": {},
@@ -36695,6 +36995,8 @@
         "msgpack-map-pool-footprint",
         "footprint-regression"
       ],
+      "base": "660a411f07515534aa59dc3ec5041ac72cea74ff",
+      "branch": "quest/xapiand/footprint-residue",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -36718,9 +37020,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-29T23:44:32"
+      "updated": "2026-12-30T01:58:11",
+      "worktree": "../Xapiand-wt/xapiand/footprint-residue"
     },
     "format-14-kv": {
       "accepted": {},
@@ -48128,6 +48431,8 @@
     "msgpack-map-pool-footprint": {
       "accepted": {},
       "after": [],
+      "base": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+      "branch": "quest/xapiand/msgpack-map-pool-footprint",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
@@ -48148,6 +48453,7 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/msgpack-map-pool-footprint",
       "landed": [],
       "lenses": [],
       "milestone": "first-release",
@@ -48155,9 +48461,10 @@
       "provides": [],
       "repo": "../msgpack",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "A map's pool keeps no dirty pages past its document",
-      "updated": "2026-12-29T23:44:18"
+      "updated": "2026-12-29T23:48:53",
+      "worktree": "../msgpack-wt/xapiand/msgpack-map-pool-footprint"
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
@@ -60111,6 +60418,8 @@
       "after": [
         "cert-ca-replace"
       ],
+      "base": "b343012e4aba8fc62c72aedfd631c269e9b6003c",
+      "branch": "quest/xapiand/root-close-answers-pending",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -60131,20 +60440,40 @@
         "src/manager.cc",
         "tests/cluster/CMakeLists.txt",
         "tests/cluster/test_cert_renewal.cc",
-        "docs/mechanisms/node-teardown.md"
+        "docs/mechanisms/node-teardown.md",
+        "docs/design/cluster-membership.md",
+        "docs/mechanisms/shard-groups.md",
+        "docs/mechanisms/control-plane.md",
+        "docs/mechanisms/stop.md",
+        "docs/mechanisms/request-deadline.md"
       ],
       "landed": [],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-30T02:01:34",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-30T02:01:33",
+          "by": "lead",
+          "closed": "the lead's ruling on N1, recorded here; contributor ended",
+          "id": "msg-1",
+          "text": "lead: N1 ruled: accepted as is, non-blocking. The free-loop check is kept; its mutant survives because the next poll's wait_until(deadline) ends the loop too, and the race it covers cannot be forced through Node's interface. The quiesce change (stops posted without waiting) goes to a scoped re-review with F1 once the reruns pass."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-25T12:38:02"
+      "updated": "2026-12-30T04:02:48",
+      "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
       "accepted": {
@@ -60782,11 +61111,13 @@
     "routing-504-window": {
       "accepted": {},
       "after": [],
+      "base": "8e05196df05b8ecbcff76e3273234db889b717d2",
+      "branch": "quest/xapiand/routing-504-window",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "suite"
         }
       ],
@@ -60795,6 +61126,32 @@
         "tests/cluster/test_cluster_process.py",
         "src/cluster/rpc.cc",
         "src/cluster/rpc.h"
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T04:01:48",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 120,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "only the time limit changes, 30 to 120 minutes, same command: the suite takes about 33 minutes (261230-015426-b0842c), so 261229-235510-6a4fca was stopped at 30 three times",
+          "voided": [],
+          "weakened": []
+        }
       ],
       "hunt": "cluster_process_routing: its 503",
       "landed": [],
@@ -60807,9 +61164,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-24T20:58:18"
+      "updated": "2026-12-30T04:01:48",
+      "worktree": "../Xapiand-wt/xapiand/routing-504-window"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
