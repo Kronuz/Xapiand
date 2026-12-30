@@ -1992,6 +1992,7 @@ if (BUILD_TESTS)
 		target_link_options(fuzz_index_path PRIVATE -fsanitize=fuzzer,address,undefined)
 		add_executable(fuzz_index_pattern
 			"${PROJECT_SOURCE_DIR}/tests/fuzz_index_pattern.cc"
+			"${PROJECT_SOURCE_DIR}/src/index_pattern.cc"
 		)
 		target_include_directories(fuzz_index_pattern PRIVATE "${PROJECT_SOURCE_DIR}/src")
 		target_compile_features(fuzz_index_pattern PRIVATE cxx_std_20)

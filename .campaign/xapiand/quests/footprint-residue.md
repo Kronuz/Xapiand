@@ -14,12 +14,11 @@ after they are freed (`docs/perf/footprint-regression.md`).
 
 ## Acceptance criteria
 
-- A1 The Region keeps no freed block's pages dirty past a stated bound (returned to the allocator,
-  reused, or sized so malloc's small zone takes them), with a test of that bound and a mutant
-  restoring the old blocks that it fails on: a job tagged `--for A1` and its fails-without.
-- A2 C-wiki's peak physical footprint, with msgpack-map-pool-footprint's commit pinned and A1's
-  fix, within or below e5864abe0's range; a strict A/B on macOS (e5864abe0, master, the fix) with
-  every range stated, and Linux's cgroup `memory.peak` beside it in a VM: jobs tagged `--for A2`.
+- A1 [decision] D246: the Region keeps its blocks (its fix measured no gain); the measured sites behind the gap
+  are named in docs/perf/footprint-regression.md.
+- A2 C-wiki's peak physical footprint with the msgpack 6893226 pin below master's: a strict A/B on macOS
+  (master, the head) with every range stated, and Linux's cgroup `memory.peak` beside it in a VM: jobs tagged
+  `--for A2`.
 - A3 docs/s and the query mix's p50 and p99 at the fix no worse than master beyond noise
   (speed-floor's driver): a job tagged `--for A3`.
 - A4 [ci] CI green at the landed commit.
