@@ -168,3 +168,86 @@ Scripts are in .scratch/xapiand/review-request-deadline-correctness/.
 - TSan (CI's). No TSan probe: none of the risks needed one. The cross-thread deadline arming was read, not run.
 - A held read through the control socket (the design lens's N18).
 - Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline correctness`.
+
+## Re-check (the C1 fix, Xapiand:399258f93)
+
+Commit: 399258f93
+Verdict: APPROVE
+Date: 2026-12-29
+
+Scope: `git diff 157341a98 399258f93 -- src tests docs` (one code commit, 399258f93), against C1, C2 and the
+journal's class "a read that ended by its bound reported as an empty or absent answer". The jobs ran at
+51bd621a8, which is 399258f93 plus the journal (`git diff 399258f93 51bd621a8 -- src tests docs CMakeLists.txt`
+is empty).
+
+### Evidence I relied on
+
+- 261229-153208-163e40, `paths_deadline`: exit 0. Its fails-without is 261229-153231-498ee2 (paths-empty,
+  a6daa3e45, which re-engages `found` in `Group::paths`): exit 8, `FAIL paths_deadline: node 1 answered a list of
+  0 paths for an unread root`.
+- 261229-153213-21f6ec, `join_record_unread`: exit 0. Its fails-without is 261229-153239-5a78c0 (join-no-ca,
+  07dc92da3, which restores `r ? r->signer() : nullptr`): exit 8, `FAIL join_record_unread`.
+- 261229-153318-da9494, my C1 probe at the fix: exit 0. Control reads 1 path at nodes 1 and 2. Held, it reads
+  nothing at both nodes in 301 ms. At 157341a98 the same probe failed.
+- The gate (261229-153255-32a8a5), the census (261229-153313-84280d) and the cluster check (261229-153322-d5d823)
+  all exit 0.
+
+### What I checked myself
+
+Read only. I submitted no new probe: the probe and the two mutants above settle the run-time questions.
+
+1. C1 is closed. Every caller turns nullopt into no answer:
+   - `RootRecords::paths` falls back to an empty `optional` when not leading (membership_root.cc:1617).
+   - `Group::paths` returns `found` unengaged when unread (:910-925).
+   - `ShardMap::answer` sends `done(nullopt, false)` (shard_map.cc:266-276).
+   - At the leader, `lookup_from` asks again because `again_after(paths)` is true, and ends nullopt at `until`
+     (:383-397, :302). A served RPC fails `unavailable` (:503-506), and the asker asks again until its bound.
+   - `ShardMap::paths` and `index_paths` pass nullopt through (:727-733, :770-781). So does `ServerMap`'s
+     `at_node` fallback (server.cc:777).
+   - The three named callers act on it. The pattern source throws `not_available` "try again shortly"
+     (search_views.cc:3235-3240). `move_schemas` throws, so the port stays closed (server.cc:666-668). The
+     start's registration returns false (pool.cc:2164-2167).
+   - No other production caller exists. `git grep` finds `RootRecords::paths` called only from shard_map.cc.
+     `ShardMap::paths` is called only from server.cc:666. `index_paths` is called only from search_views.cc and
+     pool.cc. The rest are tests and mocks.
+2. The site table is complete for root reads.
+   - `applied_until` has exactly four users: `index_at` (:859), `paths` (:910), `tombstones` (:939) and
+     `cluster_record` (:1011). Each now returns unknown or nullopt when unread.
+   - Every `run(` fallback (:1580-1791) is a no-answer value: unknown, nullopt, false, or "unavailable".
+   - The other bounded reads are also outside the class:
+     - The snapshot `read` sets leader 0 (not ready) when the read is ended (:771-773).
+     - The repair loop's `applied(..., stopping())` returns on nullopt and decides nothing (:1212-1223).
+     - The shard-group reads (`read_caught_up`, `caught_up`, shard_group.cc:807, :1118) throw. They never answer
+       empty.
+   - The other `cluster_record` users keep nullopt apart from a read record: `Joins::list` (joins.cc:245),
+     node.cc:360, :609, :623 and :661. They were checked in the last round and are unchanged.
+3. Removing `ShardMapView::indexes` is safe. `git grep` at 399258f93 finds no `.indexes(`, `->indexes(` or
+   `ShardMapView::indexes` in src, tests or docs, and no Lua file mentions it. `test_feed_cache_root_keys.cc`'s
+   `indexes` is an unrelated local helper. Old journals mention it only as history. The build would have failed on
+   any surviving `override`. test_shard_map's `test_restart` reads `map.paths` in its place. The docs no longer
+   mention it (distributed-search.md, shard-groups.md).
+4. C2 is closed.
+   - `Joins::issue` answers "the root leader did not read its cluster record in time" for an unread record and
+     never reaches `found()` (joins.cc:101-104). The join-no-ca mutant fails the test.
+   - `Joins::mint` calls `found()` only when the record was read (joins.cc:210-213). This half has no test (C7).
+5. C3 is closed. The W1 paragraph now cites consensus driver_waiters.h (request-deadline.md:379-380).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| C1 | no | defect | this branch | Closed. An unread `paths` read is nullopt from `Group::paths` through `ShardMap::answer`, `lookup_from`, `ShardMap::paths` and `index_paths`. Its three callers answer 503, throw with the port closed, or skip the registration. | paths_deadline 261229-153208-163e40, fails without 261229-153231-498ee2; probe 261229-153318-da9494; membership_root.cc:910-925, :1617; shard_map.cc:266-276 | landed in 399258f93 | an unread root answers as an answer | round 9 (194a29c88) |
+| C2 | no | nit | this branch | Closed. A join with an unread cluster record is refused as unread and founds nothing. Mint founds only on a read record. | join_record_unread 261229-153213-21f6ec, fails without 261229-153239-5a78c0; joins.cc:101-104, :210-213 | landed in 399258f93 | an unread root answers as an answer | |
+| C3 | no | nit | this branch | Closed. The citation now names driver_waiters.h. | docs/mechanisms/request-deadline.md:379-380 | landed in 399258f93 | | |
+| C4 | no | gap | this branch | As before: only Xapiand's suite and CI run the consensus 1f288fc pairing. | CMakeLists.txt:753 | none beyond A7's CI | | |
+| C5 | no | nit | main | As before: `relay` asks with a fixed `now() + 10s` (joins.cc:151). The journal lists it as a hunt row. | joins.cc:151 | Pass `until` to `relay`. | fixed bound on a request path | |
+| C6 | no | gap | this branch | The paths-empty mutant reverts only `Group::paths`. `ShardMap::answer`'s new nullopt branch has no mutant of its own. `paths_deadline` at node 1 reaches it through `lookup_until`, then `lookup_from` (leads), then `answer`, so a `value_or({})` there would fail the same check. I read this path; I did not run it. | shard_map.cc:266-276, :353-366, :383-397 | Optional: a second mutant of the answer branch. | an unread root answers as an answer | |
+| C7 | no | nit | this branch | `Joins::mint`'s "found only when read" has no test. Calling `found()` on an unread record was harmless: `prepare_cluster` writes a CA only when none is held. | joins.cc:210-213 | none needed | an unread root answers as an answer | |
+| R1 | no | gap | this branch | Closed: accepted at 3bfa98c5d. The gate and census at the fix have 0 failures. | 261229-153255-32a8a5, 261229-153313-84280d | none | A8 gate: every wait a request reaches is matched | round 4 |
+| R2 | no | defect | this branch | Closed: accepted at 3bfa98c5d. This diff does not touch it. | as before | none | W2: detached work keeps the serialization its request had | round 5 |
+
+### Not run
+
+- No new probe. C6's path was read, not mutated.
+- TSan and CI (A7, which was running at b689e4e30d63 when I wrote this) are CI's.
+- Session: a subagent of the lead, not titled `xapiand · reviewer request-deadline correctness`.

@@ -441,6 +441,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D241 | 2026-12-29 | Owner (the lead's recommendation): quest typed-waits runs after the release (D233); request-deadline's census and gate are the release's net. | owner | typed-waits |
 | D242 | 2026-12-29 | Owner (the lead's recommendation): the campaign's records stay on Xapiand's main until after the release; `campaign migrate` also waits on campaign-v3's meta-off-main fixes. | owner | campaign |
 | D243 | 2026-12-29 | Lead: speed-floor's A3 measures peak memory as macOS physical footprint (`ri_lifetime_max_phys_footprint`) and Linux cgroup `memory.peak`, for both arms alike; RSS also counts freed-but-resident malloc pages, so it is reported beside it, not judged. | lead | speed-floor |
+| D244 | 2026-12-30 | footprint-regression lands the Builder fix (Xapiand:2e8125e90, -11.1 MiB median, no speed cost) with its A2 amended to that share; the rest of C-wiki's footprint goes to msgpack-map-pool-footprint (msgpack's per-map pools, ~19 MiB, fixed where the mechanism lives) and footprint-residue (S3's Region, ~6 MiB, the msgpack pin, and the original e5864abe0-range criterion). | lead | footprint-regression, msgpack-map-pool-footprint, footprint-residue |
 
 ## Pending owner
 

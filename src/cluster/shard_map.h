@@ -113,7 +113,6 @@ public:
 	// The view's record, else the root's answer, kept: present, absent (a tombstone too) or unknown.
 	// The root is asked until `deadline`, its caller's bound's.
 	task::task<IndexShards> shards(std::string_view index, rpc::Clock::time_point deadline) const override;
-	task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const override;
 	// The root's index paths under `prefix`, at most `limit` (0: all); nullopt when the root did not answer.
 	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit, WaitBound bound) const;
 	bool up(NodeId node) const override { return !up_ || up_(node); }
@@ -216,7 +215,7 @@ private:
 	void fill(const membership::ViewKey& key, const membership::RootRead& r, Generation at) const;
 	// Home loop, at the root leader: its answer to `request`, and whether a write was unplaced (refused before it was
 	// proposed: nothing of it can commit, so it is asked again), which answers nullopt.
-	void answer(rpc::PlacementRequest request, std::function<void(Answer, bool)> done) const;
+	void answer(rpc::PlacementRequest request, rpc::Clock::time_point until, std::function<void(Answer, bool)> done) const;
 	// From a thread that is no loop: the root's answer to `request`, asked until `until`; nullopt when none answered,
 	// or when the home loop has not answered by `late_answer` past `until`.
 	Answer blocking(rpc::PlacementRequest request, rpc::Clock::time_point until) const;

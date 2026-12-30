@@ -34,11 +34,14 @@
 
 #include <sys/types.h>  // for uid_t
 
+#include "cluster/deadline.h"  // for cluster::WaitBound
+
 namespace cluster {
 
 struct ControlRequest {
 	std::string method, path;                  // "GET", "/:cluster/tokens"
 	std::map<std::string, std::string> query;  // ?ttl=1h&uses=2, undecoded
+	WaitBound bound;                           // its routes' waits end by it: control_entry() at its head's arrival
 };
 
 struct ControlAnswer {

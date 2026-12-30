@@ -287,8 +287,8 @@ struct ShardGroup : LogMeasure {
 	// follows the commit (engine::strata::Shard::checkpointed).
 	std::function<void()> on_checkpoint;
 	// Takes the shard's turn and runs checkpoint() in it (ShardEndpoint::checkpoint_in_turn): a pinned proposer's,
-	// which holds no turn (Proposer::pinned).
-	std::function<task::task<void>()> checkpoint_in_turn;
+	// which holds no turn (Proposer::pinned); the turn's wait ends at the proposer's token.
+	std::function<task::task<void>(task::cancel_token)> checkpoint_in_turn;
 
 	// `closed` is the record its last close in this process kept, so the reopen resumes its term with no election.
 	ShardGroup(cluster::Groups& groups, const GroupMarker& marker, std::optional<std::string> closed, kronuz::journal::IO& directory,
@@ -369,12 +369,20 @@ engine::errc refusal_kind(kronuz::consensus::RejectReason reason) noexcept;
 // closing group raises errc::not_available. A full log (LogFull) checkpoints, in the turn, and proposes again; a log
 // still full, or a refusal that passes with time (busy, not the leader, not ready), raises errc::busy naming
 // consensus's reason (a 503); any other refusal (too large, a duplicate request) is a proposer's bug, errc::internal.
-// A proposer in the turn that leaves a checkpoint owed pays it before it answers (L1).
-task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer);
+// A proposer in the turn that leaves a checkpoint owed pays it before it answers (L1). A pinned proposer's turn for the
+// checkpoint waits until the pool's turn timeout or `cancel`, its request's token (a stream's chunks: the client's time).
+// The placement waits by `cancel` too (task::cancelled: the entry may still land); the quorum wait after it is consensus's.
+task::task<strata::group::answer> propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer, task::cancel_token cancel);
+
+// Proposes to `shard_group` from any scheduler (propose_entry) as `proposer`, in the shard's turn or holding only its
+// pin, with its request's token (empty for work no request waits on): handler.h's ProposeEntry. Valid while its
+// index is pinned.
+std::function<task::task<strata::group::answer>(std::string entry, strata::group::ack level)> group_proposer(ShardGroup& shard_group, Proposer proposer, task::cancel_token cancel);
 
 // Awaits, from any scheduler and on the caller's, until the group applied everything committed when it was called: a
-// linearizable read's barrier (D4), and what a write prepared after an `ack=none` write waits for (D3).
-task::task<void> caught_up(ShardGroup& shard_group);
+// linearizable read's barrier (D4), and what a write prepared after an `ack=none` write waits for (D3). The group's
+// quorum probe ends at `cancel` (task::cancelled): the caller's bound made a token.
+task::task<void> caught_up(ShardGroup& shard_group, task::cancel_token cancel);
 
 // The term this replica leads its group in (0 when it does not) and the leader its driver knows, read on the loop.
 struct Leadership {

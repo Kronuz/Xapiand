@@ -15,7 +15,7 @@ needs a job tagged `--for A1` passing at the landed code, often the suite; tag o
 (CI green at the landed commit) when no job can show it.
 
 - A1 [artifact] `docs/perf/footprint-regression.md`: the bisect, naming the first commit whose C-wiki peak footprint leaves e5864abe0's range, with its jobs and the mechanism measured (allocation sites or the structure that grew).
-- A2 A fix: C-wiki peak footprint at the fixed commit within or below e5864abe0's range, as an A/B under strict on macOS with both ranges stated: a job tagged `--for A2`.
+- A2 The Builder's share fixed: C-wiki peak footprint at the fix at least 10 MiB below master's median, as an A/B under strict on macOS (e5864abe0, master, the fix) with every range stated: a job tagged `--for A2`. The rest, back to e5864abe0's range, is footprint-residue's (lead, 2026-12-30).
 - A3 No loss elsewhere: indexing docs/s and the query mix's p50 and p99 at the fixed commit no worse than master's beyond its noise (speed-floor's driver): a job tagged `--for A3`.
 - A4 [ci] CI green at the landed commit.
 

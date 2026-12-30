@@ -89,7 +89,7 @@ compare_schema(const MsgPack& a, const MsgPack& b)
 // `held` is the request's own index, whose gate it holds: a path after it is taken in order, waiting its turn behind a
 // delete; any other path, or any inside another foreign call (`held` null), waits only while a delete holds it.
 static task::task<IndexGates::hold>
-foreign_gate(const Endpoint& endpoint, int flags, const std::string* held)
+foreign_gate(const Endpoint& endpoint, int flags, const std::string* held, const cluster::WaitBound& bound)
 {
 	const std::string path(unsharded_path(endpoint.path).first);
 	if (!has_db_create_or_open(flags) || index_path::internal(path)) {
@@ -97,9 +97,9 @@ foreign_gate(const Endpoint& endpoint, int flags, const std::string* held)
 	}
 	auto& gates = XapiandManager::manager(true)->database_pool->gates();
 	if (held != nullptr && path > *held) {
-		co_return co_await gates.write(path);
+		co_return co_await gates.write(path, bound, {});
 	}
-	co_return co_await gates.enter(path);
+	co_return co_await gates.enter(path, bound, {});
 }
 
 
@@ -123,8 +123,8 @@ load_shared(std::string_view id, const Endpoint& endpoint, int read_flags, std::
 		THROW(ClientError, "Cyclic schema reference detected: {}", endpoint.to_string());
 	}
 	try {
-		const auto gate = co_await foreign_gate(endpoint, read_flags, held);
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, false, nullptr, false, nullptr, bound);
+		const auto gate = co_await foreign_gate(endpoint, read_flags, held, bound);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, bound);
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}
@@ -181,8 +181,8 @@ save_shared(std::string_view id, const MsgPack& schema, engine::rev version, con
 		THROW(ClientError, "Cyclic schema reference detected: {}", endpoint.to_string());
 	}
 	try {
-		const auto gate = co_await foreign_gate(endpoint, DB_CREATE_OR_OPEN | DB_WRITABLE, held);
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &non_strict, true, nullptr, bound);   // a save creates: it places its index
+		const auto gate = co_await foreign_gate(endpoint, DB_CREATE_OR_OPEN | DB_WRITABLE, held, bound);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, bound, true, &non_strict, true);   // a save creates: it places its index
 		if (endpoints.empty()) {
 			THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 		}

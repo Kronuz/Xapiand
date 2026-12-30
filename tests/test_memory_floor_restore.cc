@@ -120,7 +120,7 @@ constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISAB
 
 // `indexer`, an indexer of `index` whose prepares run inline.
 void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) {
-	const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true));
+	const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true));
 	query_field_t query_field;
 	indexer.emplace(endpoints, cluster::unrequested, DB_FLAGS, false, false, query_field, engine::inline_chores());
 }

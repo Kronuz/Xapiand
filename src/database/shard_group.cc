@@ -1049,7 +1049,7 @@ refusal_kind(kronuz::consensus::RejectReason reason) noexcept
 
 
 task::task<strata::group::answer>
-propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer)
+propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack level, Proposer proposer, task::cancel_token cancel)
 {
 	namespace cs = kronuz::consensus;
 	const auto home = task::current();
@@ -1062,7 +1062,7 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 	for (;;) {
 		bool full = false;
 		try {
-			out.emplace(co_await shard_group.group.propose(entry, level));
+			out.emplace(co_await shard_group.group.propose(entry, level, cancel));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::rejected& rejected) {
@@ -1082,7 +1082,7 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 		}
 		co_await task::schedule_on{home};
 		try {
-			co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn());
+			co_await (proposer == Proposer::in_turn ? checkpoint(shard_group) : shard_group.checkpoint_in_turn(cancel));
 		} catch (...) {
 			error = std::current_exception();
 			break;
@@ -1109,13 +1109,13 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 
 
 task::task<void>
-caught_up(ShardGroup& shard_group)
+caught_up(ShardGroup& shard_group, task::cancel_token cancel)
 {
 	const auto home = task::current();
 	co_await task::schedule_on{shard_group.group.owner().scheduler()};
 	std::exception_ptr error;
 	try {
-		co_await shard_group.group.read_applied([](prospect::index&) { return true; });
+		co_await shard_group.group.read_applied([](prospect::index&) { return true; }, std::move(cancel));
 	} catch (const kronuz::consensus::closed&) {
 		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 	} catch (...) {

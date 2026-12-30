@@ -48,6 +48,7 @@
 //                     node is no member
 //   xapiand_cluster_test_shard_map [case [part]]
 
+#include "bounds.h"
 #include "cluster/groups.h"
 #include "cluster/replica_calls.h"
 #include "cluster/shard_map.h"
@@ -155,10 +156,10 @@ struct Root {
 		return call<membership::CreateAnswer>([&](auto done) { records->create_index(path, shards, rf, done); }).record;
 	}
 	std::optional<sp::namespace_record> at(const std::string& path) {
-		return call<membership::RootRead>([&](auto done) { records->index_at(path, done); }).record;
+		return call<membership::RootRead>([&](auto done) { records->index_at(path, cluster::unrequested.deadline(), done); }).record;
 	}
 	std::vector<std::string> paths(const std::string& prefix) {
-		return call<std::vector<std::string>>([&](auto done) { records->paths(prefix, 0, done); });
+		return call<std::optional<std::vector<std::string>>>([&](auto done) { records->paths(prefix, 0, cluster::unrequested.deadline(), done); }).value();
 	}
 	bool set_leaving(NodeId n) {
 		return call<bool>([&](auto done) { records->set_leaving(n, done); });
@@ -208,7 +209,7 @@ std::size_t count(const sp::shard& s, sp::role r) {
 	return static_cast<std::size_t>(std::count_if(s.members.begin(), s.members.end(), [&](const sp::member& m) { return m.role == r; }));
 }
 
-void test_place() {
+void place_records() {
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
 		CHECK(root.add(n));
@@ -280,6 +281,14 @@ void test_place() {
 	std::printf("place: a %zu shards on {1,2,3}; b voters 2, witness 1; c short at 3 of rf 5\n", a->shards.size());
 }
 
+void founds_end_at_the_deadline();
+
+// Each in a root of its own.
+void test_place() {
+	place_records();
+	founds_end_at_the_deadline();
+}
+
 void test_join() {
 	Root root;
 	for (NodeId n = 1; n <= 3; ++n)
@@ -348,7 +357,7 @@ void test_restart() {
 	}
 	CHECK(root.paths("") == all);
 	cluster::ShardMap map(root.records.get(), 1, {}, root.io.get_executor());
-	CHECK(root.await(map.indexes("twitter", cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
+	CHECK(root.await(map.paths("twitter", 0, cluster::unrequested)) == (std::vector<std::string>{"twitter", "twitter-a", "twitter/user"}));
 	CHECK(root.await(map.shards("twitter/user", cluster::rpc::Clock::now() + std::chrono::seconds(6))).shards == cluster::replicas_of(*before[1]));
 	// A create after the restart takes the next group id: none is handed out twice.
 	const auto next = root.create("later", 1, 1);
@@ -518,6 +527,33 @@ struct HeldFounds final : cluster::ReplicaCalls {
 		return founds.size();
 	}
 };
+
+// A cluster of one founds its shards here one after another, and past the create's deadline it founds no more (S10):
+// the placement answers once the found it waits on does, holding nothing for the shards after it.
+void founds_end_at_the_deadline() {
+	using namespace std::chrono_literals;
+	Root root;
+	CHECK(root.add(1));
+	HeldFounds local;
+	std::atomic<int> placed{0};
+	std::atomic<bool> unfounded{false};
+	auto map = std::make_unique<cluster::ShardMap>(root.records.get(), 1, nullptr, root.io.get_executor());
+	const auto deadline = std::chrono::steady_clock::now() + 1s;
+	map->place("many", 4, 1, 1, &local, cluster::testing::Bounds::until(deadline), [&](cluster::Placement p) {
+		unfounded = p.outcome == cluster::Placement::Outcome::unfounded;
+		++placed;
+	});
+	REQUIRE(until([&local] { return local.held() == 1; }, 5s));   // the first shard's found, held
+	std::this_thread::sleep_until(deadline + 100ms);
+	for (auto& done : local.take())
+		done(cluster::rpc::ReplicaAnswer::Outcome::ok);
+	CHECK(until([&placed] { return placed == 1; }, 2s));
+	CHECK_EQ(local.held(), std::size_t{0});   // no second found started past the deadline
+	CHECK(unfounded);
+	for (auto& done : local.take())
+		done({std::nullopt, cluster::rpc::Status::unavailable});
+	drain_loop(root.io);
+}
 
 // A map destroyed off its home loop while its handlers are pending, here after a quiesce answered their callers:
 // each one that runs after finds it gone and names nothing of it (docs/mechanisms/stop.md, "The shard map's life").
@@ -1107,7 +1143,7 @@ auto soon() { return cluster::rpc::Clock::now() + std::chrono::seconds(6); }
 
 // An attributes replace committed through the root's records, not the map: only this replica's apply empties the view.
 membership::AttributesAnswer replace_at_root(Root& root, const std::string& path, sp::namespace_stamp read, std::string attributes) {
-	return root.call<membership::AttributesAnswer>([&](auto done) { root.records->replace_attributes(path, read, std::move(attributes), done); });
+	return root.call<membership::AttributesAnswer>([&](auto done) { root.records->replace_attributes(path, read, std::move(attributes), cluster::unrequested.deadline(), done); });
 }
 
 // The records view (docs/design/records-view.md): a schema replaced at the root is what the next stamped() names.
@@ -1256,7 +1292,7 @@ bool plant(Root& root, const membership::RootRead& real) {
 }
 
 membership::RootRead index_at(Root& root, const std::string& path) {
-	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, done); });
+	return root.call<membership::RootRead>([&](auto done) { root.records->index_at(path, cluster::unrequested.deadline(), done); });
 }
 
 bool held(Root& root) { return root.records->view()->get(membership::ViewKey{"p"}).has_value(); }

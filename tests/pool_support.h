@@ -61,5 +61,5 @@ inline IndexPin pin_index(DatabasePool& pool, const std::string& path, int flags
 }
 
 inline Shard use_index(const IndexPin& entry, int flags, task::cancel_token cancel = {}) {
-	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags, std::move(cancel));
+	return Shard(engine::sync_wait(entry.pool()->pin(Endpoint(entry->path), flags, cluster::unrequested)), flags, std::move(cancel), cluster::unrequested);
 }

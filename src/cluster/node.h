@@ -182,21 +182,25 @@ class Node {
 	Groups* groups() { return &groups_; }
 	// From any thread once started: the shard map, read at the root leader or asked of it.
 	ShardMap& shard_map() { return *shard_map_; }
+	// On the home loop once started: the joins this node issues or relays.
+	Joins& joins() { return *joins_; }
 	// Whether the router may pick `node` by itself (routed-write.md, "Reachability"); from any thread.
 	bool reachable(NodeId node) const { return hints_.reachable(node); }
 	// On the home loop, at the root leader: a join token (M4), or nullopt elsewhere or before
-	// founding. `ttl` none never expires; `uses` 0 is unlimited.
-	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done);
+	// founding. `ttl` none never expires; `uses` 0 is unlimited. Each root read here and below ends by
+	// `until`, the control request's.
+	void mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+					std::function<void(std::optional<IssuedToken>)> done);
 	// On the home loop, at the root leader: true once token `id` is revoked, false elsewhere.
 	void revoke_token(std::uint64_t id, std::function<void(bool)> done);
 	// On the home loop, at the root leader: the cluster's tokens; nullopt elsewhere.
-	void list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
+	void list_tokens(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done);
 	// On the home loop, at the root leader (ca-replace.md D11): `cluster ca`'s text, nullopt elsewhere;
 	// a replacement begun with `file`'s CA or a generated one, as a status and a text.
-	void ca_status(std::function<void(std::optional<std::string>)> done);
-	void ca_replace(std::optional<CaFile> file, std::function<void(int, std::string)> done);
+	void ca_status(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::string>)> done);
+	void ca_replace(std::optional<CaFile> file, std::chrono::steady_clock::time_point until, std::function<void(int, std::string)> done);
 	// On the home loop, at the root leader: the committed cluster record, nullopt elsewhere.
-	void ca_record(std::function<void(std::optional<ClusterRecord>)> done);
+	void ca_record(std::chrono::steady_clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done);
 	// From a thread that is none of its loops: `cluster ca --local`, the loaded state's text.
 	std::string ca_local();
 	// A test build's hold at `point` (ca_held), in this node's state directory.

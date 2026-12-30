@@ -357,7 +357,7 @@ void Node::start() {
 			return table->elected() + options_.timing.interval * options_.timing.down_after;
 		};
 		h.members = [this] { return ca_members(); };
-		h.record = [this](std::function<void(std::optional<ClusterRecord>)> done) { root_->cluster_record(std::move(done)); };
+		h.record = [this](std::function<void(std::optional<ClusterRecord>)> done) { root_->cluster_record(unrequested.deadline(), std::move(done)); };
 		h.advance = [this](std::uint64_t g, CaStep from, std::function<void(std::optional<ClusterRecord>)> done) {
 			root_->ca_advance(g, from, std::move(done));
 		};
@@ -574,8 +574,9 @@ task::task<std::uint32_t> Node::check_boot(Node* node, transport::NodeHello peer
 	});
 }
 
-void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::function<void(std::optional<IssuedToken>)> done) {
-	joins_->mint(ttl, uses, std::move(done));
+void Node::mint_token(std::optional<std::chrono::milliseconds> ttl, std::uint32_t uses, std::chrono::steady_clock::time_point until,
+					  std::function<void(std::optional<IssuedToken>)> done) {
+	joins_->mint(ttl, uses, until, std::move(done));
 }
 
 std::vector<CaMember> Node::ca_members() const {
@@ -600,12 +601,12 @@ std::vector<CaMember> Node::ca_members() const {
 	return out;
 }
 
-void Node::ca_status(std::function<void(std::optional<std::string>)> done) {
+void Node::ca_status(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::string>)> done) {
 	if (!root_ || !ca_driver_ || root_->leader() != options_.node) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record([this, done = std::move(done)](std::optional<ClusterRecord> r) {
+	root_->cluster_record(until, [this, done = std::move(done)](std::optional<ClusterRecord> r) {
 		if (!r || r->cas.empty()) {
 			done(std::nullopt);
 			return;
@@ -614,12 +615,12 @@ void Node::ca_status(std::function<void(std::optional<std::string>)> done) {
 	});
 }
 
-void Node::ca_replace(std::optional<CaFile> file, std::function<void(int, std::string)> done) {
+void Node::ca_replace(std::optional<CaFile> file, std::chrono::steady_clock::time_point until, std::function<void(int, std::string)> done) {
 	if (!root_ || !ca_driver_ || root_->leader() != options_.node) {
 		done(503, "this node does not lead the root group");
 		return;
 	}
-	root_->cluster_record([this, file = std::move(file), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+	root_->cluster_record(until, [this, file = std::move(file), done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 		if (!r || r->cas.empty()) {
 			done(503, "the root group did not read its cluster record");
 			return;
@@ -652,12 +653,12 @@ void Node::ca_replace(std::optional<CaFile> file, std::function<void(int, std::s
 	});
 }
 
-void Node::ca_record(std::function<void(std::optional<ClusterRecord>)> done) {
+void Node::ca_record(std::chrono::steady_clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done) {
 	if (!root_) {
 		done(std::nullopt);
 		return;
 	}
-	root_->cluster_record(std::move(done));
+	root_->cluster_record(until, std::move(done));
 }
 
 bool Node::ca_held(std::string_view point) const {
@@ -716,8 +717,8 @@ void Node::revoke_token(std::uint64_t id, std::function<void(bool)> done) {
 	joins_->revoke(id, std::move(done));
 }
 
-void Node::list_tokens(std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
-	joins_->list(std::move(done));
+void Node::list_tokens(std::chrono::steady_clock::time_point until, std::function<void(std::optional<std::vector<JoinTokenRecord>>)> done) {
+	joins_->list(until, std::move(done));
 }
 
 // On the home loop: announces the cluster port, and dials each announced one as a seed.

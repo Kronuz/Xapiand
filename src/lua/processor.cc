@@ -534,7 +534,7 @@ task::task<MsgPack>
 read_foreign_script(std::string foreign_path, std::string id, cluster::WaitBound bound)
 {
 	Endpoint endpoint(foreign_path);
-	auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, false, nullptr, false, nullptr, bound);
+	auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, bound);
 	if (endpoints.empty()) {
 		THROW(ClientError, "Cannot resolve endpoint: {}", endpoint.to_string());
 	}

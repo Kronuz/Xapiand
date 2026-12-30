@@ -54,6 +54,7 @@
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
 #include "cluster/identity.h"
+#include "cluster/membership_root.h"  // for membership::held_read
 #include "cluster/node.h"
 #include "bounds.h"   // for cluster::testing::Bounds
 #include "cluster/stored_groups.h"
@@ -1197,7 +1198,7 @@ void test_placement() {
 	CHECK(cached(c[2]) == 1u && cached(c[3]) == 1u);
 	CHECK_EQ(cached(c[1]), 1u);  // the leader's hit answers the record
 	CHECK(!read(c[3], "missing").has_value());
-	CHECK(await(loop, c[3].node->shard_map().indexes("", cluster::unrequested)) == (std::vector<std::string>{"a"}));
+	CHECK(await(loop, c[3].node->shard_map().paths("", 0, cluster::unrequested)) == (std::vector<std::string>{"a"}));
 
 	// A record replaced at the root (repair's change: members reordered, an incarnation moved):
 	// the root epoch moves, the caches drop, and nodes 2 and 3 read the new record, not the old.
@@ -1429,7 +1430,7 @@ void test_join() {
 		until([&] {
 			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			one.node->at_home([&] { one.node->mint_token(ttl, uses, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			one.node->at_home([&] { one.node->mint_token(ttl, uses, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
 				issued = std::move(*t);
@@ -1730,7 +1731,7 @@ void test_clusters() {
 		until([&] {
 			std::promise<std::optional<cluster::IssuedToken>> p;
 			auto f = p.get_future();
-			m.node->at_home([&] { m.node->mint_token(std::nullopt, 0, [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
+			m.node->at_home([&] { m.node->mint_token(std::nullopt, 0, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> t) { p.set_value(std::move(t)); }); });
 			auto t = f.get();
 			if (t)
 				text = t->text;
@@ -2446,7 +2447,7 @@ void test_view_lead_gain() {
 	CHECK(until([&] { return (first = lead()) != 0; }, bounds::root_election + bounds::leader_change));
 	REQUIRE(first != 0);
 	REQUIRE(await(loop, c[first].node->shard_map().create("p", 1, 1, cluster::unrequested)));
-	const auto real = at_root<membership::RootRead>(c[first], [](auto& root, auto done) { root.index_at("p", done); });
+	const auto real = at_root<membership::RootRead>(c[first], [](auto& root, auto done) { root.index_at("p", cluster::unrequested.deadline(), done); });
 	REQUIRE(real.outcome == Outcome::present);
 	// Past two refreshes every replica applied the create, so nothing later erases p.
 	std::this_thread::sleep_for(600ms);
@@ -2526,6 +2527,169 @@ void test_view_write_answer() {
 				(unsigned long long)now.version);
 }
 
+// A read held at the root's leader ends by its asker's deadline (D6, A3 N-g). Each root read waits HELD in the
+// held-read seam unless its token ends it first: a lookup at the leader (node 1) ends by its own deadline, and one
+// node 2 asks of it by RPC ends there by the call's deadline (rpc_entry), not a fresh budget. The refresh's and
+// repair's reads, by the loop's stop, wait HELD and are never ended in the test.
+void test_root_read_deadline() {
+	using Outcome = membership::RootRead::Outcome;
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	constexpr auto SLACK = std::chrono::milliseconds(500);
+	Loop loop;  // outlives the nodes, whose loops resume this test's awaits on it
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	REQUIRE(await(loop, c[1].node->shard_map().create("d", 1, 1, cluster::unrequested)));
+	std::mutex mutex;
+	std::vector<steady::time_point> ended;  // each held read its token ended, when
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> {
+		if (!co_await task::sleep_for(HELD, token)) {
+			std::lock_guard hold(mutex);
+			ended.push_back(steady::now());
+		}
+	};
+	const auto ended_within = [&](steady::time_point from) {
+		std::lock_guard hold(mutex);
+		return std::count_if(ended.begin(), ended.end(), [&](auto at) { return at >= from && at <= from + BUDGET + SLACK; });
+	};
+	for (const NodeId at : {NodeId(1), NodeId(2)}) {
+		const auto start = steady::now();
+		const auto r = await(loop, c[at].node->shard_map().read("d", cluster::testing::Bounds::until(start + BUDGET)));
+		const auto took = steady::now() - start;
+		std::this_thread::sleep_for(SLACK);
+		const auto count = ended_within(start);
+		std::printf("root_read_deadline: at node %llu %s in %lld ms, %ld held reads ended by their token\n",
+					static_cast<unsigned long long>(at), r.outcome == Outcome::unknown ? "unknown" : "answered",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), static_cast<long>(count));
+		CHECK(r.outcome == Outcome::unknown);
+		CHECK_LT(took, BUDGET + SLACK);
+		CHECK_EQ(count, 1);   // the lookup's read at node 1, ended by its deadline: its own, or its call's
+	}
+	membership::held_read = nullptr;
+}
+
+// The cluster record's read at the root leader ends by its caller's deadline (A4, `cluster_record`): with each root
+// read held HELD in the seam, the token routes' `list_tokens` and `mint_token` and the CA routes' `ca_record` at
+// node 1 answer nothing by their `until`, each one read ended by its token.
+void test_record_read_deadline() {
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	constexpr auto SLACK = std::chrono::milliseconds(500);
+	Loop loop;
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	auto& one = *c[1].node;
+	REQUIRE(until([&] { return one.at_home([&] { return one.membership().leader(); }) == 1; }, bounds::root_formation));
+	std::mutex mutex;
+	std::vector<steady::time_point> ended;
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> {
+		if (!co_await task::sleep_for(HELD, token)) {
+			std::lock_guard hold(mutex);
+			ended.push_back(steady::now());
+		}
+	};
+	const auto ended_within = [&](steady::time_point from) {
+		std::lock_guard hold(mutex);
+		return std::count_if(ended.begin(), ended.end(), [&](auto at) { return at >= from && at <= from + BUDGET + SLACK; });
+	};
+	// Runs `ask` on node 1's home loop with `until`; whether it answered a value, and when.
+	const auto timed = [&](const char* what, auto ask) {
+		const auto start = steady::now();
+		std::promise<bool> p;
+		auto f = p.get_future();
+		one.at_home([&] { ask(start + BUDGET, [&p](bool answered) { p.set_value(answered); }); });
+		const bool answered = f.get();
+		const auto took = steady::now() - start;
+		std::this_thread::sleep_for(SLACK);
+		const auto count = ended_within(start);
+		std::printf("record_read_deadline: %s %s in %lld ms, %ld held reads ended by their token\n", what, answered ? "answered" : "nothing",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), static_cast<long>(count));
+		CHECK(!answered);
+		CHECK_LT(took, BUDGET + SLACK);
+		CHECK_EQ(count, 1);
+	};
+	timed("list_tokens", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.list_tokens(at, [done](std::optional<std::vector<cluster::JoinTokenRecord>> l) { done(l.has_value()); });
+	});
+	timed("mint_token", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.mint_token(std::nullopt, 0, at, [done](std::optional<cluster::IssuedToken> t) { done(t.has_value()); });
+	});
+	timed("ca_record", [&](steady::time_point at, std::function<void(bool)> done) {
+		one.ca_record(at, [done](std::optional<cluster::ClusterRecord> r) { done(r.has_value()); });
+	});
+	membership::held_read = nullptr;
+}
+
+// An index list whose root read ends unread is no answer, never an empty list (C1): with a control reading ["d"],
+// each root read held past a BUDGET deadline, `paths` at node 1 (the root leader) and at node 2 (by RPC) answers
+// nullopt.
+void test_paths_deadline() {
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	Loop loop;
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	REQUIRE(await(loop, c[1].node->shard_map().create("d", 1, 1, cluster::unrequested)));
+	for (const NodeId at : {NodeId(1), NodeId(2)}) {
+		const auto r = await(loop, c[at].node->shard_map().paths("", 0, cluster::testing::Bounds::until(steady::now() + std::chrono::seconds(6))));
+		CHECK(r == (std::vector<std::string>{"d"}));
+	}
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> { co_await task::sleep_for(HELD, token); };
+	for (const NodeId at : {NodeId(1), NodeId(2)}) {
+		const auto start = steady::now();
+		const auto r = await(loop, c[at].node->shard_map().paths("", 0, cluster::testing::Bounds::until(start + BUDGET)));
+		const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(steady::now() - start).count();
+		std::printf("paths_deadline: held at node %llu: %s, %zu paths, in %lld ms\n", static_cast<unsigned long long>(at),
+					r ? "answered" : "nothing", r ? r->size() : std::size_t(0), static_cast<long long>(took));
+		if (r) {
+			std::printf("FAIL paths_deadline: node %llu answered a list of %zu paths for an unread root\n",
+						static_cast<unsigned long long>(at), r->size());
+		}
+		CHECK(!r);
+	}
+	membership::held_read = nullptr;
+	std::this_thread::sleep_for(HELD);  // the held reads end before the nodes close
+}
+
+// A join whose cluster-record read ends unread is refused as unavailable for that, never as a root with no CA (C2):
+// node 1 leads, holds a CA, and answers a join with its record read held past a BUDGET deadline.
+void test_join_record_unread() {
+	constexpr auto HELD = std::chrono::seconds(3);
+	constexpr auto BUDGET = std::chrono::milliseconds(300);
+	constexpr auto SLACK = std::chrono::milliseconds(500);
+	Loop loop;
+	loop.start();
+	Cluster c(false);
+	CHECK(until([&] { return c.formed(); }, bounds::root_formation));
+	auto& one = *c[1].node;
+	REQUIRE(until([&] { return one.at_home([&] { return one.membership().leader(); }) == 1; }, bounds::root_formation));
+	membership::held_read = [&](task::cancel_token token) -> task::task<void> { co_await task::sleep_for(HELD, token); };
+	const auto start = steady::now();
+	std::promise<kronuz::consensus::transport::JoinAnswer> p;
+	auto f = p.get_future();
+	one.at_home([&] {
+		kronuz::consensus::transport::JoinRequest request;
+		request.secret = "unread";
+		one.joins().answer(std::move(request), start + BUDGET, [&p](kronuz::consensus::transport::JoinAnswer a) { p.set_value(std::move(a)); });
+	});
+	const auto a = f.get();
+	const auto took = steady::now() - start;
+	std::printf("join_record_unread: refused \"%s\" in %lld ms\n", a.reason.c_str(),
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+	CHECK(a.fault == kronuz::consensus::transport::JoinFault::refused);
+	CHECK(a.reason.starts_with(cluster::join_unavailable));
+	if (a.reason.find("no CA") != std::string::npos) {
+		std::printf("FAIL join_record_unread: an unread cluster record answered as a root with no CA\n");
+	}
+	CHECK(a.reason.find("did not read its cluster record") != std::string::npos);
+	CHECK_LT(took, BUDGET + SLACK);
+	membership::held_read = nullptr;
+	std::this_thread::sleep_for(HELD);
+}
+
 } // namespace
 
 // The layout before D2 in data directory `data`: the root's records at group 1 of `.xapiand/groups`,
@@ -2543,7 +2707,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"record_read_deadline", test_record_read_deadline}, {"paths_deadline", test_paths_deadline}, {"join_record_unread", test_join_record_unread}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

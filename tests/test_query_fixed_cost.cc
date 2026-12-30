@@ -476,13 +476,13 @@ void test_a_read_schema_is_shared_by_identity_on_a_thread_that_exits() {
 	bool shared = false, renewed = false, renewed_shared = false, had_size = true, has_size = false, failed = true;
 	std::thread reader([&] {
 		try {
-			const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr")));
+			const auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr"), cluster::unrequested));
 			DatabaseHandler read(endpoints, cluster::unrequested, DB_OPEN);
 			const auto first = engine::sync_wait(read.get_schema());
 			shared = engine::sync_wait(read.get_schema()) == first;
 			had_size = has(first->get_full().to_string(), "\"size\"");
 			{
-				const auto writable = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr"), true));
+				const auto writable = engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint("thr"), cluster::unrequested, true));
 				DatabaseHandler write(writable, cluster::unrequested, DB_WRITABLE | DB_CREATE_OR_OPEN);
 				const auto body = MsgPack({{"color", "blue-blue-blue-blue-blue-blue"}, {"size", 3}, {"tag", "a-keyword-long-enough-to-grow"}});
 				engine::sync_wait(write.index(MsgPack("2"), UNKNOWN_REVISION, true, body, true, json_type));

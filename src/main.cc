@@ -740,7 +740,7 @@ resolve_index_endpoints(const Endpoint& endpoint) {
 	// This function tries to resolve endpoints the "right" way (using XapiandManager)
 	// but if it fails, it tries to get all available shard directories directly,
 	// otherwise it uses the passed endpoint as single endpoint.
-	auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(endpoint));
+	auto endpoints = engine::sync_wait(XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested));   // the command line's: no request waits on it
 	if (endpoints.empty()) {
 		auto base_path = endpoint.path + "/";
 		DIR *dirp = ::opendir(base_path.c_str());

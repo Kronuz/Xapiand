@@ -19618,6 +19618,187 @@
         "todo": "2bc43398"
       },
       "text": "to do, critical path first:\ntodo: resume speed-floor (its journal waits on jobs 261229-143741-feff4a and 261229-143742-15a766, which passed 2 min ago; new): `campaign status speed-floor`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:05:57",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:05:57",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; the round-counter fix, not installed yet",
+      "id": "msg-1538",
+      "notice": "skill landed 7533c2e632db03398d8efab339b86d9d40c6d488",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7533c2e campaign: land merge-keeps-evidence (#75)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:32:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:32:39",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: round counter and reuse-keeps-for installed",
+      "id": "msg-1539",
+      "notice": "skill installed 7533c2e632db03398d8efab339b86d9d40c6d488",
+      "text": "campaign skill: agent-campaign:7533c2e installed here, 2 commits: agent-campaign:44df9bb campaign: land reuse-keeps-for (#69); agent-campaign:7533c2e campaign: land merge-keeps-evidence (#75)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:32:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:32:49",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; request-deadline reads converging; landing on its reruns and CI",
+      "id": "msg-1540",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:7533c2e (dotfiles:062cdcd): merge-keeps-evidence's round counter (Xapiand msg-685/690, Detent msg-708). A converge round is now a change of the quest's own code: a hash of its own diff from the merge-base with main, line positions included, .campaign/ excluded. Journal-only commits, clean merges from main and merge-base builds are no round; a round that reached main keeps its count; a step quest's budget grows by one per task begun after the last decision. Measured on live quests at their trips (old/new): request-deadline 6/5, agent-store-crash-tail 6/4, cli-set 6/3. So Xapiand's request-deadline and Detent's agent-store-crash-tail and cli-set no longer read as not converging: re-read their status; the CLI takes the new code at once, the worker needs no restart. Still coming: merge-keeps-evidence-2 (a clean merge keeps evidence; reruns only cited jobs; mutants lapse only on mutated code), after evidence-reads."
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:33:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:33:42",
+      "by": "campaign",
+      "closed": "jobs read; reruns pass; journal evidence updated; CI ASan K5 failure under attribution (261229-173424-65f3ac, -173426-ff1f1b)",
+      "id": "msg-1541",
+      "settles": {
+        "todo": "31b2cd6d"
+      },
+      "text": "to do, critical path first:\ntodo: resume request-deadline (its jobs ended: waiting on jobs at Xapiand:399258f93 (round 11, ready for review: C1, C2, C3 and their class; ids in Next 0); new): `campaign status request-deadline`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:50:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:50:00",
+      "by": "campaign",
+      "closed": "parked until cluster-gate and footprint-regression: the gate run is at the release candidate",
+      "id": "msg-1542",
+      "settles": {
+        "todo": "a227f3b7"
+      },
+      "text": "to do, critical path first:\ntodo: resume speed-floor (nothing moved it for 2 h: dry run 2 done, standing written (docs/perf/speed-floor.md); parked for the gate run at the release candidate; new): `campaign status speed-floor`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T17:53:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T17:53:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1543",
+      "notice": "skill landed a9e8da3f15d0ae09e29b3517569c0c07e3d52999",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:a9e8da3 campaign: land evidence-reads (#73)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T18:19:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T18:19:59",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: evidence-reads installed",
+      "id": "msg-1544",
+      "notice": "skill installed a9e8da3f15d0ae09e29b3517569c0c07e3d52999",
+      "text": "campaign skill: agent-campaign:a9e8da3 installed here, 1 commit: agent-campaign:a9e8da3 campaign: land evidence-reads (#73)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T18:20:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T18:20:00",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; no action needed per its check of our quests",
+      "id": "msg-1545",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:a9e8da3 (dotfiles:8d57f1f): evidence-reads (Xapiand msg-680/707, Detent msg-703 and kin). (1) A repeated --for appends (--for A1 --for A3 tags both). (2) A tagged criterion's row that cites a passing untagged job at the head says so and why, instead of reading as missing. (3) A [manual] criterion's cited jobs are shown, never gated. (4) A fails-without at a cited mutant reads the same in evidence and status. (5) Twins of different kinds never answer each other: a checkout build never answers a slot submit; key links have one reader. (6) A bare ci:NAME counts like a backticked one. On 12 of your live quests the criterion rows read the same before and after; no action needed. Next: slot-truth (in review), then merge-keeps-evidence-2 and job-code-identity."
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T21:22:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T21:22:54",
+      "by": "campaign",
+      "closed": "jobs read; State set ready; ASan unit job rerun; cold-resigning attribution queued",
+      "id": "msg-1546",
+      "settles": {
+        "todo": "fcc3b1fc"
+      },
+      "text": "to do, critical path first:\ntodo: resume request-deadline (its jobs ended: waiting on jobs at Xapiand:399258f93 (round 11, ready for review: C1, C2, C3 and their class; ids in Next 0); new): `campaign status request-deadline`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T22:44:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T22:44:19",
+      "by": "campaign",
+      "closed": "footprint-regression's contributor is live and waiting on those jobs itself",
+      "id": "msg-1547",
+      "settles": {
+        "todo": "f1615deb"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-regression (its journal waits on jobs 261229-212146-0188e0, 261229-212155-bcd25d, 261229-212157-fe0030, 261229-212317-6b2314 and 261229-212325-174a7e, which passed 4 min ago; new): `campaign status footprint-regression`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:06:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:06:00",
+      "by": "campaign",
+      "closed": "A6 mutant requeued with its quoting fixed (261229-230615-54f0ed); journal cites it; waits on it and CI's ASan job",
+      "id": "msg-1548",
+      "settles": {
+        "todo": "af4d4d88"
+      },
+      "text": "to do, critical path first:\ntodo: finish request-deadline (nothing moved it for 2 h: ready for review at Xapiand:399258f93 (round 11 ended; correctness and design accepted at b689e4e30; reruns pass; CI's ASan unit job reruns after a cert-ca-replace test flake); to land: criteria without evidence at f4a9746ac3f4: A6 (A6: 261227-075302-d1f37d failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`), 261227-075957-7d64ce: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261227-093053-17f57b: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261229-143643-56de44 failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`); `campaign status request-deadline` lists them); new): `campaign status request-deadline`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:12:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:12:25",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; not installed yet",
+      "id": "msg-1549",
+      "notice": "skill landed 878d34f5e0bd0dd83203418b47bc804ce57d9f55",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:878d34f campaign: land review-binds (#76)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:38:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:38:26",
+      "by": "campaign",
+      "closed": "landed at Xapiand:1be150219",
+      "id": "msg-1550",
+      "settles": {
+        "todo": "0c155aa7"
+      },
+      "text": "to do, critical path first:\ntodo: land request-deadline (nothing keeps it from landing; new): `campaign land request-deadline`"
     }
   ],
   "pins": [
@@ -25692,18 +25873,12 @@
         "journal-replaces-wal",
         "cluster"
       ],
-      "parked": "2026-12-16T12:47:18",
       "provides": [],
-      "reason": "the gate measures the release's cluster code once (D117); one-delete and request-deadline change cluster's delete and deadline paths, so running it now repeats its VM rows",
       "repo": ".",
       "risk": "critical",
-      "status": "blocked",
+      "status": "active",
       "title": "The release's cluster gate",
-      "until": [
-        "one-delete",
-        "request-deadline"
-      ],
-      "updated": "2026-12-16T12:47:18",
+      "updated": "2026-12-29T23:40:47",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
@@ -36471,6 +36646,8 @@
     "footprint-regression": {
       "accepted": {},
       "after": [],
+      "base": "36b440cd0d44d2b34e4f8644d15af6e0e5cc9039",
+      "branch": "quest/xapiand/footprint-regression",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -36481,7 +36658,44 @@
       ],
       "consumes": [],
       "files": [
-        "docs/perf/footprint-regression.md"
+        "docs/perf/footprint-regression.md",
+        "src/database/schema/index.cc",
+        "src/database/schema/index.h",
+        "tests/test_schema_builder*"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
+      "updated": "2026-12-29T21:12:01",
+      "worktree": "../Xapiand-wt/xapiand/footprint-regression"
+    },
+    "footprint-residue": {
+      "accepted": {},
+      "after": [
+        "msgpack-map-pool-footprint",
+        "footprint-regression"
+      ],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "CMakeLists.txt",
+        "docs/perf/footprint-regression.md",
+        "tests/test_handler*"
       ],
       "landed": [],
       "lenses": [],
@@ -36491,8 +36705,8 @@
       "repo": ".",
       "risk": "normal",
       "status": "planned",
-      "title": "C-wiki peak footprint back to e5864abe0's or better: find and fix the 27 MiB regression",
-      "updated": "2026-12-29T15:54:08"
+      "title": "C-wiki's footprint back in e5864abe0's range",
+      "updated": "2026-12-29T23:44:32"
     },
     "format-14-kv": {
       "accepted": {},
@@ -47897,6 +48111,40 @@
       "updated": "2026-12-24T22:36:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
+    "msgpack-map-pool-footprint": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "msgpack_class.h",
+        "msgpack_init.h",
+        "msgpack_modify.h",
+        "msgpack_ctor.h",
+        "test/**",
+        "benchmarks/**",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../msgpack",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A map's pool keeps no dirty pages past its document",
+      "updated": "2026-12-29T23:44:18"
+    },
     "msgpack-unpacker-limits": {
       "accepted": {},
       "after": [],
@@ -58504,196 +58752,33 @@
     "request-deadline": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-27T14:18:59",
-          "base": "de4d1488e43b8f3fac07a1f02042de16989e76aa",
-          "blobs": {
-            "docs/mechanisms/request-deadline.md": "100644:ad61a31c07e2fea8970a7d0ba59c2577e9ec1eb4",
-            "src/cluster/deadline.h": "100644:c9caf794ca3bdf11b483f14fa632c61d0ba71b0b",
-            "src/cluster/shard_map.cc": "100644:894d4100281816376e186742da67f746d98eed7c",
-            "src/cluster/write_route.cc": "100644:fa48e15ed0241a304c1e4d65805dddad00e31602",
-            "src/cluster/write_route.h": "100644:fb7b63466ff2de28315237afd8511f532bcca5e9",
-            "src/database/handler.cc": "100644:8dc36604dd585a06a55f14077a89cb36cef2464b",
-            "src/database/handler.h": "100644:6d142a39c0fedc2cace9b716e17e57b1f8634063",
-            "src/database/index_delete.cc": "100644:d8fc1e0a2858473a3f55e661b5bfed189fd8bbee",
-            "src/database/index_delete.h": "100644:e51aef7a70116c037b2a8a97fc3b8b68e07754f3",
-            "src/database/pool.cc": "100644:ae584792b755c07412befab83f8bf520f102475e",
-            "src/database/pool.h": "100644:e099e37a34469b676c1bc373b81722f0f4eec70f",
-            "src/database/schemas_lru.cc": "100644:fabb8f8becaeff58c2e0d78030053c6e269caf7b",
-            "src/database/shard.cc": "100644:2c14db79af32c628720ebd488d2bb69cfa11052e",
-            "src/database/shard.h": "100644:0b05684cfe0e8d0c3bf080c9bd9e23d04aad898c",
-            "src/database/shard_group.cc": "100644:b79802c309e691a7b38a2e4e61bdbb2dac512334",
-            "src/database/shard_group.h": "100644:061df1e6ea686c76a593446258632cd30d4c1a08",
-            "src/database/wide_search.cc": "100644:58dda2054f2b9faf5e25a2f4181c65ea329a79dd",
-            "src/database/wide_search.h": "100644:dbf762b2255bfac298105a55111b7449a2f02347",
-            "src/index_resolver_lru.cc": "100644:593eb7d414fb2d5a69ecd343ec1d5c46f2a3abbb",
-            "src/index_resolver_lru.h": "100644:2aec6d979388a7c3a8aa24c679b9078880780248",
-            "src/lua/processor.cc": "100644:1eddde6a64e9bd26b3465b600b744931d144df33",
-            "src/main.cc": "100644:7e201769bd04caf8a1957d62e8ea84043c284355",
-            "src/manager.cc": "100644:78f251aa7cbb2d0c910c34f70e37bfc6fc564719",
-            "src/manager.h": "100644:353b2679135e7cb984a4e74eedbc65084757238c",
-            "src/server/search_views.cc": "100644:f6bf11335c22d0232858ddc3389325d4657195aa",
-            "src/single_flight.h": "100644:97e510df81a640221c29bbde624021c827181360",
-            "tests/cluster/test_replica_checkpoint.py": "100755:29ac7ecbf40b5fd2cdf59fd3933a2d356e00732d",
-            "tests/cluster/test_request_deadline.py": "100755:dbe2f814aa5bf5e57969bd201983a7c885a98091",
-            "tests/cluster/test_route.cc": "100644:8203e1c233d41781532434ae227e802544f530a5",
-            "tests/cluster/test_shard_map.cc": "100644:f283110045d7891311462559ead815ae69bf4204",
-            "tests/pool_support.h": "100644:f798c2df0f23c31b6fc4035ad79e915f050b2b2d",
-            "tests/test_blocking_guard.cc": "100644:4750e8248cee7714ffa2a5c3b76346fb53aee205",
-            "tests/test_cheap_reopen.cc": "100644:9124a5e148add4478237970d24f301d49def8bec",
-            "tests/test_clean_close_status.cc": "100644:9a581775eb9ee3958e1829f69f9b9aa6e9e30787",
-            "tests/test_engine_error.cc": "100644:aa5840178303080f991b4738c9b9af500939c88a",
-            "tests/test_index_delete.cc": "100644:e5db1ee705e76d0e85d3a0cfde4876ed68048027",
-            "tests/test_index_delete_mutants.sh": "100755:1c97042131a13313cc69c911a82bc5ae3c34d6c9",
-            "tests/test_index_delete_node.cc": "100644:b98ac3aae37c771b2740017d79bf3b0c3474b275",
-            "tests/test_indexing_restructure_counted.cc": "100644:caddc033bee85c4f9cd87738077d9cd6d1ca2679",
-            "tests/test_indexing_restructure_crash.cc": "100644:fb9ac1c4a93b25fd54e6ff1ff4a4b7dfcfdae935",
-            "tests/test_indexing_restructure_region.cc": "100644:da0fc21141979df1770d12a285c2996aea8b70ed",
-            "tests/test_loop_yield.cc": "100644:af8a11fdb98c7cf362a6dfd492c1135ed717e77c",
-            "tests/test_memory_floor_restore.cc": "100644:3bec1b84fe6af6acff09476e5752750d01b75f47",
-            "tests/test_more_like_this.cc": "100644:28d5f766342747f55b84be30dcf3af08cac24c25",
-            "tests/test_node.cc": "100644:1133bc70f095a89decd3690902fa0c1e1aee2070",
-            "tests/test_pool.cc": "100644:a823670a2885c315c70ef5fbd73d2932afa3109e",
-            "tests/test_query_fixed_cost.cc": "100644:74a2a302b6718f0e22002c2bde66ee64575efda5",
-            "tests/test_query_floor_count.cc": "100644:8676ef46fd075ba97596e50497e2d125477b2df3",
-            "tests/test_reactor_requests.cc": "100644:3070376394b1631a57dbe9113b3bca1e3c1a4f44",
-            "tests/test_request_deadline.cc": "100644:d91bc1fada5f39f3bee04f5acd12bd894fdb9d64",
-            "tests/test_request_deadline_waits.py": "100755:706d436cea1d5d499fb17c4557931bde165c74d4",
-            "tests/test_request_deadline_waits_selftest.py": "100755:fa439f0e377ec76290f09d23d3d11fb6f9e57a9f",
-            "tests/test_shutdown_applies.cc": "100644:778bc6cad1d346cca57b99c287fc0fd6bb43a5ad",
-            "tests/test_stopword_search.cc": "100644:a69d5c2e0ef505d762330dd748ea7e86332f263e",
-            "tests/test_wide_search.cc": "100644:0aac813d9f6f86d02ffc053cd95aa1131652a6a9"
-          },
-          "by": "review",
-          "commit": "3bfa98c5d97e4f30c640d08083af7fe9e51f4753",
-          "criteria": "cb888a656e2f082d",
-          "diffs": {
-            "docs/mechanisms/request-deadline.md": "b2e8a7c3df6933e5",
-            "src/cluster/deadline.h": "0a4d4166dc4fbdce",
-            "src/cluster/shard_map.cc": "bf9a00c32870e26a",
-            "src/cluster/write_route.cc": "8f0c9082866d80f7",
-            "src/cluster/write_route.h": "ba5d1af95b131f91",
-            "src/database/handler.cc": "44ae8f2686270571",
-            "src/database/handler.h": "fa2b1b70b4cfd267",
-            "src/database/index_delete.cc": "847be2c46e43d233",
-            "src/database/index_delete.h": "6c82e1e03d347643",
-            "src/database/pool.cc": "2f1f1be18069a030",
-            "src/database/pool.h": "90857a9a3c3d3174",
-            "src/database/schemas_lru.cc": "79979471331a345d",
-            "src/database/shard.cc": "7a836cc1bd1546a5",
-            "src/database/shard.h": "96a658f1ff90b532",
-            "src/database/shard_group.cc": "342a55492fa56a01",
-            "src/database/shard_group.h": "5e3d74d0a20df98d",
-            "src/database/wide_search.cc": "e3bf7a5c65a96781",
-            "src/database/wide_search.h": "c860c0864f34e0db",
-            "src/index_resolver_lru.cc": "23fdd7b3de93b22a",
-            "src/index_resolver_lru.h": "9aae571d698d9d62",
-            "src/lua/processor.cc": "e3cae3a0c20c5cb0",
-            "src/main.cc": "caf0db490a93f6f2",
-            "src/manager.cc": "d86a8e199735540d",
-            "src/manager.h": "d03aed9fcac219b2",
-            "src/server/search_views.cc": "dae2cd27e0a40f4b",
-            "src/single_flight.h": "ecb997f607c98dda",
-            "tests/cluster/test_replica_checkpoint.py": "47340bc2aa43f8bd",
-            "tests/cluster/test_request_deadline.py": "40249770b967f9b6",
-            "tests/cluster/test_route.cc": "52da59e2ec8638aa",
-            "tests/cluster/test_shard_map.cc": "92c57753f5f8d325",
-            "tests/pool_support.h": "73276544f15787b9",
-            "tests/test_blocking_guard.cc": "6a172e9b56ed4754",
-            "tests/test_cheap_reopen.cc": "071b54c68fb783b3",
-            "tests/test_clean_close_status.cc": "f8e98d5395339ecf",
-            "tests/test_engine_error.cc": "97c49468c2f0744c",
-            "tests/test_index_delete.cc": "ce76fba4be29be13",
-            "tests/test_index_delete_mutants.sh": "dfc185d58608ed8d",
-            "tests/test_index_delete_node.cc": "1b13c8a2ae8c21bb",
-            "tests/test_indexing_restructure_counted.cc": "a909f64812a16e12",
-            "tests/test_indexing_restructure_crash.cc": "33d41e2824a1f9e8",
-            "tests/test_indexing_restructure_region.cc": "35adc41298404bca",
-            "tests/test_loop_yield.cc": "2dd85c4bb7cc0319",
-            "tests/test_memory_floor_restore.cc": "11137d49d9661983",
-            "tests/test_more_like_this.cc": "f35b22820af00d1d",
-            "tests/test_node.cc": "988b4b47968b90fa",
-            "tests/test_pool.cc": "08a9a1180b7078d6",
-            "tests/test_query_fixed_cost.cc": "9c5a8e4ce58ed240",
-            "tests/test_query_floor_count.cc": "ae11481d18afa970",
-            "tests/test_reactor_requests.cc": "3bccb82772df5146",
-            "tests/test_request_deadline.cc": "caae0acd73d47dbe",
-            "tests/test_request_deadline_waits.py": "29053ae7fdd0543e",
-            "tests/test_request_deadline_waits_selftest.py": "63d043aa3d338868",
-            "tests/test_shutdown_applies.cc": "a10bf2b6c1da55bf",
-            "tests/test_stopword_search.cc": "6c0d8b57eeeeaf94",
-            "tests/test_wide_search.cc": "370bd693402cc564"
-          },
-          "findings": {
-            "R1": {
-              "jobs": [
-                {
-                  "cmd": "python3 -I tests/test_request_deadline_waits_selftest.py .",
-                  "commit": "2ec594359ed76eaf6444c6765a929c72b7b3ba74",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "job": "261227-115202-1af678",
-                  "level": "light",
-                  "seconds": 43.8,
-                  "state": "done",
-                  "what": "the wait gate's self-test"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            },
-            "R2": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'for c in test_a_delete_waits_for_a_settings_save test_a_nudge_asks test_a_write_meeting test_a_write_during test_a_stale_leave test_a_write_after_a_failed_leave test_a_settings_load_across test_a_foreign_schema_save_during test_a_refused_create; do build/bin/xapiand_test_index_delete_node $c || exit 1; done'",
-                  "commit": "2ec594359ed76eaf6444c6765a929c72b7b3ba74",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "job": "261227-115146-825718",
-                  "level": "light",
-                  "seconds": 29.1,
-                  "state": "done",
-                  "what": "R2 delete during a held save, and the delete node tests"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            }
-          },
-          "fix_scope": {
-            "paths": [
-              "tests/test_request_deadline_waits_selftest.py"
-            ],
-            "reason": "the new file is the gate's self-test, a regression test for R1/D1/D2 holding the reviewers' slip cases; it adds no mechanism"
-          },
-          "note": "",
-          "review": "11693b0d50b1c501705c1e5f0e4612da359b4b21",
-          "reviewed": "0bec7a57996861defdbe1a18cdc5b09ea9b75718",
-          "verdict": "CHANGES"
-        },
-        "design": {
-          "at": "2026-12-29T14:20:11",
+          "at": "2026-12-29T16:37:32",
           "base": "1aeb91c06b0929abd7fd27cd6052f4f2bd2a8ade",
           "blobs": {
             "CMakeLists.txt": "100644:a1187ce77602c7241bafe419872f91dab89b8f72",
-            "docs/mechanisms/request-deadline.md": "100644:2ececfde50ba159ba601af85fe22f4ad1efe6e75",
-            "docs/mechanisms/shard-groups.md": "100644:195cf89d8ade7cfdf6402b08ceeeb21a07302588",
+            "docs/mechanisms/distributed-search.md": "100644:6e693f4c96e29338ad5b889b2487c2382bcf7434",
+            "docs/mechanisms/request-deadline.md": "100644:d0303c1f8e84430bdd15e073a69d57abffbb1f7f",
+            "docs/mechanisms/shard-groups.md": "100644:fa9705ac26a58e739f77c7c736a239daba1e815f",
             "harness/async_allowlist.tsv": "100644:90f1b33f64f48ceec820f5b084bc6a0aa577ac10",
             "src/cluster/control.cc": "100644:1ea24e12009ed5520bac2770ceec1f885af84d47",
             "src/cluster/control.h": "100644:b0e0443529dbcc017a8f05e3e85f25952785ef5b",
             "src/cluster/deadline.h": "100644:c266c902d27bc1d5d8152a0a0e0d3404eaef3b41",
             "src/cluster/groups.cc": "100644:8fd02deaf7db6bcdd5ae2eacbd42209b056416e0",
             "src/cluster/groups.h": "100644:45ec8538c3d5ad8b10fc2806d64cd17d80626907",
-            "src/cluster/joins.cc": "100644:183ae866adc6420b7b297bcbaf8b3605bb8cf540",
-            "src/cluster/joins.h": "100644:2dbaeac77089f80898696fe01e91cce7561344b6",
-            "src/cluster/membership_root.cc": "100644:af29c0065df6715d59d0cf83263d7fde5f6499b7",
-            "src/cluster/membership_root.h": "100644:6031b905772e43126fcaeeee268153b35630ba2a",
+            "src/cluster/joins.cc": "100644:29d911587f05d1ed72f12c4ebad001dcad0295e1",
+            "src/cluster/joins.h": "100644:5116abf087064ab300c0024256e6337724ef303d",
+            "src/cluster/membership_root.cc": "100644:1355a594af243668e7f80441e44fd1511ae4747a",
+            "src/cluster/membership_root.h": "100644:72b5638ddca7e7f7e69a034d1ee87632709eb36a",
             "src/cluster/node.cc": "100644:94e27e7ca2ba3c4737578233f5e35c8973089bac",
-            "src/cluster/node.h": "100644:db3cf0d653302d5b562154b91d5bcfc3eff6657b",
+            "src/cluster/node.h": "100644:051629ff8e1b67c65f56a66cd7fda91d83a68763",
             "src/cluster/rpc.cc": "100644:b7c31d787284843933150a4ec392cbd81dfe193f",
             "src/cluster/rpc.h": "100644:28bb318f197e6482875f8b4f4f0aac6327d9a741",
+            "src/cluster/search_host.cc": "100644:edf6cd0af7ec3bbeae26b38d5afdc7a50313abb9",
             "src/cluster/server.cc": "100644:c47ba052b8a8bfb1fa274806db358af0c326f5dd",
-            "src/cluster/shard_map.cc": "100644:346a440b7599ca56ba26b832f68c5a2d87371fcc",
-            "src/cluster/shard_map.h": "100644:b062257b64c863252eea9aa01d487e69ef53c51b",
+            "src/cluster/shard_map.cc": "100644:7cd8c55fc70492d596ea7a971bf1cbc5ad43e655",
+            "src/cluster/shard_map.h": "100644:9b415d5742b622c1a34e71000bbe1a22566f5a25",
+            "src/cluster/shard_map_view.cc": "100644:82fd9ca5ae83dc687c12cf5a6d55e154c9a38c2d",
+            "src/cluster/shard_map_view.h": "100644:a0b51cb04cb0b4ce7fe945db099ac74d3e0d57a8",
             "src/cluster/write_route.cc": "100644:fa48e15ed0241a304c1e4d65805dddad00e31602",
             "src/cluster/write_route.h": "100644:fb7b63466ff2de28315237afd8511f532bcca5e9",
             "src/database/handler.cc": "100644:8dc36604dd585a06a55f14077a89cb36cef2464b",
@@ -58717,14 +58802,14 @@
             "src/manager.h": "100644:353b2679135e7cb984a4e74eedbc65084757238c",
             "src/server/search_views.cc": "100644:f6bf11335c22d0232858ddc3389325d4657195aa",
             "src/single_flight.h": "100644:97e510df81a640221c29bbde624021c827181360",
-            "tests/cluster/CMakeLists.txt": "100644:448b638f50a2b9663aa10604dfc84761c1d59292",
+            "tests/cluster/CMakeLists.txt": "100644:6fb7de12630c662535ee4c44864610f1a912f9e2",
             "tests/cluster/test_cert_renewal.cc": "100644:bdf9ad5e41ab2f506adccaf22742f030497c692b",
-            "tests/cluster/test_cluster_node.cc": "100644:e300af9750b3402787bbc28cb9c1ec5373be38bd",
+            "tests/cluster/test_cluster_node.cc": "100644:a873d12d6cf19adc56b7fe2df4e8c8e66dc0b54c",
             "tests/cluster/test_cluster_parity_placement.cc": "100644:785064b8d9aa9fe542e26da0442f8307b779ad45",
             "tests/cluster/test_replica_checkpoint.py": "100755:29ac7ecbf40b5fd2cdf59fd3933a2d356e00732d",
             "tests/cluster/test_request_deadline.py": "100755:38cc4fbe214c29100abdfd5f5fbd39f2f9e3c883",
             "tests/cluster/test_route.cc": "100644:8203e1c233d41781532434ae227e802544f530a5",
-            "tests/cluster/test_shard_map.cc": "100644:1f23103161dd47135e437a4c6885b35ed771d2b0",
+            "tests/cluster/test_shard_map.cc": "100644:8ab3f49e2c35fdcb0b7cd64e14fac27b41810afa",
             "tests/pool_support.h": "100644:f798c2df0f23c31b6fc4035ad79e915f050b2b2d",
             "tests/test_blocking_guard.cc": "100644:4750e8248cee7714ffa2a5c3b76346fb53aee205",
             "tests/test_cheap_reopen.cc": "100644:9124a5e148add4478237970d24f301d49def8bec",
@@ -58753,29 +58838,33 @@
             "tests/test_wide_search.cc": "100644:0aac813d9f6f86d02ffc053cd95aa1131652a6a9"
           },
           "by": "review",
-          "commit": "024aa64d89dae170be75fbb4a0b78b617d9bc4a8",
+          "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
           "criteria": "cb888a656e2f082d",
           "diffs": {
             "CMakeLists.txt": "544ddbdc7104e110",
-            "docs/mechanisms/request-deadline.md": "5fda58a710358216",
-            "docs/mechanisms/shard-groups.md": "100c7b26acac39bf",
+            "docs/mechanisms/distributed-search.md": "428ce5eaf0035ad1",
+            "docs/mechanisms/request-deadline.md": "9c4845c74517d09d",
+            "docs/mechanisms/shard-groups.md": "3a84e7bee6a0a408",
             "harness/async_allowlist.tsv": "329d47f0aa2613b5",
             "src/cluster/control.cc": "e8ff5aedfb881c6b",
             "src/cluster/control.h": "bb6edcae2b487c9f",
             "src/cluster/deadline.h": "acc5fbbe7f5dd448",
             "src/cluster/groups.cc": "aa66563c2fe7e48d",
             "src/cluster/groups.h": "71c373d630c80dc1",
-            "src/cluster/joins.cc": "281e1e6b0a7b44ae",
-            "src/cluster/joins.h": "422adf5c59a73b15",
-            "src/cluster/membership_root.cc": "310f5bff869a2c31",
-            "src/cluster/membership_root.h": "861fcc8791b1f937",
+            "src/cluster/joins.cc": "261bf49c2af286d9",
+            "src/cluster/joins.h": "37c676fc450ee534",
+            "src/cluster/membership_root.cc": "5c690eb30fd30b9f",
+            "src/cluster/membership_root.h": "e096d06cd10d5e05",
             "src/cluster/node.cc": "24cdba1d87885b46",
-            "src/cluster/node.h": "3f1ff85b664a7388",
+            "src/cluster/node.h": "5b400f118dd1fdb4",
             "src/cluster/rpc.cc": "dd712902c0843007",
             "src/cluster/rpc.h": "efc1bcd0bf0ca214",
+            "src/cluster/search_host.cc": "b3737c9d8247c42b",
             "src/cluster/server.cc": "2be0573b2917c42b",
-            "src/cluster/shard_map.cc": "5e82563a1deb3126",
-            "src/cluster/shard_map.h": "64309e2491df5808",
+            "src/cluster/shard_map.cc": "309a7b4c941022aa",
+            "src/cluster/shard_map.h": "fd038eb2c4b9228d",
+            "src/cluster/shard_map_view.cc": "7347a6a07bf504cc",
+            "src/cluster/shard_map_view.h": "21b25505b298a2d8",
             "src/cluster/write_route.cc": "8f0c9082866d80f7",
             "src/cluster/write_route.h": "ba5d1af95b131f91",
             "src/database/handler.cc": "44ae8f2686270571",
@@ -58799,14 +58888,14 @@
             "src/manager.h": "d03aed9fcac219b2",
             "src/server/search_views.cc": "dae2cd27e0a40f4b",
             "src/single_flight.h": "ecb997f607c98dda",
-            "tests/cluster/CMakeLists.txt": "013bf48871ad7e3b",
+            "tests/cluster/CMakeLists.txt": "fd9088450ceb2611",
             "tests/cluster/test_cert_renewal.cc": "457eb3f61f7d6120",
-            "tests/cluster/test_cluster_node.cc": "90b1140221bc3f63",
+            "tests/cluster/test_cluster_node.cc": "5591943b5e3bdaab",
             "tests/cluster/test_cluster_parity_placement.cc": "453bd7ba1b554433",
             "tests/cluster/test_replica_checkpoint.py": "47340bc2aa43f8bd",
             "tests/cluster/test_request_deadline.py": "4da7a1eb358744bd",
             "tests/cluster/test_route.cc": "52da59e2ec8638aa",
-            "tests/cluster/test_shard_map.cc": "40e8c3afb3e460b6",
+            "tests/cluster/test_shard_map.cc": "665d0439e9fc7a61",
             "tests/pool_support.h": "73276544f15787b9",
             "tests/test_blocking_guard.cc": "6a172e9b56ed4754",
             "tests/test_cheap_reopen.cc": "071b54c68fb783b3",
@@ -58836,7 +58925,185 @@
           },
           "findings": {},
           "note": "",
-          "review": "b6548899c8d9a04841816f4bfa47e890d65bdecb",
+          "review": "0c42daefc51f25f01b7c0a9391d4cad495dccf7d",
+          "reviewed": "399258f93ff209c3a04813353143e7c6c1671561",
+          "verdict": "APPROVE"
+        },
+        "design": {
+          "at": "2026-12-29T16:44:05",
+          "base": "1aeb91c06b0929abd7fd27cd6052f4f2bd2a8ade",
+          "blobs": {
+            "CMakeLists.txt": "100644:a1187ce77602c7241bafe419872f91dab89b8f72",
+            "docs/mechanisms/distributed-search.md": "100644:6e693f4c96e29338ad5b889b2487c2382bcf7434",
+            "docs/mechanisms/request-deadline.md": "100644:d0303c1f8e84430bdd15e073a69d57abffbb1f7f",
+            "docs/mechanisms/shard-groups.md": "100644:fa9705ac26a58e739f77c7c736a239daba1e815f",
+            "harness/async_allowlist.tsv": "100644:90f1b33f64f48ceec820f5b084bc6a0aa577ac10",
+            "src/cluster/control.cc": "100644:1ea24e12009ed5520bac2770ceec1f885af84d47",
+            "src/cluster/control.h": "100644:b0e0443529dbcc017a8f05e3e85f25952785ef5b",
+            "src/cluster/deadline.h": "100644:c266c902d27bc1d5d8152a0a0e0d3404eaef3b41",
+            "src/cluster/groups.cc": "100644:8fd02deaf7db6bcdd5ae2eacbd42209b056416e0",
+            "src/cluster/groups.h": "100644:45ec8538c3d5ad8b10fc2806d64cd17d80626907",
+            "src/cluster/joins.cc": "100644:29d911587f05d1ed72f12c4ebad001dcad0295e1",
+            "src/cluster/joins.h": "100644:5116abf087064ab300c0024256e6337724ef303d",
+            "src/cluster/membership_root.cc": "100644:1355a594af243668e7f80441e44fd1511ae4747a",
+            "src/cluster/membership_root.h": "100644:72b5638ddca7e7f7e69a034d1ee87632709eb36a",
+            "src/cluster/node.cc": "100644:94e27e7ca2ba3c4737578233f5e35c8973089bac",
+            "src/cluster/node.h": "100644:051629ff8e1b67c65f56a66cd7fda91d83a68763",
+            "src/cluster/rpc.cc": "100644:b7c31d787284843933150a4ec392cbd81dfe193f",
+            "src/cluster/rpc.h": "100644:28bb318f197e6482875f8b4f4f0aac6327d9a741",
+            "src/cluster/search_host.cc": "100644:edf6cd0af7ec3bbeae26b38d5afdc7a50313abb9",
+            "src/cluster/server.cc": "100644:c47ba052b8a8bfb1fa274806db358af0c326f5dd",
+            "src/cluster/shard_map.cc": "100644:7cd8c55fc70492d596ea7a971bf1cbc5ad43e655",
+            "src/cluster/shard_map.h": "100644:9b415d5742b622c1a34e71000bbe1a22566f5a25",
+            "src/cluster/shard_map_view.cc": "100644:82fd9ca5ae83dc687c12cf5a6d55e154c9a38c2d",
+            "src/cluster/shard_map_view.h": "100644:a0b51cb04cb0b4ce7fe945db099ac74d3e0d57a8",
+            "src/cluster/write_route.cc": "100644:fa48e15ed0241a304c1e4d65805dddad00e31602",
+            "src/cluster/write_route.h": "100644:fb7b63466ff2de28315237afd8511f532bcca5e9",
+            "src/database/handler.cc": "100644:8dc36604dd585a06a55f14077a89cb36cef2464b",
+            "src/database/handler.h": "100644:6d142a39c0fedc2cace9b716e17e57b1f8634063",
+            "src/database/index_delete.cc": "100644:d8fc1e0a2858473a3f55e661b5bfed189fd8bbee",
+            "src/database/index_delete.h": "100644:e51aef7a70116c037b2a8a97fc3b8b68e07754f3",
+            "src/database/pool.cc": "100644:ae584792b755c07412befab83f8bf520f102475e",
+            "src/database/pool.h": "100644:e099e37a34469b676c1bc373b81722f0f4eec70f",
+            "src/database/schemas_lru.cc": "100644:fabb8f8becaeff58c2e0d78030053c6e269caf7b",
+            "src/database/shard.cc": "100644:2c14db79af32c628720ebd488d2bb69cfa11052e",
+            "src/database/shard.h": "100644:0b05684cfe0e8d0c3bf080c9bd9e23d04aad898c",
+            "src/database/shard_group.cc": "100644:b79802c309e691a7b38a2e4e61bdbb2dac512334",
+            "src/database/shard_group.h": "100644:061df1e6ea686c76a593446258632cd30d4c1a08",
+            "src/database/wide_search.cc": "100644:58dda2054f2b9faf5e25a2f4181c65ea329a79dd",
+            "src/database/wide_search.h": "100644:dbf762b2255bfac298105a55111b7449a2f02347",
+            "src/index_resolver_lru.cc": "100644:593eb7d414fb2d5a69ecd343ec1d5c46f2a3abbb",
+            "src/index_resolver_lru.h": "100644:2aec6d979388a7c3a8aa24c679b9078880780248",
+            "src/lua/processor.cc": "100644:1eddde6a64e9bd26b3465b600b744931d144df33",
+            "src/main.cc": "100644:7e201769bd04caf8a1957d62e8ea84043c284355",
+            "src/manager.cc": "100644:78f251aa7cbb2d0c910c34f70e37bfc6fc564719",
+            "src/manager.h": "100644:353b2679135e7cb984a4e74eedbc65084757238c",
+            "src/server/search_views.cc": "100644:f6bf11335c22d0232858ddc3389325d4657195aa",
+            "src/single_flight.h": "100644:97e510df81a640221c29bbde624021c827181360",
+            "tests/cluster/CMakeLists.txt": "100644:6fb7de12630c662535ee4c44864610f1a912f9e2",
+            "tests/cluster/test_cert_renewal.cc": "100644:bdf9ad5e41ab2f506adccaf22742f030497c692b",
+            "tests/cluster/test_cluster_node.cc": "100644:a873d12d6cf19adc56b7fe2df4e8c8e66dc0b54c",
+            "tests/cluster/test_cluster_parity_placement.cc": "100644:785064b8d9aa9fe542e26da0442f8307b779ad45",
+            "tests/cluster/test_replica_checkpoint.py": "100755:29ac7ecbf40b5fd2cdf59fd3933a2d356e00732d",
+            "tests/cluster/test_request_deadline.py": "100755:38cc4fbe214c29100abdfd5f5fbd39f2f9e3c883",
+            "tests/cluster/test_route.cc": "100644:8203e1c233d41781532434ae227e802544f530a5",
+            "tests/cluster/test_shard_map.cc": "100644:8ab3f49e2c35fdcb0b7cd64e14fac27b41810afa",
+            "tests/pool_support.h": "100644:f798c2df0f23c31b6fc4035ad79e915f050b2b2d",
+            "tests/test_blocking_guard.cc": "100644:4750e8248cee7714ffa2a5c3b76346fb53aee205",
+            "tests/test_cheap_reopen.cc": "100644:9124a5e148add4478237970d24f301d49def8bec",
+            "tests/test_clean_close_status.cc": "100644:9a581775eb9ee3958e1829f69f9b9aa6e9e30787",
+            "tests/test_engine_error.cc": "100644:aa5840178303080f991b4738c9b9af500939c88a",
+            "tests/test_index_delete.cc": "100644:e5db1ee705e76d0e85d3a0cfde4876ed68048027",
+            "tests/test_index_delete_mutants.sh": "100755:1c97042131a13313cc69c911a82bc5ae3c34d6c9",
+            "tests/test_index_delete_node.cc": "100644:b98ac3aae37c771b2740017d79bf3b0c3474b275",
+            "tests/test_indexing_restructure_counted.cc": "100644:caddc033bee85c4f9cd87738077d9cd6d1ca2679",
+            "tests/test_indexing_restructure_crash.cc": "100644:fb9ac1c4a93b25fd54e6ff1ff4a4b7dfcfdae935",
+            "tests/test_indexing_restructure_region.cc": "100644:da0fc21141979df1770d12a285c2996aea8b70ed",
+            "tests/test_loop_yield.cc": "100644:af8a11fdb98c7cf362a6dfd492c1135ed717e77c",
+            "tests/test_memory_floor_restore.cc": "100644:3bec1b84fe6af6acff09476e5752750d01b75f47",
+            "tests/test_more_like_this.cc": "100644:28d5f766342747f55b84be30dcf3af08cac24c25",
+            "tests/test_node.cc": "100644:4dd70fdaa5c046b3e0f60320e54b22dae94482f2",
+            "tests/test_pool.cc": "100644:a823670a2885c315c70ef5fbd73d2932afa3109e",
+            "tests/test_query_fixed_cost.cc": "100644:74a2a302b6718f0e22002c2bde66ee64575efda5",
+            "tests/test_query_floor_count.cc": "100644:8676ef46fd075ba97596e50497e2d125477b2df3",
+            "tests/test_reactor_requests.cc": "100644:3070376394b1631a57dbe9113b3bca1e3c1a4f44",
+            "tests/test_request_deadline.cc": "100644:d91bc1fada5f39f3bee04f5acd12bd894fdb9d64",
+            "tests/test_request_deadline_census.py": "100755:f1efba6d94338b4312b264f8aeb89375f8bf665d",
+            "tests/test_request_deadline_waits.py": "100755:9e7beb8315ef37312a40e33b4ec66fcd7d5f5c1b",
+            "tests/test_request_deadline_waits_selftest.py": "100755:e627115c84c80f9879d1b3ee3d2be003c1437eba",
+            "tests/test_shutdown_applies.cc": "100644:778bc6cad1d346cca57b99c287fc0fd6bb43a5ad",
+            "tests/test_stopword_search.cc": "100644:a69d5c2e0ef505d762330dd748ea7e86332f263e",
+            "tests/test_wide_search.cc": "100644:0aac813d9f6f86d02ffc053cd95aa1131652a6a9"
+          },
+          "by": "review",
+          "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
+          "criteria": "cb888a656e2f082d",
+          "diffs": {
+            "CMakeLists.txt": "544ddbdc7104e110",
+            "docs/mechanisms/distributed-search.md": "428ce5eaf0035ad1",
+            "docs/mechanisms/request-deadline.md": "9c4845c74517d09d",
+            "docs/mechanisms/shard-groups.md": "3a84e7bee6a0a408",
+            "harness/async_allowlist.tsv": "329d47f0aa2613b5",
+            "src/cluster/control.cc": "e8ff5aedfb881c6b",
+            "src/cluster/control.h": "bb6edcae2b487c9f",
+            "src/cluster/deadline.h": "acc5fbbe7f5dd448",
+            "src/cluster/groups.cc": "aa66563c2fe7e48d",
+            "src/cluster/groups.h": "71c373d630c80dc1",
+            "src/cluster/joins.cc": "261bf49c2af286d9",
+            "src/cluster/joins.h": "37c676fc450ee534",
+            "src/cluster/membership_root.cc": "5c690eb30fd30b9f",
+            "src/cluster/membership_root.h": "e096d06cd10d5e05",
+            "src/cluster/node.cc": "24cdba1d87885b46",
+            "src/cluster/node.h": "5b400f118dd1fdb4",
+            "src/cluster/rpc.cc": "dd712902c0843007",
+            "src/cluster/rpc.h": "efc1bcd0bf0ca214",
+            "src/cluster/search_host.cc": "b3737c9d8247c42b",
+            "src/cluster/server.cc": "2be0573b2917c42b",
+            "src/cluster/shard_map.cc": "309a7b4c941022aa",
+            "src/cluster/shard_map.h": "fd038eb2c4b9228d",
+            "src/cluster/shard_map_view.cc": "7347a6a07bf504cc",
+            "src/cluster/shard_map_view.h": "21b25505b298a2d8",
+            "src/cluster/write_route.cc": "8f0c9082866d80f7",
+            "src/cluster/write_route.h": "ba5d1af95b131f91",
+            "src/database/handler.cc": "44ae8f2686270571",
+            "src/database/handler.h": "fa2b1b70b4cfd267",
+            "src/database/index_delete.cc": "847be2c46e43d233",
+            "src/database/index_delete.h": "6c82e1e03d347643",
+            "src/database/pool.cc": "2f1f1be18069a030",
+            "src/database/pool.h": "90857a9a3c3d3174",
+            "src/database/schemas_lru.cc": "79979471331a345d",
+            "src/database/shard.cc": "7a836cc1bd1546a5",
+            "src/database/shard.h": "96a658f1ff90b532",
+            "src/database/shard_group.cc": "342a55492fa56a01",
+            "src/database/shard_group.h": "5e3d74d0a20df98d",
+            "src/database/wide_search.cc": "e3bf7a5c65a96781",
+            "src/database/wide_search.h": "c860c0864f34e0db",
+            "src/index_resolver_lru.cc": "23fdd7b3de93b22a",
+            "src/index_resolver_lru.h": "9aae571d698d9d62",
+            "src/lua/processor.cc": "e3cae3a0c20c5cb0",
+            "src/main.cc": "caf0db490a93f6f2",
+            "src/manager.cc": "d86a8e199735540d",
+            "src/manager.h": "d03aed9fcac219b2",
+            "src/server/search_views.cc": "dae2cd27e0a40f4b",
+            "src/single_flight.h": "ecb997f607c98dda",
+            "tests/cluster/CMakeLists.txt": "fd9088450ceb2611",
+            "tests/cluster/test_cert_renewal.cc": "457eb3f61f7d6120",
+            "tests/cluster/test_cluster_node.cc": "5591943b5e3bdaab",
+            "tests/cluster/test_cluster_parity_placement.cc": "453bd7ba1b554433",
+            "tests/cluster/test_replica_checkpoint.py": "47340bc2aa43f8bd",
+            "tests/cluster/test_request_deadline.py": "4da7a1eb358744bd",
+            "tests/cluster/test_route.cc": "52da59e2ec8638aa",
+            "tests/cluster/test_shard_map.cc": "665d0439e9fc7a61",
+            "tests/pool_support.h": "73276544f15787b9",
+            "tests/test_blocking_guard.cc": "6a172e9b56ed4754",
+            "tests/test_cheap_reopen.cc": "071b54c68fb783b3",
+            "tests/test_clean_close_status.cc": "f8e98d5395339ecf",
+            "tests/test_engine_error.cc": "97c49468c2f0744c",
+            "tests/test_index_delete.cc": "ce76fba4be29be13",
+            "tests/test_index_delete_mutants.sh": "dfc185d58608ed8d",
+            "tests/test_index_delete_node.cc": "1b13c8a2ae8c21bb",
+            "tests/test_indexing_restructure_counted.cc": "a909f64812a16e12",
+            "tests/test_indexing_restructure_crash.cc": "33d41e2824a1f9e8",
+            "tests/test_indexing_restructure_region.cc": "35adc41298404bca",
+            "tests/test_loop_yield.cc": "2dd85c4bb7cc0319",
+            "tests/test_memory_floor_restore.cc": "11137d49d9661983",
+            "tests/test_more_like_this.cc": "f35b22820af00d1d",
+            "tests/test_node.cc": "824c25a27b144373",
+            "tests/test_pool.cc": "08a9a1180b7078d6",
+            "tests/test_query_fixed_cost.cc": "9c5a8e4ce58ed240",
+            "tests/test_query_floor_count.cc": "ae11481d18afa970",
+            "tests/test_reactor_requests.cc": "3bccb82772df5146",
+            "tests/test_request_deadline.cc": "caae0acd73d47dbe",
+            "tests/test_request_deadline_census.py": "f9ddc4a56b74ae70",
+            "tests/test_request_deadline_waits.py": "82a3b8280a5ae385",
+            "tests/test_request_deadline_waits_selftest.py": "de87d18f58b593a9",
+            "tests/test_shutdown_applies.cc": "a10bf2b6c1da55bf",
+            "tests/test_stopword_search.cc": "6c0d8b57eeeeaf94",
+            "tests/test_wide_search.cc": "370bd693402cc564"
+          },
+          "findings": {},
+          "note": "",
+          "review": "8e4f5e405b1a1373ad76316b303358320dc11a35",
           "reviewed": "",
           "verdict": "APPROVE"
         }
@@ -58980,11 +59247,57 @@
         "tests/cluster/test_cert_renewal.cc",
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-29T23:39:58",
+          "ci": {
+            "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
+            "runs": [
+              52618775161
+            ]
+          },
+          "commit": "1be15021929a665bf3e675ac308cb0522299388c",
+          "criteria": {
+            "A1": "261229-164040-1a0aa2, 261229-153322-d5d823",
+            "A2": "261229-164040-1a0aa2",
+            "A3": "261229-164046-5e77c4, 261229-153249-b567bf; fails without: 261229-115538-f650bc",
+            "A4": "261229-153301-4db258, 261229-153249-b567bf, 261229-153244-113611, 261229-153255-32a8a5, 261229-153208-163e40, 261229-153213-21f6ec; fails without: 261229-115541-071ec6, 261229-115546-950257, 261229-130759-24650e, 261229-153231-498ee2, 261229-153239-5a78c0",
+            "A5": "261229-164023-56b0af, 261229-164028-402851, 261229-164034-9c39bb; fails without: 261227-075307-80fd97, 261227-075310-d1504e, 261227-093024-4b3f73, 261227-093027-4119aa",
+            "A6": "261229-164058-817bf2; fails without: 261229-230615-54f0ed",
+            "A7": "CI green at b689e4e30d63",
+            "A8": "261229-164058-817bf2, 261229-164028-402851, 261229-164034-9c39bb, 261229-153301-4db258, 261229-153313-84280d, 261229-153255-32a8a5; fails without: 261227-075305-7c8a9f, 261227-084243-ef8acb, 261227-093016-d38c02, 261227-093019-ca748a, 261227-093024-4b3f73, 261227-093027-4119aa, 261227-104058-cc34a4, 261227-104103-7536b9, 261227-104106-0e8a90, 261227-115149-f420c7, 261227-115154-c4116a, 261227-115159-a16760, 261227-160442-b866aa, 261229-115607-816d3a, 261229-115612-ffbaf2",
+            "A9": "261229-164046-5e77c4, 261229-164052-aa00c3; fails without: 261229-143646-a7e1a7"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "51bd621a82995f32a2860a80a2cd0a024aaf7308",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261229-153322-d5d823",
+              "level": "light",
+              "seconds": 780.5,
+              "state": "done",
+              "what": "request-deadline check cluster at 51bd621a8299"
+            }
+          ],
+          "final": true,
+          "from": "96a223b57e07a1a02d0f75d6fae9cdd9233c4df6",
+          "reason": "",
+          "tested": "a82e4ae94b4221ec545d9206fc370b0d99611238"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "cluster"
@@ -58992,9 +59305,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-29T14:36:12",
+      "updated": "2026-12-29T23:40:05",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
@@ -62527,12 +62840,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-29T17:50:21",
       "provides": [],
+      "reason": "the gate run measures the release candidate (macOS and a local Linux VM, exclusive where ranges straddle) after cluster-gate and the footprint fix; dry run 2's standing is in docs/perf/speed-floor.md",
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "blocked",
       "title": "Xapiand on strata is measurably faster than the final Xapian-only release",
-      "updated": "2026-12-29T12:40:40",
+      "until": [
+        "cluster-gate",
+        "footprint-regression"
+      ],
+      "updated": "2026-12-29T17:50:21",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {

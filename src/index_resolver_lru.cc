@@ -26,7 +26,10 @@
 
 #include "database/flags.h"       // for  DB_*
 #include "database/handler.h"     // for DatabaseHandler
+#include "database/pool.h"        // for DatabasePool::post_detached
 #include "database/utils.h"       // for UNKNOWN_REVISION
+#include "engine/host.h"          // for engine::Host
+#include "index_path.h"           // for index_path::internal
 #include "manager.h"              // XapiandManager::resolve_index_endpoints
 #include "opts.h"                 // for opts::*
 #include "reserved/schema.h"      // RESERVED_*
@@ -180,7 +183,7 @@ save_shards(const std::string& unsharded_normalized_path, size_t num_replicas_pl
 
 	if (shard.modified) {
 		Endpoint endpoint(".xapiand/indexes");
-		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+		auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 		assert(!endpoints.empty());
 		// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 		DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
@@ -228,7 +231,7 @@ save_settings(const std::string& unsharded_normalized_path, IndexSettings& index
 		if (!index_settings.shards[0].nodes.empty()) {
 			if (index_settings.modified) {
 				Endpoint endpoint(".xapiand/indexes");
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 				assert(!endpoints.empty());
 				// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
 				DatabaseHandler db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN | DB_WRITABLE);
@@ -328,7 +331,7 @@ load_settings(const std::string& unsharded_normalized_path)
 		try {
 			IndexSettings index_settings;
 
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true);
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true);
 			if(endpoints.empty()) {
 				continue;
 			}
@@ -492,6 +495,67 @@ IndexResolverLRU::store_settings(const std::string& unsharded_normalized_path, c
 }
 
 
+// Posts a settings flight's work to the pool's control loop (D208): false, leaving `work`, with no loop to run it.
+static bool
+post_detached(task::task<void>& work)
+{
+	const auto& manager = XapiandManager::manager();
+	return manager && manager->database_pool && manager->database_pool->post_detached(work);
+}
+
+
+// The gate of the index at `path` a settings save holds (docs/mechanisms/index-delete.md): entered, as a write a request
+// learns of holds it, so it waits only while a delete holds the path (busy past `bound`), and at once where the
+// request holds the path's gate already. None with no pool (a test's resolver).
+static task::task<IndexGates::hold>
+save_gate(const std::string& path, const cluster::WaitBound& bound)
+{
+	const auto& manager = XapiandManager::manager();
+	if (!manager || !manager->database_pool || index_path::internal(path)) {
+		co_return IndexGates::hold{};
+	}
+	co_return co_await manager->database_pool->gates().enter(path, bound, {});
+}
+
+
+// A request's wait on detached settings work, `wait(token)`, ended by its bound: busy (a 503 with Retry-After) past
+// the deadline, the work going on. `unrequested` arms no token: the work's own waits bound it.
+template <typename Wait>
+static task::task<IndexSettings>
+bounded(const cluster::WaitBound& bound, std::string_view path, std::string_view what, Wait wait)
+{
+	std::optional<task::deadline<engine::Host>> expiry;
+	task::cancel_token token;
+	if (auto* host = engine::Host::current(); host != nullptr && bound.requested()) {
+		expiry.emplace(*host, bound.deadline(), task::cancel_token{});
+		token = expiry->token();
+	}
+	try {
+		co_return co_await wait(token);
+	} catch (const task::cancelled&) {
+		if (token.reason() != task::cancel_reason::deadline) {
+			throw;
+		}
+	}
+	throw engine::Error(engine::errc::busy, strings::format("The {} of index {} did not end by the request's deadline", what, repr(path)));
+}
+
+
+// Saves the settings of an index and puts them in the cache, as the call that saves them would, before its flight
+// ends: a request answered busy while it runs finds them saved.
+task::task<IndexSettings>
+IndexResolverLRU::save_and_publish(const std::string& unsharded_normalized_path, IndexSettings index_settings, std::uint64_t epoch, std::shared_ptr<IndexGates::hold> gate)
+{
+	(void)gate;   // held to this frame's end
+	if (before_settings_save) {
+		co_await before_settings_save();
+	}
+	co_await save_settings(unsharded_normalized_path, index_settings);
+	store_settings(unsharded_normalized_path, index_settings, epoch);
+	co_return index_settings;
+}
+
+
 // Reads the settings of an index, places a new index's shards, and puts them in the cache, as the call that needs them
 // would, before the flight ends.
 task::task<IndexSettings>
@@ -622,7 +686,7 @@ requested_settings(IndexSettings current, const MsgPack* request)
 
 
 task::task<IndexSettings>
-IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
+IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, cluster::WaitBound bound, bool writable, const MsgPack* settings, bool reload, bool rebuild, bool clear)
 {
 	L_CALL("IndexResolverLRU::resolve_index_settings({}, {}, {}, {}, {}, {})", repr(normalized_path), writable, settings ? settings->to_string() : "null", reload, rebuild, clear);
 
@@ -694,18 +758,31 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 	} else {
 		lk.unlock();
 		if (reload) {
-			index_settings = co_await load_settings(unsharded_normalized_path);   // a reload wants the settings as they are now
-			if (before_settings_store) {
-				co_await before_settings_store();
-			}
+			// A reload wants the settings as they are now: its own read, joined by its bound.
+			index_settings = co_await bounded(bound, unsharded_normalized_path, "settings reload", [&](const task::cancel_token& token) {
+				return settings_own.join(
+					++own_,
+					[this, path = unsharded_normalized_path]() -> task::task<IndexSettings> {
+						auto loaded = co_await load_settings(path);
+						if (before_settings_store) {
+							co_await before_settings_store();
+						}
+						co_return loaded;
+					},
+					[] { return std::optional<IndexSettings>(); },
+					post_detached, token);
+			});
 		} else {
 			if (before_settings_claim) {
 				co_await before_settings_claim();
 			}
-			index_settings = co_await settings_loads.run(
-				unsharded_normalized_path,
-				[&] { return load_and_publish(unsharded_normalized_path); },
-				[&] { return cached_settings(unsharded_normalized_path); });
+			index_settings = co_await bounded(bound, unsharded_normalized_path, "settings load", [&](const task::cancel_token& token) {
+				return settings_loads.join(
+					unsharded_normalized_path,
+					[this, path = unsharded_normalized_path] { return load_and_publish(path); },
+					[this, path = unsharded_normalized_path] { return cached_settings(path); },
+					post_detached, token);
+			});
 		}
 		store_lru = true;
 		initialize_loaded(unsharded_normalized_path, index_settings, rebuild);
@@ -723,15 +800,21 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, bool 
 
 	if (!index_settings.shards.empty()) {
 		if (writable && !index_settings.saved) {
-			co_await save_settings(unsharded_normalized_path, index_settings);
-			store_lru = true;
+			// The save runs to its end detached; this request waits for it by its bound, and the save stores them. The
+			// save holds the index's gate for its own life, so a delete waits for a save in flight.
+			auto gate = std::make_shared<IndexGates::hold>(co_await save_gate(unsharded_normalized_path, bound));
+			index_settings = co_await bounded(bound, unsharded_normalized_path, "settings save", [&](const task::cancel_token& token) {
+				return settings_own.join(
+					++own_,
+					[this, path = unsharded_normalized_path, unsaved = index_settings, epoch, gate] { return save_and_publish(path, unsaved, epoch, gate); },
+					[] { return std::optional<IndexSettings>(); },
+					post_detached, token);
+			});
+		} else if (store_lru) {
+			store_settings(unsharded_normalized_path, index_settings, epoch);
 		}
 
 		IndexSettings shard_settings;
-
-		if (store_lru) {
-			store_settings(unsharded_normalized_path, index_settings, epoch);
-		}
 		{
 			size_t shard_num = 0;
 			for (auto& shard : index_settings.shards) {
@@ -829,7 +912,7 @@ IndexResolverLRU::cached_endpoints(const Endpoint& endpoint, const MsgPack* sett
 
 
 task::task<Endpoints>
-IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writable, const MsgPack* settings)
+IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, cluster::WaitBound bound, bool writable, const MsgPack* settings)
 {
 	L_CALL("IndexResolverLRU::resolve_index_endpoints({}, {}, {})", repr(endpoint.to_string()), writable, settings ? settings->to_string() : "null");
 
@@ -846,7 +929,7 @@ IndexResolverLRU::resolve_index_endpoints(const Endpoint& endpoint, bool writabl
 		try {
 			Endpoints endpoints;
 
-			const auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
+			const auto index_settings = co_await resolve_index_settings(unsharded_normalized_path, bound, writable, settings, t != CONFLICT_RETRIES, rebuild, false);
 			bool retry = !rebuild;
 			rebuild = false;
 

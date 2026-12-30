@@ -52,6 +52,7 @@
 #include "engine/host_asio.h"               // for engine::AsioHost
 #include "engine/census.h"                  // for ENGINE_CENSUS_REQUEST
 #include "engine/error.h"                   // for engine::Error
+#include "engine/host.h"                    // for engine::sleep_for
 #include "database/utils.h"                 // for query_field_t
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
@@ -157,15 +158,16 @@ static task::task<MsgPack> retrieve_database(Request& request, const query_field
 static task::task<std::vector<std::string>> expand_paths(Request& request, bool patterns);
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
-// The request's one deadline, from its arrival (docs/mechanisms/shard-groups.md, "One request deadline"): every wait on
-// its path takes a share of what remains.
+// The request's one deadline (docs/mechanisms/request-deadline.md): request_budget from when its body is complete,
+// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. Every
+// wait on its path takes a share of what remains.
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
-	return request.begins + cluster::request_budget;
+	return std::max(request.begins, request.received) + cluster::request_budget;
 }
 
-// The bound of the waits the request makes: its deadline. A relayed part's is its own, from its arrival here.
+// The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
 cluster::WaitBound
 bound_of(const Request& request)
 {
@@ -1196,6 +1198,29 @@ relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>&
 }
 
 
+// A test's switch (XAPIAND_PART_VIEW_DELAY="K=MS"): a node serving shard K's part of an index's info view waits MS
+// milliseconds first, so a fan meets one slow shard (tests/cluster/test_request_deadline.py).
+static task::task<void>
+part_view_delay(std::size_t shard)
+{
+	static const auto delay = [] {
+		const char* text = std::getenv("XAPIAND_PART_VIEW_DELAY");
+		std::pair<std::size_t, std::chrono::milliseconds> out{0, 0};
+		if (text != nullptr) {
+			char* end = nullptr;
+			out.first = std::strtoull(text, &end, 10);
+			if (end != nullptr && *end == '=') {
+				out.second = std::chrono::milliseconds(std::strtoull(end + 1, nullptr, 10));
+			}
+		}
+		return out;
+	}();
+	if (delay.second.count() != 0 && delay.first == shard) {
+		co_await engine::sleep_for(delay.second);   // on the host's timers
+	}
+}
+
+
 // An index view of an index the root records, asked of every shard (docs/mechanisms/distributed-search.md, "Index
 // views"): each shard's answer in shard order. The first shard that does not answer 2xx answers the request, with its
 // status and message, and nullopt says so.
@@ -1213,8 +1238,9 @@ fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, 
 		relay.path = hreq->path;
 		relay.query = hreq->query;
 		relay.accept = std::string(MSGPACK_CONTENT_TYPE);
-		// Each shard's relay takes its share: one that never answers leaves the next its turn.
-		auto part = co_await relay_shard(shard, read, std::move(relay), {}, cluster::share(deadline, recorded.size() - k));
+		// Each shard's relay takes what remains: any shard's failure answers the request, so time kept for the shards
+		// after it serves no answer (A3 N-h).
+		auto part = co_await relay_shard(shard, read, std::move(relay), {}, deadline);
 		MsgPack answer;
 		if (!part.served.failure && !part.served.body.empty()) {
 			try {
@@ -1266,6 +1292,7 @@ index_streamed_blob(Request& request, DatabaseHandler& db_handler, const MsgPack
 {
 	RequestChunks body(request);
 	auto blob = co_await db_handler.upload_stored(document_id, request.content_length, body);
+	db_handler.part(bound_of(request));   // the body is complete: the work after it takes the deadline from its end
 	co_return co_await db_handler.index_uploaded(document_id, version, ct_type, blob, false);
 }
 
@@ -1648,6 +1675,7 @@ info_view(Request& request)
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 	if (part) {
 		selector = {};   // a part answers whole: the receiving node selects from the merged info
+		co_await part_view_delay(*part);
 	}
 
 	request.processing = std::chrono::steady_clock::now();
@@ -1755,6 +1783,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 	auto id = std::string(request.endpoints.size() == 1 ? request.endpoints[0].path : unsharded_path(request.endpoints[0].path).first);
 	request.endpoints = co_await XapiandManager::resolve_index_endpoints(
 		Endpoint{".xapiand/indexes"},
+		bound_of(request),
 		query_field.writable);
 
 	DatabaseHandler db_handler(bound_of(request));
@@ -3080,9 +3109,12 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		quiet_gate_passes.fetch_add(1, std::memory_order_relaxed);
 		co_return deleted;
 	}
+	// Each gate's wait ends by the request's deadline (503 with Retry-After) or its token.
+	const auto bound = bound_of(request);
+	const task::cancel_token token = request.http_req != nullptr ? request.http_req->cancel_token() : task::cancel_token{};
 	for (auto& path : paths) {
 		if (!writes) {
-			co_await gates.pass(path);
+			co_await gates.pass(path, bound, token);
 			continue;
 		}
 		if (index_path::reserved(path)) {
@@ -3090,7 +3122,7 @@ pass_gates(Request& request, const std::vector<std::string>& names, bool writes)
 		}
 		const bool held = std::any_of(request.gate_holds.begin(), request.gate_holds.end(), [&](const auto& hold) { return hold.path() == path; });
 		if (!held) {
-			request.gate_holds.push_back(co_await gates.write(std::move(path)));
+			request.gate_holds.push_back(co_await gates.write(std::move(path), bound, token));
 		}
 	}
 	co_return deleted;
@@ -3129,8 +3161,8 @@ resolve_index_endpoints(Request& request, const query_field_t& query_field, cons
 		// read or a not-found answer touches no index. A document's request keeps the record it resolved by to route.
 		std::vector<Endpoint> resolved;
 		for (const auto& path : paths) {
-			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), writable, settings, creates,
-																		   paths.size() == 1 ? recorded : nullptr, bound_of(request), relayed);
+			auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound_of(request), writable, settings, creates,
+																		   paths.size() == 1 ? recorded : nullptr, relayed);
 			if (endpoints.empty()) {
 				throw engine::Error(engine::errc::network, "Endpoint node not available");
 			}
@@ -4060,6 +4092,7 @@ Request::read_chunk(std::string& chunk)
 		co_return true;
 	}
 	if (ec == asio::error::eof) {
+		received = std::chrono::steady_clock::now();   // the body is complete: deadline_of counts from here
 		co_return false;
 	}
 	if (ec == asio::error::operation_aborted) {

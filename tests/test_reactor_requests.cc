@@ -357,8 +357,8 @@ static void test_teardown_destroys_requests_suspended_on_a_turn_a_chore_and_a_bo
 		fill(shard, 10);
 	}
 	auto other = pin_index(pool, fresh("teardown_other"), WRITE);
-	(void)engine::sync_wait(other->take_turn(WRITE));   // opened now: an open index's own tasks are in the baseline
-	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE)));   // the turn request (a) waits for
+	(void)engine::sync_wait(other->take_turn(WRITE, cluster::unrequested, {}));   // opened now: an open index's own tasks are in the baseline
+	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {})));   // the turn request (a) waits for
 	task::event never;   // what request (d) waits on, holding the other index's turn
 	IndexChores chores(pool.work_pool());
 	std::atomic<bool> chore_started{false};
@@ -387,7 +387,7 @@ static void test_teardown_destroys_requests_suspended_on_a_turn_a_chore_and_a_bo
 			}(loop, ended, std::move(body)));
 		};
 		start([&]() -> task::task<void> {   // (a) a turn
-			auto mine = co_await entry->take_turn(WRITE);
+			auto mine = co_await entry->take_turn(WRITE, cluster::unrequested, {});
 		});
 		start([&]() -> task::task<void> {   // (b) a chore
 			co_await chores.run(engine::ChoreClass::flush, [&] {
@@ -403,7 +403,7 @@ static void test_teardown_destroys_requests_suspended_on_a_turn_a_chore_and_a_bo
 			}
 		});
 		start([&]() -> task::task<void> {   // (d) a turn held across a wait: its Turn points into the request's counters
-			auto mine = co_await other->take_turn(WRITE);
+			auto mine = co_await other->take_turn(WRITE, cluster::unrequested, {});
 			co_await never;
 		});
 		asio::steady_timer stopper(loop.reactor.io(), 300ms);
@@ -431,8 +431,8 @@ static void test_teardown_destroys_requests_suspended_on_a_turn_a_chore_and_a_bo
 #else
 	(void)baseline;
 #endif
-	(void)engine::sync_wait(entry->take_turn(WRITE));   // the destroyed waiter does not keep the turn
-	(void)engine::sync_wait(other->take_turn(WRITE));   // the destroyed holder gave its turn back
+	(void)engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));   // the destroyed waiter does not keep the turn
+	(void)engine::sync_wait(other->take_turn(WRITE, cluster::unrequested, {}));   // the destroyed holder gave its turn back
 	CHECK_TRUE(chores.idle());
 }
 
@@ -447,7 +447,7 @@ static void test_a_cancelled_request_leaves_the_turn_queue() {
 		Shard shard = use_index(entry, WRITE);
 		fill(shard, 1);
 	}
-	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE)));
+	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {})));
 	for (int through_shard = 0; through_shard < 2; ++through_shard) {
 		Loop loop;
 		task::cancel_source source;
@@ -460,10 +460,10 @@ static void test_a_cancelled_request_leaves_the_turn_queue() {
 		loop.run([&]() -> task::task<void> {
 			try {
 				if (through_shard) {
-					Shard shard(co_await pool.pin(Endpoint(entry->path), WRITE, cluster::unrequested), WRITE, source.token());
+					Shard shard(co_await pool.pin(Endpoint(entry->path), WRITE, cluster::unrequested), WRITE, source.token(), cluster::unrequested);
 					(void)co_await shard.add_document(make("Kc"));
 				} else {
-					(void)co_await entry->take_turn(WRITE, source.token());
+					(void)co_await entry->take_turn(WRITE, cluster::unrequested, source.token());
 				}
 				outcome = "turn";
 			} catch (const task::cancelled&) {
@@ -477,7 +477,7 @@ static void test_a_cancelled_request_leaves_the_turn_queue() {
 		CHECK_LT(ms, 5000.0);
 	}
 	held.reset();
-	(void)engine::sync_wait(entry->take_turn(WRITE));   // the cancelled waiters left the queue
+	(void)engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));   // the cancelled waiters left the queue
 }
 
 // A request's token ends its wait for its index's pin too (CR2): a use's pin passes the request's token, so a request
@@ -569,7 +569,7 @@ static void test_service_phases_end_or_destroy_requests_waiting_for_a_turn() {
 		fill(shard, 1);
 	}
 	const auto baseline = task::detail::live_frames();
-	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE)));
+	std::optional<Turn> held(engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {})));
 
 	struct Handler final : http::HttpHandler {
 		ShardEndpoint* entry = nullptr;
@@ -585,7 +585,7 @@ static void test_service_phases_end_or_destroy_requests_waiting_for_a_turn() {
 			const task::cancel_token token = req.path == "/read" ? req.cancel_token() : task::cancel_token{};
 			++waiting;
 			try {
-				auto turn = co_await engine::counted(*host, entry->take_turn(WRITE, token));
+				auto turn = co_await engine::counted(*host, entry->take_turn(WRITE, cluster::unrequested, token));
 			} catch (const task::cancelled&) {
 				++cancelled;
 			}
@@ -641,7 +641,7 @@ static void test_service_phases_end_or_destroy_requests_waiting_for_a_turn() {
 #else
 	(void)baseline;
 #endif
-	(void)engine::sync_wait(entry->take_turn(WRITE));   // the destroyed waiter does not keep the turn
+	(void)engine::sync_wait(entry->take_turn(WRITE, cluster::unrequested, {}));   // the destroyed waiter does not keep the turn
 }
 
 #ifndef NDEBUG

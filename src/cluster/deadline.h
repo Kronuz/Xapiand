@@ -37,7 +37,7 @@ namespace rpc {
 class ServerCall;   // an RPC's served call (src/cluster/rpc.h)
 }
 
-// A request's deadline at its receiving node, from its arrival: the root reads, the placement, the forwards and the
+// A request's deadline at its receiving node, from its body's end (its arrival when buffered): the root reads, the placement, the forwards and the
 // search's asks share it, and past it the request answers. Below a client's 10 s.
 inline constexpr std::chrono::seconds request_budget{8};
 
@@ -49,7 +49,7 @@ struct Bounds;
 
 }  // namespace cluster
 
-// The bound of an HTTP request's waits: its deadline, request_budget from its arrival (search_views.cc).
+// The bound of an HTTP request's waits: its deadline, request_budget from its body's end (search_views.cc).
 cluster::WaitBound bound_of(const Request& request);
 // The bound of one relayed part, request_budget from now, made once at the relayer where the part starts
 // (search_views.cc).
@@ -58,11 +58,14 @@ cluster::WaitBound part_of(const Request& request);
 namespace cluster {
 
 // What a cluster wait ends by, stated by its caller with no default (docs/mechanisms/shard-groups.md, "Where a wait's
-// bound comes from"). Only four makers: bound_of(request), rpc_entry(call), part_of(request) and `unrequested`.
+// bound comes from"). Only five makers: bound_of(request), rpc_entry(call), control_entry(), part_of(request) and
+// `unrequested`.
 class WaitBound {
 public:
-	// A fresh request_budget from an RPC's arrival: the bound of the waits it serves.
+	// The caller's deadline as the RPC carries it (rpc::ServerCall::deadline): the bound of the waits it serves.
 	static WaitBound rpc_entry(const rpc::ServerCall& call) noexcept;
+	// request_budget from a control request's arrival at the control socket (src/cluster/control.cc).
+	static WaitBound control_entry() noexcept;
 	// Work no request waits on: each wait takes 30 s from its own start.
 	static const WaitBound unrequested;
 
@@ -86,7 +89,7 @@ private:
 inline constexpr WaitBound WaitBound::unrequested{std::chrono::steady_clock::duration{std::chrono::seconds{30}}};
 
 inline WaitBound
-WaitBound::rpc_entry(const rpc::ServerCall& /*call*/) noexcept
+WaitBound::control_entry() noexcept
 {
 	return WaitBound{std::chrono::steady_clock::now() + request_budget};
 }

@@ -750,7 +750,7 @@ set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 # strata and the libraries strata links.
 # strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
 FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG b0d2321f3dc5347ebfedc64b4fe65547766ede58)  # strata main: document views and the group's one transaction (159c2ff6), merges settle at the stop (b0d2321f)
-FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 9093b493aa01aa1711da33f27f4e79b75975088a)  # consensus main: founding (e2f9550), hellos judged on arrival (bc89f1a), rotating reload and join over a set of pins (c9620a7), a graceful Control close is no node gone and SSL calls on a cleared error queue (2aa14c6), make-before-break Bulk rotation and a peer's empty Drain handing a call back once (9093b49)
+FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 1f288fc1a77c4adb69af47f93f3cf84ba7aeb281)  # consensus main: founding (e2f9550), hellos judged on arrival (bc89f1a), rotating reload and join over a set of pins (c9620a7), a graceful Control close is no node gone and SSL calls on a cleared error queue (2aa14c6), make-before-break Bulk rotation and a peer's empty Drain handing a call back once (9093b49), a served call's deadline in rpc::Incoming (5a6c7e8)
 FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG 9e507b4b93c81fd2986b96cd614b10335664aab0)  # journal main: consensus bc89f1a's pin (strata be39b21b pins 811d0ce)
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG c4d6fabd3e01dca44a364a0146119c3b0b17a651)  # completion main: journal 9e507b4's and faultlab b07c702's pin
 FetchContent_Declare(termdict GIT_REPOSITORY https://github.com/Kronuz/termdict.git GIT_TAG 3f13708090690371c959c09ffeb2c882c4c49a5f)  # termdict main: prospect 4e676ab's pin (cursor::seek(from, visit) for term expansion)
@@ -1944,6 +1944,16 @@ if (BUILD_TESTS)
 		add_test(NAME sortable_xlang COMMAND ${Python3_EXECUTABLE} -I "${PROJECT_SOURCE_DIR}/tests/sortable_xlang.py"
 			"${sortable_SOURCE_DIR}" $<TARGET_FILE:sortable_cli>)
 		add_dependencies(check sortable_property sortable_cli)
+
+		# The request deadline's wait gate and its self-test, and the compiler's census of every task wait
+		# (docs/mechanisms/request-deadline.md), under Clang and Ninja: the census passes clang-only flags and reads
+		# `ninja -t compdb`.
+		if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_GENERATOR STREQUAL "Ninja")
+			add_test(NAME request_deadline_waits COMMAND ${Python3_EXECUTABLE} -I "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_waits.py" "${PROJECT_SOURCE_DIR}")
+			add_test(NAME request_deadline_waits_selftest COMMAND ${Python3_EXECUTABLE} -I "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_waits_selftest.py" "${PROJECT_SOURCE_DIR}")
+			add_test(NAME request_deadline_census COMMAND ${Python3_EXECUTABLE} -I "${PROJECT_SOURCE_DIR}/tests/test_request_deadline_census.py" "${PROJECT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}")
+			set_tests_properties(request_deadline_census PROPERTIES TIMEOUT 900)
+		endif ()
 
 		# The Lua limits patch applies to the pinned tarball and yields the tree that was built.
 		if (LUA)
