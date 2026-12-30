@@ -4,12 +4,15 @@
 # the journal's log with strata's applied head. Here the journal is put back from a copy taken after an earlier clean
 # stop, as J2's refusal advises ("restore the journal"), so the journal holds the group, but at an older bundle and log
 # than the index has applied.
-#   1. b1 (300 KiB stored blob), j1, COMMIT, clean stop; copy .xapiand/journal aside (an operator's backup)
+#   1. b1 (300 KiB stored blob), j1, COMMIT, clean stop; copy the journal aside (an operator's backup): the journal host
+#      .xapiand/groups and its replica list .xapiand/groups.replicas (docs/mechanisms/journal-durability.md)
 #   2. b2 (another 300 KiB blob), j2, COMMIT, j3, clean stop
-#   3. put the copy back as .xapiand/journal; start; read j1-j3, b1, b2; write j4 (quorum), j5 (ack=none), b3; read b2
+#   3. put the copy back; start; read j1-j3, b1, b2; write j4 (quorum), j5 (ack=none), b3; read b2
 #      again; COMMIT; read the new writes; restart and read everything once more
-# Usage: stalejournal_probe.py BIN WORKDIR; exit 1 unless the index refuses (touching no file of the index) or every
-# acknowledged write reads back byte-equal.
+# Usage: stalejournal_probe.py BIN WORKDIR; exit 1 unless the index refuses (touching no file of the index's directory)
+# or every acknowledged write reads back byte-equal.
+from __future__ import annotations
+
 import hashlib
 import http.client
 import json
@@ -21,6 +24,7 @@ import socket
 import subprocess
 import sys
 import time
+from typing import Any
 
 BIN, WORK = sys.argv[1], sys.argv[2]
 KIB = 1024
@@ -35,12 +39,16 @@ def free_port():
 
 
 class Node:
-    def __init__(self, data, name):
+    def __init__(self, data: str, name: str) -> None:
         self.data = data
         self.port = free_port()
         self.log_path = os.path.join(WORK, name + ".log")
         self.log = open(self.log_path, "ab")
-        self.proc = subprocess.Popen([BIN, "--port", str(self.port), "--name", "probestale", "--verbosity", "3", "-D", data], stdout=self.log, stderr=self.log)
+        self.proc = subprocess.Popen(
+            [BIN, "--port", str(self.port), "--name", "probestale", "--verbosity", "3", "-D", data],
+            stdout=self.log,
+            stderr=self.log,
+        )
         self.up = False
         for _ in range(240):
             try:
@@ -52,7 +60,14 @@ class Node:
                     return
                 time.sleep(0.25)
 
-    def call(self, method, path, body=None, ct="application/json", headers=None):
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        ct: str = "application/json",
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, bytes]:
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
         h = {"Content-Type": ct}
         if headers:
@@ -77,7 +92,7 @@ class Node:
         self.log.close()
         return self.proc.returncode
 
-    def grep(self, *words):
+    def grep(self, *words: str) -> list[str]:
         out = []
         with open(self.log_path, "rb") as f:
             for line in f:
@@ -87,16 +102,15 @@ class Node:
         return out
 
 
-def short(b, n=220):
+def short(b: bytes, n: int = 220) -> str:
     return b[:n].decode("utf-8", "replace").replace("\n", " ")
 
 
-def snapshot(data):
+def snapshot(data: str, skip: list[str]) -> dict[str, str]:
+    """Every file of the data directory but the journal's (`skip`): path -> digest."""
     out = {}
     for root, dirs, files in os.walk(data):
-        rel = os.path.relpath(root, data)
-        if rel.split(os.sep)[:2] == [".xapiand", "journal"] or rel.startswith(os.path.join(".xapiand", "journal")) or rel.startswith("journal.bak"):
-            continue
+        dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip]
         for f in files:
             p = os.path.join(root, f)
             with open(p, "rb") as fh:
@@ -104,7 +118,7 @@ def snapshot(data):
     return out
 
 
-def doc(n, key):
+def doc(n: Node, key: str) -> tuple[int, Any]:
     st, b = n.call("GET", f"/p_stale/{key}", headers={"Accept": "application/json"})
     if st != 200:
         return st, short(b, 160)
@@ -112,7 +126,7 @@ def doc(n, key):
     return st, obj.get("a")
 
 
-def blob(n, key):
+def blob(n: Node, key: str) -> tuple[int, bytes | str]:
     st, b = n.call("GET", f"/p_stale/{key}", headers={"Accept": "application/octet-stream"})
     return st, (b if st == 200 else short(b, 160))
 
@@ -121,9 +135,10 @@ blobs = {k: random.Random(s).randbytes(300 * KIB) for k, s in (("b1", 1), ("b2",
 data = os.path.join(WORK, "stale")
 shutil.rmtree(data, ignore_errors=True)
 os.makedirs(data)
-journal = os.path.join(data, ".xapiand", "journal")
-backup = os.path.join(data, "journal.bak")
-acked = {}   # key -> expected: an int for a JSON document's "a", bytes for a blob
+journals = [os.path.join(data, ".xapiand", d) for d in ("groups", "groups.replicas")]
+backup = os.path.join(WORK, "journal.bak")
+shutil.rmtree(backup, ignore_errors=True)
+acked = {}  # key -> expected: an int for a JSON document's "a", bytes for a blob
 
 n = Node(data, "stale1")
 assert n.up
@@ -133,8 +148,11 @@ s2, _ = n.call("PUT", "/p_stale/j1", {"a": 1})
 s3, _ = n.call("COMMIT", "/p_stale/")
 print(f"  1. create {st}; b1 {s1}; j1 {s2}; COMMIT {s3}; SIGTERM exit {n.stop()}")
 acked.update({"b1": blobs["b1"], "j1": 1})
-shutil.copytree(journal, backup, symlinks=True)
-print(f"     copied the journal aside: {len(os.listdir(backup))} files")
+for j in journals:
+    shutil.copytree(j, os.path.join(backup, os.path.basename(j)), symlinks=True)
+print(
+    f"     copied the journal aside: {', '.join(f'{d} {len(os.listdir(os.path.join(backup, d)))} files' for d in sorted(os.listdir(backup)))}"
+)
 
 n = Node(data, "stale2")
 assert n.up
@@ -144,10 +162,11 @@ s3, _ = n.call("COMMIT", "/p_stale/")
 s4, _ = n.call("PUT", "/p_stale/j3", {"a": 3})
 print(f"  2. b2 {s1}; j2 {s2}; COMMIT {s3}; j3 {s4}; SIGTERM exit {n.stop()}")
 acked.update({"b2": blobs["b2"], "j2": 2, "j3": 3})
-before = snapshot(data)
+before = snapshot(data, journals)
 
-shutil.rmtree(journal)
-shutil.copytree(backup, journal, symlinks=True)
+for j in journals:
+    shutil.rmtree(j)
+    shutil.copytree(os.path.join(backup, os.path.basename(j)), j, symlinks=True)
 print("  3. put the journal copy back")
 n = Node(data, "stale3")
 lost = []
@@ -161,12 +180,17 @@ else:
         reads[key] = doc(n, key)
     for key in ("b1", "b2"):
         reads[key] = blob(n, key)
-    shown = {k: (v[0], v[1] if not isinstance(v[1], bytes) else f"{len(v[1])} bytes, equal={v[1] == acked[k]}") for k, v in reads.items()}
+    shown = {
+        k: (v[0], v[1] if not isinstance(v[1], bytes) else f"{len(v[1])} bytes, equal={v[1] == acked[k]}")
+        for k, v in reads.items()
+    }
     print(f"     reads: {shown}")
     w4, b4 = n.call("PUT", "/p_stale/j4", {"a": 4})
     w5, b5 = n.call("PUT", "/p_stale/j5?ack=none", {"a": 5})
     w6, b6 = n.call("PUT", "/p_stale/b3", blobs["b3"], ct="application/octet-stream")
-    print(f"     writes: j4 {w4} {short(b4) if w4 >= 300 else ''}; j5 at ack=none {w5} {short(b5) if w5 >= 300 else ''}; b3 {w6} {short(b6) if w6 >= 300 else ''}")
+    print(
+        f"     writes: j4 {w4} {short(b4) if w4 >= 300 else ''}; j5 at ack=none {w5} {short(b5) if w5 >= 300 else ''}; b3 {w6} {short(b6) if w6 >= 300 else ''}"
+    )
     if w4 < 300:
         acked["j4"] = 4
     if w5 < 300:
@@ -187,10 +211,14 @@ else:
     c, cb = n.call("COMMIT", "/p_stale/")
     print(f"     COMMIT: {c} {short(cb) if c >= 300 else ''}")
     after_writes = {k: (doc(n, k) if k.startswith("j") else blob(n, k)) for k in ("j4", "j5", "b3") if k in acked}
-    print(f"     the new writes read: {{{', '.join(f'{k}: {v[0]}' + ('' if not isinstance(v[1], bytes) else f' equal={v[1] == acked[k]}') for k, v in after_writes.items())}}}")
+    print(
+        f"     the new writes read: {{{', '.join(f'{k}: {v[0]}' + ('' if not isinstance(v[1], bytes) else f' equal={v[1] == acked[k]}') for k, v in after_writes.items())}}}"
+    )
     print(f"     SIGTERM exit {n.stop()}")
     refused_all = all(v[0] >= 400 for v in reads.values()) and all(w >= 400 for w in (w4, w5, w6))
-    print(f"     refused every request: {refused_all}; refusals: {[l[:220] for l in n.grep('refuses', 'behind', 'holds no group')][:3]}")
+    print(
+        f"     refused every request: {refused_all}; refusals: {[l[:220] for l in n.grep('refuses', 'behind', 'holds no group')][:3]}"
+    )
 
 n = Node(data, "stale4")
 if n.up:
@@ -204,14 +232,16 @@ if n.up:
     n.stop()
 else:
     print(f"  4. the node did not start again: exit {n.proc.returncode}")
-after = snapshot(data)
+after = snapshot(data, journals)
 changed = sorted(k for k in before if k in after and before[k] != after[k])
 removed = sorted(k for k in before if k not in after)
 added = sorted(k for k in after if k not in before)
-print(f"  files outside the journal: changed {changed[:8]}, removed {removed[:8]}, added {added[:8]}")
-untouched = not changed and not removed and not [a for a in added if a.startswith("p_stale")]
+print(
+    f"  files outside the journal ({len(before)}, {sum(k.startswith('p_stale') for k in before)} the index's): changed {changed[:8]}, removed {removed[:8]}, added {added[:8]}"
+)
+untouched = not changed and not removed and not added
 refused = bool(refused_all) and untouched
-served = not lost
+served = n.up and not lost  # a node that never starts again served nothing
 print(f"  refused with the index untouched: {refused}; every acknowledged write served: {served}")
 print(f"RESULT stalejournal: {'ok' if refused or served else 'FAIL'}")
 sys.exit(0 if refused or served else 1)

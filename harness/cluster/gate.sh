@@ -24,14 +24,82 @@
 #   gate.sh faults --tier kill9|sigstop --seeds A-B [...]   R2/R3 on processes: one 60 s seeded run per seed (gate_faults.py)
 #   gate.sh vm-check N --bin LINUX_XAPIAND                    R1 on N VMs: the checklist, one node per guest (gate_vm.py)
 #   gate.sh vm-faults --tier partition --seeds A-B --bin B    R2/R3 on 3 VMs: partitions cut on the guests' L2
+#   gate.sh host                                              a host xapiand of HEAD at `gate.sh bin host`
 #   gate.sh linux [OUT]                                       a Linux xapiand of HEAD, built in document-gate's VM
+#   gate.sh bin host|linux                                    the path of that build of HEAD
+#   gate.sh fuzz-build TARGET...                              Xapiand's libFuzzer targets (-DFUZZ=ON, Homebrew clang)
+#   gate.sh fuzz TARGET SECONDS                               one worker of TARGET on its shared corpus
+#   gate.sh consensus-fuzz-build | consensus-fuzz SECONDS     the RPC lane's target at $JOB_REF_CONSENSUS (the pin)
 #   gate.sh stalejournal                                      A13: the durability review's stale-journal probe at HEAD
 #
-# The faultlab pin is run.sh's (one pin); the Python runs in its own process group, killed on exit and on a signal.
+# Builds land outside the checkout, keyed by their inputs' tree (BUILD_INPUTS), so a job at any commit with the same
+# inputs finds them. The faultlab pin is run.sh's (one pin); the Python runs in its own process group, killed on exit
+# and on a signal.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
+BUILD_INPUTS="CMakeLists.txt cmake contrib src config.h.in package_config.h.in"
+
+SCRATCH=$HOME/.scratch/xapiand/cluster-gate
+key() { git -C "$REPO" ls-tree HEAD $BUILD_INPUTS "$@" | git hash-object --stdin | cut -c1-12; }
+bin_path() { echo "$SCRATCH/$1/$(key)/xapiand"; }
+fuzz_dir() { echo "$SCRATCH/fuzz/$(key tests)"; }
+consensus_dir() { echo "$SCRATCH/fuzz/consensus-$(git -C "${JOB_REF_CONSENSUS:?the consensus pin, --ref CONSENSUS=PATH@REV}" rev-parse HEAD)"; }
+
+case "${1:-}" in
+	bin) case "${2:-}" in host|linux) bin_path "$2"; exit 0 ;; *) echo "gate.sh bin host|linux" >&2; exit 2 ;; esac ;;
+	linux) shift; exec "$HERE/gate_linux.sh" "${1:-$(bin_path linux)}" ;;
+	host)
+		out=$(bin_path host)
+		[ -x "$out" ] && { echo "gate: $out is built"; exit 0; }
+		log=${JOB_OUT:-$REPO/build}
+		mkdir -p "$log"
+		cmake -G Ninja -S "$REPO" -B "$REPO/build" -DFETCHCONTENT_BASE_DIR="$REPO/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF >"$log/configure.log" 2>&1 \
+			|| { tail -30 "$log/configure.log"; exit 2; }
+		cmake --build "$REPO/build" -j4 --target xapiand || exit 2
+		mkdir -p "$(dirname "$out")" && cp "$REPO/build/bin/xapiand" "$out.part" && mv "$out.part" "$out" && ls -la "$out"
+		exit 0
+		;;
+	fuzz-build)
+		shift
+		out=$(fuzz_dir)
+		log=${JOB_OUT:-$REPO/build-fuzz}
+		mkdir -p "$log" "$out"
+		cmake -G Ninja -S "$REPO" -B "$REPO/build-fuzz" -DFUZZ=ON -DBUILD_TESTS=ON -DCMAKE_C_COMPILER=/usr/local/opt/llvm/bin/clang \
+			-DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ -DFETCHCONTENT_BASE_DIR="$REPO/.deps" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF \
+			>"$log/configure.log" 2>&1 || { tail -30 "$log/configure.log"; exit 2; }
+		ninja -C "$REPO/build-fuzz" "$@" || exit 2
+		for t in "$@"; do cp "$(find "$REPO/build-fuzz" -name "$t" -type f -perm -u+x | head -1)" "$out/" || exit 2; done
+		ls -la "$out"
+		exit 0
+		;;
+	fuzz)
+		t=${2:?target}; seconds=${3:?seconds}
+		bin=$(fuzz_dir)
+		corpus=$SCRATCH/fuzz/corpus/$t
+		mkdir -p "$corpus"
+		if [ "$t" = fuzz_rpc_methods ]; then "$bin/fuzz_rpc_seed" "$corpus" >/dev/null || exit 2; fi
+		cd "${JOB_OUT:?run as a job (JOB_OUT)}" && exec "$bin/$t" "$corpus" -max_total_time="$seconds" -print_final_stats=1 -artifact_prefix="$JOB_OUT/"
+		;;
+	consensus-fuzz-build)
+		out=$(consensus_dir)
+		src=$JOB_REF_CONSENSUS
+		cmake -G Ninja -S "$src" -B "$src/build-fuzz" -DCONSENSUS_FUZZ=ON -DCMAKE_C_COMPILER=/usr/local/opt/llvm/bin/clang \
+			-DCMAKE_CXX_COMPILER=/usr/local/opt/llvm/bin/clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo >"${JOB_OUT:-$src}/configure.log" 2>&1 \
+			|| { tail -30 "${JOB_OUT:-$src}/configure.log"; exit 2; }
+		ninja -C "$src/build-fuzz" consensus_fuzz_rpc || exit 2
+		mkdir -p "$out" && cp "$src/build-fuzz/consensus_fuzz_rpc" "$out/" && ls -la "$out"
+		exit 0
+		;;
+	consensus-fuzz)
+		seconds=${2:?seconds}
+		run=${JOB_OUT:?run as a job (JOB_OUT)}/rpc   # a build directory of this job's own: rpc_fuzz.sh writes its corpus and log there
+		mkdir -p "$run" && ln -sf "$(consensus_dir)/consensus_fuzz_rpc" "$run/consensus_fuzz_rpc"
+		exec "$JOB_REF_CONSENSUS/fuzz/rpc_fuzz.sh" "$run" "$seconds"
+		;;
+esac
+
 . "$REPO/harness/env.sh"
 
 FAULTLAB_REV=$(sed -n 's/^FAULTLAB_REV=//p' "$HERE/run.sh")
@@ -58,7 +126,6 @@ case "${1:-}" in
 	faults) shift; python_group "$HERE/gate_faults.py" "$@" ;;
 	vm-check) n=${2:?nodes}; shift 2; exec "$REPO/tools/vm/cluster.sh" run --nodes "$n" -- "$PY" -E -s "$HERE/gate_vm.py" check --nodes "$n" "$@" ;;
 	vm-faults) shift; exec "$REPO/tools/vm/cluster.sh" run --nodes 3 -- "$PY" -E -s "$HERE/gate_faults.py" --vm "$@" ;;
-	linux) shift; exec "$HERE/gate_linux.sh" "$@" ;;
 	stalejournal)
 		out=${JOB_OUT:-$REPO/build/gate-stalejournal}
 		mkdir -p "$out"
@@ -67,5 +134,5 @@ case "${1:-}" in
 		"$PY" -I "$HERE/gate_stalejournal_probe.py" "$REPO/build-gate/bin/xapiand" "$out/work" | tee "$out/probe.txt"
 		grep -q "refused with the index untouched: True" "$out/probe.txt" || { echo "gate: A13 wants a refusal with every index file byte-equal" >&2; exit 1; }
 		;;
-	*) sed -n '22,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+	*) sed -n '22,37p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

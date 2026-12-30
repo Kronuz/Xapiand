@@ -99,8 +99,13 @@ jobs of one worker:
 | Index patterns | `fuzz_index_pattern` (`tests/`) | Xapiand, `-DFUZZ=ON` |
 
 `cluster` landed with the `FUZZ=ON` build waived for pre-existing CMake defects (`fuzz_index_pattern` lacking
-`index_pattern.cc`, hunt Xapiand:b80da4c95 and Xapiand:34da5d6b2); a build failure here is that defect, the
-lead's.
+`index_pattern.cc`, hunt Xapiand:b80da4c95 and Xapiand:34da5d6b2). The defect is still on master: the first fuzz
+build, 261230-004422-5d40eb, fails to link `fuzz_index_pattern` (undefined `index_pattern::match`,
+`Glob::Glob`, `Glob::step`, `Glob::start`), because its target at `CMakeLists.txt:1993-1995` lists only
+`tests/fuzz_index_pattern.cc`; `fuzz_index_expand` beside it (`:2000-2002`) also lists
+`src/index_pattern.cc`, the fix. Its replacement 261230-005624-c651c4 builds the same target, so it fails the
+same way. The index-pattern hour waits for that line on master; the other two run (`gate.sh fuzz-build`,
+`gate.sh fuzz`, `gate.sh consensus-fuzz-build`, `gate.sh consensus-fuzz`).
 
 ## R5, R8, R10
 
@@ -145,6 +150,32 @@ answer 500, the first 2.5 s before the first fault, at every node; writes in the
 refused consensus call is a retryable unavailability (503 with `Retry-After`, as writes answer), not a server
 error. The history checker counts a 500 as unknown, so R2 is unaffected. Repro: job 261230-010240-48df13 at
 the gate head (master's product code). For the lead: a quest; this gate fixes nothing.
+
+**F1, root cause.** `caught_up` (`src/database/shard_group.cc:1111-1128`), the `read=linearizable` barrier of
+`Shard::engine_for_read` (`src/database/shard.cc:1627`), maps only `consensus::closed`; a `consensus::rejected`
+(`NotLeader` or `NotReady` at a replica that does not lead the group, or not yet) escapes to the HTTP dispatch
+as a `std::runtime_error`, a 500. Its siblings map it: `read_caught_up` (`:813-819`) raises `NotLeader`, and
+the propose path (`:1068-1077`) raises `NotLeader` or an `engine::Error` of `refusal_kind`. Job
+261230-010240-48df13 (kill9 seed 1, 30 s, the gate head's product code, Xapiand:2efe4c7df) reproduces it: 201 of
+471 `linearizable` reads answer 500 (252 answer 200, 16 404), at all three nodes (85, 56, 60); 144 of the 201
+come in the 5 s before the first fault (first 500 at 6.59 s, first `kill -9` at 9.23 s), while the groups
+elect; 545 "consensus call rejected" lines in the node logs. `prefix` reads answer no 500. The fix (a quest of
+its own, not this gate's): map `rejected` in `caught_up` as `read_caught_up` does (`NotLeader`, which a relayed
+request answers as `not_leader`, `src/server/http_relay.cc:189`), so a follower's linearizable read is never a
+server error.
+
+**F3.** A data directory whose journal is older than its root's records (the stale-journal probe's step 3:
+`.xapiand/groups` and `.xapiand/groups.replicas` put back from a copy taken at an earlier clean stop) refuses
+to start, exit 65, with every file outside the journal byte-equal; but the line names the wrong cause and
+remedy: "`.xapiand/root` holds the root group's records at group 1, a layout no release wrote. Export the data
+with the build that wrote it ...". `RootRecords::open` (`src/cluster/membership_root.cc:1307-1313`) reads any
+`group_fenced` of the root as the legacy layout when the host holds group 1 (`Groups::legacy_root_group`), and
+the current layout holds group 1 too, a shard group's (placement's counter starts there; the probe's
+`.xapiand/groups` has `g0000000000000001-*` files from its first start).
+The legacy test needs the root's own row missing too (`!groups_.holds(Groups::root_group)`); a fenced root
+otherwise names the journal being behind, the remedy of `docs/mechanisms/journal-durability.md` "Refusals at
+open" (put back the journal this directory last stopped with). Repro: `gate.sh stalejournal` (the probe at
+Xapiand:2efe4c7df's binary: refused, the index untouched). The refusal is right (A13); its text is a quest's.
 
 **F2 (the gate's configuration, the lead's).** The quest's `cluster` check runs `harness/run_all.sh cluster`, a
 layer `run_all.sh` does not have: `campaign verify` job 261230-003907-7ca8ce exits 2 ("unknown layer: cluster")
