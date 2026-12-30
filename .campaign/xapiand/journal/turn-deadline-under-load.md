@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: working: A2 on the quest branch
+State: waiting on jobs (evidence round at 6ad36c3e3; ids follow)
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
