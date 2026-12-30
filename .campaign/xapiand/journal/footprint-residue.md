@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-071348-e665f7 261230-080249-11d3b1 261230-080259-89ce91 (round 3 probes, queued 1-2 h behind 160+ jobs)
+State: waiting on jobs 261230-080249-11d3b1 261230-080259-89ce91 (relief probe; the MSL probe is done, below)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,12 +39,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (157.4); with MallocAggressiveMadvise=1 e586 53.7-63.5 (59.8), head 73.7-79.0 (75.3); MallocMediumZone=0 e586 173.5,
   head 184.5. About 80 MiB of either peak is freed pages malloc keeps dirty; the gap (head - e586) stays 15.5 MiB under
   madvise, so it is bytes in use, not retention. docs/s at light too noisy to price madvise (head 0.950 paired).
+- MSL probe 261230-071348-e665f7 done (2 rounds; snapshots at different load phases, so site rows are noisy): live
+  MiB, mean of rounds, e586 / master / head: Region::block 0 / 18.1 / 21.7 against e586's pending documents
+  (intern 10.0 + add_posting 3.5 + append_write 1.8 = 15.3), so the Region holds ~6 MiB more for the same documents;
+  MsgPack::_init_map 4.1 / 7.4 / 7.5 (the msgpack 6893226 pin does not move it at the peak: tell the lead);
+  request body zone 14.0 / 11.9 / 15.7; strata basic_index 17.7 / 13.2 / 24.0 and prospect chunked 11.6 / 7.7 / 14.9
+  (phase-dependent). Next fresh step: why the Region's blocks hold 1.4x the documents' bytes (lease tails per
+  thread, the 64 B tail floor, generations live longer), with a counter of taken vs used bytes at release.
 - Not pushed: CI run 52729522188 is in progress at 5565920c8 (the lead's push); a journal push would cancel it.
   Push with the doc commit that carries the tables.
 
 ## Next
 
-1. When MSL probe 261230-071348-e665f7 ends (e586, master, head; 2 rounds, out ~/.scratch/xapiand/footprint-residue/
+1. Done (see Doing): MSL probe 261230-071348-e665f7 (e586, master, head; 2 rounds, out ~/.scratch/xapiand/footprint-residue/
    probe-msl-r3): live MiB by site and size class at the peak snapshot (`python3 msl_cmp.py <out> e586 master head`
    and `msl_zone.py <files>`, run from ~/.scratch/xapiand/footprint-regression/). The 15.5 MiB gap is bytes in use
    (doc "What the remaining gap is"): name its sites. Prior MSL at 2e8125e90 had Region::block 18.8 MiB live medium
