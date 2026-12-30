@@ -29,7 +29,7 @@
 #include <future>     // for std::promise
 #include <random>     // for std::random_device
 #include <type_traits>  // for std::is_void_v
-#include <utility>    // for std::move, std::exchange
+#include <utility>    // for std::move
 
 #include <asio/post.hpp>
 #include <consensus/transport/admission_join.h>  // for join_detail::publish
@@ -1534,33 +1534,41 @@ void RootRecords::drop() {
 }
 
 void RootRecords::record(NodeId node, Record r, std::function<void(std::optional<std::uint64_t>)> done) {
-	run(std::optional<std::uint64_t>{}, [node, r = std::move(r)](Group& g) mutable { return g.record(node, std::move(r)); },
-		[this, done = std::move(done)](std::optional<std::uint64_t> version) {
-			if (version) {
-				refresh();
-			}
-			done(version);
-		});
+	if (!group_ || group_->closed.load()) {
+		asio::post(home_, [done = std::move(done)] { done(std::nullopt); });
+		return;
+	}
+	++group_->inflight;
+	auto* g = group_.get();
+	task::spawn(g->loop->scheduler(), g->record(node, std::move(r)),
+				[this, g, alive = alive_, done = std::move(done)](std::exception_ptr e, std::optional<std::optional<std::uint64_t>> v) {
+					std::optional<std::uint64_t> version = e || !v ? std::nullopt : *v;
+					asio::post(home_, [this, alive, version, done = std::move(done)] {
+						if (!*alive) {
+							return;
+						}
+						if (version) {
+							refresh();
+						}
+						done(version);
+					});
+					--g->inflight;
+				});
 }
 
-// On the home loop. Answered once there: by the work's completion, or with `fallback` when it fails, the group is
-// closed, or close() comes first (pending_).
 template <class T, class Work, class Done> void RootRecords::run(T fallback, Work work, Done done) {
 	if (!group_ || group_->closed.load()) {
 		asio::post(home_, [done = std::move(done), fallback = std::move(fallback)]() mutable { done(std::move(fallback)); });
 		return;
 	}
-	auto answer = std::make_shared<Done>(std::move(done));
-	const auto call = ++calls_;
-	pending_.emplace(call, [answer, fallback]() mutable { (*answer)(std::move(fallback)); });
 	++group_->inflight;
 	auto* g = group_.get();
 	task::spawn(g->loop->scheduler(), work(*g),
-				[this, g, alive = alive_, call, answer, fallback = std::move(fallback)](std::exception_ptr e, std::optional<T> v) mutable {
+				[this, g, alive = alive_, fallback = std::move(fallback), done = std::move(done)](std::exception_ptr e, std::optional<T> v) mutable {
 					T result = e || !v ? std::move(fallback) : std::move(*v);
-					asio::post(home_, [this, alive, call, answer, result = std::move(result)]() mutable {
-						if (*alive && pending_.erase(call)) {
-							(*answer)(std::move(result));
+					asio::post(home_, [alive, result = std::move(result), done = std::move(done)]() mutable {
+						if (*alive) {
+							done(std::move(result));
 						}
 					});
 					--g->inflight;
@@ -1656,11 +1664,7 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 			group_->closed = true;
 		}
 		view_->clear();
-		auto* g = group_.release();
-		for (auto& call : std::exchange(pending_, {})) {
-			call.second();  // its fallback: a join's hook among them, which the transport's drain waits on
-		}
-		quiet->set_value(g);
+		quiet->set_value(group_.release());
 	});
 	if (!in_time(at_home)) {
 		return leave();  // the home loop's step takes the group when it runs, and leaves it on its loop
