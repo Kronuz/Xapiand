@@ -19784,6 +19784,21 @@
       "id": "msg-1549",
       "notice": "skill landed 878d34f5e0bd0dd83203418b47bc804ce57d9f55",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:878d34f campaign: land review-binds (#76)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:38:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:38:26",
+      "by": "campaign",
+      "closed": "landed at Xapiand:1be150219",
+      "id": "msg-1550",
+      "settles": {
+        "todo": "0c155aa7"
+      },
+      "text": "to do, critical path first:\ntodo: land request-deadline (nothing keeps it from landing; new): `campaign land request-deadline`"
     }
   ],
   "pins": [
