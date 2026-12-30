@@ -154,3 +154,25 @@ Fix against head, paired by round: docs/s 0.874-1.030 (median 1.008), the mix's 
 0.938-1.089 (1.006): no loss beyond noise (A3). The fix takes 11.1 MiB off the median, and its range stays above
 e5864abe0's (154.8 against 143.1): **A2 is not met by this fix alone**. What remains is Mechanism 2 and the Region,
 above, both outside this quest's files. The unit suite passes at the fix (job 261229-212157-fe0030).
+
+## The Region (quest footprint-residue)
+
+S3's `Region` (`src/database/handler.{h,cc}`) takes 64 KiB blocks from the heap for a pending generation and frees
+them all once its writes are applied, in a flush chore on another thread than the prepares that took them. On this
+host malloc's small zone ends at 32 KiB, so the blocks are medium-zone ones, whose freed pages the magazine keeps
+dirty; the next generation's blocks need not land on them.
+
+Sizing the blocks for the small zone is worse, not better. A probe (`fp2.c` in the home's
+`~/.scratch/xapiand/footprint-residue/`: 8 MiB generations by 4 threads, each freed by a fifth thread one
+generation later, so two are live, beside mixed 1-96 KiB churn) peaks at 26.6 MiB with 64 KiB blocks and at
+63.3-74.4 MiB with 8, 16, 31 and 32 KiB ones.
+
+The fix (Xapiand:7311eadd5) reuses the blocks. A released region's 64 KiB blocks become spares, process-wide, which
+the next region of any indexer takes before the heap. After every release the spares are at most the live
+regions' bytes (`Region::live_bytes`), so with no region live none are kept; a block of its own (an allocation past
+64 KiB) goes back to the heap. Under ASan a spare is poisoned, so a use after its region's release still reports.
+`tests/test_handler_region.cc` checks the reuse (the same blocks, no new heap block), the bound and its trim; its
+mutant (every block back to the heap, Xapiand:300186cab) fails it.
+
+Measured: pending, strict A/B 261230-021457-acae2f (master 18e1e8e48 against the fix, C-wiki 50,000, 7 rounds).
+Its footprint is an interim reading: A2 is judged with msgpack-map-pool-footprint's pin.

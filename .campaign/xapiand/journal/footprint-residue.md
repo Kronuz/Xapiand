@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-021444-d77b23 261230-021447-ed7c43 261230-021457-acae2f
+State: waiting on jobs 261230-021444-d77b23 261230-021447-ed7c43 261230-021457-acae2f (suite and mutant to queue after them, Next)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,8 +21,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Round 1's jobs: fix build, strict A/B (A3, interim A2 reading), suite (A1), mutant (A1 fails-without).
-2. After msgpack-map-pool-footprint lands: its pin, A2's full A/B (e5864abe0, master, fix) and Linux memory.peak.
+1. When build 261230-021444-d77b23 ends (still queued at 02:35, deep queue): `campaign verify footprint-residue --for A1`.
+2. When build 261230-021447-ed7c43 ends, the mutant, after the suite job (slot `build`, incremental):
+   `campaign job submit --quest footprint-residue --for A1 --fails-without --commit 300186cab --after <suite job>
+   --build "cmake --build build --target xapiand_test_handler_region" -- ctest --test-dir build -R '^test_handler_region$' --output-on-failure`.
+3. When the A/B 261230-021457-acae2f ends: its table (footprint, RSS from r*.json `peak_rss_bytes`, docs/s, p50/p99,
+   paired ratios) into docs/perf/footprint-regression.md "The Region" (its "Measured: pending" line).
+4. After msgpack-map-pool-footprint lands: its pin, A2's full A/B (e5864abe0, master, fix) and Linux memory.peak.
 
 ## Blocked on
 
