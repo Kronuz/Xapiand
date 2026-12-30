@@ -22118,6 +22118,33 @@
       "updated": "2026-12-30T11:42:22",
       "worktree": ""
     },
+    "ca-replace-test-races": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_ca_replace.py",
+        "tests/cluster/ca_replace_*.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "cert-ca-replace's process tests judge what the cluster settled, not a sample's timing",
+      "updated": "2026-12-30T17:31:49"
+    },
     "catalog-post-lifetime": {
       "accepted": {
         "correctness": {
