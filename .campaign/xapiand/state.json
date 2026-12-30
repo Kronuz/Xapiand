@@ -19741,6 +19741,21 @@
         "todo": "fcc3b1fc"
       },
       "text": "to do, critical path first:\ntodo: resume request-deadline (its jobs ended: waiting on jobs at Xapiand:399258f93 (round 11, ready for review: C1, C2, C3 and their class; ids in Next 0); new): `campaign status request-deadline`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T22:44:19",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T22:44:19",
+      "by": "campaign",
+      "closed": "footprint-regression's contributor is live and waiting on those jobs itself",
+      "id": "msg-1547",
+      "settles": {
+        "todo": "f1615deb"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-regression (its journal waits on jobs 261229-212146-0188e0, 261229-212155-bcd25d, 261229-212157-fe0030, 261229-212317-6b2314 and 261229-212325-174a7e, which passed 4 min ago; new): `campaign status footprint-regression`, read them, or park it with a reason"
     }
   ],
   "pins": [
