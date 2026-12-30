@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: waiting on jobs (evidence round at 681130b6e; ids follow)
+State: waiting on jobs 261230-090158-e7602b 261230-090201-d3bc52 261230-090203-8a2358 (evidence round at 073a115f5)
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -74,12 +74,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-051020-bbdc01 (a1_reason.sh at fee31f6cc, pending); cause at src/database/shard_group.cc:1112 (caught_up rethrew consensus::rejected) -> src/server/http_utils.h:146 (500); reason NotLeader |
-| A2 | 261230-051023-1fe096 (test at b98d8b213, pending); fails-without 261230-051038-afd571 (mutant, pending) |
-| A3 | 261230-051040-eada46 (F1 repro at b98d8b213, pending) |
+| A1 | 261230-051020-bbdc01 (a1_reason.sh at fee31f6cc, passed: every refusal NotLeader); cause at src/database/shard_group.cc:1112 (caught_up rethrew consensus::rejected) -> src/server/http_utils.h:146 (500) |
+| A2 | 261230-090158-e7602b (test at 073a115f5, pending); fails-without 261230-090201-d3bc52 (mutant at 073a115f5, pending) |
+| A3 | 261230-090203-8a2358 (F1 repro at 073a115f5, linearizable gets judged, pending); the prefix 500 clause: Blocked on |
 | A4 | CI's, at the landed commit |
 
-Examined: 261230-044202-d38543 (probe at fee31f6cc, exit 1 by design: its script fails on any 500; 660 linearizable
+Examined: 261230-051023-1fe096 (A2 round 1, failed: slot build error hidden by the script's pipe, script fixed),
+261230-051038-afd571 (round 1 mutant, failed as required; superseded: the test and the code it reverts changed),
+261230-051040-eada46 (A3 round 1, exit 1 on one prefix 500, written up under Blocked on), 261230-044202-d38543 (probe at fee31f6cc, exit 1 by design: its script fails on any 500; 660 linearizable
 500s, all "not the leader").
 
 Messages: msg (lead, F1 located, one mapping for both barriers): done, read_refusal is the one place (R1).
