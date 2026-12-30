@@ -74909,12 +74909,11 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: CMakeLists.txt: footprint-residue changes only the msgpack FetchContent pin line; this quest adds one add_test line, far apart, merged by git",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "a node starts under any umask: its state directories are private",
-      "updated": "2026-12-30T13:38:45",
+      "updated": "2026-12-30T16:04:50",
       "worktree": "../Xapiand-wt/xapiand/umask-state-dirs"
     },
     "unpin-after-kick": {
