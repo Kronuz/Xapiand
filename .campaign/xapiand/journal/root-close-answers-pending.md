@@ -16,6 +16,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   request-deadline). Evidence queued (below).
 - Fix round 1 (correctness review CHANGES, F1 blocking) at Xapiand:6a1869a9f: F1, N2 (D245), N3, N4 fixed; N1
   answered below; a suite break the review missed fixed (Rulings 8). Evidence re-queued at the fixed head.
+- Suite b0842c at 585904e15 failed 3: request_deadline_waits (failed at 139023fc9's 71257d too: on_loop's waits
+  unnamed) fixed at Xapiand:e26b3cd50 with Server::unbind's unbounded quiesce (Rulings 10, 11); master merged
+  (Xapiand:a9ad1603f). The two ca_replace failures: attribution jobs 1a617e (head), 5dc350 (139023fc9), 306f9c
+  (master 710ede62d), each rotate-stall/slow-stream/stall-control/quorum-loss-trusting x8 at -j4 (Rulings 12).
 
 ## Next
 
@@ -106,3 +110,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    Links task that outlives `transport->stop()` is the join hook, whose answer runs on loop 0, which the drain
    polls first, and a closed or quiesced root answers it at once. Lead: accept as is (recommended), or rule a
    test hook in Node (a held join hook) to exercise the branch, which would still not kill the mutant.
+10. Census (request-deadline.md): rows for on_loop's `answer.wait_until(deadline)` (the stop's deadline) and
+   `return answer.get()` ×2 (after a ready wait, no wait; with no deadline, `stop()`/`~Node`'s choice of none,
+   which in the process runs only after the manager's unbind(deadline) answered true and polls nothing); drain's
+   `milliseconds(5)` is one site now; `return r.get()` is gone; the parts step's `p.get_future().get()` row states
+   it takes no deadline (node-teardown.md "the parts"). The census passes locally (169 rows, 0 failures).
+11. F1's class swept to Server: `Server::unbind(deadline)` quiesced with `quiesce()` (no deadline) when no quiesce
+   ran first; it passes `deadline` now. Read, not tested: no test constructs a cluster::Server, every caller
+   (manager, Server::stop) quiesces first, and the wait needs an open node's seeds or root held.
+12. ca_replace attribution: Node::quiesce/unbind run only at the process stop (manager.cc 1527/1653), never during
+   a rotation, so 139023fc9..585904e15's diff is not on the failing path; the jobs measure it.
