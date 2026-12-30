@@ -1,6 +1,6 @@
 # root-close-answers-pending review: correctness
 
-Commit: Xapiand:12859fef2
+Commit: Xapiand:ef1a2307d0d78aea3745b283c836919c23e4e6a1
 Verdict: CHANGES
 Date: 2026-12-30
 
@@ -12,81 +12,116 @@ not pass, and reads it pending until then. A job still running is never a gap, n
 re-check after an APPROVE covers the diff since that APPROVE's commit; a new class outside the diff is
 a new quest or a hunt row, not a CHANGES.
 
+Scoped re-review of fix round 1 (Xapiand:6a1869a9f, Xapiand:e26b3cd50, Xapiand:ef1a2307d) against round 0's
+review at Xapiand:12859fef2. The branch head Xapiand:77bb76f16 differs from ef1a2307d only in the journal.
+
 ## Evidence I relied on
 
-None had a result at review time: every evidence job was still queued (261230-010225-94014e,
--010228-435208, -010230-4e4f81, -010233-03b6f6, -010235-b2d2f8, -010309-0fdd5c, -010311-07a688,
--010627-71257d, -010625-b4daf7), and so was my probe. The verdict rests on reading the code at
-12859fef2 (the branch head a13cf7de7 differs only in the journal). The one blocking finding is
-deterministic from the code (file:line below); the probe confirms it once it runs. The jobs' designs
-check out: the full-revert mutant Xapiand:9a22aa524 kills close-run, close-record, close-join and
-unbind-bound by construction (master drops a held call's answer when `!alive`, and master's unbind
-ignores the deadline), and 07a688 shows master's seed-rejoin fails a 500 ms save-to-reload window.
+- 261230-083304-aa77ae (Xapiand:7785b3cc8, the same src and tests as the head): close-run, close-record,
+  close-join, unbind-bound, unbind-bound-closed and cluster_server_closed_unbind pass. unbind-bound-closed takes
+  1.81 s in all.
+- 261230-073842-ab2100 (mutant Xapiand:43af7f428, the closed root's `close(deadline)` back to `close()`): fails
+  with "the closed node's first unbind answered false in 5001 ms". This is F1's fails-without.
+- 261230-073855-4c7971 (mutant fix-reverted-r1): unbind-bound fails. 979c10, 3f951b and 6d878a are the A1/A2
+  mutants, which this round did not touch.
+- 261230-073807-a652b6: the suite at Xapiand:a00e4c9d7, whose src and tests match the head (ef1a2307d changes
+  only harness/async_allowlist.tsv).
+- 261230-102256-9beb3e: seed-rejoin x100 at the head, 0 failures.
+- Branch CI 52790724387 at ef1a2307d: success, including `async_check --strict` (ci.yml:74-77), which checks the
+  new allowlist rows' counts.
+- 261230-073837-c58d59 shows "failed", but it never ran: exit 125, the slot's build stamp was incomplete. It is
+  not a test failure.
+- 261221-193335-c8f3b3 (root-close-deadline's mutant: unbind closes the closed root with `now()`): an idle closed
+  root's close with a spent deadline is left (fds 1 to 1). F2 below rests on this run.
 
 ## What I checked myself
 
-Read: membership_root.cc `run`/`record`/`close` and every `run` caller's fallback; joins.cc's hook
-chain (`request` -> `issue` -> `cluster_record` -> Issuer -> `admit`, and `relay`); node.cc
-`on_loop`/`drain`/`quiesce`/`unbind`/`stop`/`~Node`; server.cc `quiesce`/`unbind`; manager.cc's stop
-from quiesce to `_Exit(EX_TEMPFAIL)`; deadline.h's WaitBound; the D16 docs (stop.md,
-control-plane.md); the four new tests and the seed-rejoin change.
+No probe job: the one finding below follows from the code and from the c8f3b3 run. I read node.cc
+`on_loop`/`drain`/`quiesce`/`unbind`/`stop`/`~Node` (772-886), membership_root.cc `RootRecords::close`
+(1620-1690) and `~RootRecords` (1264), server.cc `~Server`/`stop`/`quiesce`/`unbind` (837-873), groups.cc's loop
+threads (122-138) and `Groups::unbind` (403-416), and manager.cc's stop from quiesce to `_Exit` (1497-1690). I
+also read the docs diff, the census and allowlist rows, unbind-bound-closed, closed_unbind
+(test_cluster_node.cc:2008-2032), and root-close-deadline's review of its F2.
 
-Q1, every held call answered once: yes, at an open node. `run` registers a fallback in `pending_` on
-the home loop, and the completion's post and close's home step both run on the home loop, which is one
-thread (groups.cc:127). Whichever runs first answers: `*alive && pending_.erase(call)` short-circuits,
-so a late completion touches neither the answer nor `this`. `record` goes through `run`, so it uses
-the same path. The fallbacks' own `Done`s call `refresh()`, which returns because `group_` is already
-released. A call made after close finds `!group_` and posts its fallback, so the join hook's retries
-through the Issuer end too. The relay path is bounded by its 10 s RPC.
+Q1. Does unbind(deadline) now end by its deadline? Yes for root_->close, the drains and on_loop, including on a
+loop that does not run.
+- `Server::unbind` calls `quiesce(deadline)` (server.cc:868). On a quiesced node that is `!running_`, which
+  returns at once (node.cc:801).
+- The closed root's close takes the deadline (node.cc:842). Every wait in `RootRecords::close` is bounded: the
+  `changing_` spin by `past()`, the home step and the group's close by `wait_until`, and `inflight` by `past()`
+  (membership_root.cc:1642-1685).
+- A close left there sets `root_left_` and answers false before `transport_->stop()`. A later call answers false
+  at node.cc:832, and the manager takes `_Exit` (manager.cc:1653, 1660-1666).
+- The drains poll through `on_loop`, whose `wait_until(deadline)` returns nullopt on a held loop
+  (node.cc:780-782). At most 5 ms of sleep runs past the deadline (node.cc:792-794).
+- What stays unbounded runs only after every loop answered its drain poll, and the doc says so (N6).
+- unbind-bound-closed holds loop 0 and gets false within 3 s. Its mutant ab2100 does not return by 5 s.
 
-Probe 261230-012151-24c9dc (scripts `.scratch/xapiand/review-root-close-answers-pending-correctness/`
-`build.sh`, `run.sh`, `insert.py`, `probe_cases.cc`, `sleep500.py`; its own slot and an ASan
-dependency tree) runs four things:
+Q2. Do the fix's waits stay on the main thread? Yes.
+- The only callers of `Node::quiesce`/`unbind` are server.cc:864/872. `Server::quiesce`/`unbind` are called
+  from `XapiandManager::join` (manager.cc:1527, 1653). `~Server` runs through `cluster_server.reset()`
+  (manager.cc:1686), and `~Node` through `~Server`.
+- `join` runs on the main thread (manager.cc:1145-1149, "every path joins here, on the main thread"), as does
+  `~XapiandManager`'s join (581).
+- `on_retired` runs on the home loop but only raises SIGTERM (manager.cc:1208-1211).
+- `make_node` runs only in the constructor (server.cc:829). No loop calls these, so `on_loop` cannot deadlock on
+  its own loop. The allowlist rows' caller lists match.
 
-1. The four new tests under ASan.
-2. `probe-close-race`: 16 runs whose chore gate opens 0 to 30 ms after the stop starts, so the work's
-   completion races close's home step. It checks one answer per call and prints how often each order
-   was reached.
-3. `probe-closed-unbind`: F1.
-4. seed-rejoin x12 with the head's test and the 500 ms window. It must pass where master's test fails.
+Q3. Did the fix introduce a new defect?
+- A deadline that throws or terminates in a destructor: none. With `max`, `on_loop`, `drain` and
+  `RootRecords::close` skip time arithmetic (node.cc:777-778, membership_root.cc:1633-1636), and
+  `past()`/`now() >= max` are false. `~Server` catches. N5 closed: the stops are now posted, so none rethrows
+  through `answer.get()` into `~Node`. A throw from a stop would now terminate the loop's thread
+  (groups.cc:127-130 has no catch), as any posted handler would. The stops are flag sets and timer cancels
+  (departure.cc:60, membership_node.cc:420, ca_replace.cc:169, shard_map.cc:369).
+- Lost answers: none. A close left at its home-step wait still answers every `pending_` fallback when the loop
+  runs that step (membership_root.cc:1650-1664). A close left later has already answered them.
+- A late lambda touching freed memory: none on the process path. A timed-out poll (`[this]`) and a left home step
+  (`[this, quiet]`) run on loops whose Node and RootRecords are never destroyed: the manager reaches `_Exit`
+  before `cluster_server.reset()`. unbind-bound-closed leaks its node in a child on purpose, and a later unbind's
+  polls queue FIFO behind the abandoned ones (one thread per loop, groups.cc:127). Ordering after the unwaited
+  stops: the root's close posts its home step to the same loop after them, so an open node's shard-map quiesce
+  still runs before the root closes.
+- A changed behavior: F2.
 
-Q2, the deadlines: `on_loop` bounds each wait on a loop, and `stopping_` and `draining_` make a
-retry resume where the last call stopped. A retry's polls queue FIFO behind the abandoned ones on the
-same loop, so nothing is destroyed under a leftover poll. `~Node` calls `stop()` with no deadline, so
-it never destroys the transport under a live task. The manager leaves through `_Exit` with no
-destructor in between. One hole: F1.
+Q4. N2 and the docs.
+- N2 changed: the manager passes the stop's own `deadline` (manager.cc:1653; D245).
+- stop.md step 5, control-plane.md Stop 3, shard-groups.md, node-teardown.md's table and bounds, and
+  request-deadline.md's four census rows (counts match node.cc: one `milliseconds(5)`, two
+  `return answer.get()`) all match the code.
+- Two places do not: closed_unbind's own comments (F2), and the manager's warning (N7).
 
-Q3, the bounds: the manager's unbind bound is `cluster::unrequested.deadline()`, one of WaitBound's
-makers, and quiesce keeps D16's stop slice. `on_loop`/`drain` are poll helpers, not a second bound
-mechanism. Is 30 s right? As a value, yes: it covers the longest transport task left once the root has
-answered (a relay's 10 s RPC). But it starts at the call, outside D16's one bound (N2).
+Every state and event of the teardown, for an open and a closed node:
+- running: `quiesce` posts the stops and drains the seeds, and false keeps the node running and stopping;
+  `unbind` returns true when no quiesce began and false while stopping.
+- quiesced (open root closed, or closed root kept): `quiesce` true; `unbind` closes a closed root, then stops
+  and drains.
+- draining (a drain left): `unbind` drains on; `quiesce` true.
+- root left (by either call): both false, final.
+- unbound: both true, and nothing polled (node.cc:834-838).
 
-Q4, the tests: the seed-rejoin change fixes the test, not the product. The renewal saves node.pem on
-the writer and reloads the context one post later, and the old context stays valid. Reading the two
-until they match within 2 s still fails a reload that never lands (`dials->expires > first->expires`)
-and a context stuck one renewal behind (it never matches). It does not mask the race. Run 4 of the
-probe shows it tolerates the window.
+Each event leads to the state the table says. A root left is final in both calls, as documented.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|
-| F1 | yes | defect | this branch | A closed node's `unbind(deadline)` does not end by its deadline. Before the drain it runs `root_->close()` with no deadline (src/cluster/node.cc:844). That waits for its home step on loop 0 with `f.wait()` (src/cluster/membership_root.cc:1632), then for the group's close and the work in flight, each bounded only by `max` (membership_root.cc:1672-1687). Holding loop 0 is unbind-bound's own scenario (tests/cluster/test_cert_renewal.cc), and a hung checkpoint disk does the same. Either way the manager's 30 s bound (src/manager.cc:1654) never fires for a closed cluster of one, the founder's configuration before its first token: the stop hangs instead of leaving through `_Exit(EX_TEMPFAIL)`. This breaks the Outcome and A3. node-teardown.md:38 says this step waits on "none". | Code path above. Probe 261230-012151-24c9dc `probe-closed-unbind`: a closed founder, quiesced, loop 0 held, `unbind(now + 500 ms)` not returned by 5 s (pending) | Pass unbind's deadline to the closed root's `close` (a fresh 30 s, so F2's spent-stop-deadline case in test_closed_unbind still closes). A close left at it sets `root_left_` and returns false, so the manager abandons. Fix the doc row. Test: unbind-bound's closed-node twin, failing without the fix | every wait in `unbind(deadline)` ends by its deadline | |
-| N1 | no | gap | this branch | unbind-bound holds loop 0, not a Links task. Its first poll times out in `on_loop` whatever the transport holds, so the branch where a free loop keeps answering "not drained" until the deadline (node.cc:792) is never exercised. A mutant deleting that line survives every test. A3's "a test that holds a Links task past the bound" is shown only for a held loop. | node.cc:792; test_cert_renewal.cc `test_unbind_bound` | A case with a transport task that outlives the deadline on a free loop, or a mutant of node.cc:792 killed by a test | every wait in `unbind(deadline)` ends by its deadline | |
-| N2 | no | gap | this branch | The unbind bound is 30 s from the call, outside D16's one bound. stop.md:6-15 and control-plane.md:43,74 say `Server::unbind` ends inside the 35 s, and node-teardown.md says 30 s past whenever unbind starts. The worst case is now about deadline + 30 s. Master was unbounded, then threw, so this is no regression of D16, but the docs disagree. | manager.cc:1654; stop.md:6; control-plane.md:74 | Lead or owner rules: keep 30 s and amend D16's docs (outside the file set), or clamp to D16's deadline with a floor, the shape quiesce uses (`max(deadline, now + SHUTDOWN_GRACE_MIN)`) | the stop's one bound | |
-| N3 | no | gap | this branch | A5's TSan job 261230-010625-b4daf7 shares the quest slot's `$PWD/.deps` with the build-ninja and build jobs. FetchContent's `-build` dirs (libworkpool.a, libmsgpack.a, libzstd.a and 4 more) are then one tree for two flavors, against proof standard 5. Its first build rebuilds them, so this run is likely sound. A later non-TSan build in this slot can then link TSan archives. | job specs; .deps/*-build | Run it in its own slot or `-DFETCHCONTENT_BASE_DIR=$PWD/.deps-tsan`, as leader-none-bound-tsan did | sanitizer evidence isolation | |
-| N4 | no | nit | this branch | node-teardown.md:20 calls the fallbacks the "did not commit" answer. Close answers before the work in flight ends, so the work can still commit. An admission retried after "unavailable" is a known pin, so the retry is harmless, but the doc should say "not known to commit". node-teardown.md:40 says "none" for the parts step, which waits on two rounds per loop and the writer join (node.cc:855,862). | node-teardown.md:20,40 | Wording | | |
-| N5 | no | nit | this branch | "Never throws" holds only if the stops do not throw. `on_loop` with no deadline rethrows the stops lambda's exception (`answer.get()`), so `~Node` would terminate. The same was true of master's `at_home`. | node.cc:772-781 | Note it in the header, or catch and log in the stops lambda | | |
+| F1 | no | defect | this branch | Closed. The closed node's unbind is now bounded by its deadline: `root_->close(deadline)`, and a left close sets `root_left_` and answers false (node.cc:841-845). Server's quiesce inside unbind takes the deadline (server.cc:868). | aa77ae (passes), ab2100 (mutant fails: no return by 5 s); node.cc:841-850; membership_root.cc:1642-1685 | done | every wait in `unbind(deadline)` ends by its deadline | |
+| F2 | yes | defect | this branch | D245 brings back root-close-deadline's F2: a closed cluster of one whose stop has little or no time left at unbind now exits 75, abandoned, where master exits 0. Stop 3's loop breaks on a successful `join` with up to 10 ms past the deadline (clamp at least 1 ms, manager.cc:1634-1637). The manager then passes that spent or nearly spent `deadline` to `unbind` (manager.cc:1653). The idle closed root's close is left at its home-step wait (membership_root.cc:1665; shown by c8f3b3: fds 1 to 1). Even when it closes, the drain's first `on_loop` `wait_until(past)` answers nullopt (node.cc:780-782). Either way `_Exit(EX_TEMPFAIL)` follows, Stop 4's staged closes do not commit, and the next open replays them. On master the root's close takes no deadline (root-close-deadline F2's closure, class "no caller passes an expired deadline to the root's close"), and round 0 gave unbind a fresh 30 s. closed_unbind still passes only because it calls `unbind()` with no deadline. Its comments (test_cluster_node.cc:48 "whatever time the stop has left", :2008-2009 "a stop whose deadline is spent by then still closes it") now state a property the process no longer has (journal Rulings 8). D245's text does not mention that it reverses that closure. | manager.cc:1634-1637, 1653; node.cc:842, 780-782; membership_root.cc:1665; 261221-193335-c8f3b3 | Pick one. (a) Keep the one bound strict and reserve unbind's share: Stop 3's join ends `SHUTDOWN_GRACE_MIN` before `deadline`, so unbind gets at least 250 ms. (b) Floor unbind's deadline at `max(deadline, now + SHUTDOWN_GRACE_MIN)`, at most 250 ms past D16; an idle close takes about 54 ms (b152cd). (c) Keep D245 as is: record in D245 that it reverses root-close-deadline F2 (exit 75 for a stop that spends its bound by Stop 3), fix closed_unbind's two comments, and add a test of the spent-deadline outcome. Test for (a)/(b): compute unbind's deadline in one helper (like `http_shutdown_grace`). closed_unbind then calls `quiesce(t0)` and `unbind(helper(t0))` and expects true and fds -1. It fails at this head, where the helper is `deadline` itself. | no caller passes an expired deadline to the root's close | round 1 (Xapiand:6a1869a9f) |
+| N1 | no | gap | this branch | Carried. The free-loop branch of `drain` (node.cc:792-793) is still unexercised. The contributor's Rulings 9 argues the mutant is equivalent except for a race: past the deadline the next `on_loop` `wait_until` times out unless the loop already ran the poll. I agree; the lead accepts or rules a test hook. | node.cc:785-797 | Lead: accept (recommended) | every wait in `unbind(deadline)` ends by its deadline | |
+| N2 | no | gap | this branch | Closed. The unbind bound is now the stop's one bound (D245), and the docs say so. Its side effect is F2. | manager.cc:1653; stop.md step 5; node-teardown.md bounds 2 | done | the stop's one bound | |
+| N3 | no | gap | this branch | Closed. TSan job f5604d builds in `build-tsan` with `FETCHCONTENT_BASE_DIR=$PWD/.deps-tsan`. | f5604d spec | done | sanitizer evidence isolation | |
+| N4 | no | nit | this branch | Closed. node-teardown.md: the fallbacks' outcome is unknown, and the parts step's waits are named. | node-teardown.md:19-23, 42 | done | | |
+| N5 | no | nit | this branch | Closed. The stops are posted (node.cc:807-820), so none rethrows through `on_loop` into `~Node`. | node.cc:807-820 | done | | |
+| N6 | no | gap | this branch | Waits in unbind with no deadline remain after the drains: `Groups::unbind` waits on every loop (groups.cc:403-416), plus the writer join and two rounds per loop (node.cc:854-866). The closed root's `g->index->close()` after its group's close (membership_root.cc:1688) is a fourth, which the journal's site list and the doc ("its own") do not name. Each runs only after every loop answered its drain poll, on local CPU or disk. No step that holds a loop then is known in the process (Stop 3 closed the groups). The doc's parts row says "not bounded". | groups.cc:403-416; node.cc:854-866; membership_root.cc:1688 | Name `index->close()` in node-teardown.md's unbind-stop row, or bound it with the rest | every wait in `unbind(deadline)` ends by its deadline | |
+| N7 | no | nit | this branch | The quiesce warning still names "its stops", which quiesce no longer waits for. | manager.cc:1528-1529 | "(the seeds' drain or the root's close)" | | |
 
 ## Not run
 
-- No result yet from any evidence job or from probe 261230-012151-24c9dc. When it ends, read its
-  `probe-close-race`, ASan and seed-rejoin-500ms lines. A failure there is a new blocking finding
-  until it is root-caused.
-- No process-level test of the manager's abandoned exit after an unbind past its bound. It is read,
-  not run (journal ruling 6).
-- The cross-thread safety of `pending_` rests on every `run` caller being on the home loop. I checked
-  this by reading (shard_map posts to home, as do joins, membership and departures), and TSan job
-  b4daf7 is the run that checks it.
-- The session is a subagent of the lead, not a session titled `xapiand · reviewer
-  root-close-answers-pending correctness`.
+- No probe at this head for F2. Its outcome rests on the code (wait_until on a spent deadline) and on
+  root-close-deadline's c8f3b3 run of the same close. A process-level stop of a closed cluster of one that spends
+  its bound by Stop 3 was not run.
+- TSan 25x 261230-101820-f5604d (A5) was still running; I did not rerun it.
+- The manager's abandoned exit after an unbind past its bound is read, not run (journal Rulings 6).
+- The session is a subagent of the lead, not a session titled `xapiand · reviewer root-close-answers-pending
+  correctness`.
