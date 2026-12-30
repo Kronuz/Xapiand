@@ -60394,7 +60394,8 @@
         "docs/design/cluster-membership.md",
         "docs/mechanisms/shard-groups.md",
         "docs/mechanisms/control-plane.md",
-        "docs/mechanisms/stop.md"
+        "docs/mechanisms/stop.md",
+        "docs/mechanisms/request-deadline.md"
       ],
       "landed": [],
       "lenses": [
@@ -60421,7 +60422,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T02:01:38",
+      "updated": "2026-12-30T04:02:48",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
