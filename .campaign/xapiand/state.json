@@ -48453,18 +48453,53 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/msgpack-map-pool-footprint",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-30T04:18:50",
+          "ci": {
+            "commit": "68932269c7233c1ab9f41b77beb9d8aaa8e3c1c3",
+            "runs": [
+              52716966697
+            ]
+          },
+          "commit": "68932269c7233c1ab9f41b77beb9d8aaa8e3c1c3",
+          "criteria": {
+            "A1": "261230-030106-35063c; fails without: 261230-011150-2d5dbd, 261230-013418-1af90e",
+            "A2": "261230-030110-69e1dc",
+            "A3": "261230-030113-b8e914",
+            "A4": "CI green at 68932269c723"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+              "commit": "68932269c7233c1ab9f41b77beb9d8aaa8e3c1c3",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261230-030113-b8e914",
+              "level": "light",
+              "seconds": 40.3,
+              "state": "done",
+              "what": "msgpack-map-pool-footprint check suite at 68932269c723"
+            }
+          ],
+          "final": true,
+          "from": "c3a7b3617effdc028a659fa623147071b9f0db3b",
+          "reason": "",
+          "tested": "68932269c7233c1ab9f41b77beb9d8aaa8e3c1c3"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../msgpack",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "A map's pool keeps no dirty pages past its document",
-      "updated": "2026-12-29T23:48:53",
-      "worktree": "../msgpack-wt/xapiand/msgpack-map-pool-footprint"
+      "updated": "2026-12-30T04:18:53",
+      "worktree": ""
     },
     "msgpack-unpacker-limits": {
       "accepted": {},
