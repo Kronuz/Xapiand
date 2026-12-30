@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: ready for review
+State: waiting on jobs 261230-021444-d77b23 261230-021447-ed7c43 261230-021457-acae2f
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,7 +39,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | pending: suite (campaign verify --for A1) and the mutant's --fails-without at Xapiand:300186cab, queued after the builds |
+| A2 | interim only (counts for no criterion): footprint and RSS from 261230-021457-acae2f |
+| A3 | 261230-021457-acae2f (strict A/B, master 18e1e8e48 vs fix 7311eadd5, 7 rounds), after builds 261230-021444-d77b23 (master) and 261230-021447-ed7c43 (fix), lane ~/.scratch/xapiand/footprint-residue/build-fr |
+| A4 | CI, after the push |
+
+Other jobs: 261230-020632-606321 (master build, cancelled when the head moved).
 
 ## Result
 
