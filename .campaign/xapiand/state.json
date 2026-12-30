@@ -20025,6 +20025,26 @@
       "id": "msg-1566",
       "notice": "skill landed 7e71b67d05a6cee0307d3683245387c5d64c2ed2",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7e71b67 campaign: land live-work (#78)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T04:34:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T04:34:40",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1567",
+      "items": {
+        "linearizable-get-rejected": "frees src/database/shard_group.cc, src/database/shard_group.h, src/database/pool.cc, src/database/shard.cc, tests/test_shard_group*, tests/test_linearizable_rejected* for linearizable-get-rejected"
+      },
+      "settles": {
+        "start": [
+          "linearizable-get-rejected"
+        ]
+      },
+      "text": "set linearizable-get-rejected: unlocks frees src/database/shard_group.cc, src/database/shard_group.h, src/database/pool.cc, src/database/shard.cc, tests/test_shard_group*, tests/test_linearizable_rejected* for linearizable-get-rejected"
     }
   ],
   "pins": [
@@ -45270,6 +45290,8 @@
     "linearizable-get-rejected": {
       "accepted": {},
       "after": [],
+      "base": "f730903c707e0b89952bd95f0dd20b65cffaf1ac",
+      "branch": "quest/xapiand/linearizable-get-rejected",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -45294,9 +45316,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T04:34:40"
+      "updated": "2026-12-30T04:34:50",
+      "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
     },
     "linux-sanitizers": {
       "accepted": {},
