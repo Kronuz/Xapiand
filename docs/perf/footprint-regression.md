@@ -1,8 +1,8 @@
 # footprint-regression: the C-wiki peak footprint between e5864abe0 and b0df74f65
 
-> Status: CURRENT (2026-12-29). Quest `footprint-regression` on macOS: the bisect (A1), two steps and their
-> mechanisms, and the fix of the first (Xapiand:2e8125e90), which takes 11 MiB of the 30 back and leaves the peak
-> above e5864abe0's range (A2 unmet). The second step's fix is in the msgpack library.
+> Status: CURRENT (2026-12-30). Quest `footprint-regression` on macOS: the bisect (A1), two steps and their
+> mechanisms, and the fix of the first (Xapiand:2e8125e90), which takes 11 MiB of the 30 back. Quest
+> `footprint-residue` pins msgpack 6893226 (the second step's fix) and places the rest of the gap (PLAN D246).
 
 ## What ran
 
@@ -186,7 +186,7 @@ Measured, C-wiki 50,000, 7 rounds rotated, speed-floor's driver with its latency
 Paired by round: the Region fix against master, footprint 0.922-1.063 (median 1.012), docs/s 1.009; 5565920c8 against
 master, footprint 0.947-1.022 (0.960), docs/s 0.981-1.066 (0.992), p50 1.031, p99 0.995; e5864abe0 against master,
 footprint 0.865, docs/s 0.872-0.973 (0.917). The Region fix alone moves the peak within noise, the pin about 4%:
-5565920c8's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median, **so A2 is not met**, and
+5565920c8's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median: the pin brings the peak below master's, not into e5864abe0's range, and
 e5864abe0 indexes 8% slower than master. Peak RSS is level in every arm (medians 402.5-409.4 MiB).
 
 ### What the remaining gap is
@@ -252,3 +252,21 @@ document by document; S3's Region holds 21.7 MiB of 64 KiB medium blocks for the
 (`PENDING_BYTES`, 8 MiB per shard, both commits). Its bump allocation frees nothing until the generation is applied,
 so a document's dropped buffers and each lease's tail likely stay in its blocks where e5864abe0 gave them back (not
 counted separately). The map pools are the second site, the rest under 2 MiB each.
+
+### Pending documents on the heap: tried, measured, not taken
+
+An experiment (Xapiand:04c5ff6bd, ref `refs/exp/footprint-residue/heapdocs`, not for landing) copies each prepared
+document onto the default resource, so the Region stays empty and the pending documents live in small and tiny
+allocations, as at e5864abe0. Exclusive job 261230-123659-3ff74c (`fp_ab.sh`, C-wiki 50,000, loads only, 7 rounds
+rotated; head fdbf7ee12 is master's source with the msgpack 6893226 pin):
+
+| Arm | Peak footprint MiB | docs/s | Paired vs head: footprint | docs/s |
+|---|---|---|---|---|
+| head fdbf7ee12 | 152.2-169.1 (162.1) | 10,303-11,937 (11,684) | | |
+| e5864abe0 | 137.6-151.8 (145.9) | 10,824-11,142 (10,918) | 0.854-0.997 (0.879) | 0.920-1.056 (0.937) |
+| heapdocs 04c5ff6bd | 154.6-166.0 (159.7) | 9,632-11,825 (11,577) | 0.943-1.090 (0.984) | 0.875-1.008 (0.983) |
+
+Peak RSS is level (medians 399.3, 406.5 and 400.1 MiB). The heap saves 1.6% of the peak for 1.7% of docs/s, both
+inside the rounds' spread. Moving the pending documents off the Region does not bring the peak to e5864abe0's:
+heapdocs' whole range lies above e5864abe0's maximum. Not taken (PLAN D246): the Region keeps its blocks, and the
+rest of the gap to e5864abe0 (12% smaller, 6.3% slower) is memory that buys speed.
