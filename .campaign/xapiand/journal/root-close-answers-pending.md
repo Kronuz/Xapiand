@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs (evidence round at 4a9b40b93; ids follow)
+State: waiting on jobs 261230-141634-6144d0 261230-141638-0cfbb2 261230-141650-fd7747 261230-141700-4267bd (evidence round at 4a9b40b93)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,6 +57,12 @@ checked what). A row cites only what proves its criterion: every job it names pa
 or is a fails-without result that still holds; a proof job still running stays in its row, where
 `land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
 lists failed jobs no journal names), and answer each message by its id (msg-N).
+
+Round 2 (head 01f6cac67, code Xapiand:4a9b40b93): teardown tests 261230-141634-6144d0 (A1-A3, with unbind-reserve);
+unbind-reserve at the mutant Xapiand:de041755c 261230-141638-0cfbb2 (must fail, A3); suite build-test
+261230-141650-fd7747; TSan 25x 261230-141700-4267bd (f5604d rerun at the head; the lead cancelled f5604d). Probes:
+ASan unbind-reserve x20 261230-141708-87c492 (the reserve's margin), ASan closed_unbind x20 261230-133437-c23963.
+The rows below are round 1's; they move to these ids once the jobs pass.
 
 | Criterion | Evidence |
 |---|---|
