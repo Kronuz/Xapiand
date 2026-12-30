@@ -61307,8 +61307,43 @@
         }
       ],
       "hunt": "cluster_process_routing: its 503",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T06:21:27",
+          "ci": {
+            "carried": true,
+            "commit": "293b4387cd96b78a99f3f679292f74f4a85707cb",
+            "runs": [
+              52690467042
+            ]
+          },
+          "commit": "04454d449a8eb7012a1601ae94e49967a2876fae",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/routing-504-window.md`: \"Verdict: the product is right.\" (Diagnosis: write_route.cc:309, rpc.cc:130/151); regression run 261229-235502-31113a",
+            "A2": "261229-235502-31113a (passed at 4c001794c049; only 1 merge from main since, none touching its files)",
+            "A3": "CI green at 293b4387cd96 (carried to 04454d449a8e across clean merges)"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+              "commit": "293b4387cd96b78a99f3f679292f74f4a85707cb",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261230-040214-24ddac",
+              "level": "light",
+              "seconds": 1518.6,
+              "state": "done",
+              "what": "routing-504-window check suite at 293b4387cd96"
+            }
+          ],
+          "final": true,
+          "from": "a8d2705e62535116a2f597f387a38b6a16e07409",
+          "reason": "",
+          "tested": "04454d449a8eb7012a1601ae94e49967a2876fae"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "cluster-flakes",
@@ -61317,10 +61352,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-30T04:01:48",
-      "worktree": "../Xapiand-wt/xapiand/routing-504-window"
+      "updated": "2026-12-30T06:21:38",
+      "worktree": ""
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
