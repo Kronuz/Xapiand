@@ -2171,7 +2171,7 @@ Shard::commit_writes()
 			throw;
 		}
 	}
-	schedule_autocommit(*this, true);
+	schedule_autocommit(*this);
 	co_return false;
 }
 
