@@ -74911,7 +74911,30 @@
       "worktree": "../uinteger_t-wt/xapiand/uinteger-restructure"
     },
     "umask-state-dirs": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-30T16:54:02",
+          "base": "22f14743086972053064dc9e38fcfed7f24ba754",
+          "blobs": {
+            "docs/mechanisms/state-directories.md": "100644:abf0ec57de54881ab6ddcbbd7e2398a4c6571f25",
+            "src/main.cc": "100644:254e6f571a0d0f704b472b2a772cfde19b81ca6b",
+            "tests/test_umask_http.py": "100755:678276da022448f42a8f553fac0604e4770b0c46"
+          },
+          "by": "review",
+          "commit": "c7389a95c9ed18881eff4a37c82d408a3df77446",
+          "criteria": "56fc2068a6035ecc",
+          "diffs": {
+            "docs/mechanisms/state-directories.md": "3f3de6fd898cff80",
+            "src/main.cc": "8eb9588ecd5ee6f4",
+            "tests/test_umask_http.py": "2d8b35c7e7b0cd51"
+          },
+          "findings": {},
+          "note": "",
+          "review": "cd5f5ebc2675400a68a186f8e07dd51ced5274d2",
+          "reviewed": "a0e5a910035273893782f32c65a41e065b81a3ae",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "22f14743086972053064dc9e38fcfed7f24ba754",
       "branch": "quest/xapiand/umask-state-dirs",
@@ -74941,7 +74964,7 @@
       "risk": "high",
       "status": "review",
       "title": "a node starts under any umask: its state directories are private",
-      "updated": "2026-12-30T16:04:50",
+      "updated": "2026-12-30T16:54:02",
       "worktree": "../Xapiand-wt/xapiand/umask-state-dirs"
     },
     "unpin-after-kick": {
