@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: working: F2, the unbind reserve
+State: waiting on jobs (evidence round at 4a9b40b93; ids follow)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -29,10 +29,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - For the lead, seen in `campaign brief`, not examined (outside this assignment): 261230-083308-288abb
   (seed-rejoin x100 at the head, A4) failed and is in no journal; 261230-073837-c58d59 (teardown tests,
   A1-A3) failed at a00e4c9d7; the brief names 261230-083304-aa77ae for A1-A3.
+- Fix round 2 (re-review CHANGES at ef1a2307d, F2 blocking): the stop's bound keeps unbind's slice
+  (`Server::unbind_reserve`, `Server::before_unbind`), every step before unbind ends by it (Rulings 14, 15); test
+  unbind-reserve; N6, N7 fixed; docs. Code at Xapiand:e15ef5331, master merged at Xapiand:4a9b40b93. Mutant
+  branch mutant/root-close-answers-pending/unbind-reserve-reverted (Xapiand:de041755c: `before_unbind` returns
+  `deadline`). Sizing: local runs below; ASan probes 261230-133437-c23963 (closed_unbind at 4bbb1b7d8, fast path).
 
 ## Next
 
-1. Lead: confirm the fixes with the jobs below (`campaign accept root-close-answers-pending correctness --confirm
+1. Lead: when the round-2 jobs pass, a re-review of F2's fix (correctness); add tests/cluster/test_cluster_node.cc
+   to the file set (Rulings 17).
+2. Lead: confirm the fixes with the jobs below (`campaign accept root-close-answers-pending correctness --confirm
    F1=261230-015457-914a50 ...`, the suite 261230-015426-b0842c); rule N1 (Rulings 9).
 
 ## Blocked on
@@ -79,6 +86,21 @@ Review findings, by id:
 - N4: node-teardown.md: the fallbacks' outcome is unknown (the work can still commit; a retried admission meets
   its pin, M4); the parts step's waits stated.
 - N5 (nit, not assigned): unchanged; the stops are now posted, so none rethrows into `~Node`.
+- F2 (round 2): fixed in Xapiand:e15ef5331 (Rulings 14-15). Class: every step before unbind ends by
+  `Server::before_unbind(deadline)`, so unbind(deadline) has the reserve. Sites: Stop 3's pool join, the quiesce's
+  bound, the control drain ahead of the HTTP stop, the HTTP stop's `left`, `IndexChores::cancel_all`, Stop 2's
+  autocommit and control drains (all through `stops` in `XapiandManager::join`). Test: unbind-reserve (the
+  process-level stop is not testable in the file set, Rulings 6); its fails-without at the mutant above. Each site
+  shares the one `stops` value, so one test covers the computation; the per-site ordering is read, not tested.
+- N6, N7: fixed (Rulings 18).
+
+F2 sizing (quiet light, local build-ninja, RelWithDebInfo, load ~30 on 16 CPUs; not evidence): an idle closed
+root's unbind with no deadline takes 15-74 ms (once 739 ms) right after quiesce, but 414-589 ms (27 runs) once the
+node has idled 200 ms to 6 s after quiesce. Instrumented (not committed): all of it is RootRecords::close's group
+close (`spawned(g->close())`, the consensus group's close); the home step answers at 0 ms, the transport's drain
+and the parts take under 10 ms. With a 250 ms reserve unbind-reserve failed 10 of 10 (answered false at its
+deadline); at 1.5 s it passed 9 of 9, unbind 312-417 ms. Why the consensus close takes ~450 ms after idling is not
+examined (the consensus library, outside this quest): a finding for the lead.
 
 Local iteration (quiet light, not evidence): at Xapiand:12859fef2 cluster_server_closed_unbind failed 3 of 3
 ("quiesce 0, unbind 0"); at 6a1869a9f it passed 3 of 3, and unbind-bound-closed answered false in 501 ms,
@@ -91,6 +113,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+(14 is the lead's, recorded here.)
 
 1. Ported Xapiand:0c0eea2bf's root fix as is (pending_ fallbacks answered in close's home step; record() through
    run()). The class: a RootRecords call whose answer was guarded by `alive_`; its sites were `run` and `record`,
@@ -141,3 +165,20 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    the main thread), Server::quiesce/unbind/stop, ~Server (cluster_server.reset() in join) and ~Node: never a
    loop, and a wait on the loop it posts to would deadlock. Bound: the caller's deadline, the stop's one bound
    from join (D16, D245); ~Node/~Server pass none (Rulings 5).
+14. Lead ruling (fix round 2, F2): keep D16's one bound and reserve a slice of it for unbind. Stop 3 joins the pool
+   by `deadline - unbind_reserve` and unbind gets `deadline` itself, so unbind always has at least the reserve and
+   nothing runs past the one bound. The reserve is sized from measurement, a named constant, no floor past the bound.
+15. F2's class, "every step before unbind ends by `before_unbind(deadline)`", swept to its sites: Stop 3's pool join
+   (the ruling's), and with it the quiesce's bound, the control drain ahead of the HTTP stop, the HTTP stop's
+   `left`, `IndexChores::cancel_all`, and Stop 2's two drains. Each took `deadline`, so any of them ending late (a
+   drain whose last task ends at the deadline) left unbind nothing, as Stop 3 did. One name, `stops` in
+   `XapiandManager::join`, is `before_unbind(deadline)` with a cluster and `deadline` without one (no unbind, no
+   reserve). The HTTP stop's two graces lose the 250 ms in cluster mode; D16's 35 s total is unchanged.
+16. The reserve lives on `cluster::Server` (`unbind_reserve`, `before_unbind`): the manager's interface to the
+   stop, and server.h is already the manager's include; node.h is not. The test calls Node directly
+   (test_cert_renewal.cc, beside unbind-bound-closed), sharing a new `closed_founder` child-process helper.
+17. closed_unbind's two comments (tests/cluster/test_cluster_node.cc, outside the file set) fixed as the lead's
+   assignment directs: the lead adds that file to the file set, or reverts that hunk.
+18. N7: the quiesce warning names "the seeds' drain or the root's close". N6: node-teardown.md's unbind-stop row
+   names the closed root's `index->close()` (local disk work, no deadline).
+
