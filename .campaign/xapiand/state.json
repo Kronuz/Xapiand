@@ -45858,8 +45858,8 @@
       "risk": "normal",
       "status": "landed",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T15:07:48",
-      "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
+      "updated": "2026-12-30T15:10:11",
+      "worktree": ""
     },
     "linux-sanitizers": {
       "accepted": {},
