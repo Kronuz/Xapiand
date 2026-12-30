@@ -20399,6 +20399,21 @@
       "id": "msg-1593",
       "notice": "skill landed b726301415dde38460e0e15a3b1ac0717a1490dd",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b726301 campaign: land evidence-round-state (#82)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T14:31:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T14:31:36",
+      "by": "campaign",
+      "closed": "read 3ff74c (heapdocs: mem 0.984, docs/s 0.983 of head); D246: land the pin, the rest buys speed; closing-round contributor launched",
+      "id": "msg-1594",
+      "settles": {
+        "todo": "8a859198"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-123658-b63638, 261230-123659-353232 and 261230-123659-3ff74c, which passed 2 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
     }
   ],
   "pins": [
