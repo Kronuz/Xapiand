@@ -1,6 +1,6 @@
 # umask-state-dirs: journal
 
-State: working
+State: working: reading the creation sites, writing the umask fix and tests/test_umask_http.py
 Quest: .campaign/xapiand/quests/umask-state-dirs.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
