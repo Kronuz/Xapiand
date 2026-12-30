@@ -20442,6 +20442,26 @@
         "todo": "adb0e2f7"
       },
       "text": "to do, critical path first:\ntodo: land linearizable-get-rejected (nothing keeps it from landing; new): `campaign land linearizable-get-rejected`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T15:07:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T15:07:48",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1597",
+      "items": {
+        "blob-read-at-catchup": "blob-read-at-catchup"
+      },
+      "settles": {
+        "start": [
+          "blob-read-at-catchup"
+        ]
+      },
+      "text": "linearizable-get-rejected landed: unlocks blob-read-at-catchup"
     }
   ],
   "pins": [
@@ -21840,6 +21860,8 @@
     "blob-read-at-catchup": {
       "accepted": {},
       "after": [],
+      "base": "ed842e8452d9fb0c369a609836719731210680fc",
+      "branch": "quest/xapiand/blob-read-at-catchup",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -21866,9 +21888,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T09:15:03"
+      "updated": "2026-12-30T15:09:03",
+      "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
       "accepted": {},
