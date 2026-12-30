@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: working: harness connection reuse (port exhaustion)
+State: ready for review
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,7 +30,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (thread, port), reopened once the node closes it; status 0 records `error` (local/refused/connect: never sent,
   a write `fail`; timeout/closed: sent, `info`); result.json `unanswered` and `connections`. Local checks: 200
   requests on 1 connection; SIGSTOP timeout, resume reconnects; kill9 gives `refused` (sent False); relaunch
-  reconnects. Probes 261230-104216-09fba7 (fix) and 261230-104218-9feb00 (before) count TIME_WAIT.
+  reconnects. Probes, kill9 seed 1, 30 s, run side by side: 261230-104216-09fba7 (fix): 42 connections for
+  11,936 ops, 0 TIME_WAIT to its node ports, unanswered 4 writes + 1 linearizable get `closed` (sent, kill),
+  0 violations; 261230-104218-9feb00 (before, af952ffcc): 12,077 ops, peak 11,708 TIME_WAIT to its node ports.
 
 ## Next
 
