@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: waiting on jobs (evidence round at 46c0cf1db; ids follow)
+State: waiting on jobs 261230-142200-af09ab 261230-142201-7b23f0 (evidence round at 46c0cf1db: master's merge brought CMakeLists.txt and tests/cluster/test_ca_replace.py)
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -68,8 +68,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | `.campaign/xapiand/journal/linearizable-get-rejected.md`: "which caught only consensus::closed and rethrew consensus::rejected raw" |
-| A2 | 261230-090158-e7602b (test at 073a115f5); fails-without 261230-090201-d3bc52 (fix reverted at 073a115f5) |
-| A3 | 261230-090203-8a2358 (F1 repro at 073a115f5: every linearizable get 200/404/503); the prefix read's 500 is blob-read-at-catchup's (lead ruling, quest A3) |
+| A2 | 261230-142200-af09ab (test at 46c0cf1db); fails-without 261230-090201-d3bc52 (fix reverted at 073a115f5) |
+| A3 | 261230-142201-7b23f0 (F1 repro at 46c0cf1db); the prefix read's 500 is blob-read-at-catchup's (lead ruling, quest A3) |
 | A4 | CI's, at the landed commit |
 
 Examined: 261230-051023-1fe096 (A2 round 1, failed: slot build error hidden by the script's pipe, script fixed),
