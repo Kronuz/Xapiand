@@ -48078,6 +48078,40 @@
       "updated": "2026-12-24T22:36:15",
       "worktree": "../msgpack-wt/xapiand/msgpack-map-pool"
     },
+    "msgpack-map-pool-footprint": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4 && ctest --test-dir build --output-on-failure -j4",
+          "level": "light",
+          "minutes": 30,
+          "name": "suite"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "msgpack_class.h",
+        "msgpack_init.h",
+        "msgpack_modify.h",
+        "msgpack_ctor.h",
+        "test/**",
+        "benchmarks/**",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../msgpack",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A map's pool keeps no dirty pages past its document",
+      "updated": "2026-12-29T23:44:18"
+    },
     "msgpack-unpacker-limits": {
       "accepted": {},
       "after": [],
