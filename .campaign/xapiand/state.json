@@ -20179,6 +20179,21 @@
       "closed": "applied: root-close-answers-pending's round opened with 'waiting on jobs (evidence round at a9ad1603f)'; 8 jobs queued; evidence-round-state noted",
       "id": "msg-1577",
       "text": "re msg-764: agreed, and taken: quest evidence-round-state makes 'evidence round at <sha>' the State that opens a round (submit --for, rerun and verify release on it), with every hold message and doc naming it, so 'ready for review' only claims passed evidence; old journals keep releasing. It starts when job-code-identity lands (same files), a normal-risk, one-round quest. Until it's installed: the hold also releases on a State 'waiting on jobs' set at the head, so root-close-answers-pending's contributor can commit 'State: waiting on jobs (evidence round at <head>; ids follow)', submit, then commit the ids: true at each step and no claim of review readiness."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T08:51:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T08:51:15",
+      "by": "campaign",
+      "closed": "read: A1 passed, mutant failed as required, A2 build hidden by a pipe (exit 127), A3 zero linearizable 500s but one prefix 500; round 2 contributor launched",
+      "id": "msg-1578",
+      "settles": {
+        "todo": "c00aa514"
+      },
+      "text": "to do, critical path first:\ntodo: resume linearizable-get-rejected (its journal waits on jobs 261230-051020-bbdc01, 261230-051023-1fe096, 261230-051038-afd571 and 261230-051040-eada46, which ended (done, failed) 4 min ago; new): `campaign status linearizable-get-rejected`, read them, or park it with a reason"
     }
   ],
   "pins": [
