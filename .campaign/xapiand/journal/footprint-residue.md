@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working: A2/A3 with the msgpack pin
+State: ready for review at 5565920c8553
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
