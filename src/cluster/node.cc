@@ -831,7 +831,7 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 
 bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
 	if (running_ || root_left_)
-		return !root_left_;  // quiesce() first; a left root keeps the transport and the loops
+		return !root_left_ && !stopping_;  // quiesce() first, and to its end; a left root keeps the transport and the loops
 	if (!quiesced_) {
 		if (transport_)
 			groups_.unbind();  // a start that failed before its loops' work began
