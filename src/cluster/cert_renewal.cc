@@ -24,6 +24,7 @@
 
 #include <algorithm>  // for std::min
 #include <ctime>      // for std::time_t
+#include <thread>     // for std::this_thread (MUTANT)
 #include <utility>    // for std::move
 
 #include <asio/post.hpp>
@@ -487,6 +488,7 @@ void Renewal::save(ct::Joined joined) {
 		} catch (const std::exception& e) {
 			error = e.what();
 		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));  // MUTANT: widens the save-to-reload window
 		asio::post(home, [this, alive, tls = std::move(tls), bundle = std::move(bundle), error = std::move(error)] {
 			if (!*alive || state_ != State::saving)
 				return;
