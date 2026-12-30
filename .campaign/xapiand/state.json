@@ -20012,6 +20012,19 @@
         "todo": "96b94fd7"
       },
       "text": "to do, critical path first:\ntodo: resume msgpack-map-pool-footprint (its journal waits on jobs 261230-013416-75e22f, 261230-013418-1af90e, 261230-013439-7f393b and 261230-013421-9e14f1, which passed 2 min ago; new): `campaign status msgpack-map-pool-footprint`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T04:28:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T04:28:31",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: live-work landed on agent-campaign main (7e71b67); campaign-v3 installs it after CI, the lead does not",
+      "id": "msg-1566",
+      "notice": "skill landed 7e71b67d05a6cee0307d3683245387c5d64c2ed2",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:7e71b67 campaign: land live-work (#78)"
     }
   ],
   "pins": [
