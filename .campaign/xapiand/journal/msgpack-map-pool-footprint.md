@@ -76,3 +76,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   capacity) keys.
 - A2 script: ~/.scratch/xapiand/msgpack-map-pool-footprint/ab.sh + ab_sum.py (both commits built with the same
   flags against deps/ copied from a configured build).
+- Probe 261229-235456-59fd31 (malloc requests over 32 KiB by caller stack, C-wiki 50,000, one load per arm;
+  dumps in ~/.scratch/xapiand/msgpack-map-pool-footprint/med/): 908c7f7bc 67,254 requests / 5,747 MiB, 43078e009
+  67,302 / 5,741 MiB; msgpack frames 8,105 / 542 MiB against 8,177 / 545 MiB; no `_init_map` or `Pool` frame in
+  either. The pools never ask for a medium-zone block on C-wiki (every live pool was a 5,632-byte small-zone
+  first chunk), so the pin's medium-zone dirty growth is not the pools' block size: the pools' share is their
+  5.7 MiB of live small-zone bytes, which this fix removes; the medium residue is footprint-residue's to place.
