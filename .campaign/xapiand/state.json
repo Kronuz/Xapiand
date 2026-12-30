@@ -45499,8 +45499,6 @@
       "files": [
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
-        "src/database/pool.cc",
-        "src/database/shard.cc",
         "tests/test_shard_group*",
         "tests/test_linearizable_rejected*"
       ],
@@ -45513,7 +45511,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T04:34:50",
+      "updated": "2026-12-30T09:14:57",
       "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
     },
     "linux-sanitizers": {
