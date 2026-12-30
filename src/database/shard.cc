@@ -1669,7 +1669,7 @@ Shard::written_keys(const std::vector<std::string>& terms)
 }
 
 
-static void schedule_autocommit(const Shard& shard);
+static void schedule_autocommit(const Shard& shard, bool asked = false);
 
 
 task::task<void>
@@ -2106,7 +2106,7 @@ Shard::commit()
 // What follows a write that did not commit: the debounced autocommit, unless its flags turn it off (`asked`: its
 // writes asked for a commit, which the autocommit stands in for).
 static void
-schedule_autocommit(const Shard& shard, bool asked = false)
+schedule_autocommit(const Shard& shard, bool asked)
 {
 	if ((asked || shard.is_autocommit_active()) && shard.endpoint().is_modified()) {
 		if (!XapiandManager::schedule_autocommit(shard.endpoint())) {
@@ -2124,7 +2124,7 @@ deferred(const Shard& shard, const engine::Error& error, std::string_view step, 
 	if (error.kind != engine::errc::busy && error.kind != engine::errc::not_available) {
 		return false;
 	}
-	L_WARNING("The {} of a write on {} did not end in time and was left to {}: {}", step, repr(shard.endpoint().to_string()), to, error.what());
+	L_WARNING("The {} of a write on {} did not end in time and was left to {}: {}", step, repr(shard.endpoint().to_string()), to, error.description());
 	return true;
 }
 
