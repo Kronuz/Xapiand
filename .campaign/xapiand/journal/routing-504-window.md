@@ -1,6 +1,6 @@
 # routing-504-window: journal
 
-State: ready for review
+State: waiting on jobs 261229-235500-f772ef 261229-235502-31113a 261229-235510-6a4fca
 Quest: .campaign/xapiand/quests/routing-504-window.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -47,7 +47,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261229-235500-f772ef (fails-without at a929c93c3, the test before the fix: 20x beside load) + the path above |
+| A2 | 261229-235502-31113a (cluster_process_routing 20 of 20 beside load, at 0c4dca686) |
+| A3 | suite 261229-235510-6a4fca; [ci] CI at the head |
 
 ## Result
 
