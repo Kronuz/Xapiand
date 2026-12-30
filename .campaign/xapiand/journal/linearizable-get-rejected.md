@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: ready for review at 073a115f5
+State: waiting on jobs (evidence round at 46c0cf1db; ids follow)
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
