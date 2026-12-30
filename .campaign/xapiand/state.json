@@ -21744,6 +21744,32 @@
       "updated": "2026-11-21T07:35:38",
       "worktree": ""
     },
+    "ca-replace-root-perm": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_ca_replace.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
+      "updated": "2026-12-30T09:15:12"
+    },
     "catalog-post-lifetime": {
       "accepted": {
         "correctness": {
