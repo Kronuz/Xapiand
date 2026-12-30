@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: waiting on jobs 261229-212146-0188e0 261229-212155-bcd25d 261229-212157-fe0030 261229-201616-70bc40 261229-201619-356e20 (fix build, A2+A3 strict, suite; second step split)
+State: waiting on jobs 261229-212146-0188e0 261229-212155-bcd25d 261229-212157-fe0030 261229-212317-6b2314 261229-212325-174a7e (fix build, A2+A3 strict, suite; second step split)
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -92,6 +92,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   behavior changes (documents byte-identical; only their scratch storage moves), so no new test. Syntax-checked under
   quiet light. Disk: deleted build/deps-924d44475, build/deps-lane2 and every probe/A-B `*/work` index (3.4 GiB left).
   speed_ab.sh (scratch): speed-floor's driver with its latency pass, port 18991, arms rotated; gives A2 and A3.
+- My fix commit moved the head past 70bc40 and 356e20 while they were queued, so the tool cancelled them (uncited).
+  Resubmitted as build 261229-212317-6b2314 (661c87eb5) and A/B 261229-212325-174a7e (out abl-step2), cited below.
 
 ## Next
 
@@ -114,7 +116,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step pending 356e20) |
+| A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step pending 174a7e) |
+| A2 | 261229-212155-bcd25d (strict, pending: e586, head, fix 2e8125e90) |
+| A3 | 261229-212155-bcd25d (same job: docs/s, mix p50/p99, fix vs head) |
+
+Pending measurements: fix build 261229-212146-0188e0; second step build 261229-212317-6b2314 and A/B
+261229-212325-174a7e; suite 261229-212157-fe0030. Cancelled by my head move: 261229-201616-70bc40, 261229-201619-356e20.
 
 ## Result
 
