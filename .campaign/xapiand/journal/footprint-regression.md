@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: waiting on jobs 261229-201616-70bc40 261229-201619-356e20 (second step's split; A1 note written)
+State: ready for review (fix 2e8125e90: the Builder on the heap; second step's split 356e20 still queued)
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -87,6 +87,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Second step 1c0fcfde9..43078e009: 4c8410f50 does not build (consensus pin; 661c87eb5 is its buildable fix).
   Builds 908c7f7bc (S5b) aad889, 661c87eb5 (pins) 70bc40 -> A/B 356e20 (e586, s5, pins, s5b, mp), out abl-step2.
   MSL 615b97: e586, f26cd00ee, 1c0fcfde9, 43078e009, pool-cap (probe-msl3).
+- Session 3. Fix 2e8125e90 (src/database/schema/index.cc): the Builder's document on the default (heap) resource,
+  its pool, pool.release() and the destroy/placement-new deleted; BUILDER_KEPT kept (see Rulings). No observable
+  behavior changes (documents byte-identical; only their scratch storage moves), so no new test. Syntax-checked under
+  quiet light. Disk: deleted build/deps-924d44475, build/deps-lane2 and every probe/A-B `*/work` index (3.4 GiB left).
+  speed_ab.sh (scratch): speed-floor's driver with its latency pass, port 18991, arms rotated; gives A2 and A3.
 
 ## Next
 
