@@ -15,8 +15,9 @@ to `nobody`.
 
 - A1 `pins()` writes its scratch file inside the case's own work directory (removed with it), and the three cases
   pass on macOS and Linux CI: [ci] CI green at the landed commit.
-- A2 [manual] FreeBSD's master run after the landing passes the three cases (freebsd.yml runs only on master pushes);
-  the lead checks it and records the run id.
+- A2 [manual] The lead confirms from FreeBSD's failing master run that the three cases fail on PermissionError at
+  the path the fix moves (`ca-one.<pid>.pem` beside the build's tests directory). freebsd.yml runs only on master
+  pushes, so FreeBSD's run after the landing is the lead's post-landing check (hunt.md), not landing evidence.
 
 ## Contracts
 

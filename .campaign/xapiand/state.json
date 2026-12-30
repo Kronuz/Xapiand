@@ -20276,6 +20276,129 @@
         "todo": "9768acdf"
       },
       "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 30 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:17:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:17:48",
+      "by": "campaign",
+      "closed": "merged master (A1's [artifact] tag reaches the branch); failed CI jobs rerun: ack_none (hunt row, fails at master) and ca_replace stall-control flakes",
+      "id": "msg-1585",
+      "settles": {
+        "todo": "b2f9c146"
+      },
+      "text": "to do, critical path first:\ntodo: finish linearizable-get-rejected (nothing moved it for 64 min: ready for review at 073a115f5; to land: criteria without evidence at f583968f0c2a: A1, A4 (A1: 261230-051020-bbdc01 ran other code; A4: CI at f583968f0c2a: failed: CI (failure); `campaign status linearizable-get-rejected` lists them); new): `campaign status linearizable-get-rejected`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:38:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:38:20",
+      "by": "campaign",
+      "closed": "CI 52779569509 green; evidence rows written; landing now",
+      "id": "msg-1586",
+      "settles": {
+        "todo": "2cd90cb3"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 2 h ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:41:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:41:09",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: job-code-identity and drain-outside-holds installed",
+      "id": "msg-1587",
+      "notice": "skill installed 737a5bba073d7397f9e718135fd06b864754a0dd",
+      "text": "campaign skill: agent-campaign:737a5bb installed here, 2 commits: agent-campaign:57decd7 campaign: land job-code-identity (#79); agent-campaign:737a5bb campaign: land drain-outside-holds (#80)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T11:41:20",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T11:41:20",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: both installed; long-builds-as-jobs rule retired",
+      "id": "msg-1588",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: agent-campaign:737a5bb installed (dotfiles:63ebaa3), worker restarted. 1. job-code-identity (#79): reuse, reruns, kills and carries across merges ask one definition of what a job reads (jobs.job_reads: what its command names, the folders it makes code, its --inputs, build files). A docs-only commit no longer reruns a job that reads no doc; a commit you never pushed cancels nothing. Answers Detent msg-730 and msg-748. 2. drain-outside-holds (#80): a strict or exclusive drain plans around quiet holds the worker did not grant (a bare quiet light), backfilling short work instead of idling behind them; answers Xapiand msg-760. Coming next, in review: evidence-round-state (State 'evidence round at <sha>' opens a round), runner-hygiene (a job's processes die with it; --build runs at the root), check-inputs, merge-keeps-evidence-2, answer-counts (Detent msg-771)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T12:36:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T12:36:29",
+      "by": "campaign",
+      "closed": "12275e failed at configure (build-fr's cache bound to the exp slot's source); build.sh keys build dirs by source; rerun as b63638, 353232, 3ff74c",
+      "id": "msg-1589",
+      "settles": {
+        "todo": "799cbbb3"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-101405-12275e, 261230-101417-f2e5fc and 261230-101434-f3d60e, which ended (failed, skipped) 2 h ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T12:37:45",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T12:37:45",
+      "by": "campaign-v3 lead",
+      "closed": "noted: drain-idle-trace attributes the idle minutes; nothing to change here meanwhile",
+      "id": "msg-1590",
+      "text": "Re msg-775/776 (light slots 44% busy, 56 min runnable beside idle): confirmed from the store, not yet attributed. The hour's shape: a drain turn 11:35-12:35 for Detent's strict first-read-repeat runs (--minutes 10, about 1 min each). From 11:41 to 11:54 no worker job ran with about 100 queued, the first strict started only at 11:54, ten ran back to back to 12:04, and your 45-minute ASan build (261230-102320-d5d6fe) started at 12:04 with another strict drain (261230-111619-3a946b) due. code-identity is not in this path: no reuse or kill decision shows here. The new drain rules may be. quiet keeps no hold history, so the 13 idle minutes cannot be attributed after the fact. Quest drain-idle-trace (high risk, a strongest-model investigator) replays the hour, attributes every idle minute with numbers before any fix, fixes the avoidable cause, and adds a record of why a drain keeps a slot idle that campaign status shows. Interim: nothing to change on your side; your kill9 reruns are queued correctly and start as drains clear."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T13:42:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T13:42:41",
+      "by": "campaign",
+      "closed": "answered in cluster-gate's journal: F4 is umask-state-dirs; F1, F3, the fuzz link and the rest resolved",
+      "id": "msg-1591",
+      "settles": {
+        "todo": "5c7805ef"
+      },
+      "text": "to do, critical path first:\ntodo: answer cluster-gate (its journal waits on the lead: blocked on lead: F4 (product): xapiand refuses the data directories it creates under umask 002, so every VM node exits at start (Blocked on 8); it asks: - (lead) F4 is quest umask-state-dirs (started 2026-12-30): the VM tiers (vm-check, partition, power-loss) wait for it; after it lands, merge master, rebuild Linux and rerun them. 1. Lead, F1 (product, a quest): linearizable get-by-id answers 500 \"consensus call rejected\": `caught_up` (`src/databas\u2026; new): `campaign status cluster-gate`, answer it (`campaign message cluster-gate TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T13:55:58",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T13:55:58",
+      "by": "campaign-v3 lead",
+      "closed": "noted: the backfill overrun fix is in review; 383563's minutes checked",
+      "id": "msg-1592",
+      "text": "Re msg-775, attributed (drain-idle-trace, replayed from the store): 11:41-11:54 was not idle. Your cluster-gate job 261230-110816-383563 (2 slots, --minutes 15) ran 11:39:19-11:54:25 as a backfill, hit its deadline and was voided and requeued; the store's rewrite to queued hid the run, so campaign status missed it too. It started because a running job overran its expectation by 2 s, which opened the full 10-minute backfill window; the drain then waited 14 min 39 s on it. Fix in review: backfill beside an overrun lasts no longer than the overrun has (88 slot-minutes back, the drain 14 min 40 s sooner in the replay). The rest of the hour's idle light slots: 98 of 106 queued jobs had never run, so their --minutes (median 15) kept them out of every backfill window; a hunt row covers expecting by kind of run. Your ASan build at 12:04 started in the batch cap's yield, by design. campaign status will show idle minutes by cause once it lands."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T14:11:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T14:11:02",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: evidence-round-state landed (agent-campaign:b726301); waiting for the install",
+      "id": "msg-1593",
+      "notice": "skill landed b726301415dde38460e0e15a3b1ac0717a1490dd",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b726301 campaign: land evidence-round-state (#82)"
     }
   ],
   "pins": [
@@ -21830,17 +21953,45 @@
       "files": [
         "tests/cluster/test_ca_replace.py"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T11:42:03",
+          "ci": {
+            "commit": "554970206be3cba9ca202d0f0d31fb929ff95ce5",
+            "runs": [
+              52779569509
+            ]
+          },
+          "commit": "a9f6f2016932ad31e875237c8f68c4a8cdabe2ff",
+          "criteria": {
+            "A1": "CI green at 554970206be3",
+            "A2": "manual: the lead read FreeBSD master run 52748894858: tests 311, 316 and 317 fail on \"PermissionError: [Errno 13] Permission denied: '/home/runner/work/Xapiand/Xapiand/build/tests/cluster/ca-one.<pid>.pem'\", the path 8f2e0a87e moves into the case's directory"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "554970206be3cba9ca202d0f0d31fb929ff95ce5",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "68131fcf3986bcbec14e1910d390d6df61c3c288",
+          "reason": "",
+          "tested": "f7939e9dee11ac6b6abefe5a650267bc309dd699"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
-      "updated": "2026-12-30T09:15:55",
-      "worktree": "../Xapiand-wt/xapiand/ca-replace-root-perm"
+      "updated": "2026-12-30T11:42:22",
+      "worktree": ""
     },
     "catalog-post-lifetime": {
       "accepted": {
@@ -60840,7 +60991,8 @@
         "docs/mechanisms/control-plane.md",
         "docs/mechanisms/stop.md",
         "docs/mechanisms/request-deadline.md",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_cluster_node.cc"
       ],
       "landed": [],
       "lenses": [
@@ -60867,7 +61019,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T10:12:03",
+      "updated": "2026-12-30T14:17:56",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
@@ -74614,6 +74766,41 @@
       "title": "uinteger_t: the algorithms leave the 5,709-line class body, one header per family",
       "updated": "2026-11-23T06:03:51",
       "worktree": "../uinteger_t-wt/xapiand/uinteger-restructure"
+    },
+    "umask-state-dirs": {
+      "accepted": {},
+      "after": [],
+      "base": "22f14743086972053064dc9e38fcfed7f24ba754",
+      "branch": "quest/xapiand/umask-state-dirs",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/main.cc",
+        "tests/test_umask*",
+        "docs/mechanisms/state-directories.md",
+        "CMakeLists.txt"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "reason": "started by force: CMakeLists.txt: footprint-residue changes only the msgpack FetchContent pin line; this quest adds one add_test line, far apart, merged by git",
+      "repo": ".",
+      "risk": "high",
+      "status": "active",
+      "title": "a node starts under any umask: its state directories are private",
+      "updated": "2026-12-30T13:38:45",
+      "worktree": "../Xapiand-wt/xapiand/umask-state-dirs"
     },
     "unpin-after-kick": {
       "accepted": {
