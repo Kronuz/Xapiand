@@ -19700,6 +19700,19 @@
       "id": "msg-1543",
       "notice": "skill landed a9e8da3f15d0ae09e29b3517569c0c07e3d52999",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:a9e8da3 campaign: land evidence-reads (#73)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T18:19:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T18:19:59",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: evidence-reads installed",
+      "id": "msg-1544",
+      "notice": "skill installed a9e8da3f15d0ae09e29b3517569c0c07e3d52999",
+      "text": "campaign skill: agent-campaign:a9e8da3 installed here, 1 commit: agent-campaign:a9e8da3 campaign: land evidence-reads (#73)"
     }
   ],
   "pins": [
