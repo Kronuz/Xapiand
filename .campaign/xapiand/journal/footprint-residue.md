@@ -65,7 +65,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When 261230-101434-f3d60e ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
+1. (It waits for every hold: a 12 h TSan light hold, job 261230-010625-b4daf7, runs until about 22:06, so a fresh
+   agent picks this up.) When 261230-101434-f3d60e ends: its summary (`fp_summ.py` lines at the log's end) into the doc's "Where the gap's
    bytes are" as the Region site's price (heapdocs/head footprint and docs/s), and into Blocked on.
 2. The map-pool site's speed: an A/B needs a msgpack branch reverting msgpack:6f010cc on 6893226 (not cheap: a pin
    build); footprint-regression's light run had the pin's step within noise (9,160 against 9,467 docs/s).
