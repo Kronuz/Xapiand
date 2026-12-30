@@ -22131,8 +22131,7 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/test_ca_replace.py",
-        "tests/cluster/ca_replace_*.py"
+        "tests/cluster/test_ca_replace.py"
       ],
       "landed": [],
       "lenses": [],
@@ -22143,7 +22142,7 @@
       "risk": "low",
       "status": "planned",
       "title": "cert-ca-replace's process tests judge what the cluster settled, not a sample's timing",
-      "updated": "2026-12-30T17:31:49"
+      "updated": "2026-12-30T17:32:14"
     },
     "catalog-post-lifetime": {
       "accepted": {
