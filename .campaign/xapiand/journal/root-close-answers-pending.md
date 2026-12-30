@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261230-015546-1208bc and CI after the allowlist push (evidence round at a9ad1603f; harness/async_allowlist.tsv is not code its jobs test)
+State: waiting on jobs 261230-102256-9beb3e 261230-101820-f5604d and CI after the allowlist push (evidence round at a9ad1603f)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,7 +57,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | 261230-015449-201b25 (close-run, close-record pass); 261230-015515-7587ca (close-run at the mutant), 261230-015520-6f3ff3 (close-record at the mutant); the join hook's kind is A1's close-join |
 | A3 | 261230-015449-201b25 (unbind-bound, unbind-bound-closed, cluster_server_closed_unbind pass); 261230-015526-d0b166 (unbind-bound at Xapiand:5d7719049); 261230-015457-914a50 (unbind-bound-closed at Xapiand:43af7f428, F1's fix alone reverted: must fail) |
 | A4 | 261230-015541-e145ba (seed-rejoin x100 at the head); 261230-010311-07a688 (x60, master's test with the 500 ms mutant Xapiand:b72dca61f: must fail; its commit is unchanged) |
-| A5 | [ci] CI on the pushed branch; build-test 261230-015426-b0842c; TSan 25x of the teardown suites 261230-015546-1208bc (own dependency tree `.deps-tsan`, N3; a --long probe) |
+| A5 | [ci] CI on the pushed branch; build-test 261230-015426-b0842c; TSan 25x of the teardown suites 261230-101820-f5604d (1208bc moved to the head) (own dependency tree `.deps-tsan`, N3; a --long probe) |
 | A6 | `docs/mechanisms/node-teardown.md` |
 
 Mutant branches (pushed): mutant/root-close-answers-pending/fix-reverted-r1 (Xapiand:5d7719049: 9a22aa524's master
