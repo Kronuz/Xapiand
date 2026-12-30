@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: blocked on lead: A2 needs files outside the set (msgpack Pool/_init_map; src/database/handler.{h,cc} Region); fix 2e8125e90 done, A3 met
+State: ready at Xapiand:2e3e01ea9 (master merged; D244 amended A2 to the Builder's share, met by 261229-212155-bcd25d; the rest is msgpack-map-pool-footprint's and footprint-residue's); CI running
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
