@@ -35,8 +35,7 @@
 #include <limits>                                 // for std::numeric_limits
 #include <mutex>                                  // for std::mutex
 #include <ostream>                                // for operator<<, basic_ostream
-#include <memory>                                 // for std::weak_ptr, std::destroy_at
-#include <memory_resource>                         // for std::pmr::unsynchronized_pool_resource
+#include <memory>                                 // for std::weak_ptr
 #include <set>                                    // for std::set
 #include <stdexcept>                              // for std::out_of_range
 #include <type_traits>                            // for remove_reference<>::type
@@ -131,13 +130,12 @@ SlotValues::Lease::~Lease()
 namespace {
 
 // The thread's document builder (docs/design/indexing-allocations.md, D3.1): the walk fills it, and the prepared
-// document is its exact copy in the resource the caller names. Its storage comes from a pool kept per thread, so a
-// document allocates nothing once the pool holds its shape; a document that grew it past 1 MiB releases it.
+// document is its exact copy in the resource the caller names. It lives on the heap and keeps its vectors' capacities,
+// so a document allocates nothing once they hold its shape; one that grew them past 1 MiB gives them back.
 constexpr std::size_t BUILDER_KEPT = 1 << 20;
 
 struct Builder {
-	std::pmr::unsynchronized_pool_resource pool;
-	engine::Document doc{&pool};
+	engine::Document doc;
 	bool taken = false;
 };
 
@@ -157,9 +155,7 @@ public:
 	~BuilderLease() {
 		assert(&builder_ == &builder);   // released on the thread that took it
 		if (builder_.doc.held_bytes() > BUILDER_KEPT) {
-			std::destroy_at(&builder_.doc);
-			builder_.pool.release();
-			::new (static_cast<void*>(&builder_.doc)) engine::Document(&builder_.pool);
+			builder_.doc = engine::Document();
 		} else {
 			builder_.doc.clear();
 		}
