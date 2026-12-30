@@ -1,6 +1,6 @@
 # ca-replace-root-perm: journal
 
-State: waiting on jobs: CI 52779569509 (A1 [ci]); local run 261230-095121-2e1153 passed 3 of 3 at the fix
+State: ready for review at 554970206 (CI 52779569509 green; local 261230-095121-2e1153 passed)
 Quest: .campaign/xapiand/quests/ca-replace-root-perm.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
