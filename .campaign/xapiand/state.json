@@ -20207,6 +20207,26 @@
       "id": "msg-1579",
       "notice": "skill landed 57decd78e364c57eb2ae3262a4fdb637083a9a9c",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:57decd7 campaign: land job-code-identity (#79)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:15:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:15:38",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1580",
+      "items": {
+        "turn-deadline-under-load": "frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
+      },
+      "settles": {
+        "start": [
+          "turn-deadline-under-load"
+        ]
+      },
+      "text": "set turn-deadline-under-load: unlocks frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
     }
   ],
   "pins": [
@@ -73479,6 +73499,8 @@
     "turn-deadline-under-load": {
       "accepted": {},
       "after": [],
+      "base": "5885efd83b23c0f066088fc6eec55848b97bd53a",
+      "branch": "quest/xapiand/turn-deadline-under-load",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -73503,9 +73525,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T09:15:38"
+      "updated": "2026-12-30T09:15:47",
+      "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
       "accepted": {
