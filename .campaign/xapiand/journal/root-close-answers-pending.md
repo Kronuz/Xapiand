@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: working
+State: ready for review at 12859fef2
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,16 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 code done at Xapiand:12859fef2 (from Xapiand:0c0eea2bf and 202a45581, re-done on master after
+  request-deadline). Evidence queued (below).
 
 ## Next
 
-1. <step>
+1. Wait for the jobs below; fold in the correctness review.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
