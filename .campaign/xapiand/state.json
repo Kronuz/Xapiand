@@ -45267,6 +45267,38 @@
       "updated": "2026-11-19T18:32:29",
       "worktree": ""
     },
+    "linearizable-get-rejected": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/pool.cc",
+        "src/database/shard.cc",
+        "tests/cluster/test_cluster_process.py",
+        "tests/test_shard_group*",
+        "docs/mechanisms/shard-groups.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A linearizable read the group rejects answers what the reject means, never 500",
+      "updated": "2026-12-30T04:34:04"
+    },
     "linux-sanitizers": {
       "accepted": {},
       "after": [],
