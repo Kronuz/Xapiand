@@ -14,10 +14,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 - Round 1 code done at Xapiand:12859fef2 (from Xapiand:0c0eea2bf and 202a45581, re-done on master after
   request-deadline). Evidence queued (below).
+- Fix round 1 (correctness review CHANGES, F1 blocking) at Xapiand:6a1869a9f: F1, N2 (D245), N3, N4 fixed; N1
+  answered below; a suite break the review missed fixed (Rulings 8). Evidence re-queued at the fixed head.
 
 ## Next
 
-1. Wait for the jobs below; fold in the correctness review.
+1. Lead: confirm the fixes with the jobs below (`campaign accept root-close-answers-pending correctness --confirm
+   F1=261230-015457-914a50 ...`, the suite 261230-015426-b0842c); rule N1 (Rulings 9).
 
 ## Blocked on
 
@@ -34,20 +37,36 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-010225-94014e (close-join passes at the head); 261230-010228-435208 (close-join at mutant Xapiand:9a22aa524, fix reverted: must fail) |
-| A2 | 261230-010225-94014e (close-run, close-record pass); 261230-010230-4e4f81 (close-run at the mutant), 261230-010233-03b6f6 (close-record at the mutant); the join hook's kind is A1's close-join |
-| A3 | 261230-010225-94014e (unbind-bound passes); 261230-010235-b2d2f8 (unbind-bound at the mutant) |
-| A4 | 261230-010309-0fdd5c (seed-rejoin x100 at the head); 261230-010311-07a688 (x60, master's test with the 500 ms mutant Xapiand:b72dca61f: must fail) |
-| A5 | [ci] CI on the pushed branch; build-test 261230-010627-71257d; TSan 25x of the teardown suites 261230-010625-b4daf7 (a --long probe: the tool refuses --for on a --long job and on a [ci] criterion) |
+| A1 | 261230-015449-201b25 (close-join passes at the head); 261230-015509-1cadbc (close-join at mutant Xapiand:5d7719049, fix reverted: must fail) |
+| A2 | 261230-015449-201b25 (close-run, close-record pass); 261230-015515-7587ca (close-run at the mutant), 261230-015520-6f3ff3 (close-record at the mutant); the join hook's kind is A1's close-join |
+| A3 | 261230-015449-201b25 (unbind-bound, unbind-bound-closed, cluster_server_closed_unbind pass); 261230-015526-d0b166 (unbind-bound at Xapiand:5d7719049); 261230-015457-914a50 (unbind-bound-closed at Xapiand:43af7f428, F1's fix alone reverted: must fail) |
+| A4 | 261230-015541-e145ba (seed-rejoin x100 at the head); 261230-010311-07a688 (x60, master's test with the 500 ms mutant Xapiand:b72dca61f: must fail; its commit is unchanged) |
+| A5 | [ci] CI on the pushed branch; build-test 261230-015426-b0842c; TSan 25x of the teardown suites 261230-015546-1208bc (own dependency tree `.deps-tsan`, N3; a --long probe) |
 | A6 | `docs/mechanisms/node-teardown.md` |
 
-Mutant branches (local, not pushed): mutant/root-close-answers-pending/fix-reverted (Xapiand:9a22aa524: master's
-membership_root.* and Node::quiesce/unbind bodies, the deadline kept and ignored), and
-mutant/root-close-answers-pending/save-reload-500ms (Xapiand:b72dca61f: master plus a 500 ms sleep before the
-renewal's reload post, as Xapiand:7b494a997).
+Mutant branches (pushed): mutant/root-close-answers-pending/fix-reverted-r1 (Xapiand:5d7719049: 9a22aa524's master
+bodies of membership_root.* and Node::quiesce/unbind on the fixed head, the deadline kept and ignored),
+mutant/root-close-answers-pending/closed-close-no-deadline (Xapiand:43af7f428: the head with the closed root's
+`close(deadline)` back to `close()`), mutant/root-close-answers-pending/save-reload-500ms (Xapiand:b72dca61f).
+Superseded: round 0's jobs at a13cf7de7 (94014e, 435208, 4e4f81, 03b6f6, b2d2f8, 0fdd5c, 71257d, b4daf7).
 
-Local iteration (quiet light, not evidence): at Xapiand:c334b93bf close-run and close-record answered 1 before
-the work ended, fallback 1; close-join's stop 1548 ms; unbind-bound answered false in 500 ms.
+Review findings, by id:
+- F1: fixed in Xapiand:6a1869a9f (node.cc unbind: `root_->close(deadline)`, left -> `root_left_`, false).
+  Class: every wait in `unbind(deadline)` ends by its deadline. Sites: the closed root's close (fixed, test
+  unbind-bound-closed, mutant 914a50), the transport's drain per loop (unbind-bound, mutant d0b166), the parts
+  step (writer join, two rounds per loop: waits only on steps already queued, no peer; stated in the doc, not
+  bounded). Confirming jobs: 201b25 + 914a50.
+- N2: manager.cc passes the stop's `deadline` to `unbind` (D245); stop.md, control-plane.md, shard-groups.md,
+  node-teardown.md state one bound per stop. Confirmed by reading; the suite b0842c covers the stop tests.
+- N1: not fixable as asked; see Rulings 9.
+- N3: TSan job 1208bc uses `-DFETCHCONTENT_BASE_DIR=$PWD/.deps-tsan` and `build-tsan`.
+- N4: node-teardown.md: the fallbacks' outcome is unknown (the work can still commit; a retried admission meets
+  its pin, M4); the parts step's waits stated.
+- N5 (nit, not assigned): unchanged; the stops are now posted, so none rethrows into `~Node`.
+
+Local iteration (quiet light, not evidence): at Xapiand:12859fef2 cluster_server_closed_unbind failed 3 of 3
+("quiesce 0, unbind 0"); at 6a1869a9f it passed 3 of 3, and unbind-bound-closed answered false in 501 ms,
+unbind-bound in 504 ms, close-join's stop 2389 ms, close-run/close-record 1 answer before the work ended.
 
 ## Result
 
@@ -74,3 +93,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    outside this quest's file set.
 7. Docs: node-teardown.md is the note; shard-groups.md and cluster-membership.md (the prototype's b5c33769e) are
    outside the file set and left for the lead.
+8. The reviewed code broke `cluster_server_closed_unbind` (tests/cluster/test_cluster_node.cc, outside the file
+   set) deterministically: `quiesce(t0)` with a spent deadline waited for the stops with `wait_until(t0)`, which
+   answers timeout, so quiesce answered false and unbind refused. The stops are now posted unwaited: every later
+   wait on the home loop (seeds' drain, the root's close, the transport's drain) is FIFO behind them, so the wait
+   added no ordering. One wait fewer; the test passes unchanged. Its header comment ("whatever time the stop has
+   left") still holds for its own calls; the manager's unbind now takes the stop's deadline (D245).
+9. N1: the mutant deleting node.cc's free-loop check (`if (now >= deadline) return false;` in `drain`) is
+   equivalent outside a race no test can force: the next poll's `on_loop` waits with `wait_until(deadline)`, which
+   past the deadline answers timeout unless the loop ran the poll before the wait began. The check stays as the
+   deterministic bound for that race. A free-loop hold is not constructible on Node's surface either: the only
+   Links task that outlives `transport->stop()` is the join hook, whose answer runs on loop 0, which the drain
+   polls first, and a closed or quiesced root answers it at once. Lead: accept as is (recommended), or rule a
+   test hook in Node (a held join hook) to exercise the branch, which would still not kill the mutant.
