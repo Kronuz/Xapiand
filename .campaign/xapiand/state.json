@@ -60111,6 +60111,8 @@
       "after": [
         "cert-ca-replace"
       ],
+      "base": "b343012e4aba8fc62c72aedfd631c269e9b6003c",
+      "branch": "quest/xapiand/root-close-answers-pending",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -60142,9 +60144,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-25T12:38:02"
+      "updated": "2026-12-29T23:47:48",
+      "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
       "accepted": {
