@@ -20261,6 +20261,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1583"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T10:35:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T10:35:52",
+      "by": "campaign",
+      "closed": "2e1153 passed 3 of 3 at the fix; landing waits on branch CI 52779569509",
+      "id": "msg-1584",
+      "settles": {
+        "todo": "9768acdf"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 30 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
     }
   ],
   "pins": [
