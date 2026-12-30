@@ -20495,6 +20495,19 @@
         "todo": "3379f8d7"
       },
       "text": "to do, critical path first:\ntodo: review umask-state-dirs (its journal says waiting on jobs 261230-152521-6abec1 261230-152530-000c46 261230-152539-85cd4e; then launch its correctness review; new): `campaign set umask-state-dirs status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T16:38:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T16:38:41",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: check-inputs landed (agent-campaign:c176261)",
+      "id": "msg-1601",
+      "notice": "skill landed c1762617bddaec1e5d11eac21e5a27f82c5b769b",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c176261 campaign: land check-inputs (#84)"
     }
   ],
   "pins": [
