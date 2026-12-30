@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-021447-ed7c43 261230-021457-acae2f 261230-040424-4c0104 (and CI on the branch for build-test)
+State: working: A2/A3 with the msgpack pin
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
