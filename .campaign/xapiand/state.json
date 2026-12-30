@@ -37569,11 +37569,8 @@
       ],
       "consumes": [],
       "files": [
-        "src/database/handler.h",
-        "src/database/handler.cc",
         "CMakeLists.txt",
-        "docs/perf/footprint-regression.md",
-        "tests/test_handler*"
+        "docs/perf/footprint-regression.md"
       ],
       "landed": [],
       "lenses": [],
@@ -37584,7 +37581,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-30T01:58:11",
+      "updated": "2026-12-30T15:49:26",
       "worktree": "../Xapiand-wt/xapiand/footprint-residue"
     },
     "format-14-kv": {
