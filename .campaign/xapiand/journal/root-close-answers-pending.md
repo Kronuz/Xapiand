@@ -119,4 +119,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    ran first; it passes `deadline` now. Read, not tested: no test constructs a cluster::Server, every caller
    (manager, Server::stop) quiesces first, and the wait needs an open node's seeds or root held.
 12. ca_replace attribution: Node::quiesce/unbind run only at the process stop (manager.cc 1527/1653), never during
-   a rotation, so 139023fc9..585904e15's diff is not on the failing path; the jobs measure it.
+   a rotation, so 139023fc9..585904e15's diff is not on the failing path. Measured: rotate-stall, slow-stream,
+   stall-control and quorum-loss-trusting x8 each at -j4 passed 32 of 32 at the head a9ad1603f (1a617e), at
+   139023fc9 (5dc350) and at master 710ede62d (306f9c). Not reproduced on any side, so not attributed: neither
+   shown ours nor shown pre-existing. The suite rerun at the head is the check; if it fails these again, the
+   failure is the lead's to route (a not_leader during a link rotation under the full suite's load).
