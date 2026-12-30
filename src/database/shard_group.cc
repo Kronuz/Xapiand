@@ -1118,6 +1118,8 @@ caught_up(ShardGroup& shard_group, task::cancel_token cancel)
 		co_await shard_group.group.read_applied([](prospect::index&) { return true; }, std::move(cancel));
 	} catch (const kronuz::consensus::closed&) {
 		error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
+	} catch (const kronuz::consensus::rejected& rejected) {
+		error = std::make_exception_ptr(engine::Error(engine::errc::internal, std::string("The shard's group refused the read: ") + reject_reason(rejected.reason)));
 	} catch (...) {
 		error = std::current_exception();
 	}
