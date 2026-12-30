@@ -45780,16 +45780,47 @@
         "tests/test_shard_group*",
         "tests/test_linearizable_rejected*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T15:07:26",
+          "ci": {
+            "carried": true,
+            "commit": "09e38289373768de66265274eca627bba00b86a6",
+            "runs": [
+              52776138367
+            ]
+          },
+          "commit": "26725890bed8df195e5674fe84c01acd3457908b",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/linearizable-get-rejected.md`: \"which caught only consensus::closed and rethrew consensus::rejected raw\"",
+            "A2": "261230-142200-af09ab; fails without: 261230-090201-d3bc52",
+            "A3": "261230-142201-7b23f0",
+            "A4": "CI green at 09e382893737 (carried to 34d0444a2211 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "09e38289373768de66265274eca627bba00b86a6",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "254d89917ae8080bde9e4cf2265bdf3baad9702e",
+          "reason": "",
+          "tested": "34d0444a2211b167fc9c70b2065fc4b1367d1729"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T09:14:57",
+      "updated": "2026-12-30T15:07:48",
       "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
     },
     "linux-sanitizers": {
