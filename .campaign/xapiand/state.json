@@ -26344,7 +26344,8 @@
       ],
       "files": [
         "docs/gates/cluster-release.md",
-        "harness/cluster/gate*"
+        "harness/cluster/gate*",
+        "harness/cluster/cluster.py"
       ],
       "history": [
         {
@@ -26467,7 +26468,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T04:03:27",
+      "updated": "2026-12-30T11:10:34",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
