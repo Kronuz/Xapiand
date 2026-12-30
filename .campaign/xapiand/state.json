@@ -21633,7 +21633,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T09:02:54"
+      "updated": "2026-12-30T09:15:03"
     },
     "branch-triage": {
       "accepted": {},
