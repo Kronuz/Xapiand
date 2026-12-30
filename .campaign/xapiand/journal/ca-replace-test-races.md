@@ -72,3 +72,10 @@ Pending the jobs. Fix at Xapiand:c4c69e515 (tests/cluster/test_ca_replace.py):
 2. Keeping the cold holds delays the settle commit by one judged round (seconds); the cold start's
    own steps (start, link, renew) are unchanged, and the settle path after release is the one CI took.
 3. No timeout changed.
+
+## Rulings (lead)
+
+- 2026-12-30, Blocked on (stall-control): option 1. The case stays as it is ("sent once" is the contract); node1
+  marking itself suspect and down mid-stream under TSan is a product finding, on hunt.md as its own row, and its
+  quest is the lead's to plan. A3 is met by writing it here; this quest does not wait for it.
+
