@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261230-102256-9beb3e 261230-101820-f5604d and CI after the allowlist push (evidence round at a9ad1603f)
+State: working: F2, the unbind reserve
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
