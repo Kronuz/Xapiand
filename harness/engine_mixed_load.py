@@ -28,7 +28,10 @@ Starts one node, creates /mix/ with one shard, then for --secs seconds
   writers    PUT single documents, RESTORE batches of 50, replace a known id, DELETE a known id; every acknowledged write
              updates a model {id: accountNumber}; ids are disjoint per writer
   searchers  SEARCH /mix/ with the loadtest query mix plus a text query, a sorted query and an aggregation
-Afterwards it commits, stops the node, and checks: no 5xx on a write, no 5xx on a search, the final DUMP equals the model.
+Afterwards it commits, stops the node, and checks: no 5xx on a write or a search other than busy (a 503 "The index is busy":
+its turn did not come by the request's deadline, which says nothing was applied), and the final DUMP equals the model.
+The model takes what each answer says: a RESTORE's items one by one (its status is its worst item's), a busy answer
+nothing, so a write answered busy that applied makes the dump differ.
 The node's stderr/stdout are in OUTDIR/node.log; sanitizer reports go to OUTDIR/san.* (TSAN_OPTIONS/ASAN_OPTIONS log_path).
 With --term-at, the node gets SIGTERM that many seconds in, under full load, and must exit 0 within --term-bound seconds;
 the load stops, the node restarts on the same data, and the dump must hold every acknowledged write (a write cut off by the
@@ -105,6 +108,22 @@ touched = {}       # id: (index in answers, the value the write wrote, None for 
 alock = threading.Lock()
 
 
+def is_busy(st, b):
+    # The request deadline's answer when an index's turn did not come: retry-safe, nothing applied (request-deadline.md).
+    return st == 503 and b'The index is busy' in b
+
+
+def restored(ids, b):
+    # The ids a RESTORE's items say were written (an item with a status failed, one without was written); None with no items.
+    try:
+        items = json.loads(b).get('items')
+    except Exception:
+        return None
+    if not isinstance(items, list) or len(items) != len(ids):
+        return None
+    return {i for i, it in zip(ids, items) if isinstance(it, dict) and it.get('status', 200) < 300}
+
+
 def lost(ids, *what):
     # A request that fails once the node is shutting down was never acknowledged: its ids may or may not have landed.
     if terminating.is_set():
@@ -156,8 +175,10 @@ def writer(w):
                 commit = rng.random() < .3
                 st, b = call(c, 'RESTORE', '/mix/?commit' if commit else '/mix/', '\n'.join(json.dumps(d) for d in ds) + '\n', 'application/x-ndjson')
                 what = 'restore?commit' if commit else 'restore'; ok = st < 300; answered(w, what, ids, [d['accountNumber'] for d in ds], st, b)
-                if ok:
-                    with mlock: model.update({i: d['accountNumber'] for i, d in zip(ids, ds)})
+                written = restored(ids, b)
+                if written is None: written = set(ids) if ok else set()
+                with mlock: model.update({i: d['accountNumber'] for i, d in zip(ids, ds) if i in written})
+                ids = [i for i in ids if i not in written]
             elif op < 0.85:
                 with mlock: known = list(model)[-200:] if model else []
                 known = [i for i in known if base < i < base + 10_000_000]
@@ -175,8 +196,9 @@ def writer(w):
                 what = 'delete'; ok = st < 300; answered(w, what, ids, [None], st, b)
                 if ok:
                     with mlock: model.pop(i, None)
-            count(f'write.{what}.{"ok" if ok else st}')
-            if not ok: lost(ids, what, st, b[:200])
+            busy = not ok and is_busy(st, b)
+            count(f'write.{what}.{"ok" if ok else "busy" if busy else st}')
+            if not ok and not (busy and not terminating.is_set()): lost(ids, what, st, b[:200])
         except Exception as e:
             lost(ids, 'write-exception', repr(e))
             if terminating.is_set(): time.sleep(0.05)
@@ -196,8 +218,9 @@ def searcher(s):
         name, body = rng.choice(SEARCHES)
         try:
             st, b = call(c, 'SEARCH', '/mix/', body)
-            count(f'search.{name}.{st if st >= 400 else "ok"}')
-            if st >= 500: lost((), 'search', name, st, b[:200])
+            busy = is_busy(st, b)
+            count(f'search.{name}.{"busy" if busy else st if st >= 400 else "ok"}')
+            if st >= 500 and not busy: lost((), 'search', name, st, b[:200])
         except Exception as e:
             lost((), 'search-exception', name, repr(e))
             if terminating.is_set(): time.sleep(0.05)
