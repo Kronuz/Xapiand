@@ -61066,7 +61066,7 @@
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
           "level": "light",
-          "minutes": 30,
+          "minutes": 120,
           "name": "suite"
         }
       ],
@@ -61075,6 +61075,32 @@
         "tests/cluster/test_cluster_process.py",
         "src/cluster/rpc.cc",
         "src/cluster/rpc.h"
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T04:01:48",
+          "checks": [
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 30,
+                "name": "suite"
+              }
+            ],
+            [
+              {
+                "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
+                "level": "light",
+                "minutes": 120,
+                "name": "suite"
+              }
+            ]
+          ],
+          "reason": "only the time limit changes, 30 to 120 minutes, same command: the suite takes about 33 minutes (261230-015426-b0842c), so 261229-235510-6a4fca was stopped at 30 three times",
+          "voided": [],
+          "weakened": []
+        }
       ],
       "hunt": "cluster_process_routing: its 503",
       "landed": [],
@@ -61089,7 +61115,7 @@
       "risk": "normal",
       "status": "active",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-29T23:47:52",
+      "updated": "2026-12-30T04:01:48",
       "worktree": "../Xapiand-wt/xapiand/routing-504-window"
     },
     "scheduler-lazy-rearm": {
