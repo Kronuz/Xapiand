@@ -865,7 +865,7 @@ bool Server::quiesce(std::chrono::steady_clock::time_point deadline) {
 }
 
 bool Server::unbind(std::chrono::steady_clock::time_point deadline) {
-	if (!quiesce())
+	if (!quiesce(deadline))
 		return false;
 	auto& i = *impl_;
 	i.unreadable(true);  // the closed node's drain ended: its own root closes in Node::unbind, read no more
