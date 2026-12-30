@@ -104,3 +104,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Harness instrumentation (d958a86ba, 76b546d25, ee0770f5a): writes.ndjson, differ, differ_writes,
   final_secs; final reads wait 10 min (a restarted macOS ASan node took 114 s to commit and dump).
 - A probe-only branch tightens the turn timeout through an env read (never lands); the 8 s budget is untouched.
+
+- Lead (2026-12-30), Blocked on 1: handler.{h,cc} and shard.h are in the set (footprint-residue narrowed to its real
+  diff). src/database/shard.cc stays blob-read-at-catchup's until one of the two lands; write the draft's shard.cc
+  change on this branch, and the lead adds shard.cc to whichever quest lands second (landing checks the set).
+- Lead, Blocked on 2: 65b5cd846 accepted. A busy 503 is truthful only for a request that applied nothing; the
+  harness checks a 503 write as not applied, and busy search 503s are no failure (a read applies nothing).
+- Lead, Blocked on 3: one rule for the class. Once a request's write applied (journaled), no later wait's busy or
+  not_available becomes its answer: fresh() for refresh=true and caught_up() for ack=none plus refresh answer
+  200 with the deferred step logged, as finish_write's busy commit already does, because a read refreshes a dirty
+  shard first (Q-F27 (a)) and the journal holds the write. A test per site, failing without the fix.
