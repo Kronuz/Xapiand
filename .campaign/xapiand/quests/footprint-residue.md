@@ -5,32 +5,39 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Xapiand's C-wiki peak physical footprint (D243's metric) is back in or below e5864abe0's range,
+with indexing-allocations' speed kept. After footprint-regression's Builder fix the rest is
+medium-zone dirty pages (46.7-57.1 MiB against e5864abe0's 23.9-33.6): about 19 MiB from the
+msgpack c3a7b36 pin, fixed in msgpack-map-pool-footprint and pinned here, and about 6 MiB from
+S3's Region (`src/database/handler.{h,cc}`), whose 64 KiB blocks of pending documents stay dirty
+after they are freed (`docs/perf/footprint-regression.md`).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 The Region keeps no freed block's pages dirty past a stated bound (returned to the allocator,
+  reused, or sized so malloc's small zone takes them), with a test of that bound and a mutant
+  restoring the old blocks that it fails on: a job tagged `--for A1` and its fails-without.
+- A2 C-wiki's peak physical footprint, with msgpack-map-pool-footprint's commit pinned and A1's
+  fix, within or below e5864abe0's range; a strict A/B on macOS (e5864abe0, master, the fix) with
+  every range stated, and Linux's cgroup `memory.peak` beside it in a VM: jobs tagged `--for A2`.
+- A3 docs/s and the query mix's p50 and p99 at the fix no worse than master beyond noise
+  (speed-floor's driver): a job tagged `--for A3`.
+- A4 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+Consumes msgpack-map-pool-footprint's landed commit (a pin bump in `CMakeLists.txt`). No format or
+API change.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2026-12-30: footprint-regression lands the Builder fix (its A2 amended to that share) and
+  this quest carries the rest; D243 is the metric.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one performance contributor.
