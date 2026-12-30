@@ -2148,9 +2148,7 @@ Shard::finish_write(bool commit_)
 				co_await endpoint().fresh(flags, bound, cancel);
 			}
 		} catch (const engine::Error& error) {
-			if (!deferred(*this, error, "refresh", "the next read")) {
-				throw;
-			}
+			throw;
 		}
 	}
 	if (!commit_) {
