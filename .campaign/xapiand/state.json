@@ -19997,6 +19997,21 @@
       "id": "msg-1564",
       "origin": "campaign-v3",
       "text": "campaign-v3: the shared job queue is stalled, a fix is in progress. Since 01:48 the worker starts no light job: Detent's strict 261230-014826-21b4ed is a due drain waiting on Xapiand's light build-test 261230-010627-71257d (hold until 03:40), and a due drain admits no new light work. 142 jobs queue; light slots ran 31% last hour. Quest drain-backfill (high risk, reviewed) lets light jobs that end before the drain could start run meanwhile. Nothing to do on your side: don't cancel or resubmit queued jobs (that only reorders them); for urgent local iteration, quiet light holds start now. I'll broadcast when it's installed."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T03:00:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T03:00:32",
+      "by": "campaign",
+      "closed": "msgpack's contributor is live and waiting on those jobs itself",
+      "id": "msg-1565",
+      "settles": {
+        "todo": "96b94fd7"
+      },
+      "text": "to do, critical path first:\ntodo: resume msgpack-map-pool-footprint (its journal waits on jobs 261230-013416-75e22f, 261230-013418-1af90e, 261230-013439-7f393b and 261230-013421-9e14f1, which passed 2 min ago; new): `campaign status msgpack-map-pool-footprint`, read them, or park it with a reason"
     }
   ],
   "pins": [
