@@ -189,3 +189,24 @@ master, footprint 0.947-1.022 (0.960), docs/s 0.981-1.066 (0.992), p50 1.031, p9
 footprint 0.865, docs/s 0.872-0.973 (0.917). The Region fix alone moves the peak within noise, the pin about 4%:
 head's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median, **so A2 is not met**, and
 e5864abe0 indexes 8% slower than master. Peak RSS is level in every arm (medians 402.5-409.4 MiB).
+
+### What the remaining gap is
+
+Probes at head (5565920c8), against master and e5864abe0:
+
+- **vmmap** (job 261230-071345-5b952e, 3 rounds, every 2 s): the peak comes during the load. At the sampled maxima
+  MALLOC_MEDIUM's dirty bytes are 14.9-50.0 MiB at e5864abe0 and 34.8-76.2 at head (master 43.0-73.8), SMALL
+  61.9-84.6 against 63.8-74.8, TINY and NANO 10.6-14.2 against 5.1-6.1. The gap is medium-zone pages, and the
+  medium zone's dirty bytes swing about 40 MiB within one run, so 2 s samples bracket the peak loosely.
+- **Freed or in use** (job 261230-072445-ec1810, loads only, 5 rounds, light): the same binaries under libmalloc's
+  `MallocAggressiveMadvise=1`, which gives freed pages back as they are freed, and `MallocMediumZone=0`:
+
+| Arm | Plain | MallocAggressiveMadvise=1 | MallocMediumZone=0 |
+|---|---|---|---|
+| e5864abe0 | 134.0-144.8 (139.0) | 53.7-63.5 (59.8) | 166.7-185.1 (173.5) |
+| head | 154.8-174.1 (157.4) | 73.7-79.0 (75.3) | 180.9-191.9 (184.5) |
+
+About 80 MiB of either peak is freed pages malloc keeps dirty. The gap stays (15.5 MiB under madvise, 18.4 plain), so
+it is bytes in use at the peak, not the allocator's retention: no reuse or trim of the Region's freed blocks can close
+it, which matches the Region fix's 1.012 above. docs/s in this light run is too noisy to price the madvise (head
+paired 0.950, 0.638-1.206).
