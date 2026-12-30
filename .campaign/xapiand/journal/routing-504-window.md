@@ -51,6 +51,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A2 | 261229-235502-31113a (cluster_process_routing 20 of 20 beside the suite, at 0c4dca686) |
 | A3 | suite 261230-040214-24ddac at 293b4387c; [ci] CI green at 293b4387c |
 
+Other jobs: 261229-235510-6a4fca (the suite stopped at its 30-minute limit three times; the check now allows 120, rerun as 261230-040214-24ddac); 261229-235500-f772ef (the test before the fix, 20 of 20 passed: the 504 did not reproduce).
+
 ## Result
 
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
