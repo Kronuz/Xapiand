@@ -19878,6 +19878,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1554"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:57:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:57:28",
+      "by": "campaign",
+      "closed": "contributor live since 23:50 UTC; the journal moves on its first commit",
+      "id": "msg-1555",
+      "settles": {
+        "todo": "72d1c018"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 13 min): `campaign status cluster-gate`, or park it with a reason"
     }
   ],
   "pins": [
