@@ -67,7 +67,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `.campaign/xapiand/journal/linearizable-get-rejected.md`: "which caught only consensus::closed and rethrew consensus::rejected raw" (probe 261230-051020-bbdc01 at fee31f6cc: every refusal NotLeader) |
+| A1 | `.campaign/xapiand/journal/linearizable-get-rejected.md`: "which caught only consensus::closed and rethrew consensus::rejected raw" |
 | A2 | 261230-090158-e7602b (test at 073a115f5); fails-without 261230-090201-d3bc52 (fix reverted at 073a115f5) |
 | A3 | 261230-090203-8a2358 (F1 repro at 073a115f5: every linearizable get 200/404/503); the prefix read's 500 is blob-read-at-catchup's (lead ruling, quest A3) |
 | A4 | CI's, at the landed commit |
