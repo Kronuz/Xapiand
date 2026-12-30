@@ -801,8 +801,10 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 	if (!running_)
 		return !root_left_;
 	if (!stopping_) {
-		stopping_ = true;  // the stops below are posted once; a later quiesce() waits behind them
-		const auto stopped = on_loop(groups_.io(0), [this] {
+		// Posted once, unwaited: every later wait on the home loop (the seeds' drain, the root's close, the
+		// transport's drain) runs behind them, so each one that ends sees them done.
+		stopping_ = true;
+		asio::post(groups_.io(0), [this] {
 			*probe_alive_ = false;
 			probe_timer_->cancel();
 			if (shard_map_ && !closed_)
@@ -815,10 +817,7 @@ bool Node::quiesce(std::chrono::steady_clock::time_point deadline) {
 				ca_driver_->stop();
 			if (seeds_)
 				seeds_->stop();
-			return true;
-		}, deadline);
-		if (!stopped)
-			return false;  // the home loop did not run them in time: they run when it does
+		});
 	}
 	if (seeds_ && !drain(groups_.io(0), [this] { return seeds_->drained(); }, deadline))
 		return false;  // the seeds still run: nothing more stops, and a later quiesce() waits on
@@ -839,9 +838,12 @@ bool Node::unbind(std::chrono::steady_clock::time_point deadline) {
 		return true;
 	}
 	if (!draining_) {
+		// The closed node's own root, after the drain it served, by the same deadline; the loops still run.
+		if (root_ && closed_ && !root_->close(deadline)) {
+			root_left_ = true;
+			return false;  // left, as by quiesce(): it keeps the transport and the loops
+		}
 		draining_ = true;  // the transport stops once; a later unbind() waits on its drain
-		if (root_ && closed_)
-			root_->close();  // the closed node's own root, after the drain it served; the loops still run
 		transport_->stop();
 	}
 	for (std::uint32_t k = 0; k != groups_.loops() + groups_.bulk_loops(); ++k)

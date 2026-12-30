@@ -1645,15 +1645,14 @@ XapiandManager::join()
 		}
 	}
 
-	// The requests drained and the shard groups closed: a closed node's own root closes, with no deadline (it serves
-	// no cluster port, so no learner's flight holds it, and the stop's deadline may be spent by now), then the
-	// cluster's transport drains and unbinds, by `unrequested`'s bound (no request waits on it; the stop's deadline
-	// may be spent). A root close left running on the loops (above), or a drain past that bound, keeps them: nothing
-	// is unbound or destroyed, as after an abandoned stop (docs/mechanisms/node-teardown.md).
+	// The requests drained and the shard groups closed: a closed node's own root closes, then the cluster's transport
+	// drains and unbinds, both by what is left of the stop's one bound (D16, D245). A root close left running on the
+	// loops (above or here), or a drain past the bound, keeps them: nothing is unbound or destroyed, as after an
+	// abandoned stop (docs/mechanisms/node-teardown.md).
 	if (cluster_server && !abandoned_) {
-		abandoned_ = root_left || !cluster_server->unbind(cluster::unrequested.deadline());
+		abandoned_ = root_left || !cluster_server->unbind(deadline);
 		if (abandoned_ && !root_left) {
-			L_WARNING("The cluster's transport did not drain within its bound: its tasks are left running");
+			L_WARNING("The cluster's unbind (a closed node's root close or the transport's drain) did not end by the stop's deadline: its tasks are left running");
 		}
 	}
 

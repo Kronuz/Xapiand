@@ -45,6 +45,8 @@
 //            transport drains, the stop ends in time and throws nothing
 //   unbind-bound  a Links task held past unbind's deadline: unbind answers false by it, throws nothing, and a
 //            later unbind drains
+//   unbind-bound-closed  a closed founder's unbind, its home loop held: its own root's close is left at unbind's
+//            deadline, and unbind answers false by it and again later
 //   xapiand_cluster_test_cert_renewal [case]
 
 #include "cluster/cert_renewal.h"
@@ -61,7 +63,8 @@
 #include <mutex>       // for std::mutex
 #include <thread>      // for std::this_thread::sleep_for
 #include <utility>     // for std::exchange
-#include <unistd.h>    // for getpid
+#include <sys/wait.h>  // for waitpid
+#include <unistd.h>    // for getpid, fork
 
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
@@ -558,6 +561,68 @@ void test_unbind_bound() {
 	peer.close(error);
 }
 
+// unbind-bound's closed-node twin: a closed founder's own root closes in unbind, by unbind's deadline. With the home
+// loop held by a step that does not end, the close is left at the deadline: unbind answers false by it, and again
+// later, the root left on its loop (the node must outlive the process, so the case runs in a child that exits).
+void test_unbind_bound_closed() {
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid != 0) {
+		int status = 0;
+		CHECK(pid > 0 && ::waitpid(pid, &status, 0) == pid);
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+		std::filesystem::remove_all(std::filesystem::current_path() / ("test_cert_renewal_unbind_bound_closed." + std::to_string(pid)));
+		return;
+	}
+	const auto dir = std::filesystem::current_path() / ("test_cert_renewal_unbind_bound_closed." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	::unsetenv("XAPIAND_CLUSTER_CERT_LIFETIME");
+	auto founded = cluster::found_cluster(dir / "one", "one");
+	cluster::NodeOptions o;
+	o.node = 1;
+	o.cluster = founded.identity.cluster;
+	o.tls = founded.identity.tls;
+	o.name = "one";
+	o.dial = bounds::dial;
+	o.boot = 2001;
+	o.root = dir / "root";
+	o.founding = founded.record;
+	o.found_root = true;
+	o.closed = true;
+	auto* groups = new cluster::Groups(dir / "journal");
+	auto* one = new cluster::Node(*groups, std::move(o));  // never destroyed: its root may be left on its loop
+	one->start();
+	CHECK(one->closed());
+	CHECK(until([&] { auto r = one->root()->replica(); return r && r->leader; }, bounds::root_election));
+	CHECK(one->quiesce());
+	std::promise<void> opened;
+	std::shared_future<void> gate = opened.get_future().share();
+	asio::post(groups->io(0), [gate] { gate.wait(); });
+	const auto began = std::chrono::steady_clock::now();
+	std::string thrown;
+	auto unbinding = std::async(std::launch::async, [&] {
+		try {
+			return one->unbind(std::chrono::steady_clock::now() + 500ms);
+		} catch (const std::exception& e) {
+			thrown = e.what();
+			return true;
+		}
+	});
+	const bool returned = unbinding.wait_for(5s) == std::future_status::ready;
+	const auto took = std::chrono::steady_clock::now() - began;
+	opened.set_value();
+	const bool unbound = unbinding.get();
+	std::printf("  the closed node's first unbind %s in %lld ms%s%s\n", unbound ? "unbound" : "answered false",
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), thrown.empty() ? "" : ", threw: ", thrown.c_str());
+	CHECK(returned);
+	CHECK(!unbound);
+	CHECK(thrown.empty());
+	CHECK(took < 3s);
+	CHECK(!one->unbind());  // the root was left: final, nothing unbound
+	std::fflush(nullptr);
+	std::_Exit(testh::failures ? 1 : 0);
+}
+
 void test_not_newer() {
 	Founded f("test_cert_renewal_not_newer");
 	IssuerMember member(f, 0s, 3600s);  // every answer past the first is the first certificate again
@@ -594,7 +659,8 @@ int main(int argc, char** argv) {
 	const Case cases[] = {{"renew", test_renew},		  {"skew", test_skew},				{"issued", test_issued},
 						  {"retired", test_retired},	  {"copy", test_copy},				{"seed-rejoin", test_seed_rejoin},
 						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}, {"close-run", test_close_run},
-						  {"close-record", test_close_record}, {"close-join", test_close_join}, {"unbind-bound", test_unbind_bound}};
+						  {"close-record", test_close_record}, {"close-join", test_close_join}, {"unbind-bound", test_unbind_bound},
+						  {"unbind-bound-closed", test_unbind_bound_closed}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;

@@ -12,7 +12,8 @@ from the signal:
 2. The control drain (`drain_control`), until what is left of the bound is the HTTP stop's two graces.
 3. Stop 1, the HTTP service, within those two graces.
 4. Stop 2: the autocommits stop, and the autocommit and control drains run to the deadline.
-5. Stop 3, the indexes; Stop 4, the journal host; then `Server::unbind`.
+5. Stop 3, the indexes; then `Server::unbind` (a closed node's own root closes, the cluster transport drains and
+   unbinds) by what is left of the same bound (D245), past which the stop exits abandoned; Stop 4, the journal host.
 
 A drain waits for two counts: the control loop's tasks and the index registry's detached tasks
 (`DatabasePool::run_detached`). Each registry task ends in its own work:
@@ -41,8 +42,8 @@ the leaves it runs) is one: started at the node's admission, its lookups can be 
 At an open node's quiesce, `Node::quiesce` quiesces the shard map on its home loop, before its root closes: every
 lookup in flight answers unknown there, whatever it waits on, and a new one answers unknown at once. The map holds
 each lookup's caller in `inflight_` from its start to its one answer, so the quiesce reaches the ones that wait on
-an ask of the root leader (2 s), on a backoff (up to 1 s), or on the node's own root, whose op's answer the root's
-close drops (`RootRecords::run` answers only while the root is alive). A stop beside a root that lost its quorum (the
+an ask of the root leader (2 s), on a backoff (up to 1 s), or on the node's own root, whose op the root's close
+answers with its fallback (node-teardown.md). A stop beside a root that lost its quorum (the
 stopping node was one of the two voters left) or right after a start ends in its own work instead of at the stop's
 bound with its writes abandoned. A closed cluster of one keeps its own root open until `unbind`, so its map is not
 quiesced: its drain's writes, creates and deletes still read it.

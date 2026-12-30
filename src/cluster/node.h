@@ -146,14 +146,15 @@ class Node {
 	// it; the node no longer runs. The transport still carries the groups it hosts until unbind(). A closed node's
 	// root, its own with no transport, stays open for the drain until unbind(). Idempotent. False when the root's
 	// close was left at `deadline` (RootRecords::close): the node must outlive the process, unbound. False too when
-	// the stops or the multicast seeds' drain did not end by `deadline`: nothing more stops, and a later quiesce()
-	// waits on. Never throws (docs/mechanisms/node-teardown.md).
+	// the multicast seeds' drain did not end by `deadline`: nothing more stops, and a later quiesce() waits on. The
+	// stops are posted to the home loop, unwaited; every later wait there runs behind them. Never throws
+	// (docs/mechanisms/node-teardown.md).
 	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 	// A closed node's root closes, then the transport drains and unbinds from the groups, which run on, and the
-	// node's parts go; the closed node's root takes no deadline: no learner's flight holds it. Idempotent. False,
-	// and nothing done, when quiesce() left the root's close. False when a transport task still runs at `deadline`:
-	// nothing goes, and a later unbind() waits on. Never throws; ~Node's waits on with no deadline, so it never
-	// destroys the transport under a task.
+	// node's parts go, each wait by `deadline`. Idempotent. False, and nothing done, when quiesce() left the root's
+	// close; false when the closed node's root's close is left at `deadline`, which leaves it the same way. False
+	// when a transport task still runs at `deadline`: nothing goes, and a later unbind() waits on. Never throws;
+	// ~Node's waits on with no deadline, so it never destroys the transport under a task.
 	bool unbind(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
 
 	// Set before start(); they run on the home loop (the transport's loop 0).
