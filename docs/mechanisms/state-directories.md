@@ -11,9 +11,11 @@ stays off); it makes what it creates private instead.
 
 `main()` (`src/main.cc`) starts with `umask(umask(0) | 022)`, before options are parsed and before anything is
 created. The inherited umask keeps its bits and gains group and other write, so a umask of 002 (Ubuntu's default
-for users) or 000 becomes 022, and a stricter one such as 077 stays 077. Every creation in the process goes
-through it: `mkdir` and `mkdirs` in `usedir`, `std::filesystem::create_directories` across `src/cluster` and
-`src/database`, files opened with `O_CREAT` and `std::ofstream`, and the processes `detach()` forks.
+for users) or 000 becomes 022, and a stricter one such as 077 stays 077 for what goes through it: `mkdir` and
+`mkdirs` in `usedir`, `std::filesystem::create_directories` across `src/cluster` and `src/database`, files opened
+with `O_CREAT` and `std::ofstream`, and the processes `detach()` forks. `io::open` chmods a new file to its literal
+mode (io.cc), so such a file (`.xapiand/node`, 0644) has no group or other write but does not follow a stricter
+umask.
 
 So everything a node makes under its data directory (the data directory itself when the node creates it,
 `.xapiand`, `groups`, `root`, `groups.replicas`, an index's `strata`, its volumes and logs) has no group or other
