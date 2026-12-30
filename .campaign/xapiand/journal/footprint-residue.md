@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: working: place the remaining footprint (round 3)
+State: waiting on jobs 261230-071348-e665f7 261230-080249-11d3b1 261230-080259-89ce91 (round 3 probes, queued 1-2 h behind 160+ jobs)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,13 +44,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When MSL probe 261230-071348-e665f7 ends (e586, master, head; 2 rounds): live MiB by site and by size class at the
-   peak snapshot (`msl_cmp.py`, `msl_zone.py` in the home's ~/.scratch/xapiand/footprint-regression/).
-2. Relief probe: build 261230-080249-11d3b1 (exp commit Xapiand:41685a85c, ref refs/exp/footprint-residue/relief,
-   worktree ~/.scratch/xapiand/footprint-residue/exp-wt: `malloc_zone_pressure_relief` after a Region release, at
-   most every XAPIAND_EXP_RELIEF_MS) -> exclusive 261230-080259-89ce91 (head, e586, relief 0/250/1000 ms, 5 rounds,
-   `fp_summ.py relief-r3 head e586 relief0 relief250 relief1000`): the footprint and docs/s of giving pages back.
-3. Then: a fix in handler.{h,cc} with a bound test and mutant, or Blocked on with the numbers and options.
+1. When MSL probe 261230-071348-e665f7 ends (e586, master, head; 2 rounds, out ~/.scratch/xapiand/footprint-residue/
+   probe-msl-r3): live MiB by site and size class at the peak snapshot (`python3 msl_cmp.py <out> e586 master head`
+   and `msl_zone.py <files>`, run from ~/.scratch/xapiand/footprint-regression/). The 15.5 MiB gap is bytes in use
+   (doc "What the remaining gap is"): name its sites. Prior MSL at 2e8125e90 had Region::block 18.8 MiB live medium
+   against e586's pending documents in small allocations (~16.7), so check whether the Region holds more than the
+   pending documents (block tails, a generation kept longer) or the gap is elsewhere (msgpack map pools, bodies).
+2. When relief probe 261230-080259-89ce91 ends (after build 261230-080249-11d3b1): `python3 fp_summ.py relief-r3 head
+   e586 relief0 relief250 relief1000` in ~/.scratch/xapiand/footprint-residue/. It prices giving freed pages back
+   (`malloc_zone_pressure_relief` after a Region release, exp Xapiand:41685a85c, ref refs/exp/footprint-residue/relief,
+   never for landing as is): footprint against docs/s. Exclusive, so its docs/s counts.
+3. Then: a fix in handler.{h,cc} with a bound test and mutant if a site in the file set holds the gap; otherwise
+   Blocked on with the numbers and options (relief is a speed-for-memory policy: the lead's).
+4. Linux A2 (document-gate's VM is cluster-gate's lane: 261230-042834-405cb1 running there, more queued): resubmit
+   the three builds and three measure jobs with --after cluster-gate's VM jobs once the macOS answer is in.
 
 ## Blocked on
 
