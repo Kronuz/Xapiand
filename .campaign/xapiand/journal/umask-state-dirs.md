@@ -1,6 +1,6 @@
 # umask-state-dirs: journal
 
-State: waiting on jobs 261230-152521-6abec1 261230-152530-000c46 261230-152539-85cd4e
+State: ready for review at a0e5a9100 (6abec1 passed; fails-without 000c46 and 85cd4e failed as required; CI running)
 Quest: .campaign/xapiand/quests/umask-state-dirs.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,9 +53,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-152521-6abec1 (pending, test_umask_http at the head); fails-without 261230-152530-000c46 (pending, mutant Xapiand:d882137e0) |
-| A2 | 261230-152521-6abec1 (pending); fails-without 261230-152530-000c46 (pending) |
-| A3 | 261230-152521-6abec1 (pending); fails-without 261230-152539-85cd4e (pending, mutant Xapiand:8a3f59d35) |
+| A1 | 261230-152521-6abec1 (test_umask_http at a0e5a9100); fails-without 261230-152530-000c46 (mutant Xapiand:d882137e0: 8 FAIL lines) |
+| A2 | 261230-152521-6abec1; fails-without 261230-152530-000c46 |
+| A3 | 261230-152521-6abec1; fails-without 261230-152539-85cd4e (mutant Xapiand:8a3f59d35: 2 FAIL lines) |
 | A4 | CI on the pushed quest branch |
 
 Examined, not evidence: probes 261230-134458-7b66da (cancelled: head moved), 261230-134955-39daec
