@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs 261230-004504-60cad8 261230-010415-c4925d 261230-003926-11b6ac 261230-003937-4b56d3 261230-003941-e8d2b1 261230-010240-48df13 (and the priority -1 queue in docs/gates/cluster-release.md "Jobs")
+State: working: gate round 2
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
