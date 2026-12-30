@@ -32,10 +32,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   leader's open waits in catch_up (read index past P_H), and read=linearizable waits in caught_up
   (shard.cc:1628): neither sees it. 76 ms later the follower's replay passed the entry: 200.
   The cause is in Xapiand (the host ignores the library's documented gate), not in strata.
+- A2 code at Xapiand:2f0bd9120: `readable(ShardGroup&, deadline, cancel)` (shard_group.cc, after caught_up) polls
+  group.readable(); Shard::storage_get_stored (shard.cc:2418) awaits it before the volume read. Test
+  tests/test_blob_visibility.cc: phase 1 in a child (3 blobs, checkpoint, 3 blobs, strata commit past the bundle,
+  SIGKILL); phase 2 the marker's member set to 2 (a non-voter: no leader, replay stays at P_b), each blob read must
+  answer not_available after its 200 ms bound, never "ends before"; phase 3 member 1 again, every blob byte-equal.
+  Job scripts in ~/.scratch/xapiand/blob-read-at-catchup/ (test_job.sh, mutant_job.sh, build_host.sh, a3_repro.sh).
+  Probe 261230-152823-cce61d (compile + run at 2f0bd9120).
 
 ## Next
 
-1. A1/A2: tests/test_blob_visibility.cc: a replica that does not lead reopened with P_H > P_b; its blob read before readable() (FAIL without the fix), and after.
+1. Read probe 261230-152823-cce61d; fix compile/test; then the evidence round: A2 test + fails-without (mutant_job.sh), A4 TSan 25x, A3 kill9 seeds 1-6, push for A5.
 
 ## Blocked on
 
@@ -62,4 +69,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- R1 The gate is at the blob read (Shard::storage_get_stored), not every read: strata's documents in (P_b, P_H]
+  are committed and consistent; only their file-set bytes wait for the replay. One site: storage_read_blocking's
+  only caller.
+- R2 The wait polls readable() each 1 ms (engine::sleep_for, the host's timer) until the request's bound, then
+  not_available (503): strata::group exposes readable() and no waiter, and only a reopen's replay holds it false.
+  An event (a waiter woken by the apply) would be a new state machine for a window of milliseconds after a restart.
+  A damaged replica raises its damage (corrupt, 500) at once.
+- R3 The short-record 500 stays (the lead's decision): read_stored is unchanged.
