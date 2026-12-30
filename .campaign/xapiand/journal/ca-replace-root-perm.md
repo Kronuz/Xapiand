@@ -33,7 +33,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [ci] | local job 261230-092047-7ec8e9 (3 cases, build + ctest, at 8f2e0a87e); CI run: pushed branch quest/xapiand/ca-replace-root-perm, CI run 52779569509 (queued) |
+| A1 | 261230-095121-2e1153 (the three cases at 8f2e0a87e, own .deps); CI run 52779569509 green at 554970206 |
 
 ## Result
 
