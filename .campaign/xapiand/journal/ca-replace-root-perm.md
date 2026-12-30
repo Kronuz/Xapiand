@@ -1,6 +1,6 @@
 # ca-replace-root-perm: journal
 
-State: waiting on jobs 261230-095121-2e1153 (7ec8e9 failed at configure: it pointed FETCHCONTENT_BASE_DIR at the main checkout's Makefiles-built .deps)
+State: waiting on jobs: CI 52779569509 (A1 [ci]); local run 261230-095121-2e1153 passed 3 of 3 at the fix
 Quest: .campaign/xapiand/quests/ca-replace-root-perm.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
