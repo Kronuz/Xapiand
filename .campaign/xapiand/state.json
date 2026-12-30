@@ -73492,8 +73492,7 @@
         "src/database/pool.cc",
         "src/database/pool.h",
         "harness/engine_mixed_load.py",
-        "tests/test_turn_deadline*",
-        "docs/mechanisms/request-deadline.md"
+        "tests/test_turn_deadline*"
       ],
       "landed": [],
       "lenses": [
@@ -73506,7 +73505,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T09:15:07"
+      "updated": "2026-12-30T09:15:38"
     },
     "turn-log-parity": {
       "accepted": {
