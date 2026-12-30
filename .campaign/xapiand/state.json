@@ -59171,11 +59171,57 @@
         "tests/cluster/test_cert_renewal.cc",
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-29T23:39:58",
+          "ci": {
+            "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
+            "runs": [
+              52618775161
+            ]
+          },
+          "commit": "1be15021929a665bf3e675ac308cb0522299388c",
+          "criteria": {
+            "A1": "261229-164040-1a0aa2, 261229-153322-d5d823",
+            "A2": "261229-164040-1a0aa2",
+            "A3": "261229-164046-5e77c4, 261229-153249-b567bf; fails without: 261229-115538-f650bc",
+            "A4": "261229-153301-4db258, 261229-153249-b567bf, 261229-153244-113611, 261229-153255-32a8a5, 261229-153208-163e40, 261229-153213-21f6ec; fails without: 261229-115541-071ec6, 261229-115546-950257, 261229-130759-24650e, 261229-153231-498ee2, 261229-153239-5a78c0",
+            "A5": "261229-164023-56b0af, 261229-164028-402851, 261229-164034-9c39bb; fails without: 261227-075307-80fd97, 261227-075310-d1504e, 261227-093024-4b3f73, 261227-093027-4119aa",
+            "A6": "261229-164058-817bf2; fails without: 261229-230615-54f0ed",
+            "A7": "CI green at b689e4e30d63",
+            "A8": "261229-164058-817bf2, 261229-164028-402851, 261229-164034-9c39bb, 261229-153301-4db258, 261229-153313-84280d, 261229-153255-32a8a5; fails without: 261227-075305-7c8a9f, 261227-084243-ef8acb, 261227-093016-d38c02, 261227-093019-ca748a, 261227-093024-4b3f73, 261227-093027-4119aa, 261227-104058-cc34a4, 261227-104103-7536b9, 261227-104106-0e8a90, 261227-115149-f420c7, 261227-115154-c4116a, 261227-115159-a16760, 261227-160442-b866aa, 261229-115607-816d3a, 261229-115612-ffbaf2",
+            "A9": "261229-164046-5e77c4, 261229-164052-aa00c3; fails without: 261229-143646-a7e1a7"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "b689e4e30d636470ee239f35039cf6f4af0a9d8a",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "51bd621a82995f32a2860a80a2cd0a024aaf7308",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261229-153322-d5d823",
+              "level": "light",
+              "seconds": 780.5,
+              "state": "done",
+              "what": "request-deadline check cluster at 51bd621a8299"
+            }
+          ],
+          "final": true,
+          "from": "96a223b57e07a1a02d0f75d6fae9cdd9233c4df6",
+          "reason": "",
+          "tested": "a82e4ae94b4221ec545d9206fc370b0d99611238"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "cluster"
@@ -59183,9 +59229,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "One request deadline, fully shared: schema saves, shares by remaining attempts, forwarded deadlines",
-      "updated": "2026-12-29T16:44:05",
+      "updated": "2026-12-29T23:40:05",
       "worktree": "../Xapiand-wt/xapiand/request-deadline"
     },
     "require-once": {
