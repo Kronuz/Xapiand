@@ -60991,7 +60991,8 @@
         "docs/mechanisms/control-plane.md",
         "docs/mechanisms/stop.md",
         "docs/mechanisms/request-deadline.md",
-        "harness/async_allowlist.tsv"
+        "harness/async_allowlist.tsv",
+        "tests/cluster/test_cluster_node.cc"
       ],
       "landed": [],
       "lenses": [
@@ -61018,7 +61019,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T10:12:03",
+      "updated": "2026-12-30T14:17:56",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
