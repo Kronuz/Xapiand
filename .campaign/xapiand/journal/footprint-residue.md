@@ -35,6 +35,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   harness/async_allowlist.tsv, outside the file set (Blocked on); (b) ASan cluster_ca_replace_process partition-K5 and
   cold-resigning: cluster CA tests, off this quest's code; master's CI 52587402816 failed the same family
   (rotate-stall), so pre-existing.
+- Env probe 261230-072445-ec1810 (light, 5 rounds, loads only): peak MiB e586 134.0-144.8 (139.0), head 154.8-174.1
+  (157.4); with MallocAggressiveMadvise=1 e586 53.7-63.5 (59.8), head 73.7-79.0 (75.3); MallocMediumZone=0 e586 173.5,
+  head 184.5. About 80 MiB of either peak is freed pages malloc keeps dirty; the gap (head - e586) stays 15.5 MiB under
+  madvise, so it is bytes in use, not retention. docs/s at light too noisy to price madvise (head 0.950 paired).
 - Not pushed: CI run 52729522188 is in progress at 5565920c8 (the lead's push); a journal push would cancel it.
   Push with the doc commit that carries the tables.
 
@@ -42,8 +46,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 1. When MSL probe 261230-071348-e665f7 ends (e586, master, head; 2 rounds): live MiB by site and by size class at the
    peak snapshot (`msl_cmp.py`, `msl_zone.py` in the home's ~/.scratch/xapiand/footprint-regression/).
-2. When 261230-072445-ec1810 ends (e586 and head, plain / MallocAggressiveMadvise=1 / MallocMediumZone=0, 5 rounds):
-   is the gap freed-dirty medium pages (it closes under madvise) or live bytes (it stays)?
+2. Relief probe: build 261230-080249-11d3b1 (exp commit Xapiand:41685a85c, ref refs/exp/footprint-residue/relief,
+   worktree ~/.scratch/xapiand/footprint-residue/exp-wt: `malloc_zone_pressure_relief` after a Region release, at
+   most every XAPIAND_EXP_RELIEF_MS) -> exclusive 261230-080259-89ce91 (head, e586, relief 0/250/1000 ms, 5 rounds,
+   `fp_summ.py relief-r3 head e586 relief0 relief250 relief1000`): the footprint and docs/s of giving pages back.
 3. Then: a fix in handler.{h,cc} with a bound test and mutant, or Blocked on with the numbers and options.
 
 ## Blocked on
