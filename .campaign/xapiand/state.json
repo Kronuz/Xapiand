@@ -19799,6 +19799,30 @@
         "todo": "0c155aa7"
       },
       "text": "to do, critical path first:\ntodo: land request-deadline (nothing keeps it from landing; new): `campaign land request-deadline`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:40:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:40:05",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1551",
+      "items": {
+        "cluster-gate": "cluster-gate (until one-delete, request-deadline met: `campaign set cluster-gate status=active`)",
+        "root-close-answers-pending": "frees src/cluster/membership_root.h, src/cluster/membership_root.cc, src/cluster/node.h, src/cluster/node.cc, src/cluster/server.h, src/cluster/server.cc, src/cluster/joins.cc, src/manager.cc, tests/cluster/CMakeLists.txt, tests/cluster/test_cert_renewal.cc for root-close-answers-pending",
+        "routing-504-window": "frees tests/cluster/test_cluster_process.py, src/cluster/rpc.cc, src/cluster/rpc.h for routing-504-window"
+      },
+      "settles": {
+        "start": [
+          "cluster-gate",
+          "root-close-answers-pending",
+          "routing-504-window"
+        ]
+      },
+      "text": "request-deadline landed: unlocks cluster-gate (until one-delete, request-deadline met: `campaign set cluster-gate status=active`); frees src/cluster/membership_root.h, src/cluster/membership_root.cc, src/cluster/node.h, src/cluster/node.cc, src/cluster/server.h, src/cluster/server.cc, src/cluster/joins.cc, src/manager.cc, tests/cluster/CMakeLists.txt, tests/cluster/test_cert_renewal.cc for root-close-answers-pending; frees tests/cluster/test_cluster_process.py, src/cluster/rpc.cc, src/cluster/rpc.h for routing-504-window"
     }
   ],
   "pins": [
@@ -60785,6 +60809,8 @@
     "routing-504-window": {
       "accepted": {},
       "after": [],
+      "base": "8e05196df05b8ecbcff76e3273234db889b717d2",
+      "branch": "quest/xapiand/routing-504-window",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure",
@@ -60810,9 +60836,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_process_routing's 503 window gets a 504 from a timed-out shard rpc",
-      "updated": "2026-12-24T20:58:18"
+      "updated": "2026-12-29T23:47:52",
+      "worktree": "../Xapiand-wt/xapiand/routing-504-window"
     },
     "scheduler-lazy-rearm": {
       "accepted": {},
