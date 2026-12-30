@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-042826-181ca0 261230-042856-b84da6 261230-043426-564cd0 261230-043438-b00c6a 261230-043443-ab7c39 261230-043500-7eca27 261230-043506-33e78c 261230-043513-08e7ff (and 261230-021447-ed7c43 261230-021457-acae2f 261230-040424-4c0104)
+State: working: place the remaining footprint (round 3)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
