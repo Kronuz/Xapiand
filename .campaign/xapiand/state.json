@@ -19756,6 +19756,21 @@
         "todo": "f1615deb"
       },
       "text": "to do, critical path first:\ntodo: resume footprint-regression (its journal waits on jobs 261229-212146-0188e0, 261229-212155-bcd25d, 261229-212157-fe0030, 261229-212317-6b2314 and 261229-212325-174a7e, which passed 4 min ago; new): `campaign status footprint-regression`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:06:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:06:00",
+      "by": "campaign",
+      "closed": "A6 mutant requeued with its quoting fixed (261229-230615-54f0ed); journal cites it; waits on it and CI's ASan job",
+      "id": "msg-1548",
+      "settles": {
+        "todo": "af4d4d88"
+      },
+      "text": "to do, critical path first:\ntodo: finish request-deadline (nothing moved it for 2 h: ready for review at Xapiand:399258f93 (round 11 ended; correctness and design accepted at b689e4e30; reruns pass; CI's ASan unit job reruns after a cert-ca-replace test flake); to land: criteria without evidence at f4a9746ac3f4: A6 (A6: 261227-075302-d1f37d failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`), 261227-075957-7d64ce: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261227-093053-17f57b: the code its mutation reverts, or its test, changed (tests/cluster/test_request_deadline.py): submit a mutant of the code at f4a9746ac3f4, 261229-143643-56de44 failed: its log shows no failed test (exit 1), so it shows nothing about the fix: a test that fails prints a FAIL line (`FAIL <what>`); `campaign status request-deadline` lists them); new): `campaign status request-deadline`"
     }
   ],
   "pins": [
