@@ -1,6 +1,6 @@
 # footprint-regression: journal
 
-State: working
+State: waiting on jobs 261229-201616-70bc40 261229-201619-356e20 (second step's split; A1 note written)
 Quest: .campaign/xapiand/quests/footprint-regression.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -90,7 +90,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read 356e20 (second step's commit) and 615b97 (sites per step); then the fix and docs/perf/footprint-regression.md.
+1. Read 356e20 (661c87eb5 pins, 908c7f7bc S5b vs 1c0fcfde9, 43078e009); if one point carries the second step,
+   MSL it against its parent (msl_cmp.py) and add its mechanism and fix to docs/perf/footprint-regression.md.
+2. Then State "ready for review": bisect done; fix files src/database/schema/index.cc (+ the second step's).
 
 ## Blocked on
 
@@ -107,7 +109,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | `docs/perf/footprint-regression.md` (first bad commit f26cd00ee by 828c28; Builder pool mechanism by 090293, dcde51, f1341a; second step pending 356e20) |
 
 ## Result
 
@@ -120,4 +122,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Footprint A/Bs run at light, as 0517e3 did and measurement.md gives for memory; strict ones queued
   first still run and are read as extra samples.
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Load jobs all run in slot footprint-ab-light: the harness's fixed port 18990 makes two concurrent loads
+  corrupt each other (e5db52, c13743 invalid; rerun as f1341a, dcde51).
+- The Builder fix proposed is the heap variant (pool deleted), not the 4 KiB cap: same footprint (171.2 vs 169.5,
+  overlapping) and speed, one mechanism fewer, and held_bytes() then counts what BUILDER_KEPT bounds.
