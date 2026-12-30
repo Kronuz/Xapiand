@@ -98,6 +98,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A3 | 261230-042856-b84da6: head/master docs/s 0.992 (0.981-1.066), mix p50 1.031, p99 0.995, paired by round |
 | A4 | CI, after the push |
 
+Pending (no criterion, for the owner's decision): 261230-101434-f3d60e, the Region's speed A/B, after builds 261230-101405-12275e and 261230-101417-f2e5fc.
 Other jobs: round 3's relief probe 261230-080259-89ce91 and its build 261230-080249-11d3b1, MSL 261230-071348-e665f7, both in the doc; probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
 master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
 
