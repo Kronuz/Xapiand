@@ -20194,6 +20194,88 @@
         "todo": "c00aa514"
       },
       "text": "to do, critical path first:\ntodo: resume linearizable-get-rejected (its journal waits on jobs 261230-051020-bbdc01, 261230-051023-1fe096, 261230-051038-afd571 and 261230-051040-eada46, which ended (done, failed) 4 min ago; new): `campaign status linearizable-get-rejected`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:01:30",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:01:30",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: job-code-identity landed (agent-campaign:57decd7); waiting for the install",
+      "id": "msg-1579",
+      "notice": "skill landed 57decd78e364c57eb2ae3262a4fdb637083a9a9c",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:57decd7 campaign: land job-code-identity (#79)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:15:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:15:38",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1580",
+      "items": {
+        "turn-deadline-under-load": "frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
+      },
+      "settles": {
+        "start": [
+          "turn-deadline-under-load"
+        ]
+      },
+      "text": "set turn-deadline-under-load: unlocks frees src/database/pool.cc, src/database/pool.h, harness/engine_mixed_load.py, tests/test_turn_deadline* for turn-deadline-under-load"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T09:50:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T09:50:51",
+      "by": "campaign",
+      "closed": "7ec8e9 failed at configure (FETCHCONTENT_BASE_DIR pointed at the main checkout's .deps, built with Makefiles); resubmitted with the slot's own .deps",
+      "id": "msg-1581",
+      "settles": {
+        "todo": "c33606ec"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-092047-7ec8e9, which ended (failed) 3 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T10:00:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T10:00:21",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-outside-holds landed (agent-campaign:737a5bb); waiting for the install",
+      "id": "msg-1582",
+      "notice": "skill landed 737a5bba073d7397f9e718135fd06b864754a0dd",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:737a5bb campaign: land drain-outside-holds (#80)"
+    },
+    {
+      "at": "2026-12-30T10:04:24",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1583"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T10:35:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T10:35:52",
+      "by": "campaign",
+      "closed": "2e1153 passed 3 of 3 at the fix; landing waits on branch CI 52779569509",
+      "id": "msg-1584",
+      "settles": {
+        "todo": "9768acdf"
+      },
+      "text": "to do, critical path first:\ntodo: resume ca-replace-root-perm (its journal waits on jobs 261230-095121-2e1153, which passed 30 min ago; new): `campaign status ca-replace-root-perm`, read them, or park it with a reason"
     }
   ],
   "pins": [
@@ -21589,6 +21671,39 @@
       "title": "Audit behavior changes since alpha.10",
       "updated": "2026-11-08T15:40:01"
     },
+    "blob-read-at-catchup": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/shard.cc",
+        "tests/test_blob_visibility*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "linearizable-get-rejected"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A stored blob is readable whenever the index that points at it is",
+      "updated": "2026-12-30T09:15:03"
+    },
     "branch-triage": {
       "accepted": {},
       "after": [],
@@ -21697,6 +21812,35 @@
       "title": "the 2018 bulk loads rerun: Xapiand on strata against Elasticsearch today",
       "updated": "2026-11-21T07:35:38",
       "worktree": ""
+    },
+    "ca-replace-root-perm": {
+      "accepted": {},
+      "after": [],
+      "base": "35e0eaaf6d53be973bbe50888be6149160b7142d",
+      "branch": "quest/xapiand/ca-replace-root-perm",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_ca_replace.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "active",
+      "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
+      "updated": "2026-12-30T09:15:55",
+      "worktree": "../Xapiand-wt/xapiand/ca-replace-root-perm"
     },
     "catalog-post-lifetime": {
       "accepted": {
@@ -26200,7 +26344,8 @@
       ],
       "files": [
         "docs/gates/cluster-release.md",
-        "harness/cluster/gate*"
+        "harness/cluster/gate*",
+        "harness/cluster/cluster.py"
       ],
       "history": [
         {
@@ -26323,7 +26468,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T04:03:27",
+      "updated": "2026-12-30T11:10:34",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
@@ -45453,8 +45598,6 @@
       "files": [
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
-        "src/database/pool.cc",
-        "src/database/shard.cc",
         "tests/test_shard_group*",
         "tests/test_linearizable_rejected*"
       ],
@@ -45467,7 +45610,7 @@
       "risk": "normal",
       "status": "active",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T04:34:50",
+      "updated": "2026-12-30T09:14:57",
       "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
     },
     "linux-sanitizers": {
@@ -60696,7 +60839,8 @@
         "docs/mechanisms/shard-groups.md",
         "docs/mechanisms/control-plane.md",
         "docs/mechanisms/stop.md",
-        "docs/mechanisms/request-deadline.md"
+        "docs/mechanisms/request-deadline.md",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -60723,7 +60867,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T04:02:48",
+      "updated": "2026-12-30T10:12:03",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
@@ -73405,6 +73549,40 @@
       "title": "prospect's tuple_buffer: run building, the entry codec and the run merger out of the class body",
       "updated": "2026-11-23T01:08:46",
       "worktree": ""
+    },
+    "turn-deadline-under-load": {
+      "accepted": {},
+      "after": [],
+      "base": "5885efd83b23c0f066088fc6eec55848b97bd53a",
+      "branch": "quest/xapiand/turn-deadline-under-load",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/pool.cc",
+        "src/database/pool.h",
+        "harness/engine_mixed_load.py",
+        "tests/test_turn_deadline*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "active",
+      "title": "A write whose turn waits past the request budget answers what happened to it",
+      "updated": "2026-12-30T09:15:47",
+      "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
       "accepted": {
