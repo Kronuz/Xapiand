@@ -19964,6 +19964,26 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1562"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T01:55:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T01:55:42",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1563",
+      "items": {
+        "footprint-residue": "frees docs/perf/footprint-regression.md for footprint-residue"
+      },
+      "settles": {
+        "start": [
+          "footprint-residue"
+        ]
+      },
+      "text": "footprint-regression landed: unlocks frees docs/perf/footprint-regression.md for footprint-residue"
     }
   ],
   "pins": [
@@ -36897,6 +36917,8 @@
         "msgpack-map-pool-footprint",
         "footprint-regression"
       ],
+      "base": "660a411f07515534aa59dc3ec5041ac72cea74ff",
+      "branch": "quest/xapiand/footprint-residue",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -36920,9 +36942,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-29T23:44:32"
+      "updated": "2026-12-30T01:58:11",
+      "worktree": "../Xapiand-wt/xapiand/footprint-residue"
     },
     "format-14-kv": {
       "accepted": {},
