@@ -1,6 +1,6 @@
 # ca-replace-root-perm: journal
 
-State: working: pins() scratch file
+State: waiting on jobs 261230-092047-7ec8e9
 Quest: .campaign/xapiand/quests/ca-replace-root-perm.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,11 +16,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. <step>
+1. When the job passes and CI is green: State ready for review at the head commit.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -33,7 +33,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 [ci] | local job 261230-092047-7ec8e9 (3 cases, build + ctest, at 8f2e0a87e); CI run: pushed branch quest/xapiand/ca-replace-root-perm, run id to fill |
 
 ## Result
 
