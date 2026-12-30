@@ -73,6 +73,14 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (181.5): disjoint, so f26cd00ee is the first bad commit (+17 MiB). It adds the thread Builder and the Region.
   A second step follows: 1c0fcfde9 a6006c median 167.7 (e586 146.1), 43078e009 065ebc 182.1 (e586 144.6); the fix
   A/B 090293 says whether one mechanism covers both before any split of 1c0fcfde9..43078e009.
+- Why the arena did not help (MSL dcde51, vmmap f1341a; 46 threads in every arm). The arena reached the
+  retaining pool: StrataDocument::intern's 25.1-25.6 MiB of pool chunks at head's peak is gone in the arena
+  (WorkPool threads' TLS appear, 9.2-9.6 MiB in 67-70 calls). But MSL's live bytes overstate the pool's dirty
+  pages (head: live 201.6-210.6 MiB at footprint 191.1-195.8; a chunk's 16 blocks are touched one header each),
+  and the arena's per-document upstream chunks, freed to malloc, stay dirty in the medium magazine: arena live
+  171.3 at footprint 186.7. MALLOC_MEDIUM dirty at the sampled max: e586 20.5-24.6, head 49.3-70.7, arena
+  53.0-66.9 MiB. So the growth is per-thread builder memory either way: pool chunks at head, freed-but-dirty
+  medium blocks in the arena.
 
 ## Next
 
