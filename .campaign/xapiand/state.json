@@ -19836,6 +19836,27 @@
       "id": "msg-1553",
       "notice": "skill landed 419fd144ea0d7a415c508f571cee7aae09056016",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:419fd14 campaign: land slot-truth (#74)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-29T23:49:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-29T23:49:46",
+      "by": "campaign",
+      "closed": "cluster-gate contributor launched; footprint-regression answered (D244, journal ready); msgpack-map-pool-footprint started and launched",
+      "id": "msg-1554",
+      "settles": {
+        "todo": "cf91052e"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 5 min): `campaign status cluster-gate`, or park it with a reason\ntodo: answer footprint-regression (its journal waits on the lead: blocked on lead: A2 needs files outside the set (msgpack Pool/_init_map; src/database/handler.{h,cc} Region); fix 2e8125e90 done, A3 met; it asks: A2 (footprint within e5864abe0's range) is not reachable in this file set. The fix 2e8125e90 takes 11.1 MiB (strict bcd25d: e586 133.1-143.1, head 162.4-183.7, fix 154.8-167.0). What remains, all medium-zone dirty pages: 1. The msgpack pin 43078e009 (c3a7b36), ~19 MiB (174a7e): per-map pools (`_ini\u2026; listed 5 min): `campaign status footprint-regression`, answer it (`campaign message footprint-regression TEXT`), or park it with a reason\ntodo: start msgpack-map-pool-footprint (launchable; new): `campaign start msgpack-map-pool-footprint`, or park it with a reason"
+    },
+    {
+      "at": "2026-12-29T23:43:13",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1552"
     }
   ],
   "pins": [
