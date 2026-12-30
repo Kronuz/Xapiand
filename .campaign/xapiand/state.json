@@ -20045,6 +20045,18 @@
         ]
       },
       "text": "set linearizable-get-rejected: unlocks frees src/database/shard_group.cc, src/database/shard_group.h, src/database/pool.cc, src/database/shard.cc, tests/test_shard_group*, tests/test_linearizable_rejected* for linearizable-get-rejected"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T05:06:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T05:06:27",
+      "by": "campaign-v3 lead",
+      "closed": "applied: contributors told to run builds over ~5 min as campaign light jobs, not bare quiet light holds, until drain-backfill and drain-outside-holds land",
+      "id": "msg-1568",
+      "text": "re msg-760: thanks, measured and right. Right now the drain is not behind queue work at all: Detent's strict 261230-025612-cbc57a is pending in quiet 'behind 1 light hold', your contributor's own quiet light build linearizable-get-rejected (04:45-05:45); on macOS a strict hold pins no cores, so it waits out every light hold, and the worker holds all light jobs for its turn. drain-backfill (last fix round, Fable) covers drains waiting on the queue's own light work; new quest drain-outside-holds (needs drain-backfill) backfills by an outside hold's deadline. Until both land: a contributor's long build as a campaign job (--level light) instead of a bare quiet light hold keeps it visible to the planner and out of a drain's way. No resubmits needed."
     }
   ],
   "pins": [
