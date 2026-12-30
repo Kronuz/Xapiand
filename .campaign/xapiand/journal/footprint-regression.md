@@ -57,10 +57,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Experiment (scratch patch only, src untouched): exp/builder-arena.patch puts the Builder on a
   monotonic arena over a 256 KiB thread buffer, released per document. Build 261229-175448-f97118
   (slot footprint-exp, reverts its checkout) -> A/B 261229-175450-8a08af (e586, head, arena).
+- Session 2 (fresh contributor). Read: fad1a76b1 (S2 end) light 0cf6bb e586 139.4-151.6 (141.2), fad1a76b1
+  141.4-154.5 (148.4), head 159.5-181.7 (172.0): within e586's range. 43078e009 (S1 msgpack pin, after S5)
+  light 065ebc 171.5-187.2 (182.1): bad. S3 f26cd00ee is the commit that adds both the thread_local Builder and the
+  Region; its build 3b428c and A/B 828c28 still run. Arena 8a08af: e586 146.8, head 175.1, arena 177.5.
+- libc++ pool measured (exp/pool/pool.cc): a chunk holds at least 16 blocks, so one 64 KiB block takes 1 MiB
+  upstream and a vector grown to 256 KiB holds 8.0 MiB of chunks after it is freed (32x its capacity); with
+  largest_required_pool_block 4 KiB the same vector holds 2.0 MiB while alive, 33 KiB after. held_bytes()
+  counts capacities, so BUILDER_KEPT (1 MiB) never sees the pool's chunks.
+- Probes e5db52 and c13743 ran at once and shared the harness's port 18990: both invalid. Rerun in one slot
+  (footprint-ab-light, serial): vmmap zones + threads f1341a, MSL head vs arena dcde51.
+- Fix prototypes on 1aeb91c06: exp/builder-pool-cap.patch (pool_options{0, 4096}) build bb02bb, exp/builder-heap.patch
+  (builder doc on new_delete) build d1a31e -> A/B 090293 (e586, head, cap, heap), out abl-fix.
 
 ## Next
 
-1. Read each A/B as it ends; pick round 2's points (later builds with distinct ref names or --fresh, so they run in parallel).
+1. Read f1341a, dcde51 (why the arena did not help), 828c28 (S3), 090293 (fix variants); then write docs/perf/footprint-regression.md.
 
 ## Blocked on
 
