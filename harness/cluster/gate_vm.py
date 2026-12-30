@@ -161,6 +161,7 @@ class GuestCluster(cluster.Cluster):
 
     async def close(self) -> None:
         await asyncio.gather(*(self.stop(node) for node in self.nodes.values()), return_exceptions=True)
+        cluster.drop([node.http for node in self.nodes.values()])
         for forward in self.forwards:
             forward.terminate()
 

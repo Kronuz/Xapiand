@@ -43,7 +43,6 @@ import argparse
 import asyncio
 import contextlib
 import hashlib
-import http.client
 import json
 import os
 import random
@@ -59,26 +58,23 @@ sys.path[:0] = [os.environ["FAULTLAB_PYTHON"], str(HERE)]
 from faultlab import history
 from faultlab.history import Recorder
 
-from cluster import Cluster, Node, request
+from cluster import Cluster, Node, Response, call, connects, request
 
 KEYS, BLOBS, BLOB_BYTES = 8, 4, 32 * 1024
 VERBOSITY = "--verbosity 3"  # logs each group's "leads its group in term" notice (R3)
 LEADS = re.compile(r"The index (\S+) leads its group in term (\d+)")
 
 
-def blob_call(port: int, method: str, path: str, body: bytes | None = None, timeout: float = 10) -> tuple[int, bytes]:
+def blob_call(port: int, method: str, path: str, body: bytes | None = None, timeout: float = 10) -> Response:
     headers = {"Accept": "application/octet-stream"}
     if body is not None:
         headers["Content-Type"] = "application/octet-stream"
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-    try:
-        conn.request(method, path, body, headers)
-        r = conn.getresponse()
-        return r.status, r.read()
-    except OSError:
-        return 0, b""
-    finally:
-        conn.close()
+    return call(port, method, path, body, headers, timeout)
+
+
+def failure(response: Response) -> dict[str, str]:
+    """Why a request got no answer: `local`, `refused` or `connect` when it never left, `timeout` or `closed`."""
+    return {"error": response.error} if response.status == 0 else {}
 
 
 class Run:
@@ -106,11 +102,16 @@ class Run:
         # No `node` on a write: the node a client sends it to may only forward it, so it is not the one that acknowledges.
         self.recorder.record(client, "write", key, token, "quorum", "invoke", sent=node.name)
         if body is not None:
-            status, _ = await asyncio.to_thread(blob_call, node.http, "PUT", f"/{key}", body)
+            response = await asyncio.to_thread(blob_call, node.http, "PUT", f"/{key}", body)
         else:
-            status = (await request(node.http, "PUT", f"/{key}", {"token": token}, timeout=10)).status
-        outcome = "ok" if 200 <= status < 300 else "info" if status == 0 or status >= 500 else "fail"
-        self.recorder.record(client, "write", key, token, "quorum", outcome, sent=node.name, status=status)
+            response = await request(node.http, "PUT", f"/{key}", {"token": token}, timeout=10)
+        status = response.status
+        outcome = (
+            "ok" if 200 <= status < 300 else "info" if (status == 0 and response.sent) or status >= 500 else "fail"
+        )
+        self.recorder.record(
+            client, "write", key, token, "quorum", outcome, sent=node.name, status=status, **failure(response)
+        )
 
     async def get(self, client: str, node: Node, key: str, level: str) -> tuple[str, str | None]:
         rec: dict[str, str | int] = {"node": node.name, "launch": node.launches}
@@ -118,16 +119,17 @@ class Run:
         query = "?read=linearizable" if level == "linearizable" else ""
         value: str | None = None
         if key.startswith("gate_blobs/"):
-            status, data = await asyncio.to_thread(blob_call, node.http, "GET", f"/{key}{query}")
-            if status == 200:
-                value = hashlib.sha256(data).hexdigest()
+            response = await asyncio.to_thread(blob_call, node.http, "GET", f"/{key}{query}")
+            if response.status == 200:
+                value = hashlib.sha256(response.data).hexdigest()
         else:
             response = await request(node.http, "GET", f"/{key}{query}", timeout=10)
-            status = response.status
-            if status == 200 and isinstance(response.body, dict) and isinstance(response.body.get("token"), str):
-                value = response.body["token"]
+            body = response.body
+            if response.status == 200 and isinstance(body, dict) and isinstance(body.get("token"), str):
+                value = body["token"]
+        status = response.status
         outcome = "ok" if status in (200, 404) else "info"
-        self.recorder.record(client, "get", key, value, level, outcome, status=status, **rec)
+        self.recorder.record(client, "get", key, value, level, outcome, status=status, **rec, **failure(response))
         return outcome, value
 
     def keys(self) -> list[str]:
@@ -258,7 +260,15 @@ class Run:
         log = history.load_log(self.recorder.path.read_text().splitlines())
         violations = history.check(log.ops, faults=log.faults)
         writes = [op for op in log.ops if op.op == "write"]
+        unanswered: dict[str, int] = {}
+        for line in self.recorder.path.read_text().splitlines():
+            entry = json.loads(line)
+            if entry.get("status") == 0:
+                why = f"{entry.get('op')} {entry.get('level')} {str(entry.get('error', '?')).split(':')[0]}"
+                unanswered[why] = unanswered.get(why, 0) + 1
         return {
+            "unanswered": dict(sorted(unanswered.items())),
+            "connections": sum(connects.get(node.http, 0) for node in self.cluster.nodes.values()),
             "operations": len(log.ops),
             "writes": len(writes),
             "violations": violations[:20],

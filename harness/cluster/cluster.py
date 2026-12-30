@@ -32,14 +32,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import http.client
 import json
 import os
 import re
+import select
 import shlex
 import signal
 import socket
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -60,26 +63,76 @@ def free_port() -> int:
 class Response:
     status: int  # 0 when no response arrived
     body: Any = None  # the decoded JSON, or None
-    error: str = ""
+    error: str = ""  # why no response arrived: "local", "refused" or "connect" (never sent), "timeout", "closed"
+    sent: bool = True  # False when the connection failed, so the request never reached the node
+    data: bytes = b""  # the raw body
 
 
-def _request(port: int, method: str, path: str, body: object, timeout: float) -> Response:
-    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+# Errors of this host, not of the node: the request never left (ports or descriptors ran out).
+LOCAL_ERRNOS = frozenset({errno.EADDRNOTAVAIL, errno.EADDRINUSE, errno.EMFILE, errno.ENFILE, errno.ENOBUFS})
+
+# One keep-alive connection per (thread, port), so a run opens connections per fault, not per request.
+_connections: dict[tuple[int, int], http.client.HTTPConnection] = {}
+connects: dict[int, int] = {}  # connections opened, by port
+
+
+def _connect_error(error: OSError) -> str:
+    if error.errno in LOCAL_ERRNOS:
+        kind = "local"
+    elif isinstance(error, ConnectionRefusedError):
+        kind = "refused"
+    else:
+        kind = "connect"
+    return f"{kind}: {type(error).__name__}: {error}"
+
+
+def call(port: int, method: str, path: str, payload: bytes | None, headers: dict[str, str], timeout: float) -> Response:
+    """One HTTP exchange on this thread's connection to `port`, opened again when the node closed it."""
+    key = (threading.get_ident(), port)
+    connection = _connections.get(key)
+    if connection is not None and (connection.sock is None or select.select([connection.sock], [], [], 0)[0]):
+        connection.close()  # closed by the node (a kill, its idle timeout or `Connection: close`)
+        connection = None
+    if connection is None:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        try:
+            connection.connect()
+        except OSError as error:
+            connection.close()
+            _connections.pop(key, None)
+            return Response(0, error=_connect_error(error), sent=False)
+        _connections[key] = connection
+        connects[port] = connects.get(port, 0) + 1
+    assert connection.sock is not None
+    connection.sock.settimeout(timeout)
     try:
-        payload = None if body is None else json.dumps(body)
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
         connection.request(method, path, payload, headers)
         response = connection.getresponse()
         data = response.read()
-        try:
-            decoded = json.loads(data) if data else None
-        except ValueError:
-            decoded = None
-        return Response(response.status, decoded)
     except (OSError, http.client.HTTPException) as error:
-        return Response(0, None, f"{type(error).__name__}: {error}")
-    finally:
         connection.close()
+        _connections.pop(key, None)
+        kind = "timeout" if isinstance(error, TimeoutError) else "closed"
+        return Response(0, error=f"{kind}: {type(error).__name__}: {error}")
+    return Response(response.status, data=data)
+
+
+def drop(ports: list[int]) -> None:
+    """Closes every thread's connection to `ports`: their nodes are gone."""
+    for key in [key for key in _connections if key[1] in ports]:
+        _connections.pop(key).close()
+
+
+def _request(port: int, method: str, path: str, body: object, timeout: float) -> Response:
+    payload = None if body is None else json.dumps(body).encode()
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    response = call(port, method, path, payload, headers, timeout)
+    if response.data:
+        try:
+            response.body = json.loads(response.data)
+        except ValueError:
+            pass
+    return response
 
 
 async def request(port: int, method: str, path: str, body: object = None, timeout: float = 30.0) -> Response:
@@ -290,6 +343,7 @@ class Cluster:
     async def close(self) -> None:
         await asyncio.gather(*(self.stop(node) for node in self.nodes.values()), return_exceptions=True)
         await self.mesh.close()
+        drop([node.http for node in self.nodes.values()])
 
     def kill_now(self) -> None:
         """For signal handlers and atexit: SIGKILL every node without awaiting."""
