@@ -1,6 +1,6 @@
 # umask-state-dirs: journal
 
-State: waiting on jobs (evidence round at the fix with test Xapiand:d25eb3de8; ids follow)
+State: waiting on jobs 261230-152521-6abec1 261230-152530-000c46 261230-152539-85cd4e
 Quest: .campaign/xapiand/quests/umask-state-dirs.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,7 +53,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | 261230-152521-6abec1 (pending, test_umask_http at the head); fails-without 261230-152530-000c46 (pending, mutant Xapiand:d882137e0) |
+| A2 | 261230-152521-6abec1 (pending); fails-without 261230-152530-000c46 (pending) |
+| A3 | 261230-152521-6abec1 (pending); fails-without 261230-152539-85cd4e (pending, mutant Xapiand:8a3f59d35) |
+| A4 | CI on the pushed quest branch |
+
+Examined, not evidence: probes 261230-134458-7b66da (cancelled: head moved), 261230-134955-39daec
+(timeout in the first build), 261230-145927-7c4adb (3 FAIL lines the test then fixed: see Doing).
 
 ## Result
 
