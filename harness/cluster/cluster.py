@@ -286,15 +286,12 @@ class Cluster:
         """Waits until the node answers `GET /` with 200; false when it exits or the time runs out."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + seconds
-        last = Response(0, error="no probe")
-        while loop.time() < deadline and node.alive:
-            last = await request(node.http, "GET", "/", timeout=2)
-            if last.status == 200:
+        while loop.time() < deadline:
+            if not node.alive:
+                return False
+            if (await request(node.http, "GET", "/", timeout=2)).status == 200:
                 return True
             await asyncio.sleep(0.25)
-        why = "exited" if not node.alive else f"no 200 in {seconds:g} s"
-        with node.log.open("a") as log:
-            log.write(f"\n=== ready: {why}; last probe: http {last.status} {last.error}\n")
         return False
 
     async def view(self, node: Node) -> View | None:
