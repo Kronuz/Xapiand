@@ -196,7 +196,7 @@ Probes at head (5565920c8), against master and e5864abe0:
 
 - **vmmap** (job 261230-071345-5b952e, 3 rounds, every 2 s): the peak comes during the load. At the sampled maxima
   MALLOC_MEDIUM's dirty bytes are 14.9-50.0 MiB at e5864abe0 and 34.8-76.2 at head (master 43.0-73.8), SMALL
-  61.9-84.6 against 63.8-74.8, TINY and NANO 10.6-14.2 against 5.1-6.1. The gap is medium-zone pages, and the
+  61.9-84.6 against 63.8-74.8, TINY and NANO 11.7-12.7 against 5.2-7.0. The gap is medium-zone pages, and the
   medium zone's dirty bytes swing about 40 MiB within one run, so 2 s samples bracket the peak loosely.
 - **Freed or in use** (job 261230-072445-ec1810, loads only, 5 rounds, light): the same binaries under libmalloc's
   `MallocAggressiveMadvise=1`, which gives freed pages back as they are freed, and `MallocMediumZone=0`:
