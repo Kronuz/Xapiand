@@ -14,17 +14,17 @@ Xapian-era cluster; the 30- and 300-node rows after the release (D35).
 | Row | Target | Procedure | State |
 |---|---|---|---|
 | R1 Parity | Section 1's checklist, items 1 to 6 and the history check | `run.sh check` on 3 and 5 processes (the `cluster` check); `gate.sh vm-check 3` and `5` on VMs | Queued: see "R1" |
-| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | 200 seeded runs of 60 s per tier: `kill -9` and `SIGSTOP` on processes, partitions on 3 VMs (`gate_faults.py`); VM power loss, 20 runs (`harness/power_loss_check.sh`) | Queued, priority -1: see "R2 and R3" |
+| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | 200 seeded runs of 60 s per tier: `kill -9` and `SIGSTOP` on processes, partitions on 3 VMs (`gate_faults.py`); VM power loss, 20 runs (`harness/power_loss_check.sh`) | Queued, priority -1: see "Jobs"; round 1's kill9 seeds 1-6 passed |
 | R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | With R2 |
 | R4 Simulation | 10^7 steps over 1,000 seeds, 3 and 5 voters, every fault class | `group-heal`'s simulator rows | Needs a budget option the simulator lacks: see "R4" |
 | R5 Failover | Write unavailability after a leader kill, p99 over 100 kills, against the old 300 s stall plus a 10 to 30 s election | 100 kills on 3 VMs | Not run: harness missing, see "R5, R8, R10" |
 | R6 Migration | `cluster`'s migration run (its A6) under the load that broke `detent:consensus-fetch-macos`, on macOS | `cluster`'s A6 jobs | Needs a rerun: see "R6" |
 | R7 The journal's cost | T11, T12 and Q14 (`journal-replaces-wal`'s measurements) | `exclusive` jobs on the macOS host | Never run: see "R7" |
 | R8 Against the Xapian-era cluster | Ingest (`ack=none`, `quorum` beside it), search and aggregation on the same 3 VMs, faster than v1.0.0-alpha.11 on every row | Five interleaved trials, `exclusive` jobs; the old cluster on the VM tier's multicast L2 | Not run: see "R5, R8, R10" |
-| R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Fuzz queued, priority -1: see "R9" |
+| R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Fuzz queued, priority -1, but index patterns: its target does not link on master, see "R9" |
 | R10 Scale statement | Per-group memory, descriptors, idle CPU at 10^4 groups per node; first-write latency; retained turn log; keepalives per second; the root's and a node's costs and index creations per second against index and shard counts | One `exclusive` job of at most 10 minutes per row, and the statement | Not run: see "R5, R8, R10" |
 | A11 Scope | Q4 | D113 | Decided: 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
-| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every index file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pins: yes. Probe queued |
+| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pins: yes. Probe at Xapiand:2efe4c7df's binary: refused (exit 65), the 27 files outside the journal byte-equal; queued at the head. Refusal text wrong: F3 |
 
 ## R1
 
@@ -117,30 +117,40 @@ same way. The index-pattern hour waits for that line on master; the other two ru
 
 ## Jobs
 
-Queued at Xapiand:2efe4c7df (the gate head). Builds land outside the checkouts, in
-`~/.scratch/xapiand/cluster-gate/` (a critical quest's jobs run in fresh checkouts, so a later job cannot
-read an earlier one's build directory).
+Round 2, at Xapiand:2be9db932 (master at Xapiand:fdcbc10db plus the gate's harness and this report). Each job
+names its inputs (`--inputs`: the build's `src/`, `cmake/`, `contrib/` and build files, and the harness files
+it runs), so a later commit that changes none of them keeps it. Builds land outside the checkouts at paths
+keyed by their inputs' tree (`gate.sh bin host|linux`), because a critical quest's jobs run in fresh
+checkouts.
 
 | Job | What | For |
 |---|---|---|
-| 261230-004504-60cad8 | Host build of the head | R1, R2 |
-| 261230-010415-c4925d | `run.sh check --nodes 3`, then `5` | R1 |
-| 261230-003926-11b6ac | Linux build of the head (`gate.sh linux`) | R1, R2 |
-| 261230-003937-4b56d3 | `gate.sh vm-check 3`, then `5` | R1 |
-| 261230-003941-e8d2b1 | `gate.sh stalejournal` | A13 |
-| 261230-010240-48df13 | Probe of finding F1 | F1 |
-| 261230-005624-c651c4, 261230-005625-754f14 | Fuzz builds: Xapiand `-DFUZZ=ON`; consensus at 1f288fc1 | R9 |
+| 261230-042833-8f1a7b | Host build of the head (`gate.sh host`) | R1, R2 |
+| 261230-043748-d78774 | The `cluster` check: `run.sh check --nodes 3`, then `5` (`campaign verify`) | R1 |
+| 261230-042834-405cb1 | Linux build of the head (`gate.sh linux`), 3 retries that resume the build | R1, R2 |
+| 261230-043148-aac732 | `gate.sh vm-check 3`, then `5` | R1 |
+| 261230-043740-3ab75d | `gate.sh stalejournal` | A13 |
+| 261230-043656-9f1879, 261230-043721-0af286 | Fuzz builds: Xapiand `fuzz_rpc_methods` and `fuzz_rpc_seed`; consensus at 1f288fc1 (`--ref`) | R9 |
+| 261230-010240-48df13 | Probe of finding F1 (round 1, done) | F1 |
 
-R2/R3 `kill -9`, 6 seeds a job, priority -1: 261230-004516-1949b0 (seeds 1-6), 261230-004519-02c409 (seeds 7-12), 261230-004523-cc6e19 (seeds 13-18), 261230-004526-917225 (seeds 19-24), 261230-004531-8c566a (seeds 25-30), 261230-004535-824a47 (seeds 31-36), 261230-004538-f693a5 (seeds 37-42), 261230-004542-d9441d (seeds 43-48), 261230-004546-7b4caf (seeds 49-54), 261230-004550-584afc (seeds 55-60), 261230-004553-f64fdf (seeds 61-66), 261230-004558-f0e21a (seeds 67-72), 261230-004602-31db62 (seeds 73-78), 261230-004605-6e9389 (seeds 79-84), 261230-004608-94558b (seeds 85-90), 261230-004612-e472fc (seeds 91-96), 261230-004616-e70983 (seeds 97-102), 261230-004621-04c344 (seeds 103-108), 261230-004625-83f140 (seeds 109-114), 261230-004629-e569ff (seeds 115-120), 261230-004633-4aea0e (seeds 121-126), 261230-004638-29b610 (seeds 127-132), 261230-004643-eaa8b4 (seeds 133-138), 261230-004647-31afce (seeds 139-144), 261230-004652-3efd8a (seeds 145-150), 261230-004656-241af0 (seeds 151-156), 261230-004701-a4e8aa (seeds 157-162), 261230-004706-0b2165 (seeds 163-168), 261230-004711-56ed8f (seeds 169-174), 261230-004715-d328be (seeds 175-180), 261230-004720-d65b33 (seeds 181-186), 261230-004724-664b45 (seeds 187-192), 261230-004728-f401f1 (seeds 193-198), 261230-004730-673cd5 (seeds 199-200).
+R2/R3 `kill -9`, 6 seeds a job, priority -1, after the host build: 261230-042846-c3380b (1-6), 261230-042848-be09ed (7-12), 261230-042851-feee8b (13-18), 261230-042853-f5850d (19-24), 261230-042856-3fafcb (25-30), 261230-042858-a24cbe (31-36), 261230-042901-819afa (37-42), 261230-042903-bb1de8 (43-48), 261230-042906-041360 (49-54), 261230-042908-6113d6 (55-60), 261230-042910-5dc4cf (61-66), 261230-042913-e90622 (67-72), 261230-042915-41d40a (73-78), 261230-042918-6b05c8 (79-84), 261230-042920-28644b (85-90), 261230-042923-f893a0 (91-96), 261230-042925-2d085d (97-102), 261230-042928-569ec5 (103-108), 261230-042930-7395a8 (109-114), 261230-042933-d85f91 (115-120), 261230-042935-4a97c7 (121-126), 261230-042937-b3e3f2 (127-132), 261230-042940-44b566 (133-138), 261230-042942-002734 (139-144), 261230-042945-e1e042 (145-150), 261230-042947-38919b (151-156), 261230-042950-9aa1e9 (157-162), 261230-042953-7f082f (163-168), 261230-042955-4b7217 (169-174), 261230-042958-218e6a (175-180), 261230-043000-241fe9 (181-186), 261230-043003-af752f (187-192), 261230-043005-99cb36 (193-198), 261230-043008-eef35d (199-200).
 
-R2/R3 `SIGSTOP`, 6 seeds a job, priority -1: 261230-004733-5a3419 (seeds 1-6), 261230-004736-34d5d4 (seeds 7-12), 261230-004739-66b017 (seeds 13-18), 261230-004742-9715aa (seeds 19-24), 261230-004745-108f5b (seeds 25-30), 261230-004748-382e1c (seeds 31-36), 261230-004750-230129 (seeds 37-42), 261230-004753-ccd516 (seeds 43-48), 261230-004756-1dc267 (seeds 49-54), 261230-004758-3d52c0 (seeds 55-60), 261230-004801-99e5bc (seeds 61-66), 261230-004804-afa28f (seeds 67-72), 261230-004807-d17ba2 (seeds 73-78), 261230-004810-adc072 (seeds 79-84), 261230-004812-837069 (seeds 85-90), 261230-004815-947cad (seeds 91-96), 261230-004817-66a22a (seeds 97-102), 261230-004820-39edb9 (seeds 103-108), 261230-004822-a6aa21 (seeds 109-114), 261230-004825-90854a (seeds 115-120), 261230-004828-0fd5ae (seeds 121-126), 261230-004831-e4c266 (seeds 127-132), 261230-004834-eae6bf (seeds 133-138), 261230-004837-1ec7ac (seeds 139-144), 261230-004840-62246f (seeds 145-150), 261230-004843-3f2b81 (seeds 151-156), 261230-004846-92dc01 (seeds 157-162), 261230-004848-158dda (seeds 163-168), 261230-004851-688f04 (seeds 169-174), 261230-004853-5723e9 (seeds 175-180), 261230-004856-1a6719 (seeds 181-186), 261230-004858-f7315f (seeds 187-192), 261230-004900-22b0a1 (seeds 193-198), 261230-004902-92a85e (seeds 199-200).
+R2/R3 `SIGSTOP`, 6 seeds a job, priority -1, after the host build: 261230-043010-e552da (1-6), 261230-043013-18dadd (7-12), 261230-043015-cd6af4 (13-18), 261230-043017-f47b77 (19-24), 261230-043020-fcf60b (25-30), 261230-043022-4702b2 (31-36), 261230-043025-fc1791 (37-42), 261230-043027-7ffb5e (43-48), 261230-043029-d9ad48 (49-54), 261230-043032-c636fe (55-60), 261230-043034-5da482 (61-66), 261230-043036-3258a2 (67-72), 261230-043039-6fc2b3 (73-78), 261230-043041-08b51e (79-84), 261230-043043-d97aa6 (85-90), 261230-043045-f24cc6 (91-96), 261230-043048-e95f32 (97-102), 261230-043050-84e9ac (103-108), 261230-043052-ee0481 (109-114), 261230-043055-646c41 (115-120), 261230-043057-8f0e47 (121-126), 261230-043059-af17d0 (127-132), 261230-043101-f78903 (133-138), 261230-043104-16e305 (139-144), 261230-043106-db82c5 (145-150), 261230-043108-994e8c (151-156), 261230-043111-f7b84a (157-162), 261230-043113-193170 (163-168), 261230-043115-4d01ab (169-174), 261230-043118-5e0a04 (175-180), 261230-043120-9adae7 (181-186), 261230-043123-2bc81f (187-192), 261230-043125-72d4fd (193-198), 261230-043127-3b93cb (199-200).
 
-R2 VM power loss, one seed a job, priority -1: 261230-004327-97d9a8 (seed 1), 261230-004330-08bf79 (seed 2), 261230-004332-895589 (seed 3), 261230-004334-dc216a (seed 4), 261230-004337-22f7b7 (seed 5), 261230-004339-1c76d1 (seed 6), 261230-004341-c15291 (seed 7), 261230-004343-0099e5 (seed 8), 261230-004346-15e91b (seed 9), 261230-004348-b610e0 (seed 10), 261230-004350-10d46d (seed 11), 261230-004353-e298e6 (seed 12), 261230-004355-9154fc (seed 13), 261230-004357-ca25bf (seed 14), 261230-004400-68fc8b (seed 15), 261230-004402-ca2df4 (seed 16), 261230-004404-762fe2 (seed 17), 261230-004407-32bd51 (seed 18), 261230-004409-d086cf (seed 19), 261230-004411-e94f66 (seed 20).
+R2 VM power loss, one seed a job, priority -1, after the Linux build: 261230-043152-939fc3 (seed 1), 261230-043156-e6cb4b (seed 2), 261230-043200-6a6893 (seed 3), 261230-043204-10a73f (seed 4), 261230-043207-8f5511 (seed 5), 261230-043211-31c8ac (seed 6), 261230-043215-7ad31e (seed 7), 261230-043218-092603 (seed 8), 261230-043222-cf554e (seed 9), 261230-043226-ebf958 (seed 10), 261230-043230-a4dc29 (seed 11), 261230-043234-6ad07a (seed 12), 261230-043238-d7b04c (seed 13), 261230-043241-34bff9 (seed 14), 261230-043245-4da9e5 (seed 15), 261230-043249-4a740d (seed 16), 261230-043252-07ef3d (seed 17), 261230-043256-0171f0 (seed 18), 261230-043300-8a54ce (seed 19), 261230-043303-5626e6 (seed 20).
 
-R9 fuzz, priority -1: 261230-005842-b90a99 (`fuzz_rpc_methods` part 1), 261230-005854-95f20b (`fuzz_index_pattern` part 1), 261230-005907-d748ce (`consensus_fuzz_rpc` part 1), 261230-005942-af0573 (`fuzz_rpc_methods` part 2), 261230-005944-c02d05 (`fuzz_rpc_methods` part 3), 261230-005946-5c8857 (`fuzz_rpc_methods` part 4), 261230-005948-1c6c10 (`fuzz_rpc_methods` part 5), 261230-005950-1f1da3 (`fuzz_index_pattern` part 2), 261230-005952-6a5ee1 (`fuzz_index_pattern` part 3), 261230-005954-3b53bc (`fuzz_index_pattern` part 4), 261230-005957-2b1cad (`fuzz_index_pattern` part 5), 261230-005959-fc4bd7 (`consensus_fuzz_rpc` part 2), 261230-010001-765643 (`consensus_fuzz_rpc` part 3).
+R2/R3 partitions on 3 VMs, 5 seeds a job, priority -1: 261230-043307-25a4f0 (seeds 1-5, after the Linux build), then,
+after it: 261230-043310-96bc59 (6-10), 261230-043318-06a655 (11-15), 261230-043327-b4a655 (16-20), 261230-043332-a5ead1 (21-25), 261230-043335-945f3f (26-30), 261230-043339-7211b4 (31-35), 261230-043343-c8ebcf (36-40), 261230-043346-b211e8 (41-45), 261230-043350-91b359 (46-50), 261230-043353-3dbe30 (51-55), 261230-043357-df563a (56-60), 261230-043401-aef0cb (61-65), 261230-043406-2cc6e0 (66-70), 261230-043411-66fedd (71-75), 261230-043416-36cf27 (76-80), 261230-043421-9353c0 (81-85), 261230-043427-f7ae43 (86-90), 261230-043433-1faa9c (91-95), 261230-043439-18ccfa (96-100), 261230-043445-aa20ec (101-105), 261230-043451-ed27b5 (106-110), 261230-043458-433011 (111-115), 261230-043504-0da012 (116-120), 261230-043509-0bafbf (121-125), 261230-043515-15961a (126-130), 261230-043521-bcb290 (131-135), 261230-043528-b819a3 (136-140), 261230-043533-3d44a8 (141-145), 261230-043539-ae126d (146-150), 261230-043544-3d7cab (151-155), 261230-043550-56785a (156-160), 261230-043554-ebf52c (161-165), 261230-043559-b95af9 (166-170), 261230-043604-6c314d (171-175), 261230-043609-f6f77d (176-180), 261230-043614-efd84c (181-185), 261230-043619-e2f7d6 (186-190), 261230-043624-3c431d (191-195), 261230-043628-baf429 (196-200).
 
-The partition tier on 3 VMs (`gate.sh vm-faults --tier partition`, 5 seeds a job, 40 jobs) is held until
-261230-003937-4b56d3 shows `GuestCluster` driving guests.
+R9 fuzz, priority -1: 261230-043700-29bd09 (`fuzz_rpc_methods` part 1), 261230-043704-21a3b7 (`fuzz_rpc_methods` part 2), 261230-043708-9be12a (`fuzz_rpc_methods` part 3), 261230-043713-7e1487 (`fuzz_rpc_methods` part 4), 261230-043717-95445c (`fuzz_rpc_methods` part 5), 261230-043725-b1ed6d (`consensus_fuzz_rpc` part 1), 261230-043730-b4f34e (`consensus_fuzz_rpc` part 2), 261230-043735-4d2052 (`consensus_fuzz_rpc` part 3).
+
+Round 1's jobs (at Xapiand:2efe4c7df, keyed by the whole tree) are superseded by these: the host build
+261230-004504-60cad8 and kill9 seeds 1-6 261230-004516-1949b0 passed (6 seeds, 4,762 to 10,260 writes each,
+0 violations, digests equal); the Linux build 261230-003926-11b6ac ran out of memory (g++ killed at `-j4` in
+the 6 GiB VM, attempts 2 and 3, after attempt 1's apt and cold build reached its 30-minute deadline); the
+stale-journal probe 261230-003941-e8d2b1 looked for `.xapiand/journal`, which master no longer has; the fuzz
+build 261230-004422-5d40eb failed to link `fuzz_index_pattern` (R9); the rest were skipped behind those or
+queued.
 
 ## Findings
 

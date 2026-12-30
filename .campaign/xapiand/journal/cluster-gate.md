@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: ready for review
+State: waiting on jobs 261230-042833-8f1a7b 261230-042834-405cb1 261230-043748-d78774 261230-043148-aac732 261230-043740-3ab75d 261230-043656-9f1879 261230-043721-0af286 (and the priority -1 queue in docs/gates/cluster-release.md "Jobs")
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,53 +17,66 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   gate_vm.py (GuestCluster: checklist and faults on VMs), gate_linux.sh (Linux build in document-gate's VM),
   gate_stalejournal_probe.py (copy of job 261124-220619-fb40f3's script). Smoke under quiet light (host binary of
   another slot, harness only): kill9 seed 1, 20 s: ok, 4,642 writes, 6 leaderships, digests equal, 0 violations.
+- Round 2 (2026-12-30): root-caused round 1's failures. Stale-journal probe: the journal is `.xapiand/groups` plus
+  `.xapiand/groups.replicas` on master; fixed, local run at Xapiand:2efe4c7df's binary refuses (exit 65), 27 files
+  outside the journal byte-equal, refusal text misleading (F3). Linux build: OOM (g++ killed at -j4 in 6 GiB);
+  gate_linux.sh starts 10 GiB, -j by memory, retries resume. F1 reproduced and root-caused
+  (`src/database/shard_group.cc:1111-1128`). gate.sh: host, bin, fuzz-build, fuzz, consensus-fuzz-build,
+  consensus-fuzz; builds keyed by input trees. Merged master (Xapiand:fdcbc10db, src/database/schema/index.cc).
+  Queued round 2 at Xapiand:2be9db932, every job `--inputs`-scoped (report "Jobs").
 
 ## Next
 
-1. Read the round's jobs; write each row's result into docs/gates/cluster-release.md (a .md edit voids no job).
-2. When 261230-003937-4b56d3 shows GuestCluster driving guests: queue the partition tier, `gate.sh vm-faults
-   --tier partition --seeds A-B --bin <linux build>` as 40 light jobs of 5 seeds, priority -1, --cpus 6.
-3. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
+1. Read the round's jobs into docs/gates/cluster-release.md's rows (a .md edit voids no job).
+2. If the partition canary 261230-043307-25a4f0 fails on the harness, fix `gate_faults.py --vm` (its 39 followers
+   skip behind it) and resubmit the tier.
+3. After master's `fuzz_index_pattern` line (Blocked on 2): `gate.sh fuzz-build fuzz_index_pattern` and 5 parts.
+4. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
 
 ## Blocked on
 
-Lead: F2, the quest's `cluster` check runs `harness/run_all.sh cluster` (unknown layer, exit 2, job
-261230-003907-7ca8ce); `cluster` replaced it with `run.sh check --nodes 3` and `5`. A1's process rows run that
-command as 261230-010415-c4925d. Lead: R4 needs a seed-range option in strata's group_sim_test (report "R4").
-Lead (no cancel here): 261230-004422-5d40eb and 261230-004423-b069ef are void fuzz builds (they build into
-their own fresh checkout, which no later job reads); cancel them. Their replacements are c651c4 and 754f14.
+1. Lead, F1 (product, a quest): linearizable get-by-id answers 500 "consensus call rejected": `caught_up`
+   (`src/database/shard_group.cc:1111-1128`) does not map `consensus::rejected`, as `read_caught_up` (`:813-819`)
+   does. Repro 261230-010240-48df13: 201 of 471 linearizable reads 500, 144 before the first fault, all nodes.
+   Recommend: map NotLeader/NotReady to `NotLeader`, others to `engine::Error(refusal_kind)`, with a test.
+2. Lead, master CMake (outside my file set): `CMakeLists.txt:1993-1995`, `fuzz_index_pattern` lacks
+   `"${PROJECT_SOURCE_DIR}/src/index_pattern.cc"` (`fuzz_index_expand` at `:2000-2002` has it). Round 1's
+   261230-005624-c651c4 builds it and fails the same way; round 2's fuzz build leaves it out.
+3. Lead, F3 (product, a quest): a stale journal is refused with the legacy-layout text and remedy
+   (`src/cluster/membership_root.cc:1307-1313`: `holds(legacy_root_group)` is true on every current directory with
+   an index). Recommend: also require `!groups_.holds(Groups::root_group)`, and name the journal behind otherwise.
+4. Lead (no cancel here): round 1's queue is superseded by round 2's; any not cancelled by the head move, cancel:
+   261230-010415-c4925d, 261230-005624-c651c4 and its 10 fuzz jobs, 261230-005625-754f14 and its 3 consensus fuzz
+   jobs (they ran in consensus's repository, so they count for no criterion; round 2 runs them in Xapiand with
+   `--ref CONSENSUS`).
+5. R4 (strata group_sim_test seed range) stays with the lead (answered).
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
+Jobs prove criteria by their tags (`--for A1`). Round 2's ids are in docs/gates/cluster-release.md "Jobs".
 
 | Criterion | Evidence |
 |---|---|
-| A1 | processes 261230-010415-c4925d; VMs 261230-003937-4b56d3 (after the Linux build 261230-003926-11b6ac) |
-| A2 | 68 process jobs and 20 power-loss jobs, priority -1, listed in docs/gates/cluster-release.md "Jobs"; partitions held (Next 2) |
-| A3 | the same process jobs (gate_faults.py checks leaders per term and digests) |
+| A1 | processes 261230-043748-d78774 (the `cluster` check); VMs 261230-043148-aac732 (after the Linux build 261230-042834-405cb1) |
+| A2 | 68 process jobs 261230-042846-c3380b to 261230-043127-3b93cb, 20 power-loss jobs from 261230-043152-939fc3, partitions 261230-043307-25a4f0 and 39 after it (report "Jobs") |
+| A3 | the same process and partition jobs (gate_faults.py checks leaders per term and digests) |
 | A4 | not runnable: group_sim_test takes no seed range (report "R4"); group-heal's 261123-161744-632918 is at strata:04e52312, pin is b0d2321f |
 | A5 | not run: harness missing (report "R5, R8, R10") |
 | A6 | needs a rerun under load: cluster's A6 jobs at Xapiand:63b37b04e, none under the consensus-fetch-macos load |
 | A7 | never run: no T11/T12/Q14 job exists (261124-160825-6198e5 and -b2b5ef are RESTORE A/B/A at rf = 1 only) |
 | A8 | not run: alpha.11 Linux build and the ingest/search/agg driver missing |
-| A9 | fuzz 13 jobs, priority -1, after builds 261230-005624-c651c4 and 261230-005625-754f14; sanitizers: CI |
+| A9 | fuzz 261230-043700-29bd09, 261230-043704-21a3b7, 261230-043708-9be12a, 261230-043713-7e1487, 261230-043717-95445c (shard RPC), 261230-043725-b1ed6d, 261230-043730-b4f34e, 261230-043735-4d2052 (RPC lane); index patterns blocked (Blocked on 2); sanitizers: CI |
 | A10 | not run: samplers missing |
 | A11 | D113 (PLAN.md): Q4 is 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
 | A12 | docs/gates/cluster-release.md |
-| A13 | pins: strata b0d2321f contains strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261230-003941-e8d2b1 |
+| A13 | pins: strata b0d2321f contains strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261230-043740-3ab75d |
 
-Examined, not evidence: 261230-003907-7ca8ce (F2, exit 2); 261230-004027-342b9a and the first 68 A2 jobs
-261230-004036 to -004318 (skipped: their --after was the failed check, and they read a build directory a fresh
-checkout lacks; replaced by 261230-004516 to -004902).
+Examined, not evidence (round 1, report "Jobs" last paragraph): 261230-003907-7ca8ce (F2, exit 2), 261230-003926-11b6ac
+(Linux build: deadline, then OOM), 261230-003941-e8d2b1 (probe path), 261230-004422-5d40eb (fuzz link),
+261230-004516-1949b0 (kill9 seeds 1-6 passed at 2efe4c7df, superseded), 261230-004504-60cad8 (host build),
+261230-010240-48df13 (F1 repro), 261230-004423-b069ef (cancelled), the skipped 261230-004027 to -004411.
 
-Findings: F1, linearizable get-by-id answers 500 "consensus call rejected" (report "Findings"; repro
-261230-010240-48df13).
+Findings: F1, F3 (report "Findings"); F2 resolved by the lead.
 
 ## Result
 
@@ -78,3 +91,10 @@ docs/gates/cluster-release.md (rows, procedures, jobs, findings); harness/cluste
    member traffic.
 3. VM formation is multicast plus node 1's token, no seed (GATE_VM_FORMATION=seed for the other path).
 4. One node faulted at a time (a minority of 3); nodes log at --verbosity 3 so R3 sees "leads its group in term".
+5. The probe's journal is `.xapiand/groups` and `.xapiand/groups.replicas` (the replica list is `<journal>.replicas`,
+   journal-durability.md): an operator's journal backup takes both. "Every file byte-equal" is every file outside
+   those two.
+6. Every round 2 job is `--inputs`-scoped and its builds keyed by input trees, so harness edits elsewhere (R5, R8,
+   R10 work) do not void the 200-seed tiers. The partition tier's first job is a canary the other 39 run after.
+7. The fuzz build leaves `fuzz_index_pattern` out until master links it; the consensus fuzz runs in Xapiand with
+   `--ref CONSENSUS=consensus@1f288fc1`, each part in its own directory (rpc_fuzz.sh writes its log there).
