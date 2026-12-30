@@ -167,12 +167,11 @@ Sizing the blocks for the small zone is worse, not better. A probe (`fp2.c` in t
 generation later, so two are live, beside mixed 1-96 KiB churn) peaks at 26.6 MiB with 64 KiB blocks and at
 63.3-74.4 MiB with 8, 16, 31 and 32 KiB ones.
 
-The fix (Xapiand:7311eadd5) reuses the blocks. A released region's 64 KiB blocks become spares, process-wide, which
-the next region of any indexer takes before the heap. After every release the spares are at most the live
-regions' bytes (`Region::live_bytes`), so with no region live none are kept; a block of its own (an allocation past
-64 KiB) goes back to the heap. Under ASan a spare is poisoned, so a use after its region's release still reports.
-`tests/test_handler_region.cc` checks the reuse (the same blocks, no new heap block), the bound and its trim; its
-mutant (every block back to the heap, Xapiand:300186cab) fails it.
+A fix was tried, measured and reverted (Xapiand:fdbf7ee12): it moves the peak within noise, and the gap is bytes in
+use, not freed blocks (below). It reused the blocks (Xapiand:7311eadd5): a released region's 64 KiB blocks became spares, process-wide, which
+the next region of any indexer took before the heap, at most the live regions' bytes after every release. Its test
+(`tests/test_handler_region.cc`, failed by the mutant Xapiand:300186cab) went with the revert, and its spares lock
+failed CI's `async_check --strict`.
 
 Measured, C-wiki 50,000, 7 rounds rotated, speed-floor's driver with its latency pass:
 
@@ -182,12 +181,12 @@ Measured, C-wiki 50,000, 7 rounds rotated, speed-floor's driver with its latency
 | the Region fix 7311eadd5 | 153.8-166.2 (160.9) | 11,781-12,546 (12,353) | 0.402-0.476 (0.462) | 0.685-0.777 (0.742) | same job |
 | e5864abe0 | 136.9-151.8 (141.2) | 10,385-11,458 (11,230) | 0.428-0.524 (0.468) | 0.758-1.257 (0.813) | 261230-042856-b84da6 (exclusive) |
 | master 18e1e8e48 | 157.6-173.1 (163.6) | 11,781-12,502 (12,222) | 0.412-0.482 (0.444) | 0.707-0.852 (0.768) | same job |
-| head 5565920c8 (the Region fix, msgpack 6893226) | 151.6-171.9 (157.5) | 11,700-12,555 (12,264) | 0.409-0.506 (0.447) | 0.715-0.890 (0.768) | same job |
+| 5565920c8 (the Region fix, msgpack 6893226) | 151.6-171.9 (157.5) | 11,700-12,555 (12,264) | 0.409-0.506 (0.447) | 0.715-0.890 (0.768) | same job |
 
-Paired by round: the Region fix against master, footprint 0.922-1.063 (median 1.012), docs/s 1.009; head against
+Paired by round: the Region fix against master, footprint 0.922-1.063 (median 1.012), docs/s 1.009; 5565920c8 against
 master, footprint 0.947-1.022 (0.960), docs/s 0.981-1.066 (0.992), p50 1.031, p99 0.995; e5864abe0 against master,
 footprint 0.865, docs/s 0.872-0.973 (0.917). The Region fix alone moves the peak within noise, the pin about 4%:
-head's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median, **so A2 is not met**, and
+5565920c8's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median, **so A2 is not met**, and
 e5864abe0 indexes 8% slower than master. Peak RSS is level in every arm (medians 402.5-409.4 MiB).
 
 ### What the remaining gap is
@@ -210,3 +209,46 @@ About 80 MiB of either peak is freed pages malloc keeps dirty. The gap stays (15
 it is bytes in use at the peak, not the allocator's retention: no reuse or trim of the Region's freed blocks can close
 it, which matches the Region fix's 1.012 above. docs/s in this light run is too noisy to price the madvise (head
 paired 0.950, 0.638-1.206).
+
+### Giving freed pages back, priced
+
+An experiment (Xapiand:41685a85c, ref `refs/exp/footprint-residue/relief`, not for landing) calls
+`malloc_zone_pressure_relief` after a Region's release, at most once per `XAPIAND_EXP_RELIEF_MS` (0, 250, 1000).
+It gives back every zone's freed pages, not only the Region's. Exclusive job 261230-080259-89ce91, 5 rounds, loads
+only, medians:
+
+| Arm | Peak footprint MiB | docs/s | Paired vs head: footprint | docs/s |
+|---|---|---|---|---|
+| head 5565920c8 | 148.7-177.8 (163.4) | 11,361-12,264 (11,592) | | |
+| e5864abe0 | 136.9-147.4 (142.2) | 10,195-11,295 (10,935) | 0.871 | 0.930 |
+| relief, every release (0 ms) | 83.6-98.1 (86.8) | 8,462-10,570 (10,416) | 0.550 | 0.852 |
+| relief, at most every 250 ms | 140.4-153.1 (151.3) | 10,071-11,429 (11,012) | 0.913 | 0.951 |
+| relief, at most every 1,000 ms | 147.5-164.7 (154.1) | 9,789-11,927 (11,158) | 0.975 | 0.963 |
+
+Relief at every release halves the peak, well below e5864abe0's, for 15% of docs/s; spaced to 250 ms it keeps about
+a third of that saving for 5%. Peak RSS rises with relief (medians 515.6-523.5 MiB against 411.0). It is a
+speed-for-memory policy over all of malloc, not a fix of the gap, which is bytes in use.
+
+### Where the gap's bytes are
+
+MSL probe 261230-071348-e665f7 (`MallocStackLogging=lite`, e5864abe0, master and 5565920c8, 2 rounds, snapshots
+every 2-3 s): live MiB by the innermost Xapiand frame, the mean of the rounds, at each arm's peak-footprint snapshot
+and the maximum over the run. The probe slows the server and samples the peak at different load phases, so a row is
+good to about 2 MiB. Total live at the peak snapshot is 140.0 MiB at e5864abe0 and 156.8 at head, 5565920c8 (+16.8), against
+the 15.5-18.4 MiB gap measured without the probe.
+
+| Site | Zone | e5864abe0 peak | head peak | +/- | e5864abe0 max | head max | +/- | Introduced |
+|---|---|---|---|---|---|---|---|---|
+| Pending documents: e5864abe0's `StrataDocument::intern`, `add_posting`, `append_write`; head's `Region::block` (with 3.1 of `intern` and `add_posting`) | small, tiny -> medium | 15.3 | 24.8 | +9.5 | 21.6 | 31.0 | +9.4 | S3, Xapiand:f26cd00ee..a9e1c7603 (f26cd00ee, de12a2285, 908c7f7bc, a9e1c7603; `src/database/handler.{h,cc}`) |
+| A map's index pool, `MsgPack::_init_map` | tiny -> small | 4.1 | 7.5 | +3.4 | 5.7 | 9.5 | +3.8 | msgpack pin c3a7b36 (Xapiand:43078e009; msgpack:6f010cc, one pool per map); the 6893226 pin leaves it (master 7.4) |
+| The request body's zone: `shared_ptr<msgpack::zone>`, then `MsgPack::Body::zone` | small | 14.0 | 15.7 | +1.7 | 18.6 | 19.9 | +1.3 | the same pin (msgpack:be670d6, decode into a caller's zone); level in job 261229-224449-abafa4 |
+| One turn's record buffer, `TurnLog::stage` (a doubled vector) | medium | 1.2 | 2.2 | +1.0 | 1.2 | 2.2 | +1.0 | the journal pin is the same (9e507b4); head's turns carry more bytes |
+| `MsgPack::MsgPack`, asio's `do_run_one`, `BlockingScheduler::drive`, `ShardApplication::transaction` | medium, small | 1.5 | 4.4 | +2.9 | | | | spread over the range |
+| The index builders: strata's `basic_index`, prospect's `chunked` | medium, small | 29.3 | 38.9 | +9.6 | 40.5 | 38.9 | -1.6 | phase, not size: the run's maxima match |
+| Journal file maps, `PosixFile::map` | file-backed, outside the footprint | 16.1 | 7.0 | -9.2 | 54.0 | 35.6 | | |
+
+The pending documents carry most of the gap. e5864abe0 held 15.3 MiB of them in small and tiny allocations, freed
+document by document; S3's Region holds 21.7 MiB of 64 KiB medium blocks for the same pending bound
+(`PENDING_BYTES`, 8 MiB per shard, both commits). Its bump allocation frees nothing until the generation is applied,
+so a document's dropped buffers and each lease's tail likely stay in its blocks where e5864abe0 gave them back (not
+counted separately). The map pools are the second site, the rest under 2 MiB each.
