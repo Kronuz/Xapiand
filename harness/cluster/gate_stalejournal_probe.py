@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+# Durability review of journal-replaces-wal, round 3 (Xapiand:98ea84a70), J2's class: a group whose journal is behind
+# its index. J2's fix refuses an index whose group the journal does not hold (status none or lost); it does not compare
+# the journal's log with strata's applied head. Here the journal is put back from a copy taken after an earlier clean
+# stop, as J2's refusal advises ("restore the journal"), so the journal holds the group, but at an older bundle and log
+# than the index has applied.
+#   1. b1 (300 KiB stored blob), j1, COMMIT, clean stop; copy .xapiand/journal aside (an operator's backup)
+#   2. b2 (another 300 KiB blob), j2, COMMIT, j3, clean stop
+#   3. put the copy back as .xapiand/journal; start; read j1-j3, b1, b2; write j4 (quorum), j5 (ack=none), b3; read b2
+#      again; COMMIT; read the new writes; restart and read everything once more
+# Usage: stalejournal_probe.py BIN WORKDIR; exit 1 unless the index refuses (touching no file of the index) or every
+# acknowledged write reads back byte-equal.
+import hashlib
+import http.client
+import json
+import os
+import random
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+BIN, WORK = sys.argv[1], sys.argv[2]
+KIB = 1024
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Node:
+    def __init__(self, data, name):
+        self.data = data
+        self.port = free_port()
+        self.log_path = os.path.join(WORK, name + ".log")
+        self.log = open(self.log_path, "ab")
+        self.proc = subprocess.Popen([BIN, "--port", str(self.port), "--name", "probestale", "--verbosity", "3", "-D", data], stdout=self.log, stderr=self.log)
+        self.up = False
+        for _ in range(240):
+            try:
+                self.call("GET", "/")
+                self.up = True
+                return
+            except Exception:
+                if self.proc.poll() is not None:
+                    return
+                time.sleep(0.25)
+
+    def call(self, method, path, body=None, ct="application/json", headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+        h = {"Content-Type": ct}
+        if headers:
+            h.update(headers)
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        try:
+            c.request(method, path, body=body, headers=h)
+            r = c.getresponse()
+            return r.status, r.read()
+        finally:
+            c.close()
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGTERM)
+            try:
+                self.proc.wait(120)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.log.close()
+        return self.proc.returncode
+
+    def grep(self, *words):
+        out = []
+        with open(self.log_path, "rb") as f:
+            for line in f:
+                s = line.decode("utf-8", "replace").rstrip()
+                if any(w.lower() in s.lower() for w in words):
+                    out.append(s)
+        return out
+
+
+def short(b, n=220):
+    return b[:n].decode("utf-8", "replace").replace("\n", " ")
+
+
+def snapshot(data):
+    out = {}
+    for root, dirs, files in os.walk(data):
+        rel = os.path.relpath(root, data)
+        if rel.split(os.sep)[:2] == [".xapiand", "journal"] or rel.startswith(os.path.join(".xapiand", "journal")) or rel.startswith("journal.bak"):
+            continue
+        for f in files:
+            p = os.path.join(root, f)
+            with open(p, "rb") as fh:
+                out[os.path.relpath(p, data)] = hashlib.sha256(fh.read()).hexdigest()[:16]
+    return out
+
+
+def doc(n, key):
+    st, b = n.call("GET", f"/p_stale/{key}", headers={"Accept": "application/json"})
+    if st != 200:
+        return st, short(b, 160)
+    obj = json.loads(b)
+    return st, obj.get("a")
+
+
+def blob(n, key):
+    st, b = n.call("GET", f"/p_stale/{key}", headers={"Accept": "application/octet-stream"})
+    return st, (b if st == 200 else short(b, 160))
+
+
+blobs = {k: random.Random(s).randbytes(300 * KIB) for k, s in (("b1", 1), ("b2", 2), ("b3", 3))}
+data = os.path.join(WORK, "stale")
+shutil.rmtree(data, ignore_errors=True)
+os.makedirs(data)
+journal = os.path.join(data, ".xapiand", "journal")
+backup = os.path.join(data, "journal.bak")
+acked = {}   # key -> expected: an int for a JSON document's "a", bytes for a blob
+
+n = Node(data, "stale1")
+assert n.up
+st, b = n.call("PUT", "/p_stale/", {"_settings": {"number_of_shards": 1}})
+s1, _ = n.call("PUT", "/p_stale/b1", blobs["b1"], ct="application/octet-stream")
+s2, _ = n.call("PUT", "/p_stale/j1", {"a": 1})
+s3, _ = n.call("COMMIT", "/p_stale/")
+print(f"  1. create {st}; b1 {s1}; j1 {s2}; COMMIT {s3}; SIGTERM exit {n.stop()}")
+acked.update({"b1": blobs["b1"], "j1": 1})
+shutil.copytree(journal, backup, symlinks=True)
+print(f"     copied the journal aside: {len(os.listdir(backup))} files")
+
+n = Node(data, "stale2")
+assert n.up
+s1, _ = n.call("PUT", "/p_stale/b2", blobs["b2"], ct="application/octet-stream")
+s2, _ = n.call("PUT", "/p_stale/j2", {"a": 2})
+s3, _ = n.call("COMMIT", "/p_stale/")
+s4, _ = n.call("PUT", "/p_stale/j3", {"a": 3})
+print(f"  2. b2 {s1}; j2 {s2}; COMMIT {s3}; j3 {s4}; SIGTERM exit {n.stop()}")
+acked.update({"b2": blobs["b2"], "j2": 2, "j3": 3})
+before = snapshot(data)
+
+shutil.rmtree(journal)
+shutil.copytree(backup, journal, symlinks=True)
+print("  3. put the journal copy back")
+n = Node(data, "stale3")
+lost = []
+refused_all = None
+if not n.up:
+    print(f"     the node did not start: exit {n.proc.returncode}; {[l[:200] for l in n.grep('journal')][-3:]}")
+    refused_all = True
+else:
+    reads = {}
+    for key in ("j1", "j2", "j3"):
+        reads[key] = doc(n, key)
+    for key in ("b1", "b2"):
+        reads[key] = blob(n, key)
+    shown = {k: (v[0], v[1] if not isinstance(v[1], bytes) else f"{len(v[1])} bytes, equal={v[1] == acked[k]}") for k, v in reads.items()}
+    print(f"     reads: {shown}")
+    w4, b4 = n.call("PUT", "/p_stale/j4", {"a": 4})
+    w5, b5 = n.call("PUT", "/p_stale/j5?ack=none", {"a": 5})
+    w6, b6 = n.call("PUT", "/p_stale/b3", blobs["b3"], ct="application/octet-stream")
+    print(f"     writes: j4 {w4} {short(b4) if w4 >= 300 else ''}; j5 at ack=none {w5} {short(b5) if w5 >= 300 else ''}; b3 {w6} {short(b6) if w6 >= 300 else ''}")
+    if w4 < 300:
+        acked["j4"] = 4
+    if w5 < 300:
+        acked["j5"] = 5
+    if w6 < 300:
+        acked["b3"] = blobs["b3"]
+    g2 = blob(n, "b2")
+    if isinstance(g2[1], bytes):
+        same_b2, same_b3 = g2[1] == blobs["b2"], g2[1] == blobs["b3"]
+        print(f"     GET b2 again: {g2[0]} {len(g2[1])} bytes, equal to b2={same_b2}, equal to b3={same_b3}")
+        if not same_b2:
+            lost.append(("b2 after b3's write", g2[0], "equal to b3" if same_b3 else "other bytes"))
+    else:
+        print(f"     GET b2 again: {g2[0]} {g2[1]}")
+    for key, v in reads.items():
+        if v[0] == 200 and v[1] != acked[key]:
+            lost.append((key + " at the first open", v[0], "other content"))
+    c, cb = n.call("COMMIT", "/p_stale/")
+    print(f"     COMMIT: {c} {short(cb) if c >= 300 else ''}")
+    after_writes = {k: (doc(n, k) if k.startswith("j") else blob(n, k)) for k in ("j4", "j5", "b3") if k in acked}
+    print(f"     the new writes read: {{{', '.join(f'{k}: {v[0]}' + ('' if not isinstance(v[1], bytes) else f' equal={v[1] == acked[k]}') for k, v in after_writes.items())}}}")
+    print(f"     SIGTERM exit {n.stop()}")
+    refused_all = all(v[0] >= 400 for v in reads.values()) and all(w >= 400 for w in (w4, w5, w6))
+    print(f"     refused every request: {refused_all}; refusals: {[l[:220] for l in n.grep('refuses', 'behind', 'holds no group')][:3]}")
+
+n = Node(data, "stale4")
+if n.up:
+    final = {}
+    for key, expected in acked.items():
+        got = doc(n, key) if key.startswith("j") else blob(n, key)
+        final[key] = got
+        if got[0] != 200 or got[1] != expected:
+            lost.append((key, got[0], f"{len(got[1])} bytes" if isinstance(got[1], bytes) else got[1]))
+    print(f"  4. after a restart, acknowledged writes not read back (with the first open's wrong reads): {lost}")
+    n.stop()
+else:
+    print(f"  4. the node did not start again: exit {n.proc.returncode}")
+after = snapshot(data)
+changed = sorted(k for k in before if k in after and before[k] != after[k])
+removed = sorted(k for k in before if k not in after)
+added = sorted(k for k in after if k not in before)
+print(f"  files outside the journal: changed {changed[:8]}, removed {removed[:8]}, added {added[:8]}")
+untouched = not changed and not removed and not [a for a in added if a.startswith("p_stale")]
+refused = bool(refused_all) and untouched
+served = not lost
+print(f"  refused with the index untouched: {refused}; every acknowledged write served: {served}")
+print(f"RESULT stalejournal: {'ok' if refused or served else 'FAIL'}")
+sys.exit(0 if refused or served else 1)

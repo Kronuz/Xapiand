@@ -1,0 +1,119 @@
+# The release's cluster gate
+
+The gate of `docs/design/cluster-release.md` section 7 (D117, D196), run once over the four landed cluster
+features: `group-heal` (strata:04e523125802), `placement` (strata:e9f0fafde62e), `journal-replaces-wal`
+(Xapiand:9c3ee442a) and `cluster` (Xapiand:04ccb164d). It builds nothing in the product: the gate's own runs
+are `harness/cluster/gate*`. The gated commit is the quest branch's head, master plus the gate's harness and
+this report; Xapiand pins strata b0d2321f and consensus 1f288fc1 there.
+
+Scope (A11, D113 Q4): 3 to 5 local QEMU VMs through `tools/vm/cluster.sh`, never AWS; R8 against the
+Xapian-era cluster; the 30- and 300-node rows after the release (D35).
+
+## Rows
+
+| Row | Target | Procedure | State |
+|---|---|---|---|
+| R1 Parity | Section 1's checklist, items 1 to 6 and the history check | `run.sh check` on 3 and 5 processes (the `cluster` check); `gate.sh vm-check 3` and `5` on VMs | Queued: see "R1" |
+| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | 200 seeded runs of 60 s per tier: `kill -9` and `SIGSTOP` on processes, partitions on 3 VMs (`gate_faults.py`); VM power loss, 20 runs (`harness/power_loss_check.sh`) | Queued, priority -1: see "R2 and R3" |
+| R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | With R2 |
+| R4 Simulation | 10^7 steps over 1,000 seeds, 3 and 5 voters, every fault class | `group-heal`'s simulator rows | Needs a budget option the simulator lacks: see "R4" |
+| R5 Failover | Write unavailability after a leader kill, p99 over 100 kills, against the old 300 s stall plus a 10 to 30 s election | 100 kills on 3 VMs | Not run: harness missing, see "R5, R8, R10" |
+| R6 Migration | `cluster`'s migration run (its A6) under the load that broke `detent:consensus-fetch-macos`, on macOS | `cluster`'s A6 jobs | Needs a rerun: see "R6" |
+| R7 The journal's cost | T11, T12 and Q14 (`journal-replaces-wal`'s measurements) | `exclusive` jobs on the macOS host | Never run: see "R7" |
+| R8 Against the Xapian-era cluster | Ingest (`ack=none`, `quorum` beside it), search and aggregation on the same 3 VMs, faster than v1.0.0-alpha.11 on every row | Five interleaved trials, `exclusive` jobs; the old cluster on the VM tier's multicast L2 | Not run: see "R5, R8, R10" |
+| R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Fuzz queued, priority -1: see "R9" |
+| R10 Scale statement | Per-group memory, descriptors, idle CPU at 10^4 groups per node; first-write latency; retained turn log; keepalives per second; the root's and a node's costs and index creations per second against index and shard counts | One `exclusive` job of at most 10 minutes per row, and the statement | Not run: see "R5, R8, R10" |
+| A11 Scope | Q4 | D113 | Decided: 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
+| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every index file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pins: yes. Probe queued |
+
+## R1
+
+The process rows are the quest's `cluster` check (`run.sh check --nodes 3` and `--nodes 5`), the same command
+`cluster` landed on (job 261216-070142-4d86f9 at Xapiand:63b37b04e, which 111 files of `src/`, `tests/cluster/`,
+`harness/cluster/` and `CMakeLists.txt` have changed since): it reruns at the gated commit.
+
+The VM rows run the same `checklist.py` with `gate_vm.py`'s `GuestCluster`: one node per guest, bound to its L2
+address 10.87.0.i, HTTP reached through an SSH forward, its data on the guest's disk. The nodes form the
+cluster over the L2's multicast with node 1's token and no seed, as an operator on one LAN does; faults signal
+the guest's process by its pid. The guests run a Linux build of the gated commit (`gate.sh linux`, built in
+document-gate's VM, the base image the guests boot, libstdc++ static).
+
+## R2 and R3
+
+`gate_faults.py`, one 60 s run per seed on a fresh 3-node cluster. Indexes `gate` (8 keys) and `gate_blobs` (4
+keys of 32 KiB stored blobs), one shard on every node. Three writers PUT unique values at the default `quorum`
+ack, one in five a blob; two readers get by id at `linearizable` and `prefix`; clients pick nodes outside the
+current fault. The nemesis faults one node at a time every 2 to 6 s, seeded. After healing, each key is read at
+`linearizable`, then at `prefix` on every node until it returns that value, and the nodes' digests compare. A
+seed passes on zero checker violations, equal digests and no group with two leaders in one term; a run whose
+logs hold no leadership line is a harness error, not a pass.
+
+Writes carry no `node` in the history: the node a client sends a write to may only forward it, so it is not
+the node that acknowledges it, and the checker's "a node never reads behind a `quorum` write it acknowledged"
+applies to the acknowledging node. The first smoke recorded the receiving node and the checker refused it: a
+restarted follower served its older snapshot after forwarding a newer write, which D4 allows (`prefix` is any
+replica's last refreshed snapshot).
+
+The partition tier runs on VMs only. A process-tier node dials its peers at the addresses they advertise, so
+the proxy mesh carries only the seed link and cannot cut member-to-member traffic; the guests' L2 cuts are
+`guest/net.py partition`, both directions.
+
+VM power loss is `harness/power_loss_check.sh`, one node on one guest, 20 seeds, each a job after the Linux
+build.
+
+## R4
+
+The criterion is design section 5's quest 7 budget: at least 10^7 steps over at least 1,000 seeds for 3 and 5
+voters. `group-heal` proved its own A5, a short budget per voter count (`suite.sh ^simulation_group_`, job
+261123-161744-632918 at strata:04e523125802), which Xapiand's strata pin b0d2321f has moved past (347 commits,
+70 files of `src/`, `sim/`, `test/group/` and `include/`). `group_sim_test ROW VOTERS` fixes its seeds in code
+(1 to 8 per row, `test/group/sim_test.cc:756`, `:1011`, `:1064`) and takes no seed range or step budget, so no
+job can run the gate's budget. It needs a seed-range argument in strata's `group_sim_test` (a strata quest for
+the lead); then 1,000 seeds per row and voter count, as light jobs of at most 15 minutes.
+
+## R6
+
+`cluster`'s A6 jobs (261216-065909-419e72, 065910-fbdf42, 065910-de65cd, 065910-a8a573, 065916-18a798,
+065913-259ee9, 065918-8a20a0, all at Xapiand:63b37b04e) passed on the macOS host, one of them with four
+instances in parallel. None ran under the load that broke `detent:consensus-fetch-macos` (the macOS x86_64
+runner's contention), and the code has changed since: it reruns at the gated commit under
+`harness/cluster/loaded.sh`'s lanes.
+
+## R7
+
+`journal-replaces-wal` named T11, T12 and Q14 as the lead's measurements (its restore task journal, "T11/T12 are
+the lead's measurements"); no job with those rows exists. The nearest, its like-for-like RESTORE A/B/A against
+master (261124-160825-6198e5 plain, 261124-160827-b2b5ef full), is a T12 at `rf = 1` only, at the quest's
+pre-landing code. All three run as `exclusive` jobs of at most 10 minutes; `harness/profile_bulk.sh --put` keeps
+the WAL baseline build (its ruling 22).
+
+## R9
+
+Sanitizers are CI's (ASan, TSan) at the gated commit. The fuzz hours, each split into four 15-minute light
+jobs of one worker:
+
+| Decoder | Target | Where |
+|---|---|---|
+| The RPC lane | `consensus_fuzz_rpc` (`fuzz/rpc_fuzz.sh`) | consensus at Xapiand's pin 1f288fc1 |
+| The shard RPC | `fuzz_rpc_methods` (`tests/cluster/`) | Xapiand, `-DFUZZ=ON` with Homebrew clang |
+| Index patterns | `fuzz_index_pattern` (`tests/`) | Xapiand, `-DFUZZ=ON` |
+
+`cluster` landed with the `FUZZ=ON` build waived for pre-existing CMake defects (`fuzz_index_pattern` lacking
+`index_pattern.cc`, hunt Xapiand:b80da4c95 and Xapiand:34da5d6b2); a build failure here is that defect, the
+lead's.
+
+## R5, R8, R10
+
+| Row | Needs | Harness |
+|---|---|---|
+| R5 | 3 VMs; 100 leader kills, each a kill, an election and a first `quorum` write through a survivor (about 15 to 25 s), so 4 `exclusive` jobs of 10 minutes, 25 kills each | Missing: a timing loop on `gate_vm.py`'s `GuestCluster` (kill the group's leader, then PUT through a survivor every 50 ms until one is acknowledged) |
+| R8 | 3 VMs (the same guests); the final Xapian release v1.0.0-alpha.11 (D195, tag `v1.0.0-alpha.11`) built for Linux in document-gate's VM with its Xapian dependency; five interleaved trials per row, one `exclusive` job of at most 10 minutes per trial pair | Partial: the VM tier's multicast L2 exists and section 1 cites the old cluster's discovery; missing are an ingest/search/aggregation driver that runs against both clusters on the guests, and the alpha.11 Linux build |
+| R10 | One process node with 10^4 groups (no VMs), plus 3 to 5 VMs for keepalives against the node count; one `exclusive` job of at most 10 minutes per row, about 10 rows | Partial: `harness/cluster/start_store_bench.cc` (the start store per index) and `found_bench.cc` (founds per second) exist; the per-group memory, descriptor and idle-CPU sampler, the turn-log census and the keepalive counter are missing; `placement`'s root-cost rows live in strata's placement tests |
+
+## Findings
+
+None yet.
+
+## Verdict
+
+Pending: the rows above.
