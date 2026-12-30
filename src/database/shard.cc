@@ -2415,6 +2415,9 @@ Shard::storage_get_stored(const Locator& locator)
 
 	std::string value;
 	co_await ready();
+	if (auto* group = endpoint().group()) {
+		co_await ::readable(*group, bound.deadline(), cancel);   // the volume holds every record the index names
+	}
 	co_await endpoint().chores->run(engine::ChoreClass::query, [&] { value = endpoint().storage_read_blocking(locator); });
 	co_return value;
 }

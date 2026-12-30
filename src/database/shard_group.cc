@@ -46,6 +46,7 @@
 #include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::Error, engine::errc
+#include "engine/host.h"           // for engine::sleep_for
 #include "engine/strata/document.h"  // for engine::strata::read_log_form, engine::strata::set_value
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/strata/shard.h"   // for engine::strata::append_logged
@@ -1138,6 +1139,29 @@ caught_up(ShardGroup& shard_group, task::cancel_token cancel)
 	co_await task::schedule_on{home};
 	if (error) {
 		std::rethrow_exception(error);
+	}
+}
+
+
+task::task<void>
+readable(ShardGroup& shard_group, std::chrono::steady_clock::time_point deadline, task::cancel_token cancel)
+{
+	// The group offers readable() and no waiter: only a reopen's replay holds it false, so the rare read that meets it
+	// polls, one atomic load a millisecond.
+	constexpr auto poll = std::chrono::milliseconds(1);
+	auto& group = shard_group.group;
+	while (!group.readable()) {
+		if (cancel.requested()) {
+			throw task::cancelled{};
+		}
+		if (group.damaged()) {
+			throw engine::Error(engine::errc::corrupt, group.damage_reason());
+		}
+		if (std::chrono::steady_clock::now() >= deadline) {
+			throw engine::Error(engine::errc::not_available, "The shard's replica here replays its log (applied through " +
+				std::to_string(group.applied()) + "): its stored blobs are not readable yet");
+		}
+		co_await engine::sleep_for(poll);
 	}
 }
 

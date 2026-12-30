@@ -24,6 +24,7 @@
 
 #include <array>                   // for std::array
 #include <atomic>                  // for std::atomic
+#include <chrono>                  // for std::chrono::steady_clock
 #include <cstddef>                 // for std::size_t
 #include <functional>              // for std::function
 #include <cstdint>                 // for std::uint64_t
@@ -390,6 +391,12 @@ std::function<task::task<strata::group::answer>(std::string entry, strata::group
 // linearizable read's barrier (D4), and what a write prepared after an `ack=none` write waits for (D3). The group's
 // quorum probe ends at `cancel` (task::cancelled): the caller's bound made a token.
 task::task<void> caught_up(ShardGroup& shard_group, task::cancel_token cancel);
+
+// Awaits, on the caller's scheduler, until the replica is readable (strata::group::readable): its replay reached
+// strata's durable head, so every stored blob the index names is in its volume (replication-group.md, "Recovery"
+// step 4). A damaged replica raises its damage (errc::corrupt); one not readable by `deadline`, errc::not_available;
+// `cancel`, task::cancelled.
+task::task<void> readable(ShardGroup& shard_group, std::chrono::steady_clock::time_point deadline, task::cancel_token cancel);
 
 // The term this replica leads its group in (0 when it does not) and the leader its driver knows, read on the loop.
 struct Leadership {
