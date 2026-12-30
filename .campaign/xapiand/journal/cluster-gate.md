@@ -24,6 +24,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (`src/database/shard_group.cc:1111-1128`). gate.sh: host, bin, fuzz-build, fuzz, consensus-fuzz-build,
   consensus-fuzz; builds keyed by input trees. Merged master (Xapiand:fdcbc10db, src/database/schema/index.cc).
   Queued round 2 at Xapiand:2be9db932, every job `--inputs`-scoped (report "Jobs").
+- Harness fix (2026-12-30, lead's urgent assignment): port exhaustion. Each harness request opened its own HTTP
+  connection (one TIME_WAIT each); kill9 jobs 261230-042851-feee8b and -042853-f5850d died on it (`asyncio
+  start_server` could not bind 127.0.0.1:0). Xapiand:1b97092e6: `cluster.call`, one keep-alive connection per
+  (thread, port), reopened once the node closes it; status 0 records `error` (local/refused/connect: never sent,
+  a write `fail`; timeout/closed: sent, `info`); result.json `unanswered` and `connections`. Local checks: 200
+  requests on 1 connection; SIGSTOP timeout, resume reconnects; kill9 gives `refused` (sent False); relaunch
+  reconnects. Probes 261230-104216-09fba7 (fix) and 261230-104218-9feb00 (before) count TIME_WAIT.
 
 ## Next
 
@@ -98,3 +105,9 @@ docs/gates/cluster-release.md (rows, procedures, jobs, findings); harness/cluste
    R10 work) do not void the 200-seed tiers. The partition tier's first job is a canary the other 39 run after.
 7. The fuzz build leaves `fuzz_index_pattern` out until master links it; the consensus fuzz runs in Xapiand with
    `--ref CONSENSUS=consensus@1f288fc1`, each part in its own directory (rpc_fuzz.sh writes its log there).
+8. Connection reuse lives in `cluster.py` (`call`), one mechanism for gate_faults, the checklist and `ready`: it
+   is outside my file set (`harness/cluster/gate*`), edited on the lead's assignment ("do the same in
+   cluster.py"); the lead adds it to the file set. No retry on a reused connection: a stale one is detected before
+   the send (readable at EOF), and a retried write could apply twice.
+9. A write whose connection failed (never sent) is `fail`, not `info`: it cannot have taken effect, so the checker
+   may rely on it. A sent request without an answer stays `info`.

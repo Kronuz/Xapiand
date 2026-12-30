@@ -54,6 +54,20 @@ applies to the acknowledging node. The first smoke recorded the receiving node a
 restarted follower served its older snapshot after forwarding a newer write, which D4 allows (`prefix` is any
 replica's last refreshed snapshot).
 
+The harness keeps one keep-alive HTTP connection per worker thread and node (`cluster.call`), opened again
+once the node closes it (a kill, `Connection: close`), so a run opens connections per fault, not per request.
+A request without an answer is status 0 and records why (`error`): `local` (EADDRNOTAVAIL and the host's other
+socket errors), `refused` or `connect` when the connection failed and the request never left, so a write that
+never left is `fail`; `timeout` or `closed` once it was sent, `info` for a write. `result.json` counts them by
+op, level and kind (`unanswered`), and the connections opened (`connections`).
+
+Before Xapiand:1b97092e6 every request opened and closed its own connection, one TIME_WAIT socket per
+operation. On 2026-12-30 the host held 15,905 TIME_WAIT sockets of its 16,384 ephemeral ports at 16:35 UTC
+(12,931 at 16:50), about 15,000 of them to the gate nodes' HTTP ports, and binds and connects failed host-wide.
+A status-0 completion in a run of that harness during the exhaustion may be a local connect failure, not a node
+that did not answer. Those completions were `info`, so they weaken the check but fail no seed; the runs the
+exhaustion failed outright are in "Jobs".
+
 The partition tier runs on VMs only. A process-tier node dials its peers at the addresses they advertise, so
 the proxy mesh carries only the seed link and cannot cut member-to-member traffic; the guests' L2 cuts are
 `guest/net.py partition`, both directions.
