@@ -76,7 +76,7 @@ def start_node(): return subprocess.Popen([a.bin, '--port', str(a.port), '--name
 node = start_node()
 
 
-def conn(): return http.client.HTTPConnection('localhost', a.port, timeout=120)
+def conn(timeout=120): return http.client.HTTPConnection('localhost', a.port, timeout=timeout)
 
 
 def call(c, method, path, body=None, ct='application/json'):
@@ -227,9 +227,13 @@ if term_rc is not None:
         except Exception: time.sleep(.5)
     else: node.kill(); sys.exit('node did not come back up')
     died = False
+final_secs = None
 if not died:
-    call(conn(), 'POST', '/mix/:commit')
-    st, b = call(conn(), 'DUMP', '/mix/')
+    # The check's own reads: a restarted node may take long to open the index, so they wait up to 10 minutes.
+    tf = time.time()
+    call(conn(600), 'POST', '/mix/:commit')
+    st, b = call(conn(600), 'DUMP', '/mix/')
+    final_secs = round(time.time() - tf, 1)
     final = {int(r['_id']): r['accountNumber'] for r in json.loads(b)} if st == 200 else None
     node.terminate()
     try: node.wait(timeout=120)
@@ -258,7 +262,7 @@ if final is not None:
         if len(differ_first) < 10: differ_first.append({'id': i, 'model': model.get(i), 'dump': final.get(i), 'write': ans, 'applied': applied})
 res = {'secs': round(time.time() - t0), 'engine': a.engine, 'writers': a.writers, 'searchers': a.searchers, 'node_died': died,
        'node_rc': node.returncode, 'stats': dict(sorted(stats.items())), 'model_docs': len(model),
-       'final_docs': None if final is None else len(final), 'model_equals_dump': model_equals, 'term_at': a.term_at or None, 'term_rc': term_rc, 'term_exit_secs': term_secs, 'unacknowledged_ids': len(uncertain),
+       'final_docs': None if final is None else len(final), 'model_equals_dump': model_equals, 'term_at': a.term_at or None, 'term_rc': term_rc, 'term_exit_secs': term_secs, 'final_secs': final_secs, 'unacknowledged_ids': len(uncertain),
        'failures': len(fails), 'first_failures': [list(map(str, f)) for f in fails[:5]], 'sanitizer_reports': reports,
        'differ_ids': sum(differ.values()), 'differ': {k: v for k, v in differ.most_common()}, 'differ_first': differ_first,
        'answers': dict(collections.Counter(json.dumps([r[2], r[5], r[6]]) for r in answers if r[5] >= 300).most_common())}
