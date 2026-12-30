@@ -174,5 +174,18 @@ regions' bytes (`Region::live_bytes`), so with no region live none are kept; a b
 `tests/test_handler_region.cc` checks the reuse (the same blocks, no new heap block), the bound and its trim; its
 mutant (every block back to the heap, Xapiand:300186cab) fails it.
 
-Measured: pending, strict A/B 261230-021457-acae2f (master 18e1e8e48 against the fix, C-wiki 50,000, 7 rounds).
-Its footprint is an interim reading: A2 is judged with msgpack-map-pool-footprint's pin.
+Measured, C-wiki 50,000, 7 rounds rotated, speed-floor's driver with its latency pass:
+
+| Arm | Peak footprint MiB | docs/s | Query mix p50 ms | Query mix p99 ms | Job |
+|---|---|---|---|---|---|
+| master 18e1e8e48 | 151.5-166.8 (163.5) | 11,220-12,735 (12,371) | 0.388-0.469 (0.430) | 0.675-0.846 (0.745) | 261230-021457-acae2f (strict) |
+| the Region fix 7311eadd5 | 153.8-166.2 (160.9) | 11,781-12,546 (12,353) | 0.402-0.476 (0.462) | 0.685-0.777 (0.742) | same job |
+| e5864abe0 | 136.9-151.8 (141.2) | 10,385-11,458 (11,230) | 0.428-0.524 (0.468) | 0.758-1.257 (0.813) | 261230-042856-b84da6 (exclusive) |
+| master 18e1e8e48 | 157.6-173.1 (163.6) | 11,781-12,502 (12,222) | 0.412-0.482 (0.444) | 0.707-0.852 (0.768) | same job |
+| head 5565920c8 (the Region fix, msgpack 6893226) | 151.6-171.9 (157.5) | 11,700-12,555 (12,264) | 0.409-0.506 (0.447) | 0.715-0.890 (0.768) | same job |
+
+Paired by round: the Region fix against master, footprint 0.922-1.063 (median 1.012), docs/s 1.009; head against
+master, footprint 0.947-1.022 (0.960), docs/s 0.981-1.066 (0.992), p50 1.031, p99 0.995; e5864abe0 against master,
+footprint 0.865, docs/s 0.872-0.973 (0.917). The Region fix alone moves the peak within noise, the pin about 4%:
+head's median is 16.3 MiB above e5864abe0's and its range lies above e5864abe0's median, **so A2 is not met**, and
+e5864abe0 indexes 8% slower than master. Peak RSS is level in every arm (medians 402.5-409.4 MiB).
