@@ -19,11 +19,17 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   propagates: the whole restore answers 503 with its items applied (journaled). Shard::finish_write already rules
   the opposite for single writes (busy commit: the write stands, autocommit commits it).
 - harness d958a86ba: per-write answers (writes.ndjson) and `differ` (each differing id's last write, answer, applied).
-- probe 261230-092357-b02ba3: ASan build + t7_asan as CI runs it, locally.
+- probe 261230-125446-06ca21 (t7 as CI runs it, local macOS ASan): passes, model == dump over 140,003 docs, 0
+  failures; no busy answer before the SIGTERM. macOS writes ~57x what arm64 CI's 3 vCPUs do (2,460 docs): no repro.
+  (261230-092357-b02ba3 timed out building; 261230-124212-1d7240's final commit outran the 120 s client timeout,
+  fixed in the harness: final reads wait 10 min, final_secs 114 s.)
+- probe 261230-132149-c347de: probe-only branch probe/turn-deadline-under-load-tight (dc222eea2, never lands,
+  worktree Xapiand-wt/xapiand/turn-deadline-under-load.probe) reads the turn timeout from
+  XAPIAND_PROBE_TURN_TIMEOUT=0.3; t7 300 s, SIGTERM at 150 s.
 
 ## Next
 
-1. Read probe 261230-092357-b02ba3's `differ`; then A2.
+1. Read probe 261230-132149-c347de's `differ`; then A2.
 
 ## Blocked on
 
