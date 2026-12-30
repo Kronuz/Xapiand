@@ -20427,6 +20427,21 @@
       "id": "msg-1595",
       "notice": "skill landed 8154a50f4a5e377bba3ab9c09f6217f6651e7e5b",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:8154a50 campaign: land answer-counts (#83)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T15:06:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T15:06:25",
+      "by": "campaign",
+      "closed": "landed at Xapiand:26725890b",
+      "id": "msg-1596",
+      "settles": {
+        "todo": "adb0e2f7"
+      },
+      "text": "to do, critical path first:\ntodo: land linearizable-get-rejected (nothing keeps it from landing; new): `campaign land linearizable-get-rejected`"
     }
   ],
   "pins": [
