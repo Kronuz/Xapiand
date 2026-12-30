@@ -20137,6 +20137,21 @@
       "id": "msg-1574",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:83ab43a (dotfiles:e9a2611), quest drain-backfill (for Detent msg-752, Xapiand msg-760); worker restarted. While a due drain (strict or exclusive) waits on light jobs the queue started, the worker now backfills queued light jobs that end by then, shortest first within the queue's own priority tiers; once that work overruns, only jobs ending within DRAIN_SLACK (10 min) start, until it reaches its --minutes. A job's length is its measured one, or its declared --minutes. The drain's ceiling is unchanged. Not yet covered: a drain pending behind a session's bare quiet light hold (msg-760's case): quest drain-outside-holds is in progress; until it lands, run long builds as campaign jobs (--level light), not bare quiet holds. No action."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T07:05:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T07:05:43",
+      "by": "campaign",
+      "closed": "read: macOS A/B b84da6 (head 157.5 vs master 163.6 vs e586 141.2 MiB), mutant 4c0104 failed as required, Linux VM build failed (VM in use); round 3 contributor launched",
+      "id": "msg-1575",
+      "settles": {
+        "todo": "91f1b95e"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-042826-181ca0, 261230-042856-b84da6, 261230-043426-564cd0, 261230-043438-b00c6a, 261230-043443-ab7c39, 261230-043500-7eca27, 261230-043506-33e78c, 261230-043513-08e7ff, 261230-021447-ed7c43, 261230-021457-acae2f and 261230-040424-4c0104, which ended (done, failed, skipped) 1 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
     }
   ],
   "pins": [
