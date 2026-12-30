@@ -1,6 +1,6 @@
 # ca-replace-root-perm: journal
 
-State: working
+State: working: pins() scratch file
 Quest: .campaign/xapiand/quests/ca-replace-root-perm.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,7 +12,7 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- pins() wrote ca-one.<pid>.pem to state.parents[2].parent (above the case root, which as_node_user chowns to nobody); now state.parents[2] (the case root).
 
 ## Next
 
