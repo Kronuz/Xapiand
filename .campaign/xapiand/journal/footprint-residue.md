@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs (evidence round at 40e412e6c; ids follow)
+State: waiting on jobs 261230-144326-c4dcb2 261230-144352-d20293 261230-144358-b0947a (evidence round at 40e412e6c)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,14 +93,18 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | not met: the Region fix is reverted by the lead's ruling (Xapiand:fdbf7ee12); 261230-040424-4c0104 tested the reverted code |
-| A2 | not met (interim): 261230-042856-b84da6 (exclusive macOS, 7 rounds) head 151.6-171.9 (157.5) MiB against e5864abe0 136.9-151.8 (141.2) and master 157.6-173.1 (163.6), head/master 0.960 paired; Linux not run (261230-043426-564cd0 failed: the VM is in use, its 5 successors skipped) |
-| A3 | 261230-042856-b84da6: head/master docs/s 0.992 (0.981-1.066), mix p50 1.031, p99 0.995, paired by round |
-| A4 | CI, after the push |
+| A1 | [decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md "Where the gap's bytes are" and "Pending documents on the heap" |
+| A2 | pending: macOS 261230-144326-c4dcb2 (exclusive, master dc1676a2f vs head 40e412e6c, 7 rounds; after builds 261230-144309-01d0ef, 261230-144320-6dc9fd); Linux cgroup memory.peak 261230-144352-d20293 (rounds 1-4), 261230-144358-b0947a (5-7), after VM builds 261230-144341-880248, 261230-144346-d7002c |
+| A3 | pending: 261230-144326-c4dcb2 (speed-floor's driver, 3 latency runs: docs/s, mix p50/p99, paired by round) |
+| A4 | CI on the pushed head; the last failure (52789678073 at 31092e274: ASan cluster_ca_replace_process_cold-resigning) is pre-existing: master CI 52748894896 and 52688482681 failed the same test |
 
-Pending (no criterion, for the owner's decision): 261230-123659-3ff74c, the Region's speed A/B, after builds 261230-123658-b63638 and 261230-123659-353232.
-Other jobs: round 3's relief probe 261230-080259-89ce91 and its build 261230-080249-11d3b1, MSL 261230-071348-e665f7, both in the doc; probes 261230-071345-5b952e (vmmap) and 261230-072445-ec1810 (malloc env), both passed, in the doc; CI 52729522188 at 5565920c8 failed (async_check: the Region's spares lock, Blocked on; ASan cluster_ca_replace_process partition-K5 and cold-resigning, off this code; master CI 52587402816 failed rotate-stall of the same family); 261230-020632-606321 (master build, cancelled when the head moved); 261230-021457-acae2f (Region only,
-master vs 7311eadd5: interim rows for the doc, no criterion), after build 261230-021447-ed7c43.
+Other jobs: the heapdocs A/B 261230-123659-3ff74c (passed; in the doc, no criterion) after builds 261230-123658-b63638,
+261230-123659-353232; round 2's 261230-042856-b84da6 (ran 5565920c8, superseded) and its Linux chain 261230-043426-564cd0
+(failed: the VM was in use) with skipped 261230-043438-b00c6a, 261230-043443-ab7c39, 261230-043500-7eca27,
+261230-043506-33e78c, 261230-043513-08e7ff; 261230-040424-4c0104 (the reverted Region fix's mutant, no longer evidence);
+round 3's probes 261230-071345-5b952e, 261230-072445-ec1810, 261230-071348-e665f7, relief 261230-080259-89ce91 and its
+build 261230-080249-11d3b1, all in the doc; 261230-021457-acae2f (round 1) after 261230-021447-ed7c43; 261230-020632-606321
+(cancelled); CI 52729522188 at 5565920c8 failed (async_check on the reverted Region lock; ASan cluster CA tests).
 
 ## Result
 
