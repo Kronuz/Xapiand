@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-123658-b63638 261230-123659-353232 261230-123659-3ff74c (the Region's speed A/B)
+State: working: closing round (merge master, docs, evidence round)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
