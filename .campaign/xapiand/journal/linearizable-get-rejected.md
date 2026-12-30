@@ -1,6 +1,6 @@
 # linearizable-get-rejected: journal
 
-State: working
+State: working: find the reject reason
 Quest: .campaign/xapiand/quests/linearizable-get-rejected.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
