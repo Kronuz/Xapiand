@@ -60372,6 +60372,20 @@
       "lenses": [
         "correctness"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-30T02:01:34",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-30T02:01:33",
+          "by": "lead",
+          "closed": "the lead's ruling on N1, recorded here; contributor ended",
+          "id": "msg-1",
+          "text": "lead: N1 ruled: accepted as is, non-blocking. The free-loop check is kept; its mutant survives because the next poll's wait_until(deadline) ends the loop too, and the race it covers cannot be forced through Node's interface. The quiesce change (stops posted without waiting) goes to a scoped re-review with F1 once the reruns pass."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -60379,7 +60393,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T01:27:40",
+      "updated": "2026-12-30T02:01:38",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
