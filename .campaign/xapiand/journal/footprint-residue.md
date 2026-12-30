@@ -15,7 +15,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Fix at Xapiand:7311eadd5: a released Region's 64 KiB blocks become process-wide spares, taken before the
   heap by the next regions; spares <= live regions' bytes after every release, none at idle; ASan poisons
   spares. Test tests/test_handler_region.cc. Mutant Xapiand:300186cab (ref refs/mutants/footprint-residue/region,
-  worktree ~/.scratch/xapiand/footprint-residue/mutant): release frees every block.
+  its scratch worktree removed): release frees every block.
 - Round 1 (Region only; msgpack-map-pool-footprint's pin and A2 come after it lands): find the Region's
   freed-dirty mechanism, fix it (A1), strict A/B for A3, suite, doc row.
 
